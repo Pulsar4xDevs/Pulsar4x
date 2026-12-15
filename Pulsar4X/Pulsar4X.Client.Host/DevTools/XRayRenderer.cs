@@ -1,0 +1,527 @@
+// Ported from DamageSim3D (src/DamageSim3D.Viewer/XRayRenderer.cs and OrbitCamera.cs at commit 46a0bce).
+// DamageSim3D is free software: you can redistribute it and/or modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version
+// (see DamageSim3D's COPYING.LESSER, and COPYING for the GNU General Public License v3 it builds on). This port is part of
+// Pulsar4X and is distributed under Pulsar4X's licence, the GNU General Public License version 3 or later.
+// Changes from the original: it reads Pulsar's engine-neutral replay records (DamageReplay.Model, Shots, Modules, ray kinds)
+// instead of DamageSim3D's types; module health at the playhead comes from the replay's frames; the geometry is built into
+// lists first (Build) and drawn after (Draw), so it can be checked without ImGui; hull colouring by zone; no aim preview.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>Orbit camera around a target point; Z is up. A port of DamageSim3D's viewer camera.</summary>
+    public sealed class XRayCamera
+    {
+        public Vector3 Target;
+        public float Yaw = MathF.PI * 0.75f;   // radians around Z
+        public float Pitch = 0.45f;            // radians above the XY plane
+        public float Distance = 70f;
+        public float FovDeg = 45f;
+
+        Matrix4x4 _viewProj;
+        Vector2 _vpMin, _vpSize;
+
+        public Vector3 Eye => Target + Distance * new Vector3(MathF.Cos(Pitch) * MathF.Cos(Yaw), MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch));
+        public Vector3 Forward => Vector3.Normalize(Target - Eye);
+        public Vector3 Right => Vector3.Normalize(Vector3.Cross(Forward, Vector3.UnitZ));
+        public Vector3 Up => Vector3.Cross(Right, Forward);
+
+        public void SetView(float yawDeg, float pitchDeg)
+        {
+            Yaw = yawDeg * MathF.PI / 180f;
+            Pitch = pitchDeg * MathF.PI / 180f;
+        }
+
+        public void Orbit(float dx, float dy)
+        {
+            Yaw -= dx * 0.008f;
+            Pitch = Math.Clamp(Pitch + dy * 0.008f, -1.5f, 1.5f);
+        }
+
+        public void Pan(float dx, float dy)
+        {
+            float k = Distance * 0.0015f;
+            Target += (-Right * dx + Up * dy) * k;
+        }
+
+        public void Zoom(float wheel) => Distance = Math.Clamp(Distance * MathF.Pow(0.88f, wheel), 2f, 2000f);
+
+        public void Update(Vector2 viewportMin, Vector2 viewportSize)
+        {
+            _vpMin = viewportMin;
+            _vpSize = new Vector2(MathF.Max(viewportSize.X, 1), MathF.Max(viewportSize.Y, 1));
+            var view = Matrix4x4.CreateLookAt(Eye, Target, MathF.Abs(MathF.Sin(Pitch)) > 0.999f ? Vector3.UnitX : Vector3.UnitZ);
+            var proj = Matrix4x4.CreatePerspectiveFieldOfView(FovDeg * MathF.PI / 180f, _vpSize.X / _vpSize.Y, 0.1f, 5000f);
+            _viewProj = view * proj;
+        }
+
+        /// <summary>World → screen. Returns false when the point is behind the camera. Depth grows with distance.</summary>
+        public bool Project(Vector3 p, out Vector2 screen, out float depth)
+        {
+            var c = Vector4.Transform(new Vector4(p, 1f), _viewProj);
+            depth = c.W;
+            if (c.W < 0.1f)
+            {
+                screen = default;
+                return false;
+            }
+            float x = c.X / c.W, y = c.Y / c.W;
+            screen = new Vector2(_vpMin.X + (x * 0.5f + 0.5f) * _vpSize.X, _vpMin.Y + (1f - (y * 0.5f + 0.5f)) * _vpSize.Y);
+            return true;
+        }
+
+        /// <summary>Looks at the middle of <paramref name="model"/> from the viewer's opening angle, far enough to see all of it.</summary>
+        public void Frame(ReplayModel3D model)
+        {
+            var (min, max) = XRayRenderer.Bounds(model);
+            Target = (min + max) * 0.5f;
+            Distance = MathF.Max(MathF.Max((float)model.LengthM, (max - min).Length()) * 1.35f, 5f);
+            SetView(135f, 25f);
+        }
+    }
+
+    public enum XRayHullColour
+    {
+        /// <summary>RHA-equivalent thickness: blue (thin) → green → yellow → red (80 mm and up).</summary>
+        Thickness,
+        /// <summary>One colour per facing zone (bow, broadside, dorsal, ventral, stern).</summary>
+        Zone,
+        Plain,
+    }
+
+    public sealed class XRayOptions
+    {
+        public XRayHullColour HullColour = XRayHullColour.Thickness;
+        public bool ShowBulkheads = true;
+        public bool ShowCallouts = true;
+        public bool ShowHullWire = true;
+        public float HullAlpha = 0.10f;
+        public float ModuleAlpha = 0.55f;
+    }
+
+    /// <summary>
+    /// X-ray hit-camera render of an engine's 3D ship (<see cref="DamageReplay.Model"/>) and its shots, as painter-sorted
+    /// triangles into an ImGui draw list (no GPU pipeline). <see cref="Build"/> works out every primitive for one frame (the
+    /// triangles sorted far to near, then lines, dots and labels in drawing order); <see cref="Draw"/> puts them in a draw list.
+    /// </summary>
+    public sealed class XRayRenderer
+    {
+        public readonly record struct DrawTri(Vector2 A, Vector2 B, Vector2 C, float Depth, uint Col);
+
+        public enum PrimKind
+        {
+            Line,
+            Dot,
+            Text,
+        }
+
+        /// <summary>A line (<see cref="A"/> to <see cref="B"/>, <see cref="Size"/> wide), a filled dot (at A, radius Size) or a label (at A).</summary>
+        public readonly record struct DrawPrim(PrimKind Kind, Vector2 A, Vector2 B, float Size, uint Col, string? Text = null);
+
+        readonly List<DrawTri> _tris = new(4096);
+        readonly List<DrawPrim> _prims = new(1024);
+        readonly List<Vector2> _labels = new();
+        ReplayModel3D? _edgeModel;
+        readonly List<(Vector3, Vector3)> _featureEdges = new();
+
+        /// <summary>The last <see cref="Build"/>'s triangles, far to near.</summary>
+        public IReadOnlyList<DrawTri> Triangles => _tris;
+
+        /// <summary>The last <see cref="Build"/>'s lines, dots and labels, in drawing order (after the triangles).</summary>
+        public IReadOnlyList<DrawPrim> Prims => _prims;
+
+        /// <summary>ImGui's packed colour (IM_COL32: alpha in the top byte, red in the bottom).</summary>
+        public static uint Rgba(float r, float g, float b, float a) =>
+            ((uint)(Math.Clamp(a, 0, 1) * 255) << 24) | ((uint)(Math.Clamp(b, 0, 1) * 255) << 16) |
+            ((uint)(Math.Clamp(g, 0, 1) * 255) << 8) | (uint)(Math.Clamp(r, 0, 1) * 255);
+
+        static Vector3 V(Vec3d v) => new((float)v.X, (float)v.Y, (float)v.Z);
+
+        public static (Vector3 Min, Vector3 Max) Bounds(ReplayModel3D model)
+        {
+            if (model.Vertices.Count == 0)
+                return (Vector3.Zero, Vector3.Zero);
+            var min = new Vector3(float.MaxValue);
+            var max = new Vector3(float.MinValue);
+            foreach (var v in model.Vertices)
+            {
+                min = Vector3.Min(min, V(v));
+                max = Vector3.Max(max, V(v));
+            }
+            foreach (var m in model.Modules)
+            {
+                min = Vector3.Min(min, V(m.Min));
+                max = Vector3.Max(max, V(m.Max));
+            }
+            return (min, max);
+        }
+
+        public static Vector3 CategoryColour(string category) => category switch
+        {
+            "Reactor" => new(0.30f, 0.80f, 1.00f),
+            "Engine" => new(0.62f, 0.48f, 1.00f),
+            "FuelTank" => new(0.25f, 0.80f, 0.35f),
+            "Magazine" => new(0.95f, 0.30f, 0.80f),
+            "Bridge" => new(0.30f, 0.55f, 1.00f),
+            "Sensor" => new(0.45f, 0.92f, 0.90f),
+            "Weapon" => new(0.82f, 0.82f, 0.82f),
+            "Cargo" => new(0.62f, 0.45f, 0.28f),
+            _ => new(0.50f, 0.55f, 0.62f),
+        };
+
+        /// <summary>Intact → category colour; damaged → yellow → orange → red with remaining HP; destroyed → dark red.</summary>
+        public static Vector3 DamageColour(string category, float healthFrac, bool destroyed)
+        {
+            if (destroyed)
+                return new Vector3(0.28f, 0.04f, 0.04f);
+            if (healthFrac >= 0.999f)
+                return CategoryColour(category);
+            var yellow = new Vector3(1f, 0.9f, 0.1f);
+            var orange = new Vector3(1f, 0.55f, 0.05f);
+            var red = new Vector3(0.9f, 0.12f, 0.08f);
+            return healthFrac > 0.5f ? Vector3.Lerp(orange, yellow, (healthFrac - 0.5f) * 2f) : Vector3.Lerp(red, orange, healthFrac * 2f);
+        }
+
+        public static Vector3 ThicknessColour(float rhaMm)
+        {
+            float t = Math.Clamp(rhaMm / 80f, 0f, 1f);
+            // blue (thin) → green → yellow → red (thick)
+            if (t < 0.33f)
+                return Vector3.Lerp(new(0.2f, 0.4f, 1f), new(0.2f, 0.9f, 0.4f), t / 0.33f);
+            if (t < 0.66f)
+                return Vector3.Lerp(new(0.2f, 0.9f, 0.4f), new(1f, 0.9f, 0.2f), (t - 0.33f) / 0.33f);
+            return Vector3.Lerp(new(1f, 0.9f, 0.2f), new(1f, 0.25f, 0.15f), (t - 0.66f) / 0.34f);
+        }
+
+        public static Vector3 ZoneColour(string zone) => zone switch
+        {
+            "Bow" => new(1f, 0.45f, 0.35f),
+            "Broadside" => new(0.35f, 0.6f, 1f),
+            "Dorsal" => new(0.35f, 0.9f, 0.45f),
+            "Ventral" => new(0.95f, 0.85f, 0.3f),
+            "Stern" => new(0.75f, 0.45f, 1f),
+            _ => new(0.55f, 0.65f, 0.78f),
+        };
+
+        /// <summary>
+        /// Each module's health (0..1) at replay time <paramref name="t"/>, and how bright its hit flash is (1 just hit, 0 after
+        /// <paramref name="flashWindow"/> s). It starts at the module's HP before the batch (<see cref="DamageReplay.Modules"/>;
+        /// full when not sent) and follows the frames' health up to <paramref name="t"/>.
+        /// </summary>
+        public static Dictionary<string, (float Health, float Flash)> ModuleStateAt(DamageReplay replay, double t, double flashWindow)
+        {
+            var state = new Dictionary<string, (float Health, float Flash)>(StringComparer.Ordinal);
+            foreach (var m in replay.Model?.Modules ?? Array.Empty<ReplayModule3D>())
+                state[m.SlotId] = (1f, 0f);
+            foreach (var s in replay.Modules ?? Array.Empty<ReplayModuleStatus>())
+                state[s.SlotId] = (s.MaxHp > 0 ? (float)Math.Clamp(s.HpBefore / s.MaxHp, 0, 1) : 0f, 0f);
+            foreach (var f in replay.Frames)
+            {
+                if (f.TimeS > t)
+                    break;
+                foreach (var (slot, health) in f.HealthBySlot)
+                {
+                    float before = state.TryGetValue(slot, out var was) ? was.Health : 1f;
+                    float flash = was.Flash;
+                    if (health < before && flashWindow > 0 && t - f.TimeS < flashWindow)
+                        flash = MathF.Max(flash, (float)(1 - (t - f.TimeS) / flashWindow));
+                    state[slot] = (health, flash);
+                }
+            }
+            return state;
+        }
+
+        /// <summary>The replay's span: the latest ray end, event or frame, s.</summary>
+        public static double EndTime(DamageReplay replay)
+        {
+            double end = 0;
+            foreach (var f in replay.Frames)
+            {
+                end = Math.Max(end, f.TimeS);
+                foreach (var r in f.Rays ?? Array.Empty<ReplayRay>())
+                    end = Math.Max(end, r.EndS ?? r.StartS ?? f.TimeS);
+            }
+            foreach (var s in replay.Shots ?? Array.Empty<ReplayShot>())
+                end = Math.Max(end, s.StartS + s.DurationS);
+            return end;
+        }
+
+        void EnsureEdges(ReplayModel3D model)
+        {
+            if (ReferenceEquals(_edgeModel, model))
+                return;
+            _edgeModel = model;
+            _featureEdges.Clear();
+            var faces = new Dictionary<(int, int), List<Vector3>>();
+            foreach (var p in model.Plates)
+            {
+                if (p.Bulkhead)
+                    continue;
+                foreach (var (u, v) in new[] { (p.A, p.B), (p.B, p.C), (p.C, p.A) })
+                {
+                    var key = u < v ? (u, v) : (v, u);
+                    if (!faces.TryGetValue(key, out var l))
+                        faces[key] = l = new List<Vector3>();
+                    l.Add(V(p.Normal));
+                }
+            }
+            foreach (var (key, normals) in faces)
+                if (normals.Count != 2 || Vector3.Dot(normals[0], normals[1]) < 0.999f)
+                    _featureEdges.Add((V(model.Vertices[key.Item1]), V(model.Vertices[key.Item2])));
+        }
+
+        /// <summary>Feature edges of the hull (creases and open edges), worked out once per model.</summary>
+        public IReadOnlyList<(Vector3 A, Vector3 B)> FeatureEdges(ReplayModel3D model)
+        {
+            EnsureEdges(model);
+            return _featureEdges;
+        }
+
+        /// <summary>
+        /// Works out one frame of <paramref name="replay"/> (which must have a <see cref="DamageReplay.Model"/>) at replay time
+        /// <paramref name="t"/> for the camera <paramref name="cam"/> (already <see cref="XRayCamera.Update"/>d): hull plates,
+        /// module boxes coloured by health at <paramref name="t"/>, the wireframes, the rays up to <paramref name="t"/> and the
+        /// events that have happened.
+        /// </summary>
+        public void Build(XRayCamera cam, DamageReplay replay, double t, XRayOptions opt)
+        {
+            _tris.Clear();
+            _prims.Clear();
+            _labels.Clear();
+            var model = replay.Model;
+            if (model == null)
+                return;
+            EnsureEdges(model);
+            var eye = cam.Eye;
+            double end = EndTime(replay);
+            var modules = ModuleStateAt(replay, t, Math.Max(end * 0.15, 1e-5));
+            var light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
+
+            // ---- hull plates ----
+            foreach (var p in model.Plates)
+            {
+                if (p.Bulkhead && !opt.ShowBulkheads)
+                    continue;
+                Vector3 a3 = V(model.Vertices[p.A]), b3 = V(model.Vertices[p.B]), c3 = V(model.Vertices[p.C]);
+                if (!cam.Project(a3, out var a, out float da) || !cam.Project(b3, out var b, out float db) || !cam.Project(c3, out var c, out float dc))
+                    continue;
+                var normal = V(p.Normal);
+                bool front = Vector3.Dot(normal, eye - (a3 + b3 + c3) / 3f) > 0f;
+                Vector3 col = p.Bulkhead ? new Vector3(0.75f, 0.75f, 0.8f)
+                    : opt.HullColour switch
+                    {
+                        XRayHullColour.Thickness => ThicknessColour((float)p.RhaMm),
+                        XRayHullColour.Zone => ZoneColour(p.Zone),
+                        _ => new Vector3(0.55f, 0.65f, 0.78f),
+                    };
+                float alpha = p.Bulkhead ? opt.HullAlpha * 0.6f : front ? opt.HullAlpha : opt.HullAlpha * 0.5f;
+                if (!p.Bulkhead && p.Hits > 0)
+                {
+                    col = Vector3.Lerp(col, new Vector3(1f, 0.3f, 0.1f), 0.5f);
+                    alpha = MathF.Max(alpha, 0.25f);
+                }
+                // simple lambert so facets read as 3D
+                float shade = 0.65f + 0.35f * MathF.Abs(Vector3.Dot(normal, light));
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, Rgba(col.X * shade, col.Y * shade, col.Z * shade, alpha)));
+            }
+
+            // ---- modules (camera-facing faces only) ----
+            Span<Vector3> corners = stackalloc Vector3[8];
+            Span<Vector2> sc = stackalloc Vector2[8];
+            Span<float> sd = stackalloc float[8];
+            var edgeColours = new uint[model.Modules.Count];
+            for (int i = 0; i < model.Modules.Count; i++)
+            {
+                var m = model.Modules[i];
+                var (health, flash) = modules.TryGetValue(m.SlotId, out var st) ? st : (1f, 0f);
+                bool destroyed = health <= 0f;
+                var col = DamageColour(m.Category, health, destroyed);
+                edgeColours[i] = Rgba(col.X, col.Y, col.Z, 0.9f);
+                if (flash > 0f)
+                    col = Vector3.Lerp(col, new Vector3(1f, 1f, 0.75f), flash);
+                Corners(m, corners);
+                bool ok = true;
+                for (int k = 0; k < 8; k++)
+                    ok &= cam.Project(corners[k], out sc[k], out sd[k]);
+                if (!ok)
+                    continue;
+                float alpha = destroyed ? 0.8f : opt.ModuleAlpha + (health < 0.999f ? 0.15f : 0f);
+                AddFace(corners, sc, sd, 0, 2, 6, 4, -Vector3.UnitX, eye, col, alpha, light);
+                AddFace(corners, sc, sd, 1, 5, 7, 3, Vector3.UnitX, eye, col, alpha, light);
+                AddFace(corners, sc, sd, 0, 4, 5, 1, -Vector3.UnitY, eye, col, alpha, light);
+                AddFace(corners, sc, sd, 2, 3, 7, 6, Vector3.UnitY, eye, col, alpha, light);
+                AddFace(corners, sc, sd, 0, 1, 3, 2, -Vector3.UnitZ, eye, col, alpha, light);
+                AddFace(corners, sc, sd, 4, 6, 7, 5, Vector3.UnitZ, eye, col, alpha, light);
+            }
+
+            // Painter's order: farthest first. A stable sort, so equal depths keep their build order.
+            var sorted = _tris.OrderByDescending(x => x.Depth).ToList();
+            _tris.Clear();
+            _tris.AddRange(sorted);
+
+            // ---- wireframes ----
+            if (opt.ShowHullWire)
+            {
+                uint wc = Rgba(0.75f, 0.85f, 1f, 0.35f);
+                foreach (var (a3, b3) in _featureEdges)
+                    Line(cam, a3, b3, wc, 1f);
+            }
+            ReadOnlySpan<(int, int)> edges = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)];
+            for (int i = 0; i < model.Modules.Count; i++)
+            {
+                Corners(model.Modules[i], corners);
+                foreach (var (u, v) in edges)
+                    Line(cam, corners[u], corners[v], edgeColours[i], 1f);
+            }
+
+            // ---- replay: rays up to t, then the events that have happened ----
+            foreach (var f in replay.Frames)
+            {
+                foreach (var r in f.Rays ?? Array.Empty<ReplayRay>())
+                {
+                    double t0 = r.StartS ?? f.TimeS, t1 = r.EndS ?? t0;
+                    if (t0 > t)
+                        continue;
+                    float k = t1 > t0 ? (float)Math.Clamp((t - t0) / (t1 - t0), 0, 1) : 1f;
+                    var start = V(r.OriginM);
+                    var tip = Vector3.Lerp(start, V(r.EndM), k);
+                    var (col, w) = RayStyle(r.Kind);
+                    Line(cam, start, tip, col, w);
+                    if (k < 1f && cam.Project(tip, out var head, out _))
+                        _prims.Add(new DrawPrim(PrimKind.Dot, head, default, r.Kind is "shell" or "ricochet" ? 4f : 2f, Rgba(1f, 1f, 0.9f, 1f)));
+                }
+            }
+            foreach (var shot in replay.Shots ?? Array.Empty<ReplayShot>())
+            {
+                double dur = Math.Max(shot.DurationS, 1e-4);
+                foreach (var e in shot.Events)
+                {
+                    if (e.TimeS > t || !cam.Project(V(e.PositionM), out var p, out _))
+                        continue;
+                    float age = (float)((t - e.TimeS) / dur);
+                    if (age < 0.12f)
+                    {
+                        float k = age / 0.12f;
+                        float rad = e.Kind is "AmmoDetonation" or "ApheBurst" or "HeBlast" ? 10f + 40f * k : 6f + 18f * k;
+                        _prims.Add(new DrawPrim(PrimKind.Dot, p, default, rad, Rgba(1f, 0.85f, 0.4f, 0.7f * (1f - k))));
+                    }
+                    _prims.Add(new DrawPrim(PrimKind.Dot, p, default, 3f, EventColour(e.Kind)));
+                    if (!opt.ShowCallouts)
+                        continue;
+                    string label = Callout(e);
+                    if (label.Length == 0)
+                        continue;
+                    var tp = p + new Vector2(8, -16);
+                    // Stack callouts that would land on top of each other.
+                    for (int guard = 0; guard < 12 && _labels.Exists(l => MathF.Abs(l.Y - tp.Y) < 14f && MathF.Abs(l.X - tp.X) < 120f); guard++)
+                        tp.Y += 15f;
+                    _labels.Add(tp);
+                    _prims.Add(new DrawPrim(PrimKind.Text, tp + new Vector2(1, 1), default, 0, Rgba(0, 0, 0, 0.9f), label));
+                    _prims.Add(new DrawPrim(PrimKind.Text, tp, default, 0, EventColour(e.Kind), label));
+                }
+            }
+        }
+
+        /// <summary>Puts the last <see cref="Build"/> into <paramref name="dl"/>.</summary>
+        public void Draw(ImDrawListPtr dl)
+        {
+            foreach (var t in _tris)
+                dl.AddTriangleFilled(t.A, t.B, t.C, t.Col);
+            foreach (var p in _prims)
+            {
+                switch (p.Kind)
+                {
+                    case PrimKind.Line:
+                        dl.AddLine(p.A, p.B, p.Col, p.Size);
+                        break;
+                    case PrimKind.Dot:
+                        dl.AddCircleFilled(p.A, p.Size, p.Col, p.Size > 5 ? 24 : 0);
+                        break;
+                    case PrimKind.Text:
+                        dl.AddText(p.A, p.Col, p.Text);
+                        break;
+                }
+            }
+        }
+
+        static void Corners(ReplayModule3D m, Span<Vector3> corners)
+        {
+            Vector3 min = V(m.Min), max = V(m.Max);
+            for (int k = 0; k < 8; k++)
+                corners[k] = new Vector3((k & 1) == 0 ? min.X : max.X, (k & 2) == 0 ? min.Y : max.Y, (k & 4) == 0 ? min.Z : max.Z);
+        }
+
+        void AddFace(ReadOnlySpan<Vector3> corners, ReadOnlySpan<Vector2> sc, ReadOnlySpan<float> sd, int i0, int i1, int i2, int i3,
+            Vector3 n, Vector3 eye, Vector3 col, float alpha, Vector3 light)
+        {
+            var fc = (corners[i0] + corners[i2]) * 0.5f;
+            if (Vector3.Dot(n, eye - fc) <= 0f)
+                return;
+            float sh = 0.6f + 0.4f * MathF.Abs(Vector3.Dot(n, light));
+            uint c = Rgba(col.X * sh, col.Y * sh, col.Z * sh, alpha);
+            float d = (sd[i0] + sd[i1] + sd[i2] + sd[i3]) * 0.25f;
+            _tris.Add(new DrawTri(sc[i0], sc[i1], sc[i2], d, c));
+            _tris.Add(new DrawTri(sc[i0], sc[i2], sc[i3], d, c));
+        }
+
+        void Line(XRayCamera cam, Vector3 a, Vector3 b, uint col, float w)
+        {
+            if (cam.Project(a, out var sa, out _) && cam.Project(b, out var sb, out _))
+                _prims.Add(new DrawPrim(PrimKind.Line, sa, sb, w, col));
+        }
+
+        /// <summary>A ray's colour and width by its kind (<see cref="ReplayRay.Kind"/>, DamageSim3D's words).</summary>
+        public static (uint Col, float Width) RayStyle(string? kind) => kind switch
+        {
+            "shell" => (Rgba(1f, 0.95f, 0.6f, 1f), 3f),
+            "ricochet" => (Rgba(0.3f, 0.95f, 1f, 1f), 2.5f),
+            "spall" => (Rgba(1f, 0.6f, 0.15f, 0.9f), 1.4f),
+            "fragment" => (Rgba(1f, 0.3f, 0.1f, 0.85f), 1.3f),
+            "jet" => (Rgba(0.6f, 0.85f, 1f, 1f), 4f),
+            "hesh-spall" => (Rgba(1f, 0.45f, 0.6f, 0.9f), 1.4f),
+            "he-fragment" => (Rgba(1f, 0.8f, 0.3f, 0.7f), 1.2f),
+            "debris" => (Rgba(0.85f, 0.5f, 1f, 0.85f), 1.3f),
+            _ => (Rgba(1f, 0.15f, 0.05f, 0.9f), 2f),
+        };
+
+        public static uint EventColour(string kind) => kind switch
+        {
+            "Perforation" or "Exit" => Rgba(0.4f, 1f, 0.4f, 1f),
+            "Ricochet" => Rgba(0.3f, 0.95f, 1f, 1f),
+            "NonPenetration" or "Shatter" => Rgba(1f, 0.35f, 0.3f, 1f),
+            "AmmoDetonation" or "ReactorBreach" => Rgba(1f, 0.2f, 0.1f, 1f),
+            "FuelFire" => Rgba(1f, 0.55f, 0.1f, 1f),
+            "DebrisCloud" => Rgba(0.85f, 0.5f, 1f, 1f),
+            _ => Rgba(1f, 0.9f, 0.5f, 1f),
+        };
+
+        public static string Callout(ReplayShotEvent e) => e.Kind switch
+        {
+            "Perforation" => FormattableString.Invariant($"PEN {e.EffectiveMm:F0}mm @{e.AngleDeg:F0}°"),
+            "Exit" => "EXIT",
+            "Ricochet" => FormattableString.Invariant($"RICOCHET @{e.AngleDeg:F0}°"),
+            "NonPenetration" => FormattableString.Invariant($"NO PEN {e.EffectiveMm:F0} > {e.PenetrationMm:F0}mm"),
+            "Shatter" => "SHATTERED",
+            "FuseArmed" => "FUSE ARMED",
+            "ApheBurst" => "APHE BURST",
+            "HeatJet" => FormattableString.Invariant($"JET {e.PenetrationMm:F0}mm"),
+            "HeshSpall" => e.Penetrated ? "HESH SCAB SPALL" : "HESH DEFEATED",
+            "HeBlast" => e.Penetrated ? "HE BREACH" : "HE BLAST",
+            "AmmoDetonation" => "AMMO RACK DETONATION!",
+            "FuelFire" => "FIRE",
+            "FuelLeak" => "FUEL LEAK",
+            "ReactorBreach" => "REACTOR BREACH",
+            "ShellStopped" => "STOPPED",
+            "DebrisCloud" => FormattableString.Invariant($"DEBRIS CLOUD {e.VelocityBeforeMs / 1000:F1} km/s"),
+            "PlateFractured" => "PLATE CRACKED",
+            _ => "",
+        };
+    }
+}

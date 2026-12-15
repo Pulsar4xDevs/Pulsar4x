@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.Tests.Damage;
+
+/// <summary>
+/// The Hit Replay viewer's 3D X-ray (a port of DamageSim3D's renderer to contract 1.5.0's replay records): the camera, the
+/// painter's sort, which faces are drawn, module health at the playhead and the rays' growth. No ImGui and no GPU: the
+/// renderer's <see cref="XRayRenderer.Build"/> is checked, not its draw list.
+/// </summary>
+[TestFixture]
+public class XRayRendererTests
+{
+    /// <summary>
+    /// A 10 × 4 × 4 m box hull (12 triangles, outward normals), one bulkhead triangle across the middle, one module box, and a
+    /// shot: a shell ray from 0 to 1 ms, then the module down to 40% at 0.5 ms.
+    /// </summary>
+    static DamageReplay Replay()
+    {
+        var v = new List<Vec3d>();
+        for (int k = 0; k < 8; k++)
+            v.Add(new Vec3d((k & 1) == 0 ? -5 : 5, (k & 2) == 0 ? -2 : 2, (k & 4) == 0 ? -2 : 2));
+        v.Add(new Vec3d(0, -2, -2));
+        v.Add(new Vec3d(0, 2, -2));
+        v.Add(new Vec3d(0, 0, 2));
+        var plates = new List<ReplayPlate3D>();
+        void quad(int a, int b, int c, int d, Vec3d n, string zone)
+        {
+            plates.Add(new ReplayPlate3D(a, b, c, n, zone, zone, false, 0, "steel", 10, 10, null, 0));
+            plates.Add(new ReplayPlate3D(a, c, d, n, zone, zone, false, 0, "steel", 10, 10, null, zone == "Broadside" ? 1 : 0));
+        }
+        quad(0, 2, 6, 4, new Vec3d(-1, 0, 0), "Stern");
+        quad(1, 5, 7, 3, new Vec3d(1, 0, 0), "Bow");
+        quad(0, 4, 5, 1, new Vec3d(0, -1, 0), "Broadside");
+        quad(2, 3, 7, 6, new Vec3d(0, 1, 0), "Broadside");
+        quad(0, 1, 3, 2, new Vec3d(0, 0, -1), "Ventral");
+        quad(4, 6, 7, 5, new Vec3d(0, 0, 1), "Dorsal");
+        plates.Add(new ReplayPlate3D(8, 9, 10, new Vec3d(1, 0, 0), "bulkhead", "Broadside", true, 0, "steel", 5, 5, null, 0));
+        var model = new ReplayModel3D(v, plates, new[] { new ReplayModule3D("s1", "Reactor", "Reactor", new Vec3d(-1, -1, -1), new Vec3d(1, 1, 1), 100) }, 10, 4, 4);
+        var frames = new[]
+        {
+            new ReplayFrame(0, new Dictionary<string, float>(), new[] { new ReplayRay(new Vec3d(0, 10, 0), new Vec3d(0, -10, 0), 0) { Kind = "shell", StartS = 0, EndS = 0.001 } }),
+            new ReplayFrame(0.0005, new Dictionary<string, float> { ["s1"] = 0.4f }),
+        };
+        var shot = new ReplayShot(0, 0, 0.001, "slug", "AP", "Penetration", null, 0, 0, 9, false,
+            new[] { new ReplayShotEvent(0.0002, "Perforation", new Vec3d(0, 2, 0), "Broadside 1", 10, 10, 10, 50, true, 6000, 5900, null, null) }, 1);
+        return new DamageReplay(Array.Empty<ReplayMoment>(), Array.Empty<ReplayKeyframe>(), frames, Array.Empty<ReplayTrack>())
+        {
+            Model = model,
+            Shots = new[] { shot },
+            Modules = new[] { new ReplayModuleStatus("s1", 100, 40, 100, false, false, false) },
+        };
+    }
+
+    static XRayCamera Camera(DamageReplay replay, float yawDeg = 135, float pitchDeg = 25)
+    {
+        var cam = new XRayCamera();
+        cam.Frame(replay.Model!);
+        cam.SetView(yawDeg, pitchDeg);
+        cam.Update(new Vector2(100, 50), new Vector2(800, 600));
+        return cam;
+    }
+
+    [Test]
+    public void AnOldEnginesReplay_HasNoneOfTheNewRecords()
+    {
+        var replay = new DamageReplay(Array.Empty<ReplayMoment>(), Array.Empty<ReplayKeyframe>(), Array.Empty<ReplayFrame>(), Array.Empty<ReplayTrack>());
+        Assert.That(replay.Model, Is.Null);
+        Assert.That(replay.Shots, Is.Null);
+        Assert.That(replay.Modules, Is.Null);
+        var ray = new ReplayRay(Vec3d.Zero, Vec3d.Fore, 1);
+        Assert.That((ray.Kind, ray.StartS, ray.EndS), Is.EqualTo(((string?)null, (double?)null, (double?)null)));
+        Assert.That(Replay() with { }, Is.Not.Null.And.Property(nameof(DamageReplay.Model)).Not.Null, "with keeps the init-only records");
+    }
+
+    [Test]
+    public void TheCamera_PutsItsTargetMidScreen_AndRefusesPointsBehindIt()
+    {
+        var cam = Camera(Replay());
+        Assert.That(cam.Project(cam.Target, out var mid, out float depth), Is.True);
+        Assert.That(mid.X, Is.EqualTo(500).Within(1e-3));
+        Assert.That(mid.Y, Is.EqualTo(350).Within(1e-3));
+        Assert.That(depth, Is.EqualTo(cam.Distance).Within(1e-3));
+        Assert.That(cam.Project(cam.Eye + (cam.Eye - cam.Target), out _, out _), Is.False);
+
+        // Up on the screen is +Z (screen Y falls), and nearer points are less deep.
+        cam.Project(cam.Target + Vector3.UnitZ, out var above, out _);
+        Assert.That(above.Y, Is.LessThan(mid.Y));
+        cam.Project(cam.Target + Vector3.Normalize(cam.Eye - cam.Target), out _, out float nearer);
+        Assert.That(nearer, Is.LessThan(depth));
+    }
+
+    [Test]
+    public void Triangles_AreSortedFarToNear_AndOnlyAModulesFrontFacesAreDrawn()
+    {
+        var replay = Replay();
+        var renderer = new XRayRenderer();
+        var options = new XRayOptions();
+        renderer.Build(Camera(replay), replay, 1, options);
+
+        var depths = renderer.Triangles.Select(t => t.Depth).ToList();
+        Assert.That(depths, Is.Ordered.Descending);
+        // Every hull plate and the bulkhead, plus three faces (two triangles each) of the module: seen from a corner, at most
+        // three faces of a box face the camera.
+        Assert.That(renderer.Triangles.Count, Is.EqualTo(13 + 6));
+
+        options.ShowBulkheads = false;
+        renderer.Build(Camera(replay), replay, 1, options);
+        Assert.That(renderer.Triangles.Count, Is.EqualTo(12 + 6));
+
+        // Straight down the X axis only one face of the module is turned to the camera.
+        renderer.Build(Camera(replay, 0, 0), replay, 1, options);
+        Assert.That(renderer.Triangles.Count, Is.EqualTo(12 + 2));
+    }
+
+    [Test]
+    public void TheHullsFeatureEdges_AreTheBoxEdges_NotTheFaceDiagonals()
+    {
+        var replay = Replay();
+        Assert.That(new XRayRenderer().FeatureEdges(replay.Model!).Count, Is.EqualTo(12));
+    }
+
+    [Test]
+    public void ModuleHealth_FollowsTheFrames_FromItsHpBeforeTheBatch()
+    {
+        var replay = Replay() with { Modules = new[] { new ReplayModuleStatus("s1", 80, 40, 100, false, false, false) } };
+        Assert.That(XRayRenderer.ModuleStateAt(replay, -1, 0.001)["s1"], Is.EqualTo((0.8f, 0f)));
+        Assert.That(XRayRenderer.ModuleStateAt(replay, 0.0004, 0.001)["s1"].Health, Is.EqualTo(0.8f));
+        var hit = XRayRenderer.ModuleStateAt(replay, 0.0005, 0.001)["s1"];
+        Assert.That(hit.Health, Is.EqualTo(0.4f));
+        Assert.That(hit.Flash, Is.EqualTo(1f), "just hit: full flash");
+        Assert.That(XRayRenderer.ModuleStateAt(replay, 0.002, 0.001)["s1"], Is.EqualTo((0.4f, 0f)), "the flash fades");
+        Assert.That(XRayRenderer.EndTime(replay), Is.EqualTo(0.001).Within(1e-12));
+    }
+
+    [Test]
+    public void ARay_GrowsFromItsStart_ToItsEnd_AndEventsShowOnceTheyHappen()
+    {
+        var replay = Replay();
+        var renderer = new XRayRenderer();
+        var options = new XRayOptions { ShowHullWire = false };
+        var cam = Camera(replay);
+        var (shell, _) = XRayRenderer.RayStyle("shell");
+        List<XRayRenderer.DrawPrim> shells() => renderer.Prims.Where(p => p.Kind == XRayRenderer.PrimKind.Line && p.Col == shell).ToList();
+
+        renderer.Build(cam, replay, -1, options);
+        Assert.That(shells(), Is.Empty, "before the shot");
+        Assert.That(renderer.Prims.Any(p => p.Kind == XRayRenderer.PrimKind.Text), Is.False);
+
+        renderer.Build(cam, replay, 0.0005, options);
+        cam.Project(new Vector3(0, 10, 0), out var from, out _);
+        cam.Project(Vector3.Zero, out var half, out _);
+        var line = shells().Single();
+        Assert.That(Vector2.Distance(line.A, from), Is.LessThan(1e-3));
+        Assert.That(Vector2.Distance(line.B, half), Is.LessThan(1e-2), "halfway at half its time");
+        Assert.That(renderer.Prims.Where(p => p.Kind == XRayRenderer.PrimKind.Text).Select(p => p.Text), Does.Contain("PEN 10mm @10°"));
+
+        renderer.Build(cam, replay, 1, options);
+        cam.Project(new Vector3(0, -10, 0), out var to, out _);
+        Assert.That(Vector2.Distance(shells().Single().B, to), Is.LessThan(1e-3));
+    }
+}

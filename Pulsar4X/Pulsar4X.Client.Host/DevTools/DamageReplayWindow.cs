@@ -70,6 +70,19 @@ namespace Pulsar4X.Client
         DamageReplayRecord? _demo;
         const long DemoSequence = -2;
 
+        /// <summary>The hits from "DamageSim3D test hit (dev)" (<see cref="DamageSim3DTestHit"/>); viewer only, never in the store.</summary>
+        DamageReplayRecord? _testHit;
+        string? _testHitProblem;
+        const long TestHitSequence = -3;
+
+        /// <summary>The 3D X-ray tab: its renderer, camera (framed again for each record), options, and the Events tab's kind filter.</summary>
+        readonly XRayRenderer _xray = new();
+        readonly XRayCamera _xrayCamera = new();
+        readonly XRayOptions _xrayOptions = new();
+        DamageReplayRecord? _xrayRecord;
+        string? _eventKind;
+        static readonly string[] HullColourNames = { "Thickness", "Zone", "Plain" };
+
         /// <summary>
         /// The record whose keyframes are cached, its keyframes in time order, one texture per keyframe (made the first time it is
         /// shown, never updated in place; zero when SDL could not make it), and SDL's error when it could not.
@@ -157,7 +170,9 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 if (ImGui.BeginChild("ReplayDetail", new Vector2(0, avail.Y), ImGuiChildFlags.Borders))
                 {
-                    var record = _selectedSequence == DemoSequence ? _demo : _records.FirstOrDefault(r => r.Sequence == _selectedSequence);
+                    var record = _selectedSequence == DemoSequence ? _demo
+                        : _selectedSequence == TestHitSequence ? _testHit
+                        : _records.FirstOrDefault(r => r.Sequence == _selectedSequence);
                     if (record == null && _missing != null)
                         ImGui.TextWrapped(_missing);
                     else if (record == null)
@@ -191,12 +206,37 @@ namespace Pulsar4X.Client
             }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Adds a made-up hit with a keyframe cell grid, to see grid playback. Viewer only.");
+            if (ImGui.SmallButton("DamageSim3D test hit (dev)"))
+            {
+                var game = GameLifecycle.Instance?.Game;
+                var ship = game == null ? null : DamageSim3DTestHit.PickShip(game);
+                _testHitProblem = ship == null ? "No ship with components in this game." : null;
+                if (game != null && ship != null)
+                    _testHit = DamageSim3DTestHit.Run(game, ship, TestHitSequence, out _testHitProblem);
+                if (_testHit != null && _testHitProblem == null)
+                {
+                    Select(_testHit);
+                    _missing = null;
+                }
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Three made-up hits on your biggest ship, resolved by the DamageSim3D engine with a full replay, to see the "
+                                 + "3D X-ray, Shots, Events and Modules tabs. Nothing is applied to the ship. Viewer only.");
+            if (_testHitProblem != null)
+                ImGui.TextWrapped(_testHitProblem);
             ImGui.Separator();
 
             if (_demo != null && ImGui.Selectable($"[DEMO] {_demo.TargetName}\n  {_demo.Replay?.Keyframes.Count} keyframes, not a real hit##replayDemo",
                     _selectedSequence == DemoSequence))
             {
                 Select(_demo);
+                _missing = null;
+            }
+
+            if (_testHit != null && ImGui.Selectable($"[DEV TEST] {_testHit.TargetName}\n  {_testHit.EngineId}, {_testHit.Impacts.Count} made-up hit(s), not applied##replayTestHit",
+                    _selectedSequence == TestHitSequence))
+            {
+                Select(_testHit);
                 _missing = null;
             }
 
@@ -300,6 +340,49 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("Changed only", ref _changedOnly);
 
             var health = HealthAt(r, _step);
+            var replay = r.Replay;
+            if (replay == null || replay.Model == null && replay.Shots == null && replay.Modules == null)
+            {
+                DisplayPlan(r, health);
+                return;
+            }
+
+            // A 3D engine's replay (contract 1.5.0): the plan, its X-ray and its tables, sharing the playhead above.
+            double timeS = PlayheadTime(r, steps);
+            if (!ImGui.BeginTabBar("ReplayTabs"))
+                return;
+            if (ImGui.BeginTabItem("Plan"))
+            {
+                DisplayPlan(r, health, timeS);
+                ImGui.EndTabItem();
+            }
+            if (replay.Model != null && ImGui.BeginTabItem("3D X-ray"))
+            {
+                DisplayXRay(r, replay, timeS);
+                DisplayStatusTable(r, replay, timeS);
+                ImGui.EndTabItem();
+            }
+            if (replay.Shots != null && ImGui.BeginTabItem("Shots"))
+            {
+                DisplayShots(r, replay.Shots);
+                ImGui.EndTabItem();
+            }
+            if (replay.Shots != null && ImGui.BeginTabItem("Events"))
+            {
+                DisplayEvents(r, replay);
+                ImGui.EndTabItem();
+            }
+            if (replay.Modules != null && ImGui.BeginTabItem("Modules"))
+            {
+                DisplayModules(r, replay, timeS);
+                ImGui.EndTabItem();
+            }
+            ImGui.EndTabBar();
+        }
+
+        /// <summary>The top-down plan and, under it, the module table when the engine sent module status, else the slot table.</summary>
+        void DisplayPlan(DamageReplayRecord r, Dictionary<string, float> health, double timeS = double.NaN)
+        {
             DisplayViewControls(false);
             float canvasHeight = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
             // Bodies' tracks are drawn up to the shown frame's time: none before, all of them after.
@@ -307,7 +390,10 @@ namespace Pulsar4X.Client
             double frameTimeS = _step == 0 ? double.NegativeInfinity
                 : shownFrames is { Count: > 0 } ? shownFrames[Math.Min(_step, shownFrames.Count) - 1].TimeS : double.PositiveInfinity;
             DrawCanvas(r, health, _step, _step, frameTimeS, null, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
-            DisplaySlotTable(r, health);
+            if (r.Replay?.Modules != null)
+                DisplayStatusTable(r, r.Replay, timeS);
+            else
+                DisplaySlotTable(r, health);
         }
 
         /// <summary>
@@ -951,6 +1037,304 @@ namespace Pulsar4X.Client
                 ImGui.Text($"{slot.HealthAfter:P0}");
                 ImGui.TableNextColumn();
                 ImGui.Text(slot.Destroyed ? "destroyed" : changed ? $"-{slot.HealthBefore - slot.HealthAfter:P0}" : "");
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>
+        /// The replay time the shared playhead stands at: before the first frame at step 0, a frame's time at its step (moving on
+        /// smoothly towards the next frame while playing), and the replay's end at the last step.
+        /// </summary>
+        double PlayheadTime(DamageReplayRecord r, int steps)
+        {
+            var replay = r.Replay!;
+            var frames = replay.Frames;
+            if (_step <= 0)
+                return -1;
+            if (_step >= steps || frames.Count == 0)
+                return XRayRenderer.EndTime(replay);
+            double t = frames[_step - 1].TimeS;
+            if (_playing && _step < frames.Count)
+                t += (frames[_step].TimeS - t) * Math.Clamp(_playClock / PlayStepS, 0, 1);
+            return t;
+        }
+
+        /// <summary>The step that shows replay time <paramref name="timeS"/>: the last frame at or before it (at least the first).</summary>
+        static int StepAt(DamageReplayRecord r, double timeS)
+        {
+            var frames = r.Replay?.Frames;
+            if (frames is not { Count: > 0 })
+                return 1;
+            return Math.Max(1, frames.Count(f => f.TimeS <= timeS + 1e-12));
+        }
+
+        void JumpTo(DamageReplayRecord r, double timeS)
+        {
+            _step = StepAt(r, timeS);
+            _playing = false;
+            _playClock = 0;
+        }
+
+        /// <summary>
+        /// The 3D X-ray of the engine's own model at the playhead: left drag orbits, right or middle drag pans, the wheel zooms,
+        /// a double-click frames the ship again.
+        /// </summary>
+        void DisplayXRay(DamageReplayRecord r, DamageReplay replay, double timeS)
+        {
+            var model = replay.Model!;
+            if (!ReferenceEquals(_xrayRecord, r))
+            {
+                _xrayRecord = r;
+                _xrayCamera.Frame(model);
+            }
+            int colour = (int)_xrayOptions.HullColour;
+            ImGui.SetNextItemWidth(110);
+            if (ImGui.Combo("Hull##xrayHull", ref colour, HullColourNames, HullColourNames.Length))
+                _xrayOptions.HullColour = (XRayHullColour)colour;
+            ImGui.SameLine();
+            ImGui.Checkbox("Bulkheads", ref _xrayOptions.ShowBulkheads);
+            ImGui.SameLine();
+            ImGui.Checkbox("Callouts", ref _xrayOptions.ShowCallouts);
+            ImGui.SameLine();
+            ImGui.Checkbox("Wire", ref _xrayOptions.ShowHullWire);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(90);
+            ImGui.SliderFloat("##xrayHullAlpha", ref _xrayOptions.HullAlpha, 0, 1, "hull %.2f");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(90);
+            ImGui.SliderFloat("##xrayModuleAlpha", ref _xrayOptions.ModuleAlpha, 0, 1, "modules %.2f");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Front"))
+                _xrayCamera.SetView(0f, 8f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Side"))
+                _xrayCamera.SetView(90f, 5f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Top"))
+                _xrayCamera.SetView(90f, 89.5f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Reset"))
+                _xrayCamera.Frame(model);
+
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, Math.Max(220, ImGui.GetContentRegionAvail().Y * 0.6f));
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##xrayCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
+            bool hovered = ImGui.IsItemHovered();
+            var io = ImGui.GetIO();
+            if (ImGui.IsItemActive())
+            {
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    _xrayCamera.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                    _xrayCamera.Pan(io.MouseDelta.X, io.MouseDelta.Y);
+            }
+            if (hovered && io.MouseWheel != 0)
+            {
+                ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                _xrayCamera.Zoom(io.MouseWheel);
+            }
+            if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                _xrayCamera.Frame(model);
+
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(origin, origin + size, Colour(0.04f, 0.05f, 0.07f, 1));
+            draw.PushClipRect(origin, origin + size, true);
+            _xrayCamera.Update(origin, size);
+            _xray.Build(_xrayCamera, replay, timeS, _xrayOptions);
+            _xray.Draw(draw);
+            string when = timeS < 0 ? "before" : FormattableString.Invariant($"t = {timeS * 1e3:0.###} ms");
+            draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1),
+                FormattableString.Invariant($"{r.EngineId}'s own model: {model.LengthM:0.#} x {model.BeamM:0.#} x {model.HeightM:0.#} m, {model.Plates.Count} plates, {model.Modules.Count} modules   {when}"));
+            draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1),
+                "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. The engine places modules itself: not the designer's layout.");
+            draw.PopClipRect();
+        }
+
+        /// <summary>The engine's name and category for <paramref name="slot"/>, else the slot's name from the record.</summary>
+        static (string Name, string Category) ModuleOf(DamageReplayRecord r, DamageReplay replay, string slot)
+        {
+            var module = replay.Model?.Modules.FirstOrDefault(m => m.SlotId == slot);
+            if (module != null)
+                return (module.Name, module.Category);
+            return (r.Slots.FirstOrDefault(s => s.SlotId == slot)?.Name ?? slot, "");
+        }
+
+        /// <summary>
+        /// Every module's hit points before the batch, at the playhead and after it, with its fire, leak and detonation flags
+        /// (<see cref="DamageReplay.Modules"/>). "Changed only" hides modules the batch left alone.
+        /// </summary>
+        void DisplayStatusTable(DamageReplayRecord r, DamageReplay replay, double timeS)
+        {
+            var status = replay.Modules;
+            if (status == null)
+            {
+                DisplaySlotTable(r, HealthAt(r, _step));
+                return;
+            }
+            var now = XRayRenderer.ModuleStateAt(replay, double.IsNaN(timeS) ? PlayheadTime(r, StepCount(r)) : timeS, 0);
+            var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
+                        | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+            var size = new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y));
+            if (!ImGui.BeginTable("ReplayModules", 10, flags, size))
+                return;
+            float number = ImGui.CalcTextSize("At step 0000").X + ImGui.GetStyle().CellPadding.X * 2;
+            float flag = ImGui.CalcTextSize("Fire").X + ImGui.GetStyle().CellPadding.X * 2;
+            ImGui.TableSetupScrollFreeze(0, 1);
+            ImGui.TableSetupColumn("Module", ImGuiTableColumnFlags.WidthStretch, 1.4f);
+            ImGui.TableSetupColumn("Category", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+            ImGui.TableSetupColumn("Slot", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+            ImGui.TableSetupColumn("Before", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("At step", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("After", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("Max HP", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("Fire", ImGuiTableColumnFlags.WidthFixed, flag);
+            ImGui.TableSetupColumn("Leak", ImGuiTableColumnFlags.WidthFixed, flag);
+            ImGui.TableSetupColumn("Det.", ImGuiTableColumnFlags.WidthFixed, flag);
+            ImGui.TableHeadersRow();
+            foreach (var m in status)
+            {
+                bool changed = m.HpAfter != m.HpBefore || m.OnFire || m.Leaking || m.Detonated;
+                if (_changedOnly && !changed)
+                    continue;
+                var (name, category) = ModuleOf(r, replay, m.SlotId);
+                float health = now.TryGetValue(m.SlotId, out var st) ? st.Health : 1f;
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.Text(name);
+                ImGui.TableNextColumn();
+                ImGui.Text(category);
+                ImGui.TableNextColumn();
+                ImGui.Text(m.SlotId);
+                ImGui.TableNextColumn();
+                ImGui.Text($"{m.HpBefore:0.#}");
+                ImGui.TableNextColumn();
+                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(HealthColour(health, 1)), $"{health * m.MaxHp:0.#}");
+                ImGui.TableNextColumn();
+                ImGui.Text(m.HpAfter <= 0 ? "destroyed" : $"{m.HpAfter:0.#}");
+                ImGui.TableNextColumn();
+                ImGui.Text($"{m.MaxHp:0.#}");
+                ImGui.TableNextColumn();
+                ImGui.Text(m.OnFire ? "yes" : "");
+                ImGui.TableNextColumn();
+                ImGui.Text(m.Leaking ? "yes" : "");
+                ImGui.TableNextColumn();
+                ImGui.Text(m.Detonated ? "yes" : "");
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>The Modules tab: the ship's module counts after the batch, then the module table.</summary>
+        void DisplayModules(DamageReplayRecord r, DamageReplay replay, double timeS)
+        {
+            var status = replay.Modules!;
+            int destroyed = status.Count(m => m.HpAfter <= 0);
+            int damaged = status.Count(m => m.HpAfter > 0 && m.HpAfter < m.MaxHp);
+            ImGui.Text($"After the batch: {status.Count - destroyed - damaged} intact, {damaged} damaged, {destroyed} destroyed   "
+                       + $"fires {status.Count(m => m.OnFire)}, leaks {status.Count(m => m.Leaking)}, detonations {status.Count(m => m.Detonated)}");
+            DisplayStatusTable(r, replay, timeS);
+        }
+
+        /// <summary>One row per shot; picking a row moves the playhead to the shot's start.</summary>
+        void DisplayShots(DamageReplayRecord r, IReadOnlyList<ReplayShot> shots)
+        {
+            var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
+                        | ImGuiTableFlags.ScrollX | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
+            if (!ImGui.BeginTable("ReplayShots", 13, flags, new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y))))
+                return;
+            ImGui.TableSetupScrollFreeze(1, 1);
+            foreach (var name in new[] { "#", "Projectile", "Warhead", "Verdict", "Plate", "Zone", "Angle", "Nominal mm", "Effective mm", "Pen. mm",
+                         "km/s in / out", "Spall / burst", "Solve ms" })
+                ImGui.TableSetupColumn(name);
+            ImGui.TableHeadersRow();
+            foreach (var shot in shots)
+            {
+                var hit = shot.FirstImpact;
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                if (ImGui.Selectable($"{shot.Index + 1}##shot{shot.Index}", false, ImGuiSelectableFlags.SpanAllColumns))
+                    JumpTo(r, shot.StartS);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(FormattableString.Invariant($"Starts at {shot.StartS * 1e3:0.###} ms, lasts {shot.DurationS * 1e3:0.###} ms. Volumetric samples {shot.VolumetricSamples}{(shot.Seam ? ", on a seam" : "")}. Click: move the playhead here."));
+                ImGui.TableNextColumn();
+                ImGui.Text(shot.Projectile);
+                ImGui.TableNextColumn();
+                ImGui.Text(shot.Warhead);
+                ImGui.TableNextColumn();
+                ImGui.Text(shot.Verdict);
+                ImGui.TableNextColumn();
+                ImGui.Text(hit?.Plate ?? "-");
+                ImGui.TableNextColumn();
+                ImGui.Text(hit?.Zone ?? "");
+                ImGui.TableNextColumn();
+                ImGui.Text(hit == null ? "" : FormattableString.Invariant($"{hit.AngleDeg:0.#}°"));
+                ImGui.TableNextColumn();
+                ImGui.Text(hit == null ? "" : FormattableString.Invariant($"{hit.NominalMm:0.#}"));
+                ImGui.TableNextColumn();
+                ImGui.Text(hit == null ? "" : FormattableString.Invariant($"{hit.EffectiveMm:0.#}"));
+                ImGui.TableNextColumn();
+                ImGui.Text(hit == null ? "" : FormattableString.Invariant($"{hit.PenetrationMm:0.#}"));
+                ImGui.TableNextColumn();
+                ImGui.Text(hit == null ? "" : FormattableString.Invariant($"{hit.VelocityBeforeMs / 1000:0.##} / {hit.VelocityAfterMs / 1000:0.##}"));
+                ImGui.TableNextColumn();
+                ImGui.Text($"{shot.SpallFragments} / {shot.BurstFragments}");
+                ImGui.TableNextColumn();
+                ImGui.Text(FormattableString.Invariant($"{shot.SolveMicroseconds / 1000:0.##}"));
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>Every shot's events in time order, filtered by kind; picking a row moves the playhead to the event.</summary>
+        void DisplayEvents(DamageReplayRecord r, DamageReplay replay)
+        {
+            var events = replay.Shots!.SelectMany(s => s.Events.Select(e => (Shot: s.Index, Event: e))).OrderBy(x => x.Event.TimeS).ToList();
+            var kinds = events.Select(x => x.Event.Kind).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+            ImGui.SetNextItemWidth(200);
+            if (ImGui.BeginCombo("Kind##eventKind", _eventKind ?? "All"))
+            {
+                if (ImGui.Selectable("All", _eventKind == null))
+                    _eventKind = null;
+                foreach (var kind in kinds)
+                    if (ImGui.Selectable($"{kind} ({events.Count(x => x.Event.Kind == kind)})", _eventKind == kind))
+                        _eventKind = kind;
+                ImGui.EndCombo();
+            }
+            var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
+                        | ImGuiTableFlags.ScrollX | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
+            if (!ImGui.BeginTable("ReplayEvents", 10, flags, new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y))))
+                return;
+            ImGui.TableSetupScrollFreeze(1, 1);
+            foreach (var name in new[] { "ms", "Shot", "Kind", "Plate", "Angle", "Nominal mm", "Effective mm", "Pen. mm", "Module", "Note" })
+                ImGui.TableSetupColumn(name);
+            ImGui.TableHeadersRow();
+            int row = 0;
+            foreach (var (shot, e) in events)
+            {
+                row++;
+                if (_eventKind != null && e.Kind != _eventKind)
+                    continue;
+                bool plate = e.Plate != null;
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                if (ImGui.Selectable(FormattableString.Invariant($"{e.TimeS * 1e3:0.###}##event{row}"), false, ImGuiSelectableFlags.SpanAllColumns))
+                    JumpTo(r, e.TimeS);
+                ImGui.TableNextColumn();
+                ImGui.Text($"{shot + 1}");
+                ImGui.TableNextColumn();
+                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(XRayRenderer.EventColour(e.Kind)), e.Kind);
+                ImGui.TableNextColumn();
+                ImGui.Text(e.Plate ?? "");
+                ImGui.TableNextColumn();
+                ImGui.Text(plate ? FormattableString.Invariant($"{e.AngleDeg:0.#}°") : "");
+                ImGui.TableNextColumn();
+                ImGui.Text(plate ? FormattableString.Invariant($"{e.NominalMm:0.#}") : "");
+                ImGui.TableNextColumn();
+                ImGui.Text(plate ? FormattableString.Invariant($"{e.EffectiveMm:0.#}") : "");
+                ImGui.TableNextColumn();
+                ImGui.Text(e.PenetrationMm > 0 ? FormattableString.Invariant($"{e.PenetrationMm:0.#}") : "");
+                ImGui.TableNextColumn();
+                ImGui.Text(e.SlotId == null ? "" : ModuleOf(r, replay, e.SlotId).Name);
+                ImGui.TableNextColumn();
+                ImGui.Text(e.Note ?? "");
             }
             ImGui.EndTable();
         }
