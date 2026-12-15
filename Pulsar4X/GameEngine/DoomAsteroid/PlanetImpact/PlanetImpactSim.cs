@@ -50,23 +50,7 @@ public sealed record PlanetImpactConfig
     public int Threads { get; init; } = Environment.ProcessorCount;
     /// <summary>Steps between progress lines and crater measurements.</summary>
     public int ReportEvery { get; init; } = 200;
-
-    /// <summary>
-    /// Radius round the contact point split to <see cref="MaxLevel"/> before the first step, metres. Null: three impactor radii.
-    /// Wider keeps fine blocks under something on the surface (a colony) that the shock alone would leave coarse.
-    /// </summary>
-    public double? RefineRadiusM { get; init; }
-
-    /// <summary>
-    /// Mass standing on the surface (a colony's installations), each added to the ground block under it as part of the
-    /// undisturbed planet (to its mass and its reference, so it starts at rest). Rings round the impact line, as everything here is.
-    /// Null or empty: none.
-    /// </summary>
-    public IReadOnlyList<SurfaceLoad>? SurfaceLoads { get; init; }
 }
-
-/// <summary>Mass <paramref name="MassKg"/> on the surface <paramref name="DistanceM"/> from the impact point along the surface, of <paramref name="Species"/>.</summary>
-public sealed record SurfaceLoad(double DistanceM, double MassKg, int Species = PlanetModel.Crust);
 
 /// <summary>
 /// Ejecta in flight above the grid: rings of material on Kepler paths. Ejecta that land in the same 0.001 rad of polar angle in
@@ -169,7 +153,6 @@ public sealed class PlanetImpactSim
         Grid = new BlockGrid(Planet, config.RootSizeM, config.RootsR, config.RootsZ, config.MaxLevel);
         _par = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, config.Threads) };
         if (config.ImpactorMassKg > 0) PlaceImpactor();
-        if (config.SurfaceLoads is { Count: > 0 } loads) PlaceLoads(loads);
         MassIn = TotalMassNow();
         EnergyIn = TotalEnergyNow();
     }
@@ -180,18 +163,11 @@ public sealed class PlanetImpactSim
     double SurfaceR => Planet.RadiusM;
     const double QuietSpeedMs = 1e-3;
 
-    /// <summary>The block lies within <paramref name="radiusM"/> of the contact point (on the axis at the surface).</summary>
-    bool InRefineZone(Block b, double radiusM)
-    {
-        double dr = Math.Max(0, b.R1), dz = Math.Max(0, Math.Max(b.Z1 - SurfaceR, SurfaceR - b.Z2));
-        return Math.Sqrt(dr * dr + dz * dz) < radiusM;
-    }
-
     void PlaceImpactor()
     {
         double radius = Config.ImpactorRadiusM;
         double z0 = SurfaceR + radius;
-        double refine = Math.Max(Config.RefineRadiusM ?? 0, 3 * radius);
+        double refine = 3 * radius;
         // Fine blocks around the contact point, graded out by the one-level rule.
         bool any = true;
         while (any)
@@ -217,38 +193,6 @@ public sealed class PlanetImpactSim
             b.MomZ -= m * BlockGrid.MassUnitKg * v;
             b.Energy += (long)Math.Round(0.5 * m * BlockGrid.MassUnitKg * v * v / BlockGrid.EnergyUnitJ);
             ImpactorMassUnits += m;
-        }
-        _faces = null;
-    }
-
-    /// <summary>Mass units each surface load added (rounded per block to whole units of <see cref="BlockGrid.MassUnitKg"/>).</summary>
-    public long LoadMassUnits { get; private set; }
-
-    void PlaceLoads(IReadOnlyList<SurfaceLoad> loads)
-    {
-        // Summed per block first, so many small loads in one block round once.
-        var byBlock = new Dictionary<Block, double[]>();
-        double rs = SurfaceR - 1;
-        foreach (var load in loads)
-        {
-            if (!(load.MassKg > 0) || load.Species < 0 || load.Species >= Block.S) continue;
-            double theta = load.DistanceM / SurfaceR;
-            var b = Grid.LeafAt(rs * Math.Sin(theta), rs * Math.Cos(theta));
-            if (b == null) continue;
-            if (!byBlock.TryGetValue(b, out var kg)) byBlock[b] = kg = new double[Block.S];
-            kg[load.Species] += load.MassKg;
-        }
-        foreach (var (b, kg) in byBlock.OrderBy(kv => kv.Key.Key))
-        {
-            for (int s = 0; s < Block.S; s++)
-            {
-                long m = (long)Math.Round(kg[s] / BlockGrid.MassUnitKg);
-                if (m == 0) continue;
-                b.Mass[s] += m;
-                b.Ref[s] += m;
-                LoadMassUnits += m;
-            }
-            Grid.SetReference(b);
         }
         _faces = null;
     }
@@ -973,8 +917,6 @@ public sealed class PlanetImpactSim
 
     int WantedLevel(Block b)
     {
-        // The kept fine zone (RefineRadiusM) stays at the finest level, so it does not merge back while it is calm.
-        if (Config.RefineRadiusM is double keep && keep > 0 && InRefineZone(b, keep)) return Config.MaxLevel;
         // Moving material, or a pressure off its undisturbed value: a shock or release wave can pass through rock that hardly moves.
         double activity = Math.Max(b.Rho * (b.Vr * b.Vr + b.Vz * b.Vz), Math.Abs(b.PDev));
         if (activity < Config.ActivityFloorPa) return 0;
