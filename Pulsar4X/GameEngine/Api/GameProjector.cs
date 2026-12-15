@@ -2692,7 +2692,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     facilityName = facility.Design.Name;
                     foreach (var candidate in FacilityUpgrade.Candidates(factionInfo, facility.Design))
-                        upgradeTargets.Add(ToUpgradeTarget(entity, lineId, candidate, factionInfo, storage));
+                        upgradeTargets.Add(ToUpgradeTarget(entity, lineId, facility.Design, candidate, factionInfo, storage));
                 }
                 string upgradeReason = "";
                 if (upgradeQueued)
@@ -2785,7 +2785,7 @@ namespace Pulsar4X.Engine.Api
         }
 
         static FacilityUpgradeView ToUpgradeTarget(
-            Entity colony, string lineId, ComponentDesign design, FactionInfoDB factionInfo, CargoStorageDB? storage)
+            Entity colony, string lineId, ComponentDesign current, ComponentDesign design, FactionInfoDB factionInfo, CargoStorageDB? storage)
         {
             bool crate = LocalConstructionJob.IsCrate(design);
             var free = crate ? FacilityUpgrade.FreeCrate(colony, design) : null;
@@ -2812,7 +2812,52 @@ namespace Pulsar4X.Engine.Api
                 Costs = costs,
                 Reason = FacilityUpgrade.Rejection(colony, lineId, design, free) ?? "",
                 IsObsolete = design.IsObsolete,
+                Changes = DesignChanges(factionInfo, current, design),
             };
+        }
+
+        /// <summary>
+        /// The per-unit stats where two component designs differ: size and build cost, crew, industry rates,
+        /// recipe, and the template's numeric display values (whose better direction is not known).
+        /// </summary>
+        static List<DesignStatChange> DesignChanges(FactionInfoDB factionInfo, ComponentDesign current, ComponentDesign design)
+        {
+            var changes = new List<DesignStatChange>();
+            void Add(string name, double oldValue, double newValue, string unit, int betterDirection)
+            {
+                if (oldValue != newValue)
+                    changes.Add(new DesignStatChange(name, oldValue, newValue, unit, betterDirection));
+            }
+
+            Add("Mass", current.MassPerUnit, design.MassPerUnit, "kg", -1);
+            Add("Volume", current.VolumePerUnit, design.VolumePerUnit, "m³", -1);
+            Add("Build points", current.IndustryPointCosts, design.IndustryPointCosts, "", -1);
+            Add("Build energy", current.EnergyCost, design.EnergyCost, "kWh", -1);
+            Add("Crew", current.CrewReq, design.CrewReq, "", -1);
+
+            current.TryGetAttribute<IndustryAtb>(out var oldIndustry);
+            design.TryGetAttribute<IndustryAtb>(out var newIndustry);
+            var oldRates = oldIndustry?.IndustryPoints ?? new Dictionary<string, int>();
+            var newRates = newIndustry?.IndustryPoints ?? new Dictionary<string, int>();
+            foreach (var type in oldRates.Keys.Union(newRates.Keys).OrderBy(id => id, StringComparer.Ordinal))
+            {
+                string name = factionInfo.Data.GetName(type);
+                Add((name.Length > 0 ? name : type) + " rate", oldRates.GetValueOrDefault(type), newRates.GetValueOrDefault(type), "/day", 1);
+            }
+
+            foreach (var resourceId in current.ResourceCosts.Keys.Union(design.ResourceCosts.Keys).OrderBy(id => id, StringComparer.Ordinal))
+                Add(ResolveItemName(factionInfo, resourceId), current.ResourceCosts.GetValueOrDefault(resourceId), design.ResourceCosts.GetValueOrDefault(resourceId), "", -1);
+
+            ComponentTemplateBlueprint? template = null;
+            if (!string.IsNullOrEmpty(design.TemplateID)
+                && !factionInfo.Data.ComponentTemplates.TryGetValue(design.TemplateID, out template))
+                factionInfo.Data.LockedComponentTemplates.TryGetValue(design.TemplateID, out template);
+            foreach (var stat in current.DisplayProperties.Keys.Union(design.DisplayProperties.Keys).OrderBy(n => n, StringComparer.Ordinal))
+            {
+                string unit = template?.Properties?.FirstOrDefault(p => p.Name == stat)?.Units ?? "";
+                Add(stat, current.DisplayProperties.GetValueOrDefault(stat), design.DisplayProperties.GetValueOrDefault(stat), unit, 0);
+            }
+            return changes;
         }
 
         static void CollectRefit(

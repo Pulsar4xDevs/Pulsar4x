@@ -2063,7 +2063,20 @@ public sealed record FacilityUpgradeView(
 
     /// <summary>The design is marked obsolete; an upgrade to it is refused.</summary>
     public bool IsObsolete { get; init; }
+
+    /// <summary>Stats where this design differs from the facility's current design, one row each. Empty when none differ.</summary>
+    public IReadOnlyList<DesignStatChange> Changes { get; init; } = Array.Empty<DesignStatChange>();
 }
+
+/// <summary>One stat that differs between two designs, per unit. A stat one design lacks is 0 on that side.</summary>
+public sealed record DesignStatChange(
+    string Name,
+    double Old,
+    double New,
+    /// <summary>Unit text from the template, or empty.</summary>
+    string Unit,
+    /// <summary>1 when a higher value is better, -1 when a lower one is, 0 when neither is clear.</summary>
+    int BetterDirection);
 
 /// <summary>A ship in transfer range of a shipyard line.</summary>
 public sealed record RefitShipView(int EntityId, string Name, long Mass, bool OverSlip)

@@ -47,6 +47,36 @@ public class FacilityUpgradeTests
     }
 
     [Test]
+    public void UpgradeTarget_ListsOnlyTheStatsThatDiffer()
+    {
+        var world = NewSystem();
+        world.Info.Data.Unlock("iron");
+        var colony = Colony(world, pointsPerDay: 10);
+        var current = Facility(world, "Factory Mk1", "test-factory", rate: 10, siteOnly: true);
+        var better = Facility(world, "Factory Mk2", "test-factory", rate: 30, siteOnly: true);
+        var same = Facility(world, "Factory Mk1 copy", "test-factory", rate: 10, siteOnly: true);
+        better.MassPerUnit = 6_000_000;
+        current.ResourceCosts["iron"] = 50;
+        better.ResourceCosts["iron"] = 40;
+        same.ResourceCosts["iron"] = 50;
+        current.DisplayProperties["Heat"] = 2;
+        better.DisplayProperties["Heat"] = 3;
+        same.DisplayProperties["Heat"] = 2;
+        string lineId = Install(colony, current);
+
+        var targets = Line(colony, lineId).UpgradeTargets;
+        var changes = targets.Single(t => t.DesignId == better.UniqueID).Changes;
+        Assert.That(changes.Select(c => (c.Name, c.Old, c.New, c.BetterDirection)), Is.EquivalentTo(new[]
+        {
+            ("Mass", 5_000_000d, 6_000_000d, -1),
+            (world.Info.Data.GetName(Rate) + " rate", 10d, 30d, 1),
+            (world.Info.Data.GetName("iron"), 50d, 40d, -1),
+            ("Heat", 2d, 3d, 0),
+        }));
+        Assert.That(targets.Single(t => t.DesignId == same.UniqueID).Changes, Is.Empty);
+    }
+
+    [Test]
     public void Eligibility_ListsOnlyOtherDesignsOfTheSameTemplate()
     {
         var world = NewSystem();

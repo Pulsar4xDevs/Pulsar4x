@@ -573,15 +573,7 @@ namespace Pulsar4X.Client
             if (selectedDesign.TemplateName.Length > 0)
                 ImGui.TextDisabled("Template: " + selectedDesign.TemplateName);
             if (selectedDesign.Description.Length > 0)
-            {
                 ImGui.TextWrapped(selectedDesign.Description);
-            }
-            else
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
-                ImGui.TextWrapped("No description.");
-                ImGui.PopStyleColor();
-            }
 
             ImGui.NewLine();
             ImGui.Text("Enter the quantity:");
@@ -716,6 +708,33 @@ namespace Pulsar4X.Client
             if (selected == null)
                 return;
 
+            if (selected.Changes.Count == 0)
+            {
+                ImGui.TextDisabled("No differences");
+            }
+            else if (ImGui.BeginTable("##upgrade-changes", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
+            {
+                foreach (var change in selected.Changes)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(change.Name);
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(StatText(change.Old, change.Unit));
+                    ImGui.TableNextColumn();
+                    ImGui.TextDisabled("->");
+                    ImGui.TableNextColumn();
+                    // BetterDirection 0: no colour, the stat has no clear better side.
+                    int better = Math.Sign(change.New - change.Old) * change.BetterDirection;
+                    if (better != 0)
+                        ImGui.PushStyleColor(ImGuiCol.Text, better > 0 ? Styles.GoodColor : Styles.BadColor);
+                    ImGui.TextUnformatted(StatText(change.New, change.Unit));
+                    if (better != 0)
+                        ImGui.PopStyleColor();
+                }
+                ImGui.EndTable();
+            }
+
             ImGui.NewLine();
             ImGui.Text(selected.Kind + "  " + selected.PointCost + " installation points");
             foreach (var cost in selected.Costs)
@@ -739,6 +758,15 @@ namespace Pulsar4X.Client
             if (blocked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(selected.Reason);
         }
+
+        static string StatText(double value, string unit) => unit switch
+        {
+            "kg" => Stringify.Mass(value),
+            "m³" => Stringify.Volume(value),
+            "kWh" => Stringify.EnergyKwh(value),
+            "" => Stringify.Quantity(value),
+            _ => Stringify.Quantity(value) + " " + unit,
+        };
 
         private void RefitSection(int entityId, IndustryView industry, ProductionLineView line, GlobalUIState uiState)
         {
