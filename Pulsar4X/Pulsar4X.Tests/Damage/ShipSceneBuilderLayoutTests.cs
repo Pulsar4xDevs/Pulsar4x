@@ -45,6 +45,16 @@ public class ShipSceneBuilderLayoutTests
             .First(c => c.FactionOwnerID == _faction.Id)).PlanetEntity;
     }
 
+    // NUnit may run a test on another thread than the setup, where this game is not the current one (new ids then fail with
+    // "No game is current on this thread"), depending on which other fixtures share the run.
+    Game.Scope _scope;
+
+    [SetUp]
+    public void EnterGame() => _scope = _game.EnterScope();
+
+    [TearDown]
+    public void LeaveGame() => _scope.Dispose();
+
     static bool IsFuelTank(ComponentDesign d) => d.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.StoreTypeID == ShipDesignLayout.FuelStoreTypeId;
 
     ShipDesign BiggestDesign() => _info.ShipDesigns.Values.OrderByDescending(d => d.Components.Sum(c => c.count)).ThenBy(d => d.UniqueID, StringComparer.Ordinal).First();
