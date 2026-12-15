@@ -33,16 +33,9 @@ the same place, as in the side view; a cell standing for several installations i
 - `ToBody` maps a site point onto the sphere (the ground follows the curve: 0.49 m drop 2.5 km out on Earth); `SurfaceDistanceM`;
   `OnImpactAxis` gives a site point's ring coordinates in the planet impact model's axisymmetric frame.
 
-**The planet model sees the colony.** `PlanetImpactConfig` has two new optional fields (null keeps Marie's runs unchanged):
-- `SurfaceLoads`: mass on the surface at a distance from the impact point. Each is added to the ground block under it as part of the
-  undisturbed planet (mass and reference), so it starts at rest and moves with the ground. `ColonyImpact` adds each cell's above-ground
-  mass this way.
-- `RefineRadiusM`: blocks within it start and stay at the finest level (the regrid's wanted level), so the colony's ground is fine
-  even where the shock alone would leave it coarse. Without the "stay" part the zone merged straight back while calm.
-
-The colony's real body is used for the radius. Its layers are a land planet in Earth's proportions (`ColonyImpact.LandPlanet`: core
-54.6 %, crust 30 km, 200 m regolith; verify), on Marie's `PlanetModel.Materials`, since the quickstart colony is on land and her Earth
-has a 4 km ocean.
+The first version fed the colony to our planet model copy through two optional `PlanetImpactConfig` fields, `SurfaceLoads` and
+`RefineRadiusM`. Since the damage moved to DamageSim3D's colony model nothing used them, and they and their test were removed
+(2026-12-16, job ellie-colonies).
 
 ## 3. The rock (`ColonyImpact.Run`)
 
@@ -76,7 +69,7 @@ starts at broken windows). Losses under 1 % are dropped. Casualties: the sum of 
 SandSim: kept only as an option (`ColonyImpactOptions.Section`, off by default). DamageSim3D's colony model gives no time history or
 section picture, so with the option on SandSim's scaled section (`ColonyImpactSection`) still feeds the Hit Replay Plan tab with its
 keyframes; its damage is not used. The dev autotest turns it on for the 10 m rock. Our planet model copy (`DoomAsteroid/PlanetImpact/`)
-and its `SurfaceLoads` / `RefineRadiusM` additions are no longer used by the colony impact (kept; their tests stay).
+is no longer used by the colony impact (kept); its `SurfaceLoads` / `RefineRadiusM` additions were removed.
 
 Results on the test quickstart colony (32 installations, 8,000 people), 17 km/s, straight down, 2865 kg/m³:
 
@@ -117,15 +110,17 @@ formulas (they use the Earth's), atmospheric break-up of small rocks, and global
 - Hardness classes in the base mod are first guesses (prefabs Light; halls and offices Medium; mines, factories, refineries,
   spaceport, City Hall Heavy; the fission plant Hardened). They are data, easy to change.
 - The rock speed 17 km/s and density 2865 kg/m³ are Marie's defaults (verify).
-- The Hit Replay Plan tab draws the section with the viewer's ship half-turn: the ground is at the top and east on the left (as for the
-  existing colony strike replays).
+- The Hit Replay Plan tab draws a colony's side cut upright, east on the right and up at the top (since 2026-12-16; a scene with
+  ground slots gets an upright `ReplayCanvas`). Ship scenes keep the half turn. This also turns the colony strike replays upright.
 
 ## 7. The doom asteroid (Ellie)
 
-The Doom Asteroid Impact scenario's `DefaultStart` now sets Ellie: `DoomAsteroidDiameterM` 5500, `DoomAsteroidMaterial` "rock" (the
-PartMat's 2700 kg/m³ sets the mass, 2.4e14 kg), `DoomAsteroidSpeedMs` 17000 (the approach direction is kept and scaled),
-`DoomAsteroidAngleDeg` 45 (stored in `DoomsdayAsteroidDB.ImpactAngleDeg`). Without them the built-in 1 km, 1.5e12 kg rock stays (the
-normal end-of-life start is unchanged). The doom impact still does not call `ColonyImpact` on Earth's colonies.
+The Warp Tech Start's `DefaultStart` sets Ellie (since 2026-12-16; before, only the test scenario did): `DoomAsteroidDiameterM` 5500,
+`DoomAsteroidMaterial` "rock" (the PartMat's 2700 kg/m³ sets the mass, 2.4e14 kg), `DoomAsteroidSpeedMs` 17000 (the approach direction
+is kept and scaled), `DoomAsteroidAngleDeg` 45 (stored in `DoomsdayAsteroidDB.ImpactAngleDeg`). So the normal 50-year end-of-life start
+and every start built on the Warp Tech Start (Early Tech, user scenarios, the Doom Asteroid Impact test start, which now only sets
+`DoomAsteroidDays`) use her. A start that sets none of them keeps the built-in 1 km, 1.5e12 kg rock (`AsteroidFactory`). A 5.5 km rock
+reflects about 30 times the light of the 1 km one, so the home sensors see it about 5.5 times further out than sensor-rework.md's half AU.
 
 Chosen from the explicit `DoomAsteroidTuning` sweep: DamageSim3D's direct effects over a world with people and installations spread
 evenly over the sphere kill well under 1 % at any size up to 6 km (installations untouched beyond about 1,300 km for 5.5 km); the
@@ -133,3 +128,52 @@ global effects (dust, cold, famine, fires) are not in DamageSim3D, so the sweep 
 through about 25 % dead at 3e5 Mt and 95 % at 1e7 Mt (from memory: Chapman and Morrison 1994, Toon et al. 1997; verify). 5.5 km at
 17 km/s is 8.2e6 Mt, 0.08 × Chicxulub, and leaves about 6 % alive. The angle changes only the crater in this model.
 
+### 7.1 The impact on every colony, and the global effects (since 2026-12-16)
+
+`DoomAsteroidProcessor.Impact` now calls `DoomAsteroidStrike.Run` after the SandSim slice:
+
+- **Impact point:** the target's surface point facing the way the rock comes from (against its velocity relative to the target at the
+  predicted impact date, from the two orbits). The game puts every colony of a body at one point (Earth's four at the same place), so
+  today they all share one distance.
+- **Direct effects:** `ColonyImpact.Run` on every colony on the target (`ColonyInfoDB.PlanetEntity`), each at its own distance and bearing
+  from the impact point, written back as a single colony impact (installations, casualties, `ColonyStrikeDB`, log line). No Hit Replay
+  per colony (the colony may be thousands of km away; the X-ray would be a continent of empty ground). Colonies on other bodies are
+  not touched.
+- **Global effects** go through a record so DamageSim3D can fill it later (`DoomAsteroid/GlobalImpactEffects.cs`):
+  - `GlobalImpactInputs`: the rock's mass, radius, speed and angle, the body's radius and gravity (DamageSim3D's `ImpactorSpec` plus
+    the body).
+  - `GlobalImpactOutputs`: `EnergyJ`, `DustMassKg`, `SootMassKg`, and optionally `SunlightLossFraction` and `CoolingK`.
+  - `IGlobalImpactEffects.Estimate(inputs) → outputs`. Pulsar's `PulsarGlobalImpactEstimate` fills dust (1e6 kg per Mt) and soot
+    (1e5 kg per Mt) and leaves the optional two empty (all verify). A DamageSim3D estimator would implement the same interface;
+    `DoomAsteroidStrike.Run(asteroid, estimator)` takes it.
+- **Game side** (`ImpactAftermath.From(outputs, bodyRadius)`, reads only the record):
+  - famine death share: the old logistic curve, now in log lofted mass (dust + soot) through 25 % at 3.3e11 kg and 95 % at 1.1e13 kg,
+    which with Pulsar's estimate is exactly the old curve in log energy (25 % at 3e5 Mt, 95 % at 1e7 Mt; verify);
+  - optical depth (3 and 9 m²/g for dust and soot, verify) or the given sunlight loss; crop-yield loss = sunlight loss; cooling (given,
+    or 20 K × loss, verify); recovery years (half-life 0.5 yr down to optical depth 0.05, verify); industry factor (1 − loss / 2) and
+    growth factor (1 − loss), Pulsar's choices.
+  - Applied now: the famine toll only, once, at the impact, to each target colony's people **after** the direct deaths (nobody dies
+    twice; the strike record holds only the direct deaths). Crop loss, cooling, recovery, industry and growth are worked out but not yet
+    used by any processor.
+- The impact event says how many died outright and in the impact winter and the share of the target's people alive.
+
+Ellie in the Doom Asteroid Impact scenario (seed 12345; the 50-year start lands at the same place, 17,793 km away): the impact point is
+17,502 km from Earth's colonies (near the far side), so they take no direct damage; the famine share is 93.7 %:
+
+| Colony | Distance | Installations destroyed | People | Killed directly | Famine | Left |
+|---|---|---|---|---|---|---|
+| Earth HQ | 17,502 km | 0 of 32 | 8,000 | 0 | 7,498 | 502 |
+| Americas Compact | 17,502 km | 0 of 272 | 1,000,000 | 0 | 937,308 | 62,692 |
+| Sino-Pacific Coalition | 17,502 km | 0 of 265 | 1,000,000 | 0 | 937,308 | 62,692 |
+| Euro Consortium | 17,502 km | 0 of 264 | 1,000,000 | 0 | 937,308 | 62,692 |
+| Earth | | 0 of 833 | 3,008,000 | 0 | 2,819,422 | 188,578 (6.27 %) |
+
+Had the impact point been near the colonies (all four at the same distance): 300 km, 829 of 833 destroyed and 1.1 % left; 600 km, 803
+and 2.8 %; 1,000 km, 120 and 5.8 %; 2,000 km and beyond, none and 6.3 %. Only a hit within about 250 km drops below 1 %. No retune.
+
+Tests: `DoomAsteroidStrikeTests` (the 50-year start sets Ellie from the Warp Tech data; every Earth colony struck once, the famine takes
+a share of who is left, 1–10 % survive; the impact event; another estimator replaces Pulsar's; Pulsar's estimate gives the old curve).
+
+Not done: air bursts. DamageSim3D's colony API has no break-up or burst height (its `ImpactorSpec` has mass, radius, speed and angle
+only), so a small stony rock still craters; not built on the Pulsar side. Industry and growth hits over the recovery years, and
+famine deaths spread over time, wait for Jon.
