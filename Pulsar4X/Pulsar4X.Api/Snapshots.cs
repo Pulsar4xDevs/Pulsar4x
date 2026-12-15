@@ -2338,6 +2338,12 @@ public sealed record ConstructionJobView(
 {
     /// <summary>Colony a ship job mounts on. Empty when the actor mounts on itself.</summary>
     public string TargetName { get; init; } = "";
+
+    /// <summary>Design the job builds. With <see cref="ComponentId"/>, names the job for a move command.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>Crate a mount names. Null for an assemble.</summary>
+    public int? ComponentId { get; init; }
 }
 
 /// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>

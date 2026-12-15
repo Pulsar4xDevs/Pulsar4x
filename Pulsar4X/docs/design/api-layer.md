@@ -178,6 +178,8 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
    FIFO queue with progress, and the faction's queueable installation designs) with
    `AddToConstructionQueueCommand` and, since local-construction jobs carry no id,
    `MoveConstructionJobCommand`/`RemoveConstructionJobCommand` addressing jobs by queue position.
+   A Build Queue drag sends one `MoveConstructionJobToIndexCommand` (position, clamped target, and the job's
+   design and crate from `ConstructionJobView.DesignId`/`ComponentId`; refused if the job at that position differs).
    Both tabs render via new snapshot-based `ColonyProductionDisplay`/`ColonyConstructionDisplay`
    singletons (the engine `IndustryDisplay`/`ConstructionDisplay` remain for the unported
    EntityWindow).
@@ -499,7 +501,7 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
   `GoToBodyCommand`, `WarpToBodyCommand`, `CirculariseCommand`, `ChangeAltitudeCommand`, `MatchOrbitCommand`,
   `UninstallComponentCommand`, `InstallComponentCommand`, `QueueIndustryJobCommand`,
   `EditIndustryJobCommand`, `ChangeIndustryJobPriorityCommand`, `CancelIndustryJobCommand`, `AddToConstructionQueueCommand`,
-  `MoveConstructionJobCommand`, `RemoveConstructionJobCommand`), `CommandResult`.
+  `MoveConstructionJobCommand`, `MoveConstructionJobToIndexCommand`, `RemoveConstructionJobCommand`), `CommandResult`.
 - Events: `GameEventType`, `GameEventEnvelope`, `LogEvent` (the faction's game log, on
   `IClientGalaxy.EventLog`).
 - Interfaces: `IGameServer`, `IGameClient`, `IClientGalaxy`, `IClientSystem`.

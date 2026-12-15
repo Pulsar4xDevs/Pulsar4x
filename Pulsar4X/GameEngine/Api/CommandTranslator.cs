@@ -167,6 +167,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(RecycleComponentCommand)] = TranslateRecycleComponent,
                 [typeof(UpgradeFacilityCommand)] = TranslateUpgradeFacility,
                 [typeof(MoveConstructionJobCommand)] = TranslateMoveConstructionJob,
+                [typeof(MoveConstructionJobToIndexCommand)] = TranslateMoveConstructionJobToIndex,
                 [typeof(RemoveConstructionJobCommand)] = TranslateRemoveConstructionJob,
             };
         }
@@ -3390,6 +3391,18 @@ namespace Pulsar4X.Engine.Api
             return move.MoveUp
                 ? Dispatch(MoveUpInConstructionQueueOrder.Create(commanded, job))
                 : Dispatch(MoveDownInConstructionQueueOrder.Create(commanded, job));
+        }
+
+        private CommandResult TranslateMoveConstructionJobToIndex(Entity faction, Entity commanded, GameCommand command)
+        {
+            var move = (MoveConstructionJobToIndexCommand)command;
+            if (!TryGetConstructionJob(commanded, move.QueueIndex, out var job))
+                return CommandResult.Reject($"No construction job at queue position {move.QueueIndex}.");
+            // The queue may have changed since the client read it: refuse rather than move another job.
+            if (job.Design.UniqueID != move.DesignId || job.Instance?.ID != move.ComponentId)
+                return CommandResult.Reject("The construction queue has changed. Try the move again.");
+
+            return Dispatch(MoveInConstructionQueueToIndexOrder.Create(commanded, job, move.TargetIndex));
         }
 
         private CommandResult TranslateRemoveConstructionJob(Entity faction, Entity commanded, GameCommand command)

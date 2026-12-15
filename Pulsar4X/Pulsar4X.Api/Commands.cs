@@ -860,6 +860,17 @@ public sealed record UpgradeFacilityCommand(
 /// <summary>Move a job in the local-construction queue by its current position.</summary>
 public sealed record MoveConstructionJobCommand(int TargetEntityId, int QueueIndex, bool MoveUp) : GameCommand(TargetEntityId);
 
+/// <summary>Move a job in the local-construction queue from <paramref name="QueueIndex"/> to <paramref name="TargetIndex"/>,
+/// in one step. The target is clamped to the queue. Jobs carry no id, so <paramref name="DesignId"/> and
+/// <paramref name="ComponentId"/> (the crate a mount names, null for an assemble) must match the job at
+/// <paramref name="QueueIndex"/>; if the queue changed since the client read it, the command is refused.</summary>
+public sealed record MoveConstructionJobToIndexCommand(
+    int TargetEntityId,
+    int QueueIndex,
+    int TargetIndex,
+    string DesignId,
+    int? ComponentId = null) : GameCommand(TargetEntityId);
+
 public sealed record RemoveConstructionJobCommand(int TargetEntityId, int QueueIndex) : GameCommand(TargetEntityId);
 
 #endregion

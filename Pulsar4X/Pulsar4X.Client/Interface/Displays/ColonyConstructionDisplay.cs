@@ -230,11 +230,14 @@ namespace Pulsar4X.Client
                     int dropTo = ReorderDrop.Target(QueueRowPayload, _dragEntity == entityId ? _dragJob : -1, i);
                     if (dropTo >= 0)
                     {
-                        // One step per command, each at the job's place after the step before.
-                        for (int at = _dragJob; at > dropTo; at--)
-                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobCommand(entityId, at, MoveUp: true));
-                        for (int at = _dragJob; at < dropTo; at++)
-                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobCommand(entityId, at, MoveUp: false));
+                        // The dragged job's design and crate let the engine refuse the move if the queue changed.
+                        // The queue may also have shrunk under the drag; then nothing is sent.
+                        if (_dragJob < queueCount)
+                        {
+                            var dragged = construction.BuildQueue[_dragJob];
+                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
+                                entityId, _dragJob, dropTo, dragged.DesignId, dragged.ComponentId));
+                        }
                         _dragJob = -1;
                     }
                     ImGui.SetCursorScreenPos(contentPos);

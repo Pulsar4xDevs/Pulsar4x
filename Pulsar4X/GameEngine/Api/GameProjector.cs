@@ -2979,6 +2979,8 @@ namespace Pulsar4X.Engine.Api
                     job.Design.Name, job.Kind, job.PointCost, job.PointsAccumulated, job.CurrentItemProgress)
                 {
                     TargetName = targetName,
+                    DesignId = job.Design.UniqueID,
+                    ComponentId = job.Instance?.ID,
                 });
             }
 
