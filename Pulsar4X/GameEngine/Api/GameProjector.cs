@@ -2660,6 +2660,13 @@ namespace Pulsar4X.Engine.Api
                         IsShipDesign = isShipDesign,
                         IsMaterial = isMaterial,
                         IsObsolete = ObsoleteDesigns.IsObsolete(design),
+                        TemplateName = design is Pulsar4X.Components.ComponentDesign templated ? templated.TemplateName ?? "" : "",
+                        Description = design switch
+                        {
+                            Pulsar4X.Components.ComponentDesign c => c.Description ?? "",
+                            ProcessedMaterial m => m.Description ?? "",
+                            _ => "",
+                        },
                     });
                 }
 
@@ -2990,6 +2997,8 @@ namespace Pulsar4X.Engine.Api
                     job.Design.Name, job.Kind, job.PointCost, job.PointsAccumulated, job.CurrentItemProgress)
                 {
                     TargetName = targetName,
+                    DesignId = job.Design.UniqueID,
+                    ComponentId = job.Instance?.ID,
                 });
             }
 

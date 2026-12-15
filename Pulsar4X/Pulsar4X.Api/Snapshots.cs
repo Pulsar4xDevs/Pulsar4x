@@ -2316,6 +2316,13 @@ public sealed record ConstructibleItemView(
 
     /// <summary>The faction marked this design obsolete: a new job for it is refused.</summary>
     public bool IsObsolete { get; init; }
+
+    /// <summary>Component designs: the name of the template the design was made from. Empty for ships and materials.</summary>
+    public string TemplateName { get; init; } = "";
+
+    /// <summary>The design's description: a component design's (evaluated from its template's Description formula),
+    /// or a processed material's. Empty when there is none (ship designs have none).</summary>
+    public string Description { get; init; } = "";
 }
 
 public sealed record IndustryCostItem(
@@ -2355,6 +2362,12 @@ public sealed record ConstructionJobView(
 {
     /// <summary>Colony a ship job mounts on. Empty when the actor mounts on itself.</summary>
     public string TargetName { get; init; } = "";
+
+    /// <summary>Design the job builds. With <see cref="ComponentId"/>, names the job for a move command.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>Crate a mount names. Null for an assemble.</summary>
+    public int? ComponentId { get; init; }
 }
 
 /// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>

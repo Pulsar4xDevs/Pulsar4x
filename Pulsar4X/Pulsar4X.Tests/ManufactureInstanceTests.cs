@@ -278,6 +278,30 @@ public class ManufactureInstanceTests
         Assert.That(disabled.AutoInstallReason, Does.Contain("no installation points"));
     }
 
+    [Test]
+    public void ProductionRow_CarriesTheTemplateNameAndDescription()
+    {
+        var world = NewSystem();
+        Unlock(world.Info, "stainless-steel");
+        world.Info.Data.Unlock("automine");
+        var template = world.Info.Data.ComponentTemplates["automine"];
+        var designer = new ComponentDesigner(template, world.Info.Data, world.Faction.GetDataBlob<FactionTechDB>());
+        designer.Name = "Test RoboMiner";
+        var design = designer.CreateDesign(world.Faction);
+        world.Info.IndustryDesigns[design.UniqueID] = design;
+        var projector = new GameProjector(Game);
+        var colony = Colony(world, withOffice: true);
+
+        var miner = FactoryRow(projector, colony, design.UniqueID);
+        Assert.That(miner.TemplateName, Is.EqualTo("Prefab RoboMiner"));
+        Assert.That(miner.Description, Is.EqualTo(template.Formulas["Description"]));
+        Assert.That(miner.Description, Does.StartWith("A freightable unmanned resources collector"));
+
+        var steel = MaterialRow(projector, colony);
+        Assert.That(steel.TemplateName, Is.Empty);
+        Assert.That(steel.Description, Is.EqualTo("Refined Iron"));
+    }
+
     static ConstructibleItemView FactoryRow(GameProjector projector, Entity colony, string designId)
     {
         var industry = projector.ProjectEntity(colony, colony.FactionOwnerID).GetView<IndustryView>();
