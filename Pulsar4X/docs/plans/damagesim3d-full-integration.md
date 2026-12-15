@@ -1,0 +1,502 @@
+# DamageSim3D: full integration (3D ship in, rich results out)
+
+Date: 15 Dec 2026. Status: **plan only**. No code is changed by this document. Waiting for Jon.
+Branch `ds3d-plan`, from `DamageBranch` 8a4170e13.
+
+Read for this plan (read only):
+
+* Pulsar: `GameEngine/Damage/` (`ShipSceneBuilder.cs`, `ComponentPlacement.cs`, `DamageService.cs`, `DamageReplayStore.cs`,
+  `DamagePluginLoadContext.cs`, `DamageResultApplier.cs`), `Pulsar4X.Damage.Abstractions/` (all), `Ships/ShipDesignLayout.cs`,
+  `Ships/Layout/ShipLayout.cs`, `Ships/Layout/LayoutInputs.cs`, `Ships/Shapes/ComponentShapeSpec.cs`, `Ships/ShipCrew.cs`,
+  `Pulsar4X.Client.Host/DevTools/DamageReplayWindow.cs`, `docs/plans/damage-damagesim3d-plugin-notes.md`,
+  `docs/design/api-layer.md`.
+* Wrapper `Pulsar4x-Damage-DamageSim3D` at e668ebf: `SceneTranslator.cs`, `HitTranslator.cs`, `ReplayBuilder.cs`, `ShipSession.cs`.
+* Engine `DamageSim3D` at bef56f4 (the checked-out commit; the job brief named b8de130): `Model/ShipSpec.cs`, `ShipPresets.cs`,
+  `ShipModel.cs`, `ShipLayout3DBuilder.cs`, `Ballistics/HitReplay3D.cs`, `BallisticSolver3D.cs` (by grep),
+  `Ballistics/ShipDamageState.cs`, `GasFire/DamageSession.cs`, `GasFire/GasFireSim.cs` (by grep), `docs/snapshots.md`,
+  `docs/gasfire.md`, `docs/catchup-benchmark.txt`, `Viewer/XRayRenderer.cs`, `Viewer/ViewerApp.cs`, `Viewer/OrbitCamera.cs`.
+  `Model/MaterialSpec.cs` was **untracked** in that checkout: it is Marie's caller-supplied-materials change, still in progress.
+  It is described here as it was read, and may still change.
+* The armour proposal (`armour-tech-proposal.md`, Tweaker, 15 Dec 2026), for the layer model.
+
+One correction to the brief: Pulsar's layout slice is the **top-down plan** (fore-aft × port-starboard), not a side view. The
+DamageSim3D wrapper stands that plan up as a slab πD/4 tall.
+
+## Summary (recommendations)
+
+1. **The neutral scene grows a 3D and module layer.** Pulsar builds it once, for every engine. A DamageSim3D-only builder is
+   not added to Pulsar. The new fields are init-only, as the contract already does, so the Simple and SandSim engines (and old
+   plugin builds) are unchanged. Each slot gets a module record: name, design id, **role** read from its attributes, mass,
+   volume, crew and mount. `Scene3D` becomes a real 3D ship: a hull body made from the plan outline, module boxes placed from
+   Pulsar's layout, and armour plates that carry zone, layer and standoff.
+2. **Two stages for the DamageSim3D ship.**
+   * Stage 1 needs only the wrapper. Its `ShipSpec` takes real categories, names and hit points from the module layer, Pulsar's
+     hull length, beam and diameter, and per-zone armour. DamageSim3D still packs its own modules.
+   * Stage 2 needs **Marie**. DamageSim3D accepts a *placed* ship: hull stations, module boxes where Pulsar put them, armour
+     layers per zone with a standoff, and gas spaces taken from the model. Hits then land where Pulsar aimed them, and the
+     aim-retargeting workaround goes.
+3. **Materials come from Pulsar's data.** Once Marie's `MaterialSpec` lands, the wrapper passes each `MaterialProfile` straight
+   through (the fields match one for one). The name-guessing `SceneTranslator.ArmourOf` and the tungsten guess go. On Pulsar's
+   side, the hard-coded `DamageMaterials.KnownArmor` table moves into `armor.json`.
+4. **Results in game: tables first, then the 3D X-ray.** The contract's `DamageReplay` grows optional, engine-neutral records:
+   the engine's 3D model as built, a per-shot breakdown, typed events and module status. The Hit Replay window gets three new
+   tabs (Shots, Events, Modules). After that comes a 3D X-ray tab: a Pulsar-side port of DamageSim3D's `XRayRenderer`
+   (painter-sorted triangles into an ImGui draw list, no GPU pipeline). Embedding DamageSim3D's own viewer assembly is **not**
+   recommended. The plugin load context, ImGui.NET version pinning and engine types in the client all argue against it.
+5. **Save: use DamageSim3D's snapshots.** The wrapper's blob becomes `DamageSession.SaveSnapshot()` in place of the replay log.
+   The size is bounded (about 2 to 130 KB for a Xerxes, `docs/catchup-benchmark.txt`) and a load takes 1 to 22 ms. This
+   settles the plugin notes' question 7 (log growth).
+
+---
+
+## 1. Current state
+
+### 1.1 Pulsar
+
+* **Scene.** `ShipSceneBuilder.Build` (`ShipSceneBuilder.cs:52–110`) makes one plan slice, `ShipLayout.SliceDepthM` = πD/4 deep
+  (`LayoutRules.cs:17`).
+  * Each live component's zones become blocks (`AddComponent`, 164–198). Each block has a `BlockContents` read from the shape
+    zone's contents word (`ContentsOf`, 261–272).
+  * Armour is one ring of plates of the design's one armour along `ArmorOutlineM` (`AddArmor`, 131–158).
+* **3D today.** `Geometry3D` (307–327) turns every plan block into a box `DepthM` tall about Z = 0, and adds one vertical
+  `ArmorPlate3D` per outline edge, all of the same material and thickness. This is the "slab".
+* **Contract 3D types** (`Scene.cs:187–194`):
+  * `Scene3D(Plates, Modules)`.
+  * `ArmorPlate3D(Vertices, ThicknessM, MaterialKey)`: no zone and no layer.
+  * `ModuleVolume3D(SlotId, Center, HalfExtents, MaterialKey, MassKg, Contents)`: no name, no role, one entry per block rather
+    than per slot.
+* **No role in the scene.** What a component *is* never reaches an engine; only its zones' contents words do. Pulsar does
+  classify components for the layout: `ShipDesignLayout.CategoryOf` (`ShipDesignLayout.cs:116–135`, `CoreCategory` in
+  `LayoutInputs.cs:21–35`) gives Engines, Weapons, Sensors, Solar, Reactor, Bridge, Crew, Fuel, Cargo or Other.
+  `ShipCrew.IsBridge` uses `AdminSpaceAtb` (`ShipCrew.cs:124`).
+* **No hit points.** Pulsar components have only `HealthPercent` (0..1). Engines report health per slot (`ComponentDamage`,
+  `Results.cs:304`), and `DamageResultApplier` writes it back.
+* **Hull size.** Diameter D comes from `ShipDesign.HullDiameterM` or `DiameterForVolume` (`ShipDesignLayout.cs:60–73`).
+  Ships are "roughly 4-way symmetric (there is no up)" (`ShipLayout.cs:27`).
+* **Hash.** The scene hash covers the plan structure only (`Hash` and `StructureHash`, 334–368), not `Geometry3D`.
+* **Replay store.** `DamageReplayStore` holds the last 50 hits in memory and never saves them (`DamageReplayStore.cs:14`).
+  * A `DamageReplayRecord` keeps the plan as a `DamageReplayScene` (outline and zones, `SnapshotOf`, 116–124), the impacts, the
+    engine's `DamageReplay`, and the before and after health of every slot.
+  * `DamageService.Prepare` asks for `ReplayDetail.Full` on hits a player can see (`DamageService.cs:347–349`).
+* **Replay window.** `Pulsar4X.Client.Host/DevTools/DamageReplayWindow.cs` (969 lines) draws the plan top-down. It shows
+  components coloured by health, impact arrows, the engine's rays per frame, keyframe grids when an engine sends them, and a
+  slot table (Component, Slot, Before, At step, After, Result). It has nothing 3D.
+* **Plugin boundary.** Plugins load in their own `DamagePluginLoadContext`. Only `Pulsar4X.Damage.Abstractions` is shared
+  (`DamagePluginLoadContext.cs:12`), so the client cannot see any DamageSim3D type.
+* **Legacy.** `ComponentPlacement.cs` is the old plan-view bitmap code (`CreateComponentByteArray`, `CreateShipBmp`). No engine
+  uses it. It plays no part in this plan.
+
+### 1.2 Wrapper (`Pulsar4X.Damage.DamageSim3D`)
+
+* **`SceneTranslator.Translate`** (`SceneTranslator.cs:44–121`):
+  * Hull = plan length × plan width × slice depth, with a floor of 6 × 2.5 × 2.5 m.
+  * The **thickest** plate's material and thickness go on **all five zones** (114–119).
+  * One `ComponentSpec` per slot, **named by its slot id** ("s12"), with mass = Σ block mass and volume = Pulsar's slot box.
+  * Category by `CategoryOf` (129–140): explosive → magazine, fuel → tank, coolant → reactor, machinery → engine,
+    crew → bridge, electronics → sensor, cargo → cargo, anything else → structure. **No slot is ever a Weapon.**
+  * HP by the preset formula, `BaseHp × clamp(∛V / 2, 0.6, 2.2) × hpScale`.
+  * Armour material by name (`ArmourOf`, 159–175) into one of six enum values.
+* **Layout.** `ShipLayout3DBuilder` packs the modules itself. `HitTranslator` (header comment, 25–31) casts the hit through
+  Pulsar's slot boxes and re-aims it at the same relative point of that slot's DamageSim3D module.
+* **Replay.** `ReplayBuilder` gives moments (event kind, plate name, note, module destroyed), one projectile track per shot,
+  health frames, and every segment as a `ReplayRay` with no kind (`ReplayBuilder.cs:68–69`). DamageSim3D's per-shot verdict,
+  angle, penetration and fragment counts are dropped.
+* **State.** `ShipSession` saves a replay **log** (spec, shots, step counts) and keeps a SHA-256-keyed cache. The vendored
+  engine predates snapshots.
+
+### 1.3 Engine and viewer (Marie)
+
+* **`ShipSpec`** (`ShipSpec.cs:85–99`): length, beam, height, an `ArmourSpec` of five `ZoneArmour(ArmourMaterial, mm)` (one
+  plate per zone), components `(Id, Name, Category, MassKg, VolumeM3, Hp)`, and the bulkhead thickness.
+* **`ComponentCategory`** has nine values: Reactor, Engine, FuelTank, Magazine, Bridge, Sensor, Weapon, Cargo, Structure. The
+  category drives behaviour:
+  * Fuel tanks leak and catch fire, a magazine detonates, a reactor breaches (`BallisticSolver3D.cs:974–1005`).
+  * Weapon and Sensor modules take HE fragment damage as exposed mounts (875).
+  * The category sets a module's RHA-equivalent per metre (`ShipModel.cs:52–72`).
+  * The packer chooses a compartment and lane by category (`ShipLayout3DBuilder.cs:211–240`).
+* **Hull.** `ShipLayout3DBuilder.Build` makes a fixed octagonal hull of seven stations: 112 hull triangles and four bulkheads
+  at fixed fractions. A plate's zone comes from its position and normal (98–103).
+* **The gas sim is tied to that hull.** `GasFireSim` takes its spaces from `ShipLayout3DBuilder.SpaceBounds`,
+  `HullVolumeBetween(spec, …)` and `InsideHull(spec, …)` (`GasFireSim.cs:111–142, 230`), all worked out from the spec's
+  length, beam and height and the fixed stations, not from the model.
+* **`ShipModel`'s constructor is public** (`ShipModel.cs:91–105`): plates, modules, bulkhead stations and hull mesh. A caller
+  could build a model, but the gas sim would still assume the octagon hull.
+* **Snapshots** (`docs/snapshots.md`): `SaveSnapshot` / `TryLoadSnapshot`, an exact round trip.
+  * A snapshot holds a fingerprint of the model and of the gas config.
+  * Its size grows with the number of distinct holes, not the number of hits.
+  * `RecentHits` keeps a ring of `HitReplay3D` for animation; it is not saved.
+* **`HitReplay3D`** (`HitReplay3D.cs:134–184`): segments with a kind, events (kind, time, plate, angle, nominal, effective and
+  penetration mm, velocities, note), module hits (HP before and after), breaches, debris clouds, verdict, first impact, spall
+  and burst fragment counts, and the solve time.
+* **Viewer.**
+  * `XRayRenderer.Draw(ImDrawListPtr, OrbitCamera, ShipModel, ShipDamageState, replays, playTime, flashWindow, options, aim)`
+    is about 300 lines. It draws painter-sorted triangles into an ImGui draw list: "no GPU pipeline needed" (`XRayRenderer.cs:19–22`).
+  * The viewer's panels (`ViewerApp.cs:325–565`): Ship (hull size, plate counts, armour per zone), Shot Breakdown (verdict,
+    plate, angle, nominal and effective mm, penetration, velocity, fragments, an event table, modules hit this shot), and
+    Ship status (intact, damaged and destroyed counts, fires, leaks, detonations, a module table).
+  * It pins ImGui.NET 1.90.1.1 and SDL3-CS 3.3.7. Pulsar uses its own `Libs/ImGui.NET.dll`.
+* **`MaterialSpec`** (in progress, untracked): it mirrors `MaterialProfile`'s ten positional fields "one to one and in the same
+  order". It adds optional init-only refinements: fracture strain, sound speed, Hugoniot slope, Young's modulus, latent heats,
+  boiling point and combustion. It has six presets that reproduce the old enum, `FromPreset`, `ContentHash` and
+  `WriteTo` / `ReadFrom`.
+* **Licence.** DamageSim3D is GPL-3.0 with the LGPL-3.0 addition (COPYING, COPYING.LESSER), and so is the wrapper (e668ebf).
+  Pulsar is GPL-3.0-or-later, so either may be linked or ported into Pulsar.
+
+## 2. The gap
+
+| DamageSim3D viewer shows | In Pulsar today | Missing piece | Fixed in |
+|---|---|---|---|
+| Real hull, 52 × 9.5 × 8.5 m, 112 plates, bulkheads | DamageSim3D's octagon hull at plan length × width × πD/4 | Pulsar's own hull size (D) and shape | §3.2: stage 1 size, stage 2 shape (Marie) |
+| Per-zone armour, each zone its own material and mm | Thickest plate on all five zones | Zones and layers from Pulsar | §3.4 |
+| Named modules: Bridge, Torpedo tube, CIWS, Fire control… | Modules named "s12", category guessed from contents, never Weapon | Role and name per slot | §3.3 |
+| Module HP | Preset formula on a guessed category | Same formula, right category; Pulsar has no HP | §3.3 |
+| Materials from a physics table | Name → six-value enum | `MaterialProfile` → `MaterialSpec` | §3.5 (Marie's queued change) |
+| X-ray hit-cam with spall and debris rays | 2D plan with untyped rays | 3D model and segment kinds in the replay; a 3D view | §4 |
+| Shot breakdown | Moment labels only | Per-shot record in the replay | §4.3 |
+| Event list | Moments (text) | Typed events | §4.3 |
+| Module health, fires, leaks, detonations | Slot health before and after | Module status in the replay | §4.3 |
+
+---
+
+## 3. Part 1: building the 3D ship
+
+### 3.1 Where the 3D model is built
+
+| | (A) Neutral contract grows a module and 3D layer (**recommended**) | (B) A DamageSim3D-specific builder in Pulsar | (C) The wrapper derives everything from today's scene |
+|---|---|---|---|
+| What | `ShipSceneBuilder` emits module records and a real `Scene3D`; every engine may read them | Pulsar references DamageSim3D types and builds a `ShipSpec` | The wrapper reads more from blocks and component ids |
+| Roles | From attributes, in Pulsar, where the attributes are | Same | Impossible: the wrapper never sees the attributes |
+| Plugin boundary | Kept: Pulsar knows no engine | Broken: Pulsar depends on one engine's model | Kept |
+| Simple and SandSim | Unchanged; they may use roles later | Unchanged | Unchanged |
+| Cost | Contract additions plus a builder pass | Engine coupling and version lockstep | Small, but stays a guess |
+
+(C) is what exists now, and it is the reason the module list is wrong. (B) puts a plugin's types into the game and defeats the
+plugin design. So the recommendation is (A).
+
+**Contract sketch** (all init-only; record names are suggestions):
+
+```csharp
+public sealed record ShipScene(...) {
+    public IReadOnlyList<SceneModule>? Modules { get; init; }       // one per component slot, slot id order
+    public HullBody3D? Hull { get; init; }                          // optional; see §3.2
+}
+
+public sealed record SceneModule(string SlotId, string DesignId, string Name, ModuleRole Role,
+    double MassKg, double VolumeM3, int Crew, ModuleMount Mount, IReadOnlyList<ModuleRole> AlsoRoles);
+
+public enum ModuleRole { Other, Bridge, Crew, Sensor, FireControl, Weapon, Launcher, PointDefence, Magazine,
+    Engine, WarpDrive, JumpDrive, Reactor, Battery, Solar, FuelTank, Cargo, Structure }
+
+public enum ModuleMount { Internal, Straddle, Surface }             // ShipDesignLayout.MountKindOf
+
+// Scene3D, existing records, new init-only fields:
+ArmorPlate3D { string? SlotId; HullZone Zone; int Layer; double StandoffM; }   // Layer 0 = outermost
+ModuleVolume3D { /* one per slot, not per block */ }
+```
+
+`HullZone` mirrors DamageSim3D's five zones (Bow, Broadside, Dorsal, Ventral, Stern), since every 3D engine needs a facing
+name. Pulsar has no "up", so Dorsal and Ventral are simply ±Z.
+
+**Hash.** The 3D layer is derived from the design and layout, which the hash already covers. Even so, the new layer should be
+appended to the hash text, so that a change to the builder itself also drops stale blobs. The cost is a one-time drop of every
+engine blob (SandSim's included) on the first load after the change. Health is kept, as for any blob mismatch
+(`ShipDamageState.BlobMatches`).
+
+### 3.2 Hull
+
+* **Size.**
+  * L is the outline's X extent.
+  * D is the design's hull diameter, `HullDiameterM` or `DiameterForVolume`, the value the layout already used. It should go
+    into the scene: either as a `HullBody3D.DiameterM` or by setting the slice's real height.
+  * Beam is the outline's Y extent; height is D.
+  * Today the wrapper uses πD/4 as the height, which is about 21% too low.
+* **Shape** (`HullBody3D`): stations along X from the plan outline.
+  * At each outline vertex X, the half-width is y(x).
+  * Ships are 4-way symmetric, so the half-height is the same y(x), capped at D/2.
+  * The section is an octagon with DamageSim3D's profile, so its plate zoning and gas sections keep working.
+  * Concave contours (the armour outline is "usually concave", `ShipLayout.cs:39`) give stations whose width steps in and out.
+    That is fine for a lofted body. Bow and stern caps come from the outline's end vertices.
+* **Stage 1:** only L, beam and D cross over (`ShipSpec.LengthM`, `BeamM`, `HeightM`). The hull keeps DamageSim3D's stations.
+* **Stage 2 (Marie):** `ShipSpec` takes optional custom stations (X fraction, half-width and half-height scale, Z offset), the
+  same shape as the private `Station` record (`ShipLayout3DBuilder.cs:16`). `SectionAt`, `InsideHull` and `HullVolumeBetween`
+  then read the spec's stations rather than the static table, so the gas sim follows the hull.
+* **Bulkheads.** Pulsar has none. Keep DamageSim3D's four at fixed fractions for now. Later, Pulsar's layout sections (the
+  cut points `HullContour` uses) could be passed as bulkhead stations (open question 6).
+
+### 3.3 Modules: roles, names and hit points
+
+**Role from attributes.** This lives in Pulsar: a `DamageRoles.Of(ComponentDesign)` beside `ShipDesignLayout.CategoryOf`, first
+match wins. The table also gives the stage 1 DamageSim3D category, which the wrapper applies.
+
+| Pulsar attribute (first match) | `ModuleRole` | DamageSim3D category | Notes |
+|---|---|---|---|
+| `PointDefenceAtb` | PointDefence | Weapon | Before Weapon: CIWS and PD mounts are guns too |
+| `MissileLauncherAtb` | Launcher | Weapon | Torpedo tubes, racks |
+| `GenericBeamWeaponAtb`, `GenericWeaponAtb`, `KineticWeaponAtb` | Weapon | Weapon | Exposed: takes HE fragment damage |
+| `BeamFireControlAtbDB` (and other fire controls) | FireControl | Sensor | As in `ShipPresets.Xerxes` |
+| `SensorReceiverAtb` | Sensor | Sensor | |
+| `AdminSpaceAtb` or `OfficerSlotsAtb` | Bridge | Bridge | `ShipCrew.IsBridge` |
+| `CrewQuartersAtb` | Crew | Structure | Presets use Structure; a Crew category is a Marie wish (§5) |
+| `CargoStorageAtb`, ordnance store | Magazine | Magazine | Detonation chance |
+| `CargoStorageAtb`, `fuel-storage` | FuelTank | FuelTank | Leaks and fire |
+| `CargoStorageAtb`, other | Cargo | Cargo | |
+| `PowerPlantAtb`, `EnergyGenerationAtb` | Reactor | Reactor | Containment breach |
+| `EnergyStoreAtb` | Battery | Structure | Presets call it "Battery bank", Structure |
+| `NewtonionThrustAtb` | Engine | Engine | |
+| `WarpDriveAtb`, `JumpDriveAtb` | WarpDrive, JumpDrive | Engine | |
+| `EnergySolarGenerationAtb` | Solar | Structure | Surface mount |
+| none of these | Other | Structure | |
+
+The ordnance store type id is a literal in `OrdnanceDesign.cs:166`. It needs a constant beside `FuelStoreTypeId`.
+`AlsoRoles` keeps the other matches (a gun with its own magazine). Engines may use it; DamageSim3D ignores it in stage 1.
+
+**Name.** Use the design's `Name`, with "#n" added when a design appears more than once, as the presets do
+(`ShipPresets.cs:27–37`). The DamageSim3D `ComponentSpec.Id` stays the slot id, so health maps straight back.
+
+**Hit points.** Pulsar has none, and this plan does not add any. Keep DamageSim3D's preset formula (base HP by category × size
+factor × `ds3d.hpScale`), now fed the right category and Pulsar's real volume. Health in Pulsar stays 0..1 = HP / max HP. If
+Jon later wants designed toughness (an HTK-like attribute), it would go into `SceneModule`, not the engine (open question 3).
+
+**Placement.**
+* Stage 1: DamageSim3D still packs the modules, and the hit retargeting stays.
+* Stage 2: the boxes come from Pulsar's layout.
+  * X and Y are the slot's `RectM`.
+  * Z: the plan footprint is V / (πD/4) × `SliceAreaScale` (`LayoutInputs.cs:115`). A box of that footprint has volume V when
+    its height is πD/4 / `SliceAreaScale`. Centre it on Z = 0 and clamp it to the local section height.
+  * Straddle and Surface mounts reach the hull surface on their plan side.
+  * This keeps the 2D layout the authority: the designer, the plan replay and the 3D model agree. The modules are still
+    full-depth columns. A real 3D packer that stacks small parts in Z is possible later, but it would make the 3D ship disagree
+    with the designer (open question 5).
+* Stage 2 also needs a `Compartment` per module, which the gas sim uses. It comes from the module's X fraction against the
+  bulkhead stations.
+
+### 3.4 Armour per zone, and the coming layers
+
+* **Today Pulsar has one armour** (`ShipDesign.Armor`). So every zone honestly gets the same material and thickness. The
+  wrapper must not invent DamageSim3D's `FromBelt` multipliers (bow 1.4…stern 0.5); those are the engine's preset taste, not
+  the design. Per-facing armour would be a designer feature, for Jon (open question 2).
+* **Zone of a Pulsar plate.** For each plate, use the outward normal of its outline edge and its X position, with the same rule
+  as `ShipLayout3DBuilder` (98–103). Pulsar emits the zone on `ArmorPlate3D.Zone`.
+* **Layers** (the armour proposal's option (c)). The proposal adds a bumper ring on `SpacedArmorOutlineM` (`armor.b.*`), liners
+  `armor.l<k>.*`, and the belt keeping `armor.<edge>`. In 3D each ring is one set of plates with `Layer` and `StandoffM`.
+  * Stage 1 (wrapper): collapse each zone's stack into one plate. Use the belt's material at the summed RHA-equivalent
+    thickness, Σ tᵢ × factorᵢ / factor_belt, as the proposal says in §5. The proposal also notes that the thickest-plate rule
+    must go as soon as Pulsar emits layers.
+  * Stage 2 (Marie): `ZoneArmour` becomes a list `ArmourLayer(MaterialSpec, ThicknessMm, GapBeforeM)`, outer to inner. The
+    builder makes one shell of plates per layer, inset by the layer's depth. The solver already handles plate stacks and the
+    hypervelocity debris cloud across a gap (`PlateTargets.Stack`, `Whipple`; `docs/hypervelocity.md`).
+  * **Gas semantics (Marie):** only a breach of the innermost hull layer opens a space to vacuum. A bumper hole must not vent.
+    This needs a `PlateKind` (or layer index) that the breach recorder reads.
+* **Plate health back into the model** (plugin notes question 8). Pulsar keeps `ShipArmorDamageDB.PlateHealth` per plate id.
+  * Stage 1: thin each zone by the mean health of its Pulsar plates.
+  * Stage 2: the placed plates carry their Pulsar slot id, so each can be thinned on its own. DamageSim3D counts hits per plate
+    (`ShipDamageState.PlateHits`), and the in-progress `MaterialSpec` weakens a plate with them (`DerivedMaterial.RhaFactorAfterHits`), so the
+    wrapper should report plate damage only one way, to avoid counting it twice. This is a detail for the wrapper; no question
+    needed.
+
+### 3.5 Materials from Pulsar's data
+
+* **Wrapper.** When the engine with `MaterialSpec` is vendored, `Plate` and `ZoneArmour` take a `MaterialSpec`:
+  * Map every `MaterialProfile` with `new MaterialSpec(p.Key, p.DensityKgM3, …, p.Elasticity) { ReflectivityOnsetNm, ReflectivityFullNm }`.
+  * The projectile's material does the same, if the solver accepts a projectile `MaterialSpec`. If not, that is a Marie item.
+  * `ArmourOf` and the density thresholds are deleted. `ds3d.armourScale` stays as a balance knob.
+* **Pulsar.**
+  * `DamageMaterials.KnownArmor` (`ShipSceneBuilder.cs:378–385`) is a hard-coded handbook table. Move its numbers into the four
+    rows of `armor.json` (`TensileStrength`, the thermal fields and `Elasticity`), and read every armour from its blueprint.
+  * The armour proposal already says a new blueprint must set every field. This keeps every engine on the same numbers.
+  * Data work, basemod only.
+* **Optional growth of `MaterialProfile`.** `MaterialSpec` takes optional refinements that Pulsar cannot send today: latent heats,
+  boiling point, fracture strain, sound speed and Hugoniot slope. SandSim uses its own table for the same physics. Adding them
+  to `MaterialProfile` (init-only, NaN for "not given") and to the materials data would feed both engines. This is a separate,
+  data-heavy job (open question 4). Until then DamageSim3D derives them, which is its documented behaviour.
+* **Fingerprints.** A snapshot fingerprints the model, which includes the plate materials. A change to the materials data drops
+  the snapshot, and the ship keeps its health only. That is the same rule as today.
+
+### 3.6 Simple and SandSim keep working
+
+* They read `Slices`. Everything new is an init-only property or a new record, so nothing they compile against changes. The
+  conformance base in the wrapper's `vendor/pulsar` must be refreshed, as for any contract change.
+* The plan slice stays exactly as it is, and the 3D layer is built beside it from the same placements.
+* The one visible effect is the one-time blob drop from the hash change (§3.1).
+* Later, and optional: Simple could use `ModuleRole` (a magazine hit could cook off); SandSim could paint a crew role. Neither
+  is part of this plan.
+
+---
+
+## 4. Part 2: showing DamageSim3D's results in Pulsar
+
+### 4.1 What the window needs
+
+To draw the X-ray, the window needs the **engine's** model: hull triangles with zone, material, thickness and name; bulkheads;
+module boxes with id, name, category and max HP. It also needs each shot's typed segments (shell, ricochet, spall, fragments,
+jet, debris cloud) with times, the events, and the module status after the batch.
+
+In stage 1 the engine's module boxes are **not** Pulsar's. So the model must come from the engine, not from the scene. In
+stage 2 they agree, but sending the engine's model still costs little and stays true to what was simulated.
+
+### 4.2 Options
+
+| | (D) Tables only | (A) Neutral 3D replay + Pulsar's own X-ray tab (**recommended after D**) | (C) Engine draws through a neutral draw sink | (B) Embed DamageSim3D's viewer code in the client |
+|---|---|---|---|---|
+| What | Shots, Events, Modules tabs in the replay window | The contract carries the model, shots and events; the client ports `XRayRenderer` (~300 lines) to neutral types | New optional `IDamageReplayRenderer.Draw(IDrawSink, camera, time)`; the plugin emits triangles, lines and text and Pulsar draws them with ImGui | Client loads `DamageSim3D.Core` plus a renderer dll and rebuilds `ShipModel` from an opaque blob |
+| Look | Text | Pulsar's look, any 3D engine can fill it | Marie's exact look | Marie's exact look |
+| Boundary | Clean | Clean | Clean (no ImGui types cross) | Broken: engine types in the client, a second copy outside the plugin context |
+| Coupling | None | None | A draw-sink interface to version | ImGui.NET pin (viewer 1.90.1.1 vs Pulsar's `Libs`), engine version in the client |
+| Multiplayer | DTOs only | DTOs only | Renders only where the engine runs (server): **does not work** for a networked client | Client needs the engine |
+| Size | S–M | M | M, plus Marie | M–L, fragile |
+
+**Recommendation.** Do D first: it is cheap and immediately useful. Then do A. Keep C on file in case Marie wants to own the
+look, but note that it cannot work over the network. B is rejected.
+
+Porting `XRayRenderer` into Pulsar is allowed under LGPL-3.0 → GPL-3.0. The file header should keep its notice. Alternatively,
+Marie can split a tiny `DamageSim3D.XRay` source file that takes only `System.Numerics` arrays, and Pulsar copies that.
+
+### 4.3 Contract additions for the replay
+
+All init-only on existing records, plus new records. The names are suggestions.
+
+```csharp
+public sealed record DamageReplay(...) {
+    public ReplayModel3D? Model { get; init; }                     // the engine's own geometry, as simulated
+    public IReadOnlyList<ReplayShot>? Shots { get; init; }
+    public IReadOnlyList<ReplayModuleStatus>? Modules { get; init; } // after the batch
+}
+public sealed record ReplayRay(...) { public string? Kind { get; init; } }   // "shell", "spall", "fragment", "jet", "debris"...
+
+public sealed record ReplayModel3D(IReadOnlyList<Vec3d> Vertices, IReadOnlyList<ReplayPlate3D> Plates,
+    IReadOnlyList<ReplayModule3D> Modules, double LengthM, double BeamM, double HeightM);
+public sealed record ReplayPlate3D(int A, int B, int C, string Name, string Zone, bool Bulkhead, int Layer,
+    string MaterialKey, double ThicknessMm, double RhaMm, string? SlotId);
+public sealed record ReplayModule3D(string SlotId, string Name, string Category, Vec3d Min, Vec3d Max, double MaxHp);
+
+public sealed record ReplayShot(int Index, double StartS, double DurationS, string Projectile, string Warhead, string Verdict,
+    ReplayImpact? FirstImpact, int SpallFragments, int BurstFragments, int VolumetricSamples, bool Seam,
+    IReadOnlyList<ReplayShotEvent> Events, double SolveMicroseconds);
+public sealed record ReplayImpact(string Plate, string Zone, double AngleDeg, double NominalMm, double EffectiveMm,
+    double PenetrationMm, double VelocityBeforeMs, double VelocityAfterMs);
+public sealed record ReplayShotEvent(double TimeS, string Kind, Vec3d PositionM, string? Plate, double AngleDeg,
+    double NominalMm, double EffectiveMm, double PenetrationMm, string? Note, string? SlotId);
+public sealed record ReplayModuleStatus(string SlotId, double HpBefore, double HpAfter, double MaxHp,
+    bool OnFire, bool Leaking, bool Detonated);
+```
+
+* Strings, not enums, for kinds, zones and verdicts, so another engine can use its own words without a contract change.
+* **Wrapper.** `ReplayBuilder` fills these from `HitReplay3D` (every field above exists there) and from `ShipModel` and
+  `ShipDamageState`. Model, shots and module status are filled only when the budget asks for `Keyframes` or `Full`, so a hit
+  nobody sees costs nothing extra.
+* **Pulsar.** `DamageReplayRecord` already keeps `Replay` whole. Nothing else is needed in the store.
+
+### 4.4 The Hit Replay window
+
+The window keeps today's Plan view and gains:
+
+* **Shots tab:** one row per shot (verdict, plate, zone, angle, nominal / effective mm, penetration, velocities, fragments,
+  solve time). Selecting a row jumps the playhead to that shot.
+* **Events tab:** the typed event list, in time order, filterable by kind.
+* **Modules tab:** name, category, HP before and after / max, fire, leak, detonation flags, and the cumulative intact / damaged
+  / destroyed counts. This replaces the slot table when module status is present.
+* **3D X-ray tab** (stage A): drawn only when `Model` is present.
+  * A port of `XRayRenderer.Draw`: painter-sorted triangles into the window's draw list.
+  * Thickness colours, hull alpha, module alpha by category and health, segment colours by ray kind, and event callouts.
+  * Orbit, pan and zoom from an `OrbitCamera` copy. The playhead is shared with the plan view.
+  * Its cost: a few thousand triangles sorted on the CPU per frame, the viewer's own budget.
+
+### 4.5 Not in this plan
+
+* Fires, leaks and detonations as **live game state** (a damage panel on the ship, fires that keep burning between fights).
+  `ComponentDamage` carries health only. This touches the contract's results and Pulsar's damage datablobs, and it needs the
+  periodic `Advance` call from plugin notes question 6. It deserves its own plan (open question 7).
+
+---
+
+## 5. What changes where
+
+| Where | Item | Size | Stage |
+|---|---|---|---|
+| **Pulsar** contract | `SceneModule`, `ModuleRole`, `ModuleMount`, `HullBody3D`; `ArmorPlate3D.Zone` / `Layer` / `StandoffM` / `SlotId`; per-slot `ModuleVolume3D` | S | 1 |
+| Pulsar engine | `DamageRoles.Of`; `ShipSceneBuilder` emits modules, the hull body, zoned plates; hash covers the 3D layer; ordnance store id constant | M (2 days) | 1 |
+| Pulsar data | `armor.json` gets the full physics of the four armours; `KnownArmor` deleted | S | 1 |
+| Pulsar contract | `ReplayModel3D`, `ReplayShot`, `ReplayShotEvent`, `ReplayModuleStatus`, `ReplayRay.Kind` | S | 3 |
+| Pulsar client | Shots, Events, Modules tabs | M (2 days) | 3 |
+| Pulsar client | 3D X-ray tab (port) | M (2–3 days) | 4 |
+| Pulsar engine | Armour layers in the scene (armour proposal §6 work split) | M | 6 |
+| **Wrapper** | Refresh `vendor/pulsar`; `ShipSpec` from modules (category, name, HP, L / beam / D); zone armour from zoned plates, layers collapsed by RHA | M (2 days) | 2 |
+| Wrapper | Vendor the engine with snapshots and `MaterialSpec`; blob = snapshot; drop the replay log; `MaterialProfile` → `MaterialSpec`; delete `ArmourOf` | M (2 days) | 2 |
+| Wrapper | `ReplayBuilder` fills model, shots, events, module status, ray kinds | S–M | 3 |
+| Wrapper | Stage 2 placed ship; delete the aim retargeting in `HitTranslator` | S–M | 5 |
+| **Engine (needs Marie)** | `MaterialSpec`, caller-supplied materials (**already queued**); a projectile `MaterialSpec` if not included | in progress | 0 |
+| **Engine (needs Marie)** | Custom hull stations in `ShipSpec`; `SectionAt`, `InsideHull`, `HullVolumeBetween` and gas spaces from the spec or model | L | 5 |
+| **Engine (needs Marie)** | Pre-placed modules (box + compartment) skip `PackModules` | M | 5 |
+| **Engine (needs Marie)** | `ZoneArmour` as a list of layers with a gap; one shell per layer; only the innermost hull layer vents | L | 5–6 |
+| **Engine (needs Marie)**, optional | Optional bulkhead stations from the caller | S | 5 |
+| **Engine (needs Marie)**, optional | Categories Crew and Battery (and maybe FireControl) with their own effects; today they fall back to Structure and Sensor | S | later |
+| **Engine (needs Marie)**, optional | `XRayRenderer` geometry split into a file free of `ImGui` / engine types, to make Pulsar's port easy | S | 4 |
+
+## 6. Phases
+
+| Phase | What | Who | Size | Gives |
+|---|---|---|---|---|
+| 0 | Caller-supplied materials | Marie | queued | `MaterialSpec` |
+| 1 | Scene module and 3D layer, roles, armour data | Pulsar | M (≈3 days) | Engines can know what each slot is |
+| 2 | Wrapper stage 1, snapshots, materials | Wrapper | M (≈4 days) | Named modules with the right roles and HP, real hull size, zone armour, Pulsar materials, bounded saves |
+| 3 | Replay tables (shots, events, modules) | Pulsar + wrapper | M (≈3 days) | The shot breakdown, event list and module health in game |
+| 4 | 3D X-ray tab | Pulsar (+ optional Marie split) | M (≈3 days) | The hit-cam in game |
+| 5 | Placed ship (hull, modules, compartments, bulkheads) | Marie, then wrapper | L (engine) + S–M | DamageSim3D's ship *is* Pulsar's ship; hits land where aimed |
+| 6 | Layered and spaced armour end to end | Pulsar (armour proposal) + Marie | M + L | Whipple bumpers matter in DamageSim3D |
+
+Phases 1 to 4 need nothing from Marie beyond phase 0. Phase 2 can start without phase 0 by keeping the enum materials, then
+take `MaterialSpec` when it lands.
+
+## 7. Risks
+
+* **Performance per hit.**
+  * Phases 1 to 4 add almost nothing. The scene builder does O(slots + plates) more work. The replay extras are built only for
+    hits a player sees.
+  * Snapshots save in about 1–9 ms and load in about 1–22 ms (Xerxes table). A load happens once per ship after a game load,
+    instead of replaying a log.
+  * Phase 5 may make gas spaces irregular, which could change gas cost; Marie should benchmark against `gasfire-benchmark.txt`.
+  * Layers multiply the hull plates (2–4×), which the BVH absorbs.
+  * Gas on stays 10–200 ms per batch (plugin notes); this plan does not change that.
+* **Save size.** A snapshot is about 2–12 KB after one hit and about 35–130 KB after 100–1,000 hits (Xerxes, settled vs live).
+  Without the log, the blob no longer grows with every hit. A fleet of 100 damaged ships is a few MB at worst. The replay
+  store is never saved.
+* **Determinism.**
+  * DamageSim3D is deterministic per `ShotRequest` seed, and snapshots round-trip bit for bit.
+  * Pulsar's scene build stays ordinal-ordered. Role mapping and the 3D layer are pure functions of the design, layout and data.
+  * The open risk is cross-machine float differences (`MathF`), which matter only if two machines must agree (below).
+  * Changing the builder or the materials data invalidates blobs once (health kept). That is by design.
+* **Multiplayer.** Pulsar's model is server-authoritative (`docs/design/api-layer.md`): the engine runs only on the server, so
+  cross-machine float determinism is not needed. But the Hit Replay window reads `game.Damage.Replays` in process today. A
+  networked client would need replay records as Api DTOs. The 3D model (a few hundred triangles and modules, roughly 10–30 KB
+  per record) and the shots are fine to send on demand, not pushed. This rules out option C for the remote case.
+* **Stage 1 mismatch.** Until phase 5, DamageSim3D's modules sit where its packer put them, not where Pulsar did. The X-ray tab
+  shows the engine's layout, which differs from the designer's. Tell the player. A hit can also land on a module "behind"
+  something that, in Pulsar's layout, is not in the way.
+* **Gas sim coupling.** The gas spaces assume DamageSim3D's octagon stations. A wrapper that built `ShipModel` itself (its
+  constructor is public) would desynchronise ballistics and gas. So that shortcut must not be taken before phase 5.
+* **Balance shift.** Real D (hulls about 27% taller), real Weapon modules (HE fragments now hit guns), and `MaterialSpec`
+  derivations will change outcomes against today's tuning. Use the auto-tuner and a playtest after phase 2.
+* **Contract churn.** Several init-only additions mean several conformance refreshes in both plugin repositories. Batch them in
+  phases 1 and 3.
+
+## 8. Open questions for Jon
+
+1. **Order.** Do phases 1–4 (everything without new engine work) before asking Marie for phase 5? *Default: yes.*
+2. **Per-zone armour.** Pulsar designs have one armour. Should every zone get the same armour, or should the wrapper apply
+   DamageSim3D's bow-heavy spread? Or should the designer get per-facing armour later? *Default: same on every zone; per-facing
+   armour only if you want it as a designer feature (with the layer work).*
+3. **Hit points.** Keep DamageSim3D's formula (category × size), or give components a designed toughness? *Default: keep the
+   formula, with the right category and Pulsar's volume.*
+4. **`MaterialProfile` growth.** Add the optional physics (latent heats, boiling point, fracture strain, sound speed, Hugoniot)
+   to the contract and the materials data, so both SandSim and DamageSim3D use Pulsar's numbers? *Default: later, its own
+   data plan; DamageSim3D derives them meanwhile.*
+5. **3D placement.** In stage 2, keep components as full-depth columns from the 2D layout (3D agrees with the designer), or let
+   a packer stack small parts in Z (more realistic, disagrees with the designer)? *Default: columns from the layout.*
+6. **Bulkheads.** Keep DamageSim3D's four fixed bulkheads, or pass Pulsar's layout section breaks? *Default: keep the four until
+   phase 5 works.*
+7. **Live fires and leaks.** Should fires and leaks become ship state in the game (a damage panel, fires burning between fights,
+   damage control)? *Default: not in this plan; its own plan after phase 3.*
+8. **Replay window home.** The Hit Replay window is a dev tool, opened also from ship logs. Should it become a player window
+   once the 3D tab works? *Default: keep it where it is until it has been played.*
+9. **Embedding vs porting.** OK to port `XRayRenderer` into Pulsar (keeping its LGPL notice) rather than load DamageSim3D's
+   viewer? *Default: port.*
