@@ -105,7 +105,7 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   ship: no gravity, vacuum. A colony's side cut (`colony-side`) sets it: uniform `GravityMs2` in the slice frame (`(0, -g)`), `GroundLevelM`, the air's
   pressure at the ground (`AirPressurePa`, 0 for an airless body), `AirTemperatureK`, `AirComposition` (Pulsar gas id → mole share, empty: Earth-like
   air) and `SettleS`, the simulated time to keep stepping after the last hit so loose matter falls (0: the engine's own; an engine may cap it).
-  An engine that ignores it resolves the scene as if in space. SandSim 0.5.0 ignores it.
+  An engine that ignores it resolves the scene as if in space. SandSim (0.6.0) ignores it.
 * Abstractions 1.2.0 (all init-only or new, so older plugins load unchanged): `ShipScene.Modules` (one `SceneModule` per live slot, ordinal
   slot id order: the design's name with " #n" when repeated, `ModuleRole` from the attributes by `DamageRoles`, mass, volume, crew, `ModuleMount`,
   `AlsoRoles`) and `ShipScene.Hull` (`HullBody3D`: outline length and beam, the design's hull diameter, a station per outline X). Each
@@ -115,9 +115,13 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   `ShipDamageState.ChangesOverTime` in `CaptureState`; Pulsar keeps it on `ShipDamageStateDB` and, when it pushes a faction's ships on a clock
   advance, resolves an empty batch at the ship's time (`DamageService.BringUpToDate`). No regular tick. `ShipDamageState.AsOf` is the game time
   Pulsar read the health at, given to `PrepareScene`.
-* Engine-only material physics stay in the engine's own data, keyed by Pulsar material id (SandSim `Data/materials.json`; DamageSim3D
-  `Data/pulsar-materials.json`, in DamageSim3D's own moddable materials format, loaded over the engine's built-in file).
-  `MaterialProfile` carries only what every engine shares.
+* Materials (contract 1.3.0, [material data tidy](../plans/material-data-tidy.md)): Pulsar is the one source of material physics.
+  `MaterialProfile` carries Pulsar's PartMat physics (optional init-only fields: Young's modulus, fracture strain, compressive
+  strength, boiling point, latent heats, sound speeds, Hugoniot, emissivity, liquid and vapour data, combustion, oxidiser), and
+  `ShipScene.MaterialLibrary` every PartMat by id; `MaterialKeys.DefaultMaterialId` (stainless steel) is the material for anything
+  nobody named. An engine keeps only tuning of its own, keyed by Pulsar id: DamageSim3D none (`MaterialDatabase.Empty`, the ship's
+  table from the profiles); SandSim `Data/pulsar-sandsim.json` (colour, friction, restitution, laser absorptivity, Weibull modulus,
+  softening, dust, reaction rates), its material table and reactions built per scene from the profiles.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

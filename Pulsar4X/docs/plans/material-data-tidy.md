@@ -1,6 +1,7 @@
 # Material data tidy: Pulsar is the one source of material physics
 
-Status: approved by Jon 2026-12-15, being built on `material-tidy` (Pulsar, the DamageSim3D wrapper and the SandSim plugin).
+Status: approved by Jon 2026-12-15; built on `material-tidy` 2026-12-15 (Pulsar, the DamageSim3D wrapper 0.3.0 and the SandSim
+plugin 0.6.0, both in `lib/`). Not merged. See "As built" at the end.
 
 ## Rule
 
@@ -58,7 +59,8 @@ and fell back to 110 MPa or the yield).
 | DS3D plugin | engine's built-in file + `Data/pulsar-materials.json` (ceramic `profileOverride` HB 1400, armour class) | `MaterialDatabase.Empty` + the ship table from profiles; no `Data/`; bulkheads and the default round are stainless from the library |
 | SandSim plugin | the core's `materials.json` and `reactions.json`, Pulsar keys mapped onto 17 SandSim names, strength scaled | per scene: a material table and reactions built from the scene's profiles and the library, names = Pulsar keys, plus `Data/pulsar-sandsim.json` (colour, friction, restitution, laser absorptivity, Weibull modulus, soften start, packing, reaction rate and flame speed); the core's `sim.json` and `health.json` still used |
 
-The SandSim core needs no change: `MaterialTable.Parse` and `SimData`'s init properties take a caller table. The DamageSim3D engine
+The SandSim core's solver needs no change: `MaterialTable.Parse` and `SimData`'s init properties take a caller table. Its scene
+format did: see "As built". The DamageSim3D engine
 change (no built-in table, `Empty` the only database, bulkhead and round defaults set by the caller) is the engine author's; the
 plugin already passes everything, so it works before and after that lands.
 
@@ -77,3 +79,19 @@ plugin already passes everything, so it works before and after that lands.
 * SandSim: each material is its own SandSim material with Pulsar's numbers; no nearest-density stand-ins and no strength scaling.
   Tungsten is no longer "steel", carbon fibre no longer "plastic". Delrin, RP-1, hydrogen, methane burn by their own reactions.
 * Simple engine: only through the armour and component profiles above.
+
+## As built
+
+* SandSim's scene format (`SceneSpec`) took only its 17 fixed material names. The plugin's vendored harness has one small patch for
+  upstream, `SceneSpec.CustomMaterials` (off by default): a scene may name any material of the loaded table. It is a separate commit
+  in the plugin and noted in its `vendor/README.md`.
+* SandSim refuses a scene with no `stainless-steel` (no library: a host before contract 1.3); Pulsar then uses the simple engine.
+  Stainless steel answers to SandSim's "steel" and graphite to "carbon" when the scene has no such material (SandSim's harness
+  builds a "steel" plate scene in its constructor; its char is "carbon"). Cryogens are placed 1 K below their boiling point (at it
+  SandSim takes them for gas).
+* A profile field left out keeps the engine's default. In SandSim a material with no boiling point and no latent heats boils at
+  2000 K and takes up no heat, so a beam's damage to it stops growing with energy. Pulsar's hand-built profiles (colony regolith
+  and rock, asteroid and contents profiles, `ContentsMaterials.Bulk` xenon and argon) still lack them: open item.
+* The conformance test scene (`DamageEngineConformanceTestsBase`) carries a `MaterialLibrary` of stainless steel and nitrogen,
+  copied into both plugins' `vendor/`.
+* `update-sandsim.sh` checks the package for `Data/pulsar-sandsim.json` instead of `Data/materials.json`.
