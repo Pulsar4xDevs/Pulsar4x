@@ -180,11 +180,12 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(scene.Materials.All(m => m.DensityKgM3 > 0), Is.True);
     }
 
-    [TestCase("methalox", "composite:lox=0.769|methane=0.231")]
-    [TestCase("hydrolox", "composite:lh2=0.144|lox=0.856")]
+    [TestCase("methalox", "methane lox")]
+    [TestCase("hydrolox", "lh2 lox")]
+    [TestCase("rp-1", "kerosene lox")]
     [TestCase("xenon-propellant", "xenon-propellant")]
     [TestCase("argon-propellant", "argon-propellant")]
-    public void AFuelTank_SplitsItsShellFromItsContents(string fuelId, string contentsKey)
+    public void AFuelTank_SplitsItsShellFromItsContents(string fuelId, string contentsKeys)
     {
         var design = DesignWith(IsFuelTank);
         var ship = NewShip(design);
@@ -197,12 +198,54 @@ public class ShipSceneBuilderLayoutTests
         var scene = ShipSceneBuilder.Build(ship);
         var tankSlots = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).Select(kv => kv.Key).ToList();
         var fuelBlocks = scene.Slices[0].Blocks.Where(b => tankSlots.Contains(b.SlotId) && b.Contents == BlockContents.Fuel && b.Bond == BondKind.Loose).ToList();
+        var keys = contentsKeys.Split(' ');
         Assert.That(fuelBlocks, Is.Not.Empty);
-        Assert.That(fuelBlocks.Select(b => b.MaterialKey).Distinct(), Is.EqualTo(new[] { contentsKey }));
+        Assert.That(fuelBlocks.Select(b => b.MaterialKey).Distinct(), Is.EquivalentTo(keys));
         Assert.That(fuelBlocks.Sum(b => b.MassKg), Is.EqualTo(1000.0 * fuel.MassPerUnit).Within(1e-6), "the tanks hold the whole store between them");
+        foreach (var slot in tankSlots)
+            Assert.That(fuelBlocks.Count(b => b.SlotId == slot), Is.EqualTo(keys.Length), "one contents block per part in each tank");
         var shells = scene.Slices[0].Blocks.Where(b => tankSlots.Contains(b.SlotId) && b.Shape == BlockShape.RectangleShell).ToList();
         Assert.That(shells, Is.Not.Empty, "the tank wall is its own block");
-        Assert.That(shells.Select(b => b.MaterialKey), Has.None.EqualTo(contentsKey));
+        Assert.That(shells.Select(b => b.MaterialKey), Has.None.AnyOf(keys));
+    }
+
+    [Test]
+    public void ABipropellantTank_IsAFuelBlockAndAnOxidiserBlock_ByMassShare_AndLiquidVolume()
+    {
+        var data = _game.StartingGameData;
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var methalox = data.ProcessedMaterials["methalox"];
+        var cargo = Blob<CargoStorageDB>(ship);
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
+        var tankSlots = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).Select(kv => kv.Key).ToHashSet();
+        var bare = ShipSceneBuilder.Build(ship);
+        Assert.That(cargo.AddCargoByUnit(methalox, 1000), Is.EqualTo(1000));
+        var scene = ShipSceneBuilder.Build(ship);
+        var contents = scene.Slices[0].Blocks.Where(b => tankSlots.Contains(b.SlotId) && b.Bond == BondKind.Loose && b.Contents == BlockContents.Fuel).ToList();
+
+        var methane = contents.Where(b => b.MaterialKey == "methane").ToList();
+        var lox = contents.Where(b => b.MaterialKey == "lox").ToList();
+        double total = 1000.0 * methalox.MassPerUnit;
+        Assert.That(methane.Sum(b => b.MassKg), Is.EqualTo(total * 0.2308).Within(1e-6), "1 : 3.333 by mass");
+        Assert.That(lox.Sum(b => b.MassKg), Is.EqualTo(total * 0.7692).Within(1e-6));
+        Assert.That(scene.Materials.Single(m => m.Key == "lox").IsOxidiser, Is.True);
+        Assert.That(scene.Materials.Single(m => m.Key == "methane").HeatOfCombustionJKg, Is.EqualTo(50e6));
+        Assert.That(scene.Materials.Select(m => m.Key), Has.None.StartsWith("composite:lox"), "fuel and oxidiser are not blended");
+
+        // Each tank's two blocks fill its contents zone between them, side by side, each over its volume at liquid density.
+        double fuelShare = 0.2308 / 422.6 / (0.2308 / 422.6 + 0.7692 / 1141);
+        foreach (var slot in tankSlots)
+        {
+            var f = methane.Single(b => b.SlotId == slot).BoundsM;
+            var o = lox.Single(b => b.SlotId == slot).BoundsM;
+            double area = f.Width * f.Height + o.Width * o.Height;
+            Assert.That(f.Width * f.Height / area, Is.EqualTo(fuelShare).Within(1e-6), slot);
+            bool near(double a, double b) => Math.Abs(a - b) < 1e-9;
+            bool alongX = near(f.Height, o.Height);
+            Assert.That(alongX ? near(f.MaxX, o.X) || near(o.MaxX, f.X) : near(f.MaxY, o.Y) || near(o.MaxY, f.Y), Is.True, slot + ": the blocks touch, end to end");
+        }
+        Assert.That(scene.SceneHash, Is.EqualTo(bare.SceneHash), "the split is contents, not structure");
     }
 
     [Test]
@@ -240,11 +283,9 @@ public class ShipSceneBuilderLayoutTests
     }
 
     [Test]
-    public void ContentsProfiles_NeverThrow_ForMixturesOrUnknownGoods()
+    public void ContentsProfiles_NeverThrow_ForUnknownGoods()
     {
         var table = new MaterialTable(_game.StartingGameData);
-        Assert.That(table.ContentsProfileOf("methalox", 1197).Density, Is.GreaterThan(422.6).And.LessThan(1141));
-        Assert.That(table.ContentsProfileOf("rp-1", 810).Key, Is.EqualTo("rp-1"));
         Assert.That(table.ContentsProfileOf("xenon-propellant", 2000).Density, Is.EqualTo(2000));
         var unknown = table.ContentsProfileOf("no-such-good", 0);
         Assert.That(unknown.Key, Is.EqualTo("contents:no-such-good"));

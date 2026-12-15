@@ -50,10 +50,10 @@ public class MaterialDataTests
         Assert.That(ceramic.HardnessBrinell, Is.EqualTo(1400));
         Assert.That(ceramic.CompressiveStrengthPa, Is.EqualTo(2500e6));
 
-        var rp1 = DamageMaterials.FromShape(table.ProfileOf("rp-1"));
-        Assert.That(rp1.HeatOfCombustionJKg, Is.EqualTo(43.2e6));
-        Assert.That(rp1.IgnitionTemperatureK, Is.EqualTo(483));
-        Assert.That(rp1.StoichO2PerKg, Is.EqualTo(3.41));
+        var kerosene = DamageMaterials.FromShape(table.PartMatProfile("kerosene"));
+        Assert.That(kerosene.HeatOfCombustionJKg, Is.EqualTo(43.2e6));
+        Assert.That(kerosene.IgnitionTemperatureK, Is.EqualTo(483));
+        Assert.That(kerosene.StoichO2PerKg, Is.EqualTo(3.41));
         Assert.That(DamageMaterials.FromShape(table.PartMatProfile("lox")).IsOxidiser, Is.True);
 
         // Iron gives no hardness: UTS / 3.45 MPa.
@@ -112,32 +112,38 @@ public class MaterialDataTests
         Assert.That(partial.BoilingPoint, Is.Null, "a part without it leaves the blend without it");
     }
 
+    [TestCase("methalox", "methane", 1.0, 3.333, false)]
+    [TestCase("hydrolox", "lh2", 2.7, 1.0, true)]
+    [TestCase("rp-1", "kerosene", 0.52, 1.0, true)]
+    public void ABipropellant_HasItsMixAsData_MatchingItsDescription(string id, string fuel, double fuelPart, double loxPart, bool byVolume)
+    {
+        var store = Basemod();
+        var material = store.ProcessedMaterials[id];
+        Assert.That(material.Composition, Is.Not.Null.And.Count.EqualTo(2), id);
+        Assert.That(material.Composition.Values.Sum(), Is.EqualTo(1).Within(1e-9), "mass fractions");
+        Assert.That(material.PartMatUniqueID, Is.Null.Or.Empty, "a mix has no single PartMat");
+        var fuelMat = store.ParticleMaterials[fuel];
+        var lox = store.ParticleMaterials["lox"];
+        Assert.That(lox.Oxidiser, Is.True);
+        Assert.That(fuelMat.Oxidiser, Is.False);
+        Assert.That(fuelMat.HeatOfCombustion, Is.GreaterThan(0));
+        // The description's ratio, by volume through the liquid densities where it is given by volume.
+        double fuelMass = byVolume ? fuelPart * fuelMat.LiquidDensity : fuelPart;
+        double loxMass = byVolume ? loxPart * lox.LiquidDensity : loxPart;
+        Assert.That(material.Composition[fuel], Is.EqualTo(fuelMass / (fuelMass + loxMass)).Within(5e-5), id);
+        Assert.That(material.Composition["lox"], Is.EqualTo(loxMass / (fuelMass + loxMass)).Within(5e-5), id);
+    }
+
     [Test]
-    public void AFuelCarryingItsOxidiser_IsASelfOxidisingMixture_NotAnOxidiser()
+    public void LoxWithAPartThatDoesNotBurn_IsStillAnOxidiser()
     {
         var store = Basemod();
         var table = new MaterialTable(store);
-        var methalox = DamageMaterials.FromShape(table.ContentsProfileOf("methalox", 0));
-        double methaneShare = 0.231; // 1 : 3.333 by mass, rounded to 3 places
-        Assert.That(methalox.HeatOfCombustionJKg, Is.EqualTo(methaneShare * 50e6).Within(1), "the fuel's heat by its mass share");
-        // Methane needs 3.99 kg O2 per kg and carries 3.333 kg of LOX: fuel-rich, so a little comes from outside.
-        Assert.That(methalox.StoichO2PerKg, Is.EqualTo(0.231 * 3.99 - 0.769).Within(1e-9));
-        Assert.That(methalox.SelfOxidisedFraction, Is.EqualTo(0.769 / (0.231 * 3.99)).Within(1e-9));
-        Assert.That(methalox.IsOxidiser, Is.False, "LOX is most of it, but it is a fuel with its own oxidiser");
-        Assert.That(methalox.IgnitionTemperatureK, Is.EqualTo(853));
-        Assert.That(methalox.CombustionProductKey, Is.Null, "a hydrocarbon: the engine's water and CO2");
-
-        var hydrolox = DamageMaterials.FromShape(table.ContentsProfileOf("hydrolox", 0));
-        Assert.That(hydrolox.IsOxidiser, Is.False);
-        Assert.That(hydrolox.SelfOxidisedFraction, Is.EqualTo(0.856 / (0.144 * 7.937)).Within(1e-9), "2.7 : 1 by volume is 0.144 : 0.856 by mass");
-        Assert.That(hydrolox.HeatOfCombustionJKg, Is.EqualTo(0.144 * 120e6).Within(1));
-
-        // LOX with a part that does not burn is still an oxidiser (the dominant part's), with no self-oxidised fraction.
         var lox = table.PartMatProfile("lox");
         var steel = table.PartMatProfile("stainless-steel");
         var wet = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["lox"] = 3, ["stainless-steel"] = 1 }, id => id == "lox" ? lox : steel);
-        Assert.That(wet.Oxidiser, Is.True);
-        Assert.That(wet.SelfOxidisedFraction, Is.Null);
+        Assert.That(wet.Oxidiser, Is.True, "the dominant part's");
+        Assert.That(DamageMaterials.FromShape(wet).SelfOxidisedFraction, Is.Null, "Pulsar no longer sets it");
     }
 
     [Test]

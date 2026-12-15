@@ -264,6 +264,8 @@ public sealed record MaterialProfile(
     /// oxygen demand that its own oxidiser covers. Such a blend is not an oxidiser; <see cref="HeatOfCombustionJKg"/> is its
     /// fuel's heat per kg of blend and <see cref="StoichO2PerKg"/> what it still needs from outside (0 when the share is 1).
     /// The parts are in the key (<see cref="MaterialKeys.Parse"/>). Null: the material carries no oxidiser of its own.
+    /// Pulsar no longer sends such blends: a bipropellant tank is a fuel block and an oxidiser block (see <see cref="SceneBlock"/>),
+    /// so Pulsar leaves this null. Kept for other hosts and older engines.
     /// </summary>
     public double? SelfOxidisedFraction { get; init; }
 
@@ -307,6 +309,9 @@ public sealed record SceneSlice(
 /// A piece of the ship in a slice. Several blocks may share one <see cref="SlotId"/> (a component split across the
 /// layout): an engine reports one <see cref="ComponentDamage"/> for the slot, its health the mass-weighted mean of
 /// the blocks' health. Armour plates are blocks with <see cref="BlockContents.Armor"/>.
+/// A tank of a bipropellant (methalox, hydrolox, RP-1) holds two loose <see cref="BlockContents.Fuel"/> blocks side by side in
+/// one slot: the fuel (methane, hydrogen, kerosene) and the oxidiser (LOX, <see cref="MaterialProfile.IsOxidiser"/>), each
+/// with its own material and mass.
 /// </summary>
 /// <param name="SlotId">The component slot (see Pulsar's ComponentInstance.SlotId), or an armour/structure id Pulsar does not map.</param>
 /// <param name="BoundsM">Bounding rectangle in the slice, metres.</param>

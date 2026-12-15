@@ -189,8 +189,8 @@ public static class ColonySceneBuilder
 
     /// <summary>
     /// The blocks of one facility column standing at <paramref name="centreX"/>: a block per elevation piece with structure,
-    /// and one contents block (in the first contents zone's first piece) holding the stored goods of <paramref name="units"/>
-    /// installations.
+    /// and the contents blocks (in the first contents zone's first piece: one, or a bipropellant's fuel and oxidiser) holding
+    /// the stored goods of <paramref name="units"/> installations.
     /// </summary>
     static void AddFacility(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
         CargoStorageDB? cargo, string slot, ComponentDesign design, ComponentShapeSpec shape, FacilityElevation elevation, double centreX, int units)
@@ -223,13 +223,20 @@ public static class ColonySceneBuilder
                     ? new SceneBlock(slot, BlockShape.RectangleShell, bounds, material.Key, bond, BlockContents.Structure, mass, ThicknessM: piece.WallM)
                     : new SceneBlock(slot, BlockShape.Rectangle, bounds, material.Key, bond, ShipSceneBuilder.ContentsOf(zone), mass));
             }
-            if (zone.Contents != null && goods is { Mass: > 0 } g)
+            if (zone.Contents != null && goods != null)
             {
-                materials[g.Material.Key] = g.Material;
-                var contents = new SceneBlock(slot, BlockShape.Rectangle, bounds, g.Material.Key, BondKind.Loose, g.Kind, g.Mass);
-                blocks.Add(contents);
-                stored.Add(contents);
-                goods = null; // one contents block per column
+                // A bipropellant's fuel below and its oxidiser above, each over its volume share of the piece's height.
+                double from = 0;
+                foreach (var part in goods)
+                {
+                    var rect = new Rect2d(bounds.X, bounds.Y + bounds.Height * from, bounds.Width, bounds.Height * part.VolumeShare);
+                    from += part.VolumeShare;
+                    materials[part.Material.Key] = part.Material;
+                    var contents = new SceneBlock(slot, BlockShape.Rectangle, rect, part.Material.Key, BondKind.Loose, part.Kind, part.Mass);
+                    blocks.Add(contents);
+                    stored.Add(contents);
+                }
+                goods = null; // the goods go in the first contents piece of the column
             }
         }
     }

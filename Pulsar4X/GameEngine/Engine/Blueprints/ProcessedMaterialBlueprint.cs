@@ -39,5 +39,13 @@ namespace Pulsar4X.Blueprints
         public double VolumePerUnit { get; set; }
         
         public string PartMatUniqueID { get; set; }
+
+        /// <summary>
+        /// Optional. A resource the game keeps as one good but that is really a mix: PartMat id -> mass fraction (they add up to 1).
+        /// Set on the bipropellants (methalox, hydrolox, rp-1: a fuel and LOX at their mix ratio). Only damage scenes use it: a
+        /// tank of such a good is two blocks there, the fuel and the oxidiser (ShipSceneBuilder.StoredGoods). Null for
+        /// everything else.
+        /// </summary>
+        public Dictionary<string, double> Composition { get; set; }
     }
 }

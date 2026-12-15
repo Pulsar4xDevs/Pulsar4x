@@ -24,7 +24,8 @@ namespace Pulsar4X.Damage;
 /// <para>One top-down slice, <see cref="ShipLayout.SliceDepthM"/> (PI x D / 4) deep. Each live component sits on its layout
 /// placement, cut into the zones of its <see cref="ComponentShapeSpec"/>: each zone with structure is a block of its resources'
 /// blended material (<see cref="MaterialTable"/>, <see cref="CompositeMaterialBuilder"/>) carrying its share of the component's
-/// mass, and a tank or hold's contents zone is a separate block of what the ship stores there (its share by capacity).
+/// mass, and a tank or hold's contents zone is a separate block of what the ship stores there (its share by capacity); a
+/// bipropellant's fuel and oxidiser are two blocks there (<see cref="StoredGoods"/>).
 /// The armour is a ring of plates lining the inside of the contoured armour outline (<see cref="ShipLayout.ArmorOutlineM"/>,
 /// see <see cref="HullContour"/>), as thick as the design's armour: one plate per straight edge, and a 45-degree edge cut into
 /// short pieces so their boxes stay close to it. A plate's mass is its own length of armour, so the ring weighs what the outline does.</para>
@@ -270,45 +271,85 @@ public static class ShipSceneBuilder
                 materials[material.Key] = material;
                 blocks.Add(Block(placement, zone, bounds, material.Key, ContentsOf(zone), mass));
             }
-            if (zone.Contents != null && goods != null && goods.Value.Mass > 0)
+            if (zone.Contents != null && goods != null)
             {
-                var (contentsKind, contentsMass, contentsMaterial) = goods.Value;
-                materials[contentsMaterial.Key] = contentsMaterial;
-                var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, bounds, contentsMaterial.Key, BondKind.Loose, contentsKind, contentsMass);
-                blocks.Add(contents);
-                stored.Add(contents);
-                goods = null; // one contents block per component
+                // A bipropellant's fuel and oxidiser lie one after the other along the zone, aft to fore, each over its volume share.
+                double from = 0;
+                foreach (var part in goods)
+                {
+                    var piece = new ShapeZone { Side = zone.Side, X = zone.X + zone.W * from, W = zone.W * part.VolumeShare, H = zone.H };
+                    from += part.VolumeShare;
+                    materials[part.Material.Key] = part.Material;
+                    var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, goods.Count > 1 ? ZoneBounds(placement, piece) : bounds,
+                        part.Material.Key, BondKind.Loose, part.Kind, part.Mass);
+                    blocks.Add(contents);
+                    stored.Add(contents);
+                }
+                goods = null; // the goods go in the first contents zone
             }
         }
     }
 
     /// <summary>
-    /// What a storage component holds: its share (by capacity) of the ship's store of its type, and that store's goods blended
-    /// by mass into one profile. Null when it stores nothing.
+    /// What a storage component holds: its share (by capacity) of the ship's store of its type, as one or two contents blocks,
+    /// each with its mass, its goods blended by mass into one profile, and its share of the contents' volume (by the profiles'
+    /// densities). Null when it stores nothing.
+    /// <para>A bipropellant (a resource with a <see cref="ProcessedMaterialBlueprint.Composition"/>: methalox, hydrolox, rp-1)
+    /// is stored as its parts: its fuel (methane, LH2, kerosene) goes with the store's other goods into the first block, its
+    /// oxidiser (LOX, a PartMat marked Oxidiser) into a second block of its own. A store without one is one block, as
+    /// before. The two blocks hold the store's whole mass; the caller lays them side by side in the contents zone, the first
+    /// aft (below, in a colony) and the oxidiser fore (above), each over its volume share.</para>
     /// </summary>
-    internal static (BlockContents Kind, double Mass, MaterialProfile Material)? StoredGoods(MaterialTable table, CargoStorageDB? cargo, ComponentDesign component, int count)
+    internal static List<StoredPart>? StoredGoods(MaterialTable table, CargoStorageDB? cargo, ComponentDesign component, int count)
     {
         if (cargo == null || !component.TryGetAttribute<CargoStorageAtb>(out var atb)
             || !cargo.TypeStores.TryGetValue(atb.StoreTypeID, out var store) || !(store.MaxVolume > 0))
             return null;
         double share = Math.Clamp(atb.MaxVolume * count / store.MaxVolume, 0, 1);
         var cargoables = store.GetCargoables();
-        var masses = new Dictionary<string, double>(StringComparer.Ordinal);
+        var data = table.Data;
+        // Goods by cargo id, and the parts of bipropellants by PartMat id: fuel parts with the goods, oxidiser parts apart.
+        var goods = new Dictionary<string, double>(StringComparer.Ordinal);
+        var oxidiser = new Dictionary<string, double>(StringComparer.Ordinal);
+        var parts = new HashSet<string>(StringComparer.Ordinal);
         var densities = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var (id, units) in store.CurrentStoreInUnits)
         {
             if (units <= 0 || !cargoables.TryGetValue(id, out var good) || good.MassPerUnit <= 0)
                 continue;
-            masses[good.UniqueID] = masses.GetValueOrDefault(good.UniqueID) + (double)units * good.MassPerUnit * share;
+            double mass = (double)units * good.MassPerUnit * share;
+            if (data.ProcessedMaterials.TryGetValue(good.UniqueID, out var blueprint) && blueprint.Composition is { Count: > 0 } composition
+                && composition.Values.Sum() > 0 && composition.Keys.All(data.ParticleMaterials.ContainsKey))
+            {
+                double sum = composition.Values.Sum();
+                foreach (var (partId, fraction) in composition)
+                {
+                    var side = data.ParticleMaterials[partId].Oxidiser ? oxidiser : goods;
+                    side[partId] = side.GetValueOrDefault(partId) + mass * fraction / sum;
+                    parts.Add(partId);
+                }
+                continue;
+            }
+            goods[good.UniqueID] = goods.GetValueOrDefault(good.UniqueID) + mass;
             densities[good.UniqueID] = good.VolumePerUnit > 0 ? good.MassPerUnit / good.VolumePerUnit : 0;
         }
-        double total = masses.Values.Sum();
-        if (!(total > 0))
-            return null;
-        // One good is its own profile (a mixture such as methalox is already the blend of its parts); several are blended by mass.
-        var profile = CompositeMaterialBuilder.Blend(masses, id => table.ContentsProfileOf(id, densities[id]));
+
         var kind = atb.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? BlockContents.Fuel : BlockContents.Cargo;
-        return (kind, total, DamageMaterials.FromShape(profile));
+        var blocks = new List<StoredPart>();
+        foreach (var side in new[] { goods, oxidiser })
+        {
+            double mass = side.Values.Where(m => m > 0).Sum();
+            if (!(mass > 0))
+                continue;
+            // One good is its own profile; several are blended by mass.
+            var profile = DamageMaterials.FromShape(CompositeMaterialBuilder.Blend(side,
+                id => parts.Contains(id) ? table.PartMatProfile(id) : table.ContentsProfileOf(id, densities[id])));
+            blocks.Add(new StoredPart(kind, mass, profile, mass / profile.DensityKgM3));
+        }
+        double volume = blocks.Sum(b => b.VolumeShare);
+        if (blocks.Count == 0 || !(volume > 0))
+            return null;
+        return blocks.Select(b => b with { VolumeShare = b.VolumeShare / volume }).ToList();
     }
 
     /// <summary>The structure of a zone: its resources with a physics profile, blended; the generic component blend when none has one.</summary>
@@ -481,6 +522,12 @@ public static class ShipSceneBuilder
 }
 
 /// <summary>
+/// One contents block of a tank or hold (<see cref="ShipSceneBuilder.StoredGoods"/>): what it holds, its mass, its material and its
+/// share, 0..1, of the contents' volume.
+/// </summary>
+internal sealed record StoredPart(BlockContents Kind, double Mass, MaterialProfile Material, double VolumeShare);
+
+/// <summary>
 /// Pulsar's material table for damage engines. Every number comes from the PartMat data (particleMaterials.json): a resource
 /// through its PartMat link (<see cref="MaterialTable"/>), the default material <see cref="MaterialKeys.DefaultMaterialId"/>
 /// (stainless steel) where nothing else is known. Component zones get their blended resource profiles (<see cref="FromShape"/>).
@@ -538,7 +585,6 @@ public static class DamageMaterials
             StoichO2PerKg = m.StoichO2PerKg,
             IsOxidiser = m.Oxidiser,
             CombustionProductKey = m.CombustionProduct,
-            SelfOxidisedFraction = m.SelfOxidisedFraction,
         };
 
     /// <summary>A component whose resources have no physics profile: the default material (stainless steel) at the design's density.</summary>

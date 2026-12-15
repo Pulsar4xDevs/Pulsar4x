@@ -74,8 +74,6 @@ namespace Pulsar4X.Ships.Shapes
         public bool Oxidiser { get; init; }
         /// <summary>PartMat id of what burning it makes (a metal's oxide). Null: a hydrocarbon, or it does not burn.</summary>
         public string? CombustionProduct { get; init; }
-        /// <summary>A blend of a fuel and an oxidiser: the share of its fuel's O2 demand its own oxidiser covers, 0..1. Null otherwise.</summary>
-        public double? SelfOxidisedFraction { get; init; }
 
         /// <summary>Brinell hardness from ultimate tensile strength when the data gives none: HB is about UTS / 3.45 MPa for steels.</summary>
         public const double PaPerBrinell = 3.45e6;
@@ -137,13 +135,11 @@ namespace Pulsar4X.Ships.Shapes
     /// liquid density = 1 / sum(w / liquid density); molar mass = 1 / sum(w / M) (moles add up);
     /// heat of combustion = sum(w x H), a part that does not burn counting 0, null when no part burns;
     /// ignition temperature = the lowest of the parts that burn;
-    /// O2 per kg = sum(w x O2) of the parts that burn less the mass of the oxidiser parts (oxygen carried along, as in
-    /// methalox), at least 0;
+    /// O2 per kg = sum(w x O2) of the parts that burn less the mass of the oxidiser parts (oxygen carried along), at least 0;
     /// combustion product = that of the part that brings the most heat (w x H), null when it has none (a hydrocarbon);
-    /// a blend holding both a part that burns and an oxidiser part (methalox, hydrolox) is a self-oxidising mixture: not an
-    /// oxidiser, its self-oxidised fraction = min(1, oxidiser mass / sum(w x O2) of the parts that burn);
-    /// any other blend: oxidiser = the dominant part's (the largest mass fraction; ties to the first in id order), no
-    /// self-oxidised fraction.
+    /// oxidiser = the dominant part's (the largest mass fraction; ties to the first in id order).
+    /// Fuel and oxidiser are not blended for damage: a bipropellant tank is a fuel block and an oxidiser block
+    /// (ShipSceneBuilder.StoredGoods).
     /// Fractions are rounded to 3 places first and the profile is built from the rounded values, so one key always
     /// means one profile.
     /// </summary>
@@ -240,21 +236,12 @@ namespace Pulsar4X.Ships.Shapes
             double? ignition = fuels.Count > 0 && fuels.All(p => p.Profile.IgnitionTemperature != null)
                 ? fuels.Min(p => p.Profile.IgnitionTemperature!.Value) : null;
             double oxidiserMass = parts.Where(p => p.Profile.Oxidiser).Sum(p => p.Fraction);
-            double? o2 = null;
-            double? selfOxidised = null;
-            if (fuels.Count > 0 && fuels.All(p => p.Profile.StoichO2PerKg != null))
-            {
-                double demand = fuels.Sum(p => p.Fraction * p.Profile.StoichO2PerKg!.Value);
-                o2 = Math.Max(0, demand - oxidiserMass);
-                if (oxidiserMass > 0 && demand > 0)
-                    selfOxidised = Math.Min(1, oxidiserMass / demand);
-            }
+            double? o2 = fuels.Count > 0 && fuels.All(p => p.Profile.StoichO2PerKg != null)
+                ? Math.Max(0, fuels.Sum(p => p.Fraction * p.Profile.StoichO2PerKg!.Value) - oxidiserMass) : null;
             var dominant = parts.OrderByDescending(p => p.Fraction).First();
             string? product = fuels.Count > 0
                 ? fuels.OrderByDescending(p => p.Fraction * p.Profile.HeatOfCombustion!.Value).First().Profile.CombustionProduct
                 : null;
-            // A fuel with its own oxidiser is a self-oxidising mixture, not an oxidiser.
-            bool oxidiser = fuels.Count > 0 && oxidiserMass > 0 ? false : dominant.Profile.Oxidiser;
 
             return new MaterialProfile(KeyOf(fractions), density, specificHeat, conductivity, melting, yield, tensile, reflectivity, elasticity)
             {
@@ -278,9 +265,8 @@ namespace Pulsar4X.Ships.Shapes
                 HeatOfCombustion = heatOfCombustion,
                 IgnitionTemperature = ignition,
                 StoichO2PerKg = o2,
-                Oxidiser = oxidiser,
+                Oxidiser = dominant.Profile.Oxidiser,
                 CombustionProduct = product,
-                SelfOxidisedFraction = selfOxidised,
             };
         }
     }

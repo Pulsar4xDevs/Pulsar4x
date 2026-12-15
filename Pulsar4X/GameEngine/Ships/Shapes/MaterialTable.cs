@@ -76,11 +76,11 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>
         /// Profile of something a tank or hold holds (fuel, cargo), by its cargo id. A resource with a PartMat profile gets
-        /// that; a propellant mixture with no PartMat of its own (methalox, hydrolox) the blend of its parts
-        /// (<see cref="ContentsMaterials.Mixtures"/>); xenon and argon propellant their PartMat (<see cref="ContentsMaterials.Bulk"/>);
+        /// that; xenon and argon propellant their PartMat (<see cref="ContentsMaterials.Bulk"/>);
         /// anything else the <see cref="ContentsMaterials.LooseGoods"/> PartMat, key "contents:id". The last two take
         /// <paramref name="densityKgM3"/> (the cargo's mass per volume) as their density when it is above 0. Never throws for an
-        /// unknown id (the data must have the loose-goods PartMat).
+        /// unknown id (the data must have the loose-goods PartMat). A bipropellant (a resource with a Composition) is not asked
+        /// for here: the scene builders store it as its parts (ShipSceneBuilder.StoredGoods).
         /// </summary>
         public MaterialProfile ContentsProfileOf(string cargoId, double densityKgM3)
         {
@@ -89,10 +89,6 @@ namespace Pulsar4X.Ships.Shapes
             MaterialProfile profile;
             if (PartMatIdOf(_data, cargoId) != null)
                 profile = ProfileOf(cargoId);
-            else if (ContentsMaterials.Mixtures.TryGetValue(cargoId, out var parts)
-                     && parts.Keys.All(_data.ParticleMaterials.ContainsKey))
-                profile = CompositeMaterialBuilder.Blend(parts,
-                    id => MaterialProfile.FromBlueprint(id, _data.ParticleMaterials[id]));
             else if (ContentsMaterials.Bulk.TryGetValue(cargoId, out var bulkId) && _data.ParticleMaterials.TryGetValue(bulkId, out var bulk))
                 profile = MaterialProfile.FromBlueprint(cargoId, bulk) with { Density = densityKgM3 > 0 ? densityKgM3 : bulk.Density };
             else
