@@ -133,7 +133,7 @@ public class DamageSim3DPluginTests
         var facing = ShipFacing.GetFacing(ship, ship.StarSysDateTime);
         var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { new KineticHit(facing.ImpactFrom(new Vector3(0, 1, 0)), 0.5, new Vec3d(0, -15000, 0)) });
         Assert.That(applied.Result.EngineId, Is.EqualTo(EngineId), applied.Result.Message);
-        Assert.That(File.Exists(Path.Combine(PluginDir, "Data", "pulsar-materials.json")), Is.True, "the plugin's materials file for Pulsar materials ships with it");
+        Assert.That(File.Exists(Path.Combine(PluginDir, "Data", "pulsar-materials.json")), Is.False, "Pulsar's materials come from the scene, not a file");
 
         var saved = ship.GetDataBlob<ShipDamageStateDB>();
         if (!saved.ChangesOverTime)

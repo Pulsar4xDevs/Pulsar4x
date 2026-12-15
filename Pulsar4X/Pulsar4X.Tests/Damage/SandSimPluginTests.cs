@@ -67,11 +67,12 @@ public class SandSimPluginTests
         foreach (string file in new[]
                  {
                      "Pulsar4X.Damage.SandSim.dll", "SandSim.Core.dll", "SandSim.Harness.dll", "PLUGIN_COMMIT",
-                     "Data/materials.json", "Data/reactions.json", "Data/sim.json", "Data/health.json",
+                     "Data/pulsar-sandsim.json", "Data/sim.json", "Data/health.json",
                      "runtimes/linux-x64/native/libsandsim_c.so", "runtimes/linux-x64/native/libgomp.so.1", "runtimes/win-x64/native/sandsim_c.dll",
                  })
             Assert.That(File.Exists(Path.Combine(PluginDir, file)), Is.True, file);
         Assert.That(File.Exists(Path.Combine(PluginDir, "Pulsar4X.Damage.Abstractions.dll")), Is.False, "the host's contract is the only one");
+        Assert.That(File.Exists(Path.Combine(PluginDir, "Data/materials.json")), Is.False, "SandSim's materials come from Pulsar's");
     }
 
     [Test]
@@ -159,7 +160,7 @@ public class SandSimPluginTests
     public void SandSim_DeclaresBeam_AndResolvesABeamHitItself_NotSimple()
     {
         UseSandSim();
-        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.5.0"));
+        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.6.0"));
 
         var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
         try
