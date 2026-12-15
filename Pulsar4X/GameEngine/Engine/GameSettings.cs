@@ -198,7 +198,7 @@ namespace Pulsar4X.Engine
 
         /// <summary>
         /// The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".
-        /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "sandsim" when that plugin is present, else "simple".
+        /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "damagesim3d" when that plugin is present, else "sandsim", else "simple".
         /// </summary>
         public string DamageEngineId { get; set; } = Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId;
 
@@ -226,7 +226,7 @@ namespace Pulsar4X.Engine
         /// on either) uses the "simple" engine whatever <see cref="DamageEngineId"/> is. Judged by game state, never by
         /// the UI camera.
         /// </summary>
-        public bool UseSimpleForOutOfViewNpcCombat { get; set; } = true;
+        public bool UseSimpleForOutOfViewNpcCombat { get; set; } = false;
 
         /// <summary>
         /// When false (the default), a fight in which no player faction owns either ship runs the damage engine with its

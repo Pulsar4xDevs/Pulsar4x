@@ -399,9 +399,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         var registry = _game.Damage.Registry;
         string engineId = string.IsNullOrEmpty(_game.Settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : _game.Settings.DamageEngineId;
         string? path = DamageTuningPath();
+        var library = DamageMaterials.Library(_game.StartingGameData);
         return Task.Run(() =>
         {
-            var profile = DamageEngineAutoTuner.Run(registry, engineId);
+            var profile = DamageEngineAutoTuner.Run(registry, engineId, library);
             if (path != null)
                 profile.Save(path);
             // Auto settings pick it up on the next hit; engines made for another thread count are made again then.

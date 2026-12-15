@@ -123,11 +123,11 @@ public static class DamageEngineAutoTuner
     /// (fastest threads, 1 ship), (1 thread, best ships) and, when the fastest thread count is above 1, (fastest threads,
     /// as many ships as fit the cores) gives the most hits a second.
     /// </summary>
-    public static DamageTuningProfile Run(DamageEngineRegistry registry, string engineId)
+    public static DamageTuningProfile Run(DamageEngineRegistry registry, string engineId, IReadOnlyList<MaterialProfile>? materialLibrary = null)
     {
         var total = Stopwatch.StartNew();
         int cores = Math.Max(1, Environment.ProcessorCount);
-        var scene = BenchmarkScene();
+        var scene = BenchmarkScene(materialLibrary);
 
         var profile = new DamageTuningProfile
         {
@@ -242,7 +242,7 @@ public static class DamageEngineAutoTuner
     /// The benchmark ship: a 52 m × 15 m warship plan (7.5 m deep) with an armour shell, a structural keel, and a row of
     /// machinery, electronics, crew and cargo bays with fuel tanks. SandSim grids it at about 40,000 cells.
     /// </summary>
-    public static ShipScene BenchmarkScene()
+    public static ShipScene BenchmarkScene(IReadOnlyList<MaterialProfile>? materialLibrary = null)
     {
         const double length = 52, beam = 15, depth = 7.5;
         double x0 = -length / 2, y0 = -beam / 2;
@@ -286,6 +286,8 @@ public static class DamageEngineAutoTuner
             new(x0, y0), new(x0 + length - 4, y0), new(x0 + length, 0), new(x0 + length - 4, -y0), new(x0, -y0),
         };
         var slice = new SceneSlice("plan", length, beam, depth, outline, blocks);
-        return new ShipScene("autotune-benchmark", 1, "autotune-benchmark-v1", materials, new[] { slice }, 1.0);
+        var scene = new ShipScene("autotune-benchmark", 1, "autotune-benchmark-v1", materials, new[] { slice }, 1.0);
+        // DamageSim3D needs the game's material library (stainless and the rest); SandSim and simple ignore it.
+        return materialLibrary == null ? scene : scene with { MaterialLibrary = materialLibrary };
     }
 }

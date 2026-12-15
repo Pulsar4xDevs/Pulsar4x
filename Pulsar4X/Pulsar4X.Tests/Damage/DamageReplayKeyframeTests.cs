@@ -242,13 +242,13 @@ public class DamageReplayKeyframeTests
     }
 
     [Test]
-    public void DamageEngineSettings_DefaultToSandSimWhenPresent_AndSimpleForUnseenNpcFights()
+    public void DamageEngineSettings_DefaultToDamageSim3DWhenPresent_AndNoSimpleForUnseenNpcFights()
     {
         var settings = new Pulsar4X.Engine.GameSettings();
-        Assert.That(DamageEnginePluginLoader.Shared.Plugins.Select(p => p.EngineId), Does.Contain("sandsim"), "the tests' output carries the SandSim package");
-        Assert.That(settings.DamageEngineId, Is.EqualTo("sandsim"));
+        Assert.That(DamageEnginePluginLoader.Shared.Plugins.Select(p => p.EngineId), Does.Contain("damagesim3d"), "the tests' output carries the DamageSim3D package");
+        Assert.That(settings.DamageEngineId, Is.EqualTo("damagesim3d"));
         Assert.That(new Pulsar4X.Damage.DamageEngineRegistry().Engines.Select(e => e.Id), Is.EqualTo(new[] { "simple" }), "a registry without plugins has only simple");
-        Assert.That(DamageEngineRegistry.DefaultEngineId, Is.EqualTo(DamageEngineRegistry.SandSimEngineId));
-        Assert.That(settings.UseSimpleForOutOfViewNpcCombat, Is.True);
+        Assert.That(DamageEngineRegistry.DefaultEngineId, Is.EqualTo(DamageEngineRegistry.DamageSim3DEngineId));
+        Assert.That(settings.UseSimpleForOutOfViewNpcCombat, Is.False);
     }
 }

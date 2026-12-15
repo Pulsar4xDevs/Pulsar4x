@@ -201,7 +201,7 @@ public class DamageParallelResolveTests
         string engineId = DamageEngineRegistry.DefaultEngineId;
 
         var watch = Stopwatch.StartNew();
-        var profile = DamageEngineAutoTuner.Run(registry, engineId);
+        var profile = DamageEngineAutoTuner.Run(registry, engineId, DamageMaterials.Library(_game.StartingGameData));
         watch.Stop();
         TestContext.Out.WriteLine(Newtonsoft.Json.JsonConvert.SerializeObject(profile, Newtonsoft.Json.Formatting.Indented));
         TestContext.Out.WriteLine(profile.Summary);
