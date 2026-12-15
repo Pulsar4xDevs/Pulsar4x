@@ -31,7 +31,8 @@ public enum GameEventType
 /// Display-ready: the event type travels as its engine name and the entity/faction names are
 /// resolved server-side with the subscriber's faction scope, so the client renders rows without
 /// resolving anything. <see cref="FactionId"/> is the event's own faction (for a weapon event, the side that
-/// fired), so the client can tell incoming fire from outgoing.
+/// fired) and <see cref="TargetFactionId"/> the owner of what was shot at, so the client can tell incoming fire from
+/// outgoing. Both are null when the engine event has none (older saves, events that are not weapon results).
 /// </summary>
 public sealed record LogEvent(
     DateTime StarDate,
@@ -41,7 +42,8 @@ public sealed record LogEvent(
     int? EntityId = null,
     string? EntityName = null,
     string? FactionName = null,
-    int? FactionId = null);
+    int? FactionId = null,
+    int? TargetFactionId = null);
 
 /// <summary>
 /// A single faction-scoped notification. Deltas are <b>self-contained</b>: the payload carries the new

@@ -323,7 +323,7 @@ public static class GroundStrike
             parties.Add(firer);
         game.Events.Publish(Event.Create(EventType.TargetHit, at,
             $"{colonyName} struck from orbit by {source}: {impacts.Count} impacts, {damaged} installations damaged, {destroyed} destroyed, {killed} killed",
-            firer >= 0 ? firer : colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id, parties));
+            firer >= 0 ? firer : colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id, parties, colony.FactionOwnerID));
 
         return new ColonyStrikeOutcome(impacts.Count, open, damaged, destroyed, killed, replays);
     }

@@ -9,7 +9,8 @@ namespace Pulsar4X.Client
     /// The filters of a log view (the game log, a ship's Log tab): categories to hide, a text search and, for the game log,
     /// one entity to show. Filters only hide entries; what is left keeps its order. Fold the result with
     /// <see cref="LogRuns.Split"/> afterwards, so a run split only by hidden entries folds into one row.
-    /// One instance per view; both are kept in <see cref="GameSettings"/>, so they survive a restart.
+    /// One instance per view; both are kept in <see cref="GameSettings"/>, so the hidden categories and the search survive a
+    /// restart. The entity is not saved (an older settings file that has one still loads; it is ignored).
     /// </summary>
     public sealed class LogFilter
     {
@@ -29,7 +30,8 @@ namespace Pulsar4X.Client
         /// <summary>Text an entry must contain (any case); empty for none.</summary>
         public string Search = "";
 
-        /// <summary>The only entity name to show (the game log's Entity column); null for all.</summary>
+        /// <summary>The only entity name to show (the game log's Entity column); null for all. Kept only while the client runs.</summary>
+        [JsonIgnore]
         public string? Entity;
 
         /// <summary>True when any filter hides something.</summary>
@@ -87,9 +89,11 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The category of a game-log event, as <paramref name="viewerFactionId"/> sees it. The engine's weapon events share
-        /// types (TargetHit, TargetMissed, TargetDestroyed) and carry the faction that fired: point defence is told apart by
-        /// how its message opens; any other weapon result (gun or missile; hit, miss or kill) is Outgoing when the viewer
-        /// fired it and Incoming when someone else did (the viewer only gets the event as the side that was shot at).
+        /// types (TargetHit, TargetMissed, TargetDestroyed): point defence is told apart by how its message opens; a miss is
+        /// Weapons fire, whoever fired. A hit or kill (gun, beam, missile or orbital strike) goes by who owns the target, then
+        /// by who fired: Incoming when the viewer owns the target (friendly fire, and a strike whose attacker is unknown,
+        /// included), else Outgoing when the viewer fired it, else Incoming (an event with no target owner, from an older
+        /// save: the viewer only gets it as the firer or the side shot at).
         /// </summary>
         public static LogCategory CategoryOf(LogEvent e, int viewerFactionId)
         {
@@ -105,6 +109,10 @@ namespace Pulsar4X.Client
                 case "TargetDestroyed":
                     if (e.Message.StartsWith("Point defence", StringComparison.Ordinal))
                         return LogCategory.PointDefence;
+                    if (e.EventType == "TargetMissed")
+                        return LogCategory.WeaponsFire;
+                    if (e.TargetFactionId == viewerFactionId)
+                        return LogCategory.Incoming;
                     return e.FactionId == viewerFactionId ? LogCategory.Outgoing : LogCategory.Incoming;
                 case "ShipDestroyed":
                 case "CrewLosses":
@@ -131,9 +139,9 @@ namespace Pulsar4X.Client
         {
             LogCategory.Detections => "New contacts and detections.",
             LogCategory.PointDefence => "Our point defence and interceptors against missiles.",
-            LogCategory.WeaponsFire => "What our ships fired: gun bursts and missile launches.",
-            LogCategory.Incoming => "Enemy fire on our ships and colonies: hits, misses, kills and losses.",
-            LogCategory.Outgoing => "What our weapons did to others: gun and missile hits, misses and kills, and missile reports.",
+            LogCategory.WeaponsFire => "Shots fired and missed: gun bursts, missile launches, and misses either way.",
+            LogCategory.Incoming => "Hits on our ships and colonies, whoever fired: hits, kills and losses.",
+            LogCategory.Outgoing => "What our weapons hit on others: gun and missile hits and kills, and missile reports.",
             _ => "Everything that is not combat.",
         };
     }

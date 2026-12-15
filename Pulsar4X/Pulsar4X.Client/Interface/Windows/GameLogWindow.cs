@@ -163,7 +163,7 @@ namespace Pulsar4X.Client
                     if (!string.IsNullOrEmpty(e.EntityName))
                         entities.Add(e.EntityName);
                 }
-                // A saved entity choice from another game, or one whose rows have aged out, would hide every row.
+                // An entity chosen in an earlier game this session, or one whose rows have aged out, would hide every row.
                 if (Filter.Entity != null && !entities.Contains(Filter.Entity))
                     Filter.Entity = null;
                 // Filters only hide rows; folding below runs on what is left, so hidden rows no longer split a run.

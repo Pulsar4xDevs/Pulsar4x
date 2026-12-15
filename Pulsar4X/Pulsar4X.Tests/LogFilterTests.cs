@@ -19,8 +19,8 @@ public class LogFilterTests
     const int Us = 7;
     const int Enemy = 9;
 
-    static LogEvent Event(int second, string type, string message, string? entity = null, int? faction = null)
-        => new(T0.AddSeconds(second), type, message, EntityName: entity, FactionId: faction);
+    static LogEvent Event(int second, string type, string message, string? entity = null, int? faction = null, int? target = null)
+        => new(T0.AddSeconds(second), type, message, EntityName: entity, FactionId: faction, TargetFactionId: target);
 
     [Test]
     public void GameLogEvents_AreSortedIntoCategories_ByTypeAndHowTheWeaponMessagesOpen()
@@ -38,26 +38,81 @@ public class LogFilterTests
     }
 
     /// <summary>
-    /// A weapon result (TargetHit, TargetMissed, TargetDestroyed) goes to both sides with the firer's faction on it: for
-    /// the firer it is Outgoing, for the side shot at it is Incoming. Missiles and guns are filed the same way.
+    /// A hit or kill (TargetHit, TargetDestroyed) goes to both sides with the firer's faction and the target's owner on it:
+    /// for the firer it is Outgoing, for the side shot at it is Incoming. Missiles, guns, beams and orbital strikes are
+    /// filed the same way.
     /// </summary>
     [TestCase("TargetHit", "Missile hit (Contact): 2 components damaged, 0 destroyed")]
-    [TestCase("TargetMissed", "Missile detonated (Timer) 120 m from target, no damage")]
     [TestCase("TargetDestroyed", "Target has been destroyed")]
     [TestCase("TargetHit", "Railgun: 2 of 4 rounds hit, 1 components damaged, 0 destroyed")]
-    [TestCase("TargetMissed", "Railgun: 4 rounds missed")]
     [TestCase("TargetHit", "Target hit: 1 components damaged, 0 destroyed")]
     [TestCase("TargetHit", "Ceres struck from orbit by a railgun: 3 impacts, 1 installations damaged, 0 destroyed, 0 killed")]
-    public void AWeaponResult_IsOutgoingForTheFirer_AndIncomingForTheTarget(string type, string message)
+    public void AHitOrKill_IsOutgoingForTheFirer_AndIncomingForTheTarget(string type, string message)
     {
-        var ours = Event(0, type, message, "Donnager", faction: Us);
-        var theirs = Event(0, type, message, "Rocinante", faction: Enemy);
+        var ours = Event(0, type, message, "Donnager", faction: Us, target: Enemy);
+        var theirs = Event(0, type, message, "Rocinante", faction: Enemy, target: Us);
         Assert.Multiple(() =>
         {
             Assert.That(LogFilter.CategoryOf(ours, Us), Is.EqualTo(LogCategory.Outgoing), "we fired: our weapons hitting others");
             Assert.That(LogFilter.CategoryOf(theirs, Us), Is.EqualTo(LogCategory.Incoming), "they fired at us");
             Assert.That(LogFilter.CategoryOf(ours, Enemy), Is.EqualTo(LogCategory.Incoming), "the same event, seen by the side shot at");
-            Assert.That(LogFilter.CategoryOf(Event(0, type, message), Us), Is.EqualTo(LogCategory.Incoming), "no firer on the event: not ours");
+        });
+    }
+
+    /// <summary>A miss is weapons fire, whoever fired it and whoever was shot at.</summary>
+    [TestCase("Missile detonated (Timer) 120 m from target, no damage")]
+    [TestCase("Railgun: 4 rounds missed")]
+    [TestCase("Missed target")]
+    public void AMiss_IsWeaponsFire_EitherWay(string message)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetMissed", message, faction: Us, target: Enemy), Us), Is.EqualTo(LogCategory.WeaponsFire), "our miss");
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetMissed", message, faction: Enemy, target: Us), Us), Is.EqualTo(LogCategory.WeaponsFire), "their miss on us");
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetMissed", message), Us), Is.EqualTo(LogCategory.WeaponsFire), "no faction info");
+        });
+    }
+
+    // ---- target ownership: the target's owner decides first, then the firer ----
+
+    [Test]
+    public void AnOrbitalStrikeOnOurColony_WithNoKnownAttacker_IsIncoming()
+    {
+        // GroundStrike puts the colony owner as the event's faction when the attacker is unknown.
+        var strike = Event(0, "TargetHit", "Ceres struck from orbit by a railgun: 3 impacts, 1 installations damaged, 0 destroyed, 0 killed",
+            "Ceres", faction: Us, target: Us);
+        Assert.That(LogFilter.CategoryOf(strike, Us), Is.EqualTo(LogCategory.Incoming));
+    }
+
+    [Test]
+    public void FriendlyFire_OnOurOwnShip_IsIncoming()
+    {
+        var kill = Event(0, "TargetDestroyed", "Target has been destroyed", "Tachi", faction: Us, target: Us);
+        var hit = Event(0, "TargetHit", "Railgun: 1 of 4 rounds hit, 1 components damaged, 0 destroyed", "Tachi", faction: Us, target: Us);
+        Assert.That(LogFilter.CategoryOf(kill, Us), Is.EqualTo(LogCategory.Incoming));
+        Assert.That(LogFilter.CategoryOf(hit, Us), Is.EqualTo(LogCategory.Incoming));
+    }
+
+    [Test]
+    public void AnEnemyHitOnUs_IsIncoming()
+        => Assert.That(LogFilter.CategoryOf(Event(0, "TargetHit", "Target hit: 1 components damaged, 0 destroyed", "Tachi", faction: Enemy, target: Us), Us),
+            Is.EqualTo(LogCategory.Incoming));
+
+    [Test]
+    public void OurHitOnTheEnemy_IsOutgoing()
+        => Assert.That(LogFilter.CategoryOf(Event(0, "TargetHit", "Target hit: 1 components damaged, 0 destroyed", "Donnager", faction: Us, target: Enemy), Us),
+            Is.EqualTo(LogCategory.Outgoing));
+
+    [Test]
+    public void WithoutTargetOwner_TheFirerDecides_AndWithNoFactionInfoItIsIncoming()
+    {
+        // Events saved before the target owner was recorded have only the firer.
+        Assert.Multiple(() =>
+        {
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetHit", "Target hit", faction: Us), Us), Is.EqualTo(LogCategory.Outgoing), "we fired");
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetHit", "Target hit", faction: Enemy), Us), Is.EqualTo(LogCategory.Incoming), "they fired");
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetHit", "Target hit"), Us), Is.EqualTo(LogCategory.Incoming), "no faction info: not ours");
+            Assert.That(LogFilter.CategoryOf(Event(0, "TargetDestroyed", "Target has been destroyed"), Us), Is.EqualTo(LogCategory.Incoming), "no faction info: not ours");
         });
     }
 
@@ -66,13 +121,13 @@ public class LogFilterTests
     {
         var events = new[]
         {
-            Event(0, "TargetHit", "Missile hit (Contact): 2 components damaged, 0 destroyed", "Donnager", Us),
-            Event(1, "TargetHit", "Missile hit (Contact): 1 components damaged, 0 destroyed", "Rocinante", Enemy),
-            Event(2, "TargetMissed", "Railgun: 4 rounds missed", "Rocinante", Enemy),
+            Event(0, "TargetHit", "Missile hit (Contact): 2 components damaged, 0 destroyed", "Donnager", Us, Enemy),
+            Event(1, "TargetHit", "Missile hit (Contact): 1 components damaged, 0 destroyed", "Rocinante", Enemy, Us),
+            Event(2, "TargetMissed", "Railgun: 4 rounds missed", "Rocinante", Enemy, Us),
         };
         var filter = new LogFilter();
         filter.Hidden.Add(LogCategory.Incoming);
-        Assert.That(filter.Apply(events, Us).Select(e => e.StarDate.Second), Is.EqualTo(new[] { 0 }));
+        Assert.That(filter.Apply(events, Us).Select(e => e.StarDate.Second), Is.EqualTo(new[] { 0, 2 }), "the miss is weapons fire");
         filter.Hidden.Clear();
         filter.Hidden.Add(LogCategory.Outgoing);
         Assert.That(filter.Apply(events, Us).Select(e => e.StarDate.Second), Is.EqualTo(new[] { 1, 2 }));
@@ -84,7 +139,7 @@ public class LogFilterTests
     }
 
     [Test]
-    public void TheFilters_SurviveASaveAndLoad_OfTheGameSettings()
+    public void TheFilters_SurviveASaveAndLoad_OfTheGameSettings_ButNotTheEntity()
     {
         var settings = new GameSettings();
         settings.GameLogFilter.Hidden.Add(LogCategory.Incoming);
@@ -102,12 +157,20 @@ public class LogFilterTests
         {
             Assert.That(loaded.GameLogFilter.Hidden, Is.EquivalentTo(new[] { LogCategory.Incoming, LogCategory.Other }));
             Assert.That(loaded.GameLogFilter.Search, Is.EqualTo("hornet"));
-            Assert.That(loaded.GameLogFilter.Entity, Is.EqualTo("Rocinante"));
+            Assert.That(loaded.GameLogFilter.Entity, Is.Null, "the entity is not saved");
             Assert.That(loaded.ShipLogFilter.Hidden, Is.EquivalentTo(new[] { LogCategory.WeaponsFire }));
             Assert.That(loaded.ShipLogFilter.Search, Is.EqualTo("ceres"));
             Assert.That(loaded.ShipLogFilter.Entity, Is.Null);
             Assert.That(json, Does.Not.Contain("IsActive"));
+            Assert.That(json, Does.Not.Contain("Rocinante"));
         });
+
+        // A settings file saved when the entity was still saved loads, without the entity.
+        var withEntity = Newtonsoft.Json.JsonConvert.DeserializeObject<GameSettings>(
+            "{ \"GameLogFilter\": { \"Hidden\": [4], \"Search\": \"hornet\", \"Entity\": \"Rocinante\" } }")!;
+        Assert.That(withEntity.GameLogFilter.Hidden, Is.EquivalentTo(new[] { LogCategory.Incoming }));
+        Assert.That(withEntity.GameLogFilter.Search, Is.EqualTo("hornet"));
+        Assert.That(withEntity.GameLogFilter.Entity, Is.Null);
 
         // A settings file from before the filters were saved loads with no filters.
         var old = Newtonsoft.Json.JsonConvert.DeserializeObject<GameSettings>("{ \"UIScale\": 1.0 }")!;
@@ -120,7 +183,7 @@ public class LogFilterTests
         var events = new[]
         {
             Event(0, "ContactGained", "New contact: ship Tachi.", null, Us),
-            Event(1, "TargetHit", "Missile hit (Contact): 2 components damaged, 0 destroyed", "Rocinante", Enemy),
+            Event(1, "TargetHit", "Missile hit (Contact): 2 components damaged, 0 destroyed", "Rocinante", Enemy, Us),
             Event(2, "ResearchCompleted", "Lasers", null, Us),
         };
         var filter = new LogFilter { Search = "lasers" };

@@ -49,7 +49,7 @@ namespace Pulsar4X.Client
         /// <summary>How game times are shown (default 24-hour). See <see cref="DateDisplay"/>.</summary>
         public TimeStyle TimeStyle { get; set; } = TimeStyle.TwentyFourHour;
 
-        /// <summary>The game log's filters (categories, search, entity); the window works on this instance.</summary>
+        /// <summary>The game log's filters; the window works on this instance. Hidden categories and search are saved, the entity is not.</summary>
         public LogFilter GameLogFilter { get; set; } = new();
 
         /// <summary>The Log tab's filters, shared by every ship, fleet and colony log; the tab works on this instance.</summary>

@@ -133,6 +133,26 @@ public class ShipCombatLogTests
     }
 
     [Test]
+    public void AMissileHit_CarriesTheTargetsOwner_SoTheGameLogFilesItOutgoingForUsAndIncomingForThem()
+    {
+        var launcher = _kit.Ship(_kit.Faction, "Launcher");
+        var target = _kit.Ship(_enemy, "Target Two");
+        var missile = MissileFrom(launcher, target, new Vector3(20_000, 0, 0), Vector3.Zero);
+        var published = new List<Pulsar4X.Events.Event>();
+        void Collect(Pulsar4X.Events.Event e) => published.Add(e);
+        _kit.Game.Events.SubscribeAll(Collect);
+        try { new MissileGuidanceProcessor().ProcessEntity(missile, 5); }
+        finally { _kit.Game.Events.UnsubscribeAll(Collect); }
+
+        var hit = published.Single(e => e.EventType is Pulsar4X.Events.EventType.TargetHit or Pulsar4X.Events.EventType.TargetDestroyed);
+        Assert.That(hit.FactionId, Is.EqualTo(_kit.Faction.Id), "the firer");
+        Assert.That(hit.TargetFactionId, Is.EqualTo(_enemy.Id), "the target's owner");
+        var projector = new GameProjector(_kit.Game);
+        Assert.That(Pulsar4X.Client.LogFilter.CategoryOf(projector.ProjectLogEvent(hit, _kit.Faction.Id), _kit.Faction.Id), Is.EqualTo(LogCategory.Outgoing));
+        Assert.That(Pulsar4X.Client.LogFilter.CategoryOf(projector.ProjectLogEvent(hit, _enemy.Id), _enemy.Id), Is.EqualTo(LogCategory.Incoming));
+    }
+
+    [Test]
     public void LostTarget_ReportsToTheLauncher()
     {
         var launcher = _kit.Ship(_kit.Faction, "Launcher");

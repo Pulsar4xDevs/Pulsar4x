@@ -154,7 +154,8 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
         var game = beamInfo.OwningEntity.Manager.Game;
         int firedByFaction = beamInfo.OwningEntity.FactionOwnerID;
         string systemId = beamInfo.OwningEntity.Manager.ManagerID;
-        var parties = new List<int>() { firedByFaction, target.FactionOwnerID };
+        int targetFaction = target.FactionOwnerID;
+        var parties = new List<int>() { firedByFaction, targetFaction };
         queue.Add(target, new DamageEvent[] { hit }, attacker, null, damageResult =>
         {
             if(damageResult.ShipDestroyed)
@@ -168,7 +169,8 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
                         firedByFaction,
                         systemId,
                         target.Id,
-                        parties));
+                        parties,
+                        targetFaction));
             }
             else if(damageResult.ComponentsDamaged > 0)
             {
@@ -181,7 +183,8 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
                         firedByFaction,
                         systemId,
                         target.Id,
-                        parties));
+                        parties,
+                        targetFaction));
             }
         });
 
@@ -221,7 +224,8 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
                 {
                     beamInfoDB.OwningEntity.FactionOwnerID,
                     beamInfoDB.TargetEntity.FactionOwnerID
-                }));
+                },
+                beamInfoDB.TargetEntity.FactionOwnerID));
     }
 
     private static void UpdatePhysics(BeamInfoDB beamInfo, int seconds)
