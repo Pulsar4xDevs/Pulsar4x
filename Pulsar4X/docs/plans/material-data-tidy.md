@@ -1,7 +1,7 @@
 # Material data tidy: Pulsar is the one source of material physics
 
-Status: approved by Jon 2026-12-15; built on `material-tidy` 2026-12-15 (Pulsar, the DamageSim3D wrapper 0.3.0 and the SandSim
-plugin 0.6.0, both in `lib/`). Not merged. See "As built" at the end.
+Status: approved by Jon 2026-12-15; built on `material-tidy` 2026-12-15 (Pulsar, contract 1.4.0, the DamageSim3D wrapper 0.4.0 on
+engine 46a0bce and the SandSim plugin 0.7.0, both in `lib/`). Not merged. See "As built" at the end.
 
 ## Rule
 
@@ -90,8 +90,41 @@ plugin already passes everything, so it works before and after that lands.
   builds a "steel" plate scene in its constructor; its char is "carbon"). Cryogens are placed 1 K below their boiling point (at it
   SandSim takes them for gas).
 * A profile field left out keeps the engine's default. In SandSim a material with no boiling point and no latent heats boils at
-  2000 K and takes up no heat, so a beam's damage to it stops growing with energy. Pulsar's hand-built profiles (colony regolith
-  and rock, asteroid and contents profiles, `ContentsMaterials.Bulk` xenon and argon) still lack them: open item.
+  2000 K and takes up no heat, so a beam's damage to it stops growing with energy. The hand-built profiles are gone (follow-up,
+  Jon: yes), so every scene material now has phase data:
+  * New PartMats, each with a `Source` note: `regolith`, `ice`, `alien-alloy` (fictional, said so in its Source), `xenon`,
+    `argon`, `loose-goods` (notional bulk cargo), `magnesium`, and the oxides `lithium-oxide`, `titania`, `magnesia` (alumina is
+    the `ceramic` PartMat).
+  * Colony ground (`ColonySceneBuilder`): `regolith` and `rock`. Doom asteroid site (`AsteroidSceneBuilder.Build(data)`):
+    `regolith`, `rock`, `iron`, `ice`, `alien-alloy` (the core was a titanium/tungsten composite key). Earth impact slice
+    (`EarthImpactSlice.Build(data)`): ocean `water`, sediment `regolith`, crust `rock`. Both body scenes carry the
+    `MaterialLibrary` themselves and are `LayoutVersion` 2 (their hash is layout-only, so the bump drops old blobs).
+  * Contents: `ContentsMaterials.Bulk` maps `xenon-propellant` and `argon-propellant` to the `xenon` and `argon` PartMats, and loose
+    cargo is `loose-goods` (key still `contents:<id>`); both take the cargo's mass per volume as density.
+  * Not changed: the `regolith` mineral still links to the `rock` PartMat (so regolith cargo is rock, 2700 kg/m³).
+* Contract 1.4.0 (`MaterialProfile`, init-only, in the structure hash only when set):
+  * `CombustionProductKey`: what burning the material makes, a scene or library key; all 1 + O₂ kg per kg goes to it. From the
+    new PartMat field `CombustionProduct`. Null: the engine's own hydrocarbon rule.
+  * `SelfOxidisedFraction`: a blend holding a fuel and an oxidiser (methalox, hydrolox) is a self-oxidising mixture.
+  * No field for armour reflectivity: the armour profile's `Reflectivity` (and edge) already is the armour's own (armor.json,
+    its finish), documented on `MaterialProfile`.
+* Metal fires: aluminium (to alumina, `ceramic`), titanium (`titania`), lithium (`lithium-oxide`) and magnesium (`magnesia`) have
+  heat of combustion, O₂ per kg (from the oxides' heats of formation) and an ignition temperature (marked verify). A blend takes
+  the product of the part that brings the most heat (w·H); a blend of aluminium and plastic where plastic brings more uses the
+  hydrocarbon rule. Any component or composite with aluminium (or the other metals) is now a fuel, igniting at the lowest
+  ignition temperature of its burning parts.
+* Blend rule (`CompositeMaterialBuilder`): a blend with a part that burns and an oxidiser part is not an oxidiser (it used to be
+  the dominant part's, LOX for methalox); heat = Σw·H of the fuels; O₂ per kg = what it still needs from outside,
+  max(0, Σw·O₂ − oxidiser mass); `SelfOxidisedFraction` = min(1, oxidiser mass / Σw·O₂). Methalox (1 : 3.333) is 0.836
+  self-oxidised and needs 0.151 kg O₂ per kg from outside; hydrolox (2.7 : 1 by volume) 0.751 and 0.287. A blend of an oxidiser
+  with parts that do not burn stays the dominant part's.
+* SandSim 0.7.0: metals react with LOX to their oxide; an armour plate absorbs 1 − its profile's reflectivity (else its
+  resource material's, else the tuning's; other materials keep the tuning's); a stored self-oxidising blend is painted as its
+  parts side by side by volume, so its own LOX burns its fuel through the usual fuel-LOX reaction.
+* DamageSim3D 0.4.0 (engine 46a0bce: no built-in materials): `MaterialDatabase.Empty.WithDefaultKeys(stainless-steel,
+  stainless-steel)`; a scene without stainless steel is declined, as in SandSim. It cannot use `CombustionProductKey` or
+  `SelfOxidisedFraction` (DamageSim3D burns only fuel-tank contents, as one species; structures do not burn): the engine fields
+  that would be needed are listed in the material-tidy-2 report and in the wrapper's README.
 * The conformance test scene (`DamageEngineConformanceTestsBase`) carries a `MaterialLibrary` of stainless steel and nitrogen,
   copied into both plugins' `vendor/`.
 * `update-sandsim.sh` checks the package for `Data/pulsar-sandsim.json` instead of `Data/materials.json`.

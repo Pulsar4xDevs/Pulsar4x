@@ -115,13 +115,19 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   `ShipDamageState.ChangesOverTime` in `CaptureState`; Pulsar keeps it on `ShipDamageStateDB` and, when it pushes a faction's ships on a clock
   advance, resolves an empty batch at the ship's time (`DamageService.BringUpToDate`). No regular tick. `ShipDamageState.AsOf` is the game time
   Pulsar read the health at, given to `PrepareScene`.
-* Materials (contract 1.3.0, [material data tidy](../plans/material-data-tidy.md)): Pulsar is the one source of material physics.
+* Materials (contract 1.3.0 and 1.4.0, [material data tidy](../plans/material-data-tidy.md)): Pulsar is the one source of material physics.
   `MaterialProfile` carries Pulsar's PartMat physics (optional init-only fields: Young's modulus, fracture strain, compressive
   strength, boiling point, latent heats, sound speeds, Hugoniot, emissivity, liquid and vapour data, combustion, oxidiser), and
   `ShipScene.MaterialLibrary` every PartMat by id; `MaterialKeys.DefaultMaterialId` (stainless steel) is the material for anything
-  nobody named. An engine keeps only tuning of its own, keyed by Pulsar id: DamageSim3D none (`MaterialDatabase.Empty`, the ship's
-  table from the profiles); SandSim `Data/pulsar-sandsim.json` (colour, friction, restitution, laser absorptivity, Weibull modulus,
-  softening, dust, reaction rates), its material table and reactions built per scene from the profiles.
+  nobody named. 1.4.0 adds `CombustionProductKey` (a metal burns to its oxide, a library key) and `SelfOxidisedFraction` (methalox and
+  hydrolox carry their own oxidiser: not oxidisers, `StoichO2PerKg` is what they still need from outside; the parts are in the
+  composite key). An armour plate's profile reflectivity is the armour's own (its finish), not its PartMat's. Every scene material,
+  colony ground, asteroid and Earth-impact layers and tank contents included, is a PartMat with phase data. An engine keeps only
+  tuning of its own, keyed by Pulsar id: DamageSim3D none (`MaterialDatabase.Empty` with stainless steel as default bulkhead and
+  round key, the ship's table from the profiles; a scene without stainless steel is declined); SandSim `Data/pulsar-sandsim.json`
+  (colour, friction, restitution, laser absorptivity for non-armour materials, Weibull modulus, softening, dust, reaction rates),
+  its material table and reactions built per scene from the profiles (oxide products, armour absorptivity 1 − reflectivity,
+  self-oxidising blends painted as their parts).
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 
