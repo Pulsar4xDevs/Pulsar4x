@@ -409,6 +409,19 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "flashpoint-design-interceptor-launcher",
+      "Name": "Interceptor Launcher",
+      "TemplateId": "missile-launcher",
+      "Properties": [
+        { "Key": "Drive Type", "Value": 1 },
+        { "Key": "Max Calibre", "Value": 300 },
+        { "Key": "Max Length", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "flashpoint-design-magazine",
       "Name": "Ordnance Magazine",
       "TemplateId": "ordnance-cargo-hold",

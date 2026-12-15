@@ -28,7 +28,6 @@ namespace Pulsar4X.Weapons
         public double LaunchForce;
         /// <summary>Seconds between launches.</summary>
         public double ReloadTime;
-        public OrdnanceDesign AssignedOrdnance { get; private set; }
 
         public MissileLauncherAtb()
         {
@@ -95,43 +94,30 @@ namespace Pulsar4X.Weapons
             return Math.Min(LaunchVelocity, Math.Sqrt(2 * force * MaxLength / wetMass_kg));
         }
 
-        public bool AssignOrdnance(OrdnanceDesign ordnanceDesign)
-        {
-            if (CanLoadOrdnance(ordnanceDesign))
-            {
-                AssignedOrdnance = ordnanceDesign;
-                return true;
-            }
-            else return false;
-        }
+        /// <summary>Without a launcher's state nothing fires: the loaded missile is per launcher (<see cref="WeaponState.AssignedOrdnance"/>).</summary>
+        public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count) { }
 
-        public bool TryGetOrdnance(out OrdnanceDesign ordnanceDesign)
-        {
-            ordnanceDesign = AssignedOrdnance;
-            return AssignedOrdnance != null;
-        }
-
-        public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count)
-        {
-            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, AssignedOrdnance, count);
-        }
-
-        /// <summary>Launches on the track of the launcher's fire control (its <see cref="WeaponState.ParentState"/>), which the missile's data link then follows.</summary>
+        /// <summary>
+        /// Launches the missile this launcher is loaded with (<see cref="WeaponState.AssignedOrdnance"/>) on the track of
+        /// its fire control (its <see cref="WeaponState.ParentState"/>), which the missile's data link then follows.
+        /// </summary>
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
             var fc = state.ParentState as FireControlAbilityState;
-            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, AssignedOrdnance, count, fc?.Track, fc?.ID);
+            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance, count, fc?.Track, fc?.ID);
         }
 
         /// <summary>
-        /// The loaded missile can reach the fire control's track (<see cref="MissileProcessor.InLaunchRange"/>): its Δv and
-        /// the track's age set the range. True with no missile loaded (nothing will launch anyway).
+        /// The missile loaded in the launcher of <paramref name="state"/> can reach the fire control's track
+        /// (<see cref="MissileProcessor.InLaunchRange"/>): its Δv and the track's age set the range. True with no missile
+        /// loaded (nothing will launch anyway).
         /// </summary>
-        public bool InLaunchRange(Entity launchingEntity, FireControlTrack track)
+        public bool InLaunchRange(Entity launchingEntity, FireControlTrack track, WeaponState state)
         {
-            if (AssignedOrdnance == null || !launchingEntity.Manager!.TryGetGlobalEntityById(track.TargetId, out var target) || !target.IsValid)
+            var ordnance = state.AssignedOrdnance;
+            if (ordnance == null || !launchingEntity.Manager!.TryGetGlobalEntityById(track.TargetId, out var target) || !target.IsValid)
                 return true;
-            return MissileProcessor.InLaunchRange(launchingEntity, this, AssignedOrdnance, track.Estimate, target, out _);
+            return MissileProcessor.InLaunchRange(launchingEntity, this, ordnance, track.Estimate, target, out _);
         }
 
         public float ToHitChance(Entity launchingEntity, Entity tgtEntity)

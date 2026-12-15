@@ -186,8 +186,8 @@ namespace Pulsar4X.Tests.Weapons
             var defender = ShipFactory.CreateShip(design, kit.Faction, kit.Planet, "Defender");
             CargoTransferProcessor.AddStartingCount(defender, interceptor, 10);
 
-            var launcher = launcherDesign.GetAttribute<MissileLauncherAtb>();
-            Assert.That(launcher.AssignOrdnance(interceptor), Is.True);
+            foreach (var tube in defender.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.Design == launcherDesign))
+                Assert.That(tube.GetAbilityState<WeaponState>().AssignOrdnance(interceptor), Is.True);
             var pd = new PointDefenceDB();
             defender.SetDataBlob(pd);
 
@@ -199,7 +199,7 @@ namespace Pulsar4X.Tests.Weapons
                 Pd = pd,
                 Interceptor = interceptor,
                 Dart = kit.Missile("dart", 20, (kit.Srb(), 1), (kit.Explosive(), 1)),
-                Launcher = launcher,
+                Launcher = launcherDesign.GetAttribute<MissileLauncherAtb>(),
                 Now = defender.StarSysDateTime,
             };
         }

@@ -26,8 +26,9 @@ namespace Pulsar4X.Factions;
 /// the MCRN at Mars and the OPA at Ceres, all Hostile to each other. The player is the side whose colony the scenario
 /// starts on; this makes the other two (faction, species, colony, reserve fleet from the colony blueprint), the
 /// missile designs, and a task force of each side a few km apart in orbit of Ceres. Every warship gets missiles in its
-/// magazine, ordnance in its launchers and its weapons on its fire controls; the task forces also get a target on
-/// every fire control and open fire, so the fight starts on the first tick.
+/// magazine, ordnance in its launchers (two of them loaded with Interceptors for point defence) and its other weapons
+/// on its fire controls; the task forces also get a target on every fire control and open fire, so the fight starts
+/// on the first tick.
 /// </summary>
 public static class ExpanseFlashpointStart
 {
@@ -72,8 +73,25 @@ public static class ExpanseFlashpointStart
     /// <summary>Spacing of ships within a task force, m.</summary>
     public const double ShipSpacing_m = 300;
 
-    /// <summary>Missiles stowed per launcher that fires that design.</summary>
+    /// <summary>Missiles stowed per launcher that fires that design (not Interceptors: see <see cref="InterceptorStock"/>).</summary>
     public const int MissilesPerLauncher = 8;
+
+    /// <summary>
+    /// Interceptors stowed in each warship class's magazine for its two Interceptor Launchers: more on the big ships.
+    /// They fire from the point defence pass, not from a fire control.
+    /// </summary>
+    public static readonly Dictionary<string, int> InterceptorStock = new()
+    {
+        ["flashpoint-ship-truman"] = 20,
+        ["flashpoint-ship-donnager"] = 20,
+        ["flashpoint-ship-tynan"] = 20,
+        ["flashpoint-ship-leonidas"] = 16,
+        ["flashpoint-ship-xerxes"] = 12,
+        ["flashpoint-ship-tachi"] = 12,
+        ["flashpoint-ship-morrigan"] = 12,
+        ["flashpoint-ship-pella"] = 12,
+        ["flashpoint-ship-skiff"] = 10,
+    };
 
     /// <summary>Fuel (methalox, by volume) and kinetic ammunition (kg) loaded into each task-force ship.</summary>
     public const double FuelVolume = 20_000_000;
@@ -83,15 +101,15 @@ public static class ExpanseFlashpointStart
     public const string Torpedo = "torpedo";
     public const string Mirv = "mirv";
     public const string Bpl = "bpl";
-    /// <summary>The anti-missile interceptor design (in each side's list; no stock launcher is loaded with it).</summary>
+    /// <summary>The anti-missile interceptor design, loaded in every warship's two Interceptor Launchers.</summary>
     public const string Interceptor = "interceptor";
 
     /// <summary>Data link range of the ship missiles' suites, km (1 kg of link): far past the ~10 km fight, inside the fire controls' lock range.</summary>
     public const double DataLinkRange_km = 10_000;
 
     /// <summary>
-    /// Ordnance by launcher design. One launcher design per missile: the loaded ordnance is held on the design's
-    /// shared <see cref="MissileLauncherAtb"/>, so every launcher of one design in a faction fires the same missile.
+    /// The missile each launcher design is loaded with at the start. The loaded missile is held per launcher
+    /// (<see cref="WeaponState.AssignedOrdnance"/>), so the player may load any launcher with another missile that fits.
     /// </summary>
     public static readonly Dictionary<string, string> Loadouts = new()
     {
@@ -99,6 +117,7 @@ public static class ExpanseFlashpointStart
         ["flashpoint-design-mirv-launcher"] = Mirv,
         ["flashpoint-design-bpl-launcher"] = Bpl,
         ["flashpoint-design-missile-rack"] = Dart,
+        ["flashpoint-design-interceptor-launcher"] = Interceptor,
     };
 
     /// <summary>Ship classes whose point defence covers the whole formation (Area Defence); the rest defend themselves.</summary>
@@ -268,8 +287,8 @@ public static class ExpanseFlashpointStart
             d.ComponentDesignProperties["Parent Data Link"].SetValueFromInput(1);
             d.ComponentDesignProperties["Data Link Range"].SetValueFromInput(DataLinkRange_km);
         });
-        // An anti-missile interceptor for the designers (no stock launcher carries one): an active seeker finds a
-        // missile by its own echo, and a short link takes the launcher's sight until it does.
+        // The anti-missile interceptor of the Interceptor Launchers: an active seeker finds a missile by its own echo,
+        // and a short link takes the launcher's sight until it does.
         var interceptorSuite = Part(side, faction, "missile-electronics-suite", "interceptor-seeker", "Interceptor Seeker", d =>
         {
             d.ComponentDesignProperties["Target Class"].SetValueFromInput((int)MissileTargetClass.Missile);
@@ -347,7 +366,8 @@ public static class ExpanseFlashpointStart
 
     /// <summary>
     /// Stows missiles, loads each launcher, puts the weapons on the fire controls (kinetic guns, then lasers, then
-    /// launchers, one group per fire control, extra groups on the last) and sets the point defence mode.
+    /// launchers, one group per fire control, extra groups on the last) and sets the point defence mode. Launchers
+    /// loaded with Interceptors stay off the fire controls: point defence fires them.
     /// </summary>
     static void Arm(Side side, Entity faction, Entity ship)
     {
@@ -361,15 +381,23 @@ public static class ExpanseFlashpointStart
             if (!Loadouts.TryGetValue(launcher.Design.UniqueID, out var kind))
                 continue;
             var design = info.MissileDesigns[OrdnanceId(side, kind)];
-            launcher.GetAbilityState<WeaponState>().FireWeaponInstructions.AssignOrdnance(design);
-            CargoTransferProcessor.AddStartingCount(ship, design, MissilesPerLauncher);
+            launcher.GetAbilityState<WeaponState>().AssignOrdnance(design);
+            if (kind != Interceptor)
+                CargoTransferProcessor.AddStartingCount(ship, design, MissilesPerLauncher);
         }
+        if (InterceptorStock.TryGetValue(designId, out int interceptors))
+            CargoTransferProcessor.AddStartingCount(ship, info.MissileDesigns[OrdnanceId(side, Interceptor)], interceptors);
+        var interceptorLaunchers = launchers
+            .Where(l => l.GetAbilityState<WeaponState>().AssignedOrdnance?.TargetClass == MissileTargetClass.Missile)
+            .ToList();
+        if (interceptorLaunchers.Count > 0 && !ship.HasDataBlob<PointDefenceDB>())
+            ship.SetDataBlob(new PointDefenceDB());
 
         var groups = new List<List<ComponentInstance>>
         {
             components.Where(c => c.Design.HasAttribute<KineticWeaponAtb>()).ToList(),
             components.Where(c => c.Design.HasAttribute<GenericBeamWeaponAtb>()).ToList(),
-            launchers,
+            launchers.Except(interceptorLaunchers).ToList(),
         };
         groups.RemoveAll(g => g.Count == 0);
         var fireControls = components.Where(c => c.HasAblity<FireControlAbilityState>()).ToList();

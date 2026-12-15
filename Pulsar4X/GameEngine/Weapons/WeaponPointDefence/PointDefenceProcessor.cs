@@ -279,7 +279,7 @@ namespace Pulsar4X.Weapons
             {
                 if (!instance.IsEnabled || !instance.IsWorking || !instance.TryGetAbilityState<WeaponState>(out var state))
                     continue;
-                if (state!.FireWeaponInstructions is MissileLauncherAtb atb && atb.TryGetOrdnance(out var design)
+                if (state!.FireWeaponInstructions is MissileLauncherAtb atb && state.TryGetOrdnance(out var design)
                     && design.TargetClass == MissileTargetClass.Missile)
                     list.Add(new InterceptorLauncher(instance.UniqueID, atb, design));
             }

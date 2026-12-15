@@ -284,7 +284,7 @@ public class MissileLauncherReworkTests
         var narrow = new MissileLauncherAtb(20, 0, missile.BodyDiameter_m * 500, 100, 1000, 20);
         MissileProcessor.LaunchMissile(shooter, target, narrow, missile, 1);
         Assert.That(cargo.GetUnitsStored(missile, false), Is.EqualTo(2), "a missile too wide for the tube is not launched");
-        Assert.That(narrow.AssignOrdnance(missile), Is.False);
+        Assert.That(narrow.CanLoadOrdnance(missile), Is.False);
     }
 
     // ---- scenarios ----
@@ -348,7 +348,7 @@ public class MissileLauncherReworkTests
                 var missile = info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, kind)];
                 TestContext.Out.WriteLine($"{at}: {atb.DriveType} {atb.MaxCalibre} mm x {atb.MaxLength} m, {atb.LaunchVelocity:F0} m/s, mass {part.Design.MassPerUnit} kg; {missile.Name} {missile.BodyDiameter_m * 1000:F0} mm x {missile.BodyLength_m:F2} m, {missile.WetMass:F0} kg, leaves at {atb.LaunchSpeedFor(missile.WetMass):F1} m/s");
                 Assert.That(atb.CanLoadOrdnance(missile), Is.True, at + " takes its " + missile.Name);
-                Assert.That(part.GetAbilityState<WeaponState>().FireWeaponInstructions.TryGetOrdnance(out var loaded) && loaded == missile, Is.True, at + " is loaded");
+                Assert.That(part.GetAbilityState<WeaponState>().TryGetOrdnance(out var loaded) && loaded == missile, Is.True, at + " is loaded");
                 launchers++;
             }
         }

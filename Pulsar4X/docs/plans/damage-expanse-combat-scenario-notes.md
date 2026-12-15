@@ -118,7 +118,7 @@ Results:
 
 ## Open questions
 
-1. **Launcher ordnance is shared per design.** `MissileLauncherAtb.AssignedOrdnance` sits on the shared design attribute, so every launcher of one design in a faction fires the same missile. The workaround is one launcher design per missile kind (torpedo tube, MIRV launcher, BPL launcher, swarm rack). Should the assigned ordnance move to the component instance?
+1. **Launcher ordnance is shared per design.** `MissileLauncherAtb.AssignedOrdnance` sits on the shared design attribute, so every launcher of one design in a faction fires the same missile. The workaround is one launcher design per missile kind (torpedo tube, MIRV launcher, BPL launcher, swarm rack). Should the assigned ordnance move to the component instance? **Done 15 Dec:** the loaded missile is held per launcher (`WeaponState.AssignedOrdnance`, saved with the game); the per-kind launcher designs remain as the start loadout.
 2. **The layout solver struggles with crowded noses.** When the nose runs out of room for fore weapons with clear arcs (lasers need 270°), it falls back to overlapping or arc-blocked spots. The workaround: Leonidas has no railguns, Donnager has no laser, and Morrigan has one laser and no autocannons. The solver was left unchanged.
 3. **PD is very lethal.** Every engagement in the test killed its missile, and without the 8 km release and standoff, MIRV buses die before they release. Should PD have a miss chance, or the CIWS less tracking?
 4. **No warp or jump drives** (for the Expanse feel). The reserves can only reach Ceres by Newtonian burns, which take a long time. Is that what we want for a test scenario?

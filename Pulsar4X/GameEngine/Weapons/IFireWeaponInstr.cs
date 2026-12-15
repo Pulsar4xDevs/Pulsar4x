@@ -1,5 +1,4 @@
 using Pulsar4X.Engine;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Pulsar4X.Weapons
 {
@@ -9,10 +8,8 @@ namespace Pulsar4X.Weapons
         
         public void SetWeaponState(WeaponState state);
         
+        /// <summary>The design can load this missile. Which missile a launcher holds is <see cref="WeaponState.AssignedOrdnance"/>.</summary>
         public bool CanLoadOrdnance(OrdnanceDesign ordnanceDesign);
-        public bool AssignOrdnance(OrdnanceDesign ordnanceDesign);
-
-        public bool TryGetOrdnance([NotNullWhen(true)] out OrdnanceDesign? ordnanceDesign);
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count);
 
         /// <summary>

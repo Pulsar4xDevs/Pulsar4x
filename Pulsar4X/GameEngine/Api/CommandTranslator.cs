@@ -2870,20 +2870,19 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
-        // Mirrors the designer UI's validity rule: a producible ship needs mass, newtonian thrust,
-        // and energy generation + storage. A warp drive is not required.
+        // Mirrors the designer UI's validity rule: a producible ship needs mass and energy generation + storage.
+        // Engines are not required: a design with none is a satellite or station. A warp drive is not required.
         private static bool IsShipDesignValid(Pulsar4X.Ships.ShipDesign design)
         {
-            bool hasThrust = false, hasEnergyGen = false, hasEnergyStore = false;
+            bool hasEnergyGen = false, hasEnergyStore = false;
             foreach (var (componentDesign, count) in design.Components)
             {
                 if (count <= 0) continue;
-                hasThrust |= componentDesign.HasAttribute<NewtonionThrustAtb>();
                 hasEnergyGen |= componentDesign.HasAttribute<Pulsar4X.Energy.EnergyGenerationAtb>();
                 hasEnergyStore |= componentDesign.HasAttribute<Pulsar4X.Energy.EnergyStoreAtb>();
             }
 
-            return design.MassPerUnit > 0 && hasThrust && hasEnergyStore
+            return design.MassPerUnit > 0 && hasEnergyStore
                 && (hasEnergyGen || Pulsar4X.Ships.ShipDesign.GetSolarCollectionArea(design.Components) > 0);
         }
 

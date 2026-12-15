@@ -6,7 +6,7 @@
       "Name": "Truman-class Dreadnought",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 6
+        "Thickness": 20
       },
       "Components": [
         {
@@ -42,6 +42,10 @@
           "Amount": 4
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 4
         },
@@ -75,7 +79,7 @@
       "Name": "Leonidas-class Cruiser",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 4
+        "Thickness": 22
       },
       "Components": [
         {
@@ -108,6 +112,10 @@
         },
         {
           "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -144,7 +152,7 @@
       "Name": "Xerxes-class Destroyer",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 3
+        "Thickness": 15
       },
       "Components": [
         {
@@ -173,6 +181,10 @@
         },
         {
           "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -209,7 +221,7 @@
       "Name": "Donnager-class Battleship",
       "Armor": {
         "Id": "aluminium-armor",
-        "Thickness": 5
+        "Thickness": 34
       },
       "Components": [
         {
@@ -249,6 +261,10 @@
           "Amount": 6
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 3
         },
@@ -282,7 +298,7 @@
       "Name": "Tachi-class Corvette",
       "Armor": {
         "Id": "aluminium-armor",
-        "Thickness": 3
+        "Thickness": 40
       },
       "Components": [
         {
@@ -315,6 +331,10 @@
         },
         {
           "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -351,7 +371,7 @@
       "Name": "Morrigan-class Patrol Destroyer",
       "Armor": {
         "Id": "aluminium-armor",
-        "Thickness": 3
+        "Thickness": 50
       },
       "Components": [
         {
@@ -380,6 +400,10 @@
         },
         {
           "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -416,7 +440,7 @@
       "Name": "Tynan-class Heavy Gunship",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 3
+        "Thickness": 15
       },
       "Components": [
         {
@@ -449,6 +473,10 @@
         },
         {
           "Id": "flashpoint-design-pd-improvised",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -485,7 +513,7 @@
       "Name": "Pella-class Raider",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 2
+        "Thickness": 13
       },
       "Components": [
         {
@@ -515,6 +543,10 @@
         {
           "Id": "flashpoint-design-pd-improvised",
           "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
         },
         {
           "Id": "flashpoint-design-magazine",
@@ -550,7 +582,7 @@
       "Name": "Skiff-class Gunboat",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 2
+        "Thickness": 12
       },
       "Components": [
         {
@@ -580,6 +612,10 @@
         {
           "Id": "flashpoint-design-ciws",
           "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
         },
         {
           "Id": "flashpoint-design-magazine",

@@ -44,7 +44,7 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
                         db.ShotsFiredThisTick[i] = 0;
                         continue; // no lock: hold fire, keep the magazine
                     }
-                    if (db.FireInstructions[i] is MissileLauncherAtb launcher && !launcher.InLaunchRange(db.OwningEntity, track))
+                    if (db.FireInstructions[i] is MissileLauncherAtb launcher && !launcher.InLaunchRange(db.OwningEntity, track, db.WeaponStates[i]))
                     {
                         db.ShotsFiredThisTick[i] = 0;
                         continue; // the loaded missile cannot reach the track's intercept: hold it

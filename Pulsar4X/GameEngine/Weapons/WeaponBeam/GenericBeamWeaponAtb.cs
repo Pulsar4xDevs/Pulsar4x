@@ -87,17 +87,6 @@ namespace Pulsar4X.Weapons
             return false;
         }
 
-        public bool AssignOrdnance(OrdnanceDesign ordnanceDesign)
-        {
-            return false;
-        }
-
-        public bool TryGetOrdnance([NotNullWhen(true)] out OrdnanceDesign? ordnanceDesign)
-        {
-            ordnanceDesign = null;
-            return false;
-        }
-
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count)
         {
 

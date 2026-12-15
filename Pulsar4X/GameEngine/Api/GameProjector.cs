@@ -1805,8 +1805,7 @@ namespace Pulsar4X.Engine.Api
             {
                 foreach (var weapon in weaponStates)
                 {
-                    Weapons.OrdnanceDesign? ordnance = null;
-                    weapon.FireWeaponInstructions?.TryGetOrdnance(out ordnance);
+                    var ordnance = weapon.AssignedOrdnance;
 
                     weapons.Add(new WeaponSnapshot(
                         weapon.ID,

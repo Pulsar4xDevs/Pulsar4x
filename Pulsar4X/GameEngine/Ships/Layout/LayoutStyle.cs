@@ -208,8 +208,9 @@ public sealed record ResolvedLayoutStyle
     public double? PlumeHalfAngleDeg { get; init; }
 
     /// <summary>
-    /// True when the design itself chose its nose or stern (a design override): the solver keeps those ends even when they
-    /// add a layout error, which the designer then shows, instead of quietly falling back to plainer ends.
+    /// True when the design itself (a design override) or the faction's house style chose the nose or stern: the solver keeps
+    /// those ends even when they add a layout error, which the designer then shows, instead of quietly falling back to plainer
+    /// ends. Ends from a preset or the defaults are not kept.
     /// </summary>
     public bool KeepEnds { get; init; }
 

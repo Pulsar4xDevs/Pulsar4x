@@ -636,6 +636,15 @@ Changes to sensor-rework-8 above.
 
 Answered ones are above. Still open, or new (2026-12-15):
 
+**Answered 15 Dec** (Jon):
+- (1) Grid loss in colony heat: kept.
+- (2) Fuel energy figures: kept, no per-industry fallback.
+- (3) Missile albedo stays 0.5 until missiles have armour materials.
+- (5) Interceptor: a pair (2) on every warship with a launcher and an ordnance magazine. **Not built**: a launcher's ordnance is held on its design's shared `MissileLauncherAtb`, and every stock launcher design is committed to the Torpedo, Hydra, Lance or Dart, so no ship can fire an Interceptor without a redesign (a new launcher design, or one launcher swapped) or per-launcher loading. Waiting on Jon's choice. **Built 15 Dec:** the loaded missile is now per launcher (`WeaponState.AssignedOrdnance`). Every stock Flashpoint warship has two Interceptor Launchers (300 mm x 1 m coil, `flashpoint-design-interceptor-launcher`), off its fire controls so point defence fires them, and 10-20 Interceptors in its magazine (`ExpanseFlashpointStart.InterceptorStock`).
+- (7) A nose or stern from the faction's house style is kept and its error shown, like the design's own (`ShipDesignLayout.StyleFor` sets `KeepEnds` when the house style sets an end). The defaults and presets still fall back, so stock layouts stay clean.
+- (8) Arc clamp 80° kept; it only affects the designer's layout check.
+- (9) A design with no engine components is a satellite or station: no "no thrust" error in the designer (it shows "No engines: stationary") and the server's validity no longer asks for an engine. A design with engines but no thrust still gets the error.
+
 1. **Grid loss in colony heat.** Kept, undecided.
 2. **Fuel energy numbers.** The seven `FuelEnergyCost` values are estimates; components, installations and ships burn no fuel. Add a per-industry-type fallback?
 3. **Missile albedo.** Missiles reflect at the default 0.5. Should a missile's material set it (stealth coatings)?

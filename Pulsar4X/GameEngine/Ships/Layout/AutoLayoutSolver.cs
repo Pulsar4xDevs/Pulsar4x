@@ -53,9 +53,9 @@ public sealed class AutoLayoutSolver
         var layout = new Run(Settings, slots, hull, style, previous, style.Ends).Execute();
         if (style.Ends == HullEnds.Cut || style.KeepEnds)
             return layout;
-        // A shaped end from a house style or the defaults is kept only when it adds no error the plain cut ends do not have
+        // A shaped end from a preset or the defaults is kept only when it adds no error the plain cut ends do not have
         // too (by code and slot). Otherwise the next, plainer ends are tried, down to the cut ends themselves. Ends the
-        // design chose itself (KeepEnds) are kept, and their errors shown.
+        // design or the faction's house style chose (KeepEnds) are kept, and their errors shown.
         var validator = new LayoutValidator(Settings);
         var errors = Errors(validator, layout, slots, style);
         if (errors.Count == 0)
