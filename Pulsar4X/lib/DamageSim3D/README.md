@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.2.0, contract `Pulsar4X.Damage.Abstractions` 1.2.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.3.0, contract `Pulsar4X.Damage.Abstractions` 1.3.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -42,20 +42,21 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   thickest plate of each layer, the layer's `StandoffM` as the gap; several layers become a DamageSim3D layered zone). A zone with
   no plates of its own (the plan's plates stand upright, so dorsal and ventral have none) takes the thickest zone's armour. Pulsar
   has one armour, so every zone is the same; DamageSim3D's bow-heavy `FromBelt` spread is not applied. Thickness times
-  `ds3d.armourScale` (1: real mm). No armour: a 3 mm structural steel skin.
-* Materials: every scene `MaterialProfile` goes across one to one (`MaterialSpec.FromProfile`, the ten fields and the
-  reflectivity edge) into the ship's material table (`ShipSpec.Materials`), keyed by the profile's key. Plates (`ZoneArmour.Of(key,
-  mm)`, layers `ArmourLayer.Ref(key, mm, gap)`), each module's structure (`ComponentSpec.MaterialKey`: the slot's heaviest block
-  that is not stored goods), a fuel tank's fuel (`ContentsKey`) and kinetic rounds (`ProjectileSpec.MaterialKey`) name their
-  material by key. DamageSim3D resolves every key through its materials database (its docs/materials.md): the built-in file
-  (`MaterialDatabase.Default`) with every `*.json` in this plugin's `Data/` folder overlaid as a mod layer, in ordinal file-name
-  order. The plugin ships `Data/pulsar-materials.json`, in DamageSim3D's own file format (schema 1), keyed by Pulsar resource id
-  with PartMat ids as aliases, every number with a source: what only DamageSim3D uses (Young's modulus, fracture strain, latent
-  heats, Hugoniot, armour class, fuel numbers) for ceramic, plastic, carbon fibre, copper, RP-1 and hydrogen. Pulsar's profile
-  stays the authority for its own fields, except where an entry has a `profileOverride` (ceramic's hardness, provisional). A
-  material no file lists is derived from its profile, logged once as a warning. A file that does not load is skipped and
-  logged; the others are still used. This is the SandSim pattern: shared data in Pulsar, engine-only physics in the engine's own
-  file.
+  `ds3d.armourScale` (1: real mm). No armour: a 3 mm skin of Pulsar's default material (stainless steel, from the scene's
+  `MaterialLibrary`; DamageSim3D's structural steel when the scene has no library).
+* Materials: Pulsar is the one source of material physics (Pulsar's docs/plans/material-data-tidy.md). Every scene
+  `MaterialProfile` goes across one to one into the ship's material table (`ShipSpec.Materials`), keyed by the profile's key:
+  `MaterialSpec.FromProfile` (the ten fields and the reflectivity edge) plus the optional fields as the spec's init values
+  (Young's modulus, fracture strain, Hugoniot C0 as `BulkSoundSpeedMs` and s, latent heats, boiling point, heat of combustion,
+  ignition temperature, a positive O2 demand); a field Pulsar does not give stays NaN and DamageSim3D derives it. Plates
+  (`ZoneArmour.Of(key, mm)`, layers `ArmourLayer.Ref(key, mm, gap)`), each module's structure (`ComponentSpec.MaterialKey`: the
+  slot's heaviest block that is not stored goods), a fuel tank's fuel (`ContentsKey`) and kinetic rounds
+  (`ProjectileSpec.MaterialKey`) name their material by key. The materials database is `MaterialDatabase.Empty`: no built-in file
+  and no plugin file, so DamageSim3D derives the armour class (ceramic from Pulsar's HB 1400), armour tuning, shock and fuel
+  numbers from the profiles alone. Pulsar's default material (`MaterialKeys.DefaultMaterialId`, stainless steel, from
+  `ShipScene.MaterialLibrary`) joins the table when the scene does not list it and is the bulkheads (`BulkheadMaterialKey`), the
+  bare hull skin, and the round of a kinetic hit whose material the scene does not list. Seam: until DamageSim3D ships no
+  built-in tables, a scene without a library falls back to its structural steel and steel round.
 * Components: one per slot (`ComponentSpec.Id` = slot id). With the scene's modules (`ShipScene.Modules`): the module's name
   (the design's, "#n" when repeated), its mass and volume, and a category from its role: point defence, launchers and guns →
   weapon; fire control and sensors → sensor; bridge → bridge; magazine, fuel tank, cargo, reactor → the same; engines, warp and
