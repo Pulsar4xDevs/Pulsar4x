@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -329,6 +330,50 @@ public class ColonyConstructionTests
         if (copperUnits > 0)
             Assert.That(storage.AddCargoByUnit(copper, copperUnits), Is.EqualTo(copperUnits));
         return (iron, copper);
+    }
+
+    [Test]
+    public void MoveConstructionJobCommand_MovesTheJobUpAndDown()
+    {
+        var (colony, faction, a, b, c) = QueueOfThree();
+        var translator = new CommandTranslator(Game);
+
+        var up = translator.Translate(faction, colony, new MoveConstructionJobCommand(colony.Id, 2, MoveUp: true));
+        Assert.That(up.Accepted, Is.True, up.RejectionReason);
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, c, b }));
+
+        var down = translator.Translate(faction, colony, new MoveConstructionJobCommand(colony.Id, 0, MoveUp: false));
+        Assert.That(down.Accepted, Is.True, down.RejectionReason);
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { c, a, b }));
+
+        // The action queue does not keep them: they ran when sent.
+        Assert.That(colony.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty);
+    }
+
+    [Test]
+    public void RemoveConstructionJobCommand_RemovesThatJob()
+    {
+        var (colony, faction, a, b, c) = QueueOfThree();
+
+        var removed = new CommandTranslator(Game).Translate(faction, colony, new RemoveConstructionJobCommand(colony.Id, 1));
+        Assert.That(removed.Accepted, Is.True, removed.RejectionReason);
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, c }));
+    }
+
+    // A colony with an action queue, as a real colony has, and three site-only jobs.
+    static (Entity colony, Entity faction, LocalConstructionJob a, LocalConstructionJob b, LocalConstructionJob c) QueueOfThree()
+    {
+        var world = NewSystem();
+        var colony = Colony(world, pointsPerDay: 20);
+        colony.SetDataBlob(new ActionQueueDB());
+        var queue = colony.GetDataBlob<LocalConstructionDB>().BuildQueue;
+        var a = new LocalConstructionJob(MineDesign());
+        var b = new LocalConstructionJob(MineDesign());
+        var c = new LocalConstructionJob(MineDesign());
+        queue.Enqueue(a);
+        queue.Enqueue(b);
+        queue.Enqueue(c);
+        return (colony, world.Faction, a, b, c);
     }
 
     static List<ComponentInstance> StoredInstances(Entity colony)
