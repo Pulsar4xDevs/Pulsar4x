@@ -24,9 +24,10 @@ public sealed class DamageService
 
     readonly Game _game;
     readonly object _lock = new();
-    readonly Dictionary<string, IDamageEngine> _engines = new();
+    /// <summary>The shared engines, by id and whether they were made with the gas and fire simulation off (<see cref="GasOffFor"/>).</summary>
+    readonly Dictionary<(string Id, bool GasOff), IDamageEngine> _engines = new();
     /// <summary>Spare instances of engines that are not <see cref="DamageCaps.ThreadSafe"/>, one per parallel resolve (see <see cref="RentEngine"/>).</summary>
-    readonly Dictionary<string, Stack<IDamageEngine>> _idle = new();
+    readonly Dictionary<(string Id, bool GasOff), Stack<IDamageEngine>> _idle = new();
     /// <summary>Bumped whenever the created engines are dropped, so an engine rented before then is not given back.</summary>
     int _generation;
     /// <summary>The threads per hit the created engines were made with.</summary>
@@ -103,16 +104,22 @@ public sealed class DamageService
         return Math.Clamp(cores / 2, 1, 6);
     }
 
+    /// <summary>The DamageSim3D option key that turns its gas and fire simulation on or off ("true"/"false").</summary>
+    public const string GasOptionKey = "ds3d.gas";
+
     /// <summary>
     /// The engine context for the current settings. <see cref="DamageEngineContext.ThreadCount"/> is the effective
     /// threads per hit (<see cref="ResolveEffectiveThreads"/>, at least 1), also written as the generic option "threads".
+    /// <paramref name="gasOff"/> sets <see cref="GasOptionKey"/> to "false" (see <see cref="GasOffFor"/>).
     /// </summary>
-    internal DamageEngineContext BuildContext()
+    internal DamageEngineContext BuildContext(bool gasOff = false)
     {
         var settings = _game.Settings;
         int threads = ResolveEffectiveThreads(settings.DamageEngineThreads, settings.EnforceSingleThread, MachineProfile);
         var options = new Dictionary<string, string>(settings.DamageEngineOptions);
         options[ThreadsOptionKey] = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (gasOff)
+            options[GasOptionKey] = "false";
         return new(options, threads, m => Log?.Invoke(m));
     }
 
@@ -135,6 +142,22 @@ public sealed class DamageService
         if (id != SimpleDamageEngine.EngineId && settings.UseSimpleForOutOfViewNpcCombat && IsOutOfPlayerView(target, attacker))
             return SimpleDamageEngine.EngineId;
         return id;
+    }
+
+    /// <summary>
+    /// True when a hit on <paramref name="target"/> by <paramref name="attacker"/> runs its engine with the gas and fire
+    /// simulation off: <see cref="GameSettings.GasAndFireInNpcOnlyCombat"/> is false and no player faction owns either side.
+    /// Otherwise the engine options are used as configured. Ownership only: a player's sensor contact does not count.
+    /// </summary>
+    public bool GasOffFor(Entity target, Entity? attacker)
+    {
+        if (_game.Settings.GasAndFireInNpcOnlyCombat)
+            return false;
+        var players = PlayerFactionIds();
+        foreach (var side in new[] { target, attacker })
+            if (side != null && side.IsValid && players.Contains(side.FactionOwnerID))
+                return false;
+        return true;
     }
 
     /// <summary>
@@ -295,6 +318,8 @@ public sealed class DamageService
         public string TargetName = "";
         public int TargetFaction;
         public IDamageEngine Engine = null!;
+        /// <summary><see cref="Engine"/> was made with the gas and fire simulation off (<see cref="GasOffFor"/>).</summary>
+        public bool GasOff;
         /// <summary>The selected engine handles every hit, so the batch can be resolved off the calling thread.</summary>
         public bool Whole;
         public ShipDamageState Prior = null!;
@@ -351,7 +376,8 @@ public sealed class DamageService
         hit.TargetName = capture ? ship.GetOwnersName() : "";
         hit.TargetFaction = ship.FactionOwnerID;
 
-        hit.Engine = EngineFor(EngineIdFor(ship, hit.Attacker));
+        hit.GasOff = GasOffFor(ship, hit.Attacker);
+        hit.Engine = EngineFor(EngineIdFor(ship, hit.Attacker), hit.GasOff);
         var needed = hit.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
         hit.Whole = hit.Engine.Info.Has(needed);
         if (hit.Whole)
@@ -380,7 +406,7 @@ public sealed class DamageService
         Parallel.For(0, lanes, new ParallelOptions { MaxDegreeOfParallelism = lanes }, _ =>
         {
             // Each lane keeps the engines it rents, one per engine id, and gives them back when the round is done.
-            var rented = new Dictionary<string, (IDamageEngine Engine, int Generation)>();
+            var rented = new Dictionary<(string Id, bool GasOff), (IDamageEngine Engine, int Generation)>();
             try
             {
                 int i;
@@ -393,8 +419,8 @@ public sealed class DamageService
                         var engine = hit.Engine;
                         if (!info.Has(DamageCaps.ThreadSafe))
                         {
-                            if (!rented.TryGetValue(info.Id, out var lane))
-                                rented[info.Id] = lane = RentEngine(info.Id);
+                            if (!rented.TryGetValue((info.Id, hit.GasOff), out var lane))
+                                rented[(info.Id, hit.GasOff)] = lane = RentEngine(info.Id, hit.GasOff);
                             engine = lane.Engine;
                         }
                         hit.Outcome = ResolveOn(engine, hit.Scene, hit.Prior, hit.Batch, hit.Budget, timeout);
@@ -407,8 +433,8 @@ public sealed class DamageService
             }
             finally
             {
-                foreach (var (id, lane) in rented)
-                    ReturnEngine(id, lane.Engine, lane.Generation);
+                foreach (var (key, lane) in rented)
+                    ReturnEngine(key, lane.Engine, lane.Generation);
             }
         });
     }
@@ -772,17 +798,20 @@ public sealed class DamageService
         }
     }
 
-    /// <summary>The shared engine for <paramref name="id"/>, made from the current settings. All engines are made again when the threads per hit changed.</summary>
-    IDamageEngine EngineFor(string id)
+    /// <summary>
+    /// The shared engine for <paramref name="id"/>, made from the current settings, with the gas and fire simulation off when
+    /// <paramref name="gasOff"/>. All engines are made again when the threads per hit changed.
+    /// </summary>
+    IDamageEngine EngineFor(string id, bool gasOff = false)
     {
-        var context = BuildContext();
+        var context = BuildContext(gasOff);
         lock (_lock)
         {
             DropEnginesIfThreadsChanged(context.ThreadCount);
-            if (!_engines.TryGetValue(id, out var engine))
+            if (!_engines.TryGetValue((id, gasOff), out var engine))
             {
                 engine = Registry.Create(id, context);
-                _engines[id] = engine;
+                _engines[(id, gasOff)] = engine;
             }
             return engine;
         }
@@ -793,29 +822,29 @@ public sealed class DamageService
     /// <see cref="ReturnEngine"/>: a spare one, or a new one. For engines that are not <see cref="DamageCaps.ThreadSafe"/>,
     /// so different ships can resolve at once.
     /// </summary>
-    (IDamageEngine Engine, int Generation) RentEngine(string id)
+    (IDamageEngine Engine, int Generation) RentEngine(string id, bool gasOff)
     {
-        var context = BuildContext();
+        var context = BuildContext(gasOff);
         int generation;
         lock (_lock)
         {
             DropEnginesIfThreadsChanged(context.ThreadCount);
             generation = _generation;
-            if (_idle.TryGetValue(id, out var idle) && idle.Count > 0)
+            if (_idle.TryGetValue((id, gasOff), out var idle) && idle.Count > 0)
                 return (idle.Pop(), generation);
         }
         return (Registry.Create(id, context), generation);
     }
 
     /// <summary>Keeps a rented engine for the next parallel resolve, unless the engines were dropped since it was rented.</summary>
-    void ReturnEngine(string id, IDamageEngine engine, int generation)
+    void ReturnEngine((string Id, bool GasOff) key, IDamageEngine engine, int generation)
     {
         lock (_lock)
         {
             if (generation != _generation)
                 return;
-            if (!_idle.TryGetValue(id, out var idle))
-                _idle[id] = idle = new Stack<IDamageEngine>();
+            if (!_idle.TryGetValue(key, out var idle))
+                _idle[key] = idle = new Stack<IDamageEngine>();
             idle.Push(engine);
         }
     }
