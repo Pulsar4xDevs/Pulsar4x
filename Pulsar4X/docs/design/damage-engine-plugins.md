@@ -119,15 +119,17 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   `MaterialProfile` carries Pulsar's PartMat physics (optional init-only fields: Young's modulus, fracture strain, compressive
   strength, boiling point, latent heats, sound speeds, Hugoniot, emissivity, liquid and vapour data, combustion, oxidiser), and
   `ShipScene.MaterialLibrary` every PartMat by id; `MaterialKeys.DefaultMaterialId` (stainless steel) is the material for anything
-  nobody named. 1.4.0 adds `CombustionProductKey` (a metal burns to its oxide, a library key) and `SelfOxidisedFraction` (methalox and
-  hydrolox carry their own oxidiser: not oxidisers, `StoichO2PerKg` is what they still need from outside; the parts are in the
-  composite key). An armour plate's profile reflectivity is the armour's own (its finish), not its PartMat's. Every scene material,
+  nobody named. 1.4.0 adds `CombustionProductKey` (a metal burns to its oxide, a library key) and `SelfOxidisedFraction` (for a blend
+  carrying its own oxidiser; Pulsar no longer sends such blends and leaves it null). A bipropellant tank (methalox, hydrolox,
+  RP-1) is two loose fuel blocks in the tank's slot, the fuel and the LOX, each its own PartMat, mass and bounds (the mix is
+  `Composition` data on the resource). An armour plate's profile reflectivity is the armour's own (its finish), not its PartMat's. Every scene material,
   colony ground, asteroid and Earth-impact layers and tank contents included, is a PartMat with phase data. An engine keeps only
   tuning of its own, keyed by Pulsar id: DamageSim3D none (`MaterialDatabase.Empty` with stainless steel as default bulkhead and
   round key, the ship's table from the profiles; a scene without stainless steel is declined); SandSim `Data/pulsar-sandsim.json`
   (colour, friction, restitution, laser absorptivity for non-armour materials, Weibull modulus, softening, dust, reaction rates),
   its material table and reactions built per scene from the profiles (oxide products, armour absorptivity 1 − reflectivity,
-  self-oxidising blends painted as their parts).
+  a bipropellant tank's fuel and LOX painted as themselves); DamageSim3D, with one contents material per module, takes a
+  tank's fuel and LOX as one contents material.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

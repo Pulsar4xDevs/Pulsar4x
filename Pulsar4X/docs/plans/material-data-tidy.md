@@ -113,14 +113,14 @@ plugin already passes everything, so it works before and after that lands.
   the product of the part that brings the most heat (w·H); a blend of aluminium and plastic where plastic brings more uses the
   hydrocarbon rule. Any component or composite with aluminium (or the other metals) is now a fuel, igniting at the lowest
   ignition temperature of its burning parts.
-* Blend rule (`CompositeMaterialBuilder`): a blend with a part that burns and an oxidiser part is not an oxidiser (it used to be
+* Blend rule (`CompositeMaterialBuilder`), removed again by the split tanks below: a blend with a part that burns and an oxidiser part is not an oxidiser (it used to be
   the dominant part's, LOX for methalox); heat = Σw·H of the fuels; O₂ per kg = what it still needs from outside,
   max(0, Σw·O₂ − oxidiser mass); `SelfOxidisedFraction` = min(1, oxidiser mass / Σw·O₂). Methalox (1 : 3.333) is 0.836
   self-oxidised and needs 0.151 kg O₂ per kg from outside; hydrolox (2.7 : 1 by volume) 0.751 and 0.287. A blend of an oxidiser
   with parts that do not burn stays the dominant part's.
 * SandSim 0.7.0: metals react with LOX to their oxide; an armour plate absorbs 1 − its profile's reflectivity (else its
   resource material's, else the tuning's; other materials keep the tuning's); a stored self-oxidising blend is painted as its
-  parts side by side by volume, so its own LOX burns its fuel through the usual fuel-LOX reaction.
+  parts side by side by volume, so its own LOX burns its fuel through the usual fuel-LOX reaction (gone in 0.8.0, below).
 * DamageSim3D 0.4.0 (engine 46a0bce: no built-in materials): `MaterialDatabase.Empty.WithDefaultKeys(stainless-steel,
   stainless-steel)`; a scene without stainless steel is declined, as in SandSim. It cannot use `CombustionProductKey` or
   `SelfOxidisedFraction` (DamageSim3D burns only fuel-tank contents, as one species; structures do not burn): the engine fields
@@ -128,3 +128,40 @@ plugin already passes everything, so it works before and after that lands.
 * The conformance test scene (`DamageEngineConformanceTestsBase`) carries a `MaterialLibrary` of stainless steel and nitrogen,
   copied into both plugins' `vendor/`.
 * `update-sandsim.sh` checks the package for `Data/pulsar-sandsim.json` instead of `Data/materials.json`.
+
+### Split bipropellant tanks (follow-up, 2026-12-15)
+
+The game keeps methalox, hydrolox and RP-1 as one resource each. Only the damage scene splits a tank of one into a fuel block
+and an oxidiser block, so an engine sees a fuel tank and a LOX tank side by side.
+
+* Data: `ProcessedMaterialBlueprint.Composition`, PartMat id → mass fraction, on the three bipropellants in basemod
+  `materials.json`. Methalox `methane` 0.2308, `lox` 0.7692 (1 : 3.333 by mass, its description); hydrolox `lh2` 0.1436,
+  `lox` 0.8564 (2.7 : 1 by volume with the PartMat liquid densities 70.85 and 1141, which is 1 : 5.96 by mass, the usual
+  ~1 : 6); RP-1 `kerosene` 0.2696, `lox` 0.7304 (0.52 : 1 by volume with 810 and 1141, 1 : 2.71 by mass, inside the
+  usual kerolox range of 1 : 2.3 to 1 : 2.8). These match the fractions in the old composite keys
+  (`composite:lox=0.769|methane=0.231`, `composite:lh2=0.144|lox=0.856`). RP-1 no longer links to the plain `kerosene`
+  PartMat (it used to, so its tanks were pure kerosene). The hard-coded `ContentsMaterials.Mixtures` is gone.
+* Scene (`ShipSceneBuilder.StoredGoods`, used by ship and colony scenes): a bipropellant in a store is taken as its parts.
+  Its fuel part goes with the store's other goods into the first contents block (blended by mass as before); its oxidiser
+  part (a PartMat marked `Oxidiser`) into a second block. Each block's volume share is mass / its profile's density (the
+  PartMats' liquid densities), and the two together keep the store's whole mass and fill the contents zone as the one block
+  did. A store with no bipropellant is one block, unchanged. The split is contents, not structure: the scene hash does not
+  change.
+* Layout: in a ship, the two blocks lie one after the other along the component's length, fuel aft and oxidiser fore (as LOX
+  sits forward in most rocket stages); in a colony, fuel below and oxidiser above. Methalox's methane takes 44.8 % of the
+  tank's contents volume, hydrolox's hydrogen 73.0 %, RP-1's kerosene 34.2 %.
+* Loss rule: damage results carry only slot health (contract: `ComponentDamage` per slot, health the mass-weighted mean of the
+  slot's blocks). Both blocks are the tank's slot, so a hit on either damages the one tank, and a destroyed tank loses its
+  share of the store as before (`ShrinkAfterHoldLost`). No engine reports lost contents mass today. When a contents-loss
+  channel exists, the rule to use is the limiting share: the combined resource lost = max(fuel lost / fuel fraction,
+  oxidiser lost / oxidiser fraction), capped at what the tank holds (losing either part makes the matching share of the mix
+  unusable).
+* The self-oxidising blend rule is removed from `CompositeMaterialBuilder` (nothing blends fuel and oxidiser any more);
+  Pulsar leaves contract 1.4.0's `SelfOxidisedFraction` null. The contract keeps the field (removing it would be a breaking
+  change); its doc and `SceneBlock`'s say a bipropellant tank is two fuel blocks.
+* SandSim 0.8.0: the two blocks are painted as themselves (each its own component, its own storage temperature); the tank's
+  own LOX burns its fuel through the fuel-LOX reaction. The blend painting is removed.
+* DamageSim3D 0.5.0: the engine has one hitbox and one contents material per module and one fuel species per ship, so the
+  wrapper gives the tank slot one contents material `tank:<slot>`, its fuel and LOX together: the fuel's heat per kg of both
+  and the O₂ it still needs from outside per kg of both (what the old blend sent). A hit cannot breach one part and not the
+  other in DamageSim3D; that needs an engine change.

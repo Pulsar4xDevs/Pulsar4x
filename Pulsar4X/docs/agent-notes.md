@@ -200,3 +200,11 @@ Seen 2026-12-15 on `sensor-rework`. None of them comes from the sensor-rework-6 
 - `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(WarpTechStart)`: company Earth CrewReq 5,619, expected 6,110.
 - `CrewAboardTests.Launch_DrawsTheLargestSpeciesPoolFirst`: written for a 14-crew Courier; it now needs 8, so the other species' pool (22) stays the larger and `Take` draws from it.
 - `DotSliderMathTests.Client_NoLongerCallsImGuiBlockSliders`: the DamageBranch windows call ImGui sliders (`LayoutStylePanel.cs:232`, `ComponentShapeEditorWindow`, `DamageReplayWindow`).
+
+### Damage results do not report lost tank contents
+
+2026-12-15. Split bipropellant tanks (docs/plans/material-data-tidy.md, "Split bipropellant tanks"). A damage engine reports only slot health, so a hit on a tank's fuel or LOX block changes the tank's health and nothing else; contents are lost only when the tank is destroyed (`ShrinkAfterHoldLost`). Neither SandSim nor DamageSim3D reports contents mass lost. A contents-loss channel would need a contract field (for example per slot and material key, kg lost) and both plugins. The rule for methalox, hydrolox and RP-1 is in the plan: resource lost = max(fuel lost / fuel fraction, LOX lost / LOX fraction), capped at what the tank holds. Do not build until asked.
+
+### Fuel resource densities that do not match their PartMats
+
+2026-12-15. basemod `materials.json` mass per volume against the PartMat liquid densities: methalox 1196.8 kg/m³, but methane and LOX at 1 : 3.333 by mass mix to 819.5; RP-1 1058.5 against a 0.52 : 1 kerosene-LOX mix of 1027.8 (3 % off); `ntp` 360 (hydrolox's number) though it links to `lh2` at 70.85; `fissile-fuels` 18 800 (uranium metal) though it links to `uranium-oxide`. Hydrolox (360 against 360.1) and argon propellant (1388.9 against liquid argon 1395) agree. Damage scenes are not affected (a tank's contents fill its zone by mass, split by the PartMat densities), but cargo volume is. Changing these changes gameplay: ask first.
