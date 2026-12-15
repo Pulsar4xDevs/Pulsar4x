@@ -1,6 +1,7 @@
 # DamageSim3D: full integration (3D ship in, rich results out)
 
-Date: 15 Dec 2026. Status: **phase 1 done** (branch `ds3d-phase1`, see "Progress" at the end). Jon's answers: defaults for questions
+Date: 15 Dec 2026. Status: **phases 1 to 4 built** (phase 1 on `ds3d-phase1`, then materials, phases 3 and 4 on `material-tidy`;
+see "Progress" at the end), not played. Jon's answers: defaults for questions
 1, 2, 3, 5, 6, 8, 9; question 4: engine-only material physics in the engine's own data file keyed by Pulsar material id (the SandSim
 pattern), `MaterialProfile` not grown; question 7: fire and gas go on over elapsed game time (no tick), state saved as a snapshot.
 Branch `ds3d-plan`, from `DamageBranch` 8a4170e13.
@@ -530,3 +531,25 @@ take `MaterialSpec` when it lands.
   hydrogen, sourced. Ceramic's hardness 1400 is a `profileOverride`, provisional until Jon decides where real hardness lives.
 * Blob schema 3: the material table and the used file entries' hashes before the snapshot; a refused snapshot names the changed materials.
 * Pulsar: "Fire aboard: N components damaged." in the ship's log when `BringUpToDate` finds fire or venting damage.
+
+**Phases 3 and 4: replay tables and the 3D X-ray (15 Dec 2026, branch `material-tidy`; wrapper branch `material-tidy`).**
+
+* Contract 1.5.0 (§4.3, all init-only or new records): `DamageReplay.Model` (`ReplayModel3D`, `ReplayPlate3D`, `ReplayModule3D`), `.Shots`
+  (`ReplayShot`, `ReplayImpact`, `ReplayShotEvent`), `.Modules` (`ReplayModuleStatus`); `ReplayRay.Kind`. Beyond the sketch: `ReplayRay.StartS`
+  and `.EndS` (a ray's own times, so the X-ray can grow it as the original viewer does), `ReplayPlate3D.Normal` (the engine's outward normal; the
+  triangle's winding is not promised) and `.Hits`, and `ReplayShotEvent.Penetrated`, `.VelocityBeforeMs`, `.VelocityAfterMs` (the callouts use them).
+* Wrapper `ReplayBuilder` (still 0.5.0; the blob is unchanged): for Keyframes and Full, the model (plates deduplicated onto shared corners),
+  one record per shot in the replay's clock (shots end to end as before), events with the module whose box holds them, every module's HP
+  before (at the batch's start) and after with its flags, and each ray's kind and times. Moments only: none of them.
+* Hit Replay window (dev tools, as decided): with any of the records it shows tabs Plan, 3D X-ray, Shots, Events and Modules; the Modules
+  table replaces the slot table under the plan and the X-ray. All share the step slider and Play; the X-ray's time is the shown frame's,
+  moving smoothly towards the next while playing. A shot or event row moves the playhead to it. Without the records the window is unchanged.
+* 3D X-ray: `XRayRenderer.cs` in `Pulsar4X.Client.Host/DevTools` (LGPL notice kept), with `XRayCamera` (orbit: left drag, pan: right or
+  middle drag, wheel zoom, double-click frames; Front, Side, Top buttons), hull by thickness, zone or plain, bulkheads, wireframe, callouts,
+  hull and module alpha. Module health at the playhead comes from the frames, starting from the HP before the batch.
+* "DamageSim3D test hit (dev)" in the viewer's list: three made-up hits on the local player's biggest ship, resolved by the packaged engine
+  with a full replay, nothing applied (`DamageSim3DTestHit`).
+* Not done: a module hover tooltip in the X-ray, the Shots tab's "modules hit this shot", debris-cloud records (only their tracks as rays),
+  the original's aim preview (Pulsar has no aim here), Api DTOs for a networked client (§7), SandSim's vendored contract copy (still 1.4.0;
+  binary compatible).
+

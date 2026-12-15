@@ -130,6 +130,14 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   its material table and reactions built per scene from the profiles (oxide products, armour absorptivity 1 − reflectivity,
   a bipropellant tank's fuel and LOX painted as themselves); DamageSim3D, with one contents material per module, takes a
   tank's fuel and LOX as one contents material.
+* Replay records (contract 1.5.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) phases 3 and 4): a 3D
+  engine may add, for the Keyframes and Full budgets only, `DamageReplay.Model` (its own model as simulated: plate triangles over
+  shared vertices with normal, zone, layer, material key, mm, RHA mm and hits so far; module boxes with slot, name, category and max
+  HP), `.Shots` (`ReplayShot` per shot: verdict, first impact, fragment counts, typed `ReplayShotEvent`s in replay time, solve time)
+  and `.Modules` (`ReplayModuleStatus`: HP before and after the batch, fire, leak, detonation), and `ReplayRay.Kind`, `.StartS`,
+  `.EndS`. Kinds, zones and verdicts are the engine's own words. The Hit Replay viewer then shows Plan, 3D X-ray, Shots, Events and
+  Modules tabs (the X-ray is a port of DamageSim3D's `XRayRenderer`, `Pulsar4X.Client.Host/DevTools/XRayRenderer.cs`); without them
+  it is unchanged. DamageSim3D fills them; Simple and SandSim leave them null.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 
