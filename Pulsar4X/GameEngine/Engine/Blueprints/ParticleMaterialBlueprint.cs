@@ -71,6 +71,10 @@ public class ParticleMaterialBlueprint : Blueprint
     public double StoichO2PerKg;
     /// <summary>The material is an oxidiser (oxygen).</summary>
     public bool Oxidiser;
+    /// <summary>PartMat id of what burning this material makes (a metal's oxide: ceramic for aluminium's alumina, titania, ...);
+    /// all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it. Empty: a hydrocarbon (the engine splits it into water and
+    /// carbon dioxide).</summary>
+    public string CombustionProduct = "";
     /// <summary>Where the numbers come from. Not read by the game.</summary>
     public string Source = "";
 }

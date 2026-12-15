@@ -133,7 +133,11 @@
       "LiquidConductivity": 90,
       "LiquidSoundSpeed": 4700,
       "VapourHeatCapacity": 462,
-      "Source": "Structural aluminium, 6061-T6. ASM Aerospace Specification Metals data sheet 6061-T6: density, cp, conductivity 167 W/(m K), yield 276 MPa, UTS 310 MPa, Brinell 95, E 68.9 GPa, elongation 12 %, melting range 855-925 K (925 K used). CRC Handbook of Chemistry and Physics, 97th ed. (Al): boiling point 2792 K, heat of fusion 10.71 kJ/mol, heat of vaporisation 294 kJ/mol. Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6320 m/s (rolled Al). Marsh, LASL Shock Hugoniot Data (1980): 6061-T6 C0 5.35 km/s, s 1.34. Melt: density 2375, cp 1180, conductivity 90 (liquid Al, CRC Handbook of Chemistry and Physics, 97th ed.). Vapour cv = 1.5 R/M. Emissivity 0.15 (commercial sheet 0.09, oxidised 0.2, Engineering ToolBox)."
+      "HeatOfCombustion": 31050000,
+      "IgnitionTemperature": 2300,
+      "StoichO2PerKg": 0.8895,
+      "CombustionProduct": "ceramic",
+      "Source": "Structural aluminium, 6061-T6. ASM Aerospace Specification Metals data sheet 6061-T6: density, cp, conductivity 167 W/(m K), yield 276 MPa, UTS 310 MPa, Brinell 95, E 68.9 GPa, elongation 12 %, melting range 855-925 K (925 K used). CRC Handbook of Chemistry and Physics, 97th ed. (Al): boiling point 2792 K, heat of fusion 10.71 kJ/mol, heat of vaporisation 294 kJ/mol. Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6320 m/s (rolled Al). Marsh, LASL Shock Hugoniot Data (1980): 6061-T6 C0 5.35 km/s, s 1.34. Melt: density 2375, cp 1180, conductivity 90 (liquid Al, CRC Handbook of Chemistry and Physics, 97th ed.). Vapour cv = 1.5 R/M. Emissivity 0.15 (commercial sheet 0.09, oxidised 0.2, Engineering ToolBox). Burns: 4 Al + 3 O2 -> 2 Al2O3, dHf(Al2O3) = -1675.7 kJ/mol (CRC), 31.05 MJ and 0.890 kg O2 per kg Al, to alumina (the ceramic PartMat); bulk aluminium ignites once its oxide skin fails, about 2300 K, near alumina's melting point (Glassman, Combustion; verify)."
     }
   },
   {
@@ -339,7 +343,11 @@
       "LiquidHeatCapacity": 830,
       "LiquidConductivity": 20,
       "VapourHeatCapacity": 260,
-      "Source": "Ti-6Al-4V. ASM Aerospace Specification Metals data sheet: density 4430, cp 526, conductivity 6.7, yield 880 MPa, UTS 950 MPa, Brinell 334, E 113.8 GPa, elongation 14 %, compressive yield 970 MPa, solidus 1878 K. Boiling point and latent heats of Ti: CRC Handbook of Chemistry and Physics, 97th ed. (3560 K, 14.15 and 425 kJ/mol). Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6070 m/s (Ti). Marsh, LASL Shock Hugoniot Data (1980): Ti-6Al-4V C0 5.13 km/s, s 1.03. Melt: density 4110, cp 830, conductivity 20 (liquid Ti, approximate). Vapour cv = 1.5 R/M. Emissivity 0.3 (SandSim)."
+      "HeatOfCombustion": 19720000,
+      "IgnitionTemperature": 1473,
+      "StoichO2PerKg": 0.6685,
+      "CombustionProduct": "titania",
+      "Source": "Ti-6Al-4V. ASM Aerospace Specification Metals data sheet: density 4430, cp 526, conductivity 6.7, yield 880 MPa, UTS 950 MPa, Brinell 334, E 113.8 GPa, elongation 14 %, compressive yield 970 MPa, solidus 1878 K. Boiling point and latent heats of Ti: CRC Handbook of Chemistry and Physics, 97th ed. (3560 K, 14.15 and 425 kJ/mol). Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6070 m/s (Ti). Marsh, LASL Shock Hugoniot Data (1980): Ti-6Al-4V C0 5.13 km/s, s 1.03. Melt: density 4110, cp 830, conductivity 20 (liquid Ti, approximate). Vapour cv = 1.5 R/M. Emissivity 0.3 (SandSim). Burns: Ti + O2 -> TiO2 (rutile), dHf = -944.0 kJ/mol (CRC), 19.72 MJ and 0.668 kg O2 per kg Ti; bulk titanium ignites in air about 1473 K (much lower in pressurised oxygen; verify)."
     }
   },
   {
@@ -653,7 +661,11 @@
       "LiquidDensity": 512,
       "LiquidHeatCapacity": 4380,
       "VapourHeatCapacity": 1797,
-      "Source": "Lithium metal. CRC Handbook of Chemistry and Physics, 97th ed.: density, cp, conductivity, melting 453.65 K, boiling 1603 K, heats of fusion 3.00 and vaporisation 147.1 kJ/mol, E 4.9 GPa; liquid density 512, liquid cp about 4.38 kJ/(kg K). Sound speed about 6000 m/s (verify). Vapour cv = 1.5 R/M. It burns in air, but a metal fire (to Li2O) is not modelled: no combustion values."
+      "HeatOfCombustion": 43080000,
+      "IgnitionTemperature": 453,
+      "StoichO2PerKg": 1.1526,
+      "CombustionProduct": "lithium-oxide",
+      "Source": "Lithium metal. CRC Handbook of Chemistry and Physics, 97th ed.: density, cp, conductivity, melting 453.65 K, boiling 1603 K, heats of fusion 3.00 and vaporisation 147.1 kJ/mol, E 4.9 GPa; liquid density 512, liquid cp about 4.38 kJ/(kg K). Sound speed about 6000 m/s (verify). Vapour cv = 1.5 R/M. It burns in air, but a metal fire (to Li2O) is not modelled: no combustion values. Burns: 4 Li + O2 -> 2 Li2O, dHf(Li2O) = -597.9 kJ/mol (CRC), 43.08 MJ and 1.153 kg O2 per kg Li; ignites near its melting point, about 453 K (verify)."
     }
   },
   {
@@ -930,6 +942,414 @@
       "LiquidConductivity": 0.1,
       "VapourHeatCapacity": 657,
       "Source": "Carbon dioxide (dry ice; a combustion product). NIST Chemistry WebBook: molar mass 44.01 g/mol, sublimes at 194.7 K at 1 atm with about 571 kJ/kg (melting and boiling point both 194.7 K, all of it heat of vaporisation), triple point 216.58 K at 5.18 bar, critical point 304.13 K at 73.77 bar, dry-ice density 1562, liquid density 1178, gas cv 0.657 kJ/(kg K) at 300 K. Solid cp about 0.95 kJ/(kg K) (Giauque & Egan, J. Chem. Phys. 5 (1937) 45). Strength nominal (dry ice is weak, 1 MPa / 0.5 MPa). As SandSim's carbon_dioxide entry."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "regolith",
+      "PartMatID": 29,
+      "Density": 1660,
+      "MeltingPoint": 1400,
+      "MeltingZeroPoint": 1400,
+      "YieldStrength": 100000,
+      "TensileStrength": 0.1,
+      "ThermalCapacity": 800,
+      "ThermalConductivity": 0.3,
+      "Elasticity": 0.1,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 0.12,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "YoungsModulus": 70000000,
+      "FractureStrain": 0.0015,
+      "CompressiveStrength": 500000,
+      "BoilingPoint": 2900,
+      "LatentHeatFusion": 400000,
+      "LatentHeatVaporisation": 12000000,
+      "SoundSpeed": 200,
+      "Emissivity": 0.93,
+      "MolarMass": 0.06,
+      "LiquidDensity": 2600,
+      "LiquidHeatCapacity": 1100,
+      "LiquidConductivity": 1.5,
+      "VapourHeatCapacity": 600,
+      "Source": "Loose regolith: the dusty skin of the Moon and asteroids, and the stand-in for sea-floor sediment and a colony's topsoil. Bulk density 1660 kg/m^3: Lunar Sourcebook (Heiken, Vaniman & French 1991) ch. 9, 1500 to 1740 over the top 60 cm (verify). cp about 800 J/(kg K) near 300 K (ibid.). Conductivity 0.3 W/(m K) as dry soil in air (in vacuum regolith conducts only 0.001 to 0.01). Strength: an effective 0.1 MPa, compressive 0.5 MPa (its cohesion is only 0.1 to 1 kPa; game values, verify). P-wave speed about 200 m/s near the surface (Apollo active seismic, 100 to 300 m/s; verify), E = rho v^2 = 70 MPa, strain at break = 0.1 MPa / E. Melt and vapour as basaltic rock (the rock PartMat). Albedo 0.12 (lunar), emissivity 0.93."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "ice",
+      "PartMatID": 30,
+      "Density": 917,
+      "MeltingPoint": 273.15,
+      "MeltingZeroPoint": 273.15,
+      "YieldStrength": 1000000,
+      "TensileStrength": 1,
+      "ThermalCapacity": 2050,
+      "ThermalConductivity": 2.22,
+      "Elasticity": 0.2,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 500,
+        "WavelengthMax_nm": 600
+      },
+      "PhotonReflectivityPeak": 0.05,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 650,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonTransparencyPeak": 0.9,
+      "YoungsModulus": 9300000000,
+      "FractureStrain": 0.0001,
+      "CompressiveStrength": 10000000,
+      "BoilingPoint": 373.15,
+      "LatentHeatFusion": 334000,
+      "LatentHeatVaporisation": 2257000,
+      "SoundSpeed": 3840,
+      "Emissivity": 0.97,
+      "MolarMass": 0.018015,
+      "LiquidDensity": 1000,
+      "LiquidHeatCapacity": 4186,
+      "LiquidConductivity": 0.6,
+      "LiquidSoundSpeed": 1480,
+      "VapourHeatCapacity": 1410,
+      "Source": "Water ice Ih near 0 C. Petrenko & Whitworth, Physics of Ice (1999): density 917, cp 2050 J/(kg K), conductivity 2.22 W/(m K), E 9.3 GPa, longitudinal sound speed 3840 m/s. Tensile strength about 1 MPa, compressive 5 to 25 MPa at high strain rate (Schulson, JOM 51 (1999) 21; 10 MPa taken, verify); strain at break about 1e-4 (verify). Melting, latent heats at 1 atm, melt and vapour as the water PartMat. Reflectivity about 0.05 (clean ice, Fresnel 0.02; verify). Emissivity 0.97."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "alien-alloy",
+      "PartMatID": 31,
+      "Density": 6400,
+      "MeltingPoint": 3400,
+      "MeltingZeroPoint": 3400,
+      "YieldStrength": 1200000000,
+      "TensileStrength": 1500,
+      "ThermalCapacity": 300,
+      "ThermalConductivity": 30,
+      "Elasticity": 0.7,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 400,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.9,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "HardnessBrinell": 600,
+      "YoungsModulus": 300000000000,
+      "FractureStrain": 0.08,
+      "CompressiveStrength": 2500000000,
+      "BoilingPoint": 6000,
+      "LatentHeatFusion": 400000,
+      "LatentHeatVaporisation": 8000000,
+      "SoundSpeed": 6850,
+      "HugoniotC0": 5500,
+      "HugoniotS": 1.3,
+      "Emissivity": 0.05,
+      "MolarMass": 0.09,
+      "LiquidDensity": 5900,
+      "LiquidHeatCapacity": 420,
+      "LiquidConductivity": 40,
+      "LiquidSoundSpeed": 4500,
+      "VapourHeatCapacity": 139,
+      "Source": "Fictional: the alloy of the doom asteroid's alien guidance core, not a real material. Density, yield, UTS, hardness, conductivity, cp, melting point, reflectivity and elasticity are the old hand profile's (denser than titanium, about twice as strong as Ti-6Al-4V, harder than hardened steel, a refractory-metal melt, mirror-bright). The rest is made up to fit: E 300 GPa (sound speed sqrt(E/rho) = 6850 m/s), 8 % elongation, compressive 2.5 GPa, boiling 6000 K, latent heats like a refractory metal's (0.4 and 8 MJ/kg), Hugoniot C0 5500 m/s and s 1.3 (between titanium and tungsten), molar mass 0.09 kg/mol, vapour cv = 1.5 R/M, melt 8 % less dense, emissivity 0.05 (polished)."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "xenon",
+      "PartMatID": 32,
+      "Density": 2942,
+      "MeltingPoint": 161.4,
+      "MeltingZeroPoint": 161.4,
+      "YieldStrength": 0,
+      "TensileStrength": 0,
+      "ThermalCapacity": 340,
+      "ThermalConductivity": 0.07,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 700,
+        "WavelengthAverage_nm": 1000,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 5e-05,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 300,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 2400
+      },
+      "PhotonTransparencyPeak": 0.9999,
+      "BoilingPoint": 165.05,
+      "LatentHeatFusion": 17300,
+      "LatentHeatVaporisation": 96300,
+      "SoundSpeed": 650,
+      "Emissivity": 0.1,
+      "MolarMass": 0.131293,
+      "LiquidDensity": 2942,
+      "LiquidHeatCapacity": 340,
+      "LiquidConductivity": 0.07,
+      "LiquidSoundSpeed": 650,
+      "VapourHeatCapacity": 95,
+      "Source": "Liquid xenon near its boiling point (electric-drive propellant; a tank's density is the cargo's own). CRC Handbook of Chemistry and Physics, 97th ed.: melting 161.4 K, boiling 165.05 K, heats of fusion 2.27 and vaporisation 12.64 kJ/mol, molar mass 131.29 g/mol, liquid density 2942 kg/m^3 at the boiling point. Liquid cp 340 J/(kg K) and conductivity 0.07 W/(m K) (the old ContentsMaterials values). Liquid sound speed about 650 m/s (verify). Vapour cv = 1.5 R/M (monatomic). Emissivity 0.1 as the other cryogens."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "argon",
+      "PartMatID": 33,
+      "Density": 1395,
+      "MeltingPoint": 83.81,
+      "MeltingZeroPoint": 83.81,
+      "YieldStrength": 0,
+      "TensileStrength": 0,
+      "ThermalCapacity": 1117,
+      "ThermalConductivity": 0.12,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 700,
+        "WavelengthAverage_nm": 1000,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 5e-05,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 300,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 2400
+      },
+      "PhotonTransparencyPeak": 0.9999,
+      "BoilingPoint": 87.3,
+      "LatentHeatFusion": 29500,
+      "LatentHeatVaporisation": 161000,
+      "SoundSpeed": 850,
+      "Emissivity": 0.1,
+      "MolarMass": 0.039948,
+      "LiquidDensity": 1395,
+      "LiquidHeatCapacity": 1117,
+      "LiquidConductivity": 0.12,
+      "LiquidSoundSpeed": 850,
+      "VapourHeatCapacity": 312,
+      "Source": "Liquid argon near its boiling point (electric-drive propellant; a tank's density is the cargo's own). CRC Handbook of Chemistry and Physics, 97th ed.: melting 83.81 K, boiling 87.30 K, heats of fusion 1.18 and vaporisation 6.43 kJ/mol, molar mass 39.95 g/mol, liquid density 1395 kg/m^3 at the boiling point. Liquid cp 1117 J/(kg K) and conductivity 0.12 W/(m K) (the old ContentsMaterials values). Liquid sound speed about 850 m/s (verify). Vapour cv = 1.5 R/M (monatomic). Emissivity 0.1 as the other cryogens."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "loose-goods",
+      "PartMatID": 34,
+      "Density": 1000,
+      "MeltingPoint": 1000,
+      "MeltingZeroPoint": 1000,
+      "YieldStrength": 0,
+      "TensileStrength": 0,
+      "ThermalCapacity": 800,
+      "ThermalConductivity": 1.0,
+      "Elasticity": 0.1,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 0.1,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "HardnessBrinell": 0.1,
+      "BoilingPoint": 2900,
+      "LatentHeatFusion": 300000,
+      "LatentHeatVaporisation": 6000000,
+      "SoundSpeed": 500,
+      "Emissivity": 0.9,
+      "MolarMass": 0.06,
+      "LiquidDensity": 2400,
+      "LiquidHeatCapacity": 1000,
+      "LiquidConductivity": 1.0,
+      "VapourHeatCapacity": 500,
+      "Source": "Notional, not a real material: loose stored goods with no physics profile of their own (crates, ore, spare parts) as one bulk; a hold's profile takes the cargo's own mass per volume as its density. Density, cp, conductivity, melting point, hardness, reflectivity, elasticity and no strength are the old ContentsMaterials.Loose hand profile. The phase data are a made-up rock-and-metal average so heat does something sensible: boiling 2900 K, fusion 0.3 MJ/kg, vaporisation 6 MJ/kg, packed-goods sound speed 500 m/s, melt 2400 kg/m^3, cp 1000, molar mass 0.06 kg/mol."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "magnesium",
+      "PartMatID": 35,
+      "Density": 1738,
+      "MeltingPoint": 923,
+      "MeltingZeroPoint": 923,
+      "YieldStrength": 90000000,
+      "TensileStrength": 160,
+      "ThermalCapacity": 1023,
+      "ThermalConductivity": 156,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 400,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.9,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "HardnessBrinell": 35,
+      "YoungsModulus": 45000000000,
+      "FractureStrain": 0.06,
+      "CompressiveStrength": 90000000,
+      "BoilingPoint": 1363,
+      "LatentHeatFusion": 349000,
+      "LatentHeatVaporisation": 5270000,
+      "SoundSpeed": 5770,
+      "HugoniotC0": 4520,
+      "HugoniotS": 1.24,
+      "Emissivity": 0.07,
+      "MolarMass": 0.024305,
+      "LiquidDensity": 1584,
+      "LiquidHeatCapacity": 1360,
+      "LiquidConductivity": 79,
+      "LiquidSoundSpeed": 4065,
+      "VapourHeatCapacity": 513,
+      "HeatOfCombustion": 24750000,
+      "IgnitionTemperature": 923,
+      "StoichO2PerKg": 0.6583,
+      "CombustionProduct": "magnesia",
+      "Source": "Pure magnesium, wrought. CRC Handbook of Chemistry and Physics, 97th ed.: density, cp, conductivity, melting 923 K, boiling 1363 K, heats of fusion 8.48 and vaporisation 128 kJ/mol, E 45 GPa, longitudinal sound speed 5770 m/s. Yield 90 MPa, UTS 160 MPa, elongation 6 %, HB 35 (ASM Handbook vol. 2, pure Mg; verify). Hugoniot C0 4520 m/s, s 1.24 (Marsh, LASL Shock Hugoniot Data 1980; verify). Melt: density 1584, cp 1360, conductivity 79, sound speed 4065 (verify). Vapour cv = 1.5 R/M. Burns: 2 Mg + O2 -> 2 MgO, dHf(MgO) = -601.6 kJ/mol (CRC), 24.75 MJ and 0.658 kg O2 per kg Mg; ignites near its melting point, about 923 K (bulk; verify)."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "lithium-oxide",
+      "PartMatID": 36,
+      "Density": 2013,
+      "MeltingPoint": 1711,
+      "MeltingZeroPoint": 1711,
+      "YieldStrength": 50000000,
+      "TensileStrength": 50,
+      "ThermalCapacity": 1811,
+      "ThermalConductivity": 4.7,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 0.8,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "YoungsModulus": 141000000000,
+      "FractureStrain": 0.00035,
+      "CompressiveStrength": 500000000,
+      "BoilingPoint": 2873,
+      "LatentHeatFusion": 1960000,
+      "LatentHeatVaporisation": 14000000,
+      "SoundSpeed": 8370,
+      "Emissivity": 0.8,
+      "MolarMass": 0.02988,
+      "LiquidDensity": 1800,
+      "LiquidHeatCapacity": 3350,
+      "VapourHeatCapacity": 1390,
+      "Source": "Lithium oxide, Li2O (what lithium burns to). CRC Handbook of Chemistry and Physics, 97th ed.: molar mass 29.88 g/mol, density 2013, melting 1711 K, boiling about 2873 K (decomposes; verify), dHf -597.9 kJ/mol; cp 54.1 J/(mol K) at 298 K. Heat of fusion 58.6 kJ/mol (NIST-JANAF; verify); vaporisation about 420 kJ/mol (verify). Strength, E 141 GPa, conductivity 4.7 W/(m K) and the melt are ceramic-class estimates (verify). Sound speed sqrt(E/rho). White: reflectivity 0.8. Vapour cv about 41.5 J/(mol K)."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "titania",
+      "PartMatID": 37,
+      "Density": 4230,
+      "MeltingPoint": 2116,
+      "MeltingZeroPoint": 2116,
+      "YieldStrength": 100000000,
+      "TensileStrength": 100,
+      "ThermalCapacity": 690,
+      "ThermalConductivity": 8.4,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 0.8,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "YoungsModulus": 230000000000,
+      "FractureStrain": 0.00043,
+      "CompressiveStrength": 800000000,
+      "BoilingPoint": 3245,
+      "LatentHeatFusion": 838000,
+      "LatentHeatVaporisation": 7500000,
+      "SoundSpeed": 7370,
+      "Emissivity": 0.85,
+      "MolarMass": 0.07987,
+      "LiquidDensity": 3600,
+      "LiquidHeatCapacity": 1250,
+      "VapourHeatCapacity": 312,
+      "Source": "Titanium dioxide, rutile (what titanium burns to). CRC Handbook of Chemistry and Physics, 97th ed.: molar mass 79.87 g/mol, density 4230, melting 2116 K, boiling 3245 K, dHf -944.0 kJ/mol; cp 55.0 J/(mol K). Heat of fusion 66.9 kJ/mol (NIST-JANAF; verify); vaporisation about 600 kJ/mol (verify). E 230 GPa, conductivity 8.4 W/(m K) (rutile); strength 100 MPa and compressive 800 MPa are ceramic-class estimates (verify); melt density 3600 and cp 1250 (verify). Sound speed sqrt(E/rho). White: reflectivity 0.8. Vapour cv 3 R/M."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "magnesia",
+      "PartMatID": 38,
+      "Density": 3580,
+      "MeltingPoint": 3125,
+      "MeltingZeroPoint": 3125,
+      "YieldStrength": 100000000,
+      "TensileStrength": 100,
+      "ThermalCapacity": 924,
+      "ThermalConductivity": 45,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 550,
+        "WavelengthMax_nm": 1100
+      },
+      "PhotonReflectivityPeak": 0.8,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0,
+      "YoungsModulus": 300000000000,
+      "FractureStrain": 0.00033,
+      "CompressiveStrength": 1400000000,
+      "BoilingPoint": 3870,
+      "LatentHeatFusion": 1910000,
+      "LatentHeatVaporisation": 15600000,
+      "SoundSpeed": 9150,
+      "Emissivity": 0.55,
+      "MolarMass": 0.0403,
+      "LiquidDensity": 3000,
+      "LiquidHeatCapacity": 1400,
+      "VapourHeatCapacity": 516,
+      "Source": "Magnesium oxide, periclase (what magnesium burns to). CRC Handbook of Chemistry and Physics, 97th ed.: molar mass 40.30 g/mol, density 3580, melting 3125 K, boiling about 3870 K, dHf -601.6 kJ/mol; cp 37.2 J/(mol K). Heat of fusion 77 kJ/mol (NIST-JANAF; verify); vaporisation about 630 kJ/mol (verify). E 300 GPa, conductivity 45 W/(m K) (polycrystalline, 30 to 60), strength 100 MPa and compressive 1.4 GPa, emissivity 0.55, melt density 3000 and cp 1400 are estimates (verify). Sound speed sqrt(E/rho). White: reflectivity 0.8. Vapour cv 2.5 R/M."
     }
   }
 ]

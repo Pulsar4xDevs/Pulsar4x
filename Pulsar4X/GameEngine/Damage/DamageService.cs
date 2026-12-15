@@ -228,7 +228,7 @@ public sealed class DamageService
         var needed = request.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
 
         Resolved? outcome = null;
-        // A body's scene (an asteroid, a planet's crust) is built without the mod data: it gets Pulsar's material library here.
+        // A body's scene built without the mod data gets Pulsar's material library here (the doom asteroid and Earth impact scenes bring their own).
         var scene = request.Scene.MaterialLibrary != null || _game.StartingGameData == null
             ? request.Scene
             : request.Scene with { MaterialLibrary = DamageMaterials.Library(_game.StartingGameData) };

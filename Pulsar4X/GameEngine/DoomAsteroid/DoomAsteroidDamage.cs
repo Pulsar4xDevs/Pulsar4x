@@ -51,7 +51,7 @@ public static class DoomAsteroidDamage
             return new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, doom.State == DoomAsteroidState.Shattered);
 
         var game = asteroid.Manager.Game;
-        var scene = AsteroidSceneBuilder.Build();
+        var scene = AsteroidSceneBuilder.Build(game.StartingGameData);
         var siteEvents = events.Select(AsteroidSceneBuilder.ToSiteFrame).ToList();
         bool capture = game.Damage.ShouldCaptureReplay(asteroid) || (attacker != null && attacker.IsValid && game.Damage.ShouldCaptureReplay(attacker));
         string name = asteroid.GetDefaultName();

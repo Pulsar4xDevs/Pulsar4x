@@ -62,7 +62,7 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         doom.State = DoomAsteroidState.Impacted;
         var game = asteroid.Manager.Game;
         var at = asteroid.StarSysDateTime;
-        var outcome = EarthImpactSlice.Resolve(game.Damage, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
+        var outcome = EarthImpactSlice.Resolve(game.Damage, game.StartingGameData, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
             unchecked((ulong)asteroid.Manager.RNG.NextInt64()));
         double energyMt = 0.5 * doom.MassKg * doom.ImpactSpeedMs * doom.ImpactSpeedMs / 4.184e15;
         // The briefed factions get the event too, so a faction log that halts on it (the player's, in the client) stops the clock.

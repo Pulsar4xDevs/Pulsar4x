@@ -464,6 +464,9 @@ public static class ShipSceneBuilder
             text.Append(inv, $",{m.LatentHeatVaporisationJKg:R},{m.SoundSpeedMs:R},{m.HugoniotC0Ms:R},{m.HugoniotS:R},{m.Emissivity:R},{m.MolarMassKgMol:R}");
             text.Append(inv, $",{m.LiquidDensityKgM3:R},{m.LiquidHeatCapacityJKgK:R},{m.LiquidConductivityWmK:R},{m.LiquidSoundSpeedMs:R}");
             text.Append(inv, $",{m.VapourHeatCapacityJKgK:R},{m.HeatOfCombustionJKg:R},{m.IgnitionTemperatureK:R},{m.StoichO2PerKg:R},{m.IsOxidiser}");
+            // Contract 1.4.0, appended only when set.
+            if (m.CombustionProductKey != null || m.SelfOxidisedFraction != null)
+                text.Append(inv, $",burn:{m.CombustionProductKey},{m.SelfOxidisedFraction:R}");
         }
         foreach (var b in structural)
             text.Append(inv, $"|{b.SlotId},{b.Shape},{b.BoundsM.X:R},{b.BoundsM.Y:R},{b.BoundsM.Width:R},{b.BoundsM.Height:R},{b.MaterialKey},{b.Bond},{b.Contents},{b.MassKg:R},{b.ThicknessM:R},{b.RadiusM:R}");
@@ -534,6 +537,8 @@ public static class DamageMaterials
             IgnitionTemperatureK = m.IgnitionTemperature,
             StoichO2PerKg = m.StoichO2PerKg,
             IsOxidiser = m.Oxidiser,
+            CombustionProductKey = m.CombustionProduct,
+            SelfOxidisedFraction = m.SelfOxidisedFraction,
         };
 
     /// <summary>A component whose resources have no physics profile: the default material (stainless steel) at the design's density.</summary>

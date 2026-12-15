@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Modding;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.DoomAsteroid;
 
@@ -12,15 +15,16 @@ namespace Pulsar4X.DoomAsteroid;
 /// always carves a crater into the face and the Hit Replay shows it.
 /// <para>The cut is a grid of <see cref="TileM"/> tiles, one slot each, so a crater's shape lasts from one hit to the next
 /// in <see cref="DoomsdayAsteroidDB.SceneHealth"/>: a regolith skin, rock, iron and ice pockets, and the alien guidance core
-/// two tiles square, 12 to 20 m down. The material keys are plain resource ids SandSim already maps (rock, regolith, iron,
-/// water) and a titanium/tungsten composite for the core, so the plugin needs no change.</para>
+/// two tiles square, 12 to 20 m down. The materials are PartMats of the mod data (regolith, rock, iron, ice and the fictional
+/// alien alloy of the core), keyed by their PartMat ids.</para>
 /// </summary>
 public static class AsteroidSceneBuilder
 {
     public const string SliceId = "site";
     public const string DesignId = "doom-asteroid-site";
-    /// <summary>Bump when the layout below changes: the hash keys saved health and engine blobs.</summary>
-    public const int LayoutVersion = 1;
+    /// <summary>Bump when the layout or the materials below change: the hash keys saved health and engine blobs.
+    /// 2: the materials are PartMats (they were hand-made profiles).</summary>
+    public const int LayoutVersion = 2;
 
     public const double TileM = 4;
     public const int Tiles = 8;
@@ -42,34 +46,27 @@ public static class AsteroidSceneBuilder
 
     public const string AlienCoreSlot = "alien-core";
 
+    /// <summary>The materials: PartMat ids.</summary>
     public const string Regolith = "regolith";
     public const string Rock = "rock";
     public const string Iron = "iron";
-    public const string Ice = "water";
-    public const string AlienAlloy = MaterialKeys.CompositePrefix + "titanium=0.600|tungsten=0.400";
+    public const string Ice = "ice";
+    public const string AlienAlloy = "alien-alloy";
 
     /// <summary>Column (0 at the face) and row of each pocket. Fixed, so every doom asteroid's site has the same hash.</summary>
     static readonly (int Col, int Row)[] IronPockets = { (2, 1), (5, 6), (6, 2) };
     static readonly (int Col, int Row)[] IcePockets = { (1, 5), (4, 0), (6, 5), (7, 3) };
     static readonly (int Col, int Row)[] CoreTiles = { (3, 3), (3, 4), (4, 3), (4, 4) };
 
-    public static readonly IReadOnlyList<MaterialProfile> Materials = new[]
+    /// <summary>
+    /// The impact-site scene, its materials and <see cref="ShipScene.MaterialLibrary"/> from <paramref name="data"/>'s PartMats.
+    /// The same for every doom asteroid; its health comes from <see cref="DoomsdayAsteroidDB.SceneHealth"/>.
+    /// </summary>
+    public static ShipScene Build(ModDataStore data)
     {
-        // Loose dusty skin: low density and almost no strength.
-        new MaterialProfile(Regolith, 1500, 800, 0.5, 1400, 1e5, 5e4, 5, Elasticity: 0.1),
-        // Basalt/chondrite class silicate.
-        new MaterialProfile(Rock, 2700, 790, 2.0, 1500, 1.5e8, 1e7, 150, Elasticity: 0.3),
-        new MaterialProfile(Iron, 7870, 450, 80, 1811, 1.5e8, 3.5e8, 150, Reflectivity: 0.6, Elasticity: 0.6),
-        // Water ice.
-        new MaterialProfile(Ice, 917, 2050, 2.2, 273, 5e6, 1e6, 1, Elasticity: 0.2),
-        // Not human-made: dense, very hard, mirror-bright.
-        new MaterialProfile(AlienAlloy, 6400, 300, 30, 3400, 1.2e9, 1.5e9, 600, Reflectivity: 0.9, Elasticity: 0.7),
-    };
-
-    /// <summary>The impact-site scene. The same for every doom asteroid; its health comes from <see cref="DoomsdayAsteroidDB.SceneHealth"/>.</summary>
-    public static ShipScene Build()
-    {
-        var byKey = Materials.ToDictionary(m => m.Key);
+        var table = new MaterialTable(data);
+        var materials = new[] { Regolith, Rock, Iron, Ice, AlienAlloy }.Select(id => DamageMaterials.FromShape(table.PartMatProfile(id))).ToList();
+        var byKey = materials.ToDictionary(m => m.Key);
         var blocks = new List<SceneBlock>();
         for (int col = 0; col < Tiles; col++)
         {
@@ -87,7 +84,10 @@ public static class AsteroidSceneBuilder
         double h = SiteSizeM / 2;
         var outline = new[] { new Vec2d(-h, -h), new Vec2d(h, -h), new Vec2d(h, h), new Vec2d(-h, h) };
         var slice = new SceneSlice(SliceId, SiteSizeM, SiteSizeM, DepthM, outline, blocks);
-        return new ShipScene(DesignId, LayoutVersion, $"{DesignId}:v{LayoutVersion}", Materials, new[] { slice }, CellHintM);
+        return new ShipScene(DesignId, LayoutVersion, $"{DesignId}:v{LayoutVersion}", materials, new[] { slice }, CellHintM)
+        {
+            MaterialLibrary = DamageMaterials.Library(data),
+        };
     }
 
     /// <summary>The material of the tile <paramref name="col"/> deep (0 at the face) and <paramref name="row"/> across.</summary>

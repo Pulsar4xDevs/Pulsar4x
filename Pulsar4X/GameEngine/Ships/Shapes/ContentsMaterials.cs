@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Pulsar4X.Ships.Shapes
 {
     /// <summary>
-    /// Material data for tank and hold contents that have no PartMat profile of their own. Used by
+    /// Which PartMats stand for tank and hold contents whose resource has no PartMat link of its own. Used by
     /// <see cref="MaterialTable.ContentsProfileOf"/>.
     /// </summary>
     public static class ContentsMaterials
@@ -22,18 +22,17 @@ namespace Pulsar4X.Ships.Shapes
             };
 
         /// <summary>
-        /// Handbook values for the electric-drive propellants, as liquids (the density is replaced by the cargo's own).
-        /// Xenon: cp 340 J/(kg K), k 0.07 W/(m K), melts at 161.4 K. Argon: cp 1117, k 0.12, melts at 83.8 K.
+        /// The electric-drive propellants, which have no PartMat link of their own: cargo id -> PartMat id (liquid xenon and argon;
+        /// the density is replaced by the cargo's own).
         /// </summary>
-        public static IReadOnlyDictionary<string, MaterialProfile> Bulk { get; } =
-            new Dictionary<string, MaterialProfile>(StringComparer.Ordinal)
+        public static IReadOnlyDictionary<string, string> Bulk { get; } =
+            new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["xenon-propellant"] = new("xenon-propellant", 2940, 340, 0.07, 161.4, 0, 0, 0, 0),
-                ["argon-propellant"] = new("argon-propellant", 1395, 1117, 0.12, 83.8, 0, 0, 0, 0),
+                ["xenon-propellant"] = "xenon",
+                ["argon-propellant"] = "argon",
             };
 
-        /// <summary>Loose stored goods with no strength: crates, ore, parts. 1000 kg/m^3 when the density is unknown.</summary>
-        public static MaterialProfile Loose(string cargoId, double densityKgM3)
-            => new("contents:" + cargoId, densityKgM3 > 0 ? densityKgM3 : 1000, 800, 1.0, 1000, 0, 0, 0.1, 0.1);
+        /// <summary>PartMat of loose stored goods with no physics profile of their own (crates, ore, parts): no strength; the density is the cargo's own.</summary>
+        public const string LooseGoods = "loose-goods";
     }
 }

@@ -113,17 +113,80 @@ public class MaterialDataTests
     }
 
     [Test]
-    public void AFuelCarryingItsOxidiser_NeedsOnlyTheRestFromOutside_AndTheDominantPartSaysOxidiser()
+    public void AFuelCarryingItsOxidiser_IsASelfOxidisingMixture_NotAnOxidiser()
     {
         var store = Basemod();
         var table = new MaterialTable(store);
         var methalox = DamageMaterials.FromShape(table.ContentsProfileOf("methalox", 0));
         double methaneShare = 0.231; // 1 : 3.333 by mass, rounded to 3 places
-        Assert.That(methalox.HeatOfCombustionJKg, Is.EqualTo(methaneShare * 50e6).Within(1));
+        Assert.That(methalox.HeatOfCombustionJKg, Is.EqualTo(methaneShare * 50e6).Within(1), "the fuel's heat by its mass share");
         // Methane needs 3.99 kg O2 per kg and carries 3.333 kg of LOX: fuel-rich, so a little comes from outside.
         Assert.That(methalox.StoichO2PerKg, Is.EqualTo(0.231 * 3.99 - 0.769).Within(1e-9));
-        Assert.That(methalox.IsOxidiser, Is.True, "LOX is most of it");
+        Assert.That(methalox.SelfOxidisedFraction, Is.EqualTo(0.769 / (0.231 * 3.99)).Within(1e-9));
+        Assert.That(methalox.IsOxidiser, Is.False, "LOX is most of it, but it is a fuel with its own oxidiser");
         Assert.That(methalox.IgnitionTemperatureK, Is.EqualTo(853));
+        Assert.That(methalox.CombustionProductKey, Is.Null, "a hydrocarbon: the engine's water and CO2");
+
+        var hydrolox = DamageMaterials.FromShape(table.ContentsProfileOf("hydrolox", 0));
+        Assert.That(hydrolox.IsOxidiser, Is.False);
+        Assert.That(hydrolox.SelfOxidisedFraction, Is.EqualTo(0.856 / (0.144 * 7.937)).Within(1e-9), "2.7 : 1 by volume is 0.144 : 0.856 by mass");
+        Assert.That(hydrolox.HeatOfCombustionJKg, Is.EqualTo(0.144 * 120e6).Within(1));
+
+        // LOX with a part that does not burn is still an oxidiser (the dominant part's), with no self-oxidised fraction.
+        var lox = table.PartMatProfile("lox");
+        var steel = table.PartMatProfile("stainless-steel");
+        var wet = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["lox"] = 3, ["stainless-steel"] = 1 }, id => id == "lox" ? lox : steel);
+        Assert.That(wet.Oxidiser, Is.True);
+        Assert.That(wet.SelfOxidisedFraction, Is.Null);
+    }
+
+    [Test]
+    public void Metals_BurnToTheirOxides()
+    {
+        var store = Basemod();
+        var table = new MaterialTable(store);
+        var expected = new Dictionary<string, (string Product, double Heat, double O2)>
+        {
+            ["aluminum"] = ("ceramic", 31.05e6, 0.8895),
+            ["titanium"] = ("titania", 19.72e6, 0.6685),
+            ["lithium"] = ("lithium-oxide", 43.08e6, 1.1526),
+            ["magnesium"] = ("magnesia", 24.75e6, 0.6583),
+        };
+        foreach (var (id, (product, heat, o2)) in expected)
+        {
+            var metal = DamageMaterials.FromShape(table.PartMatProfile(id));
+            Assert.That(metal.CombustionProductKey, Is.EqualTo(product), id);
+            Assert.That(store.ParticleMaterials.ContainsKey(product), id + "'s oxide is a PartMat");
+            Assert.That(metal.HeatOfCombustionJKg, Is.EqualTo(heat), id);
+            Assert.That(metal.StoichO2PerKg, Is.EqualTo(o2), id);
+            Assert.That(metal.IgnitionTemperatureK, Is.GreaterThan(0), id);
+        }
+
+        // A blend takes the product of the part that brings the most heat.
+        var al = table.PartMatProfile("aluminum");
+        var plastic = table.PartMatProfile("plastic");
+        var mostlyAl = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["aluminum"] = 9, ["plastic"] = 1 }, id => id == "aluminum" ? al : plastic);
+        Assert.That(mostlyAl.CombustionProduct, Is.EqualTo("ceramic"));
+        var mostlyPlastic = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["aluminum"] = 1, ["plastic"] = 1 }, id => id == "aluminum" ? al : plastic);
+        Assert.That(mostlyPlastic.CombustionProduct, Is.Null, "plastic brings more heat: the hydrocarbon rule");
+    }
+
+    [Test]
+    public void ContentsWithoutALink_UseTheirPartMat_AtTheCargosDensity()
+    {
+        var store = Basemod();
+        var table = new MaterialTable(store);
+        var xenon = table.ContentsProfileOf("xenon-propellant", 2000);
+        Assert.That(xenon.Key, Is.EqualTo("xenon-propellant"));
+        Assert.That(xenon.Density, Is.EqualTo(2000), "the cargo's own density");
+        Assert.That(xenon.BoilingPoint, Is.EqualTo(165.05).Within(1e-9), "the xenon PartMat");
+        Assert.That(xenon.LatentHeatVaporisation, Is.GreaterThan(0));
+
+        var crates = table.ContentsProfileOf("no-such-good", 650);
+        Assert.That(crates.Key, Is.EqualTo("contents:no-such-good"));
+        Assert.That(crates.Density, Is.EqualTo(650));
+        Assert.That(crates.YieldStrength, Is.EqualTo(0), "loose goods have no strength");
+        Assert.That(crates.BoilingPoint, Is.EqualTo(2900), "the loose-goods PartMat");
     }
 
     [Test]

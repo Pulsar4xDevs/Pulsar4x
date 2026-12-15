@@ -63,9 +63,8 @@ public static class ColonySceneBuilder
     /// <summary>The cell hint keeps a grid engine's grid at most this many cells along the longer side.</summary>
     const double MaxCellsAlong = 1024;
 
-    /// <summary>The ground materials (SandSim knows both keys).</summary>
-    public static readonly MaterialProfile Regolith = new("regolith", 1800, 800, 1.0, 1400, 5e5, 1e5, 5, Elasticity: 0.1);
-    public static readonly MaterialProfile Rock = new("rock", 2900, 840, 2.5, 1500, 2e8, 1.5e7, 200, Elasticity: 0.3);
+    /// <summary>The ground materials: PartMat ids, their profiles from the mod data.</summary>
+    public const string RegolithMaterial = "regolith", RockMaterial = "rock";
 
     /// <summary>The scene of a colony entity's installations.</summary>
     public static ShipScene Build(Entity colony)
@@ -121,7 +120,9 @@ public static class ColonySceneBuilder
         SceneEnvironment? environment = null)
     {
         var table = new MaterialTable(data);
-        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [Rock.Key] = Rock, [Regolith.Key] = Regolith };
+        var regolith = DamageMaterials.FromShape(table.PartMatProfile(RegolithMaterial));
+        var rock = DamageMaterials.FromShape(table.PartMatProfile(RockMaterial));
+        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [rock.Key] = rock, [regolith.Key] = regolith };
         var blocks = new List<SceneBlock>();
         var depths = new List<double>();
         var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
@@ -145,8 +146,8 @@ public static class ColonySceneBuilder
         double hx = cut.LengthM / 2 + MarginM;
         double groundDepth = GroundDepthM(cut);
         int buildings = blocks.Count;
-        AddGround(blocks, cuts, -hx, hx, -RegolithM, 0, Regolith, BondKind.Loose, RegolithSlot, depth);
-        AddGround(blocks, cuts, -hx, hx, -groundDepth, -RegolithM, Rock, BondKind.Welded, RockSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -RegolithM, 0, regolith, BondKind.Loose, RegolithSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -groundDepth, -RegolithM, rock, BondKind.Welded, RockSlot, depth);
         while (depths.Count < blocks.Count)
             depths.Add(depth);
 

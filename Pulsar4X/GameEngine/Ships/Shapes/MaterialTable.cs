@@ -77,9 +77,10 @@ namespace Pulsar4X.Ships.Shapes
         /// <summary>
         /// Profile of something a tank or hold holds (fuel, cargo), by its cargo id. A resource with a PartMat profile gets
         /// that; a propellant mixture with no PartMat of its own (methalox, hydrolox) the blend of its parts
-        /// (<see cref="ContentsMaterials.Mixtures"/>); xenon and argon propellant handbook values
-        /// (<see cref="ContentsMaterials.Bulk"/>); anything else a loose bulk profile, key "contents:id", at
-        /// <paramref name="densityKgM3"/> (its cargo mass per volume). Never throws for an unknown id.
+        /// (<see cref="ContentsMaterials.Mixtures"/>); xenon and argon propellant their PartMat (<see cref="ContentsMaterials.Bulk"/>);
+        /// anything else the <see cref="ContentsMaterials.LooseGoods"/> PartMat, key "contents:id". The last two take
+        /// <paramref name="densityKgM3"/> (the cargo's mass per volume) as their density when it is above 0. Never throws for an
+        /// unknown id (the data must have the loose-goods PartMat).
         /// </summary>
         public MaterialProfile ContentsProfileOf(string cargoId, double densityKgM3)
         {
@@ -92,10 +93,13 @@ namespace Pulsar4X.Ships.Shapes
                      && parts.Keys.All(_data.ParticleMaterials.ContainsKey))
                 profile = CompositeMaterialBuilder.Blend(parts,
                     id => MaterialProfile.FromBlueprint(id, _data.ParticleMaterials[id]));
-            else if (ContentsMaterials.Bulk.TryGetValue(cargoId, out var bulk))
-                profile = densityKgM3 > 0 ? bulk with { Density = densityKgM3 } : bulk;
+            else if (ContentsMaterials.Bulk.TryGetValue(cargoId, out var bulkId) && _data.ParticleMaterials.TryGetValue(bulkId, out var bulk))
+                profile = MaterialProfile.FromBlueprint(cargoId, bulk) with { Density = densityKgM3 > 0 ? densityKgM3 : bulk.Density };
             else
-                profile = ContentsMaterials.Loose(cargoId, densityKgM3);
+            {
+                var loose = PartMatProfile(ContentsMaterials.LooseGoods);
+                profile = loose with { Key = "contents:" + cargoId, Density = densityKgM3 > 0 ? densityKgM3 : loose.Density };
+            }
             _profiles[profile.Key] = profile;
             _contents[cargoId] = profile;
             return profile;

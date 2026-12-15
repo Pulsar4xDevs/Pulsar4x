@@ -157,8 +157,10 @@ public sealed record SceneEnvironment(
 /// <summary>
 /// Physical properties of one material (or of a blend Pulsar made for a mixed zone). SI units. Pulsar holds every number that
 /// describes a material (its PartMat data); an engine keeps only its own tuning.
-/// <para>The init-only properties (contract 1.3.0) are null when Pulsar's data does not give them: the engine derives them. Pulsar's
-/// blend rule for each is in its CompositeMaterialBuilder.</para>
+/// <para>The init-only properties (contract 1.3.0, 1.4.0 where marked) are null when Pulsar's data does not give them: the engine
+/// derives them. Pulsar's blend rule for each is in its CompositeMaterialBuilder.</para>
+/// <para>An armour plate's profile (key "armor:...") carries the armour's own <see cref="Reflectivity"/> and edge (its finish:
+/// a polished plate reflects more than its bare material), not its PartMat's.</para>
 /// </summary>
 /// <param name="Key">Unique within the scene.</param>
 /// <param name="DensityKgM3">kg/m³.</param>
@@ -249,6 +251,21 @@ public sealed record MaterialProfile(
 
     /// <summary>The material is an oxidiser (oxygen).</summary>
     public bool IsOxidiser { get; init; }
+
+    /// <summary>
+    /// Contract 1.4.0. The key of what burning this material makes (a metal's oxide: alumina, titania, ...), a material of the
+    /// scene or of <see cref="ShipScene.MaterialLibrary"/>: all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it.
+    /// Null: the engine's own rule (a hydrocarbon's water and carbon dioxide).
+    /// </summary>
+    public string? CombustionProductKey { get; init; }
+
+    /// <summary>
+    /// Contract 1.4.0. For a blend that holds both a fuel and an oxidiser (methalox, hydrolox): the share, 0..1, of its fuel's
+    /// oxygen demand that its own oxidiser covers. Such a blend is not an oxidiser; <see cref="HeatOfCombustionJKg"/> is its
+    /// fuel's heat per kg of blend and <see cref="StoichO2PerKg"/> what it still needs from outside (0 when the share is 1).
+    /// The parts are in the key (<see cref="MaterialKeys.Parse"/>). Null: the material carries no oxidiser of its own.
+    /// </summary>
+    public double? SelfOxidisedFraction { get; init; }
 
     /// <summary>True when the material has a reflectivity edge (<see cref="ReflectivityFullNm"/> above 0).</summary>
     public bool HasReflectivityEdge => ReflectivityFullNm > 0 && double.IsFinite(ReflectivityFullNm);
