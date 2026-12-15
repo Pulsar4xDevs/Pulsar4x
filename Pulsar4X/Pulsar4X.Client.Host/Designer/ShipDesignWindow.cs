@@ -1223,7 +1223,14 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(hint);
             }
 
-            var invalidReasons = GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea);
+            var invalidReasons = GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea, _hasNewtonianEngine);
+            if (!_hasNewtonianEngine && _massDry > 0)
+            {
+                ImGui.NewLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.TextWrapped(NoEnginesInfo);
+                ImGui.PopStyleColor();
+            }
             if (invalidReasons.Count > 0)
             {
                 ImGui.NewLine();
@@ -1564,18 +1571,22 @@ namespace Pulsar4X.Client
             ImGui.Dummy(Vector2.Zero);
         }
 
+        /// <summary>The neutral line shown for a design with no engine components: a satellite or station, not an error.</summary>
+        public const string NoEnginesInfo = "No engines: stationary (satellite or station).";
+
         // The invalid banner and its explanations share the same predicates. Keep strict > 0:
         // !(value > 0) also explains NaN (for example 0 / 0 thrust-to-mass on an empty design).
-        // Warp and cargo handling are not validity requirements.
+        // Warp and cargo handling are not validity requirements. A design with no engine at all is a
+        // satellite or station: thrust is not required (see NoEnginesInfo); one with engines needs thrust.
         public static List<string> GetInvalidDesignReasons(double mass, double thrust, double thrustToMass,
-            double energyGeneration, double energyStorage, double solarCollectionArea = 0)
+            double energyGeneration, double energyStorage, double solarCollectionArea = 0, bool hasEngines = true)
         {
             var reasons = new List<string>();
             if (!(mass > 0))
                 reasons.Add("Design mass must be greater than zero.");
-            if (!(thrust > 0))
+            if (hasEngines && !(thrust > 0))
                 reasons.Add("Newtonian thrust must be greater than zero.");
-            if (!(thrustToMass > 0))
+            if (hasEngines && !(thrustToMass > 0))
                 reasons.Add("Thrust-to-mass ratio must be greater than zero.");
             if (!(energyGeneration > 0) && !(solarCollectionArea > 0))
                 reasons.Add(double.IsNaN(solarCollectionArea)
