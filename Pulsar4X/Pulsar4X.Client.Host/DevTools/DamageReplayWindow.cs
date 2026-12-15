@@ -162,8 +162,9 @@ namespace Pulsar4X.Client
             {
                 if (!w.Visible)
                     return;
-                if (TitleBarDoubleClicked())
+                if (TitleBarDoubleClicked() || _autotestToggleMaximised)
                     ToggleMaximised();
+                _autotestToggleMaximised = false;
 
                 var store = GameLifecycle.Instance?.Game?.Damage.Replays;
                 if (store == null)
@@ -270,18 +271,7 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Adds a made-up hit with a keyframe cell grid, to see grid playback. Viewer only.");
             if (ImGui.SmallButton("DamageSim3D test hit (dev)"))
-            {
-                var game = GameLifecycle.Instance?.Game;
-                var ship = game == null ? null : DamageSim3DTestHit.PickShip(game);
-                _testHitProblem = ship == null ? "No ship with components in this game." : null;
-                if (game != null && ship != null)
-                    _testHit = DamageSim3DTestHit.Run(game, ship, TestHitSequence, out _testHitProblem);
-                if (_testHit != null && _testHitProblem == null)
-                {
-                    Select(_testHit);
-                    _missing = null;
-                }
-            }
+                RunTestHit();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Three made-up hits on your biggest ship, resolved by the DamageSim3D engine with a full replay, to see the "
                                  + "3D X-ray, Shots, Events and Modules tabs. Nothing is applied to the ship. Viewer only.");
@@ -330,6 +320,21 @@ namespace Pulsar4X.Client
                     Select(r);
                     _missing = null;
                 }
+            }
+        }
+
+        /// <summary>"DamageSim3D test hit (dev)": resolves the made-up hits on the biggest ship and shows them.</summary>
+        void RunTestHit()
+        {
+            var game = GameLifecycle.Instance?.Game;
+            var ship = game == null ? null : DamageSim3DTestHit.PickShip(game);
+            _testHitProblem = ship == null ? "No ship with components in this game." : null;
+            if (game != null && ship != null)
+                _testHit = DamageSim3DTestHit.Run(game, ship, TestHitSequence, out _testHitProblem);
+            if (_testHit != null && _testHitProblem == null)
+            {
+                Select(_testHit);
+                _missing = null;
             }
         }
 
@@ -429,34 +434,35 @@ namespace Pulsar4X.Client
             if (!ImGui.BeginTabBar("ReplayTabs"))
                 return;
             _xrayTabShown = false;
-            if (ImGui.BeginTabItem("Plan"))
+            if (TabItem.Begin("Plan", TabFlags("Plan")))
             {
                 DisplayPlan(r, health, timeS);
                 ImGui.EndTabItem();
             }
-            if (replay.Model != null && ImGui.BeginTabItem("3D X-ray"))
+            if (replay.Model != null && TabItem.Begin("3D X-ray", TabFlags("3D X-ray")))
             {
                 _xrayTabShown = true;
                 DisplayXRay(r, replay, timeS);
                 DisplayStatusTable(r, replay, timeS);
                 ImGui.EndTabItem();
             }
-            if (replay.Shots != null && ImGui.BeginTabItem("Shots"))
+            if (replay.Shots != null && TabItem.Begin("Shots", TabFlags("Shots")))
             {
                 DisplayShots(r, replay.Shots);
                 ImGui.EndTabItem();
             }
-            if (replay.Shots != null && ImGui.BeginTabItem("Events"))
+            if (replay.Shots != null && TabItem.Begin("Events", TabFlags("Events")))
             {
                 DisplayEvents(r, replay);
                 ImGui.EndTabItem();
             }
-            if (replay.Modules != null && ImGui.BeginTabItem("Modules"))
+            if (replay.Modules != null && TabItem.Begin("Modules", TabFlags("Modules")))
             {
                 DisplayModules(r, replay, timeS);
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
+            _autotestTab = null;
         }
 
         /// <summary>The top-down plan and, under it, the module table when the engine sent module status, else the slot table.</summary>

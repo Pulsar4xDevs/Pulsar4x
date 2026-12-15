@@ -1,0 +1,78 @@
+using System.Linq;
+using ImGuiNET;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// What the dev autotest (<see cref="DevAutotest"/>, <c>--dev-autotest</c>) drives in the Hit Replay viewer, in place of clicks.
+    /// Nothing here runs unless the autotest calls it.
+    /// </summary>
+    public partial class DamageReplayWindow
+    {
+        /// <summary>The tab to bring to the front on the next draw of a 3D engine's replay.</summary>
+        string? _autotestTab;
+
+        ImGuiTabItemFlags TabFlags(string tab) => _autotestTab == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+
+        internal void AutotestShowTab(string tab) => _autotestTab = tab;
+
+        /// <summary>Presses "DamageSim3D test hit (dev)"; the reason it gave nothing, or null.</summary>
+        internal string? AutotestRunTestHit()
+        {
+            RunTestHit();
+            return _testHit == null ? _testHitProblem ?? "no test hit" : _testHitProblem;
+        }
+
+        /// <summary>Set to press "Maximise" or "Restore size" on the next draw (it must happen inside the window).</summary>
+        bool _autotestToggleMaximised;
+
+        internal void AutotestToggleMaximised() => _autotestToggleMaximised = true;
+
+        internal bool AutotestMaximised => _maximised;
+
+        /// <summary>The combined replays the list shows (as of the last draw).</summary>
+        internal int AutotestGroupCount => _groups.Count;
+
+        /// <summary>Selects the newest combined replay (on <paramref name="targetId"/> when given); false when there is none.</summary>
+        internal bool AutotestSelectNewestGroup(int? targetId = null)
+        {
+            var g = _groups.LastOrDefault(x => targetId == null || x.Members[0].TargetId == targetId);
+            if (g == null)
+                return false;
+            SelectGroup(g);
+            return true;
+        }
+
+        /// <summary>Selects the newest held record with a 3D model in its replay, else the newest; false when none is held.</summary>
+        internal bool AutotestSelectNewestRecord()
+        {
+            var r = _records.LastOrDefault(x => x.Replay?.Model != null) ?? _records.LastOrDefault();
+            if (r == null)
+                return false;
+            Select(r);
+            return true;
+        }
+
+        /// <summary>
+        /// Starts an MP4 export of what is shown, as "Start MP4 export" in the popup does (the X-ray when that tab was shown on the
+        /// last draw); the reason it could not start, or null.
+        /// </summary>
+        internal string? AutotestStartExport()
+        {
+            var group = _selectedGroup >= 0 ? _groups.FirstOrDefault(g => g.Key == _selectedGroup) : null;
+            var shown = group != null ? group.Segments[System.Math.Clamp(_segment, 0, group.Segments.Count - 1)]
+                : _selectedSequence == TestHitSequence ? _testHit
+                : _records.FirstOrDefault(r => r.Sequence == _selectedSequence);
+            if (shown == null)
+                return "nothing selected";
+            var records = group?.Segments ?? new[] { shown };
+            StartExport(shown, group, _xrayTabShown && records.Any(r => r.Replay?.Model != null), png: false);
+            return _export == null ? _exportMessage ?? "the export did not start" : null;
+        }
+
+        internal bool AutotestExporting => _export != null;
+
+        /// <summary>The last export's file, or why it stopped.</summary>
+        internal (string? SavedPath, string? Message) AutotestExportResult => (_exportSavedPath, _exportMessage);
+    }
+}

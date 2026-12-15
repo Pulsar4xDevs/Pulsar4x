@@ -214,14 +214,23 @@ namespace Pulsar4X.Client
                 IsAlive = true;
         }
 
+        /// <summary>
+        /// The host's dev autotest (<c>--dev-autotest</c>), null otherwise: <see cref="DevAutotestUpdate"/> runs at the start of each
+        /// frame's update, <see cref="DevAutotestBeforePresent"/> with the renderer once the frame is drawn (for screenshots).
+        /// </summary>
+        internal Action? DevAutotestUpdate;
+        internal Action<IntPtr>? DevAutotestBeforePresent;
+
         protected override void OnBeforePresent()
         {
             FeedbackWindow.CaptureIfPending(Renderer);
+            DevAutotestBeforePresent?.Invoke(Renderer);
         }
 
         public override void Update()
         {
             base.Update();
+            DevAutotestUpdate?.Invoke();
             // Apply a scale or UI-font change from Settings here, before ImGui.NewFrame,
             // so the font atlas is not rebuilt mid-draw.
             UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
