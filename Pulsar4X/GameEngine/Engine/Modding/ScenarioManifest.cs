@@ -59,6 +59,18 @@ namespace Pulsar4X.Modding
             /// </summary>
             public double? DoomAsteroidDays { get; set; }
 
+            /// <summary>With end-of-life on: the doom asteroid's diameter, metres. Null: the built-in 1 km (AsteroidFactory.DefaultDoomRadiusM).</summary>
+            public double? DoomAsteroidDiameterM { get; set; }
+
+            /// <summary>The doom asteroid's bulk material, a PartMat id (its density sets the mass). Empty: the built-in mass.</summary>
+            public string DoomAsteroidMaterial { get; set; }
+
+            /// <summary>The doom asteroid's speed relative to its target at impact (with the target's pull), m/s. Null: about 17 km/s.</summary>
+            public double? DoomAsteroidSpeedMs { get; set; }
+
+            /// <summary>The doom asteroid's impact angle from the horizontal, degrees (90: straight down). Null: 45, the most likely angle.</summary>
+            public double? DoomAsteroidAngleDeg { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -97,6 +109,14 @@ namespace Pulsar4X.Modding
                         merged.FactionAbbreviation = start.FactionAbbreviation;
                     if (start.DoomAsteroidDays != null)
                         merged.DoomAsteroidDays = start.DoomAsteroidDays;
+                    if (start.DoomAsteroidDiameterM != null)
+                        merged.DoomAsteroidDiameterM = start.DoomAsteroidDiameterM;
+                    if (!string.IsNullOrEmpty(start.DoomAsteroidMaterial))
+                        merged.DoomAsteroidMaterial = start.DoomAsteroidMaterial;
+                    if (start.DoomAsteroidSpeedMs != null)
+                        merged.DoomAsteroidSpeedMs = start.DoomAsteroidSpeedMs;
+                    if (start.DoomAsteroidAngleDeg != null)
+                        merged.DoomAsteroidAngleDeg = start.DoomAsteroidAngleDeg;
                 }
 
                 return merged;

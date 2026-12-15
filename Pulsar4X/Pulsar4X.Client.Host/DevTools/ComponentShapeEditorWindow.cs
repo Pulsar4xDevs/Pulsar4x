@@ -42,6 +42,10 @@ namespace Pulsar4X.Client
         /// <summary>The working copy was seeded from the fallback shape: the template has no Shape block yet.</summary>
         bool _seeded;
         bool _dirty;
+        /// <summary>The template is a thruster: its zones default to a Cylinder.</summary>
+        bool _thruster;
+        /// <summary>The part's width over the hull's diameter, for the side view's heights.</summary>
+        double _sideWidth = 0.5;
 
         Dictionary<string, long> _cost = new();
         string _costNote = "";
@@ -283,6 +287,7 @@ namespace Pulsar4X.Client
             _working = template.Shape != null ? ComponentShapeEditorLogic.DeepCopy(template.Shape) : ComponentShapeEditorLogic.StarterShape(template, _cost);
             _seeded = template.Shape == null;
             _dirty = false;
+            _thruster = ComponentShapeEditorLogic.IsThruster(template);
             _selected = _working.Zones.Count > 0 ? 0 : -1;
             _dragZone = -1;
         }
@@ -339,7 +344,9 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("Hardpoints", ref _showHardpoints);
 
             var size = ImGui.GetContentRegionAvail();
-            size = new Vector2(Math.Max(size.X, 100), Math.Max(size.Y, 100));
+            // The plan above, the side view below.
+            float sideHeight = Math.Clamp(size.Y * 0.3f, 90, 240);
+            size = new Vector2(Math.Max(size.X, 100), Math.Max(size.Y - sideHeight - ImGui.GetFrameHeightWithSpacing(), 100));
             var origin = ImGui.GetCursorScreenPos();
             ImGui.InvisibleButton("##shapeCanvas", size);
             bool hovered = ImGui.IsItemHovered();
@@ -420,6 +427,94 @@ namespace Pulsar4X.Client
 
             if (hovered && _dragZone < 0 && _hovered >= 0)
                 ZoneTooltip(spec, _hovered);
+
+            SideViewPanel(spec, boxW, box.X, sideHeight);
+        }
+
+        /// <summary>
+        /// The side view: each zone's length and the height its solid gets in the damage scene, in its form, for a part as wide as
+        /// the box says (a share of the hull's diameter). The dashed lines are the hull's diameter, which no solid passes.
+        /// </summary>
+        void SideViewPanel(ComponentShapeSpec spec, float boxW, float boxX, float height)
+        {
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.InputDouble("part width / hull D##shapeSideWidth", ref _sideWidth, 0.1, 0.5, "%.2f"))
+                _sideWidth = Math.Clamp(_sideWidth, 0.05, 3);
+            ImGui.SameLine();
+            ImGui.TextDisabled("side view (3D forms in the damage scene); dashed: the hull's diameter");
+            var origin = ImGui.GetCursorScreenPos();
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, height);
+            ImGui.Dummy(size);
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(origin, origin + size, true);
+            draw.AddRectFilled(origin, origin + size, Colour(0.07f, 0.08f, 0.10f, 1));
+            float midY = origin.Y + size.Y / 2;
+            // The hull's diameter fills the strip less a margin, or the part's length fits, whichever is smaller.
+            float aspect = (float)Math.Max(0.05, spec.Envelope.Aspect);
+            float perD = Math.Min(size.Y - 16, boxW / (aspect * (float)_sideWidth));
+            float halfD = perD / 2;
+            uint hull = Colour(0.75f, 0.8f, 0.9f, 0.6f);
+            for (float x = origin.X; x < origin.X + size.X; x += 12)
+            {
+                draw.AddLine(new Vector2(x, midY - halfD), new Vector2(Math.Min(x + 6, origin.X + size.X), midY - halfD), hull);
+                draw.AddLine(new Vector2(x, midY + halfD), new Vector2(Math.Min(x + 6, origin.X + size.X), midY + halfD), hull);
+            }
+            // Fore on the left, as in the plan above: zone X 1 at the box's left edge.
+            float ScreenX(double x) => boxX + (float)((1 - x) * boxW);
+            foreach (var side in ComponentShapeEditorLogic.SideView(spec, _thruster, _sideWidth))
+            {
+                var zone = spec.Zones[side.Index];
+                var rgb = ZoneColour(zone);
+                bool selected = side.Index == _selected;
+                uint fill = Colour(rgb.X, rgb.Y, rgb.Z, selected ? 0.75f : 0.45f);
+                uint edge = selected ? Colour(1f, 0.85f, 0.3f, 1) : Colour(rgb.X, rgb.Y, rgb.Z, 1);
+                float left = ScreenX(side.X1), right = ScreenX(side.X0), half = (float)side.HeightOverDiameter * halfD;
+                var min = new Vector2(left, midY - half);
+                var max = new Vector2(right, midY + half);
+                switch (side.Form)
+                {
+                    case ZoneForm.Sphere:
+                    {
+                        var centre = (min + max) / 2;
+                        var radius = (max - min) / 2;
+                        for (int pass = 0; pass < 2; pass++)
+                        {
+                            for (int i = 0; i < 48; i++)
+                            {
+                                double angle = i * Math.PI * 2 / 48;
+                                draw.PathLineTo(centre + new Vector2(radius.X * (float)Math.Cos(angle), radius.Y * (float)Math.Sin(angle)));
+                            }
+                            if (pass == 0)
+                                draw.PathFillConvex(fill);
+                            else
+                                draw.PathStroke(edge, ImDrawFlags.Closed, 1.2f);
+                        }
+                        break;
+                    }
+                    case ZoneForm.Bell:
+                    {
+                        // The nozzle's outline turned on its side: lip at the zone's aft edge (on the right).
+                        for (int pass = 0; pass < 2; pass++)
+                        {
+                            foreach (var (along, across) in BellProfile.Outline())
+                                draw.PathLineTo(new Vector2(right + (left - right) * (float)along, midY + (float)(across - 0.5) * 2 * half));
+                            if (pass == 0)
+                                draw.PathFillConcave(fill);
+                            else
+                                draw.PathStroke(edge, ImDrawFlags.Closed, 1.2f);
+                        }
+                        break;
+                    }
+                    default:
+                        // A Column or a Cylinder along the part's length both show as a rectangle from the side.
+                        draw.AddRectFilled(min, max, fill);
+                        draw.AddRect(min, max, edge);
+                        if (side.Form == ZoneForm.Cylinder)
+                            draw.AddLine(new Vector2(min.X, midY), new Vector2(max.X, midY), Colour(rgb.X, rgb.Y, rgb.Z, 0.5f));
+                        break;
+                }
+            }
+            draw.PopClipRect();
         }
 
         static void SetCursor(ZoneHandle handle, bool overZone)
@@ -697,6 +792,14 @@ namespace Pulsar4X.Client
                 spec.Envelope.Aspect = Math.Clamp(aspect, 0.05, 20);
                 _dirty = true;
             }
+            var form = spec.Form;
+            if (FormCombo("Form (3D)##shapeForm", ref form, ComponentShapeEditorLogic.InheritedForm(spec, null, _thruster)))
+            {
+                spec.Form = form;
+                _dirty = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("How the zones stand up in the damage scene's 3D, unless a zone names its own. Default: Column, a Cylinder for a thruster.");
             var exposure = spec.Placement.Exposure;
             if (EnumCombo("Placement.Exposure", ref exposure))
             {
@@ -848,6 +951,14 @@ namespace Pulsar4X.Client
                 zone.Stretch = stretch;
                 _dirty = true;
             }
+            var form = zone.Form;
+            if (FormCombo("Form (3D)##zoneForm", ref form, ComponentShapeEditorLogic.InheritedForm(_working!, zone, _thruster)))
+            {
+                zone.Form = form;
+                _dirty = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("This zone's 3D form. Default: the shape's form; a Bell zone is a Bell.");
 
             ImGui.Text("Contents:");
             ImGui.SameLine();
@@ -1049,6 +1160,27 @@ namespace Pulsar4X.Client
                 foreach (var option in Enum.GetValues<T>())
                 {
                     if (ImGui.Selectable(option.ToString(), option.Equals(value)))
+                    {
+                        value = option;
+                        changed = true;
+                    }
+                }
+                ImGui.EndCombo();
+            }
+            return changed;
+        }
+
+        /// <summary>A form, or "default" (null) standing for <paramref name="inherited"/>.</summary>
+        static bool FormCombo(string label, ref ZoneForm? value, ZoneForm inherited)
+        {
+            bool changed = false;
+            string Name(ZoneForm? f) => f?.ToString() ?? $"default ({inherited})";
+            ImGui.SetNextItemWidth(200);
+            if (ImGui.BeginCombo(label, Name(value)))
+            {
+                foreach (var option in new ZoneForm?[] { null }.Concat(Enum.GetValues<ZoneForm>().Select(f => (ZoneForm?)f)))
+                {
+                    if (ImGui.Selectable(Name(option), option == value))
                     {
                         value = option;
                         changed = true;

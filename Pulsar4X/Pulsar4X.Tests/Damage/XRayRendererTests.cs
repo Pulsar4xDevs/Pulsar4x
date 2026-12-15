@@ -139,6 +139,16 @@ public class XRayRendererTests
     }
 
     [Test]
+    public void ModuleHealth_FromTheLastFrameOn_IsWhereTheBatchLeftIt()
+    {
+        // The engine reports the module destroyed (HpAfter 0), but its last frame still has it at 0.4.
+        var replay = Replay() with { Modules = new[] { new ReplayModuleStatus("s1", 100, 0, 100, true, false, false) } };
+        Assert.That(XRayRenderer.ModuleStateAt(replay, 0.0004, 0)["s1"].Health, Is.EqualTo(1f), "before the last frame: the frames");
+        Assert.That(XRayRenderer.ModuleStateAt(replay, 0.0005, 0)["s1"].Health, Is.EqualTo(0f), "at the last frame: the batch's end");
+        Assert.That(XRayRenderer.ModuleStateAt(replay, 0.002, 0)["s1"].Health, Is.EqualTo(0f));
+    }
+
+    [Test]
     public void ARay_GrowsFromItsStart_ToItsEnd_AndEventsShowOnceTheyHappen()
     {
         var replay = Replay();

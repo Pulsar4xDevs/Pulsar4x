@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.6.0, contract `Pulsar4X.Damage.Abstractions` 1.6.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.7.0, contract `Pulsar4X.Damage.Abstractions` 1.6.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -13,7 +13,7 @@ Engine id `damagesim3d`, version 0.6.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `46a0bce` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `07025ed` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -57,7 +57,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   `ShipScene.MaterialLibrary`) joins the table when the scene does not list it and is the bulkheads (`BulkheadMaterialKey`), the
   bare hull skin, and the round of a kinetic hit whose material the scene does not list; it is also the database's default
   bulkhead and projectile key (`MaterialDatabase.Empty.WithDefaultKeys`). DamageSim3D ships no materials of its own (engine
-  46a0bce), so a scene without stainless steel (no library: a host before contract 1.3) is declined (resolve `Failed`, with the
+  46a0bce and later), so a scene without stainless steel (no library: a host before contract 1.3) is declined (resolve `Failed`, with the
   reason) and Pulsar resolves it with the simple engine. Not used (DamageSim3D has no field for them): contract 1.4.0's
   `CombustionProductKey` (metals burning to their oxide; DamageSim3D burns only fuel-tank contents, as one fuel species) and
   `SelfOxidisedFraction` (Pulsar no longer sets it).
@@ -76,8 +76,12 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   blocks' mass and box, and a category from what the blocks hold (explosive → magazine, fuel → fuel tank, coolant → reactor,
   machinery → engine, crew → bridge, electronics → sensor, cargo → cargo, else structure). Hit points: DamageSim3D's preset
   formula, base by category × clamp(∛volume / 2, 0.6, 2.2), times `ds3d.hpScale`.
-* Zone solids (contract 1.6.0, `ModuleVolume3D.Solid`: each zone's form, Column, Cylinder, Sphere or Bell, sized to its share of
-  the component's volume): not used. DamageSim3D packs its own module boxes and takes no caller shapes; only the blocks' bounding
+* Module order (0.7.0): the components go into the spec fore to aft as Pulsar laid them out (their slot boxes' centre X, the
+  nose first; ties by slot id). DamageSim3D's packer has no placement input, but it fills each compartment's modules of one
+  category from the bow in the order given, and alternates weapons between the bow and midships compartments by it, so that
+  much of the designer's arrangement carries over. The order is part of the model, so 0.6.0 blobs are dropped once (health kept).
+* Zone solids (contract 1.6.0, `ModuleVolume3D.Solid`: each zone's form, Column, Cylinder, Sphere or Bell, its height from
+  Pulsar's fit rule, never taller than the hull's diameter): not used. DamageSim3D packs its own module boxes and takes no caller shapes; only the blocks' bounding
   boxes go into the slot boxes hits are aimed through (their height now follows the form). Using them needs the engine items
   in Pulsar's docs/plans/damagesim3d-full-integration.md §9 (placed modules, cylinder and sphere module solids).
 

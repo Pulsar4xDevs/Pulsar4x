@@ -214,7 +214,7 @@ namespace Pulsar4X.Ships.Shapes
                 Form = spec.Form,
                 Zones = spec.Zones.Select(CopyZone).ToList(),
                 Hardpoints = spec.Hardpoints.Select(h => new ShapeHardpoint { Id = h.Id, Kind = h.Kind, X = h.X, Y = h.Y, Faces = h.Faces }).ToList(),
-                Site = spec.Site == null ? null : new ShapeSite { Kind = spec.Site.Kind, HeightM = spec.Site.HeightM, AreaProperty = spec.Site.AreaProperty },
+                Site = spec.Site == null ? null : new ShapeSite { Kind = spec.Site.Kind, Hardness = spec.Site.Hardness, HeightM = spec.Site.HeightM, AreaProperty = spec.Site.AreaProperty },
             };
         }
 
@@ -269,6 +269,38 @@ namespace Pulsar4X.Ships.Shapes
             if (storage == null)
                 return null;
             return (storage.PropertyFormula ?? "").Contains(ShipDesignLayout.FuelStoreTypeId, StringComparison.Ordinal) ? "fuel" : "cargo";
+        }
+
+        /// <summary>True for a thruster template (one with a NewtonionThrustAtb property): its zones default to a Cylinder.</summary>
+        public static bool IsThruster(ComponentTemplateBlueprint template)
+            => template.Properties?.Any(p => p.AttributeType?.EndsWith(".NewtonionThrustAtb", StringComparison.Ordinal) == true) == true;
+
+        /// <summary>
+        /// The form a zone (or, with <paramref name="zone"/> null, the shape) takes when it names none: what the Form box's
+        /// "default" stands for (<see cref="ComponentShapes.FormOf"/>).
+        /// </summary>
+        public static ZoneForm InheritedForm(ComponentShapeSpec spec, ShapeZone? zone, bool thruster)
+        {
+            if (zone == null)
+                return thruster ? ZoneForm.Cylinder : ZoneForm.Column;
+            return ComponentShapes.FormOf(spec, new ShapeZone { Op = zone.Op }, thruster);
+        }
+
+        /// <summary>One zone in the editor's side view: its aft and fore edges (0..1 of the length), its height and its form.</summary>
+        public readonly record struct SideZone(int Index, double X0, double X1, double HeightOverDiameter, ZoneForm Form);
+
+        /// <summary>
+        /// The side view the editor draws under the plan: each zone's length and the height its solid gets in the damage scene
+        /// (<see cref="Pulsar4X.Damage.ZoneSolids.Heights"/>), as a share of the hull's diameter, for a part <paramref name="widthOverDiameter"/>
+        /// hull diameters wide whose plan footprint holds its volume at the slice's depth (πD/4), as the layout gives it. 1 is
+        /// the cap: no solid stands taller than the hull.
+        /// </summary>
+        public static List<SideZone> SideView(ComponentShapeSpec spec, bool thruster, double widthOverDiameter)
+        {
+            double width = Math.Max(1e-3, widthOverDiameter), length = Math.Max(0.05, spec.Envelope.Aspect) * width;
+            var forms = spec.Zones.Select(z => ComponentShapes.FormOf(spec, z, thruster)).ToList();
+            var heights = Pulsar4X.Damage.ZoneSolids.Heights(spec, forms, length, width, length * width * Math.PI / 4, 1, Math.PI / 4);
+            return spec.Zones.Select((z, i) => new SideZone(i, z.X, z.X + z.W, heights[i], forms[i])).ToList();
         }
 
         /// <summary>The fallback a template without a Shape block gets in game: a tank for storage, else one solid block.</summary>
@@ -419,11 +451,10 @@ namespace Pulsar4X.Ships.Shapes
                 result["Form"] = shapeForm.ToString();
             if (spec.Site != null)
             {
-                var site = new JObject
-                {
-                    ["Kind"] = spec.Site.Kind,
-                    ["HeightM"] = WholeOrNumber(spec.Site.HeightM),
-                };
+                var site = new JObject { ["Kind"] = spec.Site.Kind };
+                if (!string.IsNullOrEmpty(spec.Site.Hardness))
+                    site["Hardness"] = spec.Site.Hardness;
+                site["HeightM"] = WholeOrNumber(spec.Site.HeightM);
                 if (spec.Site.AreaProperty != null)
                     site["AreaProperty"] = spec.Site.AreaProperty;
                 result["Site"] = site;

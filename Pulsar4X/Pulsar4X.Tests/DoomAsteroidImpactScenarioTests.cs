@@ -8,6 +8,7 @@ using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
 
 namespace Pulsar4X.Tests;
 
@@ -59,6 +60,19 @@ public class DoomAsteroidImpactScenarioTests
         Assert.That(game.TimePulse.GameGlobalDateTime - hit.StarDate, Is.LessThan(TimeSpan.FromHours(2)));
         var briefing = FactionComms.Of(player).Messages.Single(m => m.DedupeKey == $"doom-impacted:{rock.Id}");
         Assert.That(briefing.Category, Is.EqualTo(CommsCategory.Alert));
+    }
+
+    [Test]
+    public void TheScenario_SetsEllie_FromItsData()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
+        double density = created.Game.StartingGameData.ParticleMaterials["rock"].Density;
+        Assert.That(doom.RadiusM, Is.EqualTo(2750).Within(1e-6));
+        Assert.That(doom.MassKg, Is.EqualTo(4.0 / 3 * Math.PI * Math.Pow(2750, 3) * density).Within(1e-6 * doom.MassKg));
+        Assert.That(doom.ImpactSpeedMs, Is.EqualTo(17000).Within(1));
+        Assert.That(doom.ImpactAngleDeg, Is.EqualTo(45));
+        Assert.That(AsteroidFactory.DoomMassAndRadius(null, null, null), Is.EqualTo((AsteroidFactory.DefaultDoomMassKg, AsteroidFactory.DefaultDoomRadiusM)));
     }
 
     [Test]

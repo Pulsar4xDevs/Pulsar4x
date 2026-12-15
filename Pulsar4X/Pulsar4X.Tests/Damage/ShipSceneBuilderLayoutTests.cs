@@ -45,6 +45,16 @@ public class ShipSceneBuilderLayoutTests
             .First(c => c.FactionOwnerID == _faction.Id)).PlanetEntity;
     }
 
+    // NUnit may run a test on another thread than the setup, where this game is not the current one (new ids then fail with
+    // "No game is current on this thread"), depending on which other fixtures share the run.
+    Game.Scope _scope;
+
+    [SetUp]
+    public void EnterGame() => _scope = _game.EnterScope();
+
+    [TearDown]
+    public void LeaveGame() => _scope.Dispose();
+
     static bool IsFuelTank(ComponentDesign d) => d.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.StoreTypeID == ShipDesignLayout.FuelStoreTypeId;
 
     ShipDesign BiggestDesign() => _info.ShipDesigns.Values.OrderByDescending(d => d.Components.Sum(c => c.count)).ThenBy(d => d.UniqueID, StringComparer.Ordinal).First();
@@ -115,8 +125,13 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(scene.Geometry3D.Modules.All(m => m.Solid != null && m.VolumeM3 > 0 && m.ZoneId != null), Is.True, "every block is its zone's solid");
     }
 
+    /// <summary>
+    /// The fit rule on a real ship: no solid stands taller than the hull's diameter; a part with Column zones has its round forms
+    /// round and holds its design volume unless its columns stop at the hull's diameter; a part of round forms only holds it unless
+    /// they all stand at the hull's diameter.
+    /// </summary>
     [Test]
-    public void EachComponentsZoneSolids_HoldItsDesignVolume_InTheirPlanShares_InTheirForms()
+    public void EachComponentsZoneSolids_FitUnderTheHull_AndHoldItsDesignVolumeUnlessAtTheCap()
     {
         var design = DesignWith(IsFuelTank);
         var ship = NewShip(design);
@@ -124,24 +139,23 @@ public class ShipSceneBuilderLayoutTests
         cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
         Assert.That(cargo.AddCargoByUnit(_game.StartingGameData.ProcessedMaterials["methalox"], 1000), Is.EqualTo(1000));
         var scene = ShipSceneBuilder.Build(ship);
+        double cap = scene.Hull!.DiameterM;
         var layout = design.GetOrCreateLayout(_game.StartingGameData)!;
         var bySlot = Blob<ComponentInstancesDB>(ship).BySlot;
-        int whole = 0;
+        int whole = 0, kept = 0;
         foreach (var slot in scene.Geometry3D!.Modules.GroupBy(m => m.SlotId))
         {
             var component = bySlot[slot.Key].Design;
             var shape = ShipDesignLayout.ShapeOf(component, _game.StartingGameData);
             var solids = slot.GroupBy(m => m.ZoneId).ToDictionary(g => g.Key!, g => g.First().Solid!);
-            var placement = layout.Find(slot.Key)!;
-            var (l, w) = placement.RotationDeg is 90 or 270 ? (placement.RectM.Width, placement.RectM.Length) : (placement.RectM.Length, placement.RectM.Width);
-            double planTotal = shape.Zones.Sum(z => ZoneSolids.PlanAreaM2(z, l, w));
             bool thruster = component.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
-            foreach (var zone in shape.Zones.Where(z => solids.ContainsKey(z.Id)))
+            var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
+            bool hasColumns = forms.Contains(ZoneForm.Column);
+            foreach (var (zone, i) in shape.Zones.Select((z, i) => (z, i)).Where(p => solids.ContainsKey(p.z.Id)))
             {
                 var solid = solids[zone.Id];
-                Assert.That(solid.VolumeM3 / component.VolumePerUnit, Is.EqualTo(ZoneSolids.PlanAreaM2(zone, l, w) / planTotal).Within(1e-9),
-                    $"{component.Name} {zone.Id}: its plan-area share of the design volume");
-                var expected = ComponentShapes.FormOf(shape, zone, thruster) switch
+                Assert.That(solid.HeightM, Is.LessThanOrEqualTo(cap + 1e-9), $"{component.Name} {zone.Id}: no taller than the hull's diameter");
+                var expected = forms[i] switch
                 {
                     ZoneForm.Cylinder => SolidForm.Cylinder,
                     ZoneForm.Sphere => SolidForm.Sphere,
@@ -149,12 +163,24 @@ public class ShipSceneBuilderLayoutTests
                     _ => SolidForm.Column,
                 };
                 Assert.That(solid.Form, Is.EqualTo(expected), $"{component.Name} {zone.Id}");
+                if (hasColumns && forms[i] != ZoneForm.Column)
+                    Assert.That(solid.HeightM, Is.EqualTo(Math.Min(cap, solid.WidthM)).Within(1e-9), $"{component.Name} {zone.Id}: round");
             }
             if (solids.Count == shape.Zones.Count)
             {
                 whole++;
-                Assert.That(solids.Values.Sum(v => v.VolumeM3), Is.EqualTo(component.VolumePerUnit).Within(1e-9 * component.VolumePerUnit),
-                    $"{component.Name}: its zones' solids are its design volume");
+                double sum = solids.Values.Sum(v => v.VolumeM3);
+                var limited = hasColumns
+                    ? shape.Zones.Where((z, i) => forms[i] == ZoneForm.Column).Select(z => solids[z.Id])
+                    : solids.Values;
+                bool atCap = limited.All(v => v.HeightM >= cap - 1e-9);
+                if (atCap)
+                    Assert.That(sum, Is.LessThanOrEqualTo(component.VolumePerUnit * (1 + 1e-9)), $"{component.Name}: at the hull's diameter, at most its volume");
+                else
+                {
+                    kept++;
+                    Assert.That(sum, Is.EqualTo(component.VolumePerUnit).Within(1e-6 * component.VolumePerUnit), $"{component.Name}: its solids are its design volume");
+                }
             }
             if (IsFuelTank(component))
                 Assert.That(solids.Values.Select(v => v.Form), Is.All.EqualTo(SolidForm.Cylinder), "a fuel tank is a cylinder");
@@ -162,6 +188,7 @@ public class ShipSceneBuilderLayoutTests
                 Assert.That(solids.Values.Select(v => v.Form), Does.Contain(SolidForm.Bell), $"{component.Name}: its nozzle is a bell");
         }
         Assert.That(whole, Is.GreaterThan(0));
+        Assert.That(kept, Is.GreaterThan(0), "some part holds its whole design volume");
     }
 
     [Test]

@@ -33,6 +33,10 @@
     <Reference Include="SDL3-CS">
       <HintPath>..\Pulsar4X.Client\Libs\SDL3-CS.dll</HintPath>
     </Reference>
+    <!-- ImGui itself, for the Hit Replay export test that renders frames offscreen with a headless ImGui context. -->
+    <Reference Include="ImGui.NET">
+      <HintPath>..\Pulsar4X.Client\Libs\ImGui.NET.dll</HintPath>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <None Remove="mono_crash.197419f3c8.0.json" />
@@ -75,4 +79,5 @@
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
   <Import Project="$(MSBuildThisFileDirectory)../build/SandSim.props" />
   <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3D.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3DCore.props" />
 </Project>

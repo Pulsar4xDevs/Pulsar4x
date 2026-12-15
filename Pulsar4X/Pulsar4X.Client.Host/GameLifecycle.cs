@@ -224,7 +224,26 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
             .OrderBy(s => s.Id, StringComparer.Ordinal)
             .FirstOrDefault();
+        return QuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);
+    }
 
+    /// <summary>
+    /// The dev autotest (<c>--dev-autotest</c>): a quickstart of the shipped scenario <paramref name="scenarioId"/>, with the
+    /// default-enabled mods plus the ones it needs.
+    /// </summary>
+    internal GameActivation? QuickstartScenario(string scenarioId, int masterSeed)
+    {
+        var defaultEnabled = ModsState.AvailableMods
+            .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
+            .ToList();
+        var scenario = GetAvailableScenarios().FirstOrDefault(s => s.Id == scenarioId)
+            ?? throw new InvalidOperationException($"No scenario '{scenarioId}'.");
+        return QuickstartFrom(scenario, defaultEnabled, masterSeed, null, null);
+    }
+
+    GameActivation? QuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
+        NewGameGalaxyOptions? galaxy, int? galaxySize)
+    {
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
         if (scenario != null)
         {

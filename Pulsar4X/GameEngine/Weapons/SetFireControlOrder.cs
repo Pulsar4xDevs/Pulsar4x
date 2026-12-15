@@ -366,7 +366,9 @@ namespace Pulsar4X.Weapons
                 else if (IsFiring == FireModes.CeaseFire)
                 {
                     fcState.IsEngaging = false;
-                    _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
+                    // Another fire control's cease fire may already have removed it.
+                    if (_entityCommanding.HasDataBlob<GenericFiringWeaponsDB>())
+                        _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
                     // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
                     SensorTools.ClearTorch(_entityCommanding, FireControlTracking.TorchKey(fcState));
                 }

@@ -25,7 +25,14 @@ public sealed record BodyDamageRequest(
     bool CaptureReplay,
     string? Summary = null,
     Func<string, string>? SlotName = null,
-    string? EngineId = null);
+    string? EngineId = null)
+{
+    /// <summary>
+    /// Changes the captured replay record before it goes into the store (a colony impact adds its 3D site and the installations'
+    /// status, which the engine did not see). Null: stored as the engine gave it.
+    /// </summary>
+    public Func<DamageReplayRecord, DamageReplayRecord>? DecorateReplay { get; init; }
+}
 
 /// <summary>What <see cref="DamageService.ResolveBody"/> gave.</summary>
 /// <param name="Result">The engine's result (after any fallback to simple).</param>

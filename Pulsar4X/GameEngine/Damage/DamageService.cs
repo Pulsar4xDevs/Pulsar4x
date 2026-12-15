@@ -280,10 +280,13 @@ public sealed class DamageService
                     bool changed = after.TryGetValue(slot, out var c);
                     return new DamageReplaySlot(slot, request.SlotName?.Invoke(slot) ?? slot, before, changed ? c!.NewHealth : before, changed && c!.Destroyed);
                 }).ToList();
-            sequence = Replays.Add(new DamageReplayRecord(0, request.GameTime, request.TargetId, request.TargetName, request.TargetFactionId,
+            var record = new DamageReplayRecord(0, request.GameTime, request.TargetId, request.TargetName, request.TargetFactionId,
                 result.EngineId, result.Status, result.Message, DamageReplayRecord.SnapshotOf(request.Scene),
                 request.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
-                slots.Count(s => s.HealthAfter < s.HealthBefore), slots.Count(s => s.Destroyed), false, request.Summary)).Sequence;
+                slots.Count(s => s.HealthAfter < s.HealthBefore), slots.Count(s => s.Destroyed), false, request.Summary);
+            if (request.DecorateReplay != null)
+                record = request.DecorateReplay(record);
+            sequence = Replays.Add(record).Sequence;
         }
         return new BodyDamageOutcome(result, outcome?.State, sequence, watch.Elapsed);
     }

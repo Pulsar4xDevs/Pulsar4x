@@ -41,6 +41,13 @@ namespace Pulsar4X.Ships.Shapes
         /// <summary>Kind of facility for the colony view: "mine", "industry", "power", "habitat"... Any word is allowed.</summary>
         public string Kind { get; set; } = "";
 
+        /// <summary>
+        /// How well the structure stands up to an impact's air blast, heat, ejecta and shaking: "Light" (prefab, domes, light
+        /// frame), "Medium" (wall-bearing, halls), "Heavy" (reinforced concrete, steel frame) or "Hardened" (bunkers). Empty: Medium.
+        /// Read by the colony impact (Colonies/Impact/ColonyImpact.cs, DamageSim3D's structure classes).
+        /// </summary>
+        public string Hardness { get; set; } = "";
+
         /// <summary>Height of the structure, metres.</summary>
         public double HeightM { get; set; } = 10;
 

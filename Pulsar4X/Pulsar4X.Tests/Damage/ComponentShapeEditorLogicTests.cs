@@ -236,6 +236,63 @@ public class ComponentShapeEditorLogicTests
         }
     }
 
+    /// <summary>
+    /// The Form boxes: every basemod shape's form and its zones' forms survive a save into the template file and the read back,
+    /// as written and when changed (a "default" zone writes no Form); "default" names what it stands for; and the side view
+    /// keeps every zone under the hull's diameter.
+    /// </summary>
+    [Test]
+    public void Forms_RoundTripThroughASave_DefaultsNameTheirForm_AndTheSideViewStaysUnderTheHull()
+    {
+        int checkedShapes = 0;
+        foreach (var file in Directory.GetFiles("Data/basemod/TemplateFiles", "*.json").OrderBy(f => f, StringComparer.Ordinal))
+        {
+            string text = File.ReadAllText(file);
+            foreach (var item in JArray.Parse(text).OfType<JObject>())
+            {
+                if (item["Payload"] is not JObject payload || payload["Shape"] is not JObject shapeJson || shapeJson["Form"] == null)
+                    continue;
+                string id = (string)payload["UniqueID"]!;
+                var spec = ComponentShapeEditorLogic.FromJson(shapeJson.ToString());
+                Assert.That(spec.Form?.ToString(), Is.EqualTo((string?)shapeJson["Form"]), id);
+                var written = spec.Zones.Select(z => z.Form).ToList();
+
+                // Changed in the editor: the shape a Sphere, the first zone back to default, every other zone a Bell.
+                spec.Form = ZoneForm.Sphere;
+                for (int i = 0; i < spec.Zones.Count; i++)
+                    spec.Zones[i].Form = i == 0 ? null : ZoneForm.Bell;
+                string saved = ComponentShapeEditorLogic.PatchTemplateShape(text, id, spec);
+                var back = ComponentShapeEditorLogic.FromJson(PayloadOf(JArray.Parse(saved), id)["Shape"]!.ToString());
+                Assert.That(back.Form, Is.EqualTo(ZoneForm.Sphere), id);
+                Assert.That(back.Zones.Select(z => z.Form), Is.EqualTo(spec.Zones.Select(z => z.Form)), id);
+                Assert.That(PayloadOf(JArray.Parse(saved), id)["Shape"]!["Zones"]![0]!["Form"], Is.Null, id + ": a default zone writes no Form");
+
+                // And back as it was.
+                for (int i = 0; i < spec.Zones.Count; i++)
+                    spec.Zones[i].Form = written[i];
+                spec.Form = ComponentShapeEditorLogic.FromJson(shapeJson.ToString()).Form;
+                var again = ComponentShapeEditorLogic.FromJson(PayloadOf(JArray.Parse(ComponentShapeEditorLogic.PatchTemplateShape(saved, id, spec)), id)["Shape"]!.ToString());
+                Assert.That(again.Form, Is.EqualTo(spec.Form), id);
+                Assert.That(again.Zones.Select(z => z.Form), Is.EqualTo(written), id);
+
+                foreach (double width in new[] { 0.2, 0.5, 2.0 })
+                    Assert.That(ComponentShapeEditorLogic.SideView(again, false, width).Select(z => z.HeightOverDiameter),
+                        Is.All.GreaterThan(0).And.All.LessThanOrEqualTo(1 + 1e-9), $"{id} side view at width {width}");
+                checkedShapes++;
+            }
+        }
+        Assert.That(checkedShapes, Is.GreaterThanOrEqualTo(40));
+
+        var engine = new ComponentShapeSpec { Zones = { new ShapeZone { Id = "nozzle", Op = ZoneOp.Bell }, new ShapeZone { Id = "chamber" } } };
+        Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, null, thruster: true), Is.EqualTo(ZoneForm.Cylinder));
+        Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, null, thruster: false), Is.EqualTo(ZoneForm.Column));
+        engine.Form = ZoneForm.Sphere;
+        engine.Zones[1].Form = ZoneForm.Column;
+        Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, engine.Zones[0], thruster: true), Is.EqualTo(ZoneForm.Bell), "a Bell zone");
+        Assert.That(ComponentShapeEditorLogic.InheritedForm(engine, engine.Zones[1], thruster: true), Is.EqualTo(ZoneForm.Sphere), "the shape's, not its own");
+        Assert.That(engine.Zones[1].Form, Is.EqualTo(ZoneForm.Column), "asking leaves the zone as it was");
+    }
+
     [Test]
     public void Patch_ReplacesAnExistingShape_AndNothingElse()
     {

@@ -30,6 +30,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 180
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "capacitors",
@@ -73,6 +74,7 @@
               "stainless-steel": 0.8,
               "tungsten": 0.2
             },
+            "Form": "Cylinder",
             "ArmorLineX": 0.8,
             "Bond": "Bolted"
           }
@@ -265,6 +267,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 180
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "magazine",
@@ -306,6 +309,7 @@
             "Resources": {
               "stainless-steel": 1.0
             },
+            "Form": "Cylinder",
             "ArmorLineX": 0.8,
             "Bond": "Bolted"
           }

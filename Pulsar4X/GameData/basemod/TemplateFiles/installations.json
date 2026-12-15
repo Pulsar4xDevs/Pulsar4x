@@ -34,6 +34,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Hardness": "Heavy",
           "HeightM": 30,
           "AreaProperty": "Area"
         },
@@ -209,6 +210,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Hardness": "Light",
           "HeightM": 8,
           "AreaProperty": "Ground Area"
         },
@@ -388,6 +390,7 @@
         },
         "Site": {
           "Kind": "farm",
+          "Hardness": "Medium",
           "HeightM": 12,
           "AreaProperty": "Area"
         },
@@ -528,6 +531,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "power-control",
@@ -565,7 +569,8 @@
             "Resources": {
               "copper": 1.0,
               "stainless-steel": 0.3
-            }
+            },
+            "Form": "Cylinder"
           },
           {
             "Id": "drill-head",
@@ -578,6 +583,7 @@
               "stainless-steel": 1.0,
               "copper": 0.1
             },
+            "Form": "Cylinder",
             "ArmorLineX": 0.75,
             "Bond": "Bolted"
           }
@@ -665,6 +671,7 @@
         },
         "Site": {
           "Kind": "research",
+          "Hardness": "Medium",
           "HeightM": 15,
           "AreaProperty": "Ground Area"
         },
@@ -826,6 +833,7 @@
         },
         "Site": {
           "Kind": "refinery",
+          "Hardness": "Light",
           "HeightM": 25,
           "AreaProperty": "Ground Area"
         },
@@ -1023,6 +1031,7 @@
         },
         "Site": {
           "Kind": "refinery",
+          "Hardness": "Heavy",
           "HeightM": 40,
           "AreaProperty": "Ground Area"
         },
@@ -1229,6 +1238,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Hardness": "Light",
           "HeightM": 12,
           "AreaProperty": "Ground Area"
         },
@@ -1421,6 +1431,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Hardness": "Heavy",
           "HeightM": 18,
           "AreaProperty": "Ground Area"
         },
@@ -1626,6 +1637,7 @@
         },
         "Site": {
           "Kind": "shipyard",
+          "Hardness": "Heavy",
           "HeightM": 60,
           "AreaProperty": "Ground Area"
         },
@@ -1800,6 +1812,7 @@
         },
         "Site": {
           "Kind": "logistics",
+          "Hardness": "Light",
           "HeightM": 8,
           "AreaProperty": "Ground Area"
         },
@@ -1936,6 +1949,7 @@
         },
         "Site": {
           "Kind": "logistics",
+          "Hardness": "Medium",
           "HeightM": 14,
           "AreaProperty": "Ground Area"
         },
@@ -2282,6 +2296,7 @@
         },
         "Site": {
           "Kind": "fuel",
+          "Hardness": "Medium",
           "HeightM": 15
         },
         "Zones": [
@@ -2474,6 +2489,7 @@
         },
         "Site": {
           "Kind": "academy",
+          "Hardness": "Medium",
           "HeightM": 15,
           "AreaProperty": "Ground Area"
         },
@@ -2652,6 +2668,7 @@
         },
         "Site": {
           "Kind": "spaceport",
+          "Hardness": "Light",
           "HeightM": 10,
           "AreaProperty": "Ground Area"
         },
@@ -2798,6 +2815,7 @@
         },
         "Site": {
           "Kind": "habitat",
+          "Hardness": "Light",
           "HeightM": 6,
           "AreaProperty": "Ground Area"
         },
@@ -2992,6 +3010,7 @@
         },
         "Site": {
           "Kind": "habitat",
+          "Hardness": "Medium",
           "HeightM": 20,
           "AreaProperty": "Ground Area"
         },
@@ -3196,6 +3215,7 @@
         },
         "Site": {
           "Kind": "admin",
+          "Hardness": "Heavy",
           "HeightM": 35,
           "AreaProperty": "Ground Area"
         },
@@ -3345,6 +3365,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Hardness": "Light",
           "HeightM": 10,
           "AreaProperty": "Ground Area"
         },
@@ -3482,6 +3503,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Hardness": "Medium",
           "HeightM": 25,
           "AreaProperty": "Ground Area"
         },
@@ -3618,6 +3640,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "gantry-frame",
@@ -3761,6 +3784,7 @@
         },
         "Site": {
           "Kind": "launch",
+          "Hardness": "Heavy",
           "HeightM": 50,
           "AreaProperty": "Ground Area"
         },
@@ -3920,6 +3944,7 @@
         },
         "Site": {
           "Kind": "farm",
+          "Hardness": "Light",
           "HeightM": 6,
           "AreaProperty": "Ground Area"
         },
@@ -4098,6 +4123,7 @@
         },
         "Site": {
           "Kind": "survey",
+          "Hardness": "Medium",
           "HeightM": 25,
           "AreaProperty": "Ground Area"
         },
@@ -4252,6 +4278,7 @@
         },
         "Site": {
           "Kind": "survey",
+          "Hardness": "Medium",
           "HeightM": 40,
           "AreaProperty": "Ground Area"
         },
@@ -4406,6 +4433,7 @@
         },
         "Site": {
           "Kind": "survey",
+          "Hardness": "Medium",
           "HeightM": 20,
           "AreaProperty": "Ground Area"
         },
@@ -4560,6 +4588,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Hardness": "Heavy",
           "HeightM": 45,
           "AreaProperty": "Area"
         },
@@ -4735,6 +4764,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Hardness": "Medium",
           "HeightM": 20,
           "AreaProperty": "Area"
         },

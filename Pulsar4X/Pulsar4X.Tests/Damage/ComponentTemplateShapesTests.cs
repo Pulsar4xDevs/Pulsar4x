@@ -70,20 +70,51 @@ public class ComponentTemplateShapesTests
         => _store.ComponentTemplates.Values.Where(t => t.MountType.HasFlag(ComponentMountType.ShipComponent)).OrderBy(t => t.UniqueID, StringComparer.Ordinal);
 
     /// <summary>
-    /// The 3D forms written in basemod: rockets and the ship fuel tank are cylinders (their nozzles bells, from the Bell op); no
-    /// template names a sphere; everything else is a column by default.
+    /// The 3D forms written in basemod: every ship part and missile part names its shape's form, rockets, tanks, crew modules and
+    /// reactors are cylinders, nozzles bells (from the Bell op), turrets, radomes and nose domes spheres, guns have round barrels.
+    /// At a nominal size every zone's solid gets a height above zero and no taller than the hull, spheres included.
     /// </summary>
     [Test]
-    public void BasemodForms_RocketsAndTheFuelTankAreCylinders_NozzlesBells()
+    public void BasemodForms_EveryShipAndMissilePartNamesItsForm_AndEveryZoneFitsUnderTheHull()
     {
-        var cylinders = new[] { "conventional-engine", "scntr-engine", "ion-engine", "plasma-engine", "missile-srb", "missile-liquid-engine", "fuel-tank" };
-        foreach (var (id, template) in _store.ComponentTemplates.Where(t => t.Value.Shape != null))
+        var cylinders = new[] { "conventional-engine", "scntr-engine", "ion-engine", "plasma-engine", "missile-srb", "missile-liquid-engine", "fuel-tank",
+            "reactor", "steam-turbine-reactor", "crew-quarters", "passenger-hold", "ship-command", "passive-sensor" };
+        var spheres = new[] { ("active-sensor", "aperture"), ("ciws-turret", "turret"), ("point-defence-mount", "turret"), ("laser-weapon", "turret"),
+            ("jump-drive", "containment"), ("gravitational-surveyor", "gradiometer"), ("missile-warhead-aphe", "nose"), ("missile-electronics-suite", "seeker-dome") };
+        var barrels = new[] { ("railgun", "rails"), ("autocannon", "barrel"), ("ciws-turret", "barrels"), ("point-defence-mount", "barrel") };
+        var parts = _store.ComponentTemplates.Values
+            .Where(t => t.Shape != null && t.Shape.Site == null
+                        && (t.MountType.HasFlag(ComponentMountType.ShipComponent) || t.MountType.HasFlag(ComponentMountType.Missile)))
+            .OrderBy(t => t.UniqueID, StringComparer.Ordinal).ToList();
+        Assert.That(parts, Has.Count.GreaterThanOrEqualTo(40));
+        foreach (var template in parts)
         {
+            string id = template.UniqueID;
             var shape = template.Shape!;
-            Assert.That(shape.Form, Is.EqualTo(cylinders.Contains(id) ? ZoneForm.Cylinder : (ZoneForm?)null), id);
-            Assert.That(shape.Zones.Select(z => z.Form), Is.All.Null, id + ": no zone names its own form");
-            foreach (var zone in shape.Zones.Where(z => z.Op == ZoneOp.Bell))
-                Assert.That(ComponentShapes.FormOf(shape, zone, thruster: true), Is.EqualTo(ZoneForm.Bell), $"{id} {zone.Id}");
+            Assert.That(shape.Form, Is.Not.Null, id + " names its form");
+            if (cylinders.Contains(id))
+                Assert.That(shape.Form, Is.EqualTo(ZoneForm.Cylinder), id);
+            bool thruster = template.Properties.Any(p => p.AttributeType?.EndsWith(".NewtonionThrustAtb", StringComparison.Ordinal) == true);
+            var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
+            foreach (var (zone, form) in shape.Zones.Zip(forms))
+            {
+                Assert.That(Enum.IsDefined(form), $"{id} {zone.Id}");
+                if (zone.Op == ZoneOp.Bell)
+                    Assert.That(form, Is.EqualTo(ZoneForm.Bell), $"{id} {zone.Id}: a nozzle");
+            }
+            foreach (var (templateId, zoneId) in spheres.Where(s => s.Item1 == id))
+                Assert.That(forms[shape.Zones.FindIndex(z => z.Id == zoneId)], Is.EqualTo(ZoneForm.Sphere), $"{id} {zoneId}");
+            foreach (var (templateId, zoneId) in barrels.Where(s => s.Item1 == id))
+                Assert.That(forms[shape.Zones.FindIndex(z => z.Id == zoneId)], Is.EqualTo(ZoneForm.Cylinder), $"{id} {zoneId}");
+
+            // Nominal: a hull of diameter 10 and a part whose footprint holds its volume at the slice's depth, half as wide as the
+            // hull is deep and twice as wide.
+            foreach (double width in new[] { 5.0, 20.0 })
+            {
+                double length = width * shape.Envelope.Aspect, cap = 10, volume = length * width * Math.PI * cap / 4;
+                var heights = ZoneSolids.Heights(shape, forms, length, width, volume, cap, 1);
+                Assert.That(heights, Is.All.GreaterThan(0).And.All.LessThanOrEqualTo(cap + 1e-9), $"{id} at width {width}");
+            }
         }
     }
 

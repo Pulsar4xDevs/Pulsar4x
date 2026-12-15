@@ -210,3 +210,28 @@ Seen 2026-12-15 on `sensor-rework`. None of them comes from the sensor-rework-6 
 2026-12-15. basemod `materials.json` mass per volume against the PartMat liquid densities: methalox 1196.8 kg/m³, but methane and LOX at 1 : 3.333 by mass mix to 819.5; RP-1 1058.5 against a 0.52 : 1 kerosene-LOX mix of 1027.8 (3 % off); `ntp` 360 (hydrolox's number) though it links to `lh2` at 70.85; `fissile-fuels` 18 800 (uranium metal) though it links to `uranium-oxide`. Hydrolox (360 against 360.1) and argon propellant (1388.9 against liquid argon 1395) agree. Damage scenes are not affected (a tank's contents fill its zone by mass, split by the PartMat densities), but cargo volume is. Changing these changes gameplay: ask first.
 
 Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³; a full tank holds 68.5 % of the mass it did, so stock methalox ships lose about 1.3 to 1.4 km/s of Δv (see [material data tidy](plans/material-data-tidy.md), "Methalox mass per volume"). RP-1, `ntp` and `fissile-fuels` are still open.
+
+### Damage hull body: narrow sections are low and lopsided outlines symmetric
+
+2026-12-16. `ShipSceneBuilder.HullOf` gives each station a half-height of min(half-width, D/2) and a half-width of the larger |Y| of the outline there. Zone solids stand up to D (`ZoneSolids.Heights`), so a part in a section narrower than D stands above the 3D hull. A lopsided outline (the Tanker and Freighter shuttlebays straddle one side: Y −7.08 … +15.57 and −8.72 … +16.90) gets a symmetric hull as wide as its wider side. `HullStation` has no port and starboard edges; [DamageSim3D full integration](plans/damagesim3d-full-integration.md) §9.5 asks for them. Nothing uses the hull body for hits yet (SandSim uses the plan; DamageSim3D builds its own octagon), so it matters from phase 5. Changing it changes the scene hash: ask first.
+
+### Hit Replay play test: what is still wrong
+
+2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Still open:
+- **Cease fire on one fire control stands the whole ship down.** `SetOpenFireControlOrder` (CeaseFire) removes the ship's `GenericFiringWeaponsDB`, so the other fire controls stop too though they still say engaging. `GenericFiringWeaponsDB.RemoveWeapons` could drop just that fire control's weapons. Behaviour change: ask Jon.
+- **Plan view hit arrows stop short of the hull.** `DamageReplayWindow.HullPoint` aims at the scene's box (`ShipW` x `ShipH`), not the armour outline, so each arrow ends about 40 px outside the drawn hull.
+- **Plan view: DamageSim3D's rays and Pulsar's arrows do not line up along the ship.** The test hit's third shell is aimed at x = -0.3 L; its engine rays enter near -0.1 L. DamageSim3D uses its own hull and packs its own modules (§9.5 of the full-integration plan), so its frame is not the plan's. Not looked into further.
+- **DamageSim3D destroys modules after its last frame.** In the test hit, Crew Quarters r1.1 is 94.1 HP in the last frame (t = 0.074 s) and destroyed in the module status and the result. The viewer now shows the final status from the last frame on; the frames themselves are the engine's (for Marie).
+- **One 0.5 kg slug at 15 km/s destroys five modules on the Donnager** (both 3000 m³ fuel tanks and three crew quarters, by fire and leaks). Engine balance; for Marie and Jon to judge.
+- **Combined replay of 3 hits on one ship is 3 parts.** Each hit changes the scene hash (destroyed modules), so `DamageReplayMerge` starts a new segment each time; the hits play one after another instead of in one picture.
+- **Export pacing.** A 2 s, 6-hit combined fight replay exports as a 49.6 s video (0.6 s per engine frame step). See open question 5 of the replay-export report.
+- **System map at Ceres:** thick, jagged vertical blue bars under ship stacks at close zoom (an orbit line at extreme zoom?). Not looked into.
+
+
+### Planet impact runs away after ~3000 s simulated
+
+2026-12-15. Seen on `planet-impact` ([planet-impact-adaptive-blocks.md](plans/planet-impact-adaptive-blocks.md)). The whole-Earth impact looks steady for the first ~3000 s (crater ~2 km deep, 3 km radius, ~25 km³). After that the ocean round it empties, ejecta go round a launch-and-land loop, and gravity work reaches 3500 times the impact energy by 9355 s. The ledger stays exact, so the energy is made by the solver (gravity on the excess mass), not lost from the books. Four faster leaks of the same kind were fixed (see the plan's "Bugs found"). Suspects: blocks between a quarter and all of their reference mass, and settled blocks re-settling every step. Not fixed.
+
+### Hit Replay Plan tab draws a colony's side cut upside down
+
+2026-12-16, seen on `colony-impact`. The viewer draws every scene with the ship plan's half turn (`DamageReplayWindow`, "+X (the nose) goes left and +Y (port) goes down"). A colony's side cut (Y up, X east) therefore shows the ground at the top and east on the left, for the colony strike replays and the colony impact section alike. A per-scene orientation (the record could say "side cut: Y up") would fix it. Not changed.
