@@ -271,6 +271,41 @@ public sealed class DamageService
     }
 
     /// <summary>
+    /// Brings a ship whose engine state changes with game time (<see cref="DamageCaps.ElapsedTime"/>: a fire still burning, a hull
+    /// still venting) up to the ship's current time, and applies what that did to it. Pulsar calls this when the ship is looked at
+    /// (each clock advance's ship push, in EngineGameServer), not on a regular tick: the engine catches up over the
+    /// elapsed game time in one call, so how often it is called does not change the outcome. Does nothing unless the ship's saved
+    /// state says it <see cref="ShipDamageStateDB.ChangesOverTime"/> and the selected engine wrote it. Returns the application, or
+    /// null when nothing was resolved.
+    /// </summary>
+    public DamageApplication? BringUpToDate(Entity ship)
+    {
+        if (!ship.IsValid || !ship.TryGetDataBlob<ShipDamageStateDB>(out var saved) || !saved.ChangesOverTime
+            || !ship.HasDataBlob<ShipInfoDB>() || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0)
+            return null;
+        var engine = EngineFor(EngineIdFor(ship, null));
+        if (engine.Info.Id != saved.EngineId || !engine.Info.Has(DamageCaps.ElapsedTime))
+            return null;
+        var scene = ShipSceneBuilder.Build(ship);
+        var batch = new DamageBatch(ship.Id.ToString(), 0, Array.Empty<DamageEvent>(), ship.StarSysDateTime);
+        var result = TryResolve(engine, ship, scene, batch, DamageBudget.Unlimited);
+        if (result == null || result.Status is DamageStatus.Failed or DamageStatus.Cancelled)
+            return null;
+        return DamageResultApplier.Apply(ship, result);
+    }
+
+    /// <summary>Every ship of <paramref name="factionId"/> whose engine state changes with game time: <see cref="BringUpToDate"/>. Returns how many were resolved.</summary>
+    public int BringUpToDate(int factionId)
+    {
+        int count = 0;
+        foreach (var system in _game.Systems)
+            foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipDamageStateDB>().ToList())
+                if (ship.FactionOwnerID == factionId && ship.GetDataBlob<ShipDamageStateDB>().ChangesOverTime && BringUpToDate(ship) != null)
+                    count++;
+        return count;
+    }
+
+    /// <summary>
     /// A new, empty <see cref="DamageQueue"/>: hits added to it are resolved and applied together by
     /// <see cref="DamageQueue.ResolveAll"/>, different ships at once. Use one per processor step, on the step's thread.
     /// </summary>
@@ -743,13 +778,18 @@ public sealed class DamageService
         foreach (var block in scene.Slices.SelectMany(sl => sl.Blocks))
             if (block.Contents == BlockContents.Armor && !health.ContainsKey(block.SlotId))
                 health[block.SlotId] = ShipArmor.GetArmorPlateHealth(ship, block.SlotId);
+        var now = ship.StarSysDateTime;
         if (ship.TryGetDataBlob<ShipDamageStateDB>(out var saved))
         {
-            var state = new ShipDamageState(saved.EngineId, saved.EngineVersion, saved.SceneHash, saved.EngineId, health, saved.EngineBlob, saved.BlobSchema);
+            var state = new ShipDamageState(saved.EngineId, saved.EngineVersion, saved.SceneHash, saved.EngineId, health, saved.EngineBlob, saved.BlobSchema)
+            {
+                AsOf = now,
+                ChangesOverTime = saved.ChangesOverTime,
+            };
             if (state.BlobMatches(info, scene.SceneHash, saved.BlobSchema))
                 return state;
         }
-        return new ShipDamageState(info.Id, info.Version, scene.SceneHash, info.Id, health, null, 0);
+        return new ShipDamageState(info.Id, info.Version, scene.SceneHash, info.Id, health, null, 0) { AsOf = now };
     }
 
     /// <summary>Keeps the engine's blob (<paramref name="state"/>, captured after the resolve), or drops a stale one another engine wrote.</summary>
@@ -764,6 +804,7 @@ public sealed class DamageService
                 SceneHash = state.SceneHash,
                 EngineBlob = state.EngineBlob,
                 BlobSchema = state.BlobSchema,
+                ChangesOverTime = state.ChangesOverTime,
             });
         }
         else if (ship.HasDataBlob<ShipDamageStateDB>())
