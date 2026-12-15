@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
@@ -18,6 +19,10 @@ namespace Pulsar4X.Client
         // Why the last "Add to Queue" was refused (e.g. a seabed mine on a body with no ocean).
         private readonly CommandRefusalNotice _queueNotice = new();
         static readonly Dictionary<int, int> PickedColonies = new();
+        // The Build Queue row being dragged, and whose queue it is: a drop only lands in the same queue.
+        const string QueueRowPayload = "BUILD_QUEUE_ROW";
+        private int _dragJob = -1;
+        private int _dragEntity;
 
         internal ColonyConstructionDisplay() { }
 
@@ -206,6 +211,34 @@ namespace Pulsar4X.Client
                     // Content column
                     ImGui.TableNextColumn();
 
+                    // A row-high selectable under the content is the drag handle and the drop target.
+                    // A line in the gap shows where the job lands.
+                    var contentPos = ImGui.GetCursorScreenPos();
+                    float rowHeight = ImGui.GetTextLineHeightWithSpacing() + ImGui.GetFrameHeight();
+                    if (construction.PointsPerDay > 0)
+                        rowHeight += ImGui.GetStyle().ItemSpacing.Y + ImGui.GetTextLineHeight();
+                    ImGui.SetNextItemAllowOverlap();
+                    ImGui.Selectable("##row", false, ImGuiSelectableFlags.None, new Vector2(0, rowHeight));
+                    if (ImGui.BeginDragDropSource())
+                    {
+                        _dragJob = i;
+                        _dragEntity = entityId;
+                        ImGui.SetDragDropPayload(QueueRowPayload, System.IntPtr.Zero, 0);
+                        ImGui.TextUnformatted(job.Name);
+                        ImGui.EndDragDropSource();
+                    }
+                    int dropTo = ReorderDrop.Target(QueueRowPayload, _dragEntity == entityId ? _dragJob : -1, i);
+                    if (dropTo >= 0)
+                    {
+                        // One step per command, each at the job's place after the step before.
+                        for (int at = _dragJob; at > dropTo; at--)
+                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobCommand(entityId, at, MoveUp: true));
+                        for (int at = _dragJob; at < dropTo; at++)
+                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobCommand(entityId, at, MoveUp: false));
+                        _dragJob = -1;
+                    }
+                    ImGui.SetCursorScreenPos(contentPos);
+
                     // Item name and whether this row mounts a crate or assembles a design.
                     ImGui.Text(job.Name);
                     ImGui.SameLine();
@@ -285,6 +318,9 @@ namespace Pulsar4X.Client
 
                 pointsAccumulatedBefore += job.PointCost - job.PointsAccumulated;
             }
+            // A drag released outside every row drops nothing.
+            if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                _dragJob = -1;
         }
 
         private void DisplayAvailableDesigns(int entityId, ConstructionView construction, GlobalUIState uiState)

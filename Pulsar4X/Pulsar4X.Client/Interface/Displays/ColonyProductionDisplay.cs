@@ -40,6 +40,11 @@ namespace Pulsar4X.Client
         private readonly Dictionary<string, string> _stockBelowEdits = new();
         private string? _stockOrderRefusal;
         private string? _recycleRefusal;
+        // The job row being dragged, and whose line it is: a drop only lands in the same line.
+        const string JobRowPayload = "PRODUCTION_JOB_ROW";
+        private int _dragJob = -1;
+        private int _dragEntity;
+        private string? _dragLineId;
 
         internal ColonyProductionDisplay() { }
 
@@ -295,12 +300,40 @@ namespace Pulsar4X.Client
                     bool pinned = MissingInputsUi.Enabled && _missingInputsPins.Contains(entityId, job.JobId);
                     if (pinned)
                         ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-                    ImGui.TextUnformatted(RecycleUi.Name(job));
+                    // The name is the drag handle and the drop target; a line in the gap shows where the job lands.
+                    if (ImGui.Selectable(RecycleUi.Name(job) + "##job" + job.JobId))
+                        ToggleMissingInputsPin(entityId, job.JobId);
                     if (pinned)
                         ImGui.PopStyleColor();
-                    if (ImGui.IsItemClicked())
-                        ToggleMissingInputsPin(entityId, job.JobId);
                     bool nameHovered = ImGui.IsItemHovered();
+                    if (ImGui.BeginDragDropSource())
+                    {
+                        _dragJob = jobIndex;
+                        _dragEntity = entityId;
+                        _dragLineId = line.Id;
+                        ImGui.SetDragDropPayload(JobRowPayload, IntPtr.Zero, 0);
+                        ImGui.TextUnformatted(RecycleUi.Name(job));
+                        ImGui.EndDragDropSource();
+                    }
+                    bool sameLine = _dragEntity == entityId && _dragLineId == line.Id && _dragJob < line.Jobs.Count;
+                    int dropTo = ReorderDrop.Target(JobRowPayload, sameLine ? _dragJob : -1, jobIndex);
+                    if (dropTo >= 0)
+                    {
+                        if (dropTo != _dragJob)
+                            uiState.GameClient?.SubmitCommandAsync(
+                                new ChangeIndustryJobPriorityCommand(entityId, line.Id, line.Jobs[_dragJob].JobId, dropTo - _dragJob));
+                        _dragJob = -1;
+                    }
+                    if (ImGui.BeginPopupContextItem("jobmenu" + job.JobId))
+                    {
+                        if (ImGui.MenuItem("Move to top", "", false, jobIndex > 0))
+                            uiState.GameClient?.SubmitCommandAsync(
+                                new ChangeIndustryJobPriorityCommand(entityId, line.Id, job.JobId, -jobIndex));
+                        if (ImGui.MenuItem("Move to bottom", "", false, jobIndex < line.Jobs.Count - 1))
+                            uiState.GameClient?.SubmitCommandAsync(
+                                new ChangeIndustryJobPriorityCommand(entityId, line.Id, job.JobId, line.Jobs.Count - 1 - jobIndex));
+                        ImGui.EndPopup();
+                    }
 
                     ImGui.TableNextColumn();
                     ImGui.Text(RefitJobDisplay.Batch(job));
@@ -422,6 +455,10 @@ namespace Pulsar4X.Client
                         StockOrderDisplay.DrawJobEdit(entityId, line, job, _stockBelowEdits, uiState, ref _stockOrderRefusal);
                     ImGui.TableNextRow();
                 }
+                // A drag released outside every row drops nothing. Only the dragged line clears it:
+                // a line drawn before it would clear it ahead of the drop.
+                if (_dragLineId == line.Id && _dragEntity == entityId && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    _dragJob = -1;
                 ImGui.EndTable();
                 StockOrderDisplay.DrawRefusal(ref _stockOrderRefusal);
             }
