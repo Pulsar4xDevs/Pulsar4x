@@ -50,8 +50,8 @@ public class DoomAsteroidProcessor : IHotloopProcessor
 
     /// <summary>
     /// The asteroid hits its target now, whatever its date (also the dev trigger). Marks it <see cref="DoomAsteroidState.Impacted"/>,
-    /// resolves the Earth impact slice (<see cref="EarthImpactSlice"/>) with a Hit Replay, and publishes
-    /// <see cref="EventType.DoomAsteroidImpact"/>. What the impact does to the target's colonies is not modelled yet.
+    /// resolves the Earth impact slice (<see cref="EarthImpactSlice"/>) with a Hit Replay, strikes every colony on the target and
+    /// applies the global effects (<see cref="DoomAsteroidStrike"/>), and publishes <see cref="EventType.DoomAsteroidImpact"/>.
     /// False when the asteroid was not a threat.
     /// </summary>
     public static bool Impact(Entity asteroid)
@@ -64,12 +64,15 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         var at = asteroid.StarSysDateTime;
         var outcome = EarthImpactSlice.Resolve(game.Damage, game.StartingGameData, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
             unchecked((ulong)asteroid.Manager.RNG.NextInt64()));
+        var strike = DoomAsteroidStrike.Run(asteroid);
         double energyMt = 0.5 * doom.MassKg * doom.ImpactSpeedMs * doom.ImpactSpeedMs / 4.184e15;
         // The briefed factions get the event too, so a faction log that halts on it (the player's, in the client) stops the clock.
         var briefed = DoomAsteroidComms.Outcome(asteroid, null, at);
         game.Events.Publish(Event.Create(EventType.DoomAsteroidImpact, at,
             $"{asteroid.GetDefaultName()} hit {doom.TargetName} at {doom.ImpactSpeedMs / 1000:N1} km/s: about {energyMt:N0} megatons "
-            + $"(impact replay #{outcome.ReplaySequence})", null, asteroid.Manager.ManagerID, asteroid.Id, briefed));
+            + $"(impact replay #{outcome.ReplaySequence})"
+            + (strike == null ? "" : $". {strike.KilledDirect:N0} killed outright and {strike.KilledFamine:N0} by the impact winter; "
+                + $"{strike.SurvivorShare:P1} of {doom.TargetName}'s {strike.PeopleBefore:N0} people survive"), null, asteroid.Manager.ManagerID, asteroid.Id, briefed));
         return true;
     }
 }

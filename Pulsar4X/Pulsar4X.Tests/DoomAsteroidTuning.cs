@@ -26,34 +26,18 @@ namespace Pulsar4X.Tests;
 /// <item>Direct effects on a world whose people and installations are spread evenly over the whole sphere (no land map): the sphere
 /// cut into rings round the impact point, each ring one DamageSim3D colony site at its middle distance with the Earth colony's
 /// structure mix (kind, hardness, burial, occupancy as <see cref="ColonyImpact"/> maps them), weighted by the ring's area.</item>
-/// <item>Global effects (dust, soot, cold and famine, global fires): not in DamageSim3D. Estimated as a share of the people left
-/// after the direct effects, <see cref="GlobalDeathShare"/>, a logistic curve in log energy through two points from memory
-/// (verify both): about a quarter of humanity at the global-catastrophe threshold, about 3e5 Mt (a 1.5–2 km rock; Chapman and
-/// Morrison 1994), and about 95 % at 1e7 Mt (a 5 km rock, where the ejecta's re-entry heats the sky worldwide; Toon et al. 1997).</item>
+/// <item>Global effects (dust, soot, cold and famine, global fires): not in DamageSim3D. The game's own path: Pulsar's estimate of the
+/// physical outputs (<see cref="PulsarGlobalImpactEstimate"/>) into <see cref="GlobalImpactOutputs"/>, and the famine share of the people
+/// left after the direct effects from <see cref="ImpactAftermath"/> (with Pulsar's estimate, the logistic curve in log energy through
+/// about a quarter at 3e5 Mt and 95 % at 1e7 Mt; verify both).</item>
 /// <item>The game's Earth colony itself (<see cref="ColonyImpact.Run"/>, not applied) at a few distances from ground zero.</item>
 /// </list>
 /// </summary>
 [TestFixture, Explicit, Category("Slow"), NonParallelizable]
 public class DoomAsteroidTuning
 {
-    /// <summary>Global deaths at the global-catastrophe threshold: about a quarter at 3e5 Mt (Chapman and Morrison 1994; verify).</summary>
-    public const double ThresholdMt = 3e5, ThresholdShare = 0.25;
-    /// <summary>About 95 % dead at 1e7 Mt, worldwide fires from ejecta re-entry (Toon et al. 1997; verify).</summary>
-    public const double SevereMt = 1e7, SevereShare = 0.95;
     /// <summary>Chicxulub, for scale: about 1e8 Mt (verify). The sweep stays well below it.</summary>
     public const double ChicxulubMt = 1e8;
-
-    /// <summary>Share of the people left after the direct effects that the global effects kill (Pulsar's estimate, see the class remarks).</summary>
-    public static double GlobalDeathShare(double energyMt)
-    {
-        if (!(energyMt > 0))
-            return 0;
-        static double Logit(double p) => Math.Log(p / (1 - p));
-        double x1 = Math.Log10(ThresholdMt), x2 = Math.Log10(SevereMt);
-        double w = (x2 - x1) / (Logit(SevereShare) - Logit(ThresholdShare));
-        double x50 = x1 - w * Logit(ThresholdShare);
-        return 1 / (1 + Math.Exp(-(Math.Log10(energyMt) - x50) / w));
-    }
 
     /// <summary>Ring edges round the impact point, metres: fine near it, out to the antipode.</summary>
     static double[] RingEdges(double radiusM)
@@ -162,7 +146,8 @@ public class DoomAsteroidTuning
             var r = ctx.Effects.Radii();
             var w = World(ctx, mix, radius);
             double mt = spec.EnergyJ / ColonyImpact.JPerMt;
-            double global = GlobalDeathShare(mt);
+            var outputs = new PulsarGlobalImpactEstimate().Estimate(new GlobalImpactInputs(spec.MassKg, c.DiameterM / 2, c.SpeedMs, c.AngleDeg, radius, g));
+            double global = ImpactAftermath.From(outputs, radius).FamineDeathShare;
             double survivors = (1 - w.DirectDeathShare) * (1 - global);
             rows.Add((c, mt, survivors));
             text.AppendLine(string.Create(ci,
@@ -216,13 +201,5 @@ public class DoomAsteroidTuning
         }
         File.WriteAllText(Path.Combine(outDir, "doom-sweep.md"), text.ToString());
         TestContext.Out.WriteLine(text.ToString());
-    }
-
-    [Test]
-    public void GlobalDeathShare_GoesThroughItsTwoPoints()
-    {
-        Assert.That(GlobalDeathShare(ThresholdMt), Is.EqualTo(ThresholdShare).Within(1e-9));
-        Assert.That(GlobalDeathShare(SevereMt), Is.EqualTo(SevereShare).Within(1e-9));
-        Assert.That(GlobalDeathShare(1e3), Is.LessThan(0.01));
     }
 }
