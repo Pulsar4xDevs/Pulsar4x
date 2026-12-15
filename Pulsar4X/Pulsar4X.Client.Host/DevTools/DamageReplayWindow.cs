@@ -155,7 +155,8 @@ namespace Pulsar4X.Client
                 _restoreTo = null;
             }
             else
-                ImGui.SetNextWindowSize(new Vector2(1100, 700), ImGuiCond.FirstUseEver);
+                // At most the game window less a margin: at the default 1280 x 720 a 700-high window ran off the bottom.
+                ImGui.SetNextWindowSize(Vector2.Min(new Vector2(1100, 700), viewport.WorkSize - new Vector2(80, 80)), ImGuiCond.FirstUseEver);
             // No collapse: a double-click on the title bar maximises instead.
             var flags = ImGuiWindowFlags.NoCollapse | (_maximised ? ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize : ImGuiWindowFlags.None);
             using (var w = Window.Scope("Hit Replay Viewer", ref IsActive, flags))
@@ -286,7 +287,7 @@ namespace Pulsar4X.Client
                 _missing = null;
             }
 
-            if (_testHit != null && ImGui.Selectable($"[DEV TEST] {_testHit.TargetName}\n  {_testHit.EngineId}, {_testHit.Impacts.Count} made-up hit(s), not applied##replayTestHit",
+            if (_testHit != null && ImGui.Selectable($"{_testHit.TargetName}\n  {_testHit.EngineId}, {_testHit.Impacts.Count} made-up hit(s), not applied##replayTestHit",
                     _selectedSequence == TestHitSequence))
             {
                 Select(_testHit);
@@ -1104,6 +1105,11 @@ namespace Pulsar4X.Client
             // cell instead of running into the next one.
             var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
                         | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+            if (_changedOnly && !r.Slots.Any(slot => slot.Destroyed || slot.HealthAfter != slot.HealthBefore))
+            {
+                ImGui.TextDisabled("No component changed in this hit. Untick \"Changed only\" to list them all.");
+                return;
+            }
             var size = new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y));
             if (!ImGui.BeginTable("ReplaySlots", 6, flags, size))
                 return;
@@ -1270,6 +1276,11 @@ namespace Pulsar4X.Client
             var now = XRayRenderer.ModuleStateAt(replay, double.IsNaN(timeS) ? PlayheadTime(r, StepCount(r)) : timeS, 0);
             var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
                         | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+            if (_changedOnly && !status.Any(m => m.HpAfter != m.HpBefore || m.OnFire || m.Leaking || m.Detonated))
+            {
+                ImGui.TextDisabled("No module changed in this hit. Untick \"Changed only\" to list them all.");
+                return;
+            }
             var size = new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y));
             if (!ImGui.BeginTable("ReplayModules", 10, flags, size))
                 return;
