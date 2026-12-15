@@ -32,8 +32,8 @@ namespace Pulsar4X.Damage;
 /// short pieces so their boxes stay close to it. A plate's mass is its own length of armour, so the ring weighs what the outline does.</para>
 /// <para>Beside the slice: one <see cref="SceneModule"/> per live slot (<see cref="ShipScene.Modules"/>: name, role, mass, volume,
 /// crew, mount) and the hull body (<see cref="ShipScene.Hull"/>); the 3D plates carry their armour id and zone, and each block's
-/// 3D volume its zone's solid (<see cref="ZoneSolids"/>: the zone's form, its footprint as laid out, its share of the component's
-/// volume).</para>
+/// 3D volume its zone's solid (<see cref="ZoneSolids"/>: the zone's form, its footprint as laid out, its height by the fit rule,
+/// none taller than the hull's diameter).</para>
 /// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates. The hash covers the
 /// structure only: layout, slot ids, structural blocks, armour and the structural and armour materials. Component health and
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
@@ -253,7 +253,8 @@ public static class ShipSceneBuilder
     /// <summary>
     /// The blocks of one component laid out by <paramref name="shape"/>: a block per zone with structure, and one per contents
     /// zone holding stored goods; and each block's 3D volume in <paramref name="volumes"/>, its zone's solid
-    /// (<see cref="ZoneSolids"/>; <paramref name="depth"/>, the slice's, is the column height when the component has no volume).
+    /// (<see cref="ZoneSolids.Heights"/>, capped at the hull's diameter, 4/π × <paramref name="depth"/>; the slice's depth is the column
+    /// height when the component has no volume).
     /// </summary>
     static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes,
         IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
@@ -262,8 +263,10 @@ public static class ShipSceneBuilder
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
         var (lengthM, widthM) = Envelope(placement);
-        double h0 = ZoneSolids.ColumnHeightM(shape, lengthM, widthM, component.VolumePerUnit, depth);
         bool thruster = component.HasAttribute<NewtonionThrustAtb>();
+        var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
+        // No solid taller than the hull's diameter (the slice is πD/4 deep).
+        var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, component.VolumePerUnit, depth * 4 / Math.PI, depth);
         var zoneMasses = ZoneMassNormalizer.Normalize(shape, component.ResourceCosts).Zones;
         double structureTotal = zoneMasses.Sum(z => (double)z.Total);
         // With no resource costs at all the whole mass goes where the normaliser puts unclaimed resources.
@@ -275,7 +278,7 @@ public static class ShipSceneBuilder
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
-            var solid = ZoneSolids.Of(placement, zone, ComponentShapes.FormOf(shape, zone, thruster), h0);
+            var solid = ZoneSolids.Of(placement, zone, forms[i], heights[i]);
             double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
                 : i == fallbackZone ? (double)component.MassPerUnit : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
