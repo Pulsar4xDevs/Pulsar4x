@@ -29,9 +29,38 @@ the same place, as in the side view; a cell standing for several installations i
 ## 2. On the planet (`ColonySurfacePatch`)
 
 - The colony's place on its body from its position against the body's (the game puts colonies on the surface); latitude and longitude
-  in the system frame (no spin axis in the game). East and north are a local tangent frame.
+  in the system frame (no spin axis in the game). East and north are a local tangent frame. Since 2026-12-16 every colony has a
+  place of its own (§2.1).
 - `ToBody` maps a site point onto the sphere (the ground follows the curve: 0.49 m drop 2.5 km out on Earth); `SurfaceDistanceM`;
   `OnImpactAxis` gives a site point's ring coordinates in the planet impact model's axisymmetric frame.
+
+### 2.1 Each colony's own site (`ColonySites`, since 2026-12-16)
+
+Before, `ColonyFactory` put every colony at `PositionDB(new Vector3(bodyRadius, 0, 0), planet)`, so all colonies on a body shared one
+point. Now:
+
+- **Stored:** `ColonyInfoDB.SiteLatitudeDeg` / `SiteLongitudeDeg` (nullable, saved with the blob). Frame: latitude from the system's XY
+  plane, longitude from its +X axis, as `ColonySurfacePatch` reads it. The colony's `PositionDB` is the body's radius along that
+  direction, relative to the body, so every reader of a colony's position sees its own site.
+- **Chosen:** `ColonySites.Place`, called by `ColonyFactory.CreateFromBlueprint` and `CreateColony` once the colony has its id.
+  - The colony blueprint's `LatitudeDeg` and `LongitudeDeg` (both needed) set it explicitly.
+  - Otherwise `ColonySites.Pick`: up to 64 points spread evenly over the sphere from `new Random(MasterSeed * 1000003 + colony id)`,
+    the first at least `MinSpacingM` (500 km) along the surface from every other colony on the body; on a small or crowded body,
+    the try furthest from its nearest neighbour.
+- **Data:** the Warp Tech Start's Earth colonies have sites (so the normal start and every start built on it use them): Earth HQ
+  43.6 N 1.4 E, Americas Compact 39.0 N 77.0 W, Sino-Pacific Coalition 31.2 N 121.5 E, Euro Consortium 50.1 N 8.7 E. The names
+  echo real places, but the game has no spin axis or map of Earth, so they only set the distances between the colonies. Luna, Mars,
+  Ceres and the other scenarios' colonies are picked.
+- **Old saves:** a colony saved before this has no site and keeps its saved `PositionDB` (the old shared point, read as 0 N 0 E).
+  Nothing moves it.
+- **Readers:** most use the planet (moves resolve a colony to its planet; cargo-transfer range compares only orbit radii) and are
+  unchanged. Those that read the colony's own position now see real surface distances: the ground strike's up and the kinetic
+  salvo's up (now the colony's own; before always +X); fire-control range and sensor signal to a colony (a ship over the far side is
+  up to a planet's diameter further away; no planet occlusion, as before with the shared point); planetary defence reach (it also
+  accepts any ship in strike altitude, so in practice unchanged); solar flux (changes by one Earth radius in 1 AU); logistics
+  distances between two colonies on one body (were 0, now up to 2R; only tie-breaks). `MoveMath.GetRelativeState`'s colony spin
+  speed now uses the distance from the spin axis (it used the full radius, wrong at a latitude). The client's system map draws no
+  colony icons (only the planet's), so nothing moves on the map; "zoom to colony" centres a few pixels off the planet's centre.
 
 The first version fed the colony to our planet model copy through two optional `PlanetImpactConfig` fields, `SurfaceLoads` and
 `RefineRadiusM`. Since the damage moved to DamageSim3D's colony model nothing used them, and they and their test were removed
@@ -133,8 +162,9 @@ through about 25 % dead at 3e5 Mt and 95 % at 1e7 Mt (from memory: Chapman and M
 `DoomAsteroidProcessor.Impact` now calls `DoomAsteroidStrike.Run` after the SandSim slice:
 
 - **Impact point:** the target's surface point facing the way the rock comes from (against its velocity relative to the target at the
-  predicted impact date, from the two orbits). The game puts every colony of a body at one point (Earth's four at the same place), so
-  today they all share one distance.
+  predicted impact date, from the two orbits), unless the scenario sets it: `DoomAsteroidImpactLatitudeDeg` and
+  `DoomAsteroidImpactLongitudeDeg` in `DefaultStart` (stored as `DoomsdayAsteroidDB.ImpactLatitudeDeg` / `ImpactLongitudeDeg`, a colony
+  site's frame). Each colony's distance is the great circle from there to its own site (§2.1).
 - **Direct effects:** `ColonyImpact.Run` on every colony on the target (`ColonyInfoDB.PlanetEntity`), each at its own distance and bearing
   from the impact point, written back as a single colony impact (installations, casualties, `ColonyStrikeDB`, log line). No Hit Replay
   per colony (the colony may be thousands of km away; the X-ray would be a continent of empty ground). Colonies on other bodies are
@@ -157,8 +187,23 @@ through about 25 % dead at 3e5 Mt and 95 % at 1e7 Mt (from memory: Chapman and M
     used by any processor.
 - The impact event says how many died outright and in the impact winter and the share of the target's people alive.
 
-Ellie in the Doom Asteroid Impact scenario (seed 12345; the 50-year start lands at the same place, 17,793 km away): the impact point is
-17,502 km from Earth's colonies (near the far side), so they take no direct damage; the famine share is 93.7 %:
+**With the colony sites (since 2026-12-16).** The Doom Asteroid Impact start sets Ellie's impact point at 45 N 5 W (Bay of Biscay in
+name), 533 km from Earth HQ and 1,173 km from the Euro Consortium. Seed 12345, the same through the game clock with DamageSim3D:
+
+| Colony | Distance | Installations destroyed | People | Killed directly | Famine | Left |
+|---|---|---|---|---|---|---|
+| Earth HQ | 533 km | 22 of 32 (all 32 damaged) | 8,000 | 4,906 | 2,900 | 194 |
+| Euro Consortium | 1,173 km | 0 of 264 (all damaged) | 1,000,000 | 24,985 | 913,889 | 61,126 |
+| Americas Compact | 5,795 km | 0 of 272 | 1,000,000 | 1 | 937,307 | 62,692 |
+| Sino-Pacific Coalition | 9,977 km | 0 of 265 | 1,000,000 | 0 | 937,308 | 62,692 |
+| Earth | | 22 of 833 | 3,008,000 | 29,892 | 2,791,404 | 186,704 (6.21 %) |
+
+The normal 50-year start keeps the physical point: 0 N 160 W (seed 12345), 8,941 to 14,838 km from the colonies, so no direct
+damage and 6.27 % left. No retune.
+
+Before the sites (all colonies at one point), Ellie in the Doom Asteroid Impact scenario (seed 12345; the 50-year start lands at the
+same place, 17,793 km away): the impact point is 17,502 km from Earth's colonies (near the far side), so they take no direct damage;
+the famine share is 93.7 %:
 
 | Colony | Distance | Installations destroyed | People | Killed directly | Famine | Left |
 |---|---|---|---|---|---|---|
@@ -171,7 +216,9 @@ Ellie in the Doom Asteroid Impact scenario (seed 12345; the 50-year start lands 
 Had the impact point been near the colonies (all four at the same distance): 300 km, 829 of 833 destroyed and 1.1 % left; 600 km, 803
 and 2.8 %; 1,000 km, 120 and 5.8 %; 2,000 km and beyond, none and 6.3 %. Only a hit within about 250 km drops below 1 %. No retune.
 
-Tests: `DoomAsteroidStrikeTests` (the 50-year start sets Ellie from the Warp Tech data; every Earth colony struck once, the famine takes
+Tests: `ColonySiteTests` (Earth's colonies stand at their data sites; a picked site comes from the seed and id, 500 km from the
+others; the site and Ellie's impact point survive a save, and a colony without a site loads where it was; Ellie strikes each
+colony at its own great-circle distance, near ones take direct losses, the far side none). `DoomAsteroidStrikeTests` (the 50-year start sets Ellie from the Warp Tech data; every Earth colony struck once, the famine takes
 a share of who is left, 1–10 % survive; the impact event; another estimator replaces Pulsar's; Pulsar's estimate gives the old curve).
 
 Not done: air bursts. DamageSim3D's colony API has no break-up or burst height (its `ImpactorSpec` has mass, radius, speed and angle

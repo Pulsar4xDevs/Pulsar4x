@@ -235,3 +235,9 @@ Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³;
 ### Hit Replay Plan tab draws a colony's side cut upside down
 
 2026-12-16, seen on `colony-impact`. The viewer draws every scene with the ship plan's half turn (`DamageReplayWindow`, "+X (the nose) goes left and +Y (port) goes down"). A colony's side cut (Y up, X east) therefore shows the ground at the top and east on the left, for the colony strike replays and the colony impact section alike. A per-scene orientation (the record could say "side cut: Y up") would fix it. Not changed.
+
+Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots gets an upright `ReplayCanvas`.
+
+### A warp command with an insertion point measures it from a colony's own site
+
+2026-12-16, job colony-sites. Colonies now stand at their own surface sites (`ColonySites`, plans/colony-impact.md §2.1). `CommandTranslator` (warp with `InsertionPointRelative`, around line 2015) calls `WarpMoveAction.CreateCommand` with the raw destination, so a colony id as the destination puts the insertion offset relative to the colony's surface point and sets no orbit. `CreateCommandEZ` and the client (`WarpOrderWindow` swaps a colony for its planet) are fine. Resolve a colony to its planet (`MoveTargeting.TryResolve`) there if a client ever sends a colony.
