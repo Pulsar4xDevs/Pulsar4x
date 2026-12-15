@@ -13,7 +13,7 @@ Engine id `damagesim3d`, version 0.7.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `46a0bce` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `07025ed` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -57,7 +57,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   `ShipScene.MaterialLibrary`) joins the table when the scene does not list it and is the bulkheads (`BulkheadMaterialKey`), the
   bare hull skin, and the round of a kinetic hit whose material the scene does not list; it is also the database's default
   bulkhead and projectile key (`MaterialDatabase.Empty.WithDefaultKeys`). DamageSim3D ships no materials of its own (engine
-  46a0bce), so a scene without stainless steel (no library: a host before contract 1.3) is declined (resolve `Failed`, with the
+  46a0bce and later), so a scene without stainless steel (no library: a host before contract 1.3) is declined (resolve `Failed`, with the
   reason) and Pulsar resolves it with the simple engine. Not used (DamageSim3D has no field for them): contract 1.4.0's
   `CombustionProductKey` (metals burning to their oxide; DamageSim3D burns only fuel-tank contents, as one fuel species) and
   `SelfOxidisedFraction` (Pulsar no longer sets it).
