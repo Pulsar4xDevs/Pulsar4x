@@ -55,8 +55,7 @@
               "copper": 1.0,
               "plastic": 0.5,
               "stainless-steel": 0.4
-            },
-            "Form": "Column"
+            }
           },
           {
             "Id": "aperture",
@@ -286,8 +285,7 @@
               "copper": 1.0,
               "plastic": 0.5,
               "stainless-steel": 0.4
-            },
-            "Form": "Column"
+            }
           },
           {
             "Id": "aperture",
