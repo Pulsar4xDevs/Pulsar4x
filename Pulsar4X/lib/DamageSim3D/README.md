@@ -15,7 +15,7 @@ Engine id `damagesim3d`, version 0.1.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `744cc5f` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `d8aa058` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -38,15 +38,27 @@ answered with `DamageStatus.Failed`, and Pulsar resolves it with the simple engi
 DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, four bulkheads) and packs its own module boxes from a
 `ShipSpec`. The translation (`SceneTranslator`) fills the spec from the first slice:
 
-* Hull: length = slice width (fore-aft), beam = slice height (port-starboard), height = slice depth; at least 6 × 2.5 × 2.5 m.
-* Armour: Pulsar's one plate thickness on every zone (bow, broadside, dorsal, ventral, stern), from `Geometry3D` plates when present,
-  else the armour blocks; times `ds3d.armourScale` (1: real mm). Material by the key's resource id: stainless → stainless steel,
-  alumin* → aluminium, titan* → titanium, other steel or iron → RHA, carbon, ceramic, plastic and the like → composite; an unknown
-  one by density. No armour: a 3 mm structural steel skin.
-* Components: one per slot (`ComponentSpec.Id` = slot id), mass = the slot's blocks, volume = the slot's box (from `Geometry3D`
-  modules, else the blocks' rectangle × slice depth). Category from what the blocks hold, first match: explosive → magazine,
-  fuel → fuel tank, coolant → reactor, machinery → engine, crew → bridge, electronics → sensor, cargo → cargo, else structure.
-  Hit points: DamageSim3D's preset formula, base by category × clamp(∛volume / 2, 0.6, 2.2), times `ds3d.hpScale`.
+* Hull: from the scene's hull body (`ShipScene.Hull`): length and beam of the armour outline, height = the design's real hull
+  diameter. Without one: slice width, height and depth. At least 6 × 2.5 × 2.5 m.
+* Armour per zone, from the `Geometry3D` plates' `Zone` and `Layer`: each zone gets its own plates (outermost layer first, the
+  thickest plate of each layer, the layer's `StandoffM` as the gap; several layers become a DamageSim3D layered zone). A zone with
+  no plates of its own (the plan's plates stand upright, so dorsal and ventral have none) takes the thickest zone's armour. Pulsar
+  has one armour, so every zone is the same; DamageSim3D's bow-heavy `FromBelt` spread is not applied. Thickness times
+  `ds3d.armourScale` (1: real mm). No armour: a 3 mm structural steel skin.
+* Materials: Pulsar's `MaterialProfile` goes across one to one as a DamageSim3D `MaterialSpec` (`MaterialSpec.FromProfile`, the ten
+  fields and the reflectivity edge), so DamageSim3D derives its solver numbers from Pulsar's data. What only DamageSim3D uses
+  (fracture strain, Hugoniot, Young's modulus, latent heats, boiling point, fuel numbers) is in this plugin's own
+  `Data/materials.json`, keyed by Pulsar material id (the resource id inside the key, plus aliases such as PartMat ids), with
+  sources; a material it does not list is derived. A blend uses its dominant part's extras only when that part is at least 90 %
+  of the mass. This is the SandSim pattern: shared data in Pulsar, engine-only physics in the engine's own file. The projectile
+  is still steel or tungsten (DamageSim3D takes no projectile `MaterialSpec` yet).
+* Components: one per slot (`ComponentSpec.Id` = slot id). With the scene's modules (`ShipScene.Modules`): the module's name
+  (the design's, "#n" when repeated), its mass and volume, and a category from its role: point defence, launchers and guns →
+  weapon; fire control and sensors → sensor; bridge → bridge; magazine, fuel tank, cargo, reactor → the same; engines, warp and
+  jump drives → engine; crew, batteries, solar and the rest → structure. Without modules (an older Pulsar): the slot id, the
+  blocks' mass and box, and a category from what the blocks hold (explosive → magazine, fuel → fuel tank, coolant → reactor,
+  machinery → engine, crew → bridge, electronics → sensor, cargo → cargo, else structure). Hit points: DamageSim3D's preset
+  formula, base by category × clamp(∛volume / 2, 0.6, 2.2), times `ds3d.hpScale`.
 
 ## Hits: Pulsar events → ShotRequest
 
@@ -75,26 +87,29 @@ Each hit's seed is SplitMix64(batch seed, hit index).
 
 ## State between hits
 
-One DamageSim3D `DamageSession` per ship: module hit points, holes, the air and fuel in every compartment, fires. It persists
-through the engine blob (`DamageCaps.StateBlob`, schema 1) as a replayable log: the ship's spec, every shot, every run of gas steps
-and every health override, plus the clock and the final hit points as a check. DamageSim3D is deterministic, so replaying the log
-rebuilds the session bit for bit (`TheSession_SurvivesASaveAndLoad_ThroughItsBlob_GasAndFireIncluded`). A live session is kept in a
-process-wide cache under its blob's SHA-256, so the next batch normally replays nothing; a loaded save replays each ship's log once.
+One DamageSim3D `DamageSession` per ship: module hit points, holes, the air and fuel in every compartment, fires. It runs on
+Pulsar's game clock (seconds) and persists through the engine blob (`DamageCaps.StateBlob`, schema 2) as a DamageSim3D snapshot
+(`SaveSnapshot`, DamageSim3D's docs/snapshots.md): the whole state and clock, exact, its size bounded by how much is damaged, not by
+the number of hits. A load rebuilds the model from the scene and loads the snapshot with the same gas config; a snapshot of
+another model or config is refused, logged, and the ship starts from Pulsar's health alone. A live session is kept in a
+process-wide cache under its blob's SHA-256, so the next batch normally loads nothing. A schema 1 blob (the replay log of the
+plugin before snapshots) is migrated once: replayed, then saved as a snapshot, when its spec is the one the scene gives now;
+otherwise health alone.
 
-Pulsar's health is the authority. A slot healthier than the session means a repair: the ship starts afresh (a new session from
-the current scene, holes closed, air back). A slot less healthy (another engine's damage) has its hit points set down.
+Game time: fire and gas go on over elapsed game time, not on a tick. `PrepareScene` brings the session up to
+`ShipDamageState.AsOf` (`AdvanceTo`), `Resolve` up to the batch's `GameTime`, and each hit is fired at that time. While a fire
+burns or a hull vents the captured state says `ChangesOverTime`, and Pulsar (with `DamageCaps.ElapsedTime`) resolves an empty batch
+at the ship's time when it looks at the ship; the fire damage is reported then. The result does not depend on how often that is
+(`AFire_BurnsOnOverElapsedGameTime_HoweverOftenTheShipIsLookedAt`). The replay is built from the session's `RecentHits`.
 
-Game time: when a batch arrives, the gas and fire run for the game time since the ship's last batch (at most `ds3d.maxCatchUpS`),
-then the hits, then `ds3d.afterHitS` more so a fire's first damage lands in the same result. Fire damage from the catch-up is
-reported in the batch that triggers it.
+Pulsar's health is the authority. A slot healthier than the session means a repair: the ship starts afresh at now (`Reset`, holes
+closed, air back). A slot less healthy (another engine's damage) has its hit points set down, after the session is brought up to now.
 
 ## Options (`GameSettings.DamageEngineOptions`)
 
 | Key | Default | |
 |---|---|---|
 | `ds3d.gas` | `true` | adaptive gas and fire simulation |
-| `ds3d.afterHitS` | 2 | gas seconds after a batch's hits |
-| `ds3d.maxCatchUpS` | 10 | most game-time seconds of gas stepped before a batch |
 | `ds3d.armourScale` | 1 | Pulsar armour mm multiplier (DamageSim3D's presets use 15) |
 | `ds3d.hpScale` | 1 | module hit point multiplier |
 
@@ -103,5 +118,9 @@ reported in the batch that triggers it.
 Measured on a 40 × 10 × 8 m test warship (Release, one thread): gas off 1 to 6 ms per batch of one hit (scene translation and
 3D build included); gas on 10 to 170 ms per batch, and a 30 s catch-up with an open fuel fire up to 0.7 s. In Pulsar
 (`DamageSim3DPluginTests`, Debug build, Warp Tech "Sanctum Adroit Gunship", one hit per batch): gas on kinetic 216 ms (first call,
-JIT included), beam 46 ms, blast 114 ms; gas off 6, 3 and 8 ms. Reloading a save replays each ship's log once: as long as all the
-gas and fire it ran. Declared `DamageCost.Slow`.
+JIT included), beam 46 ms, blast 114 ms; gas off 6, 3 and 8 ms. Reloading a save loads each ship's snapshot once
+(DamageSim3D measures 1 to 22 ms for a Xerxes). Those timings predate snapshots and elapsed-time catch-up. Declared `DamageCost.Slow`.
+
+## License
+
+LGPL-3.0-or-later, matching DamageSim3D. See `COPYING` and `COPYING.LESSER`.
