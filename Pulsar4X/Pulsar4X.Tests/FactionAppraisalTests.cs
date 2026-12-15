@@ -172,7 +172,7 @@ public class FactionAppraisalTests
         ship.AddComponent(launcher);
         var weapon = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
             .Single(c => c.Design == launcher).GetAbilityState<WeaponState>();
-        Assert.That(weapon.FireWeaponInstructions.AssignOrdnance(missile), Is.True);
+        Assert.That(weapon.AssignOrdnance(missile), Is.True);
         var generic = launcher.GetAttribute<GenericWeaponAtb>();
         long rounds = weapon.InternalMagCurAmount / generic.AmountPerShot;
         Assume.That(rounds, Is.GreaterThan(0));

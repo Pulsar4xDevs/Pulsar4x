@@ -90,7 +90,7 @@ public static class OrbitalStrikeQaStart
         // One fire control per weapon: railgun, laser, missile tube.
         var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
         var launcher = components.Single(c => c.Design == tube);
-        if (!launcher.GetAbilityState<WeaponState>().FireWeaponInstructions.AssignOrdnance(missile))
+        if (!launcher.GetAbilityState<WeaponState>().AssignOrdnance(missile))
             throw new InvalidOperationException("Orbital Strike QA: the missile does not fit the missile tube.");
         var weapons = new[]
         {

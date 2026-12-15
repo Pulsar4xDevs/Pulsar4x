@@ -105,14 +105,6 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
 
     public bool CanLoadOrdnance(OrdnanceDesign ordnanceDesign) => false;
 
-    public bool AssignOrdnance(OrdnanceDesign ordnanceDesign) => false;
-
-    public bool TryGetOrdnance([NotNullWhen(true)] out OrdnanceDesign? ordnanceDesign)
-    {
-        ordnanceDesign = null;
-        return false;
-    }
-
     /// <summary>Without a gun's state nothing can fire: the magazine and capacitor are per gun.</summary>
     public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count) { }
 

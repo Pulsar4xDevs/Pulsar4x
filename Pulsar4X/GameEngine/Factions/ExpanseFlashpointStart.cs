@@ -361,7 +361,7 @@ public static class ExpanseFlashpointStart
             if (!Loadouts.TryGetValue(launcher.Design.UniqueID, out var kind))
                 continue;
             var design = info.MissileDesigns[OrdnanceId(side, kind)];
-            launcher.GetAbilityState<WeaponState>().FireWeaponInstructions.AssignOrdnance(design);
+            launcher.GetAbilityState<WeaponState>().AssignOrdnance(design);
             CargoTransferProcessor.AddStartingCount(ship, design, MissilesPerLauncher);
         }
 

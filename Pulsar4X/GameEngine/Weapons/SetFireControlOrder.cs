@@ -453,7 +453,7 @@ namespace Pulsar4X.Weapons
             if (!IsRunning)
             {
                 var wpnState = _weaponInstance.GetAbilityState<WeaponState>();
-                wpnState.FireWeaponInstructions.AssignOrdnance(_ordnanceAssigned);
+                wpnState.AssignOrdnance(_ordnanceAssigned);
                 // Interceptors fire from the point defence pass, which runs for ships with point defence state.
                 if (_ordnanceAssigned.TargetClass == MissileTargetClass.Missile && !_entityCommanding.HasDataBlob<PointDefenceDB>())
                     _entityCommanding.SetDataBlob(new PointDefenceDB());

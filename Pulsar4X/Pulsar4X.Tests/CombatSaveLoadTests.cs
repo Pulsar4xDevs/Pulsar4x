@@ -61,7 +61,7 @@ public class CombatSaveLoadTests
             var seen = new HashSet<int>();
             for (int i = 0; i < db.WpnIDs.Length; i++)
             {
-                if (!db.FireInstructions[i].TryGetOrdnance(out var od) || !seen.Add(od.ID)) continue;
+                if (!db.WeaponStates[i].TryGetOrdnance(out var od) || !seen.Add(od.ID)) continue;
                 if (cargo.TypeStores.TryGetValue(od.CargoTypeID, out var store) && store.CurrentStoreInUnits.TryGetValue(od.ID, out var n))
                     total += n;
             }
@@ -95,7 +95,7 @@ public class CombatSaveLoadTests
                 Assert.That(db.WeaponStates[i], Is.SameAs(live), $"{ship.DebuggerDisplay}: weapon {i} state is the live one");
                 Assert.That(db.FireInstructions[i], Is.SameAs(live.FireWeaponInstructions), $"{ship.DebuggerDisplay}: weapon {i} firing instructions are the live ones");
                 Assert.That(db.FireControlStates[i], Is.SameAs(live.ParentState), $"{ship.DebuggerDisplay}: weapon {i} fire control is the live one");
-                if (db.FireInstructions[i].TryGetOrdnance(out var ordnance))
+                if (db.WeaponStates[i].TryGetOrdnance(out var ordnance))
                 {
                     launchers++;
                     Assert.That(ordnance.CargoTypeID, Is.EqualTo("ordnance-storage"), $"{ship.DebuggerDisplay}: launcher {i} ordnance keeps its cargo type");
