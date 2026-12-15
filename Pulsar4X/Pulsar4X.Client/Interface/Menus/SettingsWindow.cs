@@ -535,6 +535,14 @@ namespace Pulsar4X.Client
             }
             if (ImGui.IsItemHovered())
                 SetTooltipUnformatted("A fight no player faction can see (no player owns either side and no player has a sensor contact on either) uses Simple whatever engine is chosen above.");
+
+            bool gasInNpcOnly = rules.GasAndFireInNpcOnlyCombat;
+            if (ImGui.Checkbox("Gas and fire in NPC-only combat", ref gasInNpcOnly))
+            {
+                _uiState.Lifecycle.ApplyGameRules(rules with { GasAndFireInNpcOnlyCombat = gasInNpcOnly });
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Off: a fight in which no player faction owns either ship runs the damage engine without its gas and fire simulation (DamageSim3D's ds3d.gas). Fights with a player's ship use the engine options as configured.");
         }
 
         private void DisplayMapSettings()

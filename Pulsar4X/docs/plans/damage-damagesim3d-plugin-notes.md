@@ -40,6 +40,12 @@ then `ds3d.afterHitS` (2 s).
 
 Options (`GameSettings.DamageEngineOptions`, no UI): `ds3d.gas`, `ds3d.afterHitS`, `ds3d.maxCatchUpS`, `ds3d.armourScale`, `ds3d.hpScale`.
 
+NPC-only fights (2026-12-15): `GameSettings.GasAndFireInNpcOnlyCombat` (false; Settings window checkbox "Gas and fire in NPC-only
+combat") turns gas off when no player faction owns either ship. `DamageService.GasOffFor` decides per hit; the engine is then one made
+with `ds3d.gas` = "false" (`BuildContext(gasOff)`; engines are cached by id and gas-off). A fight with a player's ship uses the options
+as configured. The wrapper drops a saved session whose gas flag differs and starts the ship afresh from its health (holes closed, air
+back), so a ship that moves between an NPC-only and a player fight loses its holes and fires once.
+
 ## Cost
 
 Per batch of one hit, Debug, Warp Tech gunship: gas on 46 to 216 ms (first call includes JIT); gas off 3 to 8 ms. Release test warship:
@@ -69,7 +75,7 @@ energy split`, found by the same plugin loader. It would run off the game thread
 3. **Armour scale.** Pulsar's armour is used at its real thickness (a Warp Tech hull is a few mm), so every gun perforates. DamageSim3D's
    presets use Pulsar thickness × 15. Keep 1, or default `ds3d.armourScale` to 15?
 4. **Gas cost.** Gas and fire make a batch 10 to 200 ms and a reloaded save replays each damaged ship's log. On by default here; should
-   it default off, or off for out-of-view NPC fights?
+   it default off, or off for out-of-view NPC fights? (Off for NPC-only fights by default since 2026-12-15, see Options.)
 5. **Weapons.** Pulsar's scene does not say which slots are weapons, so no module is a DamageSim3D weapon (exposed mount). Add a
    `BlockContents.Weapon` to the contract?
 6. **Fire damage timing.** Fire damage from the catch-up shows in the next batch's result (the contract has no "between batches"

@@ -228,6 +228,14 @@ namespace Pulsar4X.Engine
         /// </summary>
         public bool UseSimpleForOutOfViewNpcCombat { get; set; } = true;
 
+        /// <summary>
+        /// When false (the default), a fight in which no player faction owns either ship runs the damage engine with its
+        /// gas and fire simulation off (DamageSim3D's "ds3d.gas"), whatever <see cref="DamageEngineOptions"/> says. A fight
+        /// with a player's ship on either side uses <see cref="DamageEngineOptions"/> as configured.
+        /// See <see cref="Pulsar4X.Damage.DamageService.GasOffFor"/>.
+        /// </summary>
+        public bool GasAndFireInNpcOnlyCombat { get; set; } = false;
+
         #endregion
 
         /// <summary>How much history and event log a long game keeps (backlog item 10).</summary>

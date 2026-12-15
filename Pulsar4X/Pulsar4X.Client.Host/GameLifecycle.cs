@@ -362,7 +362,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.MaxConcurrentShipResolves,
                 DamageService.ResolveEffectiveThreads(_game.Settings.DamageEngineThreads, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
                 DamageService.ResolveConcurrentShips(_game.Settings.MaxConcurrentShipResolves, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
-                DamageService.MachineProfile is { } profile && profile.MatchesThisMachine() ? profile.Summary : null);
+                DamageService.MachineProfile is { } profile && profile.MatchesThisMachine() ? profile.Summary : null,
+                _game.Settings.GasAndFireInNpcOnlyCombat);
 
     public void ApplyGameRules(GameRules rules)
     {
@@ -375,6 +376,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
         _game.Settings.DamageEngineId = rules.DamageEngineId;
         _game.Settings.UseSimpleForOutOfViewNpcCombat = rules.UseSimpleForOutOfViewNpcCombat;
+        _game.Settings.GasAndFireInNpcOnlyCombat = rules.GasAndFireInNpcOnlyCombat;
         int threads = Math.Clamp(rules.DamageEngineThreads, 0, Math.Max(1, Environment.ProcessorCount));
         bool threadsChanged = threads != _game.Settings.DamageEngineThreads;
         _game.Settings.DamageEngineThreads = threads;
