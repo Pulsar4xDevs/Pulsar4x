@@ -1,6 +1,8 @@
 # DamageSim3D: full integration (3D ship in, rich results out)
 
-Date: 15 Dec 2026. Status: **plan only**. No code is changed by this document. Waiting for Jon.
+Date: 15 Dec 2026. Status: **phase 1 done** (branch `ds3d-phase1`, see "Progress" at the end). Jon's answers: defaults for questions
+1, 2, 3, 5, 6, 8, 9; question 4: engine-only material physics in the engine's own data file keyed by Pulsar material id (the SandSim
+pattern), `MaterialProfile` not grown; question 7: fire and gas go on over elapsed game time (no tick), state saved as a snapshot.
 Branch `ds3d-plan`, from `DamageBranch` 8a4170e13.
 
 Read for this plan (read only):
@@ -500,3 +502,19 @@ take `MaterialSpec` when it lands.
    once the 3D tab works? *Default: keep it where it is until it has been played.*
 9. **Embedding vs porting.** OK to port `XRayRenderer` into Pulsar (keeping its LGPL notice) rather than load DamageSim3D's
    viewer? *Default: port.*
+
+## Progress
+
+**Phase 1 (15 Dec 2026, branch `ds3d-phase1`; wrapper branch `phase1`).**
+
+* Contract 1.2.0: `SceneModule`, `ModuleRole`, `ModuleMount`, `HullZone`, `HullBody3D`/`HullStation`, `ShipScene.Modules` and `.Hull`;
+  `ArmorPlate3D.SlotId`/`Zone`/`Layer`/`StandoffM`; `DamageCaps.ElapsedTime`, `ShipDamageState.AsOf`/`ChangesOverTime`.
+* Pulsar: `DamageRoles` (§3.3 table), `ShipDesignLayout.OrdnanceStoreTypeId`; `ShipSceneBuilder` emits modules, the hull body and zoned
+  plates (one per outline edge, as before) and hashes them; `DamageService.BringUpToDate` (empty batch at the ship's time), called by
+  `EngineGameServer` before each clock advance's ship push for ships whose saved state `ChangesOverTime`.
+* Wrapper: engine vendored at d8aa058; snapshot blob (schema 2) with a one-time schema 1 log migration; elapsed-time fire and gas;
+  `ShipSpec` from modules (names, role categories with Weapon, HP formula on Pulsar's volume), real hull diameter, armour per zone and
+  layer as `MaterialSpec`; DamageSim3D-only material physics in the plugin's `Data/materials.json`. `ArmourOf` is gone.
+* Not done here: `KnownArmor` into `armor.json` (§3.5, a data change of armour numbers); per-slot `ModuleVolume3D` (still per block);
+  module and contents materials (`ComponentSpec.Material`/`Contents`); the replay tables (phase 3); a log line for fire damage found by
+  `BringUpToDate`.

@@ -30,7 +30,97 @@ public sealed record ShipScene(
     /// constructor keeps working; an engine that does not read it resolves the scene as if in space.
     /// </summary>
     public SceneEnvironment? Environment { get; init; }
+
+    /// <summary>
+    /// What each component slot is: one <see cref="SceneModule"/> per live component, in ordinal slot id order. Null when the
+    /// builder does not describe modules (a colony's or a body's scene). Init-only, as <see cref="Environment"/>.
+    /// </summary>
+    public IReadOnlyList<SceneModule>? Modules { get; init; }
+
+    /// <summary>The hull as a body: its size and its section along X. Null when the builder does not describe one. Init-only.</summary>
+    public HullBody3D? Hull { get; init; }
 }
+
+/// <summary>
+/// One component slot as a module: what it is and how big. Pulsar reads the role from the component's attributes
+/// (Pulsar's DamageRoles), so an engine need not guess it from the blocks' contents.
+/// </summary>
+/// <param name="SlotId">The slot (as <see cref="SceneBlock.SlotId"/>).</param>
+/// <param name="DesignId">The component design's id.</param>
+/// <param name="Name">The design's name, with " #n" added when the ship carries the design more than once.</param>
+/// <param name="Role">The first role that matches the component's attributes.</param>
+/// <param name="MassKg">The component's mass, kg.</param>
+/// <param name="VolumeM3">The component's volume, m³.</param>
+/// <param name="Crew">Crew the component needs.</param>
+/// <param name="Mount">Where it sits against the armour.</param>
+/// <param name="AlsoRoles">The other roles that match, in table order (a gun with its own magazine). Empty when there are none.</param>
+public sealed record SceneModule(
+    string SlotId,
+    string DesignId,
+    string Name,
+    ModuleRole Role,
+    double MassKg,
+    double VolumeM3,
+    int Crew,
+    ModuleMount Mount,
+    IReadOnlyList<ModuleRole> AlsoRoles);
+
+/// <summary>What a module is for. New values are added at the end.</summary>
+public enum ModuleRole
+{
+    Other,
+    Bridge,
+    Crew,
+    Sensor,
+    FireControl,
+    Weapon,
+    Launcher,
+    PointDefence,
+    Magazine,
+    Engine,
+    WarpDrive,
+    JumpDrive,
+    Reactor,
+    Battery,
+    Solar,
+    FuelTank,
+    Cargo,
+    Structure,
+}
+
+/// <summary>Where a module sits against the armour (Pulsar's layout mount kinds).</summary>
+public enum ModuleMount
+{
+    /// <summary>Inside the armour belt.</summary>
+    Internal,
+    /// <summary>Crosses the armour belt: part inside, part outside (engine nozzles, turrets).</summary>
+    Straddle,
+    /// <summary>Flush on the outside of the armour (a sensor dish).</summary>
+    Surface,
+    /// <summary>Outside the hull on booms or arms (solar panels, radiators).</summary>
+    External,
+}
+
+/// <summary>The facing of a hull plate. Pulsar has no "up": Dorsal and Ventral are +Z and -Z.</summary>
+public enum HullZone
+{
+    Bow,
+    Broadside,
+    Dorsal,
+    Ventral,
+    Stern,
+}
+
+/// <summary>
+/// The hull as a body, ship frame. <see cref="LengthM"/> is the armour outline's X extent, <see cref="BeamM"/> its Y extent and
+/// <see cref="DiameterM"/> the design's hull diameter (the one the layout used; the plan slice is πD/4 deep). The section at each
+/// station is the outline's half-width across Y, and the same half-height across Z (ships are four-way symmetric), capped at D/2.
+/// </summary>
+/// <param name="Stations">One per distinct X of the armour outline, aft to fore.</param>
+public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, IReadOnlyList<HullStation> Stations);
+
+/// <summary>A cross-section of the hull at <paramref name="XM"/>, metres.</summary>
+public sealed record HullStation(double XM, double HalfWidthM, double HalfHeightM);
 
 /// <summary>
 /// The surroundings of a scene on a body's surface, in the first slice's frame. An engine that models gravity pulls every loose
@@ -188,7 +278,20 @@ public enum BlockContents
 public sealed record Scene3D(IReadOnlyList<ArmorPlate3D> Plates, IReadOnlyList<ModuleVolume3D> Modules);
 
 /// <summary>A flat armour plate: a closed polygon and its thickness.</summary>
-public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double ThicknessM, string MaterialKey);
+public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double ThicknessM, string MaterialKey)
+{
+    /// <summary>The plan's armour block this plate stands on ("armor.&lt;edge&gt;"), or null. Init-only.</summary>
+    public string? SlotId { get; init; }
+
+    /// <summary>The plate's facing, from its outward normal and its X position. Init-only.</summary>
+    public HullZone Zone { get; init; } = HullZone.Broadside;
+
+    /// <summary>The armour layer: 0 is the outermost. Init-only.</summary>
+    public int Layer { get; init; }
+
+    /// <summary>Empty space between the back of the layer outside this one and this plate, metres (0 for the outermost). Init-only.</summary>
+    public double StandoffM { get; init; }
+}
 
 /// <summary>A component's volume as a box.</summary>
 public sealed record ModuleVolume3D(string SlotId, Vec3d CenterM, Vec3d HalfExtentsM, string MaterialKey, double MassKg, BlockContents Contents);

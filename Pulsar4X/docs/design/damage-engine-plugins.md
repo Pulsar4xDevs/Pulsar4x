@@ -106,6 +106,17 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   pressure at the ground (`AirPressurePa`, 0 for an airless body), `AirTemperatureK`, `AirComposition` (Pulsar gas id → mole share, empty: Earth-like
   air) and `SettleS`, the simulated time to keep stepping after the last hit so loose matter falls (0: the engine's own; an engine may cap it).
   An engine that ignores it resolves the scene as if in space. SandSim 0.5.0 ignores it.
+* Abstractions 1.2.0 (all init-only or new, so older plugins load unchanged): `ShipScene.Modules` (one `SceneModule` per live slot, ordinal
+  slot id order: the design's name with " #n" when repeated, `ModuleRole` from the attributes by `DamageRoles`, mass, volume, crew, `ModuleMount`,
+  `AlsoRoles`) and `ShipScene.Hull` (`HullBody3D`: outline length and beam, the design's hull diameter, a station per outline X). Each
+  `ArmorPlate3D` carries `SlotId` (`armor.<edge>`), `Zone` (`HullZone`), `Layer` (0 outermost) and `StandoffM`. The scene hash covers this layer.
+  Null for colony and body scenes.
+* Elapsed time (1.2.0): an engine whose state goes on changing with game time (fires, venting) has `DamageCaps.ElapsedTime` and sets
+  `ShipDamageState.ChangesOverTime` in `CaptureState`; Pulsar keeps it on `ShipDamageStateDB` and, when it pushes a faction's ships on a clock
+  advance, resolves an empty batch at the ship's time (`DamageService.BringUpToDate`). No regular tick. `ShipDamageState.AsOf` is the game time
+  Pulsar read the health at, given to `PrepareScene`.
+* Engine-only material physics stay in the engine's own data, keyed by Pulsar material id (SandSim `Data/materials.json`; DamageSim3D
+  `Data/materials.json` with its `MaterialSpec` extras). `MaterialProfile` carries only what every engine shares.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

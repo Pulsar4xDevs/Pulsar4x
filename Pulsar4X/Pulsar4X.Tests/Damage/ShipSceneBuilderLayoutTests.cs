@@ -369,4 +369,64 @@ public class ShipSceneBuilderLayoutTests
         double spanY = gunBlocks.Max(b => b.BoundsM.MaxY) - gunBlocks.Min(b => b.BoundsM.Y);
         Assert.That(spanY, Is.GreaterThan(spanX), "the turned gun runs out from the flank");
     }
+
+    [Test]
+    public void Modules_CarryTheDesignsNamesRolesAndSizes_AndTheHullItsDiameter()
+    {
+        var design = BiggestDesign();
+        var ship = NewShip(design);
+        var scene = ShipSceneBuilder.Build(ship);
+        var instances = Blob<ComponentInstancesDB>(ship).BySlot;
+        var modules = scene.Modules!;
+
+        var slots = scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor).Select(b => b.SlotId).Distinct().OrderBy(s => s, StringComparer.Ordinal);
+        Assert.That(modules.Select(m => m.SlotId), Is.EqualTo(slots), "one module per placed slot, slot id order");
+        foreach (var m in modules)
+        {
+            var part = instances[m.SlotId].Design;
+            Assert.That(m.DesignId, Is.EqualTo(part.UniqueID));
+            Assert.That(m.Role, Is.EqualTo(DamageRoles.Of(part)));
+            Assert.That(m.MassKg, Is.EqualTo((double)part.MassPerUnit));
+            Assert.That(m.VolumeM3, Is.EqualTo(part.VolumePerUnit));
+            Assert.That(m.Crew, Is.EqualTo(part.CrewReq));
+            bool repeated = modules.Count(o => o.DesignId == m.DesignId) > 1;
+            Assert.That(m.Name, repeated ? Does.StartWith(part.Name + " #") : Is.EqualTo(part.Name));
+        }
+        Assert.That(modules.Select(m => m.Name), Is.Unique, "a repeated design is numbered");
+        Assert.That(modules.Where(m => IsFuelTank(Blob<ComponentInstancesDB>(ship).BySlot[m.SlotId].Design)).Select(m => m.Role),
+            Is.All.EqualTo(ModuleRole.FuelTank));
+        Assert.That(modules.Any(m => m.Role is ModuleRole.Weapon or ModuleRole.PointDefence or ModuleRole.Launcher), Is.True,
+            $"the biggest quickstart design ({design.Name}) is armed: " + string.Join(", ", modules.Select(m => $"{m.Name}={m.Role}")));
+        Assert.That(modules.Where(m => m.Role == ModuleRole.Sensor).Select(m => m.Mount), Is.All.EqualTo(ModuleMount.Surface));
+
+        var hull = scene.Hull!;
+        Assert.That(hull.DiameterM, Is.EqualTo(scene.Slices[0].DepthM * 4 / Math.PI).Within(1e-9));
+        var outline = scene.Slices[0].ArmorOutlineM;
+        Assert.That(hull.LengthM, Is.EqualTo(outline.Max(v => v.X) - outline.Min(v => v.X)).Within(1e-9));
+        Assert.That(hull.Stations.Select(st => st.XM), Is.Ordered.And.Unique);
+        Assert.That(hull.Stations.All(st => st.HalfHeightM <= hull.DiameterM / 2 + 1e-9 && st.HalfHeightM <= st.HalfWidthM + 1e-9), Is.True);
+
+        var plates = scene.Geometry3D!.Plates;
+        if (plates.Count > 0)
+        {
+            Assert.That(plates.Select(p => p.SlotId), Is.All.StartWith(ShipSceneBuilder.ArmorPrefix));
+            Assert.That(plates.Select(p => p.Zone), Does.Contain(HullZone.Broadside).And.Contain(HullZone.Stern));
+            Assert.That(plates.Select(p => p.Layer), Is.All.EqualTo(0));
+        }
+    }
+
+    [Test]
+    public void Roles_ComeFromTheAttributes_FirstMatchFirst()
+    {
+        foreach (var part in _info.ComponentDesigns.Values)
+        {
+            var all = DamageRoles.All(part);
+            Assert.That(DamageRoles.Of(part), Is.EqualTo(all.Count > 0 ? all[0] : ModuleRole.Other), part.Name);
+            Assert.That(all, Is.Unique);
+            if (part.HasAttribute<Pulsar4X.Weapons.PointDefenceAtb>())
+                Assert.That(all[0], Is.EqualTo(ModuleRole.PointDefence), part.Name);
+            if (IsFuelTank(part))
+                Assert.That(all, Does.Contain(ModuleRole.FuelTank), part.Name);
+        }
+    }
 }

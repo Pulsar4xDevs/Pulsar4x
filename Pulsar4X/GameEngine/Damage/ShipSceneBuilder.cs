@@ -28,6 +28,8 @@ namespace Pulsar4X.Damage;
 /// The armour is a ring of plates lining the inside of the contoured armour outline (<see cref="ShipLayout.ArmorOutlineM"/>,
 /// see <see cref="HullContour"/>), as thick as the design's armour: one plate per straight edge, and a 45-degree edge cut into
 /// short pieces so their boxes stay close to it. A plate's mass is its own length of armour, so the ring weighs what the outline does.</para>
+/// <para>Beside the slice: one <see cref="SceneModule"/> per live slot (<see cref="ShipScene.Modules"/>: name, role, mass, volume,
+/// crew, mount) and the hull body (<see cref="ShipScene.Hull"/>); the 3D plates carry their armour id and zone.</para>
 /// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates. The hash covers the
 /// structure only: layout, slot ids, structural blocks, armour and the structural and armour materials. Component health and
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
@@ -67,6 +69,7 @@ public static class ShipSceneBuilder
         // Contents blocks: in the scene, not in the hash.
         var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
         var placed = new List<RectM>();
+        var live = new List<(string SlotId, ComponentDesign Design)>();
         double depth = layout.SliceDepthM;
 
         foreach (var placement in layout.Slots)
@@ -74,6 +77,7 @@ public static class ShipSceneBuilder
             if (!instances.BySlot.TryGetValue(placement.SlotId, out var instance) || instance.Design.UniqueID != placement.ComponentDesignId)
                 continue; // lost or swapped since the layout was made
             placed.Add(placement.RectM);
+            live.Add((placement.SlotId, instance.Design));
             AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design, ShipDesignLayout.ShapeOf(instance.Design, data));
         }
 
@@ -104,9 +108,89 @@ public static class ShipSceneBuilder
         }
         var slice = new SceneSlice(PlanSliceId, 2 * hx, 2 * hy, depth, outlineM, blocks);
         var materialList = materials.Values.ToList();
-        string hash = Hash(design, layout, slice, materialList, stored);
+        var modules = Modules(live, data);
+        var hull = HullOf(outlineM, depth);
+        var geometry = Geometry3D(slice, armor, t);
+        string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry);
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
-            Math.Max(MinSideM, depth / 8), Geometry3D(slice, armor, t));
+            Math.Max(MinSideM, depth / 8), geometry)
+        {
+            Modules = modules,
+            Hull = hull,
+        };
+    }
+
+    /// <summary>
+    /// One <see cref="SceneModule"/> per live slot, ordinal slot id order: the design's name ("#n" added, in slot order, when the
+    /// ship carries the design more than once), its role (<see cref="DamageRoles"/>), mass, volume, crew and mount.
+    /// </summary>
+    static List<SceneModule> Modules(List<(string SlotId, ComponentDesign Design)> live, ModDataStore data)
+    {
+        var sorted = live.OrderBy(m => m.SlotId, StringComparer.Ordinal).ToList();
+        var copies = sorted.GroupBy(m => m.Design.UniqueID).ToDictionary(g => g.Key, g => g.Count());
+        var seen = new Dictionary<string, int>();
+        var modules = new List<SceneModule>(sorted.Count);
+        foreach (var (slotId, component) in sorted)
+        {
+            string name = string.IsNullOrEmpty(component.Name) ? component.UniqueID : component.Name;
+            if (copies[component.UniqueID] > 1)
+            {
+                int n = seen.GetValueOrDefault(component.UniqueID) + 1;
+                seen[component.UniqueID] = n;
+                name += " #" + n.ToString(CultureInfo.InvariantCulture);
+            }
+            var roles = DamageRoles.All(component);
+            modules.Add(new SceneModule(slotId, component.UniqueID, name, roles.Count > 0 ? roles[0] : ModuleRole.Other,
+                Math.Max(0, component.MassPerUnit), Math.Max(0, component.VolumePerUnit), Math.Max(0, component.CrewReq),
+                DamageRoles.MountOf(component, data), roles.Skip(1).ToList()));
+        }
+        return modules;
+    }
+
+    /// <summary>
+    /// The hull body (<see cref="HullBody3D"/>): length and beam from the outline, the diameter the layout used (the slice is
+    /// πD/4 deep), and a station at each distinct outline X, its half-width the outline's widest |Y| there and its half-height the
+    /// same, capped at D/2.
+    /// </summary>
+    static HullBody3D HullOf(List<Vec2d> outline, double depth)
+    {
+        double diameter = depth * 4 / Math.PI;
+        double minX = outline.Min(v => v.X), maxX = outline.Max(v => v.X);
+        double minY = outline.Min(v => v.Y), maxY = outline.Max(v => v.Y);
+        var stations = new List<HullStation>();
+        foreach (double x in outline.Select(v => v.X).Distinct().OrderBy(x => x))
+        {
+            double half = 0;
+            for (int i = 0; i < outline.Count; i++)
+            {
+                var p = outline[i];
+                var q = outline[(i + 1) % outline.Count];
+                if (x < Math.Min(p.X, q.X) || x > Math.Max(p.X, q.X))
+                    continue;
+                double y = p.X == q.X ? Math.Max(Math.Abs(p.Y), Math.Abs(q.Y)) : Math.Abs(p.Y + (q.Y - p.Y) * (x - p.X) / (q.X - p.X));
+                half = Math.Max(half, y);
+            }
+            stations.Add(new HullStation(x, half, Math.Min(half, diameter / 2)));
+        }
+        return new HullBody3D(maxX - minX, maxY - minY, diameter, stations);
+    }
+
+    /// <summary>
+    /// The facing of an armour plate on the outline edge <paramref name="p"/>→<paramref name="q"/> (counter-clockwise), by the rule
+    /// DamageSim3D's hull builder uses: the aft 8% of the length, or an edge facing aft, is the stern; the fore 20% the bow; the
+    /// rest broadside. The plan's plates stand upright, so none is dorsal or ventral.
+    /// </summary>
+    internal static HullZone ZoneOf(Vec2d p, Vec2d q, double minX, double lengthM)
+    {
+        double ex = q.X - p.X, ey = q.Y - p.Y;
+        double length = Math.Sqrt(ex * ex + ey * ey);
+        double outwardX = length > 0 ? ey / length : 0;
+        double frac = lengthM > 0 ? ((p.X + q.X) / 2 - minX) / lengthM : 0.5;
+        if (outwardX < -0.7 || frac < 0.08)
+            return HullZone.Stern;
+        if (frac > 0.80)
+            return HullZone.Bow;
+        return HullZone.Broadside;
     }
 
     /// <summary>
@@ -304,7 +388,11 @@ public static class ShipSceneBuilder
         return new Rect2d(c.X + minX, c.Y + minY, Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
     }
 
-    /// <summary>The slice as boxes: each component block DepthM tall about Z = 0, and the armour as one plate per outline edge.</summary>
+    /// <summary>
+    /// The slice as boxes: each component block DepthM tall about Z = 0, and the armour as one plate per outline edge, with its
+    /// edge's armour id ("armor.&lt;edge&gt;"; a slanted edge's blocks are its pieces "armor.&lt;edge&gt;.&lt;k&gt;"), its zone
+    /// (<see cref="ZoneOf"/>) and layer 0 (Pulsar has one armour layer).
+    /// </summary>
     static Scene3D Geometry3D(SceneSlice slice, MaterialProfile? armor, double thicknessM)
     {
         double hz = slice.DepthM / 2;
@@ -315,12 +403,17 @@ public static class ShipSceneBuilder
         if (armor != null && thicknessM > 0)
         {
             var o = slice.ArmorOutlineM;
+            double minX = o.Min(v => v.X), lengthM = o.Max(v => v.X) - minX;
             for (int i = 0; i < o.Count; i++)
             {
                 var p = o[i];
                 var q = o[(i + 1) % o.Count];
                 plates.Add(new ArmorPlate3D(new[] { new Vec3d(p.X, p.Y, -hz), new Vec3d(q.X, q.Y, -hz), new Vec3d(q.X, q.Y, hz), new Vec3d(p.X, p.Y, hz) },
-                    thicknessM, armor.Key));
+                    thicknessM, armor.Key)
+                {
+                    SlotId = ArmorPrefix + i.ToString(CultureInfo.InvariantCulture),
+                    Zone = ZoneOf(p, q, minX, lengthM),
+                });
             }
         }
         return new Scene3D(plates, modules);
@@ -331,10 +424,20 @@ public static class ShipSceneBuilder
     /// contents blocks. A material only contents use is left out too; one that structure also uses stays in.
     /// A material's reflectivity edge is appended only when it has one.
     /// </summary>
-    static string Hash(ShipDesign design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
+    static string Hash(ShipDesign design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored,
+        List<SceneModule> modules, HullBody3D hull, Scene3D geometry)
     {
+        var inv = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"{design.UniqueID}|{design.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
+        text.Append(inv, $"{design.UniqueID}|{design.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
+        // The module and 3D layer: derived from what is hashed already, but a change to how it is built must drop stale blobs too.
+        foreach (var m in modules)
+            text.Append(inv, $"|m:{m.SlotId},{m.DesignId},{m.Name},{m.Role},{m.MassKg:R},{m.VolumeM3:R},{m.Crew},{m.Mount},{string.Join("+", m.AlsoRoles)}");
+        text.Append(inv, $"|hull:{hull.LengthM:R},{hull.BeamM:R},{hull.DiameterM:R}");
+        foreach (var st in hull.Stations)
+            text.Append(inv, $";{st.XM:R},{st.HalfWidthM:R},{st.HalfHeightM:R}");
+        foreach (var plate in geometry.Plates)
+            text.Append(inv, $"|p:{plate.SlotId},{plate.Zone},{plate.Layer},{plate.StandoffM:R},{plate.ThicknessM:R},{plate.MaterialKey}");
         return StructureHash(text, slice, materials, stored);
     }
 

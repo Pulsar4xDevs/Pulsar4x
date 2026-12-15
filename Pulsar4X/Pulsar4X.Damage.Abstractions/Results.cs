@@ -72,6 +72,18 @@ public sealed record ShipDamageState(
     byte[]? EngineBlob,
     int BlobSchema)
 {
+    /// <summary>
+    /// The game time <see cref="HealthBySlot"/> was read at, when Pulsar hands the state to <see cref="IDamageEngine.PrepareScene"/>:
+    /// an engine whose state follows game time brings itself up to this time before it compares health. Null: not given. Init-only.
+    /// </summary>
+    public DateTime? AsOf { get; init; }
+
+    /// <summary>
+    /// Set by an engine with <see cref="DamageCaps.ElapsedTime"/> in <see cref="IDamageEngine.CaptureState"/>: its state will go
+    /// on changing with game time (a fire still burning, a hull still venting). Pulsar keeps it with the blob. Init-only.
+    /// </summary>
+    public bool ChangesOverTime { get; init; }
+
     /// <summary>True when <paramref name="info"/> can use <see cref="EngineBlob"/> on a scene with <paramref name="sceneHash"/>.</summary>
     public bool BlobMatches(DamageEngineInfo info, string sceneHash, int blobSchema)
         => EngineBlob != null && EngineId == info.Id && EngineVersion == info.Version && SceneHash == sceneHash && BlobSchema == blobSchema;

@@ -42,6 +42,12 @@ public enum DamageCaps
     MultiSlice = 1 << 14,
     /// <summary>Uses <see cref="ShipScene.Geometry3D"/> and non-zero Z.</summary>
     Spatial3D = 1 << 15,
+    /// <summary>
+    /// The engine's state goes on changing with game time between batches (fires burn, gas vents). It reports this in
+    /// <see cref="ShipDamageState.ChangesOverTime"/>, and Pulsar then brings the ship up to date when it is looked at by resolving
+    /// an empty <see cref="DamageBatch"/> at the current game time (no regular tick).
+    /// </summary>
+    ElapsedTime = 1 << 16,
 }
 
 /// <summary>How long a resolve takes, roughly, so Pulsar can choose where to use an engine.</summary>
