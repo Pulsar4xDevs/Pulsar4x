@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.5.0, contract `Pulsar4X.Damage.Abstractions` 1.4.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.5.0, contract `Pulsar4X.Damage.Abstractions` 1.5.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -99,7 +99,13 @@ Each hit's seed is SplitMix64(batch seed, hit index).
 * `Breaches`: the hull holes (DamageSim3D's breach records when gas is on, else hull perforations among the events), each charged
   to the nearest armour plate block.
 * `Replay`: moments (every solver event, every module destroyed), the shell's track per shot, frames of module health and rays
-  (shell, spall, fragments, jet) in time buckets. No keyframes (no cell grid).
+  (shell, spall, fragments, jet) in time buckets. No keyframes (no cell grid). Each ray carries its kind (`shell`, `ricochet`,
+  `spall`, `fragment`, `jet`, `hesh-spall`, `he-fragment`, `detonation`, `debris`) and its own start and end time (contract 1.5.0).
+* `Replay.Model`, `.Shots`, `.Modules` (contract 1.5.0; only for the Keyframes and Full budgets): the model as simulated (every
+  hull, layer and bulkhead plate as a triangle over shared corners, with zone, material key, mm, RHA mm and hits so far; every
+  module's box, name, category and max HP), one record per shot (verdict, first impact, fragment counts, typed events with
+  the module they happened in, solve time) and every module's HP before and after the batch with its fire, leak and
+  detonation flags. Pulsar's Hit Replay window draws the 3D X-ray from them.
 * No casualties, debris, impulse or energy audit (the contract has no casualties; the others are not claimed).
 
 ## State between hits
