@@ -191,22 +191,32 @@ namespace Pulsar4X.Client
                     if (!canMoveUp) ImGui.BeginDisabled();
                     if (ImGui.ArrowButton("up", ImGuiDir.Up))
                     {
-                        uiState.GameClient?.SubmitCommandAsync(
-                            new MoveConstructionJobCommand(entityId, i, MoveUp: true));
+                        // Shift-click moves the job to the top.
+                        if (ImGui.GetIO().KeyShift)
+                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
+                                entityId, i, 0, job.DesignId, job.ComponentId));
+                        else
+                            uiState.GameClient?.SubmitCommandAsync(
+                                new MoveConstructionJobCommand(entityId, i, MoveUp: true));
                     }
                     if (!canMoveUp) ImGui.EndDisabled();
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                        ImGui.SetTooltip(canMoveUp ? "Move up in queue" : "Already at top");
+                        ImGui.SetTooltip(canMoveUp ? "Move up in queue\nShift-click: move to top" : "Already at top");
 
                     if (!canMoveDown) ImGui.BeginDisabled();
                     if (ImGui.ArrowButton("down", ImGuiDir.Down))
                     {
-                        uiState.GameClient?.SubmitCommandAsync(
-                            new MoveConstructionJobCommand(entityId, i, MoveUp: false));
+                        // Shift-click moves the job to the bottom.
+                        if (ImGui.GetIO().KeyShift)
+                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
+                                entityId, i, queueCount - 1, job.DesignId, job.ComponentId));
+                        else
+                            uiState.GameClient?.SubmitCommandAsync(
+                                new MoveConstructionJobCommand(entityId, i, MoveUp: false));
                     }
                     if (!canMoveDown) ImGui.EndDisabled();
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                        ImGui.SetTooltip(canMoveDown ? "Move down in queue" : "Already at bottom");
+                        ImGui.SetTooltip(canMoveDown ? "Move down in queue\nShift-click: move to bottom" : "Already at bottom");
 
                     // Content column
                     ImGui.TableNextColumn();

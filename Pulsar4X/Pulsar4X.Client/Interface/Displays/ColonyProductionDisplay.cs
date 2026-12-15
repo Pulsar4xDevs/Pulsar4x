@@ -324,16 +324,6 @@ namespace Pulsar4X.Client
                                 new ChangeIndustryJobPriorityCommand(entityId, line.Id, line.Jobs[_dragJob].JobId, dropTo - _dragJob));
                         _dragJob = -1;
                     }
-                    if (ImGui.BeginPopupContextItem("jobmenu" + job.JobId))
-                    {
-                        if (ImGui.MenuItem("Move to top", "", false, jobIndex > 0))
-                            uiState.GameClient?.SubmitCommandAsync(
-                                new ChangeIndustryJobPriorityCommand(entityId, line.Id, job.JobId, -jobIndex));
-                        if (ImGui.MenuItem("Move to bottom", "", false, jobIndex < line.Jobs.Count - 1))
-                            uiState.GameClient?.SubmitCommandAsync(
-                                new ChangeIndustryJobPriorityCommand(entityId, line.Id, job.JobId, line.Jobs.Count - 1 - jobIndex));
-                        ImGui.EndPopup();
-                    }
 
                     ImGui.TableNextColumn();
                     ImGui.Text(RefitJobDisplay.Batch(job));
@@ -478,11 +468,13 @@ namespace Pulsar4X.Client
             {
                 if (ImGui.SmallButton("^"))
                 {
+                    // Shift-click moves the job to the top: the exact delta to index 0.
+                    int delta = ImGui.GetIO().KeyShift ? -jobIndex : -1;
                     uiState.GameClient?.SubmitCommandAsync(
-                        new ChangeIndustryJobPriorityCommand(entityId, line.Id, jobId, -1));
+                        new ChangeIndustryJobPriorityCommand(entityId, line.Id, jobId, delta));
                 }
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Move up in the produciton queue.");
+                    ImGui.SetTooltip("Move up in the production queue.\nShift-click: move to top.");
             }
             else
             {
@@ -494,11 +486,13 @@ namespace Pulsar4X.Client
             {
                 if (ImGui.SmallButton("v"))
                 {
+                    // Shift-click moves the job to the bottom: the exact delta to the last index.
+                    int delta = ImGui.GetIO().KeyShift ? line.Jobs.Count - 1 - jobIndex : 1;
                     uiState.GameClient?.SubmitCommandAsync(
-                        new ChangeIndustryJobPriorityCommand(entityId, line.Id, jobId, 1));
+                        new ChangeIndustryJobPriorityCommand(entityId, line.Id, jobId, delta));
                 }
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Move down in the produciton queue.");
+                    ImGui.SetTooltip("Move down in the production queue.\nShift-click: move to bottom.");
             }
             else
             {
