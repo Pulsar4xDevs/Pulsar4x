@@ -4,6 +4,8 @@
     "Payload": {
       "UniqueID": "colony-earth",
       "Name": "Default Earth Start",
+      "LatitudeDeg": 43.6,
+      "LongitudeDeg": 1.4,
       "SeatIndustryHead": true,
       "StartingPopulation": 8000,
       "StartingCrewPool": 100,
@@ -586,6 +588,8 @@
     "Payload": {
       "UniqueID": "colony-earth-amc",
       "Name": "Americas Compact",
+      "LatitudeDeg": 39.0,
+      "LongitudeDeg": -77.0,
       "SeatIndustryHead": true,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,
@@ -813,6 +817,8 @@
     "Payload": {
       "UniqueID": "colony-earth-spc",
       "Name": "Sino-Pacific Coalition",
+      "LatitudeDeg": 31.2,
+      "LongitudeDeg": 121.5,
       "SeatIndustryHead": true,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,
@@ -1036,6 +1042,8 @@
     "Payload": {
       "UniqueID": "colony-earth-ecn",
       "Name": "Euro Consortium",
+      "LatitudeDeg": 50.1,
+      "LongitudeDeg": 8.7,
       "SeatIndustryHead": true,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,

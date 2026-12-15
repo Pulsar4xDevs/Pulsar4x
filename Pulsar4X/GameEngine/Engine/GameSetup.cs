@@ -379,6 +379,12 @@ public static class GameSetup
             doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
                 game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365.25 * years), mass, radius,
                 impactSpeedMs: start?.DoomAsteroidSpeedMs, angleDeg: start?.DoomAsteroidAngleDeg ?? AsteroidFactory.DefaultDoomAngleDeg);
+            if (start?.DoomAsteroidImpactLatitudeDeg is { } impactLat && start.DoomAsteroidImpactLongitudeDeg is { } impactLon)
+            {
+                var doomDB = doomAsteroid.GetDataBlob<DoomsdayAsteroidDB>();
+                doomDB.ImpactLatitudeDeg = Math.Clamp(impactLat, -90, 90);
+                doomDB.ImpactLongitudeDeg = impactLon;
+            }
         }
 
         // Create starting people

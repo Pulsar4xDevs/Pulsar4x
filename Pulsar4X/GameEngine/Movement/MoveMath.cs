@@ -286,7 +286,8 @@ public static class MoveMath
         if (entity.HasDataBlob<ColonyInfoDB>())
         {
             var daylen = entity.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<SystemBodyInfoDB>().LengthOfDay.TotalSeconds;
-            var radius = pos.Length();
+            // The ground turns about the system's Z axis: a colony at a latitude circles at its distance from that axis.
+            var radius = Math.Sqrt(pos.X * pos.X + pos.Y * pos.Y);
             var d = 2 * Math.PI * radius;
             double speed = 0;
             if(daylen !=0)

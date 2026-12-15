@@ -71,6 +71,13 @@ namespace Pulsar4X.Modding
             /// <summary>The doom asteroid's impact angle from the horizontal, degrees (90: straight down). Null: 45, the most likely angle.</summary>
             public double? DoomAsteroidAngleDeg { get; set; }
 
+            /// <summary>Where on the target the doom asteroid lands, degrees (a colony site's frame, see ColonySites). Both must be set.
+            /// Null: where its approach meets the surface.</summary>
+            public double? DoomAsteroidImpactLatitudeDeg { get; set; }
+
+            /// <inheritdoc cref="DoomAsteroidImpactLatitudeDeg"/>
+            public double? DoomAsteroidImpactLongitudeDeg { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -117,6 +124,10 @@ namespace Pulsar4X.Modding
                         merged.DoomAsteroidSpeedMs = start.DoomAsteroidSpeedMs;
                     if (start.DoomAsteroidAngleDeg != null)
                         merged.DoomAsteroidAngleDeg = start.DoomAsteroidAngleDeg;
+                    if (start.DoomAsteroidImpactLatitudeDeg != null)
+                        merged.DoomAsteroidImpactLatitudeDeg = start.DoomAsteroidImpactLatitudeDeg;
+                    if (start.DoomAsteroidImpactLongitudeDeg != null)
+                        merged.DoomAsteroidImpactLongitudeDeg = start.DoomAsteroidImpactLongitudeDeg;
                 }
 
                 return merged;

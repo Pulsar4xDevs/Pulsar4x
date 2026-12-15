@@ -123,6 +123,7 @@ namespace Pulsar4X.Colonies
             NameDB name = new NameDB(colonyName);
             name.SetName(faction.Id, name.DefaultName);
 
+            // On the surface; ColonySites.Place below moves it to the colony's own site once it has its id.
             var pos = new Vector3(systemBody.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0);
 
             blobs.Add(name);
@@ -142,6 +143,7 @@ namespace Pulsar4X.Colonies
             Entity colonyEntity = Entity.Create();
             colonyEntity.FactionOwnerID = faction.Id;
             systemBody.Manager.AddEntity(colonyEntity, blobs);
+            ColonySites.Place(colonyEntity, colonyBlueprint.LatitudeDeg, colonyBlueprint.LongitudeDeg);
             factionInfo.Colonies.Add(colonyEntity);
             faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
@@ -544,6 +546,7 @@ namespace Pulsar4X.Colonies
             NameDB name = new NameDB(planetName + " Colony"); // TODO: Review default name.
             name.SetName(factionEntity.Id, name.DefaultName);
 
+            // On the surface; ColonySites.Place below moves it to a site of its own once it has its id.
             var pos = new Vector3(planetEntity.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0);
 
             blobs.Add(name);
@@ -563,6 +566,7 @@ namespace Pulsar4X.Colonies
             Entity colonyEntity = Entity.Create();
             colonyEntity.FactionOwnerID = factionEntity.Id;
             planetEntity.Manager.AddEntity(colonyEntity, blobs);
+            ColonySites.Place(colonyEntity, null, null);
             var factionInfo = factionEntity.GetDataBlob<FactionInfoDB>();
             factionInfo.Colonies.Add(colonyEntity);
             factionEntity.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);

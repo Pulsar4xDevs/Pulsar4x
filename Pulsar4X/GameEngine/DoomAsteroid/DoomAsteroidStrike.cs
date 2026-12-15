@@ -61,7 +61,13 @@ public static class DoomAsteroidStrike
         double radius = mv.RadiusInM;
         double gravity = target.TryGetDataBlob<SystemBodyInfoDB>(out var bodyInfo) && bodyInfo.Gravity > 0 && double.IsFinite(bodyInfo.Gravity)
             ? bodyInfo.Gravity : ColonySurfacePatch.DefaultGravityMs2;
+        // A scenario may set where it lands; else where its approach meets the surface.
         var up = ImpactPoint(asteroid, target, doom.PredictedImpactDate);
+        if (doom.ImpactLatitudeDeg is { } lat && doom.ImpactLongitudeDeg is { } lon)
+        {
+            var site = ColonySites.Up(lat, lon);
+            up = new Vec3d(site.X, site.Y, site.Z);
+        }
         double density = doom.MassKg / (4.0 / 3.0 * Math.PI * doom.RadiusM * doom.RadiusM * doom.RadiusM);
         string name = asteroid.GetDefaultName();
 

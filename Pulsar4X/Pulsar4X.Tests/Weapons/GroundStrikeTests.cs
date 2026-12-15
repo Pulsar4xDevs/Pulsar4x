@@ -69,9 +69,10 @@ public class GroundStrikeTests
 
     double Radius => _planet.GetDataBlob<MassVolumeDB>().RadiusInM;
 
-    /// <summary>A ship over the colony (which sits at +X on the body) at <paramref name="altitudeM"/>.</summary>
+    /// <summary>A ship over the colony (straight above its site on the body) at <paramref name="altitudeM"/>.</summary>
     Entity ShipOver(double altitudeM, Entity? faction = null)
-        => ShipFactory.CreateShip(_hull, faction ?? _faction, new Vector3(Radius + altitudeM, 0, 0), _planet, "Ground Strike Test");
+        => ShipFactory.CreateShip(_hull, faction ?? _faction,
+            Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition) * (Radius + altitudeM), _planet, "Ground Strike Test");
 
     static (ComponentInstance Instance, KineticWeaponState Gun) Mount(Entity ship, ComponentDesign design)
     {
@@ -94,7 +95,8 @@ public class GroundStrikeTests
         var low = ShipOver(0.1 * Radius);
         Assert.That(GroundStrike.TryGetGeometry(low, _colony, out var g), Is.True);
         Assert.That(g.AltitudeM, Is.EqualTo(0.1 * Radius).Within(1000));
-        Assert.That(g.Up.X, Is.EqualTo(1).Within(1e-9), "the colony sits at +X on the body");
+        var site = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
+        Assert.That((g.Up - site).Length(), Is.LessThan(1e-9), "up is towards the colony's own site on the body");
 
         var (down, along) = GroundStrike.ImpactSpeeds(g, 1000);
         Assert.That(down, Is.GreaterThan(1000), "the slug gains its fall from orbit");

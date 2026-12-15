@@ -42,6 +42,15 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     [JsonProperty] public double ImpactAngleDeg { get; internal set; } = AsteroidFactory.DefaultDoomAngleDeg;
 
     /// <summary>
+    /// Where on the target the rock lands, degrees, in the same frame as a colony's site (<see cref="Pulsar4X.Colonies.ColonySites"/>),
+    /// when a scenario sets it (<c>DoomAsteroidImpactLatitudeDeg</c> / <c>DoomAsteroidImpactLongitudeDeg</c>). Null: where the rock's
+    /// approach meets the surface (<see cref="DoomAsteroidStrike.ImpactPoint"/>).
+    /// </summary>
+    [JsonProperty] public double? ImpactLatitudeDeg { get; internal set; }
+    /// <inheritdoc cref="ImpactLatitudeDeg"/>
+    [JsonProperty] public double? ImpactLongitudeDeg { get; internal set; }
+
+    /// <summary>
     /// Catastrophic disruption threshold Q*D, J/kg: the energy per kilogram that leaves no fragment bigger than half the mass.
     /// About 1e3 J/kg for a 1 km rubble-pile rock (Benz &amp; Asphaug 1999; Jutzi et al. 2010).
     /// </summary>
@@ -104,6 +113,8 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         RadiusM = other.RadiusM;
         ImpactSpeedMs = other.ImpactSpeedMs;
         ImpactAngleDeg = other.ImpactAngleDeg;
+        ImpactLatitudeDeg = other.ImpactLatitudeDeg;
+        ImpactLongitudeDeg = other.ImpactLongitudeDeg;
         DisruptionEnergyJPerKg = other.DisruptionEnergyJPerKg;
         DeliveredEnergyJ = other.DeliveredEnergyJ;
         DeflectionDeltaVMs = other.DeflectionDeltaVMs;
