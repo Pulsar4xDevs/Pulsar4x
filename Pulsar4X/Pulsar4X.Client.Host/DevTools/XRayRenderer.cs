@@ -235,6 +235,11 @@ namespace Pulsar4X.Client
                     state[slot] = (health, flash);
                 }
             }
+            // The engine's last frame can come before its last change (a module it reports destroyed by fire or blast after it):
+            // from the last frame on, each module is where the batch left it, so the last step agrees with "After".
+            if (replay.Frames.Count > 0 && t >= replay.Frames[^1].TimeS)
+                foreach (var s in replay.Modules ?? Array.Empty<ReplayModuleStatus>())
+                    state[s.SlotId] = (s.MaxHp > 0 ? (float)Math.Clamp(s.HpAfter / s.MaxHp, 0, 1) : 0f, state[s.SlotId].Flash);
             return state;
         }
 
@@ -423,6 +428,9 @@ namespace Pulsar4X.Client
                     for (int guard = 0; guard < 12 && _labels.Exists(l => MathF.Abs(l.Y - tp.Y) < 14f && MathF.Abs(l.X - tp.X) < 120f); guard++)
                         tp.Y += 15f;
                     _labels.Add(tp);
+                    // Pushed down to clear another: a thin line back to its point.
+                    if (tp.Y > p.Y - 16f + 1f)
+                        _prims.Add(new DrawPrim(PrimKind.Line, p, tp + new Vector2(0, 7), 1f, EventColour(e.Kind) & 0x80FFFFFFu));
                     _prims.Add(new DrawPrim(PrimKind.Text, tp + new Vector2(1, 1), default, 0, Rgba(0, 0, 0, 0.9f), label));
                     _prims.Add(new DrawPrim(PrimKind.Text, tp, default, 0, EventColour(e.Kind), label));
                 }
