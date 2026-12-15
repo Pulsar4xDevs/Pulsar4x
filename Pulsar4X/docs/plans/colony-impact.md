@@ -46,27 +46,56 @@ has a 4 km ocean.
 
 ## 3. The rock (`ColonyImpact.Run`)
 
-| Part | Engine | What it gives |
+**Since 2026-12-16 (job colony-ds3d) the damage is DamageSim3D's colony model.** `ColonyImpact.Run` calls
+`DamageSim3D.Core.Planet.ColonyDamageModel.Evaluate` with `ColonyImpactContext.ClosedForm` (Collins et al. 2005: crater and collapsed
+rim, ejecta, air blast, thermal radiation, seismic shaking, each through a fragility curve per structure class). It replaced our
+planet-model crater, the Pulsar air blast rule (0.8 × (r5/d)³) and the strike lethal-area casualty rule, all removed from the colony
+impact. A run takes milliseconds instead of 36–97 s (Debug, this machine; `ColonyImpactTiming`).
+
+How Pulsar calls it (default, reversible): GameEngine has a compile-time reference to the packaged `lib/DamageSim3D/DamageSim3D.Core.dll`
+(`build/DamageSim3DCore.props`, also imported by the tests and the client). The plugin stays a run-time ship engine; its load context
+reuses the host's copy of the Core dll when loaded. No plugin entry point was added.
+
+Mapping, one DamageSim3D `ColonySite` per layout cell (at the cell's own surface distance and bearing from the impact point, footprint
+radius from the cell's area), with one `ColonyStructure`:
+
+| DamageSim3D | From |
+|---|---|
+| `Kind` | the lot's kind (`ShapeSite.Kind`) |
+| `Count` | the installations the cell stands for |
+| `Hardness` | **new data field** `Site.Hardness` in the facility shapes (`installations.json`, `energy.json`, `storage.json`): Light, Medium, Heavy or Hardened. Empty (sensor mounts with no Site): Medium |
+| `BurialDepthM` | from the cell's 3D pieces: if at least half its mass is under ground (open pits do not count), the mass-weighted cover (a shaft's middle depth; otherwise the ground over the piece's top) |
+| `Occupancy`, people | the colony's people go to the cells by population support (`PopulationSupportAtbDB`), else by installation count; 5 % outdoors on a body with air, none without |
+| `BlastStrengthPa` | infinite on a body with no air (no blast); else the class's |
+
+Back onto the colony: in each cell, round(destroyed share × count) installations are destroyed and the rest keep their health less the
+remaining expected loss (destroyed share + 0.25 × damaged-only share; `DamagedHealthLoss`, Pulsar's choice: DamageSim3D's "damaged"
+starts at broken windows). Losses under 1 % are dropped. Casualties: the sum of each cell's casualty share × its people. Then
+`DamageResultApplier.Apply`, `ColonyNeeds.Remove`, `ColonyStrikeDB` and the log line, as before.
+
+SandSim: kept only as an option (`ColonyImpactOptions.Section`, off by default). DamageSim3D's colony model gives no time history or
+section picture, so with the option on SandSim's scaled section (`ColonyImpactSection`) still feeds the Hit Replay Plan tab with its
+keyframes; its damage is not used. The dev autotest turns it on for the 10 m rock. Our planet model copy (`DoomAsteroid/PlanetImpact/`)
+and its `SurfaceLoads` / `RefineRadiusM` additions are no longer used by the colony impact (kept; their tests stay).
+
+Results on the test quickstart colony (32 installations, 8,000 people), 17 km/s, straight down, 2865 kg/m³:
+
+| Rock | Old: destroyed / killed | New: destroyed / killed |
 |---|---|---|
-| Crater | Marie's planet impact model (`PlanetImpactSim`), level about the rock's radius (11–15), for `PlanetSimS` (20 s in the table) | Transient crater (missing-mass measure), the missing column at each distance (holes and ejecta piles) |
-| Air blast | Pulsar rule (no engine models air at this scale) | loss = 0.8 × (r5 / d)³, r5 = 1.1 km × Mt^(1/3) (5 psi, surface burst; verify) |
-| Close look | SandSim, on `ColonyImpactSection`: a west-east section through the impact point (only the zones the line crosses), scaled so the rock is 2 m | The installations it cuts, its own crater, the Hit Replay keyframes |
+| 10 m on the centre | 8 / 7,858 | 26 / 6,243 |
+| 50 m on the centre | 32 / 8,000 | 32 / 8,000 |
+| 200 m on the centre | 32 / 8,000 | 32 / 8,000 |
+| 50 m near miss, 1.5 km east of the edge | 2 / 8,000 | 31 / 5,562 |
 
-Each cell's health is the lowest of: crater (0 if its middle or near edge is inside the crater radius), ejecta (pile / height),
-blast, and SandSim's own health for it. Losses under 1 % are dropped. Every installation the cell stands for takes it (the open question
-of `colony-facility-components.md` answered "a hit cell damages all", as a default). Applied through `DamageResultApplier.Apply`
-(installations at 0 are removed; a colony outlives them); casualties by `GroundStrike.LethalAreaM2`; `ColonyStrikeDB`, and a line in
-the colony's log with the replay.
-
-Why the section is scaled: SandSim resolves about 20 ms of a hit. At full size a 10 m rock's crater has hardly begun in 20 ms (a probe on
-the unscaled colony cut: 2.3e14 J, 1.3 s wall, the iron mine at 91 %, the ground hardly touched). At 1:5 (10 m), 1:25 (50 m) or 1:100
-(200 m) the crater opens in the window, as the doom asteroid's 1:500 Earth slice does. SandSim is in the strength regime, so a big rock's
-scaled crater is smaller than a real one; the planet model gives the crater used for the damage.
+Collins' surface-burst blast is much stronger at a few km than our old rule (a 6.5 Mt rock gives 150–900 kPa across the colony in the
+near miss). No atmospheric break-up is modelled: a 10 m or 50 m stony rock would mostly burst in the air (verify).
 
 ## 4. In the Hit Replay viewer
 
-`ColonyImpact.ReplayModel` adds Pulsar's own 3D picture to SandSim's replay (through the new `BodyDamageRequest.DecorateReplay`):
-- `Model`: the ground as a 40 x 40 grid of plates lowered by the planet model's missing column (the crater bowl, plates inside the crater
+`ColonyImpact.ReplayModel` builds the replay record directly (engine id `damagesim3d-colony`), or decorates SandSim's when the section
+is on (through `BodyDamageRequest.DecorateReplay`):
+- `Model`: the ground as a 40 x 40 grid of plates lowered into a bowl as deep as the Collins transient crater and raised by the Collins
+  ejecta law outside it (the crater bowl, plates inside the crater
   marked hit, so they draw red), the curve of the body, and each site piece as a module box, its category the facility kind.
 - A frame "before" with the rock's path as a ray, SandSim's frames, and a last frame with every cell's health after.
 - One shot with an `Impact` event ("CRATER 1709 m x 590 m"), and a module status row per cell.
@@ -75,48 +104,32 @@ scaled crater is smaller than a real one; the planet model gives the crater used
 
 Dev autotest: `--dev-autotest <folder> --dev-autotest-colony-impact` (see the report for the command).
 
-## 5. Requests to the DamageSim3D team (Marie)
+## 5. Requests to the DamageSim3D team (Marie) — superseded
 
-DamageSim3D was not used: it resolves projectiles, fragments, blast and fire against a ship (`ShipSpec`: a hull, packed modules). A colony
-has no hull, and a rock's crater is not a penetration problem. Nothing here needs the engine to change, but this is the minimal addition
-that would let DamageSim3D do the "close look" (blast, fragments, fire in the buildings round a crater) instead of SandSim's 2D section.
-It builds on §9.5 of [damagesim3d-full-integration.md](damagesim3d-full-integration.md).
-
-1. **An open site instead of a hull.** On `ShipSpec`:
-
-   ```csharp
-   public sealed record GroundLayerSpec(string MaterialKey, float TopZ, float BottomZ);   // Z up, metres, 0 = the surface
-   public IReadOnlyList<GroundLayerSpec>? Ground { get; init; }   // non-null: no hull, no bulkheads, no hull armour
-   public Vector3? GravityMs2 { get; init; }                      // e.g. (0, 0, -9.81); null: none (as now)
-   ```
-
-   With `Ground` set, every component must carry §9.5's `Solids` (placed, not packed), the frame is +X east, +Y north, +Z up, and
-   compartments are the components themselves (each its own gas space, open to the air when the solid is not hollow). The ground layers
-   are solid half-space slabs a ray can enter (crater floor and shrapnel stop there).
-
-2. **Hollow solids as buildings.** §9.5's `SolidSpec.HollowLength/HollowWidth` already exists; it needs a hollow height too
-   (`HollowHeight`, a roof) and the `Shape` values `Dome` (half ellipsoid on the floor), `Cone` and `Frame` (a box `Solidity` share
-   solid, for headframes and gantries), or the wrapper sends those as boxes with the right volume.
-
-3. **A ground burst.** The impact itself stays Pulsar's (the crater from the planet model). What DamageSim3D should get is the event
-   after it: a `BlastHit` with `IsContact = true` at the crater centre, its yield the share of the impact energy that goes into the air
-   (Pulsar's number), plus an optional `CraterSpec(Vector3 Centre, float RadiusM, float DepthM)` on the batch: every solid inside the
-   crater is destroyed before the blast, and the ground layers are cut by the bowl. Output as now (module status, events, rays).
-
-4. **Scale.** A colony site is kilometres across with pieces from 0.3 m walls to 500 m mines. The engine's spatial grid and its
-   bounding sizes must allow a 5 km x 5 km site (today's ships are under 400 m).
-
-Until then the wrapper should refuse a scene with `ShipScene.Environment` set (a colony), so a colony never reaches DamageSim3D's ship
-packer by accident.
+The old request (an open ground site for the ship engine) is superseded by her colony model (DamageSim3D main 204923a and later, used
+here from 07025ed). Still open, nice to have: a per-time picture or section for the replay, the body's own gravity and air in the
+formulas (they use the Earth's), atmospheric break-up of small rocks, and global effects (see section 7).
 
 ## 6. Limits and open questions
 
-- The planet model is vertical only, has no air, and Marie's open note (energy runaway after ~3000 s) is far beyond the 20 s used here.
-- The 10 m rock is under-resolved in the planet model (12 m blocks): a 34 m deep, 24 m wide "crater". A real 10 m stony rock at 17 km/s
-  would make a crater of order 150–200 m on land if it reached the ground intact (verify; most stony 10 m rocks break up in the air).
-- Transient crater, not final: 20 s of a crater still growing slowly; the missing-mass measure counts rock moved out of the column.
-- Ejecta in flight at 20 s land nowhere yet; the pile is what has landed.
-- Planet materials are Marie's hard-coded `PlanetModel.Materials` (not Pulsar's PartMats): against the design rule, left as hers.
+- DamageSim3D's colony model spreads each site's structures evenly over its footprint and uses the Earth's air and gravity for the
+  formulas (Pulsar passes the body's radius and gravity for the crater; the air blast is off on an airless body).
+- Hardness classes in the base mod are first guesses (prefabs Light; halls and offices Medium; mines, factories, refineries,
+  spaceport, City Hall Heavy; the fission plant Hardened). They are data, easy to change.
 - The rock speed 17 km/s and density 2865 kg/m³ are Marie's defaults (verify).
 - The Hit Replay Plan tab draws the section with the viewer's ship half-turn: the ground is at the top and east on the left (as for the
   existing colony strike replays).
+
+## 7. The doom asteroid (Ellie)
+
+The Doom Asteroid Impact scenario's `DefaultStart` now sets Ellie: `DoomAsteroidDiameterM` 5500, `DoomAsteroidMaterial` "rock" (the
+PartMat's 2700 kg/m³ sets the mass, 2.4e14 kg), `DoomAsteroidSpeedMs` 17000 (the approach direction is kept and scaled),
+`DoomAsteroidAngleDeg` 45 (stored in `DoomsdayAsteroidDB.ImpactAngleDeg`). Without them the built-in 1 km, 1.5e12 kg rock stays (the
+normal end-of-life start is unchanged). The doom impact still does not call `ColonyImpact` on Earth's colonies.
+
+Chosen from the explicit `DoomAsteroidTuning` sweep: DamageSim3D's direct effects over a world with people and installations spread
+evenly over the sphere kill well under 1 % at any size up to 6 km (installations untouched beyond about 1,300 km for 5.5 km); the
+global effects (dust, cold, famine, fires) are not in DamageSim3D, so the sweep adds a Pulsar estimate: a logistic curve in log energy
+through about 25 % dead at 3e5 Mt and 95 % at 1e7 Mt (from memory: Chapman and Morrison 1994, Toon et al. 1997; verify). 5.5 km at
+17 km/s is 8.2e6 Mt, 0.08 × Chicxulub, and leaves about 6 % alive. The angle changes only the crater in this model.
+
