@@ -1,3 +1,4 @@
+using Pulsar4X.Galaxy;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -37,6 +38,8 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     [JsonProperty] public double RadiusM { get; internal set; }
     /// <summary>Speed relative to the target at impact, m/s.</summary>
     [JsonProperty] public double ImpactSpeedMs { get; internal set; }
+    /// <summary>Impact angle from the target's horizontal, degrees (90: straight down; 45 is the most likely angle, verify).</summary>
+    [JsonProperty] public double ImpactAngleDeg { get; internal set; } = AsteroidFactory.DefaultDoomAngleDeg;
 
     /// <summary>
     /// Catastrophic disruption threshold Q*D, J/kg: the energy per kilogram that leaves no fragment bigger than half the mass.
@@ -100,6 +103,7 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         MassKg = other.MassKg;
         RadiusM = other.RadiusM;
         ImpactSpeedMs = other.ImpactSpeedMs;
+        ImpactAngleDeg = other.ImpactAngleDeg;
         DisruptionEnergyJPerKg = other.DisruptionEnergyJPerKg;
         DeliveredEnergyJ = other.DeliveredEnergyJ;
         DeflectionDeltaVMs = other.DeflectionDeltaVMs;

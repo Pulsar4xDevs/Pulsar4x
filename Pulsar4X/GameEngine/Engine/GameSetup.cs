@@ -372,8 +372,14 @@ public static class GameSetup
         double? doomDays = modDataStore.ScenarioDefaultStart?.DoomAsteroidDays;
         Entity? doomAsteroid = null;
         if (request.EleStart && !request.SystemId.Equals("random"))
+        {
+            var start = modDataStore.ScenarioDefaultStart;
+            double years = doomDays is { } days ? days / 365.25 : request.DoomAsteroidYears;
+            var (mass, radius) = AsteroidFactory.DoomMassAndRadius(modDataStore, start?.DoomAsteroidDiameterM, start?.DoomAsteroidMaterial);
             doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
-                doomDays is { } days ? days / 365.25 : request.DoomAsteroidYears);
+                game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365.25 * years), mass, radius,
+                impactSpeedMs: start?.DoomAsteroidSpeedMs, angleDeg: start?.DoomAsteroidAngleDeg ?? AsteroidFactory.DefaultDoomAngleDeg);
+        }
 
         // Create starting people
         var scientistDB = CommanderFactory.CreateScientist(game);
