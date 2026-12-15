@@ -107,6 +107,8 @@ public static class ColonyImpact
     /// <summary>Health lost at the 5 psi radius.</summary>
     public const double BlastLossAtR5 = 0.8;
     public const double JPerMt = 4.184e15;
+    /// <summary>Health losses below this are dropped.</summary>
+    public const double MinLoss = 0.01;
     /// <summary>Regolith over the land planet's crust, metres.</summary>
     public const double LandSedimentM = 200;
     /// <summary>The land planet's crust as a share of its radius (Earth: 30 km of 6371; verify).</summary>
@@ -203,7 +205,12 @@ public static class ColonyImpact
             int k = Math.Min(bins - 1, (int)(d / block));
             double pile = Math.Max(0, -column[k]);
             double blast = BlastLoss(energy, d, air);
+            // Below a per cent of health lost, nothing is counted (a window rattled kilometres away).
+            if (blast < MinLoss)
+                blast = 0;
             double ejecta = EjectaLoss(pile, cell.Max.Z);
+            if (ejecta < MinLoss)
+                ejecta = 0;
             float health;
             string cause;
             if (crater.RadiusM > 0 && d - half < crater.RadiusM)
@@ -330,19 +337,6 @@ public static class ColonyImpact
             sectionEngine, sectionStatus, sectionWall, scale, sectionCrater, fates, killed, damaged, destroyed, sequence);
     }
 
-    /// <summary>The 3D X-ray category of a facility kind (its colour in the viewer).</summary>
-    public static string CategoryOf(string kind) => kind switch
-    {
-        "fuel" => "FuelTank",
-        "power" => "Reactor",
-        "storage" or "logistics" => "Cargo",
-        "spaceport" or "launch" or "shipyard" => "Engine",
-        "research" or "admin" or "academy" => "Bridge",
-        "habitat" => "Sensor",
-        "industry" or "refinery" => "Weapon",
-        _ => kind,
-    };
-
     /// <summary>Ground tiles across, for the X-ray's crater surface.</summary>
     public const int GroundTiles = 40;
 
@@ -394,7 +388,8 @@ public static class ColonyImpact
             foreach (var p in cell.Pieces)
             {
                 double drop = patch.CurvatureDropM(Math.Sqrt(p.Centre.X * p.Centre.X + p.Centre.Y * p.Centre.Y));
-                modules.Add(new ReplayModule3D(p.SlotId, $"{cell.Name} ({p.ZoneId}, {p.Rise})", CategoryOf(cell.Kind),
+                string units = cell.SlotIds.Count > 1 ? $" x{cell.SlotIds.Count}" : "";
+                modules.Add(new ReplayModule3D(p.SlotId, $"{cell.Name}{units} ({p.ZoneId}, {p.Rise})", cell.Kind,
                     new Vec3d(p.Min.X, p.Min.Y, p.Min.Z - drop), new Vec3d(p.Max.X, p.Max.Y, p.Max.Z - drop), 100));
             }
         var model = new ReplayModel3D(verts, plates, modules, 2 * half, 2 * half, Math.Max(site.TopM, 1));
@@ -418,7 +413,9 @@ public static class ColonyImpact
         var ev = new ReplayShotEvent(tHit, "Impact", impact, null, 90, 0, 0, 0, true, spec.SpeedMs, 0, note, null);
         var shot = new ReplayShot(0, 0, Math.Max(end, tHit), FormattableString.Invariant($"{spec.RockDiameterM:0} m rock"), "kinetic", "Impact",
             null, 0, 0, 0, false, new[] { ev }, 0);
-        var status = fates.SelectMany(f => f.SlotIds.Select(s => new ReplayModuleStatus(s, 100 * f.HealthBefore, 100 * f.HealthAfter, 100, false, false, false))).ToList();
+        // One row per cell, under the slot its 3D pieces carry (the cell's first installation); the cell's others share its fate.
+        var status = fates.Where(f => f.SlotIds.Count > 0)
+            .Select(f => new ReplayModuleStatus(f.SlotIds[0], 100 * f.HealthBefore, 100 * f.HealthAfter, 100, false, false, false)).ToList();
         var replay = engine ?? new DamageReplay(Array.Empty<ReplayMoment>(), Array.Empty<ReplayKeyframe>(), Array.Empty<ReplayFrame>(), Array.Empty<ReplayTrack>());
         return replay with { Frames = frames, Model = model, Shots = new[] { shot }, Modules = status };
     }

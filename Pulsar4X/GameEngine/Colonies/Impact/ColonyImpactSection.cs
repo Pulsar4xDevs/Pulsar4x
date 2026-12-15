@@ -116,18 +116,14 @@ public sealed record ColonyImpactSection(ColonySideCut Cut, ShipScene Scene, dou
     public Vec3d ToModel(double eastOfImpactM, double upM) => new(eastOfImpactM * Scale, upM * Scale, 0);
 
     /// <summary>
-    /// The hole the engine dug, read from its replay: in each column of cells, how much of the ground that stood below the original
-    /// surface at the first keyframe is gone at the last, in real metres (X east of the impact point, positive a hole). Null when the
-    /// replay has fewer than two keyframes of the section.
+    /// The hole the engine dug, read from its last keyframe of the section: in each column of cells, how much of the ground that the
+    /// scene had below the original surface (its regolith and rock blocks) is no longer ground, in real metres (X east of the impact
+    /// point, positive a hole). Null when the replay has no keyframe of the section.
     /// </summary>
     public IReadOnlyList<(double EastM, double HoleM)>? HoleProfile(DamageReplay? replay)
     {
-        var frames = replay?.Keyframes?.Where(k => k.SliceId == null || k.SliceId == ColonySceneBuilder.SideSliceId).ToList();
-        if (frames == null || frames.Count < 2)
-            return null;
-        var a = frames[0];
-        var b = frames[^1];
-        if (a.Columns != b.Columns || a.Rows != b.Rows || a.CellMaterial.Length != b.CellMaterial.Length)
+        var b = replay?.Keyframes?.LastOrDefault(k => k.SliceId == null || k.SliceId == ColonySceneBuilder.SideSliceId);
+        if (b == null || b.Columns <= 0 || b.Rows <= 0)
             return null;
         var ground = new HashSet<int>();
         for (int i = 0; i < Scene.Materials.Count; i++)
@@ -136,23 +132,24 @@ public sealed record ColonyImpactSection(ColonySideCut Cut, ShipScene Scene, dou
             if (key == ColonySceneBuilder.RegolithMaterial || key == ColonySceneBuilder.RockMaterial)
                 ground.Add(i);
         }
-        double cw = a.BoundsM.Width / a.Columns, ch = a.BoundsM.Height / a.Rows;
-        var profile = new List<(double, double)>(a.Columns);
-        for (int c = 0; c < a.Columns; c++)
+        var groundBlocks = Scene.Slices[0].Blocks.Where(x => x.SlotId is ColonySceneBuilder.RegolithSlot or ColonySceneBuilder.RockSlot).Select(x => x.BoundsM).ToList();
+        double cw = b.BoundsM.Width / b.Columns, ch = b.BoundsM.Height / b.Rows;
+        var profile = new List<(double, double)>(b.Columns);
+        for (int c = 0; c < b.Columns; c++)
         {
+            double x = b.BoundsM.X + (c + 0.5) * cw;
             int lost = 0;
-            for (int r = 0; r < a.Rows; r++)
+            for (int r = 0; r < b.Rows; r++)
             {
-                double y = a.BoundsM.Y + (r + 0.5) * ch;
-                if (y > 0)
+                double y = b.BoundsM.Y + (r + 0.5) * ch;
+                if (y > 0 || !groundBlocks.Any(g => g.Contains(new Vec2d(x, y))))
                     continue;
-                int k = r * a.Columns + c;
-                bool was = a.CellMaterial[k] != 255 && ground.Contains(a.CellMaterial[k]);
-                bool now = b.CellMaterial[k] != 255 && ground.Contains(b.CellMaterial[k]);
-                if (was && !now)
+                int k = r * b.Columns + c;
+                if (k >= b.CellMaterial.Length)
+                    continue;
+                if (b.CellMaterial[k] == 255 || !ground.Contains(b.CellMaterial[k]))
                     lost++;
             }
-            double x = a.BoundsM.X + (c + 0.5) * cw;
             profile.Add((x / Scale, lost * ch / Scale));
         }
         return profile;
