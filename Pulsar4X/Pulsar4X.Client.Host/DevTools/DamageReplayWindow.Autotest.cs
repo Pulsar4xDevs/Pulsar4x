@@ -72,6 +72,21 @@ namespace Pulsar4X.Client
 
         internal bool AutotestExporting => _export != null;
 
+        /// <summary>Moves the step slider: 0 is before the hit, a negative step the last one.</summary>
+        internal void AutotestSetStep(int step)
+        {
+            var r = _records.FirstOrDefault(x => x.Sequence == _selectedSequence);
+            _step = step < 0 && r != null ? StepCount(r) : System.Math.Max(0, step);
+            _playing = false;
+        }
+
+        /// <summary>Turns the X-ray camera to <paramref name="yawDeg"/>, <paramref name="pitchDeg"/>, its distance times <paramref name="zoom"/>.</summary>
+        internal void AutotestXRayView(float yawDeg, float pitchDeg, float zoom = 1f)
+        {
+            _xrayCamera.SetView(yawDeg, pitchDeg);
+            _xrayCamera.Distance *= zoom;
+        }
+
         /// <summary>The last export's file, or why it stopped.</summary>
         internal (string? SavedPath, string? Message) AutotestExportResult => (_exportSavedPath, _exportMessage);
     }

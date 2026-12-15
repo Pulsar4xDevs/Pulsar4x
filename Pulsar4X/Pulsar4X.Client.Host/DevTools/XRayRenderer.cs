@@ -51,14 +51,15 @@ namespace Pulsar4X.Client
             Target += (-Right * dx + Up * dy) * k;
         }
 
-        public void Zoom(float wheel) => Distance = Math.Clamp(Distance * MathF.Pow(0.88f, wheel), 2f, 2000f);
+        public void Zoom(float wheel) => Distance = Math.Clamp(Distance * MathF.Pow(0.88f, wheel), 2f, 50000f);
 
         public void Update(Vector2 viewportMin, Vector2 viewportSize)
         {
             _vpMin = viewportMin;
             _vpSize = new Vector2(MathF.Max(viewportSize.X, 1), MathF.Max(viewportSize.Y, 1));
             var view = Matrix4x4.CreateLookAt(Eye, Target, MathF.Abs(MathF.Sin(Pitch)) > 0.999f ? Vector3.UnitX : Vector3.UnitZ);
-            var proj = Matrix4x4.CreatePerspectiveFieldOfView(FovDeg * MathF.PI / 180f, _vpSize.X / _vpSize.Y, 0.1f, 5000f);
+            // A colony site is kilometres across: the far plane follows the camera out.
+            var proj = Matrix4x4.CreatePerspectiveFieldOfView(FovDeg * MathF.PI / 180f, _vpSize.X / _vpSize.Y, MathF.Max(0.1f, Distance * 1e-4f), MathF.Max(5000f, Distance * 6f));
             _viewProj = view * proj;
         }
 
@@ -173,6 +174,16 @@ namespace Pulsar4X.Client
             "Sensor" => new(0.45f, 0.92f, 0.90f),
             "Weapon" => new(0.82f, 0.82f, 0.82f),
             "Cargo" => new(0.62f, 0.45f, 0.28f),
+            // A colony site's facility kinds (ColonyImpact.ReplayModel).
+            "habitat" => new(0.95f, 0.95f, 0.85f),
+            "mine" => new(0.70f, 0.55f, 0.35f),
+            "fuel" => new(0.25f, 0.80f, 0.35f),
+            "power" => new(0.30f, 0.80f, 1.00f),
+            "storage" or "logistics" => new(0.62f, 0.45f, 0.28f),
+            "industry" or "refinery" => new(0.82f, 0.82f, 0.82f),
+            "admin" or "research" or "academy" => new(0.30f, 0.55f, 1.00f),
+            "spaceport" or "launch" or "shipyard" => new(0.62f, 0.48f, 1.00f),
+            "farm" => new(0.55f, 0.85f, 0.30f),
             _ => new(0.50f, 0.55f, 0.62f),
         };
 
@@ -529,6 +540,7 @@ namespace Pulsar4X.Client
             "ShellStopped" => "STOPPED",
             "DebrisCloud" => FormattableString.Invariant($"DEBRIS CLOUD {e.VelocityBeforeMs / 1000:F1} km/s"),
             "PlateFractured" => "PLATE CRACKED",
+            "Impact" => e.Note ?? "IMPACT",
             _ => "",
         };
     }

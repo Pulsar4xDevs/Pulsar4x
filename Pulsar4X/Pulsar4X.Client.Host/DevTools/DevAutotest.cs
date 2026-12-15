@@ -27,6 +27,9 @@ namespace Pulsar4X.Client
     public sealed class DevAutotest
     {
         public const string Flag = "--dev-autotest";
+        /// <summary>With <see cref="Flag"/>: play the colony impact scenario instead (<see cref="ColonyScript"/>).</summary>
+        public const string ColonyFlag = "--dev-autotest-colony-impact";
+        const string ColonyScenario = "Pulsar4x.Scenario.WarpTechStart";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -52,14 +55,16 @@ namespace Pulsar4X.Client
             return i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[i + 1] : Path.Combine(Path.GetTempPath(), "pulsar4x-autotest");
         }
 
-        public DevAutotest(PulsarMainWindow window, string folder)
+        public static bool ColonyFrom(string[] args) => args.Any(a => string.Equals(a, ColonyFlag, StringComparison.OrdinalIgnoreCase));
+
+        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = Script().GetEnumerator();
+            _script = (colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -310,6 +315,91 @@ namespace Pulsar4X.Client
             }
             else
                 Log("The fight recorded no replay");
+        }
+
+        /// <summary>
+        /// The colony impact play test (<see cref="ColonyFlag"/>): the quickstart (Warp Tech Start) Earth colony, a 10 m rock on its
+        /// City Hall (<see cref="Pulsar4X.Colonies.Impact.ColonyImpact"/>: the planet impact model's crater, SandSim's section, written back
+        /// to the colony), then the Hit Replay viewer: the 3D X-ray before and after from three angles, the plan (SandSim's section),
+        /// the modules table, an MP4 of the X-ray; then a 50 m rock on the colony's centre, the same way.
+        /// </summary>
+        IEnumerable<int> ColonyScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {ColonyScenario}");
+            var activation = lifecycle.QuickstartScenario(ColonyScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            // The player's home colony: the one in the start system with the most installations.
+            var colony = game.Systems.Single(s => s.ID == activation.SystemId).GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()
+                .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            var installations = colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count;
+            Log($"Colony {NameOf(colony)}: {installations} installations; damage engines: " + string.Join(", ", game.Damage.Registry.Engines.Select(e => $"{e.Id} {e.Version}")));
+            yield return 30;
+            Shot("c01-map-start");
+            yield return 2;
+
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            yield return SettleFrames;
+            viewer.AutotestToggleMaximised();
+            // The 10 m rock lands on the City Hall (the first admin building), so the section cuts it.
+            var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
+            var hall = site.Cells.FirstOrDefault(c => c.Kind == "admin") ?? site.Cells[0];
+            Log(FormattableString.Invariant($"Site: {site.LengthM:0} x {site.WidthM:0} m, {site.Cells.Count} cells, {site.Pieces.Count()} pieces, {site.Digs.Count} digs, top {site.TopM:0} m, ground to {site.BottomM:0} m; 10 m rock aimed at {hall.Name} ({hall.Centre.X:0}, {hall.Centre.Y:0})"));
+            foreach (var (tag, spec, simS, wallS) in new[]
+                     {
+                         ("10m", new Pulsar4X.Colonies.Impact.ColonyImpactSpec($"10 m rock on the {hall.Name}", 10, 17000, hall.Centre.X, hall.Centre.Y), 5.0, 90.0),
+                         ("50m", new Pulsar4X.Colonies.Impact.ColonyImpactSpec("50 m rock on the colony centre", 50, 17000, 0, 0), 10.0, 120.0),
+                     })
+            {
+                var sw = Stopwatch.StartNew();
+                var o = Pulsar4X.Colonies.Impact.ColonyImpact.Run(colony, spec, new Pulsar4X.Colonies.Impact.ColonyImpactOptions { PlanetSimS = simS, PlanetWallS = wallS });
+                Log(FormattableString.Invariant($"{spec.Name}: {sw.Elapsed.TotalSeconds:0.0} s wall; crater {o.Crater}; planet {o.PlanetSimS:0.0} s in {o.PlanetWallS:0.0} s at level {o.PlanetLevel}; ")
+                    + FormattableString.Invariant($"section {o.SectionEngine} {o.SectionStatus} {o.SectionWallS:0.0} s 1:{1 / o.SectionScale:0}; destroyed {o.InstallationsDestroyed}, damaged {o.InstallationsDamaged}, killed {o.Killed}; replay {o.ReplaySequence}"));
+                foreach (var f in o.Fates.OrderBy(f => f.DistanceM))
+                    Log(FormattableString.Invariant($"   {f.Name} x{f.SlotIds.Count} at {f.DistanceM:0} m: {f.HealthBefore:0.00} -> {f.HealthAfter:0.00} {f.Cause}"));
+                yield return SettleFrames;
+                viewer.AutotestSelectNewestRecord();
+                viewer.AutotestShowTab("3D X-ray");
+                yield return SettleFrames;
+                viewer.AutotestSetStep(0);
+                yield return SettleFrames;
+                Shot($"c02-{tag}-xray-before");
+                yield return 2;
+                viewer.AutotestSetStep(-1);
+                yield return SettleFrames;
+                Shot($"c03-{tag}-xray-after");
+                yield return 2;
+                viewer.AutotestXRayView(90f, 89.5f, 0.9f);
+                yield return SettleFrames;
+                Shot($"c04-{tag}-xray-after-top");
+                yield return 2;
+                viewer.AutotestXRayView(180f, 12f, 0.45f);
+                yield return SettleFrames;
+                Shot($"c05-{tag}-xray-after-low-close");
+                yield return 2;
+                foreach (var tab in new[] { "Plan", "Modules" })
+                {
+                    viewer.AutotestShowTab(tab);
+                    yield return SettleFrames;
+                    Shot($"c06-{tag}-" + FileSafe(tab));
+                    yield return 2;
+                }
+                {
+                    viewer.AutotestShowTab("3D X-ray");
+                    yield return SettleFrames;
+                    viewer.AutotestXRayView(135f, 40f, 1f / 0.45f / 0.9f);
+                    viewer.AutotestSetStep(0);
+                    yield return SettleFrames;
+                    foreach (int w in Export(viewer, $"colony-impact-{tag}-xray"))
+                        yield return w;
+                }
+            }
+            Log($"Installations left: {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}");
         }
 
         /// <summary>Exports what the viewer shows to MP4, waits for it, and copies the video into the folder as <paramref name="name"/>.mp4.</summary>

@@ -381,7 +381,7 @@ namespace Pulsar4X.Client
             if (r.Replay == null)
                 ImGui.TextDisabled("The engine recorded no replay frames: showing before and after only.");
 
-            if (_keyframes.Count > 0)
+            if (_keyframes.Count > 0 && r.Replay?.Model == null)
             {
                 DisplayKeyframeControls(r);
                 var kfHealth = HealthAtKeyframe(r, _playStep, _keyframes.Count);
@@ -437,7 +437,10 @@ namespace Pulsar4X.Client
             _xrayTabShown = false;
             if (TabItem.Begin("Plan", TabFlags("Plan")))
             {
-                DisplayPlan(r, health, timeS);
+                if (_keyframes.Count > 0)
+                    DisplayKeyframeTab(r);
+                else
+                    DisplayPlan(r, health, timeS);
                 ImGui.EndTabItem();
             }
             if (replay.Model != null && TabItem.Begin("3D X-ray", TabFlags("3D X-ray")))
@@ -1179,6 +1182,12 @@ namespace Pulsar4X.Client
             {
                 _xrayRecord = r;
                 _xrayCamera.Frame(model);
+                // A colony site's ground is the crater: drawn solid enough to read, from higher up.
+                if (IsColonySite(model))
+                {
+                    _xrayOptions.HullAlpha = Math.Max(_xrayOptions.HullAlpha, 0.45f);
+                    _xrayCamera.SetView(135f, 40f);
+                }
             }
             int colour = (int)_xrayOptions.HullColour;
             ImGui.SetNextItemWidth(110);
@@ -1233,6 +1242,31 @@ namespace Pulsar4X.Client
             PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS);
         }
 
+        /// <summary>The keyframe step of <see cref="DisplayKeyframeTab"/>, kept apart from the frame step the other tabs share.</summary>
+        int _keyframeStep;
+
+        /// <summary>
+        /// An engine's keyframes (a grid engine's section) as a tab beside a 3D model (a colony impact: SandSim's section under Pulsar's
+        /// colony site). The keyframe controls run their own playhead.
+        /// </summary>
+        void DisplayKeyframeTab(DamageReplayRecord r)
+        {
+            int frameStep = _step;
+            _step = Math.Clamp(_keyframeStep, 0, _keyframes.Count - 1);
+            DisplayKeyframeControls(r);
+            var kfHealth = HealthAtKeyframe(r, _playStep, _keyframes.Count);
+            DisplayViewControls(true);
+            float height = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
+            DrawCanvas(r, kfHealth, _step, _playStep, DamageReplayGridRaster.TimeAt(_keyframes, _playStep), _keyframes[_step],
+                new Vector2(ImGui.GetContentRegionAvail().X, height));
+            DisplaySlotTable(r, kfHealth);
+            _keyframeStep = _step;
+            _step = frameStep;
+        }
+
+        /// <summary>A colony impact's model (Pulsar's colony site, <c>ColonyImpact.ReplayModel</c>): its plates are the ground.</summary>
+        static bool IsColonySite(ReplayModel3D model) => model.Plates.Count > 0 && model.Plates[0].Zone is "Ground" or "Crater";
+
         /// <summary>The X-ray of <see cref="DisplayXRay"/> drawn into <paramref name="draw"/>, on screen or into a video frame.</summary>
         void PaintXRay(ImDrawListPtr draw, Vector2 origin, Vector2 size, XRayRenderer xray, XRayCamera camera, DamageReplayRecord r, DamageReplay replay, double timeS,
             bool help = true)
@@ -1245,7 +1279,14 @@ namespace Pulsar4X.Client
             xray.Draw(draw);
             string when = timeS < 0 ? "before" : FormattableString.Invariant($"t = {timeS * 1e3:0.###} ms");
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1),
-                FormattableString.Invariant($"{r.EngineId}'s own model: {model.LengthM:0.#} x {model.BeamM:0.#} x {model.HeightM:0.#} m, {model.Plates.Count} plates, {model.Modules.Count} modules   {when}"));
+                IsColonySite(model)
+                    ? FormattableString.Invariant($"Colony site: {model.LengthM:0} x {model.BeamM:0} m of ground, {model.Modules.Count} installation pieces, section by {r.EngineId}   {when}")
+                    : FormattableString.Invariant($"{r.EngineId}'s own model: {model.LengthM:0.#} x {model.BeamM:0.#} x {model.HeightM:0.#} m, {model.Plates.Count} plates, {model.Modules.Count} modules   {when}"));
+            if (IsColonySite(model))
+                draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
+                    ? "drag: orbit   right drag: pan   wheel: zoom. Pulsar's 3D colony site; the ground is after the impact (crater from the planet impact model)."
+                    : "Pulsar's 3D colony site; the ground is after the impact (crater from the planet impact model).");
+            else
             draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
                 ? "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. The engine places modules itself: not the designer's layout."
                 : "The engine places modules itself: not the designer's layout.");
