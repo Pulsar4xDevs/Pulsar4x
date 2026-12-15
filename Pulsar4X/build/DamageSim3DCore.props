@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    A compile-time reference to DamageSim3D.Core.dll from the packaged DamageSim3D plugin, for GameEngine's colony impact
+    (Colonies/Impact/ColonyImpact.cs calls DamageSim3D's colony damage model, DamageSim3D.Core.Planet). Only the plain library is
+    referenced, not the plugin: the plugin stays a run-time damage engine (build/DamageSim3D.props). The dll is copied to the output
+    by the normal rules for a referenced dll; the plugin's load context then uses this same copy (it takes any assembly the host has
+    already loaded, GameEngine/Damage/DamagePluginLoadContext.cs), which is the same file the package carries. Updating it is
+    tools/update-damagesim3d.sh. With DamageSim3DPath set (see build/DamageSim3D.props), that folder's DamageSim3D.Core.dll.
+    A plain <Reference> is not passed on through a ProjectReference, so a project that names a DamageSim3D type imports this too.
+  -->
+  <PropertyGroup>
+    <DamageSim3DCoreFolder Condition="'$(DamageSim3DPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(DamageSim3DPath)'))</DamageSim3DCoreFolder>
+    <DamageSim3DCoreFolder Condition="'$(DamageSim3DPath)' == ''">$(MSBuildThisFileDirectory)../lib/DamageSim3D/</DamageSim3DCoreFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="DamageSim3D.Core">
+      <HintPath>$(DamageSim3DCoreFolder)DamageSim3D.Core.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

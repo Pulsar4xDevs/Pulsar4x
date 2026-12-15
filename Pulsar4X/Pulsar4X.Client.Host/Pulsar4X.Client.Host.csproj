@@ -54,4 +54,5 @@
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
   <Import Project="$(MSBuildThisFileDirectory)../build/SandSim.props" />
   <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3D.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3DCore.props" />
 </Project>

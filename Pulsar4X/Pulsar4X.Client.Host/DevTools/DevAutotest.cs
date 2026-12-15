@@ -319,9 +319,9 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The colony impact play test (<see cref="ColonyFlag"/>): the quickstart (Warp Tech Start) Earth colony, a 10 m rock on its
-        /// City Hall (<see cref="Pulsar4X.Colonies.Impact.ColonyImpact"/>: the planet impact model's crater, SandSim's section, written back
-        /// to the colony), then the Hit Replay viewer: the 3D X-ray before and after from three angles, the plan (SandSim's section),
-        /// the modules table, an MP4 of the X-ray; then a 50 m rock on the colony's centre, the same way.
+        /// City Hall (<see cref="Pulsar4X.Colonies.Impact.ColonyImpact"/>: DamageSim3D's colony damage model, written back to the colony,
+        /// with the optional SandSim section for the Plan tab), then the Hit Replay viewer: the 3D X-ray before and after from three
+        /// angles, the plan, the modules table, an MP4 of the X-ray; then a 50 m rock on the colony's centre, the same way (no section).
         /// </summary>
         IEnumerable<int> ColonyScript()
         {
@@ -350,18 +350,18 @@ namespace Pulsar4X.Client
             var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
             var hall = site.Cells.FirstOrDefault(c => c.Kind == "admin") ?? site.Cells[0];
             Log(FormattableString.Invariant($"Site: {site.LengthM:0} x {site.WidthM:0} m, {site.Cells.Count} cells, {site.Pieces.Count()} pieces, {site.Digs.Count} digs, top {site.TopM:0} m, ground to {site.BottomM:0} m; 10 m rock aimed at {hall.Name} ({hall.Centre.X:0}, {hall.Centre.Y:0})"));
-            foreach (var (tag, spec, simS, wallS) in new[]
+            foreach (var (tag, spec, section) in new[]
                      {
-                         ("10m", new Pulsar4X.Colonies.Impact.ColonyImpactSpec($"10 m rock on the {hall.Name}", 10, 17000, hall.Centre.X, hall.Centre.Y), 5.0, 90.0),
-                         ("50m", new Pulsar4X.Colonies.Impact.ColonyImpactSpec("50 m rock on the colony centre", 50, 17000, 0, 0), 10.0, 120.0),
+                         ("10m", new Pulsar4X.Colonies.Impact.ColonyImpactSpec($"10 m rock on the {hall.Name}", 10, 17000, hall.Centre.X, hall.Centre.Y), true),
+                         ("50m", new Pulsar4X.Colonies.Impact.ColonyImpactSpec("50 m rock on the colony centre", 50, 17000, 0, 0), false),
                      })
             {
                 var sw = Stopwatch.StartNew();
-                var o = Pulsar4X.Colonies.Impact.ColonyImpact.Run(colony, spec, new Pulsar4X.Colonies.Impact.ColonyImpactOptions { PlanetSimS = simS, PlanetWallS = wallS });
-                Log(FormattableString.Invariant($"{spec.Name}: {sw.Elapsed.TotalSeconds:0.0} s wall; crater {o.Crater}; planet {o.PlanetSimS:0.0} s in {o.PlanetWallS:0.0} s at level {o.PlanetLevel}; ")
-                    + FormattableString.Invariant($"section {o.SectionEngine} {o.SectionStatus} {o.SectionWallS:0.0} s 1:{1 / o.SectionScale:0}; destroyed {o.InstallationsDestroyed}, damaged {o.InstallationsDamaged}, killed {o.Killed}; replay {o.ReplaySequence}"));
+                var o = Pulsar4X.Colonies.Impact.ColonyImpact.Run(colony, spec, new Pulsar4X.Colonies.Impact.ColonyImpactOptions { Section = section });
+                Log(FormattableString.Invariant($"{spec.Name}: {sw.Elapsed.TotalSeconds:0.000} s wall ({o.Timings}); crater {o.Crater}; ")
+                    + FormattableString.Invariant($"section {(section ? $"{o.SectionEngine} {o.SectionStatus} {o.SectionWallS:0.0} s 1:{1 / o.SectionScale:0}" : "off")}; destroyed {o.InstallationsDestroyed}, damaged {o.InstallationsDamaged}, killed {o.Killed} of {o.Population}; replay {o.ReplaySequence}"));
                 foreach (var f in o.Fates.OrderBy(f => f.DistanceM))
-                    Log(FormattableString.Invariant($"   {f.Name} x{f.SlotIds.Count} at {f.DistanceM:0} m: {f.HealthBefore:0.00} -> {f.HealthAfter:0.00} {f.Cause}"));
+                    Log(FormattableString.Invariant($"   {f.Name} x{f.SlotIds.Count} ({f.Hardness}, cover {f.BurialM:0} m) at {f.DistanceM:0} m: {f.HealthBefore:0.00} -> {f.HealthAfter:0.00}, {f.Destroyed} destroyed, {f.Cause}; {f.OverpressurePa / 1000:0.#} kPa, {f.ThermalJPerM2 / 1e6:0.##} MJ/m2; {f.Killed} of {f.People} killed"));
                 yield return SettleFrames;
                 viewer.AutotestSelectNewestRecord();
                 viewer.AutotestShowTab("3D X-ray");

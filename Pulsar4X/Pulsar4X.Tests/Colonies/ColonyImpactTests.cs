@@ -9,6 +9,7 @@ using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Colonies.Layout;
+using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
@@ -100,13 +101,23 @@ public class ColonyImpactTests
         Assert.That(z, Is.EqualTo(patch.BodyRadiusM).Within(1));
     }
 
+    /// <summary>A land planet of Earth's proportions (iron core, mantle, 30 km crust, 200 m regolith; verify), for the planet model's own tests.</summary>
+    static PlanetModel LandPlanet(double r) => new(new[]
+    {
+        new PlanetLayer(PlanetModel.Iron, 3480.0 / 6371 * r),
+        new PlanetLayer(PlanetModel.Mantle, (1 - 30.0 / 6371) * r),
+        new PlanetLayer(PlanetModel.Crust, r - 200),
+        new PlanetLayer(PlanetModel.Sediment, r),
+    });
+
+    /// <summary>Our planet model copy's optional surface loads (from the first colony impact; the colony impact no longer uses them).</summary>
     [Test]
     public void SurfaceLoads_JoinTheUndisturbedPlanet_AndItStaysAtRest()
     {
         var config = new PlanetImpactConfig { MaxLevel = 6, ImpactorMassKg = 0, RefineRadiusM = 20_000, Threads = 2,
             SurfaceLoads = new[] { new SurfaceLoad(500, 3e9), new SurfaceLoad(4000, 2e9) } };
-        var bare = new PlanetImpactSim(config with { SurfaceLoads = null }, ColonyImpact.LandPlanet(6.371e6));
-        var loaded = new PlanetImpactSim(config, ColonyImpact.LandPlanet(6.371e6));
+        var bare = new PlanetImpactSim(config with { SurfaceLoads = null }, LandPlanet(6.371e6));
+        var loaded = new PlanetImpactSim(config, LandPlanet(6.371e6));
         Assert.That(loaded.LoadMassUnits, Is.EqualTo(5000));
         Assert.That(loaded.MassIn - bare.MassIn, Is.EqualTo((Int128)5000));
         for (int i = 0; i < 20; i++)
@@ -135,15 +146,59 @@ public class ColonyImpactTests
     }
 
     [Test]
-    public void Rules_Blast_AndEjecta()
+    public void Installations_MapOntoDamageSim3DStructures_FromTheModData()
     {
-        double mt = ColonyImpact.JPerMt;
-        Assert.That(ColonyImpact.R5M(mt), Is.EqualTo(1100).Within(1e-6));
-        Assert.That(ColonyImpact.BlastLoss(mt, 1100, true), Is.EqualTo(0.8).Within(1e-9));
-        Assert.That(ColonyImpact.BlastLoss(mt, 1100, false), Is.EqualTo(0));
-        Assert.That(ColonyImpact.EjectaLoss(5, 10), Is.EqualTo(0.5));
-        Assert.That(ColonyImpact.LevelFor(200), Is.EqualTo(12));
-        Assert.That(ColonyImpact.LevelFor(10), Is.EqualTo(15));
+        var site = ColonySite3DBuilder.Build(_colony);
+        var instances = _colony.GetDataBlob<ComponentInstancesDB>();
+        // Every facility with a Site in the base mod has one; installations without a Site (a sensor mount) are Medium.
+        int withSite = 0;
+        foreach (var cell in site.Cells)
+        {
+            var shape = site.Layout.Lots[cell.Lot].Shape;
+            TestContext.Out.WriteLine($"{cell.Name}: {shape.Site?.Kind ?? "(no site)"} {shape.Site?.Hardness}");
+            Assert.That(ColonyImpact.HardnessOf(site, cell), Is.EqualTo(shape.Site?.Hardness));
+            if (shape.Site == null)
+                continue;
+            withSite++;
+            Assert.That(shape.Site.Hardness, Is.Not.Null.And.Not.Empty, cell.Name);
+            Assert.That(ColonyImpact.HardnessOf(shape.Site.Hardness).ToString(), Is.EqualTo(shape.Site.Hardness), cell.Name);
+        }
+        Assert.That(withSite, Is.GreaterThan(site.Cells.Count / 2));
+        Assert.That(ColonyImpact.HardnessOf((string?)null), Is.EqualTo(DamageSim3D.Core.Planet.StructureHardness.Medium));
+        Assert.That(ColonyImpact.HardnessOf("hardened"), Is.EqualTo(DamageSim3D.Core.Planet.StructureHardness.Hardened));
+        // A mine's open pit gives no cover; a cell of buried pieces does.
+        var pit = site.Cells.First(c => c.Pieces.Any(p => p.Rise == RiseForm.Pit));
+        Assert.That(ColonyImpact.BurialOf(pit), Is.EqualTo(0));
+        var bunker = new SiteCell(0, "d", "Bunker", "admin", new Vec3d(0, 0, -20), new Vec3d(10, 10, 1), new[] { "s" }, new[]
+        {
+            new SitePiece("s", 0, 0, "vault", RiseForm.Hall, SiteSolid.Box, new Vec3d(0, 0, -20), new Vec3d(10, 10, -5), true, 1, "rock", BlockContents.Structure, 900, 1),
+            new SitePiece("s", 0, 1, "hatch", RiseForm.Block, SiteSolid.Box, new Vec3d(0, 0, 0), new Vec3d(1, 1, 1), false, 0, "rock", BlockContents.Structure, 100, 1),
+        });
+        Assert.That(ColonyImpact.BurialOf(bunker), Is.EqualTo(5));
+        var s = ColonyImpact.StructureOf(bunker, null, 30, air: false);
+        Assert.That(s.BurialDepthM, Is.EqualTo(5));
+        Assert.That(s.Occupancy, Is.EqualTo(30));
+        Assert.That(s.BlastStrengthPa, Is.EqualTo(double.PositiveInfinity), "no air, no blast");
+        Assert.That(ColonyImpact.StructureOf(bunker, null, 0, air: true).BlastStrengthPa, Is.Null);
+    }
+
+    [Test]
+    public void Split_DestroysWholeInstallations_AndSpreadsTheRestOfTheLoss()
+    {
+        Assert.That(ColonyImpact.Split(4, 0, 0), Is.EqualTo((0, 1.0)));
+        Assert.That(ColonyImpact.Split(4, 1, 1), Is.EqualTo((4, 0.0)));
+        var (k, keep) = ColonyImpact.Split(4, 0.5, 0.5);
+        Assert.That(k, Is.EqualTo(2));
+        Assert.That(keep, Is.EqualTo(1));
+        (k, keep) = ColonyImpact.Split(1, 0.2, 0.6);
+        Assert.That(k, Is.EqualTo(0));
+        // Expected loss 0.2 + 0.5 × 0.4 = 0.4.
+        Assert.That(keep, Is.EqualTo(0.6).Within(1e-12));
+        (k, keep) = ColonyImpact.Split(3, 0.5, 1);
+        // Expected loss 0.75 of 3 = 2.25; 2 destroyed, the third keeps 0.75.
+        Assert.That(k, Is.EqualTo(2));
+        Assert.That(keep, Is.EqualTo(0.75).Within(1e-12));
+        Assert.That(ColonyImpact.Split(1, 0, 0.01).SurvivorKeep, Is.EqualTo(1), "losses under a per cent are dropped");
     }
 
     [Test]
@@ -153,12 +208,13 @@ public class ColonyImpactTests
         var instances = colony.GetDataBlob<ComponentInstancesDB>();
         int before = instances.BySlot.Count;
         var spec = new ColonyImpactSpec("test", 200, 17000, 0, 0);
-        var outcome = ColonyImpact.Run(colony, spec, new ColonyImpactOptions { PlanetSimS = 2, SectionEngineId = SimpleDamageEngine.EngineId });
-        TestContext.Out.WriteLine($"crater {outcome.Crater} wall {outcome.PlanetWallS:0.0} s, destroyed {outcome.InstallationsDestroyed}, killed {outcome.Killed}");
-        Assert.That(outcome.Crater.RadiusM, Is.GreaterThan(500));
+        var outcome = ColonyImpact.Run(colony, spec);
+        TestContext.Out.WriteLine($"crater {outcome.Crater}, destroyed {outcome.InstallationsDestroyed}, killed {outcome.Killed}, {outcome.Timings}");
+        Assert.That(outcome.Crater.RadiusM, Is.GreaterThan(1000), "Collins: a 200 m stony rock at 17 km/s makes a crater a few km across (verify)");
         var near = outcome.Fates.OrderBy(f => f.DistanceM).First();
-        Assert.That(near.Destroyed, Is.True);
+        Assert.That(near.AllDestroyed, Is.True);
         Assert.That(near.Cause, Is.EqualTo("crater"));
+        Assert.That(outcome.Killed, Is.EqualTo(outcome.Population), "everyone is inside the crater");
         foreach (var slot in near.SlotIds)
             Assert.That(instances.BySlot.ContainsKey(slot), Is.False, "destroyed installations are removed");
         Assert.That(instances.BySlot.Count, Is.EqualTo(before - outcome.InstallationsDestroyed));
@@ -169,10 +225,30 @@ public class ColonyImpactTests
         Assert.That(record.Replay!.Model!.Modules.Count, Is.EqualTo(outcome.Site.Pieces.Count()));
         Assert.That(record.Replay.Modules!.Any(m => m.HpAfter == 0), Is.True);
         Assert.That(record.Replay.Model.Plates.Any(p => p.Zone == "Crater"), Is.True);
+        Assert.That(record.EngineId, Is.EqualTo(ColonyImpact.EngineId));
+        Assert.That(record.ComponentsDestroyed, Is.EqualTo(outcome.InstallationsDestroyed));
+    }
+
+    [Test]
+    public void ASmallRockFarAway_HurtsLess_ThanOneOnTheColony()
+    {
+        var (_, a) = Quickstart();
+        var (_, b) = Quickstart();
+        var on = ColonyImpact.Run(a, new ColonyImpactSpec("on", 10, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
+        var far = ColonyImpact.Run(b, new ColonyImpactSpec("far", 10, 17000, 20_000, 0), new ColonyImpactOptions { CaptureReplay = false });
+        TestContext.Out.WriteLine($"on: {on.InstallationsDestroyed} destroyed, {on.Killed} killed; 20 km: {far.InstallationsDestroyed} destroyed, {far.Killed} killed");
+        Assert.That(far.Killed, Is.LessThan(on.Killed));
+        Assert.That(far.InstallationsDestroyed, Is.LessThanOrEqualTo(on.InstallationsDestroyed));
+        Assert.That(far.Fates.All(f => f.DistanceM > 15_000), Is.True);
+        // Deterministic.
+        var (_, c) = Quickstart();
+        var again = ColonyImpact.Run(c, new ColonyImpactSpec("on", 10, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
+        Assert.That(again.Killed, Is.EqualTo(on.Killed));
+        Assert.That(again.Fates.Select(f => f.HealthAfter), Is.EqualTo(on.Fates.Select(f => f.HealthAfter)));
     }
 }
 
-/// <summary>The colony impact runs of the report: 10, 50 and 200 m rocks on the quickstart colony and a near miss. Explicit, slow. Writes to CI_OUT.</summary>
+/// <summary>The colony impact runs of the report: 10, 50 and 200 m rocks on the quickstart colony and a near miss (DamageSim3D's colony model). Explicit. Writes CI_OUT/results.md.</summary>
 [TestFixture, Explicit, Category("Slow"), NonParallelizable]
 public class ColonyImpactRun
 {
@@ -180,40 +256,31 @@ public class ColonyImpactRun
     public void Rocks()
     {
         string outDir = Environment.GetEnvironmentVariable("CI_OUT") ?? Path.Combine(Path.GetTempPath(), "colony-impact");
-        double simS = double.Parse(Environment.GetEnvironmentVariable("CI_SIMS") ?? "20");
         Directory.CreateDirectory(outDir);
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
         var table = new StringBuilder();
-        table.AppendLine("| Rock | Where | Energy | Planet level (block) | Sim s / wall s | Crater depth x diameter | Rim | Section (scale, engine, wall) | Section hole depth x half-width | Destroyed | Damaged | Killed |");
-        table.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
+        table.AppendLine("| Rock | Energy | Crater (destroying radius) | Transient / final diameter | Light / medium / heavy half destroyed by blast | 3rd-degree burns | Destroyed | Damaged | Killed |");
+        table.AppendLine("|---|---|---|---|---|---|---|---|---|");
         var details = new StringBuilder();
-        (Game, Entity) probe = ColonyImpactTests.Quickstart();
-        var layout = ColonySite3DBuilder.Build(probe.Item2);
-        double edge = layout.MaxX;
-        var specs = new[]
-        {
-            new ColonyImpactSpec("10 m on the colony centre", 10, 17000, 0, 0),
-            new ColonyImpactSpec("50 m on the colony centre", 50, 17000, 0, 0),
-            new ColonyImpactSpec("200 m on the colony centre", 200, 17000, 0, 0),
-            new ColonyImpactSpec("50 m near miss, 1.5 km east of the edge", 50, 17000, edge + 1500, 0),
-        };
-        foreach (var spec in specs)
+        var probe = ColonyImpactTests.Quickstart();
+        double edge = ColonySite3DBuilder.Build(probe.Colony).MaxX;
+        foreach (var spec in ColonyImpactTiming.Specs(edge))
         {
             var (game, colony) = ColonyImpactTests.Quickstart();
-            game.Settings.DamageEngineId = DamageEngineRegistry.SandSimEngineId;
-            game.Damage.ResetEngines();
-            var o = ColonyImpact.Run(colony, spec, new ColonyImpactOptions { PlanetSimS = simS, PlanetWallS = 900 });
+            var o = ColonyImpact.Run(colony, spec);
+            var r = o.Radii;
             table.AppendLine(FormattableString.Invariant(
-                $"| {spec.RockDiameterM:0} m | {spec.Name} | {spec.EnergyJ:0.00e0} J ({spec.EnergyJ / ColonyImpact.JPerMt:0.###} Mt) | {o.PlanetLevel} ({o.PlanetBlockM:0} m) | {o.PlanetSimS:0.0} / {o.PlanetWallS:0} | {o.Crater.DepthM:0} m x {2 * o.Crater.RadiusM:0} m | {o.Crater.RimM:0} m | 1:{1 / o.SectionScale:0}, {o.SectionEngine} {o.SectionStatus}, {o.SectionWallS:0.0} s | {o.SectionCrater.DepthM:0.0} m x {o.SectionCrater.RadiusM:0} m | {o.InstallationsDestroyed} | {o.InstallationsDamaged} | {o.Killed:N0} |"));
+                $"| {spec.Name} | {spec.EnergyJ:0.00e0} J ({spec.EnergyJ / ColonyImpact.JPerMt:0.###} Mt) | {o.Crater.RadiusM:0} m | {o.Crater.TransientDiameterM:0} / {o.Crater.FinalDiameterM:0} m | {r.LightStructuresDestroyedM:0} / {r.MediumStructuresDestroyedM:0} / {r.HeavyStructuresDestroyedM:0} m | {r.ThirdDegreeBurnsM:0} m | {o.InstallationsDestroyed} | {o.InstallationsDamaged} | {o.Killed:N0} of {o.Population:N0} |"));
             details.AppendLine($"## {spec.Name}");
             details.AppendLine();
-            details.AppendLine("| Facility | Installations | Distance | Health | Cause | Ejecta pile | Blast loss | Section health |");
-            details.AppendLine("|---|---|---|---|---|---|---|---|");
+            details.AppendLine("| Facility | Installations | Hardness | Cover | Distance | Health | Destroyed | Cause | Overpressure | Heat | Mercalli | Ejecta | People | Killed |");
+            details.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (var f in o.Fates.OrderBy(f => f.DistanceM))
-                details.AppendLine(FormattableString.Invariant(
-                    $"| {f.Name} | {f.SlotIds.Count} | {f.DistanceM:0} m | {f.HealthBefore:0.00} → {f.HealthAfter:0.00} | {f.Cause} | {f.EjectaM:0.0} m | {f.BlastLoss:0.00} | {(f.SectionHealth is float s ? s.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-")} |"));
+                details.AppendLine(string.Create(ci,
+                    $"| {f.Name} | {f.SlotIds.Count} | {f.Hardness} | {f.BurialM:0} m | {f.DistanceM:0} m | {f.HealthBefore:0.00} → {f.HealthAfter:0.00} | {f.Destroyed} | {f.Cause} | {f.OverpressurePa / 1000:0.#} kPa | {f.ThermalJPerM2 / 1e6:0.##} MJ/m² | {f.Mercalli:0.0} | {f.EjectaM:0.###} m | {f.People:N0} | {f.Killed:N0} |"));
             details.AppendLine();
-            TestContext.Out.WriteLine($"{spec.Name}: crater {o.Crater}, wall {o.PlanetWallS:0} s, section {o.SectionEngine} {o.SectionWallS:0.0} s");
+            TestContext.Out.WriteLine($"{spec.Name}: crater {o.Crater}, destroyed {o.InstallationsDestroyed}, killed {o.Killed}, {o.Timings}");
         }
-        File.WriteAllText(Path.Combine(outDir, "results.md"), "# Colony impact runs\n\n" + table + "\n" + details);
+        File.WriteAllText(Path.Combine(outDir, "results.md"), "# Colony impact runs (DamageSim3D colony model)\n\n" + table + "\n" + details);
     }
 }

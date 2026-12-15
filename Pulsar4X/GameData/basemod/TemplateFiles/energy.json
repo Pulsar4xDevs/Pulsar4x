@@ -1110,6 +1110,7 @@
         },
         "Site": {
           "Kind": "power",
+          "Hardness": "Heavy",
           "HeightM": 50,
           "AreaProperty": "Ground Area"
         },
@@ -1299,6 +1300,7 @@
         },
         "Site": {
           "Kind": "power",
+          "Hardness": "Medium",
           "HeightM": 15,
           "AreaProperty": "Ground Area"
         },
@@ -1455,6 +1457,7 @@
         },
         "Site": {
           "Kind": "power",
+          "Hardness": "Hardened",
           "HeightM": 60,
           "AreaProperty": "Ground Area"
         },
@@ -1626,6 +1629,7 @@
         },
         "Site": {
           "Kind": "power",
+          "Hardness": "Light",
           "HeightM": 3,
           "AreaProperty": "Area"
         },
@@ -1781,6 +1785,7 @@
         },
         "Site": {
           "Kind": "power",
+          "Hardness": "Medium",
           "HeightM": 4,
           "AreaProperty": "Ground Area"
         },

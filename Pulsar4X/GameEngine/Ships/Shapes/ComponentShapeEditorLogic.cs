@@ -214,7 +214,7 @@ namespace Pulsar4X.Ships.Shapes
                 Form = spec.Form,
                 Zones = spec.Zones.Select(CopyZone).ToList(),
                 Hardpoints = spec.Hardpoints.Select(h => new ShapeHardpoint { Id = h.Id, Kind = h.Kind, X = h.X, Y = h.Y, Faces = h.Faces }).ToList(),
-                Site = spec.Site == null ? null : new ShapeSite { Kind = spec.Site.Kind, HeightM = spec.Site.HeightM, AreaProperty = spec.Site.AreaProperty },
+                Site = spec.Site == null ? null : new ShapeSite { Kind = spec.Site.Kind, Hardness = spec.Site.Hardness, HeightM = spec.Site.HeightM, AreaProperty = spec.Site.AreaProperty },
             };
         }
 
@@ -451,11 +451,10 @@ namespace Pulsar4X.Ships.Shapes
                 result["Form"] = shapeForm.ToString();
             if (spec.Site != null)
             {
-                var site = new JObject
-                {
-                    ["Kind"] = spec.Site.Kind,
-                    ["HeightM"] = WholeOrNumber(spec.Site.HeightM),
-                };
+                var site = new JObject { ["Kind"] = spec.Site.Kind };
+                if (!string.IsNullOrEmpty(spec.Site.Hardness))
+                    site["Hardness"] = spec.Site.Hardness;
+                site["HeightM"] = WholeOrNumber(spec.Site.HeightM);
                 if (spec.Site.AreaProperty != null)
                     site["AreaProperty"] = spec.Site.AreaProperty;
                 result["Site"] = site;

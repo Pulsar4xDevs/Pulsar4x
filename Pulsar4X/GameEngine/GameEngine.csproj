@@ -32,4 +32,5 @@
   </ItemGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3DCore.props" />
 </Project>
