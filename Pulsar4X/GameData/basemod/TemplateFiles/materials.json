@@ -78,7 +78,7 @@
       "Description": "Highly refined Methane and Oxygen rocket fuel at a mix of 1:3.333 by mass",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.000835561,
+      "VolumePerUnit": 0.001220256,
       "ResourceCosts": {
         "hydrocarbons": 4250
       },

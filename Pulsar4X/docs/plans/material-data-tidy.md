@@ -166,3 +166,22 @@ and an oxidiser block, so an engine sees a fuel tank and a LOX tank side by side
   wrapper gives the tank slot one contents material `tank:<slot>`, its fuel and LOX together: the fuel's heat per kg of both
   and the O₂ it still needs from outside per kg of both (what the old blend sent). A hit cannot breach one part and not the
   other in DamageSim3D; that needs an engine change.
+
+### Methalox mass per volume (follow-up, 2026-12-15)
+
+Basemod `materials.json` gave methalox `VolumePerUnit` 0.000835561 m³ per kg unit, 1196.8 kg/m³: denser than LOX alone
+(1141), so impossible for any methane-LOX mix. It is now the ideal mix of its own stated parts, by sum of volumes, with the
+PartMat liquid densities (methane 422.6, LOX 1141) at 1 : 3.333 by mass:
+
+* 1 kg = 0.23079 kg methane + 0.76921 kg LOX → 0.23079 / 422.6 + 0.76921 / 1141 = 0.00054612 + 0.00067416 = 0.00122027 m³,
+  so 819.49 kg/m³, rounded to 819.5 (the `Composition` fractions 0.2308 / 0.7692 give 819.48, the same to 0.1).
+* `VolumePerUnit` 0.001220256 (1 / 819.5). `MassPerUnit` stays 1; `Composition`, the description's 1 : 3.333 and the
+  tank layout (methane aft, LOX fore) are unchanged.
+* Damage scenes do not change (a tank's contents already filled its zone by mass, split by the PartMat densities). Cargo
+  volume does: a tank of a given volume holds 68.5 % of the methalox mass it did (819.5 / 1196.8), so every stock design
+  fuelled with methalox has less Δv. Starship I carries 819.5 t (was 1196.8 t), Δv 12.1 km/s (was 13.4); the warp-start
+  miner, surveyor, geo-surveyor and tanker lose 1.3 to 1.4 km/s; the Expanse flashpoint ships 1.3 to 1.4 km/s.
+  `EnergyPricing.ReferenceHauler.FuelMass_kg` (the miner's start fuel) is 1,639,000 kg (was 2,393,601).
+* Saved games keep their own catalog (`StartingGameData`), so a game saved before this keeps 1196.8.
+* Still open from the same check ([agent notes](../agent-notes.md)): RP-1 1058.5 against a mix of 1027.8, `ntp` 360 against
+  `lh2` 70.85, `fissile-fuels` 18 800 against `uranium-oxide`.
