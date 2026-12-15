@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.3.0, contract `Pulsar4X.Damage.Abstractions` 1.3.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.4.0, contract `Pulsar4X.Damage.Abstractions` 1.3.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -13,7 +13,7 @@ Engine id `damagesim3d`, version 0.3.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `23d2fcf` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `46a0bce` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -43,7 +43,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   no plates of its own (the plan's plates stand upright, so dorsal and ventral have none) takes the thickest zone's armour. Pulsar
   has one armour, so every zone is the same; DamageSim3D's bow-heavy `FromBelt` spread is not applied. Thickness times
   `ds3d.armourScale` (1: real mm). No armour: a 3 mm skin of Pulsar's default material (stainless steel, from the scene's
-  `MaterialLibrary`; DamageSim3D's structural steel when the scene has no library).
+  `MaterialLibrary`).
 * Materials: Pulsar is the one source of material physics (Pulsar's docs/plans/material-data-tidy.md). Every scene
   `MaterialProfile` goes across one to one into the ship's material table (`ShipSpec.Materials`), keyed by the profile's key:
   `MaterialSpec.FromProfile` (the ten fields and the reflectivity edge) plus the optional fields as the spec's init values
@@ -55,8 +55,10 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   and no plugin file, so DamageSim3D derives the armour class (ceramic from Pulsar's HB 1400), armour tuning, shock and fuel
   numbers from the profiles alone. Pulsar's default material (`MaterialKeys.DefaultMaterialId`, stainless steel, from
   `ShipScene.MaterialLibrary`) joins the table when the scene does not list it and is the bulkheads (`BulkheadMaterialKey`), the
-  bare hull skin, and the round of a kinetic hit whose material the scene does not list. Seam: until DamageSim3D ships no
-  built-in tables, a scene without a library falls back to its structural steel and steel round.
+  bare hull skin, and the round of a kinetic hit whose material the scene does not list; it is also the database's default
+  bulkhead and projectile key (`MaterialDatabase.Empty.WithDefaultKeys`). DamageSim3D ships no materials of its own (engine
+  46a0bce), so a scene without stainless steel (no library: a host before contract 1.3) is declined (resolve `Failed`, with the
+  reason) and Pulsar resolves it with the simple engine.
 * Components: one per slot (`ComponentSpec.Id` = slot id). With the scene's modules (`ShipScene.Modules`): the module's name
   (the design's, "#n" when repeated), its mass and volume, and a category from its role: point defence, launchers and guns →
   weapon; fire control and sensors → sensor; bridge → bridge; magazine, fuel tank, cargo, reactor → the same; engines, warp and
@@ -69,7 +71,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
 
 | Pulsar | DamageSim3D | How |
 |---|---|---|
-| `KineticHit` | AP | speed = \|relative velocity\|; the round's material is `ProjectileMaterialKey` (a scene material, resolved by DamageSim3D: Pulsar's profile plus the file's penetrator numbers or derived ones), DamageSim3D's steel round when the hit names none the scene lists; calibre from `ProjectileRadiusM`, or from the mass as a 3-calibre rod of the material's density |
+| `KineticHit` | AP | speed = \|relative velocity\|; the round's material is `ProjectileMaterialKey` (a scene material, resolved by DamageSim3D: Pulsar's profile plus the file's penetrator numbers or derived ones), Pulsar's stainless steel when the hit names none the scene lists; calibre from `ProjectileRadiusM`, or from the mass as a 3-calibre rod of the material's density |
 | `KineticHit` with `InternalBurst` | APHE | filler = yield / 4.184 MJ/kg (kg TNT); fuse delay = delay × speed; arms at 0.5 mm (on the hull, as the contract says); DamageSim3D throws its own burst fragments |
 | `BlastHit`, `IsContact` | HESH | charge in kg TNT; calibre from `PadRadiusM` or 120 mm × ∛(charge/4 kg); rating 150 mm × ∛(charge/4 kg) |
 | `BlastHit` | HE | charge in kg TNT × (0.5·∛charge / standoff)³ once the standoff is beyond 0.5·∛charge m; contact-fused on the first plate along the line |
