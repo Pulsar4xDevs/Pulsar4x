@@ -11,11 +11,15 @@
       "color": "#8c96a0", "weibullModulus": 30, "restitution": 0.6, "friction": 0.5, "softenStartFraction": 0.44, "laserAbsorptivity": 0.35
     },
     "aluminum": {
-      "also": [ "aluminium", "lithium" ],
+      "also": [ "aluminium", "lithium", "magnesium" ],
       "color": "#c8ccd4", "weibullModulus": 30, "restitution": 0.5, "friction": 0.6, "softenStartFraction": 0.48, "laserAbsorptivity": 0.12
     },
     "titanium": {
       "color": "#9a8f86", "weibullModulus": 30, "restitution": 0.55, "friction": 0.4, "softenStartFraction": 0.36, "laserAbsorptivity": 0.4
+    },
+    "alien-alloy": {
+      "_comment": "Fictional (the doom asteroid's guidance core): a hard, mirror-bright metal. Tuning made up to match.",
+      "color": "#b8c8e0", "weibullModulus": 30, "restitution": 0.6, "friction": 0.4, "softenStartFraction": 0.4, "laserAbsorptivity": 0.1
     },
     "copper": {
       "also": [ "electronics" ],
@@ -33,11 +37,11 @@
       "dustReaction": { "ignitionK": 713, "rate": 60, "flameSpeedMs": 0.4, "minFuelKgM3": 0.03, "products": { "carbon-dioxide": 1.4657, "water": 0.6 } }
     },
     "ceramic": {
-      "also": [ "silicon", "uranium-oxide", "fissionables", "fissile-fuels", "glass" ],
+      "also": [ "silicon", "uranium-oxide", "fissionables", "fissile-fuels", "glass", "lithium-oxide", "titania", "magnesia" ],
       "color": "#e8e0f0", "weibullModulus": 10, "restitution": 0.7, "friction": 0.5, "softenStartFraction": 0.64, "laserAbsorptivity": 0.3
     },
     "rock": {
-      "also": [ "regolith", "regolith-sifting", "concrete", "space-crete", "spice" ],
+      "also": [ "regolith", "regolith-sifting", "concrete", "space-crete", "spice", "loose-goods" ],
       "color": "#8a7560", "weibullModulus": 10, "restitution": 0.3, "friction": 0.7, "softenStartFraction": 0.67, "laserAbsorptivity": 0.8,
       "granularPacking": 0.6, "angleOfReposeDeg": 35
     },
