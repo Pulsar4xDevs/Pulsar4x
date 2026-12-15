@@ -24,6 +24,32 @@ public sealed class DamageReplayStore
     /// <summary>Dev and debug: record every hit, seen or not.</summary>
     public bool CaptureAll { get; set; }
 
+    /// <summary>Game seconds within which hits on one ship are also shown as one combined replay, by default.</summary>
+    public const double DefaultMergeWindowS = 5;
+
+    double _mergeWindowS = DefaultMergeWindowS;
+
+    /// <summary>
+    /// Hits on one ship within this many game seconds of the group's first are also shown as one combined replay
+    /// (<see cref="Combined"/>); 0 turns that off. Never negative. A change bumps <see cref="Version"/>. Not saved, like the
+    /// records.
+    /// </summary>
+    public double MergeWindowS
+    {
+        get { lock (_lock) return _mergeWindowS; }
+        set
+        {
+            lock (_lock)
+            {
+                double v = double.IsFinite(value) ? Math.Max(0, value) : 0;
+                if (v == _mergeWindowS)
+                    return;
+                _mergeWindowS = v;
+                _version++;
+            }
+        }
+    }
+
     /// <summary>Most records kept, at least 1. Lowering it drops the oldest at once.</summary>
     public int Capacity
     {
@@ -64,6 +90,22 @@ public sealed class DamageReplayStore
     {
         lock (_lock)
             return _records.ToList();
+    }
+
+    /// <summary>
+    /// The combined replays over the records held now (<see cref="DamageReplayMerge.Group"/> with <see cref="MergeWindowS"/>):
+    /// views over the stored records, which stay as they are.
+    /// </summary>
+    public IReadOnlyList<DamageReplayGroup> Combined()
+    {
+        List<DamageReplayRecord> records;
+        double window;
+        lock (_lock)
+        {
+            records = _records.ToList();
+            window = _mergeWindowS;
+        }
+        return DamageReplayMerge.Group(records, window);
     }
 
     public void Clear()
@@ -109,6 +151,12 @@ public sealed record DamageReplayRecord(
     bool ShipDestroyed,
     string? Summary = null)
 {
+    /// <summary>
+    /// Set only on a combined record (<see cref="DamageReplayMerge.Join"/>): the hits it plays, in order, and where each starts.
+    /// Null on a stored record.
+    /// </summary>
+    public IReadOnlyList<DamageReplayPart>? Parts { get; init; }
+
     /// <summary>
     /// The top-down plan of <paramref name="scene"/>: outline, blocks and the scene's material keys in order (so a keyframe's
     /// cell material index can be named), each with the contents of the first plan block made of it.
