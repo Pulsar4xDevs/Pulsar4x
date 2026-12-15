@@ -243,7 +243,8 @@ namespace Pulsar4X.Weapons
                     result.FactionId,
                     result.SystemId,
                     target.Id,
-                    new List<int> { result.FactionId, target.FactionOwnerID }));
+                    new List<int> { result.FactionId, target.FactionOwnerID },
+                    target.FactionOwnerID));
         }
 
         /// <summary>

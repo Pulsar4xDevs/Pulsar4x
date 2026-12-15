@@ -31,7 +31,7 @@ static class ShipCombatLog
     /// Launches of the same design at the same target within <see cref="BurstGap"/> add up on one line.
     /// </summary>
     public static void NoteMissilesFired(Entity shooter, Entity target, string designName, int count, DateTime at)
-        => NoteFired(shooter, target, "missile:" + designName, LogCategory.Missiles, count, at,
+        => NoteFired(shooter, target, "missile:" + designName, LogCategory.WeaponsFire, count, at,
             (n, name) => $"Fired {n} {designName} at {name}.");
 
     /// <summary>
@@ -98,7 +98,7 @@ static class ShipCombatLog
             Kind = ShipLogKind.From,
             OtherEntityId = missile.Id,
             Text = "From " + name + " — " + outcome,
-            Category = LogCategory.Missiles,
+            Category = LogCategory.Outgoing,
         });
     }
 
@@ -199,7 +199,7 @@ static class ShipCombatLog
             OtherEntityId = attacker?.Id ?? -1,
             Text = $"{HitHeadline(ship, attacker, source)} ({count}): {summary}.",
             ReplaySequence = replaySequence,
-            Category = LogCategory.Hits,
+            Category = LogCategory.Incoming,
         });
     }
 

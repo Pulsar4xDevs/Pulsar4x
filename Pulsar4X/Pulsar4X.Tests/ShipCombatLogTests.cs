@@ -57,7 +57,7 @@ public class ShipCombatLogTests
         Assert.That(Log(ship).Select(e => e.Text), Is.EqualTo(new[] { "Fired 6 Hornet at Donnager." }));
         Assert.That(Log(ship)[0].At, Is.EqualTo(t0), "the line keeps the time the burst began");
         Assert.That(Log(ship)[0].Kind, Is.EqualTo(ShipLogKind.Action));
-        Assert.That(Log(ship)[0].Category, Is.EqualTo(LogCategory.Missiles), "the log filter's category");
+        Assert.That(Log(ship)[0].Category, Is.EqualTo(LogCategory.WeaponsFire), "a launch is weapons fire, like a gun burst");
 
         // Past the gap a new burst gets its own line, even with the same words as the last.
         ShipCombatLog.NoteMissilesFired(ship, target, "Hornet", 6, t0 + TimeSpan.FromSeconds(30) + ShipCombatLog.BurstGap + TimeSpan.FromSeconds(1));
@@ -124,12 +124,32 @@ public class ShipCombatLogTests
         Assert.That(report.Text, Does.Contain("Target One"));
         Assert.That(report.Text, Does.Match("hit Target One \\(Contact\\)|destroyed Target One"));
         Assert.That(report.OtherEntityId, Is.EqualTo(missile.Id));
-        Assert.That(report.Category, Is.EqualTo(LogCategory.Missiles));
+        Assert.That(report.Category, Is.EqualTo(LogCategory.Outgoing), "what our missile did to someone else");
         if (target.IsValid)
         {
             Assert.That(Log(target).Single().Text, Does.StartWith("Hit by a missile ("), "the launcher is not on the target's sensors, so not named");
-            Assert.That(Log(target).Single().Category, Is.EqualTo(LogCategory.Hits));
+            Assert.That(Log(target).Single().Category, Is.EqualTo(LogCategory.Incoming), "a hit taken");
         }
+    }
+
+    [Test]
+    public void AMissileHit_CarriesTheTargetsOwner_SoTheGameLogFilesItOutgoingForUsAndIncomingForThem()
+    {
+        var launcher = _kit.Ship(_kit.Faction, "Launcher");
+        var target = _kit.Ship(_enemy, "Target Two");
+        var missile = MissileFrom(launcher, target, new Vector3(20_000, 0, 0), Vector3.Zero);
+        var published = new List<Pulsar4X.Events.Event>();
+        void Collect(Pulsar4X.Events.Event e) => published.Add(e);
+        _kit.Game.Events.SubscribeAll(Collect);
+        try { new MissileGuidanceProcessor().ProcessEntity(missile, 5); }
+        finally { _kit.Game.Events.UnsubscribeAll(Collect); }
+
+        var hit = published.Single(e => e.EventType is Pulsar4X.Events.EventType.TargetHit or Pulsar4X.Events.EventType.TargetDestroyed);
+        Assert.That(hit.FactionId, Is.EqualTo(_kit.Faction.Id), "the firer");
+        Assert.That(hit.TargetFactionId, Is.EqualTo(_enemy.Id), "the target's owner");
+        var projector = new GameProjector(_kit.Game);
+        Assert.That(Pulsar4X.Client.LogFilter.CategoryOf(projector.ProjectLogEvent(hit, _kit.Faction.Id), _kit.Faction.Id), Is.EqualTo(LogCategory.Outgoing));
+        Assert.That(Pulsar4X.Client.LogFilter.CategoryOf(projector.ProjectLogEvent(hit, _enemy.Id), _enemy.Id), Is.EqualTo(LogCategory.Incoming));
     }
 
     [Test]

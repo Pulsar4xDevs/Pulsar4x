@@ -120,11 +120,12 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         string systemId = salvo.OwningEntity.Manager.ManagerID;
         string weapon = salvo.WeaponName;
         int rounds = salvo.Rounds;
-        var parties = new List<int> { firedByFaction, target.FactionOwnerID };
+        int targetFaction = target.FactionOwnerID;
+        var parties = new List<int> { firedByFaction, targetFaction };
         if (landed.Count == 0)
         {
             game.Events.Publish(Event.Create(EventType.TargetMissed, at, $"{weapon}: {rounds} rounds missed",
-                firedByFaction, systemId, target.Id, parties));
+                firedByFaction, systemId, target.Id, parties, targetFaction));
             return;
         }
 
@@ -134,11 +135,11 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         {
             if (applied.ShipDestroyed)
                 game.Events.Publish(Event.Create(EventType.TargetDestroyed, at, "Target has been destroyed",
-                    firedByFaction, systemId, target.Id, parties));
+                    firedByFaction, systemId, target.Id, parties, targetFaction));
             else
                 game.Events.Publish(Event.Create(EventType.TargetHit, at,
                     $"{weapon}: {landed.Count} of {rounds} rounds hit, {applied.ComponentsDamaged} components damaged, {applied.ComponentsDestroyed} destroyed",
-                    firedByFaction, systemId, target.Id, parties));
+                    firedByFaction, systemId, target.Id, parties, targetFaction));
         });
     }
 

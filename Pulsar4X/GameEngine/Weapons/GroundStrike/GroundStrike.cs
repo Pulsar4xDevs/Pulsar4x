@@ -286,7 +286,7 @@ public static class GroundStrike
                     OtherEntityId = attacker?.Id ?? -1,
                     Text = $"{headline} ({count}) on {installation.GetName()}: {what}.",
                     ReplaySequence = outcome.ReplaySequence,
-                    Category = Pulsar4X.Api.LogCategory.Hits,
+                    Category = Pulsar4X.Api.LogCategory.Incoming,
                 });
             }
         }
@@ -303,7 +303,7 @@ public static class GroundStrike
                 Kind = Pulsar4X.Api.ShipLogKind.Own,
                 OtherEntityId = attacker?.Id ?? -1,
                 Text = $"{headline}: {ground}{killed} killed.",
-                Category = Pulsar4X.Api.LogCategory.Hits,
+                Category = Pulsar4X.Api.LogCategory.Incoming,
             });
         }
 
@@ -323,7 +323,7 @@ public static class GroundStrike
             parties.Add(firer);
         game.Events.Publish(Event.Create(EventType.TargetHit, at,
             $"{colonyName} struck from orbit by {source}: {impacts.Count} impacts, {damaged} installations damaged, {destroyed} destroyed, {killed} killed",
-            firer >= 0 ? firer : colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id, parties));
+            firer >= 0 ? firer : colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id, parties, colony.FactionOwnerID));
 
         return new ColonyStrikeOutcome(impacts.Count, open, damaged, destroyed, killed, replays);
     }

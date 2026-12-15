@@ -513,7 +513,7 @@ namespace Pulsar4X.Client
 
                 if (ImGui.BeginTabItem("Log"))
                 {
-                    ShipLogDisplay.Draw(LogSubject(galaxy), ref _logShownId, ref _logShownCount);
+                    ShipLogDisplay.Draw(LogSubject(galaxy), _uiState.GameSettings.ShipLogFilter, ref _logShownId, ref _logShownCount);
                     ImGui.EndTabItem();
                 }
                 else

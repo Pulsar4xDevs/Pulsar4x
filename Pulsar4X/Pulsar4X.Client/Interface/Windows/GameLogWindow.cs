@@ -9,8 +9,8 @@ namespace Pulsar4X.Client
     {
         public HashSet<string> HidenEvents = new HashSet<string>();
 
-        /// <summary>The player's filters on the log; kept while the client runs.</summary>
-        internal readonly LogFilter Filter = new();
+        /// <summary>The player's filters on the log, kept in <see cref="GameSettings.GameLogFilter"/> so they survive a restart.</summary>
+        internal LogFilter Filter => _uiState.GameSettings.GameLogFilter;
 
         /// <summary>The pause-on options shown in the log, as (group, event type, label).</summary>
         public static IEnumerable<(string Group, string Type, string Label)> PauseOptions()
@@ -77,12 +77,13 @@ namespace Pulsar4X.Client
             return eventType == "OrdersHalt" ? "Order halt" : eventType;
         }
 
-        /// <summary>Open the log with the rows behind <paramref name="reason"/> highlighted.</summary>
+        /// <summary>
+        /// Open the log with the rows behind <paramref name="reason"/> highlighted. The filters are kept: a highlighted row
+        /// they would hide is shown anyway, marked, until the player dismisses it or closes the log.
+        /// </summary>
         internal void ShowPauseReason(PauseReasonSnapshot reason)
         {
             _highlight = reason;
-            // The rows behind the pause must be on screen, whatever the filters were.
-            Filter.Clear();
             _scrollToHighlight = true;
             SetActive(true);
         }
@@ -112,6 +113,8 @@ namespace Pulsar4X.Client
         {
             if (!IsActive)
             {
+                // Closing the log ends the pause-reason highlight, and with it the rows it kept past the filters.
+                _highlight = null;
                 return;
             }
 
@@ -149,19 +152,25 @@ namespace Pulsar4X.Client
                     return;
                 }
 
+                int viewer = _uiState.FactionId;
                 var unhidden = new List<LogEvent>(events.Count);
                 var entities = new SortedSet<string>();
                 foreach (var e in events)
                 {
-                    if (HidenEvents.Contains(e.EventType))
+                    if (HidenEvents.Contains(e.EventType) && !IsHighlighted(e))
                         continue;
                     unhidden.Add(e);
                     if (!string.IsNullOrEmpty(e.EntityName))
                         entities.Add(e.EntityName);
                 }
+                // An entity chosen in an earlier game this session, or one whose rows have aged out, would hide every row.
+                if (Filter.Entity != null && !entities.Contains(Filter.Entity))
+                    Filter.Entity = null;
                 // Filters only hide rows; folding below runs on what is left, so hidden rows no longer split a run.
-                var shown = Filter.Apply(unhidden);
+                // The rows behind the pause reason stay in, even when the filters would hide them.
+                var shown = Filter.Apply(unhidden, viewer, IsHighlighted);
                 LogFilterBar.Draw(Filter, "gamelog", new List<string>(entities), shown.Count, unhidden.Count);
+                DisplayForcedNote(shown, viewer);
 
                 // Display the event count
                 ImGui.Text($"Number of events: {events.Count}");
@@ -237,9 +246,34 @@ namespace Pulsar4X.Client
             _ => $"{count} entries",
         };
 
+        /// <summary>A line under the filter bar when the pause reason keeps rows the filters hide, with a way to let them go.</summary>
+        private void DisplayForcedNote(List<LogEvent> shown, int viewer)
+        {
+            if (_highlight == null)
+                return;
+            int forced = 0;
+            foreach (var e in shown)
+            {
+                if (IsHighlighted(e) && !Filter.Shows(e, viewer))
+                    forced++;
+            }
+            if (forced == 0)
+                return;
+            ImGui.TextColored(ForcedColour, forced == 1
+                ? "The pause reason's entry is shown although the filters hide it (marked [pause])."
+                : $"The pause reason's {forced} entries are shown although the filters hide them (marked [pause]).");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Dismiss##pause-forced"))
+                _highlight = null;
+        }
+
+        private static readonly System.Numerics.Vector4 ForcedColour = new(1f, 0.6f, 0.2f, 1f);
+
         private void DrawRow(LogEvent e)
         {
             bool highlighted = IsHighlighted(e);
+            // Shown only because it is behind the pause reason: the filters would hide it.
+            bool forced = highlighted && !Filter.Shows(e, _uiState.FactionId);
             ImGui.Separator();
             if (highlighted)
             {
@@ -255,6 +289,13 @@ namespace Pulsar4X.Client
                 ImGui.Text(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
                 ImGui.NextColumn();
                 ImGui.Text(e.EventType);
+                if (forced)
+                {
+                    ImGui.SameLine();
+                    ImGui.TextColored(ForcedColour, "[pause]");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("The entry behind the pause. Your filters hide it; it is shown until you dismiss it or close the log.");
+                }
                 ImGui.NextColumn();
                 ImGui.Text(e.FactionName ?? "");
                 ImGui.NextColumn();

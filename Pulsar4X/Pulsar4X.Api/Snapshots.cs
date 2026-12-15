@@ -2714,15 +2714,18 @@ public enum ShipLogKind
 /// What a log entry is about, for the log filters (<c>LogFilter</c> in the client). A ship's-log line carries one
 /// (<see cref="ShipLogLine.Category"/>); a game-log event's is worked out from its type and message. Other is the default,
 /// so a line from an older save, or any line that is not about combat, is Other.
+/// Incoming and Outgoing are from the viewing faction's side: what enemy weapons did to our ships and colonies, and what
+/// our weapons (guns and missiles) did to others. Saves store the number, so the values are fixed: a line saved as the
+/// old Hits (4) reads as Incoming, the old Missiles (5) as Outgoing.
 /// </summary>
 public enum LogCategory
 {
-    Other,
-    Detections,
-    PointDefence,
-    WeaponsFire,
-    Hits,
-    Missiles,
+    Other = 0,
+    Detections = 1,
+    PointDefence = 2,
+    WeaponsFire = 3,
+    Incoming = 4,
+    Outgoing = 5,
 }
 
 /// <summary>One saved line. The text already names the other party.</summary>
