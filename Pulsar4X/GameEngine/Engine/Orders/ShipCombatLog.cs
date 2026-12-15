@@ -204,6 +204,24 @@ static class ShipCombatLog
     }
 
     /// <summary>
+    /// What a fire or venting did to <paramref name="ship"/> between fights, in its own log: "Fire aboard: 2 components damaged."
+    /// (<see cref="Pulsar4X.Damage.DamageService.BringUpToDate(Entity)"/>). Nothing is written when nothing was damaged or the ship is gone.
+    /// </summary>
+    public static void NoteFireDamage(Entity ship, DamageApplication applied, DateTime at)
+    {
+        if (ship == null || !ship.IsValid || applied.ShipDestroyed || (applied.ComponentsDamaged == 0 && applied.ComponentsDestroyed == 0))
+            return;
+        var book = ShipLogBook.BookOf(ship);
+        ShipLogBook.Add(ship, book, new ShipLogEntry
+        {
+            At = at,
+            Kind = ShipLogKind.Own,
+            Text = $"Fire aboard: {DamageSummary(applied)}.",
+            Category = LogCategory.Hits,
+        });
+    }
+
+    /// <summary>
     /// "Hit by Railgun from MCRN Donnager": what hit <paramref name="ship"/>, as its log line opens. The attacker is named when
     /// it is the ship's own faction or the ship's faction holds a sensor contact on it.
     /// </summary>

@@ -19,6 +19,12 @@ namespace Pulsar4X.Ships.Shapes
         public List<ShapeHardpoint> Hardpoints { get; set; } = new();
 
         /// <summary>
+        /// The 3D form of every zone that does not name its own (<see cref="ShapeZone.Form"/>). Null: Column, except for a
+        /// thruster (Cylinder); a Bell zone is always a Bell unless it names another form. See <see cref="ComponentShapes.FormOf"/>.
+        /// </summary>
+        public ZoneForm? Form { get; set; }
+
+        /// <summary>
         /// Set for a ground installation: the plan is then top-down (X east, Y north) and sized from the ground the facility
         /// covers instead of a cube of its volume. Null for ship parts.
         /// </summary>
@@ -104,6 +110,22 @@ namespace Pulsar4X.Ships.Shapes
         Bell,
     }
 
+    /// <summary>
+    /// How a ship component's zone stands up in 3D (the damage scene's solids, <c>ZoneSolids</c>). The zone's top-down footprint
+    /// stays as laid out; its height is worked out so the solid keeps the zone's share of the component's volume.
+    /// </summary>
+    public enum ZoneForm
+    {
+        /// <summary>The zone's plan shape stood straight up (a box for a rect or shell, an elliptic prism for a disc or bell).</summary>
+        Column,
+        /// <summary>A cylinder along the component's own length (fore-aft for a part laid out unturned): elliptic section, flat ends.</summary>
+        Cylinder,
+        /// <summary>An ellipsoid in the zone's box (a spherical tank).</summary>
+        Sphere,
+        /// <summary>A rocket nozzle turned about the component's length (<see cref="BellProfile"/>): exhaust lip aft, throat near the fore end.</summary>
+        Bell,
+    }
+
     /// <summary>How the zone joins its neighbours, for the damage engine's breakage rules.</summary>
     public enum ZoneBond
     {
@@ -148,6 +170,9 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>What the zone holds besides its structure: "fuel", "cargo", "crew"... Null for solid structure.</summary>
         public string? Contents { get; set; }
+
+        /// <summary>The zone's 3D form. Null: the shape's <see cref="ComponentShapeSpec.Form"/> (see <see cref="ComponentShapes.FormOf"/>).</summary>
+        public ZoneForm? Form { get; set; }
 
         /// <summary>For an External component, the X fraction where the hull armour line crosses this zone. Null if it does not.</summary>
         public double? ArmorLineX { get; set; }

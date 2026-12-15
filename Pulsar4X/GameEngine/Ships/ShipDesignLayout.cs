@@ -30,6 +30,9 @@ namespace Pulsar4X.Ships
         /// <summary>The store type of fuel tanks (see cargoTypes.json).</summary>
         public const string FuelStoreTypeId = "fuel-storage";
 
+        /// <summary>The store type of ordnance (missile) holds (see cargoTypes.json); an <see cref="Weapons.OrdnanceDesign"/> is stored in it.</summary>
+        public const string OrdnanceStoreTypeId = "ordnance-storage";
+
         /// <summary>
         /// The style <paramref name="design"/> is laid out in: the house style of its faction or the preset its
         /// <see cref="ShipDesign.LayoutStyleId"/> names (else the defaults), with its <see cref="ShipDesign.LayoutStyleOverrides"/> on top.

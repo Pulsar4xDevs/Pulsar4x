@@ -16,6 +16,12 @@ public class ShipDamageStateDB : BaseDataBlob
     [JsonProperty] public byte[]? EngineBlob { get; internal set; }
     [JsonProperty] public int BlobSchema { get; internal set; }
 
+    /// <summary>
+    /// The engine said its state goes on changing with game time (a fire burning, a hull venting): see
+    /// <see cref="DamageService.BringUpToDate"/>.
+    /// </summary>
+    [JsonProperty] public bool ChangesOverTime { get; internal set; }
+
     public override object Clone() => new ShipDamageStateDB
     {
         EngineId = EngineId,
@@ -23,5 +29,6 @@ public class ShipDamageStateDB : BaseDataBlob
         SceneHash = SceneHash,
         EngineBlob = (byte[]?)EngineBlob?.Clone(),
         BlobSchema = BlobSchema,
+        ChangesOverTime = ChangesOverTime,
     };
 }

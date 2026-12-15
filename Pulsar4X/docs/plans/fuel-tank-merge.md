@@ -122,13 +122,14 @@ The gauge holds until the pressure wall is thicker: stainless to r = 3 m (about 
 levels out at about 1.5 * P * SF * rho_shell / (strength * rho_fuel): bigger tanks are more efficient up to the
 crossover and then all equally efficient.
 
-Dry fraction, dry / (dry + methalox at 1197 kg/m^3):
+Dry fraction, dry / (dry + methalox at 819.5 kg/m^3; recomputed 2026-12-15 from the old 1197, which was too dense, see
+[material data tidy](material-data-tidy.md)):
 
 | volume | stainless old / new | aluminium old / new | carbon fibre old / new |
 |---|---|---|---|
-| 10 m^3 | 5.64 % / 4.68 % | 4.78 % / 2.38 % | 3.17 % / 1.01 % |
-| 1,000 m^3 | 1.28 % / 1.97 % | 1.08 % / 0.81 % | 0.70 % / 0.20 % |
-| 100,000 m^3 | 0.28 % / 1.96 % | 0.23 % / 0.80 % | 0.15 % / 0.20 % |
+| 10 m^3 | 8.03 % / 6.69 % | 6.83 % / 3.44 % | 4.56 % / 1.47 % |
+| 1,000 m^3 | 1.86 % / 2.85 % | 1.57 % / 1.18 % | 1.02 % / 0.29 % |
+| 100,000 m^3 | 0.41 % / 2.84 % | 0.34 % / 1.16 % | 0.22 % / 0.29 % |
 
 (old: flat 4 mm, 10 mm and 11 mm walls, no fittings.)
 
@@ -234,8 +235,8 @@ The designer stays the live `ComponentDesigner` on template `fuel-tank`. What th
   35 to 40 % against steel, not 50 % and 75 %. The carbon fibre material (2 kg hydrocarbons per kg, 0.6 refinery BP/kg,
   ten times stainless energy, 1600 kg/m^3) is unchanged.
 * Answered by "Shell model" above: a fixed wall thickness gave a dry mass fraction that falls with radius (3 t rho_shell / (r rho_fuel)).
-  Against methalox (1197 kg/m^3), dry / (dry + fuel) for stainless is 5.6 % at 10 m^3, 2.7 % at 100, 0.9 % at 2500
-  and 0.3 % at 100,000; no thickness puts every size in a 5 to 10 % band. A thickness proportional to radius (a pressure
+  Against methalox (819.5 kg/m^3; 1197 when this was written), dry / (dry + fuel) for stainless is 8.0 % at 10 m^3, 3.9 % at
+  100, 1.3 % at 2500 and 0.4 % at 100,000; no thickness puts every size in a 5 to 10 % band. A thickness proportional to radius (a pressure
   vessel, t = k r) would give one fraction at every size, but changes stainless and so the old-design rule.
 * Carbon fibre unlock: not chosen yet.
 * The zero-resource-line change, the legacy material in the dropdown, the radius slider range.

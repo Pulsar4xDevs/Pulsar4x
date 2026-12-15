@@ -47,8 +47,8 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "rp-1",
-      "PartMatUniqueID": "kerosene",
       "Name": "RP-1",
+      "Composition": { "kerosene": 0.2696, "lox": 0.7304 },
       "Description": "Highly refined Kerosene and Oxygen at a mix of 0.52:1 by volume",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
@@ -74,10 +74,11 @@
     "Payload": {
       "UniqueID": "methalox",
       "Name": "Methalox",
+      "Composition": { "methane": 0.2308, "lox": 0.7692 },
       "Description": "Highly refined Methane and Oxygen rocket fuel at a mix of 1:3.333 by mass",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.000835561,
+      "VolumePerUnit": 0.001220256,
       "ResourceCosts": {
         "hydrocarbons": 4250
       },
@@ -99,6 +100,7 @@
     "Payload": {
       "UniqueID": "hydrolox",
       "Name": "Hydrolox",
+      "Composition": { "lh2": 0.1436, "lox": 0.8564 },
       "Description": "Hydrogen and Oxygen rocket fuel at a mix of 2.7:1 by volume",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,

@@ -120,4 +120,66 @@ public class DamageSim3DPluginTests
         Assert.That(record.Replay, Is.Not.Null);
         Assert.That(record.Replay!.Moments, Is.Not.Empty);
     }
+
+    [Test]
+    public void TheDevTestHit_GivesTheXRayItsModelShotsAndModules_AndLeavesTheShipAlone()
+    {
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D X-ray");
+        var before = ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
+
+        var record = DamageSim3DTestHit.Run(_game, ship, -3, out string? problem);
+        Assert.That(problem, Is.Null);
+        var replay = record!.Replay!;
+        Assert.That(record.EngineId, Is.EqualTo(EngineId));
+        Assert.That(replay.Model, Is.Not.Null, "contract 1.5.0 records cross the plugin boundary");
+        Assert.That(replay.Model!.Modules.Select(m => m.SlotId), Is.SubsetOf(ship.GetDataBlob<ComponentInstancesDB>().BySlot.Keys));
+        Assert.That(replay.Shots!.Count, Is.EqualTo(3));
+        Assert.That(replay.Shots.Count(s => s.FirstImpact != null), Is.GreaterThan(0), string.Join(", ", replay.Shots.Select(s => s.Verdict)));
+        Assert.That(replay.Modules!.Count, Is.EqualTo(replay.Model.Modules.Count));
+        Assert.That(replay.Modules.Any(m => m.HpAfter < m.HpBefore), Is.True, "the hits did damage");
+        Assert.That(replay.Frames.SelectMany(f => f.Rays ?? Array.Empty<ReplayRay>()).All(r => r.Kind != null), Is.True);
+        Assert.That(record.Slots.Any(s => s.HealthAfter < 1f), Is.True);
+
+        TestContext.Progress.WriteLine($"X-ray test hit on '{_design.Name}': {replay.Model.Plates.Count} plates, {replay.Model.Modules.Count} modules, "
+                                       + $"{replay.Frames.Count} frames, verdicts {string.Join(", ", replay.Shots.Select(s => s.Verdict))}, "
+                                       + $"events {string.Join(", ", replay.Shots.SelectMany(s => s.Events).GroupBy(e => e.Kind).Select(g => $"{g.Key} {g.Count()}"))}");
+
+        // The renderer draws it.
+        var camera = new XRayCamera();
+        camera.Frame(replay.Model);
+        camera.Update(System.Numerics.Vector2.Zero, new System.Numerics.Vector2(800, 600));
+        var renderer = new XRayRenderer();
+        renderer.Build(camera, replay, XRayRenderer.EndTime(replay), new XRayOptions());
+        Assert.That(renderer.Triangles.Count, Is.GreaterThan(replay.Model.Plates.Count / 2));
+
+        // Nothing was applied.
+        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent), Is.EqualTo(before));
+        Assert.That(ship.TryGetDataBlob<ShipDamageStateDB>(out var state) && state.EngineBlob != null, Is.False);
+        Assert.That(_game.Damage.Replays.Count, Is.Zero);
+    }
+
+    [Test]
+    public void AHoledShip_IsBroughtUpToDate_ByAnEmptyBatch_UntilItSettles()
+    {
+        _game.Settings.DamageEngineId = EngineId;
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
+        _game.Damage.ResetEngines();
+
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Elapsed");
+        Assert.That(_game.Damage.BringUpToDate(ship), Is.Null, "nothing saved yet: nothing to bring up to date");
+        var facing = ShipFacing.GetFacing(ship, ship.StarSysDateTime);
+        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { new KineticHit(facing.ImpactFrom(new Vector3(0, 1, 0)), 0.5, new Vec3d(0, -15000, 0)) });
+        Assert.That(applied.Result.EngineId, Is.EqualTo(EngineId), applied.Result.Message);
+        Assert.That(File.Exists(Path.Combine(PluginDir, "Data", "pulsar-materials.json")), Is.False, "Pulsar's materials come from the scene, not a file");
+
+        var saved = ship.GetDataBlob<ShipDamageStateDB>();
+        if (!saved.ChangesOverTime)
+            Assert.Ignore("the hit left nothing venting or burning");
+        var again = _game.Damage.BringUpToDate(ship);
+        Assert.That(again, Is.Not.Null, "an empty batch at the ship's time");
+        Assert.That(again!.Result.EngineId, Is.EqualTo(EngineId));
+        Assert.That(again.Result.Status, Is.EqualTo(DamageStatus.Completed), again.Result.Message);
+        Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineId, Is.EqualTo(EngineId), "the state is saved again");
+        Assert.That(_game.Damage.BringUpToDate(_faction.Id), Is.LessThanOrEqualTo(1));
+    }
 }

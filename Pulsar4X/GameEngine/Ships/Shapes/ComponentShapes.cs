@@ -33,7 +33,7 @@ namespace Pulsar4X.Ships.Shapes
         /// <summary>
         /// Fallback for a storage template without a Shape block: a wall holding all of the ResourceCost round a hollow
         /// that holds <paramref name="contents"/> ("fuel", "cargo"). The hollow has no structure of its own; what it holds
-        /// is the ship's stored goods, not part of the component.
+        /// is the ship's stored goods, not part of the component. In 3D it is a <see cref="ZoneForm.Cylinder"/>.
         /// </summary>
         public static ComponentShapeSpec Tank(IReadOnlyDictionary<string, long> resourceCost, string contents)
         {
@@ -42,7 +42,22 @@ namespace Pulsar4X.Ships.Shapes
             wall.Op = ZoneOp.Shell;
             wall.Thickness = 0.05;
             var hollow = new ShapeZone { Id = "contents", X = 0.05, W = 0.9, H = 0.9, Contents = contents };
-            return new ComponentShapeSpec { Zones = { wall, hollow } };
+            return new ComponentShapeSpec { Form = ZoneForm.Cylinder, Zones = { wall, hollow } };
+        }
+
+        /// <summary>
+        /// A zone's 3D form: its own <see cref="ShapeZone.Form"/>; else a <see cref="ZoneOp.Bell"/> zone is a
+        /// <see cref="ZoneForm.Bell"/>; else the shape's <see cref="ComponentShapeSpec.Form"/>; else a
+        /// <see cref="ZoneForm.Cylinder"/> for a thruster (<paramref name="thruster"/>) and a <see cref="ZoneForm.Column"/> for
+        /// anything else.
+        /// </summary>
+        public static ZoneForm FormOf(ComponentShapeSpec spec, ShapeZone zone, bool thruster)
+        {
+            if (zone.Form is ZoneForm own)
+                return own;
+            if (zone.Op == ZoneOp.Bell)
+                return ZoneForm.Bell;
+            return spec.Form ?? (thruster ? ZoneForm.Cylinder : ZoneForm.Column);
         }
 
         /// <summary>

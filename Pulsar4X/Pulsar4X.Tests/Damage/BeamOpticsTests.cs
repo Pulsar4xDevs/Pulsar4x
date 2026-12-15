@@ -127,13 +127,14 @@ public class BeamOpticsTests
     {
         var store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
-        var steel = DamageMaterials.ForArmor(store.Armor["stainless-steel-armor"]);
+        var table = new Pulsar4X.Ships.Shapes.MaterialTable(store);
+        var steel = DamageMaterials.ForArmor(store.Armor["stainless-steel-armor"], table);
         Assert.That(steel.HasReflectivityEdge, Is.True);
         Assert.That(steel.ReflectivityAt(10000), Is.EqualTo(0.6), "the handbook value is the full reflectivity");
         Assert.That(steel.ReflectivityAt(700), Is.LessThan(0.6).And.GreaterThan(0));
         Assert.That(steel.ReflectivityAt(10), Is.EqualTo(0));
         foreach (var armor in store.Armor.Values)
-            Assert.That(DamageMaterials.ForArmor(armor).ReflectivityAt(100), Is.LessThan(DamageMaterials.ForArmor(armor).ReflectivityAt(10000)), armor.UniqueID);
+            Assert.That(DamageMaterials.ForArmor(armor, table).ReflectivityAt(100), Is.LessThan(DamageMaterials.ForArmor(armor, table).ReflectivityAt(10000)), armor.UniqueID);
     }
 
     // A 10 m plan: a 1 cm steel plate on the port side, then a 1000 kg part the beam reaches through it.

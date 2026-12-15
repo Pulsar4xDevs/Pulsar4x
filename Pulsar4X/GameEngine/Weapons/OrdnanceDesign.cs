@@ -164,7 +164,7 @@ namespace Pulsar4X.Weapons
             Components = components;
 
             //TODO! we're leaking softcode into hard code here! this is the "ordnance" cargo type, tells us to store this missile in "ordnance" type cargo.
-            CargoTypeID = "ordnance-storage"; //new Guid("055E2026-20A4-4CFA-A8CA-A01915A48B5E");
+            CargoTypeID = Pulsar4X.Ships.ShipDesignLayout.OrdnanceStoreTypeId; //new Guid("055E2026-20A4-4CFA-A8CA-A01915A48B5E");
             BurnRate = 0;
             string? fuelType = null;
             double fuelMass = fuelAmountKG;

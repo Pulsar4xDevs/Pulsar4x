@@ -6,7 +6,10 @@ using Pulsar4X.Blueprints;
 
 namespace Pulsar4X.Ships.Shapes
 {
-    /// <summary>Bulk physical properties of one material, SI units.</summary>
+    /// <summary>
+    /// Bulk physical properties of one material, SI units. The positional fields are always given; the init-only ones are null
+    /// when the PartMat data does not give them (docs/plans/material-data-tidy.md lists which engine reads which).
+    /// </summary>
     /// <param name="Key">Resource id for a plain material, "composite:..." for a blend.</param>
     /// <param name="Density">kg/m^3</param>
     /// <param name="SpecificHeat">J/(kg K)</param>
@@ -27,16 +30,91 @@ namespace Pulsar4X.Ships.Shapes
         double Reflectivity = 0,
         double Elasticity = 0.5)
     {
+        /// <summary>Brinell hardness. From a blueprint: its own value, else UTS / <see cref="PaPerBrinell"/>.</summary>
+        public double? HardnessBrinell { get; init; }
+        /// <summary>Pa.</summary>
+        public double? YoungsModulus { get; init; }
+        /// <summary>Strain at break.</summary>
+        public double? FractureStrain { get; init; }
+        /// <summary>Pa.</summary>
+        public double? CompressiveStrength { get; init; }
+        /// <summary>K.</summary>
+        public double? BoilingPoint { get; init; }
+        /// <summary>J/kg.</summary>
+        public double? LatentHeatFusion { get; init; }
+        /// <summary>J/kg.</summary>
+        public double? LatentHeatVaporisation { get; init; }
+        /// <summary>Longitudinal, m/s.</summary>
+        public double? SoundSpeed { get; init; }
+        /// <summary>Shock Hugoniot C0, m/s.</summary>
+        public double? HugoniotC0 { get; init; }
+        /// <summary>Shock Hugoniot slope.</summary>
+        public double? HugoniotS { get; init; }
+        /// <summary>0..1.</summary>
+        public double? Emissivity { get; init; }
+        /// <summary>Of the vapour, kg/mol.</summary>
+        public double? MolarMass { get; init; }
+        /// <summary>kg/m^3.</summary>
+        public double? LiquidDensity { get; init; }
+        /// <summary>J/(kg K).</summary>
+        public double? LiquidHeatCapacity { get; init; }
+        /// <summary>W/(m K).</summary>
+        public double? LiquidConductivity { get; init; }
+        /// <summary>m/s.</summary>
+        public double? LiquidSoundSpeed { get; init; }
+        /// <summary>cv of the vapour, J/(kg K).</summary>
+        public double? VapourHeatCapacity { get; init; }
+        /// <summary>J/kg. Null: it does not burn.</summary>
+        public double? HeatOfCombustion { get; init; }
+        /// <summary>K.</summary>
+        public double? IgnitionTemperature { get; init; }
+        /// <summary>kg O2 per kg.</summary>
+        public double? StoichO2PerKg { get; init; }
+        /// <summary>The material is an oxidiser (oxygen).</summary>
+        public bool Oxidiser { get; init; }
+        /// <summary>PartMat id of what burning it makes (a metal's oxide). Null: a hydrocarbon, or it does not burn.</summary>
+        public string? CombustionProduct { get; init; }
+
+        /// <summary>Brinell hardness from ultimate tensile strength when the data gives none: HB is about UTS / 3.45 MPa for steels.</summary>
+        public const double PaPerBrinell = 3.45e6;
+
         /// <summary>
         /// The PartMat values. TensileStrength on the blueprint is MPa and defaults to 110 when the data leaves it out, so a
-        /// fluid (yield 0) gets 0 and a solid never less than its yield.
+        /// fluid (yield 0) gets 0 and a solid never less than its yield. An optional field the data leaves at 0 is null.
         /// </summary>
         public static MaterialProfile FromBlueprint(string key, ParticleMaterialBlueprint blueprint)
         {
             double tensile = blueprint.YieldStrength > 0 ? Math.Max(blueprint.TensileStrength * 1e6, blueprint.YieldStrength) : 0;
+            double? hardness = blueprint.HardnessBrinell > 0 ? blueprint.HardnessBrinell : tensile > 0 ? tensile / PaPerBrinell : null;
             return new MaterialProfile(key, blueprint.Density, blueprint.ThermalCapacity, blueprint.ThermalConductivity,
-                blueprint.MeltingPoint, blueprint.YieldStrength, tensile, blueprint.PhotonReflectivityPeak, blueprint.Elasticity);
+                blueprint.MeltingPoint, blueprint.YieldStrength, tensile, blueprint.PhotonReflectivityPeak, blueprint.Elasticity)
+            {
+                HardnessBrinell = hardness,
+                YoungsModulus = Given(blueprint.YoungsModulus),
+                FractureStrain = Given(blueprint.FractureStrain),
+                CompressiveStrength = Given(blueprint.CompressiveStrength),
+                BoilingPoint = Given(blueprint.BoilingPoint),
+                LatentHeatFusion = Given(blueprint.LatentHeatFusion),
+                LatentHeatVaporisation = Given(blueprint.LatentHeatVaporisation),
+                SoundSpeed = Given(blueprint.SoundSpeed),
+                HugoniotC0 = Given(blueprint.HugoniotC0),
+                HugoniotS = Given(blueprint.HugoniotS),
+                Emissivity = Given(blueprint.Emissivity),
+                MolarMass = Given(blueprint.MolarMass),
+                LiquidDensity = Given(blueprint.LiquidDensity),
+                LiquidHeatCapacity = Given(blueprint.LiquidHeatCapacity),
+                LiquidConductivity = Given(blueprint.LiquidConductivity),
+                LiquidSoundSpeed = Given(blueprint.LiquidSoundSpeed),
+                VapourHeatCapacity = Given(blueprint.VapourHeatCapacity),
+                HeatOfCombustion = Given(blueprint.HeatOfCombustion),
+                IgnitionTemperature = Given(blueprint.IgnitionTemperature),
+                StoichO2PerKg = Given(blueprint.StoichO2PerKg),
+                Oxidiser = blueprint.Oxidiser,
+                CombustionProduct = string.IsNullOrEmpty(blueprint.CombustionProduct) ? null : blueprint.CombustionProduct,
+            };
         }
+
+        static double? Given(double value) => value > 0 && double.IsFinite(value) ? value : null;
     }
 
     /// <summary>
@@ -49,6 +127,19 @@ namespace Pulsar4X.Ships.Shapes
     /// yield strength, tensile strength, reflectivity and elasticity = sum(v x value) (rule of mixtures under equal strain;
     /// for reflectivity, the share of the surface each part shows);
     /// melting point = the lowest of the constituents (the blend loses its shape when the first part melts).
+    /// The optional fields (null when any part lacks them, unless said otherwise):
+    /// hardness, Young's modulus, fracture strain, compressive strength, sound speeds, Hugoniot C0 and s, emissivity and liquid
+    /// conductivity = sum(v x value), like strength (a stand-in: the parts of a machine are side by side, not a true composite);
+    /// boiling point = the lowest (the first part to boil starts the vapour);
+    /// latent heats, liquid specific heat and vapour cv = sum(w x value) (per kg);
+    /// liquid density = 1 / sum(w / liquid density); molar mass = 1 / sum(w / M) (moles add up);
+    /// heat of combustion = sum(w x H), a part that does not burn counting 0, null when no part burns;
+    /// ignition temperature = the lowest of the parts that burn;
+    /// O2 per kg = sum(w x O2) of the parts that burn less the mass of the oxidiser parts (oxygen carried along), at least 0;
+    /// combustion product = that of the part that brings the most heat (w x H), null when it has none (a hydrocarbon);
+    /// oxidiser = the dominant part's (the largest mass fraction; ties to the first in id order).
+    /// Fuel and oxidiser are not blended for damage: a bipropellant tank is a fuel block and an oxidiser block
+    /// (ShipSceneBuilder.StoredGoods).
     /// Fractions are rounded to 3 places first and the profile is built from the rounded values, so one key always
     /// means one profile.
     /// </summary>
@@ -129,7 +220,54 @@ namespace Pulsar4X.Ships.Shapes
                 elasticity += volumeFraction * profile.Elasticity;
                 melting = Math.Min(melting, profile.MeltingPoint);
             }
-            return new MaterialProfile(KeyOf(fractions), density, specificHeat, conductivity, melting, yield, tensile, reflectivity, elasticity);
+
+            // Optional fields: null when any part lacks them.
+            double? ByVolume(Func<MaterialProfile, double?> field)
+                => parts.All(p => field(p.Profile) != null) ? parts.Sum(p => p.Fraction / p.Profile.Density / specificVolume * field(p.Profile)!.Value) : null;
+            double? ByMass(Func<MaterialProfile, double?> field)
+                => parts.All(p => field(p.Profile) != null) ? parts.Sum(p => p.Fraction * field(p.Profile)!.Value) : null;
+            double? Harmonic(Func<MaterialProfile, double?> field)
+                => parts.All(p => field(p.Profile) > 0) ? 1 / parts.Sum(p => p.Fraction / field(p.Profile)!.Value) : null;
+            double? Lowest(Func<MaterialProfile, double?> field)
+                => parts.All(p => field(p.Profile) != null) ? parts.Min(p => field(p.Profile)!.Value) : null;
+
+            var fuels = parts.Where(p => p.Profile.HeatOfCombustion > 0).ToList();
+            double? heatOfCombustion = fuels.Count > 0 ? fuels.Sum(p => p.Fraction * p.Profile.HeatOfCombustion!.Value) : null;
+            double? ignition = fuels.Count > 0 && fuels.All(p => p.Profile.IgnitionTemperature != null)
+                ? fuels.Min(p => p.Profile.IgnitionTemperature!.Value) : null;
+            double oxidiserMass = parts.Where(p => p.Profile.Oxidiser).Sum(p => p.Fraction);
+            double? o2 = fuels.Count > 0 && fuels.All(p => p.Profile.StoichO2PerKg != null)
+                ? Math.Max(0, fuels.Sum(p => p.Fraction * p.Profile.StoichO2PerKg!.Value) - oxidiserMass) : null;
+            var dominant = parts.OrderByDescending(p => p.Fraction).First();
+            string? product = fuels.Count > 0
+                ? fuels.OrderByDescending(p => p.Fraction * p.Profile.HeatOfCombustion!.Value).First().Profile.CombustionProduct
+                : null;
+
+            return new MaterialProfile(KeyOf(fractions), density, specificHeat, conductivity, melting, yield, tensile, reflectivity, elasticity)
+            {
+                HardnessBrinell = ByVolume(p => p.HardnessBrinell),
+                YoungsModulus = ByVolume(p => p.YoungsModulus),
+                FractureStrain = ByVolume(p => p.FractureStrain),
+                CompressiveStrength = ByVolume(p => p.CompressiveStrength),
+                BoilingPoint = Lowest(p => p.BoilingPoint),
+                LatentHeatFusion = ByMass(p => p.LatentHeatFusion),
+                LatentHeatVaporisation = ByMass(p => p.LatentHeatVaporisation),
+                SoundSpeed = ByVolume(p => p.SoundSpeed),
+                HugoniotC0 = ByVolume(p => p.HugoniotC0),
+                HugoniotS = ByVolume(p => p.HugoniotS),
+                Emissivity = ByVolume(p => p.Emissivity),
+                MolarMass = Harmonic(p => p.MolarMass),
+                LiquidDensity = Harmonic(p => p.LiquidDensity),
+                LiquidHeatCapacity = ByMass(p => p.LiquidHeatCapacity),
+                LiquidConductivity = ByVolume(p => p.LiquidConductivity),
+                LiquidSoundSpeed = ByVolume(p => p.LiquidSoundSpeed),
+                VapourHeatCapacity = ByMass(p => p.VapourHeatCapacity),
+                HeatOfCombustion = heatOfCombustion,
+                IgnitionTemperature = ignition,
+                StoichO2PerKg = o2,
+                Oxidiser = dominant.Profile.Oxidiser,
+                CombustionProduct = product,
+            };
         }
     }
 }

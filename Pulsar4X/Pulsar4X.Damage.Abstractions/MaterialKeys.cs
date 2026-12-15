@@ -56,6 +56,12 @@ public static class MaterialKeys
     public const string ComponentPrefix = "component:";
     public const string ContentsPrefix = "contents:";
 
+    /// <summary>
+    /// Pulsar's default material: wherever an engine needs a material nobody named (bulkheads, an untagged round, an unknown key),
+    /// it takes this one from <see cref="ShipScene.MaterialLibrary"/>.
+    /// </summary>
+    public const string DefaultMaterialId = "stainless-steel";
+
     /// <summary>Takes a key apart. A key it does not recognise is a plain <see cref="MaterialKeyKind.Resource"/>; never throws.</summary>
     public static MaterialKeyInfo Parse(string key)
     {

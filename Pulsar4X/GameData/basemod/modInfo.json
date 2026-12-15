@@ -24,7 +24,6 @@
     "TemplateFiles/weapons.json",
     "TemplateFiles/kinetics.json",
     "TemplateFiles/pointdefence.json",
-    "TemplateFiles/damageResistance.json",
     "systemGenSettings.json"
   ]
 }

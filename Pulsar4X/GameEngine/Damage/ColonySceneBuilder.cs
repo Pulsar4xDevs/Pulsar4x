@@ -63,9 +63,8 @@ public static class ColonySceneBuilder
     /// <summary>The cell hint keeps a grid engine's grid at most this many cells along the longer side.</summary>
     const double MaxCellsAlong = 1024;
 
-    /// <summary>The ground materials (SandSim knows both keys).</summary>
-    public static readonly MaterialProfile Regolith = new("regolith", 1800, 800, 1.0, 1400, 5e5, 1e5, 5, Elasticity: 0.1);
-    public static readonly MaterialProfile Rock = new("rock", 2900, 840, 2.5, 1500, 2e8, 1.5e7, 200, Elasticity: 0.3);
+    /// <summary>The ground materials: PartMat ids, their profiles from the mod data.</summary>
+    public const string RegolithMaterial = "regolith", RockMaterial = "rock";
 
     /// <summary>The scene of a colony entity's installations.</summary>
     public static ShipScene Build(Entity colony)
@@ -121,7 +120,9 @@ public static class ColonySceneBuilder
         SceneEnvironment? environment = null)
     {
         var table = new MaterialTable(data);
-        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [Rock.Key] = Rock, [Regolith.Key] = Regolith };
+        var regolith = DamageMaterials.FromShape(table.PartMatProfile(RegolithMaterial));
+        var rock = DamageMaterials.FromShape(table.PartMatProfile(RockMaterial));
+        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [rock.Key] = rock, [regolith.Key] = regolith };
         var blocks = new List<SceneBlock>();
         var depths = new List<double>();
         var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
@@ -145,8 +146,8 @@ public static class ColonySceneBuilder
         double hx = cut.LengthM / 2 + MarginM;
         double groundDepth = GroundDepthM(cut);
         int buildings = blocks.Count;
-        AddGround(blocks, cuts, -hx, hx, -RegolithM, 0, Regolith, BondKind.Loose, RegolithSlot, depth);
-        AddGround(blocks, cuts, -hx, hx, -groundDepth, -RegolithM, Rock, BondKind.Welded, RockSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -RegolithM, 0, regolith, BondKind.Loose, RegolithSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -groundDepth, -RegolithM, rock, BondKind.Welded, RockSlot, depth);
         while (depths.Count < blocks.Count)
             depths.Add(depth);
 
@@ -179,6 +180,7 @@ public static class ColonySceneBuilder
         return new ShipScene(sceneId, LayoutVersion, hash, materialList, new[] { slice }, cellHint, new Scene3D(Array.Empty<ArmorPlate3D>(), modules))
         {
             Environment = environment,
+            MaterialLibrary = DamageMaterials.Library(data),
         };
     }
 
@@ -187,8 +189,8 @@ public static class ColonySceneBuilder
 
     /// <summary>
     /// The blocks of one facility column standing at <paramref name="centreX"/>: a block per elevation piece with structure,
-    /// and one contents block (in the first contents zone's first piece) holding the stored goods of <paramref name="units"/>
-    /// installations.
+    /// and the contents blocks (in the first contents zone's first piece: one, or a bipropellant's fuel and oxidiser) holding
+    /// the stored goods of <paramref name="units"/> installations.
     /// </summary>
     static void AddFacility(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
         CargoStorageDB? cargo, string slot, ComponentDesign design, ComponentShapeSpec shape, FacilityElevation elevation, double centreX, int units)
@@ -221,13 +223,20 @@ public static class ColonySceneBuilder
                     ? new SceneBlock(slot, BlockShape.RectangleShell, bounds, material.Key, bond, BlockContents.Structure, mass, ThicknessM: piece.WallM)
                     : new SceneBlock(slot, BlockShape.Rectangle, bounds, material.Key, bond, ShipSceneBuilder.ContentsOf(zone), mass));
             }
-            if (zone.Contents != null && goods is { Mass: > 0 } g)
+            if (zone.Contents != null && goods != null)
             {
-                materials[g.Material.Key] = g.Material;
-                var contents = new SceneBlock(slot, BlockShape.Rectangle, bounds, g.Material.Key, BondKind.Loose, g.Kind, g.Mass);
-                blocks.Add(contents);
-                stored.Add(contents);
-                goods = null; // one contents block per column
+                // A bipropellant's fuel below and its oxidiser above, each over its volume share of the piece's height.
+                double from = 0;
+                foreach (var part in goods)
+                {
+                    var rect = new Rect2d(bounds.X, bounds.Y + bounds.Height * from, bounds.Width, bounds.Height * part.VolumeShare);
+                    from += part.VolumeShare;
+                    materials[part.Material.Key] = part.Material;
+                    var contents = new SceneBlock(slot, BlockShape.Rectangle, rect, part.Material.Key, BondKind.Loose, part.Kind, part.Mass);
+                    blocks.Add(contents);
+                    stored.Add(contents);
+                }
+                goods = null; // the goods go in the first contents piece of the column
             }
         }
     }

@@ -78,7 +78,7 @@ namespace Pulsar4X.Energy
         public static MoveCostShip ReferenceHauler => new()
         {
             DryMass_kg = 51913, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks
-            FuelMass_kg = 2393601,
+            FuelMass_kg = 1639000, // 2,000 m³ of tanks at methalox 819.5 kg/m³ (2,393,601 at the old 1196.8)
             FuelType = "methalox",
             ExhaustVelocity = 3615,
             FuelBurnRate = 600,

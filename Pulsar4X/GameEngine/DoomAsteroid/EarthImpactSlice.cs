@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Modding;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.DoomAsteroid;
 
@@ -19,7 +21,8 @@ public static class EarthImpactSlice
 {
     public const string SliceId = "earth-impact";
     public const string DesignId = "earth-impact-slice";
-    public const int LayoutVersion = 1;
+    /// <summary>2: the materials are PartMats (they were hand-made profiles).</summary>
+    public const int LayoutVersion = 2;
 
     /// <summary>Model metres per real metre.</summary>
     public const double LengthScale = 1.0 / 500;
@@ -34,27 +37,25 @@ public static class EarthImpactSlice
     public const double CellHintM = 0.3;
     public const double StandoffM = 20;
 
+    /// <summary>The layers' materials: PartMat ids (sea water as water, sea-floor sediment as regolith, basaltic crust as rock).</summary>
     public const string Ocean = "water";
     public const string Sediment = "regolith";
     public const string Crust = "rock";
 
-    public static readonly IReadOnlyList<MaterialProfile> Materials = new[]
-    {
-        // Sea water held as the engine's water (it starts as ice in a cold engine; it is a stand-in).
-        new MaterialProfile(Ocean, 1025, 4000, 0.6, 273, 1e5, 1e5, 1, Elasticity: 0.1),
-        new MaterialProfile(Sediment, 1800, 800, 1.0, 1400, 5e5, 1e5, 5, Elasticity: 0.1),
-        new MaterialProfile(Crust, 2900, 840, 2.5, 1500, 2e8, 1.5e7, 200, Elasticity: 0.3),
-    };
-
     public static double DepthModelM => (OceanRealM + SedimentRealM + CrustRealM) * LengthScale;
     public static double WidthModelM => WidthRealM * LengthScale;
 
-    /// <summary>The slice: <see cref="DepthModelM"/> along X (into the ground) by <see cref="WidthModelM"/> across.</summary>
-    public static ShipScene Build()
+    /// <summary>
+    /// The slice: <see cref="DepthModelM"/> along X (into the ground) by <see cref="WidthModelM"/> across, its materials and
+    /// <see cref="ShipScene.MaterialLibrary"/> from <paramref name="data"/>'s PartMats.
+    /// </summary>
+    public static ShipScene Build(ModDataStore data)
     {
         double depth = DepthModelM, width = WidthModelM;
         double strip = width / Strips;
-        var byKey = Materials.ToDictionary(m => m.Key);
+        var table = new MaterialTable(data);
+        var materials = new[] { Ocean, Sediment, Crust }.Select(id => DamageMaterials.FromShape(table.PartMatProfile(id))).ToList();
+        var byKey = materials.ToDictionary(m => m.Key);
         var blocks = new List<SceneBlock>();
         double top = depth / 2;
         foreach (var (name, key, realM) in new[] { ("ocean", Ocean, OceanRealM), ("sediment", Sediment, SedimentRealM), ("crust", Crust, CrustRealM) })
@@ -71,7 +72,10 @@ public static class EarthImpactSlice
         }
         var outline = new[] { new Vec2d(-depth / 2, -width / 2), new Vec2d(depth / 2, -width / 2), new Vec2d(depth / 2, width / 2), new Vec2d(-depth / 2, width / 2) };
         var slice = new SceneSlice(SliceId, depth, width, strip, outline, blocks);
-        return new ShipScene(DesignId, LayoutVersion, $"{DesignId}:v{LayoutVersion}", Materials, new[] { slice }, CellHintM);
+        return new ShipScene(DesignId, LayoutVersion, $"{DesignId}:v{LayoutVersion}", materials, new[] { slice }, CellHintM)
+        {
+            MaterialLibrary = DamageMaterials.Library(data),
+        };
     }
 
     /// <summary>The scaled impactor: the rock's density and impact speed, radius and mass scaled down.</summary>
@@ -88,10 +92,10 @@ public static class EarthImpactSlice
     /// Resolves the impact through <see cref="DamageService.ResolveBody"/> (SandSim when selected, or <paramref name="engineId"/>)
     /// and, with <paramref name="capture"/>, puts the Hit Replay in the store.
     /// </summary>
-    public static BodyDamageOutcome Resolve(DamageService damage, DoomsdayAsteroidDB doom, int targetId, string targetName, DateTime at,
+    public static BodyDamageOutcome Resolve(DamageService damage, ModDataStore data, DoomsdayAsteroidDB doom, int targetId, string targetName, DateTime at,
         bool capture, ulong seed, string? engineId = null)
     {
-        return damage.ResolveBody(new BodyDamageRequest(Build(), new Dictionary<string, float>(), null, new DamageEvent[] { Impactor(doom) },
+        return damage.ResolveBody(new BodyDamageRequest(Build(data), new Dictionary<string, float>(), null, new DamageEvent[] { Impactor(doom) },
             seed, at, targetId, targetName, -1, capture, $"Impact of the doom asteroid on {targetName} (1:{1 / LengthScale:N0} scale)",
             SlotName, engineId));
     }

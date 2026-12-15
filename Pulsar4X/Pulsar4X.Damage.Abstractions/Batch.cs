@@ -174,14 +174,92 @@ public enum ReplayCellPhase : byte
 public sealed record ReplayFrame(double TimeS, IReadOnlyDictionary<string, float> HealthBySlot, IReadOnlyList<ReplayRay>? Rays = null);
 
 /// <summary>A straight path drawn in a frame (a beam, a fragment's step).</summary>
-public sealed record ReplayRay(Vec3d OriginM, Vec3d EndM, double EnergyJ);
+public sealed record ReplayRay(Vec3d OriginM, Vec3d EndM, double EnergyJ)
+{
+    /// <summary>
+    /// Contract 1.5.0. What made the ray, in the engine's own word; null when not said. DamageSim3D sends "shell", "ricochet",
+    /// "spall", "fragment", "jet", "hesh-spall", "he-fragment", "detonation" and "debris".
+    /// </summary>
+    public string? Kind { get; init; }
+
+    /// <summary>Contract 1.5.0. Replay time the ray leaves <see cref="OriginM"/>, s; null: the frame's time.</summary>
+    public double? StartS { get; init; }
+
+    /// <summary>Contract 1.5.0. Replay time the ray reaches <see cref="EndM"/>, s; null: drawn whole from its start.</summary>
+    public double? EndS { get; init; }
+}
 
 /// <summary>A body's path through the whole replay (a projectile, a piece of debris).</summary>
 public sealed record ReplayTrack(string TrackId, string Kind, IReadOnlyList<double> TimesS, IReadOnlyList<Vec3d> PositionsM);
 
 /// <summary>What an engine recorded of a resolve.</summary>
+/// <remarks>
+/// The init-only properties (contract 1.5.0) are optional, engine-neutral records of a 3D engine: its own model as simulated,
+/// a breakdown per shot and the status of every module after the batch. Null when the engine does not send them; an engine
+/// should fill them only for <see cref="ReplayDetail.Keyframes"/> and <see cref="ReplayDetail.Full"/>. Kinds, zones and
+/// verdicts are strings in the engine's own words, so another engine needs no contract change.
+/// </remarks>
 public sealed record DamageReplay(
     IReadOnlyList<ReplayMoment> Moments,
     IReadOnlyList<ReplayKeyframe> Keyframes,
     IReadOnlyList<ReplayFrame> Frames,
-    IReadOnlyList<ReplayTrack> Tracks);
+    IReadOnlyList<ReplayTrack> Tracks)
+{
+    /// <summary>The engine's own 3D geometry as it simulated the ship (it may differ from Pulsar's layout).</summary>
+    public ReplayModel3D? Model { get; init; }
+
+    /// <summary>One record per shot, in the order fired.</summary>
+    public IReadOnlyList<ReplayShot>? Shots { get; init; }
+
+    /// <summary>Every module's status after the batch, in the engine's module order.</summary>
+    public IReadOnlyList<ReplayModuleStatus>? Modules { get; init; }
+}
+
+/// <summary>
+/// An engine's 3D ship, in the replay's frame (metres; X is the ship's length, Z up). <see cref="Plates"/> are triangles over
+/// <see cref="Vertices"/>; plates that share an edge share its vertex indices.
+/// </summary>
+public sealed record ReplayModel3D(IReadOnlyList<Vec3d> Vertices, IReadOnlyList<ReplayPlate3D> Plates, IReadOnlyList<ReplayModule3D> Modules,
+    double LengthM, double BeamM, double HeightM);
+
+/// <summary>One plate triangle: hull armour or a bulkhead.</summary>
+/// <param name="A">Index into <see cref="ReplayModel3D.Vertices"/>; likewise <paramref name="B"/> and <paramref name="C"/>.</param>
+/// <param name="Normal">Unit outward normal (along the ship for a bulkhead).</param>
+/// <param name="Zone">The engine's facing name (Bow, Broadside, Dorsal, Ventral, Stern).</param>
+/// <param name="Layer">0 for the outermost layer, 1, 2... behind it.</param>
+/// <param name="RhaMm">Thickness as rolled homogeneous armour equivalent, mm.</param>
+/// <param name="SlotId">The Pulsar armour slot it stands for, when the engine knows; else null.</param>
+/// <param name="Hits">Hits the plate has taken, all batches included.</param>
+public sealed record ReplayPlate3D(int A, int B, int C, Vec3d Normal, string Name, string Zone, bool Bulkhead, int Layer,
+    string MaterialKey, double ThicknessMm, double RhaMm, string? SlotId, int Hits);
+
+/// <summary>A module's box (axis aligned) in the engine's model.</summary>
+/// <param name="SlotId">The Pulsar component slot.</param>
+/// <param name="Category">The engine's category (Reactor, Engine, FuelTank, Magazine, Bridge, Sensor, Weapon, Cargo, Structure...).</param>
+public sealed record ReplayModule3D(string SlotId, string Name, string Category, Vec3d Min, Vec3d Max, double MaxHp);
+
+/// <summary>What one shot did.</summary>
+/// <param name="StartS">Replay time the shot starts, s.</param>
+/// <param name="Verdict">The engine's word: Penetration, Ricochet, NonPenetration, Miss...</param>
+/// <param name="FirstImpact">The first outer hull impact; null on a miss.</param>
+/// <param name="VolumetricSamples">Sample rays (of the engine's set) that touched the struck plate region.</param>
+/// <param name="Seam">The shot struck a seam between plates.</param>
+/// <param name="Events">The shot's events in time order (replay time).</param>
+/// <param name="SolveMicroseconds">Wall time the engine spent, µs; not deterministic.</param>
+public sealed record ReplayShot(int Index, double StartS, double DurationS, string Projectile, string Warhead, string Verdict,
+    ReplayImpact? FirstImpact, int SpallFragments, int BurstFragments, int VolumetricSamples, bool Seam,
+    IReadOnlyList<ReplayShotEvent> Events, double SolveMicroseconds);
+
+/// <summary>A shot's first impact on the hull.</summary>
+public sealed record ReplayImpact(string Plate, string Zone, double AngleDeg, double NominalMm, double EffectiveMm,
+    double PenetrationMm, double VelocityBeforeMs, double VelocityAfterMs);
+
+/// <summary>A typed event of a shot (an impact, a fuse, a fire...). Plate fields are null or 0 when they do not apply.</summary>
+/// <param name="TimeS">Replay time, s.</param>
+/// <param name="Kind">The engine's word: Perforation, Ricochet, NonPenetration, AmmoDetonation, FuelFire...</param>
+/// <param name="SlotId">The module slot it happened in, if any.</param>
+public sealed record ReplayShotEvent(double TimeS, string Kind, Vec3d PositionM, string? Plate, double AngleDeg, double NominalMm,
+    double EffectiveMm, double PenetrationMm, bool Penetrated, double VelocityBeforeMs, double VelocityAfterMs, string? Note, string? SlotId);
+
+/// <summary>A module after the batch: its hit points before and after, and what is going on in it.</summary>
+public sealed record ReplayModuleStatus(string SlotId, double HpBefore, double HpAfter, double MaxHp, bool OnFire, bool Leaking, bool Detonated);

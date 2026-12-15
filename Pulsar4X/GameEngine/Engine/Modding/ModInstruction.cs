@@ -22,7 +22,6 @@ namespace Pulsar4X.Modding
             Tech,
             TechCategory,
             Theme,
-            DamageResistance,
             PartMat,
             Species,
             System,
@@ -105,9 +104,6 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.Theme:
                     instruction.Data = jObject["Payload"].ToObject<ThemeBlueprint>();
-                    break;
-                case ModInstruction.DataType.DamageResistance:
-                    instruction.Data = jObject["Payload"].ToObject<DamageResistBlueprint>();
                     break;
                 case ModInstruction.DataType.PartMat:
                     instruction.Data = jObject["Payload"].ToObject<ParticleMaterialBlueprint>();

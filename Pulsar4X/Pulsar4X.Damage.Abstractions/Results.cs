@@ -31,6 +31,13 @@ public sealed record DamageResult(
     IReadOnlyList<IDamageOverlay>? Overlays = null,
     string? Message = null)
 {
+    /// <summary>
+    /// Contract 1.6.0. What tanks and holds lost of what they hold: one entry per contents block (slot and material) that lost
+    /// mass, vented, spilled out of its component or burned. Null: the engine does not say (Pulsar then takes contents only with
+    /// a destroyed component, as before). Init-only.
+    /// </summary>
+    public IReadOnlyList<ContentsLoss>? ContentsLost { get; init; }
+
     /// <summary>A result with nothing in it.</summary>
     public static DamageResult Empty(string engineId, DamageStatus status = DamageStatus.Completed, string? message = null)
         => new(status, engineId, Array.Empty<ComponentDamage>(), Array.Empty<Breach>(), Array.Empty<DebrisBody>(), Message: message);
@@ -42,6 +49,18 @@ public sealed record DamageResult(
 /// </summary>
 /// <param name="Destroyed">True when the slot is gone (NewHealth is then 0).</param>
 public sealed record ComponentDamage(string SlotId, float PriorHealth, float NewHealth, bool Destroyed);
+
+/// <summary>
+/// Contract 1.6.0. Mass a contents block (a <see cref="SceneBlock"/> of stored goods: fuel, oxidiser, cargo) lost in the resolve:
+/// what left its component (vented, spilled) or reacted (burned). <see cref="LostKg"/> is in the scene's terms, out of the block's
+/// <see cref="SceneBlock.MassKg"/>; an engine whose own model holds a different amount reports the same share of the block's mass.
+/// Pulsar takes it off the ship's stores. A bipropellant's fuel and oxidiser are separate blocks: Pulsar loses the share of the
+/// stored mix that the worse-hit part makes unusable.
+/// </summary>
+/// <param name="SlotId">The block's slot.</param>
+/// <param name="MaterialKey">The block's <see cref="SceneBlock.MaterialKey"/> (one slot never has two contents blocks of one key).</param>
+/// <param name="LostKg">Mass lost, kg, at most the block's mass.</param>
+public sealed record ContentsLoss(string SlotId, string MaterialKey, double LostKg);
 
 /// <summary>A hole through the hull.</summary>
 public sealed record Breach(string? SliceId, Vec3d PositionM, double AreaM2, string? SlotId = null);
@@ -72,6 +91,18 @@ public sealed record ShipDamageState(
     byte[]? EngineBlob,
     int BlobSchema)
 {
+    /// <summary>
+    /// The game time <see cref="HealthBySlot"/> was read at, when Pulsar hands the state to <see cref="IDamageEngine.PrepareScene"/>:
+    /// an engine whose state follows game time brings itself up to this time before it compares health. Null: not given. Init-only.
+    /// </summary>
+    public DateTime? AsOf { get; init; }
+
+    /// <summary>
+    /// Set by an engine with <see cref="DamageCaps.ElapsedTime"/> in <see cref="IDamageEngine.CaptureState"/>: its state will go
+    /// on changing with game time (a fire still burning, a hull still venting). Pulsar keeps it with the blob. Init-only.
+    /// </summary>
+    public bool ChangesOverTime { get; init; }
+
     /// <summary>True when <paramref name="info"/> can use <see cref="EngineBlob"/> on a scene with <paramref name="sceneHash"/>.</summary>
     public bool BlobMatches(DamageEngineInfo info, string sceneHash, int blobSchema)
         => EngineBlob != null && EngineId == info.Id && EngineVersion == info.Version && SceneHash == sceneHash && BlobSchema == blobSchema;

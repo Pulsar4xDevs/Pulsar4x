@@ -273,6 +273,10 @@ namespace Pulsar4X.Engine.Api
         private void OnGlobalDateChanged()
         {
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime());
+            // A ship whose damage engine state goes on with game time (a fire aboard, a hull venting) is brought up to now
+            // before its faction's ships are pushed (DamageService.BringUpToDate).
+            foreach (int factionId in SnapshotSubscriptions().Select(s => s.FactionId).Distinct())
+                _game.Damage.BringUpToDate(factionId);
             foreach (var sub in SnapshotSubscriptions())
             {
                 sub.Send(time);

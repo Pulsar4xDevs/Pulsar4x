@@ -105,7 +105,45 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   ship: no gravity, vacuum. A colony's side cut (`colony-side`) sets it: uniform `GravityMs2` in the slice frame (`(0, -g)`), `GroundLevelM`, the air's
   pressure at the ground (`AirPressurePa`, 0 for an airless body), `AirTemperatureK`, `AirComposition` (Pulsar gas id → mole share, empty: Earth-like
   air) and `SettleS`, the simulated time to keep stepping after the last hit so loose matter falls (0: the engine's own; an engine may cap it).
-  An engine that ignores it resolves the scene as if in space. SandSim 0.5.0 ignores it.
+  An engine that ignores it resolves the scene as if in space. SandSim (0.6.0) ignores it.
+* Abstractions 1.2.0 (all init-only or new, so older plugins load unchanged): `ShipScene.Modules` (one `SceneModule` per live slot, ordinal
+  slot id order: the design's name with " #n" when repeated, `ModuleRole` from the attributes by `DamageRoles`, mass, volume, crew, `ModuleMount`,
+  `AlsoRoles`) and `ShipScene.Hull` (`HullBody3D`: outline length and beam, the design's hull diameter, a station per outline X). Each
+  `ArmorPlate3D` carries `SlotId` (`armor.<edge>`), `Zone` (`HullZone`), `Layer` (0 outermost) and `StandoffM`. The scene hash covers this layer.
+  Null for colony and body scenes.
+* Elapsed time (1.2.0): an engine whose state goes on changing with game time (fires, venting) has `DamageCaps.ElapsedTime` and sets
+  `ShipDamageState.ChangesOverTime` in `CaptureState`; Pulsar keeps it on `ShipDamageStateDB` and, when it pushes a faction's ships on a clock
+  advance, resolves an empty batch at the ship's time (`DamageService.BringUpToDate`). No regular tick. `ShipDamageState.AsOf` is the game time
+  Pulsar read the health at, given to `PrepareScene`.
+* Materials (contract 1.3.0 and 1.4.0, [material data tidy](../plans/material-data-tidy.md)): Pulsar is the one source of material physics.
+  `MaterialProfile` carries Pulsar's PartMat physics (optional init-only fields: Young's modulus, fracture strain, compressive
+  strength, boiling point, latent heats, sound speeds, Hugoniot, emissivity, liquid and vapour data, combustion, oxidiser), and
+  `ShipScene.MaterialLibrary` every PartMat by id; `MaterialKeys.DefaultMaterialId` (stainless steel) is the material for anything
+  nobody named. 1.4.0 adds `CombustionProductKey` (a metal burns to its oxide, a library key) and `SelfOxidisedFraction` (for a blend
+  carrying its own oxidiser; Pulsar no longer sends such blends and leaves it null). A bipropellant tank (methalox, hydrolox,
+  RP-1) is two loose fuel blocks in the tank's slot, the fuel and the LOX, each its own PartMat, mass and bounds (the mix is
+  `Composition` data on the resource). An armour plate's profile reflectivity is the armour's own (its finish), not its PartMat's. Every scene material,
+  colony ground, asteroid and Earth-impact layers and tank contents included, is a PartMat with phase data. An engine keeps only
+  tuning of its own, keyed by Pulsar id: DamageSim3D none (`MaterialDatabase.Empty` with stainless steel as default bulkhead and
+  round key, the ship's table from the profiles; a scene without stainless steel is declined); SandSim `Data/pulsar-sandsim.json`
+  (colour, friction, restitution, laser absorptivity for non-armour materials, Weibull modulus, softening, dust, reaction rates),
+  its material table and reactions built per scene from the profiles (oxide products, armour absorptivity 1 − reflectivity,
+  a bipropellant tank's fuel and LOX painted as themselves); DamageSim3D, with one contents material per module, takes a
+  tank's fuel and LOX as one contents material.
+* Replay records (contract 1.5.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) phases 3 and 4): a 3D
+  engine may add, for the Keyframes and Full budgets only, `DamageReplay.Model` (its own model as simulated: plate triangles over
+  shared vertices with normal, zone, layer, material key, mm, RHA mm and hits so far; module boxes with slot, name, category and max
+  HP), `.Shots` (`ReplayShot` per shot: verdict, first impact, fragment counts, typed `ReplayShotEvent`s in replay time, solve time)
+  and `.Modules` (`ReplayModuleStatus`: HP before and after the batch, fire, leak, detonation), and `ReplayRay.Kind`, `.StartS`,
+  `.EndS`. Kinds, zones and verdicts are the engine's own words. The Hit Replay viewer then shows Plan, 3D X-ray, Shots, Events and
+  Modules tabs (the X-ray is a port of DamageSim3D's `XRayRenderer`, `Pulsar4X.Client.Host/DevTools/XRayRenderer.cs`); without them
+  it is unchanged. DamageSim3D fills them; Simple and SandSim leave them null.
+* Zone solids and contents loss (contract 1.6.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) §9): every
+  scene block's `ModuleVolume3D` carries its zone's `ZoneSolid3D` (form Column, Cylinder, Sphere or Bell, sized so a component's
+  solids hold its design volume), `ZoneId`, `VolumeM3`, and for a split store's blocks their span of the shared solid. An engine may
+  report `DamageResult.ContentsLost` (slot, material key, kg lost); Pulsar takes it off ships' stores by the limiting share. SandSim
+  0.9.0 and DamageSim3D 0.6.0 report it (DamageSim3D from its gas sim, over elapsed time); neither uses the solids yet; Simple
+  leaves it null.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

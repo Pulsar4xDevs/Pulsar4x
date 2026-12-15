@@ -251,8 +251,12 @@ public sealed class DamageService
         var needed = request.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
 
         Resolved? outcome = null;
+        // A body's scene built without the mod data gets Pulsar's material library here (the doom asteroid and Earth impact scenes bring their own).
+        var scene = request.Scene.MaterialLibrary != null || _game.StartingGameData == null
+            ? request.Scene
+            : request.Scene with { MaterialLibrary = DamageMaterials.Library(_game.StartingGameData) };
         if (engine.Info.Has(needed))
-            outcome = ResolveOn(engine, request.Scene, BodyPrior(request, engine.Info), batch, budget, timeout);
+            outcome = ResolveOn(engine, scene, BodyPrior(request, engine.Info), batch, budget, timeout);
         else
             Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
         if (outcome != null && outcome.Result == null)
@@ -261,7 +265,7 @@ public sealed class DamageService
             && engine.Info.Id != SimpleDamageEngine.EngineId)
         {
             engine = EngineFor(SimpleDamageEngine.EngineId);
-            outcome = ResolveOn(engine, request.Scene, BodyPrior(request, engine.Info), batch, budget, timeout);
+            outcome = ResolveOn(engine, scene, BodyPrior(request, engine.Info), batch, budget, timeout);
         }
         var result = outcome?.Result ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed, outcome?.Error);
 
@@ -291,6 +295,44 @@ public sealed class DamageService
         if (request.Saved is { } saved && saved.BlobMatches(info, request.Scene.SceneHash, saved.BlobSchema))
             return saved with { HealthBySlot = health };
         return new ShipDamageState(info.Id, info.Version, request.Scene.SceneHash, info.Id, health, null, 0);
+    }
+
+    /// <summary>
+    /// Brings a ship whose engine state changes with game time (<see cref="DamageCaps.ElapsedTime"/>: a fire still burning, a hull
+    /// still venting) up to the ship's current time, and applies what that did to it. Pulsar calls this when the ship is looked at
+    /// (each clock advance's ship push, in EngineGameServer), not on a regular tick: the engine catches up over the
+    /// elapsed game time in one call, so how often it is called does not change the outcome. Does nothing unless the ship's saved
+    /// state says it <see cref="ShipDamageStateDB.ChangesOverTime"/> and the selected engine wrote it. Damage it finds goes in the
+    /// ship's log ("Fire aboard: 2 components damaged.", <see cref="ShipCombatLog.NoteFireDamage"/>). Returns the application, or
+    /// null when nothing was resolved.
+    /// </summary>
+    public DamageApplication? BringUpToDate(Entity ship)
+    {
+        if (!ship.IsValid || !ship.TryGetDataBlob<ShipDamageStateDB>(out var saved) || !saved.ChangesOverTime
+            || !ship.HasDataBlob<ShipInfoDB>() || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0)
+            return null;
+        var engine = EngineFor(EngineIdFor(ship, null));
+        if (engine.Info.Id != saved.EngineId || !engine.Info.Has(DamageCaps.ElapsedTime))
+            return null;
+        var scene = ShipSceneBuilder.Build(ship);
+        var batch = new DamageBatch(ship.Id.ToString(), 0, Array.Empty<DamageEvent>(), ship.StarSysDateTime);
+        var result = TryResolve(engine, ship, scene, batch, DamageBudget.Unlimited);
+        if (result == null || result.Status is DamageStatus.Failed or DamageStatus.Cancelled)
+            return null;
+        var applied = DamageResultApplier.Apply(ship, result);
+        ShipCombatLog.NoteFireDamage(ship, applied, batch.GameTime);
+        return applied;
+    }
+
+    /// <summary>Every ship of <paramref name="factionId"/> whose engine state changes with game time: <see cref="BringUpToDate"/>. Returns how many were resolved.</summary>
+    public int BringUpToDate(int factionId)
+    {
+        int count = 0;
+        foreach (var system in _game.Systems)
+            foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipDamageStateDB>().ToList())
+                if (ship.FactionOwnerID == factionId && ship.GetDataBlob<ShipDamageStateDB>().ChangesOverTime && BringUpToDate(ship) != null)
+                    count++;
+        return count;
     }
 
     /// <summary>
@@ -557,7 +599,7 @@ public sealed class DamageService
     /// Joins the runs' results into one <see cref="DamageResult"/> and one <see cref="DamageApplication"/>. A slot's
     /// change runs from its health before the first run that touched it to its health after the last; breaches, debris,
     /// overlays and replay moments, frames and tracks are joined in run order, each later run's replay times moved on past
-    /// the earlier runs'. Impulses and energy reports add up. The engine id names every engine used, in order (e.g.
+    /// the earlier runs'. Impulses, energy reports, contents lost and resources taken add up. The engine id names every engine used, in order (e.g.
     /// "sandsim+simple"). Component counts compare the ship's health before the first run (<paramref name="startHealth"/>)
     /// with after the last, so a part hit by several runs counts once.
     /// </summary>
@@ -588,6 +630,8 @@ public sealed class DamageService
         ShipImpulse? impulse = null;
         EnergyReport? energy = null;
         var messages = new List<string>();
+        var contentsLost = new List<ContentsLoss>();
+        var resourcesLost = new Dictionary<string, double>(StringComparer.Ordinal);
         double replayOffset = 0;
         int disabled = 0;
 
@@ -620,6 +664,10 @@ public sealed class DamageService
             if (!string.IsNullOrEmpty(result.Message))
                 messages.Add($"{run.EngineId}: {result.Message}");
             disabled += run.Applied?.ComponentsDisabled ?? 0;
+            if (result.ContentsLost != null)
+                contentsLost.AddRange(result.ContentsLost);
+            foreach (var (id, kg) in run.Applied?.ResourcesLostKg ?? new Dictionary<string, double>())
+                resourcesLost[id] = resourcesLost.GetValueOrDefault(id) + kg;
 
             if (result.Replay is { } replay)
             {
@@ -642,7 +690,10 @@ public sealed class DamageService
         var merged = new DamageResult(status, engineId, order.Select(sl => components[sl]).ToList(), breaches, debris, impulse, energy,
             anyReplay ? new DamageReplay(moments, keyframes, frames, tracks) : null,
             overlays.Count > 0 ? overlays : null,
-            messages.Count > 0 ? string.Join("; ", messages) : null);
+            messages.Count > 0 ? string.Join("; ", messages) : null)
+        {
+            ContentsLost = contentsLost.Count > 0 ? contentsLost : null,
+        };
 
         bool shipGone = done.Any(r => r.Applied?.ShipDestroyed == true) || !ship.IsValid;
         var after = !shipGone && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.BySlot : null;
@@ -655,7 +706,7 @@ public sealed class DamageService
             if (gone || after![slot].HealthPercent < startHealth[slot])
                 damaged++;
         }
-        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone);
+        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone, resourcesLost.Count > 0 ? resourcesLost : null);
     }
 
     /// <summary>
@@ -769,13 +820,18 @@ public sealed class DamageService
         foreach (var block in scene.Slices.SelectMany(sl => sl.Blocks))
             if (block.Contents == BlockContents.Armor && !health.ContainsKey(block.SlotId))
                 health[block.SlotId] = ShipArmor.GetArmorPlateHealth(ship, block.SlotId);
+        var now = ship.StarSysDateTime;
         if (ship.TryGetDataBlob<ShipDamageStateDB>(out var saved))
         {
-            var state = new ShipDamageState(saved.EngineId, saved.EngineVersion, saved.SceneHash, saved.EngineId, health, saved.EngineBlob, saved.BlobSchema);
+            var state = new ShipDamageState(saved.EngineId, saved.EngineVersion, saved.SceneHash, saved.EngineId, health, saved.EngineBlob, saved.BlobSchema)
+            {
+                AsOf = now,
+                ChangesOverTime = saved.ChangesOverTime,
+            };
             if (state.BlobMatches(info, scene.SceneHash, saved.BlobSchema))
                 return state;
         }
-        return new ShipDamageState(info.Id, info.Version, scene.SceneHash, info.Id, health, null, 0);
+        return new ShipDamageState(info.Id, info.Version, scene.SceneHash, info.Id, health, null, 0) { AsOf = now };
     }
 
     /// <summary>Keeps the engine's blob (<paramref name="state"/>, captured after the resolve), or drops a stale one another engine wrote.</summary>
@@ -790,6 +846,7 @@ public sealed class DamageService
                 SceneHash = state.SceneHash,
                 EngineBlob = state.EngineBlob,
                 BlobSchema = state.BlobSchema,
+                ChangesOverTime = state.ChangesOverTime,
             });
         }
         else if (ship.HasDataBlob<ShipDamageStateDB>())

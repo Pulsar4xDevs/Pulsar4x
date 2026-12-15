@@ -79,7 +79,7 @@ echo "Packaging $short ($subject) ..."
 # package.sh runs plain dotnet, so a DOTNET other than the one on PATH goes first on PATH.
 (cd "$src" && if [ "$DOTNET" != dotnet ]; then PATH="$(dirname "$(command -v "$DOTNET")"):$PATH"; fi; tools/package.sh)
 dist="$src/dist/Pulsar4X.Damage.SandSim"
-for f in Pulsar4X.Damage.SandSim.dll SandSim.Core.dll Data/materials.json runtimes/linux-x64/native/libsandsim_c.so \
+for f in Pulsar4X.Damage.SandSim.dll SandSim.Core.dll Data/pulsar-sandsim.json runtimes/linux-x64/native/libsandsim_c.so \
          runtimes/linux-x64/native/libgomp.so.1 runtimes/win-x64/native/sandsim_c.dll PLUGIN_COMMIT; do
     [ -f "$dist/$f" ] || { echo "The package is missing $f." >&2; exit 1; }
 done

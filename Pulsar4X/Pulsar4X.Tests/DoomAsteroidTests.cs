@@ -124,13 +124,18 @@ public class DoomAsteroidTests
     }
 
     [Test]
-    public void SiteScene_HoldsTheAlienCore_InMaterialsSandSimKnows()
+    public void SiteScene_HoldsTheAlienCore_InPartMatMaterials()
     {
-        var scene = AsteroidSceneBuilder.Build();
+        var scene = AsteroidSceneBuilder.Build(_game.StartingGameData);
         var blocks = scene.Slices[0].Blocks;
         Assert.That(blocks.Count(b => b.SlotId == AsteroidSceneBuilder.AlienCoreSlot), Is.EqualTo(4));
         Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
-        Assert.That(MaterialKeys.Parse(AsteroidSceneBuilder.AlienAlloy).Dominant!.Value.Id, Is.EqualTo("titanium"));
+        Assert.That(scene.MaterialLibrary, Is.Not.Null, "the asteroid brings Pulsar's library");
+        var alloy = scene.Materials.Single(m => m.Key == AsteroidSceneBuilder.AlienAlloy);
+        Assert.That(alloy.DensityKgM3, Is.EqualTo(6400), "the alien-alloy PartMat");
+        Assert.That(alloy.LatentHeatFusionJKg, Is.GreaterThan(0), "with phase data");
+        foreach (var m in scene.Materials)
+            Assert.That(m.BoilingPointK, Is.GreaterThan(0), m.Key + ": every site material has phase data");
     }
 
     [Test]
@@ -216,7 +221,7 @@ public class DoomAsteroidTests
         UseSandSim();
         var doom = Doom().GetDataBlob<DoomsdayAsteroidDB>();
 
-        var outcome = EarthImpactSlice.Resolve(_game.Damage, doom, _earth.Id, "Earth", _sys.StarSysDateTime, true, 42);
+        var outcome = EarthImpactSlice.Resolve(_game.Damage, _game.StartingGameData, doom, _earth.Id, "Earth", _sys.StarSysDateTime, true, 42);
         TestContext.Out.WriteLine($"earth slice: {outcome.WallTime.TotalMilliseconds:N0} ms, engine {outcome.Result.EngineId}, "
                                   + $"{outcome.Result.Components.Count(c => c.NewHealth < c.PriorHealth)} strips damaged, "
                                   + $"keyframe {outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Columns}x{outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Rows}");

@@ -69,6 +69,24 @@ public class ComponentTemplateShapesTests
     IEnumerable<ComponentTemplateBlueprint> ShipTemplates()
         => _store.ComponentTemplates.Values.Where(t => t.MountType.HasFlag(ComponentMountType.ShipComponent)).OrderBy(t => t.UniqueID, StringComparer.Ordinal);
 
+    /// <summary>
+    /// The 3D forms written in basemod: rockets and the ship fuel tank are cylinders (their nozzles bells, from the Bell op); no
+    /// template names a sphere; everything else is a column by default.
+    /// </summary>
+    [Test]
+    public void BasemodForms_RocketsAndTheFuelTankAreCylinders_NozzlesBells()
+    {
+        var cylinders = new[] { "conventional-engine", "scntr-engine", "ion-engine", "plasma-engine", "missile-srb", "missile-liquid-engine", "fuel-tank" };
+        foreach (var (id, template) in _store.ComponentTemplates.Where(t => t.Value.Shape != null))
+        {
+            var shape = template.Shape!;
+            Assert.That(shape.Form, Is.EqualTo(cylinders.Contains(id) ? ZoneForm.Cylinder : (ZoneForm?)null), id);
+            Assert.That(shape.Zones.Select(z => z.Form), Is.All.Null, id + ": no zone names its own form");
+            foreach (var zone in shape.Zones.Where(z => z.Op == ZoneOp.Bell))
+                Assert.That(ComponentShapes.FormOf(shape, zone, thruster: true), Is.EqualTo(ZoneForm.Bell), $"{id} {zone.Id}");
+        }
+    }
+
     [Test]
     public void EveryShipPart_HasAShapeOfAtLeastTwoZones_InsideItsEnvelope()
     {

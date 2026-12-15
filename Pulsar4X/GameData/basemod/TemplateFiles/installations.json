@@ -2078,6 +2078,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "wall",

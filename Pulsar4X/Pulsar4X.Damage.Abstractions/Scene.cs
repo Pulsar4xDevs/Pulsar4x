@@ -30,7 +30,106 @@ public sealed record ShipScene(
     /// constructor keeps working; an engine that does not read it resolves the scene as if in space.
     /// </summary>
     public SceneEnvironment? Environment { get; init; }
+
+    /// <summary>
+    /// What each component slot is: one <see cref="SceneModule"/> per live component, in ordinal slot id order. Null when the
+    /// builder does not describe modules (a colony's or a body's scene). Init-only, as <see cref="Environment"/>.
+    /// </summary>
+    public IReadOnlyList<SceneModule>? Modules { get; init; }
+
+    /// <summary>The hull as a body: its size and its section along X. Null when the builder does not describe one. Init-only.</summary>
+    public HullBody3D? Hull { get; init; }
+
+    /// <summary>
+    /// Pulsar's plain materials: one profile per material in its data (PartMat), keyed by that material's id ("stainless-steel",
+    /// "lox", "nitrogen", "water", "carbon-dioxide", "graphite"...). An engine takes from it what the blocks do not name: the
+    /// default material (<see cref="MaterialKeys.DefaultMaterialId"/>) for bulkheads, untagged rounds and unknown keys, and the
+    /// gases and combustion products it simulates. Not part of <see cref="SceneHash"/>. Null from a builder without Pulsar's data
+    /// (and from Pulsar before contract 1.3.0). Init-only.
+    /// </summary>
+    public IReadOnlyList<MaterialProfile>? MaterialLibrary { get; init; }
 }
+
+/// <summary>
+/// One component slot as a module: what it is and how big. Pulsar reads the role from the component's attributes
+/// (Pulsar's DamageRoles), so an engine need not guess it from the blocks' contents.
+/// </summary>
+/// <param name="SlotId">The slot (as <see cref="SceneBlock.SlotId"/>).</param>
+/// <param name="DesignId">The component design's id.</param>
+/// <param name="Name">The design's name, with " #n" added when the ship carries the design more than once.</param>
+/// <param name="Role">The first role that matches the component's attributes.</param>
+/// <param name="MassKg">The component's mass, kg.</param>
+/// <param name="VolumeM3">The component's volume, m³.</param>
+/// <param name="Crew">Crew the component needs.</param>
+/// <param name="Mount">Where it sits against the armour.</param>
+/// <param name="AlsoRoles">The other roles that match, in table order (a gun with its own magazine). Empty when there are none.</param>
+public sealed record SceneModule(
+    string SlotId,
+    string DesignId,
+    string Name,
+    ModuleRole Role,
+    double MassKg,
+    double VolumeM3,
+    int Crew,
+    ModuleMount Mount,
+    IReadOnlyList<ModuleRole> AlsoRoles);
+
+/// <summary>What a module is for. New values are added at the end.</summary>
+public enum ModuleRole
+{
+    Other,
+    Bridge,
+    Crew,
+    Sensor,
+    FireControl,
+    Weapon,
+    Launcher,
+    PointDefence,
+    Magazine,
+    Engine,
+    WarpDrive,
+    JumpDrive,
+    Reactor,
+    Battery,
+    Solar,
+    FuelTank,
+    Cargo,
+    Structure,
+}
+
+/// <summary>Where a module sits against the armour (Pulsar's layout mount kinds).</summary>
+public enum ModuleMount
+{
+    /// <summary>Inside the armour belt.</summary>
+    Internal,
+    /// <summary>Crosses the armour belt: part inside, part outside (engine nozzles, turrets).</summary>
+    Straddle,
+    /// <summary>Flush on the outside of the armour (a sensor dish).</summary>
+    Surface,
+    /// <summary>Outside the hull on booms or arms (solar panels, radiators).</summary>
+    External,
+}
+
+/// <summary>The facing of a hull plate. Pulsar has no "up": Dorsal and Ventral are +Z and -Z.</summary>
+public enum HullZone
+{
+    Bow,
+    Broadside,
+    Dorsal,
+    Ventral,
+    Stern,
+}
+
+/// <summary>
+/// The hull as a body, ship frame. <see cref="LengthM"/> is the armour outline's X extent, <see cref="BeamM"/> its Y extent and
+/// <see cref="DiameterM"/> the design's hull diameter (the one the layout used; the plan slice is πD/4 deep). The section at each
+/// station is the outline's half-width across Y, and the same half-height across Z (ships are four-way symmetric), capped at D/2.
+/// </summary>
+/// <param name="Stations">One per distinct X of the armour outline, aft to fore.</param>
+public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, IReadOnlyList<HullStation> Stations);
+
+/// <summary>A cross-section of the hull at <paramref name="XM"/>, metres.</summary>
+public sealed record HullStation(double XM, double HalfWidthM, double HalfHeightM);
 
 /// <summary>
 /// The surroundings of a scene on a body's surface, in the first slice's frame. An engine that models gravity pulls every loose
@@ -56,7 +155,12 @@ public sealed record SceneEnvironment(
     double SettleS = 0);
 
 /// <summary>
-/// Physical properties of one material (or of a blend Pulsar made for a mixed zone). SI units.
+/// Physical properties of one material (or of a blend Pulsar made for a mixed zone). SI units. Pulsar holds every number that
+/// describes a material (its PartMat data); an engine keeps only its own tuning.
+/// <para>The init-only properties (contract 1.3.0, 1.4.0 where marked) are null when Pulsar's data does not give them: the engine
+/// derives them. Pulsar's blend rule for each is in its CompositeMaterialBuilder.</para>
+/// <para>An armour plate's profile (key "armor:...") carries the armour's own <see cref="Reflectivity"/> and edge (its finish:
+/// a polished plate reflects more than its bare material), not its PartMat's.</para>
 /// </summary>
 /// <param name="Key">Unique within the scene.</param>
 /// <param name="DensityKgM3">kg/m³.</param>
@@ -65,7 +169,8 @@ public sealed record SceneEnvironment(
 /// <param name="MeltingPointK">K.</param>
 /// <param name="YieldStrengthPa">Pa.</param>
 /// <param name="TensileStrengthPa">Ultimate tensile strength, Pa.</param>
-/// <param name="HardnessBrinell">Brinell hardness number.</param>
+/// <param name="HardnessBrinell">Brinell hardness number (for a ceramic, the Brinell equivalent of its Vickers number). Pulsar's
+/// data value, else UTS / 3.45 MPa.</param>
 /// <param name="Reflectivity">Share of beam energy reflected, 0..1: at every wavelength when the material has no
 /// reflectivity edge, at and above <paramref name="ReflectivityFullNm"/> when it has one. See <see cref="ReflectivityAt"/>.</param>
 /// <param name="Elasticity">0 (plastic) to 1 (elastic).</param>
@@ -87,6 +192,83 @@ public sealed record MaterialProfile(
     double ReflectivityOnsetNm = 0,
     double ReflectivityFullNm = 0)
 {
+    /// <summary>Young's modulus, Pa.</summary>
+    public double? YoungsModulusPa { get; init; }
+
+    /// <summary>Strain at break (elongation; 0.25 is 25 %).</summary>
+    public double? FractureStrain { get; init; }
+
+    /// <summary>Compressive strength, Pa.</summary>
+    public double? CompressiveStrengthPa { get; init; }
+
+    /// <summary>Boiling point at 1 bar, K (sublimation, or pyrolysis for a polymer).</summary>
+    public double? BoilingPointK { get; init; }
+
+    /// <summary>Latent heat of fusion, J/kg.</summary>
+    public double? LatentHeatFusionJKg { get; init; }
+
+    /// <summary>Latent heat of vaporisation (sublimation, gasification), J/kg.</summary>
+    public double? LatentHeatVaporisationJKg { get; init; }
+
+    /// <summary>Longitudinal sound speed of the material as <see cref="DensityKgM3"/> describes it, m/s.</summary>
+    public double? SoundSpeedMs { get; init; }
+
+    /// <summary>Shock Hugoniot U_s = C0 + s·u_p: C0, m/s.</summary>
+    public double? HugoniotC0Ms { get; init; }
+
+    /// <summary>Shock Hugoniot slope s.</summary>
+    public double? HugoniotS { get; init; }
+
+    /// <summary>Thermal emissivity, 0..1.</summary>
+    public double? Emissivity { get; init; }
+
+    /// <summary>Molar mass of the vapour, kg/mol.</summary>
+    public double? MolarMassKgMol { get; init; }
+
+    /// <summary>Density of the melt, kg/m³.</summary>
+    public double? LiquidDensityKgM3 { get; init; }
+
+    /// <summary>Specific heat of the melt, J/(kg·K).</summary>
+    public double? LiquidHeatCapacityJKgK { get; init; }
+
+    /// <summary>Thermal conductivity of the melt, W/(m·K).</summary>
+    public double? LiquidConductivityWmK { get; init; }
+
+    /// <summary>Sound speed in the melt, m/s.</summary>
+    public double? LiquidSoundSpeedMs { get; init; }
+
+    /// <summary>Specific heat of the vapour at constant volume, J/(kg·K).</summary>
+    public double? VapourHeatCapacityJKgK { get; init; }
+
+    /// <summary>Lower heat of combustion, J per kg of this material. Null: it does not burn.</summary>
+    public double? HeatOfCombustionJKg { get; init; }
+
+    /// <summary>Autoignition temperature in air, K.</summary>
+    public double? IgnitionTemperatureK { get; init; }
+
+    /// <summary>Oxygen burned per kg of this material, kg/kg (for a blend that carries its own oxidiser, what it still needs).</summary>
+    public double? StoichO2PerKg { get; init; }
+
+    /// <summary>The material is an oxidiser (oxygen).</summary>
+    public bool IsOxidiser { get; init; }
+
+    /// <summary>
+    /// Contract 1.4.0. The key of what burning this material makes (a metal's oxide: alumina, titania, ...), a material of the
+    /// scene or of <see cref="ShipScene.MaterialLibrary"/>: all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it.
+    /// Null: the engine's own rule (a hydrocarbon's water and carbon dioxide).
+    /// </summary>
+    public string? CombustionProductKey { get; init; }
+
+    /// <summary>
+    /// Contract 1.4.0. For a blend that holds both a fuel and an oxidiser (methalox, hydrolox): the share, 0..1, of its fuel's
+    /// oxygen demand that its own oxidiser covers. Such a blend is not an oxidiser; <see cref="HeatOfCombustionJKg"/> is its
+    /// fuel's heat per kg of blend and <see cref="StoichO2PerKg"/> what it still needs from outside (0 when the share is 1).
+    /// The parts are in the key (<see cref="MaterialKeys.Parse"/>). Null: the material carries no oxidiser of its own.
+    /// Pulsar no longer sends such blends: a bipropellant tank is a fuel block and an oxidiser block (see <see cref="SceneBlock"/>),
+    /// so Pulsar leaves this null. Kept for other hosts and older engines.
+    /// </summary>
+    public double? SelfOxidisedFraction { get; init; }
+
     /// <summary>True when the material has a reflectivity edge (<see cref="ReflectivityFullNm"/> above 0).</summary>
     public bool HasReflectivityEdge => ReflectivityFullNm > 0 && double.IsFinite(ReflectivityFullNm);
 
@@ -127,6 +309,9 @@ public sealed record SceneSlice(
 /// A piece of the ship in a slice. Several blocks may share one <see cref="SlotId"/> (a component split across the
 /// layout): an engine reports one <see cref="ComponentDamage"/> for the slot, its health the mass-weighted mean of
 /// the blocks' health. Armour plates are blocks with <see cref="BlockContents.Armor"/>.
+/// A tank of a bipropellant (methalox, hydrolox, RP-1) holds two loose <see cref="BlockContents.Fuel"/> blocks side by side in
+/// one slot: the fuel (methane, hydrogen, kerosene) and the oxidiser (LOX, <see cref="MaterialProfile.IsOxidiser"/>), each
+/// with its own material and mass.
 /// </summary>
 /// <param name="SlotId">The component slot (see Pulsar's ComponentInstance.SlotId), or an armour/structure id Pulsar does not map.</param>
 /// <param name="BoundsM">Bounding rectangle in the slice, metres.</param>
@@ -188,7 +373,97 @@ public enum BlockContents
 public sealed record Scene3D(IReadOnlyList<ArmorPlate3D> Plates, IReadOnlyList<ModuleVolume3D> Modules);
 
 /// <summary>A flat armour plate: a closed polygon and its thickness.</summary>
-public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double ThicknessM, string MaterialKey);
+public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double ThicknessM, string MaterialKey)
+{
+    /// <summary>The plan's armour block this plate stands on ("armor.&lt;edge&gt;"), or null. Init-only.</summary>
+    public string? SlotId { get; init; }
 
-/// <summary>A component's volume as a box.</summary>
-public sealed record ModuleVolume3D(string SlotId, Vec3d CenterM, Vec3d HalfExtentsM, string MaterialKey, double MassKg, BlockContents Contents);
+    /// <summary>The plate's facing, from its outward normal and its X position. Init-only.</summary>
+    public HullZone Zone { get; init; } = HullZone.Broadside;
+
+    /// <summary>The armour layer: 0 is the outermost. Init-only.</summary>
+    public int Layer { get; init; }
+
+    /// <summary>Empty space between the back of the layer outside this one and this plate, metres (0 for the outermost). Init-only.</summary>
+    public double StandoffM { get; init; }
+}
+
+/// <summary>
+/// One block of a component (a plan <see cref="SceneBlock"/>) in 3D: its bounding box, and from contract 1.6.0 its zone's solid.
+/// </summary>
+/// <param name="CenterM">Centre of the bounding box, ship frame.</param>
+/// <param name="HalfExtentsM">Half the bounding box's size along the ship's X, Y and Z.</param>
+public sealed record ModuleVolume3D(string SlotId, Vec3d CenterM, Vec3d HalfExtentsM, string MaterialKey, double MassKg, BlockContents Contents)
+{
+    /// <summary>Contract 1.6.0. The id of the component's shape zone this block is (Pulsar's Shape block), or null. Init-only.</summary>
+    public string? ZoneId { get; init; }
+
+    /// <summary>
+    /// Contract 1.6.0. The whole solid of the zone this block is or lies in, or null (a colony's or a body's scene, an older host).
+    /// Several blocks share one solid when a tank's contents are two blocks (fuel and oxidiser): each fills the part of it between
+    /// <see cref="SpanFrom"/> and <see cref="SpanTo"/>. Init-only.
+    /// </summary>
+    public ZoneSolid3D? Solid { get; init; }
+
+    /// <summary>
+    /// Contract 1.6.0. Where along <see cref="Solid"/>'s axis this block starts, 0 (its aft end) to 1 (its fore end). A bipropellant
+    /// tank's fuel block is 0 to the cut and its oxidiser block the cut to 1; the cut is placed so each block's volume is its share.
+    /// The bounding box is the box of this part only. Init-only.
+    /// </summary>
+    public double SpanFrom { get; init; }
+
+    /// <summary>Contract 1.6.0. Where along <see cref="Solid"/>'s axis this block ends (see <see cref="SpanFrom"/>); 1 unless split. Init-only.</summary>
+    public double SpanTo { get; init; } = 1;
+
+    /// <summary>Contract 1.6.0. The block's own volume, m³: its span of <see cref="Solid"/>. Null with no solid. Init-only.</summary>
+    public double? VolumeM3 { get; init; }
+}
+
+/// <summary>Contract 1.6.0. How a component zone stands up in 3D (Pulsar's ZoneForm).</summary>
+public enum SolidForm
+{
+    /// <summary>The zone's plan section stood straight up <see cref="ZoneSolid3D.HeightM"/> tall, flat top and bottom: a box, or an
+    /// elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>.</summary>
+    Column,
+    /// <summary>A cylinder along <see cref="ZoneSolid3D.AxisM"/>, <see cref="ZoneSolid3D.LengthM"/> long, with an elliptic section
+    /// <see cref="ZoneSolid3D.WidthM"/> wide and <see cref="ZoneSolid3D.HeightM"/> tall, flat ends.</summary>
+    Cylinder,
+    /// <summary>An ellipsoid with axes <see cref="ZoneSolid3D.LengthM"/>, <see cref="ZoneSolid3D.WidthM"/> and <see cref="ZoneSolid3D.HeightM"/>.</summary>
+    Sphere,
+    /// <summary>A nozzle turned about <see cref="ZoneSolid3D.AxisM"/>: at each station of <see cref="ZoneSolid3D.Profile"/> an
+    /// elliptic section of width × WidthM by width × HeightM. The exhaust lip is the aft end (along 0).</summary>
+    Bell,
+}
+
+/// <summary>
+/// Contract 1.6.0. The solid of one zone of a component, ship frame. Pulsar keeps the zone's top-down footprint as laid out
+/// (<see cref="LengthM"/> × <see cref="WidthM"/>, the zone's box in the plan) and works out <see cref="HeightM"/> so the solid
+/// holds the zone's share of the component's volume: the zones' solids together are the component's design volume, each zone's
+/// share being its plan area's share as in the plan slice. Z is up out of the plan; the solid is centred on <see cref="CenterM"/>.
+/// <para>A hollow zone (a tank's wall, <see cref="HollowLengthM"/> above 0) is the solid less a hollow of the same form,
+/// <see cref="HollowLengthM"/> × <see cref="HollowWidthM"/> and the same <see cref="HeightM"/>, centred in it: its wall is as
+/// thick as in the plan round the sides and open (a Column) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
+/// bottom, so the zone inside it fits it exactly.</para>
+/// </summary>
+/// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector in the plan (Z 0).</param>
+/// <param name="LengthM">Size along <paramref name="AxisM"/>, metres.</param>
+/// <param name="WidthM">Size across, in the plan, metres.</param>
+/// <param name="HeightM">Size along Z, metres.</param>
+/// <param name="VolumeM3">The solid's volume (less its hollow), m³.</param>
+public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, double LengthM, double WidthM, double HeightM, double VolumeM3)
+{
+    /// <summary>A <see cref="SolidForm.Column"/> of a round zone: its section is the ellipse inscribed in its box. Init-only.</summary>
+    public bool Elliptic { get; init; }
+
+    /// <summary>Length of the hollow along the axis, metres; 0 for a solid zone. Init-only.</summary>
+    public double HollowLengthM { get; init; }
+
+    /// <summary>Width of the hollow across, metres; 0 for a solid zone. Init-only.</summary>
+    public double HollowWidthM { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Bell"/>'s outline: stations from the exhaust lip (X 0, aft end) to the inlet (X 1, fore end), each
+    /// with the width there as a share of the full size (Y 0..1), straight between stations. Null for the other forms. Init-only.
+    /// </summary>
+    public IReadOnlyList<Vec2d>? Profile { get; init; }
+}
