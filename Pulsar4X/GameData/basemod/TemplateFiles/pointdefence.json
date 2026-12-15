@@ -29,6 +29,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 270
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "magazine",
@@ -83,6 +84,7 @@
               "stainless-steel": 1.0,
               "aluminium": 0.4
             },
+            "Form": "Sphere",
             "ArmorLineX": 0.55,
             "Bond": "Bolted"
           },
@@ -98,6 +100,7 @@
             "Resources": {
               "stainless-steel": 0.5
             },
+            "Form": "Cylinder",
             "Bond": "Bolted"
           }
         ],
@@ -211,6 +214,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 270
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "magazine",
@@ -264,6 +268,7 @@
               "stainless-steel": 0.6,
               "aluminium": 0.6
             },
+            "Form": "Sphere",
             "ArmorLineX": 0.55,
             "Bond": "Bolted"
           },
@@ -279,6 +284,7 @@
             "Resources": {
               "stainless-steel": 1.0
             },
+            "Form": "Cylinder",
             "Bond": "Bolted"
           }
         ],

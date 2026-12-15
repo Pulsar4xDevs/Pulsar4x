@@ -504,9 +504,11 @@ take `MaterialSpec` when it lands.
    once the 3D tab works? *Default: keep it where it is until it has been played.*
 9. **Embedding vs porting.** OK to port `XRayRenderer` into Pulsar (keeping its LGPL notice) rather than load DamageSim3D's
    viewer? *Default: port.*
-10. **Forms (§9).** A shell's top and bottom are open (Column) or thin to nothing (revolved forms); a Sphere is not clamped to
-    the hull's depth; contents loss is not applied to colonies; DamageSim3D reports losses only through the gas sim, over time;
-    no ship-log line for lost contents; no Form control in the shape editor. *Defaults: as built, each its own change if wanted.*
+10. **Forms (§9).** A shell's top and bottom are open (Column) or thin to nothing (revolved forms); contents loss is not applied
+    to colonies; DamageSim3D reports losses only through the gas sim, over time; no ship-log line for lost contents. Solids are
+    capped at the hull's diameter D, but `HullOf` gives a narrow section a half-height of its half-width, so a part there can
+    stand above the hull, and a lopsided outline (a shuttlebay on one side) gets a symmetric hull as wide as its wider side.
+    *Defaults: as built, each its own change if wanted.*
 
 ## 9. 3D forms and volume, interior blocks, engine items for Marie
 
@@ -519,22 +521,36 @@ wait for Marie.
   (`ShapeZone.Form`) or on the shape (`ComponentShapeSpec.Form`); otherwise a Bell op is `Bell`, a thruster (a component with
   `NewtonionThrustAtb`) is `Cylinder` and everything else is `Column` (`ComponentShapes.FormOf`). The Tank fallback shape is
   `Cylinder`.
-* Basemod Forms: `Cylinder` on the conventional, SCNTR, ion and plasma engines, the missile SRB and liquid engine, and the fuel
-  tank (their nozzle zones stay `Bell` through the op). No template is set to `Sphere`; warp and jump drives and the cargo and
-  ordnance holds stay `Column`.
-* The shape editor writes and copies `Form` but has no control for it yet: edit the JSON.
+* Basemod Forms (branch `component-forms`, 16 Dec 2026): every ship and missile part names its form. `Cylinder`: engines, the
+  missile SRB and liquid engine, the fuel tank, reactors, crew quarters, passenger hold, bridge, the sensors, the alcubierre
+  drive, warheads and the missile electronics suite. `Sphere` zones: the active sensor's aperture, the turrets (CIWS, point
+  defence, laser), the jump drive's containment and field generator, the alcubierre's field projector, the gravitational
+  surveyor's gradiometer, the APHE nose and the seeker dome. Gun barrels and rails are `Cylinder` zones. Electronics, batteries,
+  fuel cells, holds, launchers, solar arrays, fire control and the shipyard stay `Column`. The RTG is a `Cylinder` with `Column`
+  fins and a Surface mount (Port, Starboard). Nozzle zones stay `Bell` through the op.
+* The shape editor has a Form (3D) box for the shape and for each zone ("default (X)" names the form it stands for) and a side
+  view under the plan: each zone's solid height and form against the hull's diameter, for a part width the user sets.
 
 ### 9.2 The volume rule
 
-* The footprint is the designer's layout. Depth and radius are derived so that each component's 3D solids hold its design volume
-  (`VolumePerUnit`), each zone its plan-area share of it.
-* h0 = design volume / Σ zone plan areas (a rect zone its box, a shell its rim, a disc π/4·L·W, a bell L·W·mean width). A zone's
-  volume is its plan area × h0. Its height is that volume / (form factor × (L·W − hollow L·W)), the factor being 1 for a Column
-  (π/4 for an elliptic one: a Disc or Bell op), π/4 for a Cylinder, π/6 for a Sphere and π/4·∫w² for a Bell. So a rect Column is h0
-  tall, a rect Cylinder 4h0/π and a rect Sphere 6h0/π.
+* The footprint is the designer's layout. Heights follow the fit rule (`ZoneSolids.Heights`, 16 Dec 2026), and no solid stands
+  taller than the cap, the hull's diameter D:
+  * A part with Column zones: each round form (Cylinder, Sphere, Bell) is as tall as its zone is wide, so it is round. The Column
+    zones share one height and hold the rest of the design volume (`VolumePerUnit`), up to D.
+  * A part of round forms only (a tank, a reactor vessel): one scale for all, each that many times its width tall, so they hold the
+    design volume, or all stand at D.
+  * A part capped at D holds less than its design volume: its footprint is partly empty space round a barrel or a dome. On the five
+    stock ships checked, the solids hold 74–97% of the design volume (the big tanks and holds are the ones capped).
+* The section of a zone's solid per metre of height is its form factor × (L·W − hollow L·W), the factor being 1 for a Column
+  (π/4 for an elliptic one: a Disc or Bell op), π/4 for a Cylinder, π/6 for a Sphere and π/4·∫w² for a Bell.
+* The old share rule is kept, capped, for a part without a volume and where the round forms alone would hold more than the
+  volume (overlapping zones): h0 = design volume / Σ zone plan areas (a rect zone its box, a shell its rim, a disc π/4·L·W, a bell
+  L·W·mean width), each zone its plan-area share, so a rect Column is h0 tall, a rect Cylinder 4h0/π and a rect Sphere 6h0/π.
+  Since the plan slice is πD/4 deep, h0 is about πD/4, so a Sphere under the old rule stood about 1.5 D tall.
+* Small parts stand thin and tall (a 0.3 m³ sensor is 0.19 m across and D tall): their footprint is the volume over the slice
+  depth πD/4, as in the designer, so they span the hull's depth (open question 5).
 * A shell's hollow has the shell's form and full height, so the contents zone fits it exactly. The cost: a Column shell is open at
   top and bottom, a revolved shell thins to nothing there.
-* A tall form is not clamped to the hull: a Sphere stands about 1.5 × the hull's depth (open question 10).
 * `ShipSceneBuilder` gives every scene block its zone's solid (`ModuleVolume3D.Solid`, `ZoneId`, `VolumeM3`; contract
   `ZoneSolid3D`). The scene hash covers structural solids only, so it changes once (engine blobs drop, health kept) and not when
   stores change.
@@ -576,6 +592,117 @@ its top-down plan). DamageSim3D cannot yet (one
 Phase 7 (new): **interior blocks and contents.** Marie first, then the wrapper (S–M): map each `ModuleVolume3D` contents span to
 an engine contents block, read the engine's contents-loss output, pass `SelfOxidisedFraction` and metal fuels. Pulsar's side needs
 nothing more.
+
+### 9.5 API request for Marie: a placed ship (phase 5 items, asked with phase 7)
+
+Written 16 Dec 2026 (branch `component-forms`). This is the smallest addition to `ShipSpec` that lets DamageSim3D's ship be
+Pulsar's ship. It covers the first four rows of §9.4. Every new field is optional: null keeps today's behaviour (octagon hull,
+`PackModules`, four bulkheads), so old callers and saved blobs are unaffected.
+
+**What the wrapper sends today, and the stopgap.** The wrapper sends L, beam, D, armour per zone, materials, and one
+`ComponentSpec` per slot (id, name, category, mass, volume, HP). Since wrapper 0.7.0 it lists components fore to aft as Pulsar laid
+them out (slot box centre X, nose first). `PackModules` keeps that input order within a compartment and category, so two holds
+keep the designer's order. Compartments, positions and shapes are still the packer's.
+
+**Frame and units.**
+* Pulsar's ship frame: +X the nose, +Y port, −Y starboard, +Z up out of the plan.
+* The origin is the layout's origin, not the hull's middle. The Tanker runs from X −25.44 (the nozzle lip) to +31.26 (the nose).
+  The engine should take X as given, or say where it wants 0 and the wrapper will shift.
+* Units are metres, m³ and kg.
+* If the engine's own frame differs (bow at −X, Y up), say so and the wrapper converts. All numbers below are in Pulsar's frame.
+
+**1. Hull stations** (`ShipSpec.Stations`):
+
+```csharp
+public sealed record HullStationSpec(float X, float YStarboard, float YPort, float ZHalf);
+public IReadOnlyList<HullStationSpec>? Stations { get; init; }   // X ascending, aft to fore; at least 2
+```
+
+* Between stations the hull is straight (linear in X).
+* At a station the section spans Y from `YStarboard` to `YPort`, and Z from −`ZHalf` to +`ZHalf`. The engine may keep its octagon
+  section scaled to that box.
+* Port and starboard are separate because outlines can be lopsided: a shuttlebay straddling one side makes the Tanker
+  −7.08 … +15.57 m across.
+* The hull mesh, `SectionAt`, `InsideHull`, `HullVolumeBetween` and the gas spaces all come from these stations. When `Stations`
+  is given, L and beam follow from them.
+
+Tanker (D 14.72 m), a few of its 25 stations (`ZHalf` = min(D/2, the larger |Y|), as `HullOf` makes it today):
+
+| X | YStarboard | YPort | ZHalf |
+|---|---|---|---|
+| −24.94 | −1.20 | 1.20 | 1.20 |
+| −20.99 | −5.15 | 5.15 | 5.15 |
+| −9.26 | −5.15 | 7.89 | 7.36 |
+| 13.40 | −7.08 | 15.57 | 7.36 |
+| 24.18 | −1.58 | 15.27 | 7.36 |
+| 31.26 | 0 | 0 | 0 |
+
+**2. Bulkheads** (`ShipSpec.BulkheadX`):
+
+```csharp
+public IReadOnlyList<float>? BulkheadX { get; init; }   // ascending X, metres
+```
+
+* Each value is a transverse bulkhead across the whole section at that X.
+* The compartments are the spaces between bulkheads, aft to fore.
+* Null keeps the four at 0.05, 0.32, 0.64 and 0.84 of L.
+* Which X values Pulsar sends is Pulsar's choice (open question 6).
+
+**3. Module solids** (`ComponentSpec.Solids`):
+
+```csharp
+public enum SolidShape { Box, Cylinder, Sphere, Bell }
+public sealed record SolidSpec(SolidShape Shape, Vector3 Centre, Vector2 Axis, float Length, float Width, float Height)
+{
+    public bool Elliptic { get; init; }                 // Box only: the ellipse inscribed in the plan section
+    public float HollowLength { get; init; }            // hollow of the same shape and height, centred; 0 = solid
+    public float HollowWidth { get; init; }
+    public IReadOnlyList<Vector2>? Profile { get; init; } // Bell only: (t, w), t 0 = exhaust lip (aft) .. 1 = inlet (fore), w share of Width/Height
+    public string? MaterialKey { get; init; }           // a ShipSpec.Materials key (phase 7: a contents block's own material)
+    public float SpanFrom { get; init; }                // phase 7: this block's span along Axis, 0 aft .. 1 fore
+    public float SpanTo { get; init; } = 1;
+}
+public IReadOnlyList<SolidSpec>? Solids { get; init; }   // on ComponentSpec
+```
+
+The shapes:
+* `Axis` is the solid's length direction (aft to fore of the part), a unit vector in the plan (Z 0).
+* A Box is `Length` × `Width` × `Height`.
+* A Cylinder runs along `Axis` with an elliptic section `Width` × `Height`.
+* A Sphere is an ellipsoid with axes `Length`, `Width` and `Height`.
+* A Bell is turned about `Axis` with the section `w·Width` × `w·Height` at each station.
+* The solids are exactly `ZoneSolid3D` (contract 1.6.0), so the wrapper copies them without working anything out.
+
+A component with `Solids`:
+* is not packed: its hitbox is its solids (exact, or the engine's own tessellation);
+* has a volume that is the sum of the solids' volumes, less their hollows;
+* sits in the compartment that holds its solids' bounding-box centre X.
+
+A component without `Solids` is packed as now, into what is left.
+
+Tanker examples (all with Axis (1, 0), Z centre 0, Height 14.72 = D, the cap):
+
+| Component, zone | Shape | Centre X, Y | Length × Width | Hollow | Volume m³ | Note |
+|---|---|---|---|---|---|---|
+| Fuel Tank 3000 m³, wall | Cylinder | 3.03, 0 | 19.73 × 13.15 | 18.68 × 12.10 | 387 | its PartMat |
+| Fuel Tank 3000 m³, contents | Cylinder | 3.03, 0 | 18.15 × 12.10 | – | 2,539 | phase 7: two blocks, span 0–0.45 and 0.45–1, fuel and oxidiser keys |
+| Crew Quarters 10, pressure hull | Cylinder | 17.57, 2.20 | 4.79 × 3.19 | 4.41 × 2.81 | 34 | |
+| Raptor (Vac), nozzle | Bell | −25.44, −0.50 | 0.53 × 0.61 | – | 1.9 | Profile (0, 1) … (0.85, 0.30) … (1, 0.55) |
+| Alcubierre-White 2k, field projector | Sphere | −22.74, 0 | 0.47 × 0.24 | – | 0.85 | |
+
+The Tanker sends 16 components with 59 solids. The engine needs nothing else from Pulsar to place them: roles, mass, volume and HP
+stay as `ComponentSpec` has them now.
+
+**4. Phase 7 on the same records.** A contents zone is one `SolidSpec` per block, sharing the zone's solid with its own `SpanFrom`
+and `SpanTo` and its own `MaterialKey`. A bipropellant tank is two such blocks, fuel aft and oxidiser fore. The rest of phase 7
+(contents loss at the hit, `SelfOxidisedFraction`, metal fuels) is as in §9.4.
+
+**What the wrapper does once these land:**
+* `Stations` from `scene.Hull`, adding port and starboard. This needs `HullStation` to carry both, or the wrapper reads the
+  outline.
+* `BulkheadX` from Pulsar.
+* `Solids` from each slot's `ModuleVolume3D.Solid`.
+* It stops sorting the components fore to aft; that sort was only the stopgap.
 
 ## Progress
 
@@ -636,3 +763,15 @@ nothing more.
   zone solids not used until phase 5.
 * Not done: the engine items of §9.4; a Form control in the shape editor; colony contents loss; a ship-log line for lost contents.
 
+
+**Component forms (16 Dec 2026, branch `component-forms`; wrapper branch `component-forms`).**
+
+* Fit rule (§9.2): no solid stands taller than the hull's diameter D. Round forms are round beside Column zones, and an all-round
+  part scales to hold its volume. On the Donnager, Freighter, Gunship, Tachi and Tanker, the zones taller than D went from 192 to 0.
+* Basemod forms for every ship and missile part (§9.1). The shape editor has a Form (3D) box per shape and zone and a side view.
+* DamageSim3D wrapper 0.7.0 (engine unchanged at 46a0bce; old blobs drop once, health kept): components go in fore to aft as laid
+  out, so the packer keeps the designer's order within a compartment and category.
+* SandSim unchanged: it simulates the plan, so it already matches the designer.
+* §9.5 asks Marie for a placed ship (stations, bulkheads, module solids).
+* Not done: the engine side of §9.5; `HullOf` still gives a narrow section a half-height of its half-width (parts there can stand
+  above it) and a lopsided outline a symmetric hull (open question 10).

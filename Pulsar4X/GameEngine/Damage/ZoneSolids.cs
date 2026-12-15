@@ -10,13 +10,20 @@ namespace Pulsar4X.Damage;
 /// <summary>
 /// The 3D solids of a ship component's zones (<see cref="ModuleVolume3D.Solid"/>), from its <see cref="ComponentShapeSpec"/> and its
 /// layout placement.
-/// <para>The volume rule: each zone keeps its top-down footprint as laid out (<see cref="ShipSceneBuilder.ZoneBounds"/>) and its
-/// share of the component's design volume. That share is the zone's plan area over the sum of all its zones' plan areas (a rect
-/// its box, a shell its rim, a disc its ellipse, a bell its outline), as in the plan slice, where every block is a column of one
-/// depth. So every zone gets volume = its plan area × h0, with h0 = the component's volume / the sum of the plan areas
-/// (<see cref="ColumnHeightM"/>), and its form (<see cref="ComponentShapes.FormOf"/>) sets its height to hold exactly that: a Column
-/// is h0 tall, a Cylinder of a rect zone 4·h0/π, a Sphere of a rect zone 6·h0/π. A shell's hollow has the solid's form and
-/// height, so the zone inside fits it.</para>
+/// <para>Each zone keeps its top-down footprint as laid out (<see cref="ShipSceneBuilder.ZoneBounds"/>); its form
+/// (<see cref="ComponentShapes.FormOf"/>) and height make the solid. The heights follow the fit rule (<see cref="Heights"/>), and
+/// no solid stands taller than the cap, the hull's diameter D:</para>
+/// <list type="bullet">
+/// <item>A part with Column zones: every round form (Cylinder, Sphere, Bell) is as tall as its zone is wide, so it is round; the
+/// Column zones share one height and hold the rest of the part's design volume. Columns that would stand taller than the cap stop
+/// there, and the part's solids hold less than its design volume: its footprint is partly empty space (round a barrel, a dome).</item>
+/// <item>A part of round forms only (a tank, a reactor vessel): one scale for all of them, each that many times its width tall, so
+/// they hold the design volume (taller than round, or flatter), or all stand at the cap and hold less.</item>
+/// </list>
+/// <para>A shell's hollow has the shell's form and height; a zone of the same form inside it is no taller, so it fits. The old share rule
+/// (<see cref="ShareHeights"/>: every zone its plan-area share of the volume, h0 = the volume over the sum of the plan areas, a
+/// Column h0 tall, a Cylinder 4·h0/π, a Sphere 6·h0/π) is kept for a part without a volume and where its round forms alone
+/// would hold more than its volume (overlapping zones); it is capped too.</para>
 /// </summary>
 public static class ZoneSolids
 {
@@ -54,27 +61,114 @@ public static class ZoneSolids
     }
 
     /// <summary>
-    /// The solid of <paramref name="zone"/> in <paramref name="form"/>, ship frame: centred on the zone's plan box at Z 0, its axis
-    /// the component's own length turned by the placement, its volume the zone's plan area × <paramref name="h0"/>.
+    /// The volume of a zone's solid per metre of its height, m²: its form's share of its box section (1 for a Column, π/4 for an
+    /// elliptic Column of a disc or bell, π/4 for a Cylinder, π/6 for a Sphere, π/4 × the bell's mean squared width for a Bell)
+    /// times its box's plan area less the hollow.
     /// </summary>
-    public static ZoneSolid3D Of(SlotPlacement placement, ShapeZone zone, ZoneForm form, double h0)
+    public static double SectionM2(ShapeZone zone, ZoneForm form, double lengthM, double widthM)
+    {
+        var (l, w, hl, hw) = Size(zone, lengthM, widthM);
+        return Factor(zone, form) * (l * w - hl * hw);
+    }
+
+    static double Factor(ShapeZone zone, ZoneForm form) => form switch
+    {
+        ZoneForm.Cylinder => Math.PI / 4,
+        ZoneForm.Sphere => Math.PI / 6,
+        ZoneForm.Bell => Math.PI / 4 * BellMeanSquareWidth,
+        _ => zone.Op is ZoneOp.Disc or ZoneOp.Bell ? Math.PI / 4 : 1,
+    };
+
+    /// <summary>
+    /// The old share rule: each zone's height so its solid holds its plan-area share of <paramref name="volumeM3"/>, h0 / its form's
+    /// factor (<see cref="ColumnHeightM"/>; h0 is <paramref name="fallbackM"/> when there is no volume or no plan area).
+    /// </summary>
+    public static double[] ShareHeights(ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms, double lengthM, double widthM, double volumeM3, double fallbackM)
+    {
+        double h0 = ColumnHeightM(shape, lengthM, widthM, volumeM3, fallbackM);
+        var heights = new double[shape.Zones.Count];
+        for (int i = 0; i < heights.Length; i++)
+        {
+            var zone = shape.Zones[i];
+            double section = SectionM2(zone, forms[i], lengthM, widthM);
+            heights[i] = section > 0 ? PlanAreaM2(zone, lengthM, widthM) * h0 / section : h0;
+        }
+        return heights;
+    }
+
+    /// <summary>
+    /// The fit rule (see the class summary): the height of each zone's solid, metres, in a component <paramref name="lengthM"/> ×
+    /// <paramref name="widthM"/> of <paramref name="volumeM3"/>, its zones in <paramref name="forms"/>, none taller than
+    /// <paramref name="capM"/> (the hull's diameter). <paramref name="fallbackM"/> is h0 when the component has no volume.
+    /// </summary>
+    public static double[] Heights(ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms, double lengthM, double widthM, double volumeM3,
+        double capM, double fallbackM)
+    {
+        int n = shape.Zones.Count;
+        var section = new double[n];
+        var width = new double[n];
+        var round = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            section[i] = SectionM2(shape.Zones[i], forms[i], lengthM, widthM);
+            width[i] = Size(shape.Zones[i], lengthM, widthM).W;
+            round[i] = forms[i] != ZoneForm.Column;
+        }
+        double[] Capped(double[] h) => h.Select(x => Math.Min(capM, x)).ToArray();
+        if (!(volumeM3 > 0) || !double.IsFinite(volumeM3) || !(capM > 0))
+            return Capped(ShareHeights(shape, forms, lengthM, widthM, volumeM3, fallbackM));
+
+        // A round form at scale s is s × its width tall (s = 1: round), never past the cap.
+        double columns = Enumerable.Range(0, n).Where(i => !round[i]).Sum(i => section[i]);
+        double RoundVolume(double s) => Enumerable.Range(0, n).Where(i => round[i]).Sum(i => section[i] * Math.Min(capM, s * width[i]));
+        double column = 0, scale = 1;
+        if (columns > 0)
+        {
+            // The round forms round, the columns holding what is left, up to the cap.
+            double rest = volumeM3 - RoundVolume(1);
+            if (rest < 0)
+                return Capped(ShareHeights(shape, forms, lengthM, widthM, volumeM3, fallbackM));
+            column = Math.Min(capM, rest / columns);
+        }
+        else
+        {
+            // Round forms only: one scale for all of them, so they hold the volume, or all stand at the cap.
+            double narrowest = Enumerable.Range(0, n).Where(i => width[i] > 0).Select(i => width[i]).DefaultIfEmpty(0).Min();
+            double lo = 0, hi = narrowest > 0 ? Math.Max(1, capM / narrowest) : 1;
+            if (RoundVolume(hi) <= volumeM3)
+                scale = hi;
+            else
+            {
+                for (int k = 0; k < 60; k++)
+                {
+                    double mid = (lo + hi) / 2;
+                    if (RoundVolume(mid) < volumeM3)
+                        lo = mid;
+                    else
+                        hi = mid;
+                }
+                scale = (lo + hi) / 2;
+            }
+        }
+        var heights = new double[n];
+        for (int i = 0; i < n; i++)
+            heights[i] = round[i] ? Math.Min(capM, scale * width[i]) : column;
+        return heights;
+    }
+
+    /// <summary>
+    /// The solid of <paramref name="zone"/> in <paramref name="form"/>, ship frame: centred on the zone's plan box at Z 0, its axis
+    /// the component's own length turned by the placement, <paramref name="heightM"/> tall (from <see cref="Heights"/>).
+    /// </summary>
+    public static ZoneSolid3D Of(SlotPlacement placement, ShapeZone zone, ZoneForm form, double heightM)
     {
         var (lengthM, widthM) = ShipSceneBuilder.Envelope(placement);
         var (l, w, hl, hw) = Size(zone, lengthM, widthM);
-        double volume = PlanAreaM2(zone, lengthM, widthM) * h0;
         bool elliptic = form == ZoneForm.Column && zone.Op is ZoneOp.Disc or ZoneOp.Bell;
-        double factor = form switch
-        {
-            ZoneForm.Cylinder => Math.PI / 4,
-            ZoneForm.Sphere => Math.PI / 6,
-            ZoneForm.Bell => Math.PI / 4 * BellMeanSquareWidth,
-            _ => elliptic ? Math.PI / 4 : 1,
-        };
-        double section = factor * (l * w - hl * hw);
-        double height = section > 0 ? volume / section : h0;
+        double volume = Factor(zone, form) * (l * w - hl * hw) * heightM;
         var centre = ShipSceneBuilder.ZoneBounds(placement, zone).Center;
         var (ax, ay) = Turn(placement.RotationDeg, 1, 0);
-        return new ZoneSolid3D(SolidFormOf(form), new Vec3d(centre.X, centre.Y, 0), new Vec3d(ax, ay, 0), l, w, height, volume)
+        return new ZoneSolid3D(SolidFormOf(form), new Vec3d(centre.X, centre.Y, 0), new Vec3d(ax, ay, 0), l, w, heightM, volume)
         {
             Elliptic = elliptic,
             HollowLengthM = hl,

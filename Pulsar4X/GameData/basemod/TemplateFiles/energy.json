@@ -28,6 +28,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "shield",
@@ -182,6 +183,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "casing",
@@ -333,10 +335,11 @@
           "Aspect": 1.2
         },
         "Placement": {
-          "Exposure": "Internal",
-          "Faces": "None",
+          "Exposure": "Surface",
+          "Faces": "Port, Starboard",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "fins-port",
@@ -347,7 +350,8 @@
             "H": 0.1,
             "Resources": {
               "aluminium": 0.5
-            }
+            },
+            "Form": "Column"
           },
           {
             "Id": "fins-starboard",
@@ -358,7 +362,8 @@
             "H": 0.1,
             "Resources": {
               "aluminium": 0.5
-            }
+            },
+            "Form": "Column"
           },
           {
             "Id": "thermocouples",
@@ -543,6 +548,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "housing",
@@ -723,6 +729,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "pressure-vessel",
@@ -762,7 +769,8 @@
               "nickel": 0.6,
               "stainless-steel": 0.4
             },
-            "Contents": "coolant"
+            "Contents": "coolant",
+            "Form": "Column"
           },
           {
             "Id": "turbine",
@@ -802,7 +810,8 @@
               "aluminium": 0.6,
               "copper": 0.2
             },
-            "Contents": "coolant"
+            "Contents": "coolant",
+            "Form": "Column"
           }
         ],
         "Hardpoints": [
@@ -952,6 +961,7 @@
           "Faces": "Port, Starboard",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "panels",

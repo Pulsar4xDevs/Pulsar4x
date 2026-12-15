@@ -437,9 +437,9 @@ public enum SolidForm
 
 /// <summary>
 /// Contract 1.6.0. The solid of one zone of a component, ship frame. Pulsar keeps the zone's top-down footprint as laid out
-/// (<see cref="LengthM"/> × <see cref="WidthM"/>, the zone's box in the plan) and works out <see cref="HeightM"/> so the solid
-/// holds the zone's share of the component's volume: the zones' solids together are the component's design volume, each zone's
-/// share being its plan area's share as in the plan slice. Z is up out of the plan; the solid is centred on <see cref="CenterM"/>.
+/// (<see cref="LengthM"/> × <see cref="WidthM"/>, the zone's box in the plan) and works out <see cref="HeightM"/> so the
+/// component's solids hold its design volume, round forms kept round where the part also has Column zones, and none taller than
+/// the hull's diameter (a part at that cap holds less). Z is up out of the plan; the solid is centred on <see cref="CenterM"/>.
 /// <para>A hollow zone (a tank's wall, <see cref="HollowLengthM"/> above 0) is the solid less a hollow of the same form,
 /// <see cref="HollowLengthM"/> × <see cref="HollowWidthM"/> and the same <see cref="HeightM"/>, centred in it: its wall is as
 /// thick as in the plan round the sides and open (a Column) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
