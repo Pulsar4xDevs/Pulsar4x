@@ -227,3 +227,7 @@ Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³;
 - **Export pacing.** A 2 s, 6-hit combined fight replay exports as a 49.6 s video (0.6 s per engine frame step). See open question 5 of the replay-export report.
 - **System map at Ceres:** thick, jagged vertical blue bars under ship stacks at close zoom (an orbit line at extreme zoom?). Not looked into.
 
+
+### Planet impact runs away after ~3000 s simulated
+
+2026-12-15. Seen on `planet-impact` ([planet-impact-adaptive-blocks.md](plans/planet-impact-adaptive-blocks.md)). The whole-Earth impact looks steady for the first ~3000 s (crater ~2 km deep, 3 km radius, ~25 km³). After that the ocean round it empties, ejecta go round a launch-and-land loop, and gravity work reaches 3500 times the impact energy by 9355 s. The ledger stays exact, so the energy is made by the solver (gravity on the excess mass), not lost from the books. Four faster leaks of the same kind were fixed (see the plan's "Bugs found"). Suspects: blocks between a quarter and all of their reference mass, and settled blocks re-settling every step. Not fixed.
