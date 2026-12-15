@@ -192,10 +192,10 @@ public class ColonyImpactTests
         Assert.That(keep, Is.EqualTo(1));
         (k, keep) = ColonyImpact.Split(1, 0.2, 0.6);
         Assert.That(k, Is.EqualTo(0));
-        // Expected loss 0.2 + 0.5 × 0.4 = 0.4.
-        Assert.That(keep, Is.EqualTo(0.6).Within(1e-12));
-        (k, keep) = ColonyImpact.Split(3, 0.5, 1);
-        // Expected loss 0.75 of 3 = 2.25; 2 destroyed, the third keeps 0.75.
+        // Expected loss 0.2 + 0.25 × 0.4 = 0.3.
+        Assert.That(keep, Is.EqualTo(0.7).Within(1e-12));
+        (k, keep) = ColonyImpact.Split(4, 0.5, 1);
+        // Expected loss 0.625 of 4 = 2.5; 2 destroyed, the other two keep 0.75.
         Assert.That(k, Is.EqualTo(2));
         Assert.That(keep, Is.EqualTo(0.75).Within(1e-12));
         Assert.That(ColonyImpact.Split(1, 0, 0.01).SurvivorKeep, Is.EqualTo(1), "losses under a per cent are dropped");

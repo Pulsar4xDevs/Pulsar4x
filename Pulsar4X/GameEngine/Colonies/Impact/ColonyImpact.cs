@@ -131,9 +131,11 @@ public static class ColonyImpact
     public const double MinLoss = 0.01;
     /// <summary>
     /// Health a "damaged" installation loses (DamageSim3D only says damaged or not): a cell's expected loss is its destroyed share
-    /// plus this times its damaged-but-not-destroyed share. Pulsar's choice.
+    /// plus this times its damaged-but-not-destroyed share. DamageSim3D's "damaged" starts at a third of the destroying level, and for
+    /// a surface structure's air blast at 6.9 kPa (windows break), so it covers anything from broken glass to near collapse: a
+    /// quarter is Pulsar's choice.
     /// </summary>
-    public const double DamagedHealthLoss = 0.5;
+    public const double DamagedHealthLoss = 0.25;
     /// <summary>Share of people outdoors on a body with air (DamageSim3D's default, 5 %); none on an airless one.</summary>
     public const double OutdoorShareWithAir = 0.05;
     /// <summary>Share of a cell's mass that must be in covered pieces under the ground before the cell counts as buried.</summary>
