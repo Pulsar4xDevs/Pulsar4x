@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.5.0, contract `Pulsar4X.Damage.Abstractions` 1.5.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.6.0, contract `Pulsar4X.Damage.Abstractions` 1.6.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -76,6 +76,10 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   blocks' mass and box, and a category from what the blocks hold (explosive → magazine, fuel → fuel tank, coolant → reactor,
   machinery → engine, crew → bridge, electronics → sensor, cargo → cargo, else structure). Hit points: DamageSim3D's preset
   formula, base by category × clamp(∛volume / 2, 0.6, 2.2), times `ds3d.hpScale`.
+* Zone solids (contract 1.6.0, `ModuleVolume3D.Solid`: each zone's form, Column, Cylinder, Sphere or Bell, sized to its share of
+  the component's volume): not used. DamageSim3D packs its own module boxes and takes no caller shapes; only the blocks' bounding
+  boxes go into the slot boxes hits are aimed through (their height now follows the form). Using them needs the engine items
+  in Pulsar's docs/plans/damagesim3d-full-integration.md §9 (placed modules, cylinder and sphere module solids).
 
 ## Hits: Pulsar events → ShotRequest
 
@@ -106,6 +110,13 @@ Each hit's seed is SplitMix64(batch seed, hit index).
   module's box, name, category and max HP), one record per shot (verdict, first impact, fragment counts, typed events with
   the module they happened in, solve time) and every module's HP before and after the batch with its fire, leak and
   detonation flags. Pulsar's Hit Replay window draws the 3D X-ray from them.
+* `ContentsLost` (0.6.0, contract 1.6.0; with the gas simulation on): for each fuel tank module whose fuel in the gas
+  simulation (`CoarseBlock.TotalFuel`: liquid and vapour in the module's block) went down since the last resolve (it leaked into
+  the hull or to space, or burned), that share of each of the slot's fuel blocks in Pulsar's scene. DamageSim3D fills a tank from
+  its own rule (`GasFireConfig.FuelMassFraction` × module mass, capped by the volume), not from what Pulsar stores, so only the
+  share is used, and a bipropellant tank's fuel and LOX blocks lose the same share (DamageSim3D holds them as one contents). The
+  hit itself rarely moves fuel: it leaks over the following game time and is reported by the next resolve, or by the empty batch
+  Pulsar sends when it brings the ship up to date. Null with `ds3d.gas` off (the ballistics keep no fuel mass).
 * No casualties, debris, impulse or energy audit (the contract has no casualties; the others are not claimed).
 
 ## State between hits
