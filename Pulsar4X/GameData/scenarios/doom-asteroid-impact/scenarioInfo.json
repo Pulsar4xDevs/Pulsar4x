@@ -3,7 +3,7 @@
   "ScenarioName": "Doom Asteroid Impact (Test)",
   "Version": "0.1",
   "Namespace": "Pulsar4x.Scenario.DoomAsteroidImpact",
-  "Description": "Test start. Warp Tech Start in Sol with end-of-life on, but the doom asteroid Ellie (5.5 km of rock at 17 km/s, 45 degrees: civilisation-ending, not an extinction) is already detected and hits Earth about three days after the start. Advance time to watch the impact: the clock pauses, the administrator's briefing opens in Officer Comms, and the SandSim impact slice is saved as a Hit Replay.",
+  "Description": "Test start. Warp Tech Start in Sol with end-of-life on, but the doom asteroid Ellie (5.5 km of rock at 17 km/s, 45 degrees: civilisation-ending, not an extinction) is already detected and hits Earth about three days after the start (Ellie's size, rock, speed and angle come from the Warp Tech Start). Advance time to watch the impact: the clock pauses, the administrator's briefing opens in Officer Comms, and the SandSim impact slice is saved as a Hit Replay.",
   "DefaultEnabled": false,
   "RequiredMods": [
     "Pulsar4x"
@@ -14,10 +14,6 @@
   "DataFiles": [],
   "DefaultStart": {
     "EleStart": true,
-    "DoomAsteroidDays": 3,
-    "DoomAsteroidDiameterM": 5500,
-    "DoomAsteroidMaterial": "rock",
-    "DoomAsteroidSpeedMs": 17000,
-    "DoomAsteroidAngleDeg": 45
+    "DoomAsteroidDays": 3
   }
 }

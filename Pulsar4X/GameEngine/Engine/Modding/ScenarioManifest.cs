@@ -59,7 +59,7 @@ namespace Pulsar4X.Modding
             /// </summary>
             public double? DoomAsteroidDays { get; set; }
 
-            /// <summary>With end-of-life on: the doom asteroid's diameter, metres. Null: the built-in 1 km (AsteroidFactory.DefaultDoomRadiusM).</summary>
+            /// <summary>With end-of-life on: the doom asteroid's diameter, metres (the Warp Tech Start sets Ellie's 5.5 km). Null: the built-in 1 km (AsteroidFactory.DefaultDoomRadiusM).</summary>
             public double? DoomAsteroidDiameterM { get; set; }
 
             /// <summary>The doom asteroid's bulk material, a PartMat id (its density sets the mass). Empty: the built-in mass.</summary>
