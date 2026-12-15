@@ -98,8 +98,10 @@ namespace Pulsar4X.Tests.Weapons
                 foreach (var byKind in launchers.GroupBy(l => ExpanseFlashpointStart.Loadouts[l.Design.UniqueID]))
                 {
                     var design = info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, byKind.Key)];
-                    Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(design, false),
-                        Is.EqualTo(byKind.Count() * ExpanseFlashpointStart.MissilesPerLauncher), $"{name} {design.Name}");
+                    long expected = byKind.Key == ExpanseFlashpointStart.Interceptor
+                        ? ExpanseFlashpointStart.InterceptorStock[ship.GetDataBlob<ShipInfoDB>().Design.UniqueID]
+                        : byKind.Count() * ExpanseFlashpointStart.MissilesPerLauncher;
+                    Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(design, false), Is.EqualTo(expected), $"{name} {design.Name}");
                 }
                 Assert.That(store.FreeVolume, Is.GreaterThanOrEqualTo(store.MaxVolume * 0.15), $"{name} has room to spare");
             }

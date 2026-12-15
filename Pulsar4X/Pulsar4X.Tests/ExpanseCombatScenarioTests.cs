@@ -170,6 +170,43 @@ public class ExpanseCombatScenarioTests
         }
     }
 
+    [Test]
+    public void EveryStockWarship_HasTwoInterceptorLaunchersOffItsFireControls_AndInterceptorsInItsMagazine()
+    {
+        // A fresh game: the ordered tests below fire this fixture's game.
+        var created = GameSetup.NewFromScenario("Data", Unn, 12345);
+        var classesSeen = new HashSet<string>();
+        foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+        {
+            string designId = ship.GetDataBlob<ShipInfoDB>().Design.UniqueID;
+            if (!ShipClasses.Contains(designId))
+                continue;
+            classesSeen.Add(designId);
+            string name = $"{ship.GetDataBlob<NameDB>().DefaultName} ({designId})";
+            var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+            var interceptorLaunchers = components
+                .Where(c => c.TryGetAbilityState<WeaponState>(out var w) && w!.FireWeaponInstructions is MissileLauncherAtb
+                            && w.AssignedOrdnance?.TargetClass == MissileTargetClass.Missile)
+                .Select(c => c.GetAbilityState<WeaponState>())
+                .ToList();
+            Assert.That(interceptorLaunchers, Has.Count.GreaterThanOrEqualTo(2), $"{name} interceptor launchers");
+            var interceptor = interceptorLaunchers[0].AssignedOrdnance!;
+            Assert.That(interceptor.Name, Is.EqualTo("Interceptor"));
+            Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(interceptor, false), Is.InRange(10, 20), $"{name} Interceptors in the magazine");
+
+            // Point defence fires them; a fire control would fire them at its ship target.
+            Assert.That(ship.TryGetDataBlob<PointDefenceDB>(out var pd) && pd.Doctrine != InterceptorDoctrine.Hold, Is.True, $"{name} point defence fires interceptors");
+            var onFireControls = components.Where(c => c.HasAblity<FireControlAbilityState>())
+                .SelectMany(c => c.GetAbilityState<FireControlAbilityState>().GetChildrenInstances()).ToHashSet();
+            Assert.That(interceptorLaunchers.Select(l => l.ComponentInstance).Where(onFireControls.Contains), Is.Empty, $"{name} interceptor launchers are not on a fire control");
+
+            // The offensive launchers keep their own missiles.
+            foreach (var launcher in components.Where(c => c.Design.HasAttribute<MissileLauncherAtb>() && c.Design.UniqueID != "flashpoint-design-interceptor-launcher"))
+                Assert.That(launcher.GetAbilityState<WeaponState>().AssignedOrdnance?.TargetClass, Is.EqualTo(MissileTargetClass.Ship), $"{name} {launcher.Design.Name}");
+        }
+        Assert.That(classesSeen, Is.EquivalentTo(ShipClasses));
+    }
+
     // ---- (c) the fleets and the fight ----
 
     [Test, Order(1)]

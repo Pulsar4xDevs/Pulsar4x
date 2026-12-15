@@ -42,6 +42,10 @@
           "Amount": 4
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 4
         },
@@ -111,6 +115,10 @@
           "Amount": 2
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 1
         },
@@ -173,6 +181,10 @@
         },
         {
           "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -249,6 +261,10 @@
           "Amount": 6
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 3
         },
@@ -318,6 +334,10 @@
           "Amount": 2
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 1
         },
@@ -380,6 +400,10 @@
         },
         {
           "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
           "Amount": 2
         },
         {
@@ -452,6 +476,10 @@
           "Amount": 2
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 2
         },
@@ -517,6 +545,10 @@
           "Amount": 1
         },
         {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
+        },
+        {
           "Id": "flashpoint-design-magazine",
           "Amount": 1
         },
@@ -580,6 +612,10 @@
         {
           "Id": "flashpoint-design-ciws",
           "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-interceptor-launcher",
+          "Amount": 2
         },
         {
           "Id": "flashpoint-design-magazine",
