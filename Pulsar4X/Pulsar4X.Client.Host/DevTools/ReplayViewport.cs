@@ -21,9 +21,15 @@ namespace Pulsar4X.Client
     /// <summary>
     /// The replay canvas in pixels and the ship in metres. The whole ship fits when <see cref="FitScale"/> pixels per metre is
     /// used, with <see cref="FitFraction"/> of the canvas left to the ship so the hit arrows have room.
+    /// <para><see cref="Upright"/>: the scene is a side cut with +Y up (a colony's ground section), shown as it stands, +X right and
+    /// +Y up the screen. Otherwise the ship plan's half turn: +X left and +Y down.</para>
     /// </summary>
-    public readonly record struct ReplayCanvas(double Width, double Height, double ShipW, double ShipH)
+    public readonly record struct ReplayCanvas(double Width, double Height, double ShipW, double ShipH, bool Upright = false)
     {
+        /// <summary>Screen pixels per metre along +X and +Y, as a sign: the half turn is (-1, +1), upright (+1, -1).</summary>
+        public double SignX => Upright ? 1 : -1;
+        public double SignY => Upright ? -1 : 1;
+
         /// <summary>The share of the canvas the whole ship takes at zoom 1.</summary>
         public const double FitFraction = 0.7;
 
@@ -44,7 +50,8 @@ namespace Pulsar4X.Client
     /// <summary>
     /// Which part of the ship the canvas shows: <see cref="Zoom"/> is relative to the whole-ship fit (1 = whole ship, 2 = twice as
     /// close), and (<see cref="FocusX"/>, <see cref="FocusY"/>) is the ship-frame point (metres) at the canvas centre. The screen
-    /// is the ship frame turned half a turn like the Ship Designer's plan: +X (the nose) goes left and +Y (port) goes down.
+    /// is the ship frame turned half a turn like the Ship Designer's plan: +X (the nose) goes left and +Y (port) goes down; an
+    /// <see cref="ReplayCanvas.Upright"/> canvas shows it as it stands, +X right and +Y up.
     /// Pure and immutable: no ImGui or SDL, so every rule here is unit tested.
     /// </summary>
     public readonly record struct ReplayView(double Zoom, double FocusX, double FocusY)
@@ -91,14 +98,14 @@ namespace Pulsar4X.Client
         public (double X, double Y) ToScreen(ReplayCanvas c, double x, double y)
         {
             double s = Scale(c);
-            return (c.Width / 2 - (x - FocusX) * s, c.Height / 2 + (y - FocusY) * s);
+            return (c.Width / 2 + c.SignX * (x - FocusX) * s, c.Height / 2 + c.SignY * (y - FocusY) * s);
         }
 
         /// <summary>Canvas pixels (from the top-left corner) to ship-frame metres; the inverse of <see cref="ToScreen"/>.</summary>
         public (double X, double Y) ToWorld(ReplayCanvas c, double sx, double sy)
         {
             double s = Scale(c);
-            return (FocusX - (sx - c.Width / 2) / s, FocusY + (sy - c.Height / 2) / s);
+            return (FocusX + (sx - c.Width / 2) / (c.SignX * s), FocusY + (sy - c.Height / 2) / (c.SignY * s));
         }
 
         /// <summary>The ship-frame rectangle the canvas shows.</summary>
@@ -135,7 +142,7 @@ namespace Pulsar4X.Client
             var (wx, wy) = v.ToWorld(c, sx, sy);
             double z = ClampZoom(zoom);
             double s = c.FitScale * z;
-            return new ReplayView(z, wx + (sx - c.Width / 2) / s, wy - (sy - c.Height / 2) / s);
+            return new ReplayView(z, wx - (sx - c.Width / 2) / (c.SignX * s), wy - (sy - c.Height / 2) / (c.SignY * s));
         }
 
         /// <summary>This view at <paramref name="zoom"/> about the canvas centre.</summary>
@@ -148,7 +155,7 @@ namespace Pulsar4X.Client
             if (!double.IsFinite(dx) || !double.IsFinite(dy))
                 return v;
             double s = v.Scale(c);
-            return v with { FocusX = v.FocusX + dx / s, FocusY = v.FocusY - dy / s };
+            return v with { FocusX = v.FocusX - dx / (c.SignX * s), FocusY = v.FocusY - dy / (c.SignY * s) };
         }
 
         /// <summary>This view with its centre kept inside <paramref name="content"/>, so the picture can't be dragged away.</summary>
@@ -425,7 +432,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Where a keyframe grid with <paramref name="bounds"/> lands on the canvas, in pixels from its top-left corner (min and
-        /// max corners). With the half turn, the screen's top-left is (MaxX, Y) and its bottom-right (X, MaxY).
+        /// max corners). With the half turn, the screen's top-left is (MaxX, Y) and its bottom-right (X, MaxY); upright, (X, MaxY) and (MaxX, Y).
         /// </summary>
         public (double X0, double Y0, double X1, double Y1) GridScreenRect(ReplayCanvas c, Rect2d bounds)
         {

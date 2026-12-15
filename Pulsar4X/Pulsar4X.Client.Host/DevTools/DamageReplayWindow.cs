@@ -864,8 +864,10 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(hoverText);
         }
 
+        /// <summary>The canvas of <paramref name="r"/>: upright for a colony's side cut (it has ground), else the ship plan's half turn.</summary>
         static ReplayCanvas CanvasOf(DamageReplayRecord r, Vector2 size) =>
-            new(size.X, size.Y, Math.Max(r.Scene.WidthM, 1e-3), Math.Max(r.Scene.HeightM, 1e-3));
+            new(size.X, size.Y, Math.Max(r.Scene.WidthM, 1e-3), Math.Max(r.Scene.HeightM, 1e-3),
+                r.Scene.Zones.Any(z => z.SlotId is ColonySceneBuilder.RegolithSlot or ColonySceneBuilder.RockSlot));
 
         /// <summary>
         /// Draws the top-down view of <see cref="DrawCanvas"/> into <paramref name="draw"/> at <paramref name="origin"/> in
@@ -882,6 +884,7 @@ namespace Pulsar4X.Client
 
             // At zoom 1 the ship takes the middle 70% of the canvas; the arrows come in from the margin.
             // Half a turn, like the Ship Designer's PlanTransform: +X (the nose) goes left and +Y (port) goes down the screen.
+            // A colony's side cut stands upright: +X (east) right, +Y up.
             Vector2 toScreen(double x, double y)
             {
                 var (px, py) = view.ToScreen(canvas, x, y);
@@ -903,7 +906,7 @@ namespace Pulsar4X.Client
                 }
                 // Pixel row 0 is the BoundsM.Y (starboard) row and the top of the texture, column 0 the aft (BoundsM.X) column.
                 // With the half turn, starboard is up and the nose (MaxX) is on the left, so the screen's top-left corner is
-                // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1.
+                // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1. Upright it is the other way round.
                 void drawGrid(int at, float alpha)
                 {
                     var texture = GridTexture(r, at);
@@ -911,7 +914,7 @@ namespace Pulsar4X.Client
                         return;
                     var g = view.GridScreenRect(canvas, _keyframes[at].BoundsM);
                     draw.AddImage(texture.ToTextureRef(), origin + new Vector2((float)g.X0, (float)g.Y0), origin + new Vector2((float)g.X1, (float)g.Y1),
-                        new Vector2(1, 0), new Vector2(0, 1), Colour(1, 1, 1, alpha));
+                        canvas.Upright ? new Vector2(0, 1) : new Vector2(1, 0), canvas.Upright ? new Vector2(1, 0) : new Vector2(0, 1), Colour(1, 1, 1, alpha));
                 }
                 drawGrid(step, 1);
                 float blend = (float)Math.Clamp(playStep - step, 0, 1);
@@ -1042,9 +1045,10 @@ namespace Pulsar4X.Client
             }
 
             draw.PopClipRect();
+            string axes = canvas.Upright ? "east ->   up ^" : "<- nose   port v";
             string legend = keyframe == null
-                ? "<- nose   port v   (arrows: hits, magenta: engine rays)"
-                : $"<- nose   port v   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
+                ? $"{axes}   (arrows: hits, magenta: engine rays)"
+                : $"{axes}   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1), legend);
             var moment = keyframe == null ? null : r.Replay?.Moments.LastOrDefault(m => m.TimeS <= timeS);
             if (moment != null)

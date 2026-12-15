@@ -44,6 +44,29 @@ public class ReplayViewportTests
         Assert.That(v.Scale(Canvas), Is.EqualTo(17.5).Within(Tol));
     }
 
+    /// <summary>A colony's side cut (+X east, +Y up) stands upright: east right, up up, and zoom and drag keep what is under the cursor.</summary>
+    [Test]
+    public void Upright_PutsEastRightAndUpUp_AndZoomAndDragStillFollowTheCursor()
+    {
+        var c = Canvas with { Upright = true };
+        var v = new ReplayView(2.5, 3, -1);
+        Assert.That(ReplayView.Whole.ToScreen(c, 20, 0).X, Is.EqualTo(850).Within(Tol), "east (+X) is on the right");
+        Assert.That(ReplayView.Whole.ToScreen(c, 0, 5).Y, Is.LessThan(250), "up (+Y) is up the screen");
+        var s = v.ToScreen(c, 7, 2);
+        var w = v.ToWorld(c, s.X, s.Y);
+        Assert.That(w.X, Is.EqualTo(7).Within(1e-9));
+        Assert.That(w.Y, Is.EqualTo(2).Within(1e-9));
+        var zoomed = v.ZoomKeepingPoint(c, 6, 300, 120);
+        var under = v.ToWorld(c, 300, 120);
+        var still = zoomed.ToScreen(c, under.X, under.Y);
+        Assert.That(still.X, Is.EqualTo(300).Within(1e-7));
+        Assert.That(still.Y, Is.EqualTo(120).Within(1e-7));
+        var before = v.ToScreen(c, 7, 2);
+        var dragged = v.PanBy(c, 15, -10).ToScreen(c, 7, 2);
+        Assert.That(dragged.X - before.X, Is.EqualTo(15).Within(1e-7));
+        Assert.That(dragged.Y - before.Y, Is.EqualTo(-10).Within(1e-7));
+    }
+
     [Test]
     public void ScreenAndWorld_RoundTrip()
     {
