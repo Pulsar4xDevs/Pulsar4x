@@ -87,7 +87,7 @@ public static class ShipSceneBuilder
         MaterialProfile? armor = null;
         if (t > 0)
         {
-            armor = DamageMaterials.ForArmor(armorType!);
+            armor = DamageMaterials.ForArmor(armorType!, table);
             materials[armor.Key] = armor;
             AddArmor(blocks, outline, t, depth, armor);
         }
@@ -117,6 +117,7 @@ public static class ShipSceneBuilder
         {
             Modules = modules,
             Hull = hull,
+            MaterialLibrary = DamageMaterials.Library(data),
         };
     }
 
@@ -319,7 +320,7 @@ public static class ShipSceneBuilder
             if (mass > 0 && MaterialTable.PartMatIdOf(data, id) != null)
                 known.Masses[id] = mass;
         }
-        return known.Total > 0 ? DamageMaterials.FromShape(table.ForZone(known)) : DamageMaterials.ForComponent(component);
+        return known.Total > 0 ? DamageMaterials.FromShape(table.ForZone(known)) : DamageMaterials.ForComponent(component, table);
     }
 
     internal static SceneBlock Block(SlotPlacement placement, ShapeZone zone, Rect2d bounds, string materialKey, BlockContents contents, double mass)
@@ -458,6 +459,11 @@ public static class ShipSceneBuilder
             // Appended only when set, so a material without a reflectivity edge hashes exactly as before the edge existed.
             if (m.ReflectivityOnsetNm != 0 || m.ReflectivityFullNm != 0)
                 text.Append(inv, $",edge:{m.ReflectivityOnsetNm:R},{m.ReflectivityFullNm:R}");
+            // The optional physics (contract 1.3.0); a null field is an empty item.
+            text.Append(inv, $",x:{m.YoungsModulusPa:R},{m.FractureStrain:R},{m.CompressiveStrengthPa:R},{m.BoilingPointK:R},{m.LatentHeatFusionJKg:R}");
+            text.Append(inv, $",{m.LatentHeatVaporisationJKg:R},{m.SoundSpeedMs:R},{m.HugoniotC0Ms:R},{m.HugoniotS:R},{m.Emissivity:R},{m.MolarMassKgMol:R}");
+            text.Append(inv, $",{m.LiquidDensityKgM3:R},{m.LiquidHeatCapacityJKgK:R},{m.LiquidConductivityWmK:R},{m.LiquidSoundSpeedMs:R}");
+            text.Append(inv, $",{m.VapourHeatCapacityJKgK:R},{m.HeatOfCombustionJKg:R},{m.IgnitionTemperatureK:R},{m.StoichO2PerKg:R},{m.IsOxidiser}");
         }
         foreach (var b in structural)
             text.Append(inv, $"|{b.SlotId},{b.Shape},{b.BoundsM.X:R},{b.BoundsM.Y:R},{b.BoundsM.Width:R},{b.BoundsM.Height:R},{b.MaterialKey},{b.Bond},{b.Contents},{b.MassKg:R},{b.ThicknessM:R},{b.RadiusM:R}");
@@ -472,62 +478,76 @@ public static class ShipSceneBuilder
 }
 
 /// <summary>
-/// Pulsar's material table for damage engines. Armour resources Pulsar knows get handbook values; anything else is read from
-/// its blueprint. Component zones get their blended resource profiles (<see cref="FromShape"/>); a component whose resources
-/// have no physics profile gets a generic blend of structure and machinery at its own density.
+/// Pulsar's material table for damage engines. Every number comes from the PartMat data (particleMaterials.json): a resource
+/// through its PartMat link (<see cref="MaterialTable"/>), the default material <see cref="MaterialKeys.DefaultMaterialId"/>
+/// (stainless steel) where nothing else is known. Component zones get their blended resource profiles (<see cref="FromShape"/>).
 /// </summary>
 public static class DamageMaterials
 {
-    static readonly Dictionary<string, MaterialProfile> KnownArmor = new()
-    {
-        // key, density, cp, k, melt K, yield Pa, UTS Pa, HB, reflectivity (near IR)
-        ["stainless-steel"] = new("stainless-steel", 7900, 500, 16.3, 1673, 215e6, 505e6, 201, 0.6),
-        ["aluminium"] = new("aluminium", 2700, 900, 167, 925, 276e6, 310e6, 95, 0.9),
-        ["titanium"] = new("titanium", 4430, 526, 6.7, 1878, 880e6, 950e6, 334, 0.55),
-        ["plastic"] = new("plastic", 1175, 1500, 0.2, 430, 50e6, 65e6, 20, 0.05),
-    };
-
-    /// <summary>Brinell hardness from ultimate tensile strength: HB is about UTS / 3.45 MPa for steels.</summary>
-    const double PaPerBrinell = 3.45e6;
-
     /// <summary>Armour keys are prefixed so a hull plate of a resource never shares a key with that resource inside a component.</summary>
     public const string ArmorKeyPrefix = "armor:";
 
     /// <summary>
-    /// The armour's profile. Its reflectivity edge comes from the blueprint's <see cref="ArmorBlueprint.PhotonReflectivity"/>
-    /// band: nothing reflected at and below WavelengthMin_nm, the full reflectivity from WavelengthAverage_nm up
-    /// (<see cref="MaterialProfile.ReflectivityAt"/>; WavelengthMax_nm is not used). The four known armours keep their
-    /// handbook reflectivity as the full value.
+    /// The armour's profile: its resource's PartMat profile (the default material when the resource has none), with the armour's
+    /// own density when it gives one, and its own reflectivity: <see cref="ArmorBlueprint.PhotonReflectivityPeak"/> with the edge
+    /// from the <see cref="ArmorBlueprint.PhotonReflectivity"/> band, nothing reflected at and below WavelengthMin_nm, the full
+    /// reflectivity from WavelengthAverage_nm up (<see cref="MaterialProfile.ReflectivityAt"/>; WavelengthMax_nm is not used).
     /// </summary>
-    public static MaterialProfile ForArmor(ArmorBlueprint armor)
+    public static MaterialProfile ForArmor(ArmorBlueprint armor, MaterialTable table)
     {
-        double onsetNm = armor.PhotonReflectivity?.WavelengthMin_nm ?? 0;
-        double fullNm = armor.PhotonReflectivity?.WavelengthAverage_nm ?? 0;
-        if (KnownArmor.TryGetValue(armor.ResourceID, out var known))
-            return known with
-            {
-                Key = ArmorKeyPrefix + known.Key,
-                DensityKgM3 = armor.Density > 0 ? armor.Density : known.DensityKgM3,
-                ReflectivityOnsetNm = onsetNm,
-                ReflectivityFullNm = fullNm,
-            };
-        // TensileStrength on the blueprint is MPa.
-        double uts = armor.TensileStrength * 1e6;
-        return new MaterialProfile(ArmorKeyPrefix + (string.IsNullOrEmpty(armor.ResourceID) ? armor.UniqueID : armor.ResourceID),
-            armor.Density, armor.ThermalCapacity, armor.ThermalConductivity, armor.MeltingZeroPoint, 0.8 * uts, uts, uts / PaPerBrinell,
-            armor.PhotonReflectivityPeak, armor.Elasticity, onsetNm, fullNm);
+        var plain = MaterialTable.PartMatIdOf(table.Data, armor.ResourceID) != null
+            ? table.ProfileOf(armor.ResourceID)
+            : table.PartMatProfile(MaterialKeys.DefaultMaterialId);
+        var profile = FromShape(plain);
+        return profile with
+        {
+            Key = ArmorKeyPrefix + (string.IsNullOrEmpty(armor.ResourceID) ? armor.UniqueID : armor.ResourceID),
+            DensityKgM3 = armor.Density > 0 ? armor.Density : profile.DensityKgM3,
+            Reflectivity = (double)(decimal)armor.PhotonReflectivityPeak, // through decimal: the data's 0.6, not the float's 0.60000002
+            ReflectivityOnsetNm = armor.PhotonReflectivity?.WavelengthMin_nm ?? 0,
+            ReflectivityFullNm = armor.PhotonReflectivity?.WavelengthAverage_nm ?? 0,
+        };
     }
 
     /// <summary>A plain or blended resource profile (<see cref="MaterialTable"/>) as the engines' profile. Same key.</summary>
     public static MaterialProfile FromShape(ShapeMaterial m)
         => new(m.Key, m.Density, m.SpecificHeat, m.ThermalConductivity, m.MeltingPoint, m.YieldStrength, m.TensileStrength,
-            m.TensileStrength / PaPerBrinell, m.Reflectivity, m.Elasticity);
+            m.HardnessBrinell ?? m.TensileStrength / ShapeMaterial.PaPerBrinell, m.Reflectivity, m.Elasticity)
+        {
+            YoungsModulusPa = m.YoungsModulus,
+            FractureStrain = m.FractureStrain,
+            CompressiveStrengthPa = m.CompressiveStrength,
+            BoilingPointK = m.BoilingPoint,
+            LatentHeatFusionJKg = m.LatentHeatFusion,
+            LatentHeatVaporisationJKg = m.LatentHeatVaporisation,
+            SoundSpeedMs = m.SoundSpeed,
+            HugoniotC0Ms = m.HugoniotC0,
+            HugoniotS = m.HugoniotS,
+            Emissivity = m.Emissivity,
+            MolarMassKgMol = m.MolarMass,
+            LiquidDensityKgM3 = m.LiquidDensity,
+            LiquidHeatCapacityJKgK = m.LiquidHeatCapacity,
+            LiquidConductivityWmK = m.LiquidConductivity,
+            LiquidSoundSpeedMs = m.LiquidSoundSpeed,
+            VapourHeatCapacityJKgK = m.VapourHeatCapacity,
+            HeatOfCombustionJKg = m.HeatOfCombustion,
+            IgnitionTemperatureK = m.IgnitionTemperature,
+            StoichO2PerKg = m.StoichO2PerKg,
+            IsOxidiser = m.Oxidiser,
+        };
 
-    /// <summary>A blend for a component: light-alloy and steel structure and machinery, at the design's density.</summary>
-    public static MaterialProfile ForComponent(ComponentDesign design)
+    /// <summary>A component whose resources have no physics profile: the default material (stainless steel) at the design's density.</summary>
+    public static MaterialProfile ForComponent(ComponentDesign design, MaterialTable table)
     {
         double density = design.Density > 0 ? design.Density
             : design.VolumePerUnit > 0 ? design.MassPerUnit / design.VolumePerUnit : 2000;
-        return new MaterialProfile("component:" + design.UniqueID, density, 700, 50, 1200, 200e6, 300e6, 100, 0.3);
+        return FromShape(table.PartMatProfile(MaterialKeys.DefaultMaterialId)) with { Key = "component:" + design.UniqueID, DensityKgM3 = density };
     }
+
+    /// <summary>
+    /// <see cref="ShipScene.MaterialLibrary"/>: every PartMat as a plain profile keyed by its PartMat id, in ordinal id order.
+    /// </summary>
+    public static IReadOnlyList<MaterialProfile> Library(ModDataStore data)
+        => data.ParticleMaterials.OrderBy(m => m.Key, StringComparer.Ordinal)
+            .Select(m => FromShape(ShapeMaterial.FromBlueprint(m.Key, m.Value))).ToList();
 }

@@ -179,6 +179,7 @@ public static class ColonySceneBuilder
         return new ShipScene(sceneId, LayoutVersion, hash, materialList, new[] { slice }, cellHint, new Scene3D(Array.Empty<ArmorPlate3D>(), modules))
         {
             Environment = environment,
+            MaterialLibrary = DamageMaterials.Library(data),
         };
     }
 

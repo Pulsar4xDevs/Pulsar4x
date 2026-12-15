@@ -228,8 +228,12 @@ public sealed class DamageService
         var needed = request.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
 
         Resolved? outcome = null;
+        // A body's scene (an asteroid, a planet's crust) is built without the mod data: it gets Pulsar's material library here.
+        var scene = request.Scene.MaterialLibrary != null || _game.StartingGameData == null
+            ? request.Scene
+            : request.Scene with { MaterialLibrary = DamageMaterials.Library(_game.StartingGameData) };
         if (engine.Info.Has(needed))
-            outcome = ResolveOn(engine, request.Scene, BodyPrior(request, engine.Info), batch, budget, timeout);
+            outcome = ResolveOn(engine, scene, BodyPrior(request, engine.Info), batch, budget, timeout);
         else
             Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
         if (outcome != null && outcome.Result == null)
@@ -238,7 +242,7 @@ public sealed class DamageService
             && engine.Info.Id != SimpleDamageEngine.EngineId)
         {
             engine = EngineFor(SimpleDamageEngine.EngineId);
-            outcome = ResolveOn(engine, request.Scene, BodyPrior(request, engine.Info), batch, budget, timeout);
+            outcome = ResolveOn(engine, scene, BodyPrior(request, engine.Info), batch, budget, timeout);
         }
         var result = outcome?.Result ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed, outcome?.Error);
 

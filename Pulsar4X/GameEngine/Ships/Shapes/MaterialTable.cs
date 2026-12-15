@@ -20,6 +20,9 @@ namespace Pulsar4X.Ships.Shapes
             _data = data;
         }
 
+        /// <summary>The mod data the profiles come from.</summary>
+        public ModDataStore Data => _data;
+
         /// <summary>Every profile handed out so far, plain and composite, by key.</summary>
         public IReadOnlyDictionary<string, MaterialProfile> Profiles => _profiles;
 
@@ -46,6 +49,17 @@ namespace Pulsar4X.Ships.Shapes
             profile = MaterialProfile.FromBlueprint(resourceId, _data.ParticleMaterials[partMatId]);
             _profiles[resourceId] = profile;
             return profile;
+        }
+
+        /// <summary>
+        /// Plain profile of a PartMat id, keyed by that id (the default material, stainless steel, is one). Throws
+        /// KeyNotFoundException when the data has no such PartMat.
+        /// </summary>
+        public MaterialProfile PartMatProfile(string partMatId)
+        {
+            if (!_data.ParticleMaterials.TryGetValue(partMatId, out var blueprint))
+                throw new KeyNotFoundException($"the mod data has no PartMat '{partMatId}'");
+            return MaterialProfile.FromBlueprint(partMatId, blueprint);
         }
 
         /// <summary>Profile for a zone's structure: the plain profile for one resource, a cached composite for several.</summary>

@@ -725,9 +725,6 @@ namespace Pulsar4X.Modding
                 case ModInstruction.DataType.Theme:
                     ApplyModGeneric<ThemeBlueprint>(baseData.Themes, mod, modNamespace);
                     break;
-                case ModInstruction.DataType.DamageResistance:
-                    ApplyModGeneric<DamageResistBlueprint>(baseData.DamageResists, mod, modNamespace);
-                    break;
                 case ModInstruction.DataType.PartMat:
                     ApplyModGeneric<ParticleMaterialBlueprint>(baseData.ParticleMaterials, mod, modNamespace);
                     break;

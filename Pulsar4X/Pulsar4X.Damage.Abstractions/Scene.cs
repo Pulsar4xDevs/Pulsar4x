@@ -39,6 +39,15 @@ public sealed record ShipScene(
 
     /// <summary>The hull as a body: its size and its section along X. Null when the builder does not describe one. Init-only.</summary>
     public HullBody3D? Hull { get; init; }
+
+    /// <summary>
+    /// Pulsar's plain materials: one profile per material in its data (PartMat), keyed by that material's id ("stainless-steel",
+    /// "lox", "nitrogen", "water", "carbon-dioxide", "graphite"...). An engine takes from it what the blocks do not name: the
+    /// default material (<see cref="MaterialKeys.DefaultMaterialId"/>) for bulkheads, untagged rounds and unknown keys, and the
+    /// gases and combustion products it simulates. Not part of <see cref="SceneHash"/>. Null from a builder without Pulsar's data
+    /// (and from Pulsar before contract 1.3.0). Init-only.
+    /// </summary>
+    public IReadOnlyList<MaterialProfile>? MaterialLibrary { get; init; }
 }
 
 /// <summary>
@@ -146,7 +155,10 @@ public sealed record SceneEnvironment(
     double SettleS = 0);
 
 /// <summary>
-/// Physical properties of one material (or of a blend Pulsar made for a mixed zone). SI units.
+/// Physical properties of one material (or of a blend Pulsar made for a mixed zone). SI units. Pulsar holds every number that
+/// describes a material (its PartMat data); an engine keeps only its own tuning.
+/// <para>The init-only properties (contract 1.3.0) are null when Pulsar's data does not give them: the engine derives them. Pulsar's
+/// blend rule for each is in its CompositeMaterialBuilder.</para>
 /// </summary>
 /// <param name="Key">Unique within the scene.</param>
 /// <param name="DensityKgM3">kg/m³.</param>
@@ -155,7 +167,8 @@ public sealed record SceneEnvironment(
 /// <param name="MeltingPointK">K.</param>
 /// <param name="YieldStrengthPa">Pa.</param>
 /// <param name="TensileStrengthPa">Ultimate tensile strength, Pa.</param>
-/// <param name="HardnessBrinell">Brinell hardness number.</param>
+/// <param name="HardnessBrinell">Brinell hardness number (for a ceramic, the Brinell equivalent of its Vickers number). Pulsar's
+/// data value, else UTS / 3.45 MPa.</param>
 /// <param name="Reflectivity">Share of beam energy reflected, 0..1: at every wavelength when the material has no
 /// reflectivity edge, at and above <paramref name="ReflectivityFullNm"/> when it has one. See <see cref="ReflectivityAt"/>.</param>
 /// <param name="Elasticity">0 (plastic) to 1 (elastic).</param>
@@ -177,6 +190,66 @@ public sealed record MaterialProfile(
     double ReflectivityOnsetNm = 0,
     double ReflectivityFullNm = 0)
 {
+    /// <summary>Young's modulus, Pa.</summary>
+    public double? YoungsModulusPa { get; init; }
+
+    /// <summary>Strain at break (elongation; 0.25 is 25 %).</summary>
+    public double? FractureStrain { get; init; }
+
+    /// <summary>Compressive strength, Pa.</summary>
+    public double? CompressiveStrengthPa { get; init; }
+
+    /// <summary>Boiling point at 1 bar, K (sublimation, or pyrolysis for a polymer).</summary>
+    public double? BoilingPointK { get; init; }
+
+    /// <summary>Latent heat of fusion, J/kg.</summary>
+    public double? LatentHeatFusionJKg { get; init; }
+
+    /// <summary>Latent heat of vaporisation (sublimation, gasification), J/kg.</summary>
+    public double? LatentHeatVaporisationJKg { get; init; }
+
+    /// <summary>Longitudinal sound speed of the material as <see cref="DensityKgM3"/> describes it, m/s.</summary>
+    public double? SoundSpeedMs { get; init; }
+
+    /// <summary>Shock Hugoniot U_s = C0 + s·u_p: C0, m/s.</summary>
+    public double? HugoniotC0Ms { get; init; }
+
+    /// <summary>Shock Hugoniot slope s.</summary>
+    public double? HugoniotS { get; init; }
+
+    /// <summary>Thermal emissivity, 0..1.</summary>
+    public double? Emissivity { get; init; }
+
+    /// <summary>Molar mass of the vapour, kg/mol.</summary>
+    public double? MolarMassKgMol { get; init; }
+
+    /// <summary>Density of the melt, kg/m³.</summary>
+    public double? LiquidDensityKgM3 { get; init; }
+
+    /// <summary>Specific heat of the melt, J/(kg·K).</summary>
+    public double? LiquidHeatCapacityJKgK { get; init; }
+
+    /// <summary>Thermal conductivity of the melt, W/(m·K).</summary>
+    public double? LiquidConductivityWmK { get; init; }
+
+    /// <summary>Sound speed in the melt, m/s.</summary>
+    public double? LiquidSoundSpeedMs { get; init; }
+
+    /// <summary>Specific heat of the vapour at constant volume, J/(kg·K).</summary>
+    public double? VapourHeatCapacityJKgK { get; init; }
+
+    /// <summary>Lower heat of combustion, J per kg of this material. Null: it does not burn.</summary>
+    public double? HeatOfCombustionJKg { get; init; }
+
+    /// <summary>Autoignition temperature in air, K.</summary>
+    public double? IgnitionTemperatureK { get; init; }
+
+    /// <summary>Oxygen burned per kg of this material, kg/kg (for a blend that carries its own oxidiser, what it still needs).</summary>
+    public double? StoichO2PerKg { get; init; }
+
+    /// <summary>The material is an oxidiser (oxygen).</summary>
+    public bool IsOxidiser { get; init; }
+
     /// <summary>True when the material has a reflectivity edge (<see cref="ReflectivityFullNm"/> above 0).</summary>
     public bool HasReflectivityEdge => ReflectivityFullNm > 0 && double.IsFinite(ReflectivityFullNm);
 
