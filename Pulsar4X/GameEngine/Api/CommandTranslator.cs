@@ -3387,6 +3387,8 @@ namespace Pulsar4X.Engine.Api
             var move = (MoveConstructionJobCommand)command;
             if (!TryGetConstructionJob(commanded, move.QueueIndex, out var job))
                 return CommandResult.Reject($"No construction job at queue position {move.QueueIndex}.");
+            if (!IsSameJob(job, move.DesignId, move.ComponentId))
+                return CommandResult.Reject(QueueChanged);
 
             return move.MoveUp
                 ? Dispatch(MoveUpInConstructionQueueOrder.Create(commanded, job))
@@ -3398,9 +3400,8 @@ namespace Pulsar4X.Engine.Api
             var move = (MoveConstructionJobToIndexCommand)command;
             if (!TryGetConstructionJob(commanded, move.QueueIndex, out var job))
                 return CommandResult.Reject($"No construction job at queue position {move.QueueIndex}.");
-            // The queue may have changed since the client read it: refuse rather than move another job.
-            if (job.Design.UniqueID != move.DesignId || job.Instance?.ID != move.ComponentId)
-                return CommandResult.Reject("The construction queue has changed. Try the move again.");
+            if (!IsSameJob(job, move.DesignId, move.ComponentId))
+                return CommandResult.Reject(QueueChanged);
 
             return Dispatch(MoveInConstructionQueueToIndexOrder.Create(commanded, job, move.TargetIndex));
         }
@@ -3410,8 +3411,19 @@ namespace Pulsar4X.Engine.Api
             var remove = (RemoveConstructionJobCommand)command;
             if (!TryGetConstructionJob(commanded, remove.QueueIndex, out var job))
                 return CommandResult.Reject($"No construction job at queue position {remove.QueueIndex}.");
+            if (!IsSameJob(job, remove.DesignId, remove.ComponentId))
+                return CommandResult.Reject(QueueChanged);
 
             return Dispatch(RemoveFromConstructionQueueOrder.Create(commanded, job));
+        }
+
+        private const string QueueChanged = "The build queue changed; nothing was moved or removed. Try again.";
+
+        // The queue may have changed since the client read it: a job whose design or crate differs from what the
+        // client named is another job, and the command is refused rather than applied to it.
+        private static bool IsSameJob(LocalConstructionJob job, string designId, int? componentId)
+        {
+            return job.Design.UniqueID == designId && job.Instance?.ID == componentId;
         }
 
         // Local-construction jobs carry no id, so commands address them by queue position.

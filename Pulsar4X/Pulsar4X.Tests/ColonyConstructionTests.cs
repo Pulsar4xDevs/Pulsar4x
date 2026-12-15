@@ -338,11 +338,11 @@ public class ColonyConstructionTests
         var (colony, faction, a, b, c) = QueueOfThree();
         var translator = new CommandTranslator(Game);
 
-        var up = translator.Translate(faction, colony, new MoveConstructionJobCommand(colony.Id, 2, MoveUp: true));
+        var up = translator.Translate(faction, colony, new MoveConstructionJobCommand(colony.Id, 2, MoveUp: true, c.Design.UniqueID));
         Assert.That(up.Accepted, Is.True, up.RejectionReason);
         Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, c, b }));
 
-        var down = translator.Translate(faction, colony, new MoveConstructionJobCommand(colony.Id, 0, MoveUp: false));
+        var down = translator.Translate(faction, colony, new MoveConstructionJobCommand(colony.Id, 0, MoveUp: false, a.Design.UniqueID));
         Assert.That(down.Accepted, Is.True, down.RejectionReason);
         Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { c, a, b }));
 
@@ -355,7 +355,7 @@ public class ColonyConstructionTests
     {
         var (colony, faction, a, b, c) = QueueOfThree();
 
-        var removed = new CommandTranslator(Game).Translate(faction, colony, new RemoveConstructionJobCommand(colony.Id, 1));
+        var removed = new CommandTranslator(Game).Translate(faction, colony, new RemoveConstructionJobCommand(colony.Id, 1, b.Design.UniqueID));
         Assert.That(removed.Accepted, Is.True, removed.RejectionReason);
         Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, c }));
     }
@@ -427,6 +427,58 @@ public class ColonyConstructionTests
 
         var missing = translator.Translate(faction, colony,
             new MoveConstructionJobToIndexCommand(colony.Id, 3, 0, c.Design.UniqueID));
+        Assert.That(missing.Accepted, Is.False);
+
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, b, c }));
+    }
+
+    [Test]
+    public void MoveConstructionJobCommand_RefusesAStaleOrMissingJob()
+    {
+        var (colony, faction, a, b, c) = QueueOfThree();
+        var translator = new CommandTranslator(Game);
+
+        // The client thinks c is at 1, but b is there now.
+        var staleUp = translator.Translate(faction, colony,
+            new MoveConstructionJobCommand(colony.Id, 1, MoveUp: true, c.Design.UniqueID));
+        Assert.That(staleUp.Accepted, Is.False);
+        Assert.That(staleUp.RejectionReason, Does.Contain("changed"));
+
+        var staleDown = translator.Translate(faction, colony,
+            new MoveConstructionJobCommand(colony.Id, 1, MoveUp: false, a.Design.UniqueID));
+        Assert.That(staleDown.Accepted, Is.False);
+
+        // Right design, but the client named a crate where the job assembles.
+        var wrongCrate = translator.Translate(faction, colony,
+            new MoveConstructionJobCommand(colony.Id, 1, MoveUp: true, b.Design.UniqueID, ComponentId: 12345));
+        Assert.That(wrongCrate.Accepted, Is.False);
+
+        var missing = translator.Translate(faction, colony,
+            new MoveConstructionJobCommand(colony.Id, 3, MoveUp: true, c.Design.UniqueID));
+        Assert.That(missing.Accepted, Is.False);
+
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, b, c }));
+    }
+
+    [Test]
+    public void RemoveConstructionJobCommand_RefusesAStaleOrMissingJob()
+    {
+        var (colony, faction, a, b, c) = QueueOfThree();
+        var translator = new CommandTranslator(Game);
+
+        // The client thinks c is at 1, but b is there now.
+        var stale = translator.Translate(faction, colony,
+            new RemoveConstructionJobCommand(colony.Id, 1, c.Design.UniqueID));
+        Assert.That(stale.Accepted, Is.False);
+        Assert.That(stale.RejectionReason, Does.Contain("changed"));
+
+        var wrongCrate = translator.Translate(faction, colony,
+            new RemoveConstructionJobCommand(colony.Id, 1, b.Design.UniqueID, ComponentId: 12345));
+        Assert.That(wrongCrate.Accepted, Is.False);
+
+        // The queue shrank: the last row the client saw is gone.
+        var missing = translator.Translate(faction, colony,
+            new RemoveConstructionJobCommand(colony.Id, 3, c.Design.UniqueID));
         Assert.That(missing.Accepted, Is.False);
 
         Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.EqualTo(new[] { a, b, c }));

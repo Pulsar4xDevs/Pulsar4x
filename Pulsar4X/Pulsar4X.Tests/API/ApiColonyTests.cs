@@ -109,7 +109,7 @@ namespace Pulsar4X.Tests
 
             // …and queue positions that don't exist are too.
             var moveResult = _server.SubmitCommand(session,
-                new MoveConstructionJobCommand(colony.Id, 0, MoveUp: true));
+                new MoveConstructionJobCommand(colony.Id, 0, MoveUp: true, "no-such-design"));
             Assert.That(moveResult.Accepted, Is.False);
             Assert.That(moveResult.RejectionReason, Does.Contain("queue position"));
         }

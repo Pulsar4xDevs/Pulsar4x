@@ -18,6 +18,8 @@ namespace Pulsar4X.Client
         private bool _hideObsoleteSites = true;
         // Why the last "Add to Queue" was refused (e.g. a seabed mine on a body with no ocean).
         private readonly CommandRefusalNotice _queueNotice = new();
+        // A refused Build Queue move or remove (the queue changed under the click), shown under the Build Queue header.
+        private readonly CommandRefusalNotice _queueEditNotice = new();
         static readonly Dictionary<int, int> PickedColonies = new();
         // The Build Queue row being dragged, and whose queue it is: a drop only lands in the same queue.
         const string QueueRowPayload = "BUILD_QUEUE_ROW";
@@ -156,6 +158,7 @@ namespace Pulsar4X.Client
         private void DisplayQueue(int entityId, ConstructionView construction, GlobalUIState uiState)
         {
             DisplayHelpers.Header("Build Queue");
+            _queueEditNotice.Draw(entityId);
 
             if (construction.BuildQueue.Count == 0)
             {
@@ -193,11 +196,11 @@ namespace Pulsar4X.Client
                     {
                         // Shift-click moves the job to the top.
                         if (ImGui.GetIO().KeyShift)
-                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
-                                entityId, i, 0, job.DesignId, job.ComponentId));
+                            _queueEditNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
+                                entityId, i, 0, job.DesignId, job.ComponentId)));
                         else
-                            uiState.GameClient?.SubmitCommandAsync(
-                                new MoveConstructionJobCommand(entityId, i, MoveUp: true));
+                            _queueEditNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(
+                                new MoveConstructionJobCommand(entityId, i, MoveUp: true, job.DesignId, job.ComponentId)));
                     }
                     if (!canMoveUp) ImGui.EndDisabled();
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
@@ -208,11 +211,11 @@ namespace Pulsar4X.Client
                     {
                         // Shift-click moves the job to the bottom.
                         if (ImGui.GetIO().KeyShift)
-                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
-                                entityId, i, queueCount - 1, job.DesignId, job.ComponentId));
+                            _queueEditNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
+                                entityId, i, queueCount - 1, job.DesignId, job.ComponentId)));
                         else
-                            uiState.GameClient?.SubmitCommandAsync(
-                                new MoveConstructionJobCommand(entityId, i, MoveUp: false));
+                            _queueEditNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(
+                                new MoveConstructionJobCommand(entityId, i, MoveUp: false, job.DesignId, job.ComponentId)));
                     }
                     if (!canMoveDown) ImGui.EndDisabled();
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
@@ -245,8 +248,8 @@ namespace Pulsar4X.Client
                         if (_dragJob < queueCount)
                         {
                             var dragged = construction.BuildQueue[_dragJob];
-                            uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
-                                entityId, _dragJob, dropTo, dragged.DesignId, dragged.ComponentId));
+                            _queueEditNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(new MoveConstructionJobToIndexCommand(
+                                entityId, _dragJob, dropTo, dragged.DesignId, dragged.ComponentId)));
                         }
                         _dragJob = -1;
                     }
@@ -309,8 +312,8 @@ namespace Pulsar4X.Client
                     ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.9f, 0.15f, 0.15f, 1f));
                     if (ImGui.Button("X"))
                     {
-                        uiState.GameClient?.SubmitCommandAsync(
-                            new RemoveConstructionJobCommand(entityId, i));
+                        _queueEditNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(
+                            new RemoveConstructionJobCommand(entityId, i, job.DesignId, job.ComponentId)));
                     }
                     ImGui.PopStyleColor(3);
                     if (ImGui.IsItemHovered())

@@ -177,9 +177,10 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
    `ChangeIndustryJobPriorityCommand`, `CancelIndustryJobCommand`. The **Construction tab** reads a `ConstructionView` (points/day, the
    FIFO queue with progress, and the faction's queueable installation designs) with
    `AddToConstructionQueueCommand` and, since local-construction jobs carry no id,
-   `MoveConstructionJobCommand`/`RemoveConstructionJobCommand` addressing jobs by queue position.
-   A Build Queue drag sends one `MoveConstructionJobToIndexCommand` (position, clamped target, and the job's
-   design and crate from `ConstructionJobView.DesignId`/`ComponentId`; refused if the job at that position differs).
+   `MoveConstructionJobCommand`/`RemoveConstructionJobCommand` addressing jobs by queue position plus the job's
+   design and crate (`ConstructionJobView.DesignId`/`ComponentId`); refused if the job at that position differs.
+   A Build Queue drag sends one `MoveConstructionJobToIndexCommand` (position, clamped target, and the same
+   design and crate check). A refused Build Queue move or remove shows a short notice under the Build Queue header.
    Both tabs render via new snapshot-based `ColonyProductionDisplay`/`ColonyConstructionDisplay`
    singletons (the engine `IndustryDisplay`/`ConstructionDisplay` remain for the unported
    EntityWindow).
