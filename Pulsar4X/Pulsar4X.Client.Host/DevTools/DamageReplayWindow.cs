@@ -19,10 +19,10 @@ namespace Pulsar4X.Client
     /// those instead, drawn as a texture under the component overlay. Reads the live game through the host; it changes nothing
     /// but the store's dev settings.
     /// </summary>
-    public class DamageReplayWindow : UniquePulsarGuiWindow<DamageReplayWindow>
+    public partial class DamageReplayWindow : UniquePulsarGuiWindow<DamageReplayWindow>
     {
         /// <summary>Real seconds one replay step stays on screen while playing.</summary>
-        const float PlayStepS = 0.6f;
+        const float PlayStepS = (float)ReplayPlayback.StepSeconds;
 
         IReadOnlyList<DamageReplayRecord> _records = Array.Empty<DamageReplayRecord>();
         long _seenVersion = -1;
@@ -98,6 +98,18 @@ namespace Pulsar4X.Client
         /// <summary>Shown in place of a hit the log asked for that the store no longer holds.</summary>
         string? _missing;
 
+        /// <summary>
+        /// Maximised: the window fills the main viewport's work area (and follows it) until restored to <see cref="_normalPlace"/>,
+        /// the place and size it had; <see cref="_restoreTo"/> is applied once on the next draw.
+        /// </summary>
+        bool _maximised;
+        (Vector2 Pos, Vector2 Size) _normalPlace;
+        (Vector2 Pos, Vector2 Size)? _restoreTo;
+
+        /// <summary>The 3D X-ray tab was the one shown on the last draw, and the size of the last canvas drawn (for the export).</summary>
+        bool _xrayTabShown;
+        Vector2 _lastCanvasSize = new(1280, 720);
+
         private DamageReplayWindow()
         {
         }
@@ -125,15 +137,33 @@ namespace Pulsar4X.Client
         {
             if (!IsActive)
             {
+                CancelExport("The window was closed.");
                 DropGrid();
                 return;
             }
 
-            ImGui.SetNextWindowSize(new Vector2(1100, 700), ImGuiCond.FirstUseEver);
-            using (var w = Window.Scope("Hit Replay Viewer", ref IsActive))
+            var viewport = ImGui.GetMainViewport();
+            if (_maximised)
+            {
+                ImGui.SetNextWindowPos(viewport.WorkPos, ImGuiCond.Always);
+                ImGui.SetNextWindowSize(viewport.WorkSize, ImGuiCond.Always);
+            }
+            else if (_restoreTo is { } restore)
+            {
+                ImGui.SetNextWindowPos(restore.Pos, ImGuiCond.Always);
+                ImGui.SetNextWindowSize(restore.Size, ImGuiCond.Always);
+                _restoreTo = null;
+            }
+            else
+                ImGui.SetNextWindowSize(new Vector2(1100, 700), ImGuiCond.FirstUseEver);
+            // No collapse: a double-click on the title bar maximises instead.
+            var flags = ImGuiWindowFlags.NoCollapse | (_maximised ? ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize : ImGuiWindowFlags.None);
+            using (var w = Window.Scope("Hit Replay Viewer", ref IsActive, flags))
             {
                 if (!w.Visible)
                     return;
+                if (TitleBarDoubleClicked())
+                    ToggleMaximised();
 
                 var store = GameLifecycle.Instance?.Game?.Damage.Replays;
                 if (store == null)
@@ -145,6 +175,7 @@ namespace Pulsar4X.Client
                 {
                     _records = store.Snapshot();
                     _seenVersion = store.Version;
+                    RefreshGroups(store.MergeWindowS);
                 }
                 if (_wanted is { } wanted)
                 {
@@ -164,21 +195,46 @@ namespace Pulsar4X.Client
                 }
 
                 var avail = ImGui.GetContentRegionAvail();
+                bool exporting = _export != null;
                 if (ImGui.BeginChild("ReplayList", new Vector2(340, avail.Y), ImGuiChildFlags.Borders))
+                {
+                    if (ImGui.SmallButton(_maximised ? "Restore size" : "Maximise"))
+                        ToggleMaximised();
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(_maximised ? "Back to the size and place it had. A double-click on the title bar does the same."
+                            : "Fill the main window. A double-click on the title bar does the same.");
+                    // The list stays readable while an export runs, but picking another hit waits for it.
+                    if (exporting)
+                        ImGui.BeginDisabled();
                     DisplayList(store);
+                    if (exporting)
+                        ImGui.EndDisabled();
+                }
                 ImGui.EndChild();
                 ImGui.SameLine();
                 if (ImGui.BeginChild("ReplayDetail", new Vector2(0, avail.Y), ImGuiChildFlags.Borders))
                 {
-                    var record = _selectedSequence == DemoSequence ? _demo
+                    var group = _selectedGroup >= 0 ? _groups.FirstOrDefault(g => g.Key == _selectedGroup) : null;
+                    var record = group != null ? group.Segments[Math.Clamp(_segment, 0, group.Segments.Count - 1)]
+                        : _selectedSequence == DemoSequence ? _demo
                         : _selectedSequence == TestHitSequence ? _testHit
                         : _records.FirstOrDefault(r => r.Sequence == _selectedSequence);
-                    if (record == null && _missing != null)
-                        ImGui.TextWrapped(_missing);
-                    else if (record == null)
-                        ImGui.TextWrapped("Pick a hit on the left. Hits are captured when the target is a player's or a player has a sensor contact on it.");
+                    if (_export != null)
+                        DisplayExportProgress();
                     else
-                        DisplayRecord(record);
+                    {
+                        DisplayExportResult();
+                        if (_selectedGroup >= 0 && group == null)
+                            ImGui.TextWrapped("This combined replay is no longer available: its first hit has left the store, or the merge window changed.");
+                        else if (record == null && _missing != null)
+                            ImGui.TextWrapped(_missing);
+                        else if (record == null)
+                            ImGui.TextWrapped("Pick a hit on the left. Hits are captured when the target is a player's or a player has a sensor contact on it.");
+                        else if (group != null)
+                            DisplayGroup(group);
+                        else
+                            DisplaySingle(record);
+                    }
                 }
                 ImGui.EndChild();
             }
@@ -196,6 +252,13 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             if (ImGui.Button("Clear"))
                 store.Clear();
+            float window = (float)store.MergeWindowS;
+            ImGui.SetNextItemWidth(100);
+            if (ImGui.InputFloat("Merge hits within (s)", ref window, 1, 5, "%.1f"))
+                store.MergeWindowS = Math.Clamp(window, 0, 3600);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Hits on one ship within this many game seconds of the first are also listed as one combined replay, "
+                                 + "played end to end. The single hits stay. 0 turns it off.");
             ImGui.Text($"{_records.Count} hit(s) held");
             ImGui.SameLine();
             if (ImGui.SmallButton("Load demo grid (dev)"))
@@ -240,10 +303,23 @@ namespace Pulsar4X.Client
                 _missing = null;
             }
 
-            // Newest first.
+            // Newest first; a combined replay above the newest of its hits.
+            var groupAbove = _groups.ToDictionary(g => g.Members[^1].Sequence);
             for (int i = _records.Count - 1; i >= 0; i--)
             {
                 var r = _records[i];
+                if (groupAbove.TryGetValue(r.Sequence, out var g))
+                {
+                    string engines = string.Join(" + ", g.Members.Select(m => m.EngineId).Distinct());
+                    string glabel = $"[COMBINED] {g.GameTime:yyyy-MM-dd HH:mm:ss}  {g.TargetName}\n"
+                                    + FormattableString.Invariant($"  {g.Members.Count} hits over {g.SpanS:0.#} s, {engines}, {g.Segments.Count} part(s)")
+                                    + $"##group{g.Key}";
+                    if (ImGui.Selectable(glabel, g.Key == _selectedGroup))
+                    {
+                        SelectGroup(g);
+                        _missing = null;
+                    }
+                }
                 string label = $"{r.GameTime:yyyy-MM-dd HH:mm:ss}  {r.TargetName}\n"
                                + (string.IsNullOrEmpty(r.Summary) ? "" : $"  {r.Summary}\n")
                                + $"  {r.EngineId}, {r.Impacts.Count} hit(s): "
@@ -260,6 +336,7 @@ namespace Pulsar4X.Client
         void Select(DamageReplayRecord r)
         {
             _selectedSequence = r.Sequence;
+            _selectedGroup = -1;
             ResetView(r);
             // Keyframes start at the first; frames at "after".
             _step = r.Replay?.Keyframes.Count > 0 ? 0 : StepCount(r);
@@ -351,6 +428,7 @@ namespace Pulsar4X.Client
             double timeS = PlayheadTime(r, steps);
             if (!ImGui.BeginTabBar("ReplayTabs"))
                 return;
+            _xrayTabShown = false;
             if (ImGui.BeginTabItem("Plan"))
             {
                 DisplayPlan(r, health, timeS);
@@ -358,6 +436,7 @@ namespace Pulsar4X.Client
             }
             if (replay.Model != null && ImGui.BeginTabItem("3D X-ray"))
             {
+                _xrayTabShown = true;
                 DisplayXRay(r, replay, timeS);
                 DisplayStatusTable(r, replay, timeS);
                 ImGui.EndTabItem();
@@ -740,11 +819,10 @@ namespace Pulsar4X.Client
         void DrawCanvas(DamageReplayRecord r, Dictionary<string, float> health, int step, double playStep, double timeS, ReplayKeyframe? keyframe, Vector2 size)
         {
             var origin = ImGui.GetCursorScreenPos();
-            double shipW = Math.Max(r.Scene.WidthM, 1e-3), shipH = Math.Max(r.Scene.HeightM, 1e-3);
-            var canvas = new ReplayCanvas(size.X, size.Y, shipW, shipH);
+            _lastCanvasSize = size;
+            var canvas = CanvasOf(r, size);
             ImGui.InvisibleButton("##replayCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
             bool hovered = ImGui.IsItemHovered();
-            var draw = ImGui.GetWindowDrawList();
 
             // View: the mode's view, then the wheel (zoom at the cursor), a drag (pan) and a double-click (whole ship) on it.
             var view = ViewFor(r, canvas, keyframe, playStep);
@@ -771,6 +849,23 @@ namespace Pulsar4X.Client
                 _viewMode = ReplayViewMode.Whole;
             }
             _shownView = view;
+            string? hoverText = PaintCanvas(ImGui.GetWindowDrawList(), origin, size, r, health, step, playStep, timeS, keyframe, view, hovered ? io.MousePos : null);
+            if (hoverText != null)
+                ImGui.SetTooltip(hoverText);
+        }
+
+        static ReplayCanvas CanvasOf(DamageReplayRecord r, Vector2 size) =>
+            new(size.X, size.Y, Math.Max(r.Scene.WidthM, 1e-3), Math.Max(r.Scene.HeightM, 1e-3));
+
+        /// <summary>
+        /// Draws the top-down view of <see cref="DrawCanvas"/> into <paramref name="draw"/> at <paramref name="origin"/> in
+        /// <paramref name="view"/>, on screen or into a video frame. Returns the tooltip for a component under <paramref name="mouse"/>.
+        /// </summary>
+        string? PaintCanvas(ImDrawListPtr draw, Vector2 origin, Vector2 size, DamageReplayRecord r, Dictionary<string, float> health, int step,
+            double playStep, double timeS, ReplayKeyframe? keyframe, ReplayView view, Vector2? mouse)
+        {
+            var canvas = CanvasOf(r, size);
+            double shipW = canvas.ShipW, shipH = canvas.ShipH;
             float scale = (float)view.Scale(canvas);
             draw.AddRectFilled(origin, origin + size, Colour(0.08f, 0.09f, 0.11f, 1));
             draw.PushClipRect(origin, origin + size, true);
@@ -849,7 +944,6 @@ namespace Pulsar4X.Client
             }
 
             string? hoverText = null;
-            var mouse = ImGui.GetIO().MousePos;
             foreach (var zone in overlay ? r.Scene.Zones : Array.Empty<DamageReplayZone>())
             {
                 var b = zone.BoundsM;
@@ -877,7 +971,7 @@ namespace Pulsar4X.Client
                     draw.AddRectFilled(p0, p1, fill);
                     draw.AddRect(p0, p1, edge);
                 }
-                if (hovered && mouse.X >= p0.X && mouse.X <= p1.X && mouse.Y >= p0.Y && mouse.Y <= p1.Y)
+                if (mouse is { } m && m.X >= p0.X && m.X <= p1.X && m.Y >= p0.Y && m.Y <= p1.Y)
                 {
                     var slot = r.Slots.FirstOrDefault(s => s.SlotId == zone.SlotId);
                     hoverText = slot == null ? $"{zone.SlotId} ({zone.Contents})"
@@ -945,8 +1039,7 @@ namespace Pulsar4X.Client
             var moment = keyframe == null ? null : r.Replay?.Moments.LastOrDefault(m => m.TimeS <= timeS);
             if (moment != null)
                 draw.AddText(origin + new Vector2(6, 22), Colour(1f, 0.85f, 0.4f, 1), moment.Label);
-            if (hoverText != null)
-                ImGui.SetTooltip(hoverText);
+            return hoverText;
         }
 
         /// <summary>Where a hit's line meets the ship's box, and its unit direction; a line that misses is aimed at the centre.</summary>
@@ -1045,19 +1138,7 @@ namespace Pulsar4X.Client
         /// The replay time the shared playhead stands at: before the first frame at step 0, a frame's time at its step (moving on
         /// smoothly towards the next frame while playing), and the replay's end at the last step.
         /// </summary>
-        double PlayheadTime(DamageReplayRecord r, int steps)
-        {
-            var replay = r.Replay!;
-            var frames = replay.Frames;
-            if (_step <= 0)
-                return -1;
-            if (_step >= steps || frames.Count == 0)
-                return XRayRenderer.EndTime(replay);
-            double t = frames[_step - 1].TimeS;
-            if (_playing && _step < frames.Count)
-                t += (frames[_step].TimeS - t) * Math.Clamp(_playClock / PlayStepS, 0, 1);
-            return t;
-        }
+        double PlayheadTime(DamageReplayRecord r, int steps) => ReplayPlayback.FrameTimeS(r.Replay!, steps, _step, _playing, _playClock);
 
         /// <summary>The step that shows replay time <paramref name="timeS"/>: the last frame at or before it (at least the first).</summary>
         static int StepAt(DamageReplayRecord r, double timeS)
@@ -1136,17 +1217,26 @@ namespace Pulsar4X.Client
             if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 _xrayCamera.Frame(model);
 
-            var draw = ImGui.GetWindowDrawList();
+            _lastCanvasSize = size;
+            PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS);
+        }
+
+        /// <summary>The X-ray of <see cref="DisplayXRay"/> drawn into <paramref name="draw"/>, on screen or into a video frame.</summary>
+        void PaintXRay(ImDrawListPtr draw, Vector2 origin, Vector2 size, XRayRenderer xray, XRayCamera camera, DamageReplayRecord r, DamageReplay replay, double timeS,
+            bool help = true)
+        {
+            var model = replay.Model!;
             draw.AddRectFilled(origin, origin + size, Colour(0.04f, 0.05f, 0.07f, 1));
             draw.PushClipRect(origin, origin + size, true);
-            _xrayCamera.Update(origin, size);
-            _xray.Build(_xrayCamera, replay, timeS, _xrayOptions);
-            _xray.Draw(draw);
+            camera.Update(origin, size);
+            xray.Build(camera, replay, timeS, _xrayOptions);
+            xray.Draw(draw);
             string when = timeS < 0 ? "before" : FormattableString.Invariant($"t = {timeS * 1e3:0.###} ms");
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1),
                 FormattableString.Invariant($"{r.EngineId}'s own model: {model.LengthM:0.#} x {model.BeamM:0.#} x {model.HeightM:0.#} m, {model.Plates.Count} plates, {model.Modules.Count} modules   {when}"));
-            draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1),
-                "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. The engine places modules itself: not the designer's layout.");
+            draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
+                ? "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. The engine places modules itself: not the designer's layout."
+                : "The engine places modules itself: not the designer's layout.");
             draw.PopClipRect();
         }
 
@@ -1234,7 +1324,10 @@ namespace Pulsar4X.Client
             DisplayStatusTable(r, replay, timeS);
         }
 
-        /// <summary>One row per shot; picking a row moves the playhead to the shot's start.</summary>
+        /// <summary>
+        /// One row per shot; picking a row moves the playhead to the shot's start. In a combined replay each hit's shots sit under a
+        /// row naming the hit (picking it moves the playhead to the hit's start).
+        /// </summary>
         void DisplayShots(DamageReplayRecord r, IReadOnlyList<ReplayShot> shots)
         {
             var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
@@ -1246,8 +1339,20 @@ namespace Pulsar4X.Client
                          "km/s in / out", "Spall / burst", "Solve ms" })
                 ImGui.TableSetupColumn(name);
             ImGui.TableHeadersRow();
+            var parts = r.Parts;
             foreach (var shot in shots)
             {
+                var part = parts?.FirstOrDefault(p => p.ShotStart == shot.Index && p.Source.Replay?.Shots is { Count: > 0 });
+                if (part != null)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, Colour(0.3f, 0.25f, 0.1f, 0.6f));
+                    ImGui.TableNextColumn();
+                    if (ImGui.Selectable($"Hit {part.Hit}##hitrow{part.Hit}", false, ImGuiSelectableFlags.SpanAllColumns))
+                        JumpTo(r, part.TimeOffsetS);
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(new Vector4(1f, 0.85f, 0.4f, 1), $"{part.Source.GameTime:HH:mm:ss}  {part.Source.EngineId}  {part.Source.Summary}");
+                }
                 var hit = shot.FirstImpact;
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
@@ -1300,11 +1405,14 @@ namespace Pulsar4X.Client
             }
             var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
                         | ImGuiTableFlags.ScrollX | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
-            if (!ImGui.BeginTable("ReplayEvents", 10, flags, new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y))))
+            var parts = r.Parts;
+            if (!ImGui.BeginTable("ReplayEvents", parts != null ? 11 : 10, flags, new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y))))
                 return;
             ImGui.TableSetupScrollFreeze(1, 1);
             foreach (var name in new[] { "ms", "Shot", "Kind", "Plate", "Angle", "Nominal mm", "Effective mm", "Pen. mm", "Module", "Note" })
                 ImGui.TableSetupColumn(name);
+            if (parts != null)
+                ImGui.TableSetupColumn("Hit");
             ImGui.TableHeadersRow();
             int row = 0;
             foreach (var (shot, e) in events)
@@ -1335,6 +1443,11 @@ namespace Pulsar4X.Client
                 ImGui.Text(e.SlotId == null ? "" : ModuleOf(r, replay, e.SlotId).Name);
                 ImGui.TableNextColumn();
                 ImGui.Text(e.Note ?? "");
+                if (parts != null)
+                {
+                    ImGui.TableNextColumn();
+                    ImGui.Text($"{parts.LastOrDefault(p => p.ShotStart <= shot)?.Hit}");
+                }
             }
             ImGui.EndTable();
         }
