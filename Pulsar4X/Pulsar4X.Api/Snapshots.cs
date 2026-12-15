@@ -2299,6 +2299,13 @@ public sealed record ConstructibleItemView(
 
     /// <summary>The faction marked this design obsolete: a new job for it is refused.</summary>
     public bool IsObsolete { get; init; }
+
+    /// <summary>Component designs: the name of the template the design was made from. Empty for ships and materials.</summary>
+    public string TemplateName { get; init; } = "";
+
+    /// <summary>The design's description: a component design's (evaluated from its template's Description formula),
+    /// or a processed material's. Empty when there is none (ship designs have none).</summary>
+    public string Description { get; init; } = "";
 }
 
 public sealed record IndustryCostItem(

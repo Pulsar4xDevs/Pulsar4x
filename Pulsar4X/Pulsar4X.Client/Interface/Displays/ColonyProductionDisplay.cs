@@ -570,6 +570,19 @@ namespace Pulsar4X.Client
             if (selectedDesign == null)
                 return;
 
+            if (selectedDesign.TemplateName.Length > 0)
+                ImGui.TextDisabled("Template: " + selectedDesign.TemplateName);
+            if (selectedDesign.Description.Length > 0)
+            {
+                ImGui.TextWrapped(selectedDesign.Description);
+            }
+            else
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                ImGui.TextWrapped("No description.");
+                ImGui.PopStyleColor();
+            }
+
             ImGui.NewLine();
             ImGui.Text("Enter the quantity:");
             if (ImGui.InputInt("##batchcount", ref _newJobBatchCount))

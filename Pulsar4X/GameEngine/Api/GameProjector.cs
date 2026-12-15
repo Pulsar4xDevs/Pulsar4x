@@ -2649,6 +2649,13 @@ namespace Pulsar4X.Engine.Api
                         IsShipDesign = isShipDesign,
                         IsMaterial = isMaterial,
                         IsObsolete = ObsoleteDesigns.IsObsolete(design),
+                        TemplateName = design is Pulsar4X.Components.ComponentDesign templated ? templated.TemplateName ?? "" : "",
+                        Description = design switch
+                        {
+                            Pulsar4X.Components.ComponentDesign c => c.Description ?? "",
+                            ProcessedMaterial m => m.Description ?? "",
+                            _ => "",
+                        },
                     });
                 }
 
