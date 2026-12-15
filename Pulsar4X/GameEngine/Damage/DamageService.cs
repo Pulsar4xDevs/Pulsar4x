@@ -275,7 +275,8 @@ public sealed class DamageService
     /// still venting) up to the ship's current time, and applies what that did to it. Pulsar calls this when the ship is looked at
     /// (each clock advance's ship push, in EngineGameServer), not on a regular tick: the engine catches up over the
     /// elapsed game time in one call, so how often it is called does not change the outcome. Does nothing unless the ship's saved
-    /// state says it <see cref="ShipDamageStateDB.ChangesOverTime"/> and the selected engine wrote it. Returns the application, or
+    /// state says it <see cref="ShipDamageStateDB.ChangesOverTime"/> and the selected engine wrote it. Damage it finds goes in the
+    /// ship's log ("Fire aboard: 2 components damaged.", <see cref="ShipCombatLog.NoteFireDamage"/>). Returns the application, or
     /// null when nothing was resolved.
     /// </summary>
     public DamageApplication? BringUpToDate(Entity ship)
@@ -291,7 +292,9 @@ public sealed class DamageService
         var result = TryResolve(engine, ship, scene, batch, DamageBudget.Unlimited);
         if (result == null || result.Status is DamageStatus.Failed or DamageStatus.Cancelled)
             return null;
-        return DamageResultApplier.Apply(ship, result);
+        var applied = DamageResultApplier.Apply(ship, result);
+        ShipCombatLog.NoteFireDamage(ship, applied, batch.GameTime);
+        return applied;
     }
 
     /// <summary>Every ship of <paramref name="factionId"/> whose engine state changes with game time: <see cref="BringUpToDate"/>. Returns how many were resolved.</summary>

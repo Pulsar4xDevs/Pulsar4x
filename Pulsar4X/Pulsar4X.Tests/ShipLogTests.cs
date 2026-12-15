@@ -108,6 +108,21 @@ public class ShipLogTests
     }
 
     [Test]
+    public void FireDamageBetweenFights_WritesAFireAboardLine_OnlyWhenSomethingWasDamaged()
+    {
+        var (ship, _) = MakeMoveShip("Burning");
+        var result = Pulsar4X.Damage.Abstractions.DamageResult.Empty("damagesim3d", Pulsar4X.Damage.Abstractions.DamageStatus.Completed);
+        ShipCombatLog.NoteFireDamage(ship, new Pulsar4X.Damage.DamageApplication(result, 0, 0, 0, false), _epoch);
+        ShipCombatLog.NoteFireDamage(ship, new Pulsar4X.Damage.DamageApplication(result, 2, 0, 1, false), _epoch);
+
+        var book = ShipLogBook.BookOf(ship);
+        var fire = book.Entries.Where(entry => entry.Text.StartsWith("Fire aboard", StringComparison.Ordinal)).ToList();
+        Assert.That(fire.Select(entry => entry.Text), Is.EqualTo(new[] { "Fire aboard: 2 components damaged, 1 destroyed." }));
+        Assert.That(fire[0].Kind, Is.EqualTo(ShipLogKind.Own));
+        Assert.That(fire[0].Category, Is.EqualTo(LogCategory.Hits));
+    }
+
+    [Test]
     public void EmptyChairPlot_WritesAnActionLineAndNoGoalLine()
     {
         var (ship, mars) = MakeMoveShip("Plotter");

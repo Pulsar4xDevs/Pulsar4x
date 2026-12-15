@@ -518,3 +518,15 @@ take `MaterialSpec` when it lands.
 * Not done here: `KnownArmor` into `armor.json` (§3.5, a data change of armour numbers); per-slot `ModuleVolume3D` (still per block);
   module and contents materials (`ComponentSpec.Material`/`Contents`); the replay tables (phase 3); a log line for fire damage found by
   `BringUpToDate`.
+
+**Materials (15 Dec 2026, branch `ds3d-materials`; wrapper branch `materials`).**
+
+* Wrapper 0.2.0 (old blobs drop, health kept), engine vendored at 23d2fcf (`MaterialDatabase`, caller material table, key references,
+  projectile materials). Every scene `MaterialProfile` goes into `ShipSpec.Materials` by key; plates are `ZoneArmour.Of(key)` or
+  `ArmourLayer.Ref(key, mm, standoff)`; each module names its structure (heaviest non-goods block) and a fuel tank its fuel
+  (`ContentsKey`); a kinetic round fires as `ProjectileSpec.MaterialKey` = the hit's projectile key (no density guess).
+* Data: the plugin's `Data/pulsar-materials.json` is in DamageSim3D's own moddable format (schema 1), loaded as a mod layer over the
+  engine's built-in file; every `*.json` in the plugin's `Data/` is a layer. Entries for ceramic, plastic, carbon fibre, copper, RP-1 and
+  hydrogen, sourced. Ceramic's hardness 1400 is a `profileOverride`, provisional until Jon decides where real hardness lives.
+* Blob schema 3: the material table and the used file entries' hashes before the snapshot; a refused snapshot names the changed materials.
+* Pulsar: "Fire aboard: N components damaged." in the ship's log when `BringUpToDate` finds fire or venting damage.

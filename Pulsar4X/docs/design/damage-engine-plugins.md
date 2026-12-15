@@ -116,7 +116,8 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   advance, resolves an empty batch at the ship's time (`DamageService.BringUpToDate`). No regular tick. `ShipDamageState.AsOf` is the game time
   Pulsar read the health at, given to `PrepareScene`.
 * Engine-only material physics stay in the engine's own data, keyed by Pulsar material id (SandSim `Data/materials.json`; DamageSim3D
-  `Data/materials.json` with its `MaterialSpec` extras). `MaterialProfile` carries only what every engine shares.
+  `Data/pulsar-materials.json`, in DamageSim3D's own moddable materials format, loaded over the engine's built-in file).
+  `MaterialProfile` carries only what every engine shares.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 
