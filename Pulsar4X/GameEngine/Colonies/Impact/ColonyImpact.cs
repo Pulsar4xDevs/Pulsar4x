@@ -32,6 +32,12 @@ public sealed record InstallationFate(IReadOnlyList<string> SlotIds, string Name
     public bool Destroyed => HealthAfter <= 0;
 }
 
+/// <summary>Wall time of <see cref="ColonyImpact.Run"/> by phase, seconds: building the site (layout, 3D site, place on the body), working out the damage, and writing it back onto the colony.</summary>
+public sealed record ColonyImpactTimings(double SetupS, double DamageS, double WriteBackS)
+{
+    public double TotalS => SetupS + DamageS + WriteBackS;
+}
+
 /// <summary>What <see cref="ColonyImpact.Run"/> found and did.</summary>
 public sealed record ColonyImpactOutcome(
     ColonyImpactSpec Spec,
@@ -56,6 +62,9 @@ public sealed record ColonyImpactOutcome(
     int InstallationsDestroyed,
     long ReplaySequence)
 {
+    /// <summary>Wall time by phase.</summary>
+    public ColonyImpactTimings Timings { get; init; } = new(0, 0, 0);
+
     /// <summary>Missing ground column at <paramref name="distanceM"/> from the impact point, metres (positive a hole, negative a pile).</summary>
     public double ColumnAt(double distanceM)
     {
@@ -146,6 +155,7 @@ public static class ColonyImpact
     public static ColonyImpactOutcome Run(Entity colony, ColonyImpactSpec spec, ColonyImpactOptions? options = null)
     {
         options ??= new ColonyImpactOptions();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
             throw new ArgumentException("The colony has no installations.", nameof(colony));
         var game = colony.Manager.Game;
@@ -156,6 +166,7 @@ public static class ColonyImpact
         var patch = ColonySurfacePatch.Of(colony);
         var impact = new Vec3d(spec.EastM, spec.NorthM, 0);
         double energy = spec.EnergyJ;
+        double setupS = clock.Elapsed.TotalSeconds;
 
         // ---- 1. The crater: the planet model with the colony on it.
         double farthest = site.Cells.Count == 0 ? 0 : site.Cells.Max(c => patch.SurfaceDistanceM(c.Centre, impact) + c.Max.X - c.Min.X);
@@ -297,6 +308,7 @@ public static class ColonyImpact
             sectionCrater = ColonyImpactSection.CraterOf(section.HoleProfile(outcome.Result.Replay), 0.25 * spec.RockDiameterM);
         }
         fates = Fates(sectionHealth);
+        double damageS = clock.Elapsed.TotalSeconds - setupS;
 
         // ---- 3. Back onto the colony.
         int damaged = 0, destroyed = 0;
@@ -333,8 +345,12 @@ public static class ColonyImpact
                 Category = Pulsar4X.Api.LogCategory.Incoming,
             });
         }
+        double writeS = clock.Elapsed.TotalSeconds - setupS - damageS;
         return new ColonyImpactOutcome(spec, site, patch, crater, sim.TimeS, sim.WallS, level, block, sim.Grid.Count, column, block,
-            sectionEngine, sectionStatus, sectionWall, scale, sectionCrater, fates, killed, damaged, destroyed, sequence);
+            sectionEngine, sectionStatus, sectionWall, scale, sectionCrater, fates, killed, damaged, destroyed, sequence)
+        {
+            Timings = new ColonyImpactTimings(setupS, damageS, writeS),
+        };
     }
 
     /// <summary>Ground tiles across, for the X-ray's crater surface.</summary>
