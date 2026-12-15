@@ -40,21 +40,28 @@ namespace Pulsar4X.Ships
         /// <summary>
         /// The style <paramref name="styleId"/> names: one of <paramref name="houseStyles"/> or a preset by id, else the defaults;
         /// with <paramref name="overrides"/> on top (its fields that are set win, the rest inherit). The result keeps the named
-        /// style's id. An override that sets the nose or stern makes the solver keep those ends (<see cref="ResolvedLayoutStyle.KeepEnds"/>).
+        /// style's id. A nose or stern set by the override or by the faction's house style makes the solver keep those ends
+        /// (<see cref="ResolvedLayoutStyle.KeepEnds"/>); one from a preset or the defaults may fall back.
         /// </summary>
         public static ResolvedLayoutStyle StyleFor(string? styleId, IReadOnlyList<LayoutStyle>? houseStyles = null, LayoutStyle? overrides = null)
         {
-            var named = houseStyles?.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal))
-                        ?? LayoutStylePresets.All.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal));
+            var house = houseStyles?.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal));
+            var named = house ?? LayoutStylePresets.All.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal));
+            bool houseEnds = house != null && SetsEnds(house);
             if (overrides == null || overrides.IsEmpty)
-                return named != null ? LayoutStyle.Resolve(named) : ResolvedLayoutStyle.Defaults;
+            {
+                var resolved = named != null ? LayoutStyle.Resolve(named) : ResolvedLayoutStyle.Defaults;
+                return houseEnds ? resolved with { KeepEnds = true } : resolved;
+            }
             var basis = named ?? new LayoutStyle { Id = ResolvedLayoutStyle.Defaults.Id, Name = ResolvedLayoutStyle.Defaults.Name };
             return LayoutStyle.Resolve(basis, overrides with { Id = basis.Id, Name = null }) with
             {
-                KeepEnds = overrides.NoseShape != null || overrides.NoseFineness != null
-                           || overrides.SternShape != null || overrides.SternFineness != null,
+                KeepEnds = houseEnds || SetsEnds(overrides),
             };
         }
+
+        static bool SetsEnds(LayoutStyle style)
+            => style.NoseShape != null || style.NoseFineness != null || style.SternShape != null || style.SternFineness != null;
 
         /// <summary>
         /// Diameter of a cylinder of the given volume whose length is <paramref name="aspect"/> diameters:

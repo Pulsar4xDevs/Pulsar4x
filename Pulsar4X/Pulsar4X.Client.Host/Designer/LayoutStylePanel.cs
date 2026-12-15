@@ -84,17 +84,17 @@ namespace Pulsar4X.Client
                 o.SternShape, style.SternShape, Shapes, ShapeName) };
             o = o with { SternFineness = Number("Stern fineness", "How long the stern is, as a share of the hull's width.",
                 o.SternFineness, style.SternFineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness, "%.2f") };
-            // A nose or stern from the style that would add a layout error (a blocked arc) is laid out plainer; say so,
-            // since the outline alone does not.
+            // A nose or stern from a preset or the defaults that would add a layout error (a blocked arc) is laid out plainer;
+            // say so, since the outline alone does not. One from the faction's house style is kept, like the design's own.
             var wanted = ShipDesignLayout.StyleFor(design.LayoutStyleId, houseStyles, design.LayoutStyleOverrides);
             if (design.Layout != null && !wanted.KeepEnds
                 && (design.Layout.Ends.Nose != wanted.NoseShape || design.Layout.Ends.Stern != wanted.SternShape))
             {
                 ImGui.PushTextWrapPos(0);
                 ImGui.TextColored(new System.Numerics.Vector4(1f, 0.8f, 0.3f, 1f),
-                    $"The style's {ShapeName(wanted.NoseShape)} nose and {ShapeName(wanted.SternShape)} stern would add a layout error here, "
+                    $"The {style.Name} style's {ShapeName(wanted.NoseShape)} nose and {ShapeName(wanted.SternShape)} stern would add a layout error here, "
                     + $"so this design is laid out with a {ShapeName(design.Layout.Ends.Nose)} nose and {ShapeName(design.Layout.Ends.Stern)} stern. "
-                    + "Set the nose or stern above to keep your choice; its error is then shown.");
+                    + "Set the nose or stern above, or in a house style, to keep that choice; its error is then shown.");
                 ImGui.PopTextWrapPos();
             }
 
