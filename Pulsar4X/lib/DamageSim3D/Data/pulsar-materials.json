@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "_comment": "Pulsar4X materials for DamageSim3D, in DamageSim3D's own moddable materials-file format (its docs/materials.md, 'Materials file'; schema 1). The plugin loads every *.json in this Data folder as a mod layer over DamageSim3D's built-in file (MaterialDatabase.LoadWithMods), so later files and mods win per entry and per field. Ids are Pulsar resource ids (the key forms 'armor:<id>' and 'contents:<id>' find them too), aliases are Pulsar PartMat ids. Pulsar's own MaterialProfile stays the authority for the physical fields it carries (density, heat capacity, conductivity, melting point, yield, UTS, hardness, reflectivity, elasticity): this file adds only what DamageSim3D uses and Pulsar has no field for ('profile' fields here are used only where the profile gives none), except where a 'profileOverride' says otherwise. Stainless steel, aluminium, titanium, tungsten and steel/iron are DamageSim3D's built-in entries and are not repeated. Every number is SI unless the field name says otherwise, and every entry's 'source' says where its numbers come from.",
+  "materials": [
+    {
+      "id": "ceramic",
+      "aliases": [ "alumina" ],
+      "name": "Ceramic (alumina)",
+      "source": "Pulsar's PartMat 'ceramic' is dense alpha-alumina (3950 kg/m3, 2345 K, 30 W/(m K), 880 J/(kg K)). hardnessBrinell 1400: PROVISIONAL, pending Jon's decision on where real hardness lives (Pulsar's shared data or this override). Brinell cannot be measured on a ceramic; the Vickers number is used, as the engine's field allows: HV about 14 GPa = HV 1400 for sintered alumina at 1 kg load (Munro, 'Evaluated material properties for a sintered alpha-alumina', J. Am. Ceram. Soc. 80 (1997) 1919-1928). Without it Pulsar derives UTS/3.45 MPa = 87 HB, a soft metal. Young's modulus 416 GPa: Munro (1997). Fracture strain 0.0009: flexural strength 380 MPa / 416 GPa (Munro 1997), a brittle solid's strain at failure. Class ceramic: it is one (the engine would derive 'metal' from 87 HB).",
+      "profileOverride": { "hardnessBrinell": 1400 },
+      "profile": { "youngsModulusPa": 416e9, "fractureStrain": 0.0009 },
+      "armour": { "class": "ceramic" }
+    },
+    {
+      "id": "plastic",
+      "aliases": [ "delrin" ],
+      "name": "Plastic (acetal)",
+      "source": "Pulsar's plastic resource is PartMat 'delrin' (acetal homopolymer, POM). Tensile modulus 2.9 GPa: DuPont Delrin 100 product data sheet (ISO 527). Fracture strain 0.25: the lower end of the nominal strain at break DuPont lists for Delrin 100 grades (25 % and above, ISO 527); taken low so the plastic is not more ductile than the data. Shock and latent heats are derived by the engine for a polymer.",
+      "profile": { "youngsModulusPa": 2.9e9, "fractureStrain": 0.25 }
+    },
+    {
+      "id": "carbon-fibre",
+      "name": "Carbon fibre",
+      "source": "Quasi-isotropic carbon/epoxy laminate. In-plane modulus about 55 GPa and strain to failure about 1.5 %: typical T300/epoxy [0/45/90/-45]s values, e.g. Daniel and Ishai, Engineering Mechanics of Composite Materials (2nd ed.), ch. 2 tables (the phase 1 values). The 600 K matrix limit stays Pulsar's melting point.",
+      "profile": { "youngsModulusPa": 55e9, "fractureStrain": 0.015 }
+    },
+    {
+      "id": "copper",
+      "name": "Copper",
+      "source": "Pulsar's copper is annealed (yield 70 MPa). Young's modulus 117 GPa (17,000 ksi) and elongation 45 %: Copper Development Association, C10100 (OFE copper) annealed. Latent heat of fusion 13.26 kJ/mol, boiling point 2835 K (2562 C) and heat of vaporisation 300.4 kJ/mol, over 63.546 g/mol: CRC Handbook of Chemistry and Physics, 97th ed. Hugoniot C0 3.940 km/s, s 1.489: Marsh (ed.), LASL Shock Hugoniot Data (1980), copper.",
+      "profile": { "youngsModulusPa": 117e9, "fractureStrain": 0.45, "latentHeatFusionJKg": 208700, "boilingPointK": 2835, "latentHeatVaporisationJKg": 4727000 },
+      "shock": { "name": "Copper", "c0KmS": 3.94, "s": 1.489 }
+    },
+    {
+      "id": "rp-1",
+      "aliases": [ "kerosene" ],
+      "name": "RP-1",
+      "source": "Pulsar's rp-1 is PartMat 'kerosene'. Heat of combustion 43.2 MJ/kg (net): Edwards, 'Liquid Fuels and Propellants for Aerospace Propulsion: 1903-2003', J. Propulsion and Power 19 (2003) 1089-1107 (the MIL-DTL-25576 minimum is 42.8 MJ/kg). Ignition 483 K: the autoignition temperature usually given for kerosene-type fuels, about 210 C (e.g. Jet A / kerosene safety data sheets); RP-1 is a narrow-cut kerosene. O2 demand 3.41 kg/kg: stoichiometric burning of CH1.95 (Edwards' H/C ratio for RP-1): (1 + 1.95/4) mol O2 x 32.00 g/mol per 13.98 g.",
+      "fire": { "heatOfCombustionJKg": 43.2e6, "ignitionTemperatureK": 483, "stoichO2PerKg": 3.41 }
+    },
+    {
+      "id": "ntp",
+      "aliases": [ "lh2" ],
+      "name": "Hydrogen (NTR propellant)",
+      "source": "Pulsar's ntp propellant is PartMat 'lh2' (liquid hydrogen). Heat of combustion 120.0 MJ/kg (lower heating value) and autoignition temperature 858 K (585 C) in air: NASA NSS 1740.16, Safety Standard for Hydrogen and Hydrogen Systems (1997), table A1. O2 demand 7.94 kg/kg: 2 H2 + O2, 31.998 g O2 per 4.032 g H2.",
+      "fire": { "heatOfCombustionJKg": 120.0e6, "ignitionTemperatureK": 858, "stoichO2PerKg": 7.94 }
+    }
+  ]
+}

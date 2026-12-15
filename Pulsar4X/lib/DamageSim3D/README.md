@@ -4,9 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.1.0, contract `Pulsar4X.Damage.Abstractions` 1.1.0. Wraps `DamageSim3D.Core` only.
-
-**Licence: not chosen yet.** DamageSim3D has no LICENSE file; pick one (for it and for this wrapper) before anything is published.
+Engine id `damagesim3d`, version 0.2.0, contract `Pulsar4X.Damage.Abstractions` 1.2.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -15,7 +13,7 @@ Engine id `damagesim3d`, version 0.1.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `d8aa058` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `23d2fcf` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -45,13 +43,19 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   no plates of its own (the plan's plates stand upright, so dorsal and ventral have none) takes the thickest zone's armour. Pulsar
   has one armour, so every zone is the same; DamageSim3D's bow-heavy `FromBelt` spread is not applied. Thickness times
   `ds3d.armourScale` (1: real mm). No armour: a 3 mm structural steel skin.
-* Materials: Pulsar's `MaterialProfile` goes across one to one as a DamageSim3D `MaterialSpec` (`MaterialSpec.FromProfile`, the ten
-  fields and the reflectivity edge), so DamageSim3D derives its solver numbers from Pulsar's data. What only DamageSim3D uses
-  (fracture strain, Hugoniot, Young's modulus, latent heats, boiling point, fuel numbers) is in this plugin's own
-  `Data/materials.json`, keyed by Pulsar material id (the resource id inside the key, plus aliases such as PartMat ids), with
-  sources; a material it does not list is derived. A blend uses its dominant part's extras only when that part is at least 90 %
-  of the mass. This is the SandSim pattern: shared data in Pulsar, engine-only physics in the engine's own file. The projectile
-  is still steel or tungsten (DamageSim3D takes no projectile `MaterialSpec` yet).
+* Materials: every scene `MaterialProfile` goes across one to one (`MaterialSpec.FromProfile`, the ten fields and the
+  reflectivity edge) into the ship's material table (`ShipSpec.Materials`), keyed by the profile's key. Plates (`ZoneArmour.Of(key,
+  mm)`, layers `ArmourLayer.Ref(key, mm, gap)`), each module's structure (`ComponentSpec.MaterialKey`: the slot's heaviest block
+  that is not stored goods), a fuel tank's fuel (`ContentsKey`) and kinetic rounds (`ProjectileSpec.MaterialKey`) name their
+  material by key. DamageSim3D resolves every key through its materials database (its docs/materials.md): the built-in file
+  (`MaterialDatabase.Default`) with every `*.json` in this plugin's `Data/` folder overlaid as a mod layer, in ordinal file-name
+  order. The plugin ships `Data/pulsar-materials.json`, in DamageSim3D's own file format (schema 1), keyed by Pulsar resource id
+  with PartMat ids as aliases, every number with a source: what only DamageSim3D uses (Young's modulus, fracture strain, latent
+  heats, Hugoniot, armour class, fuel numbers) for ceramic, plastic, carbon fibre, copper, RP-1 and hydrogen. Pulsar's profile
+  stays the authority for its own fields, except where an entry has a `profileOverride` (ceramic's hardness, provisional). A
+  material no file lists is derived from its profile, logged once as a warning. A file that does not load is skipped and
+  logged; the others are still used. This is the SandSim pattern: shared data in Pulsar, engine-only physics in the engine's own
+  file.
 * Components: one per slot (`ComponentSpec.Id` = slot id). With the scene's modules (`ShipScene.Modules`): the module's name
   (the design's, "#n" when repeated), its mass and volume, and a category from its role: point defence, launchers and guns →
   weapon; fire control and sensors → sensor; bridge → bridge; magazine, fuel tank, cargo, reactor → the same; engines, warp and
@@ -64,7 +68,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
 
 | Pulsar | DamageSim3D | How |
 |---|---|---|
-| `KineticHit` | AP | speed = \|relative velocity\|; tungsten when the material key says tungsten or the material is denser than 12 t/m³, else steel; calibre from `ProjectileRadiusM`, or from the mass as a 3-calibre rod |
+| `KineticHit` | AP | speed = \|relative velocity\|; the round's material is `ProjectileMaterialKey` (a scene material, resolved by DamageSim3D: Pulsar's profile plus the file's penetrator numbers or derived ones), DamageSim3D's steel round when the hit names none the scene lists; calibre from `ProjectileRadiusM`, or from the mass as a 3-calibre rod of the material's density |
 | `KineticHit` with `InternalBurst` | APHE | filler = yield / 4.184 MJ/kg (kg TNT); fuse delay = delay × speed; arms at 0.5 mm (on the hull, as the contract says); DamageSim3D throws its own burst fragments |
 | `BlastHit`, `IsContact` | HESH | charge in kg TNT; calibre from `PadRadiusM` or 120 mm × ∛(charge/4 kg); rating 150 mm × ∛(charge/4 kg) |
 | `BlastHit` | HE | charge in kg TNT × (0.5·∛charge / standoff)³ once the standoff is beyond 0.5·∛charge m; contact-fused on the first plate along the line |
@@ -88,13 +92,14 @@ Each hit's seed is SplitMix64(batch seed, hit index).
 ## State between hits
 
 One DamageSim3D `DamageSession` per ship: module hit points, holes, the air and fuel in every compartment, fires. It runs on
-Pulsar's game clock (seconds) and persists through the engine blob (`DamageCaps.StateBlob`, schema 2) as a DamageSim3D snapshot
+Pulsar's game clock (seconds) and persists through the engine blob (`DamageCaps.StateBlob`, schema 3) as a DamageSim3D snapshot
 (`SaveSnapshot`, DamageSim3D's docs/snapshots.md): the whole state and clock, exact, its size bounded by how much is damaged, not by
-the number of hits. A load rebuilds the model from the scene and loads the snapshot with the same gas config; a snapshot of
-another model or config is refused, logged, and the ship starts from Pulsar's health alone. A live session is kept in a
-process-wide cache under its blob's SHA-256, so the next batch normally loads nothing. A schema 1 blob (the replay log of the
-plugin before snapshots) is migrated once: replayed, then saved as a snapshot, when its spec is the one the scene gives now;
-otherwise health alone.
+the number of hits. The blob also holds the ship's material table and the content hash of each materials-file entry it used.
+A load rebuilds the model from the scene and the materials database and loads the snapshot with the same gas config; a snapshot
+of another model or config is refused (DamageSim3D's model fingerprint covers the material table and the entries in use, so a
+changed Pulsar profile or a changed materials-file entry refuses it), logged with the materials that changed, and the ship starts
+from Pulsar's health alone. A live session is kept in a process-wide cache under its blob's SHA-256, so the next batch normally
+loads nothing. Blobs of plugin 0.1.0 (schemas 1 and 2) are of another engine version and are dropped by Pulsar; health is kept.
 
 Game time: fire and gas go on over elapsed game time, not on a tick. `PrepareScene` brings the session up to
 `ShipDamageState.AsOf` (`AdvanceTo`), `Resolve` up to the batch's `GameTime`, and each hit is fired at that time. While a fire
