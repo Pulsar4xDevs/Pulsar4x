@@ -1280,12 +1280,12 @@ namespace Pulsar4X.Client
             string when = timeS < 0 ? "before" : FormattableString.Invariant($"t = {timeS * 1e3:0.###} ms");
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1),
                 IsColonySite(model)
-                    ? FormattableString.Invariant($"Colony site: {model.LengthM:0} x {model.BeamM:0} m of ground, {model.Modules.Count} installation pieces, section by {r.EngineId}   {when}")
+                    ? FormattableString.Invariant($"Colony site: {model.LengthM:0} x {model.BeamM:0} m of ground, {model.Modules.Count} installation pieces, damage by DamageSim3D's colony model{(r.EngineId == "damagesim3d-colony" ? "" : $", Plan: {r.EngineId} section")}   {when}")
                     : FormattableString.Invariant($"{r.EngineId}'s own model: {model.LengthM:0.#} x {model.BeamM:0.#} x {model.HeightM:0.#} m, {model.Plates.Count} plates, {model.Modules.Count} modules   {when}"));
             if (IsColonySite(model))
                 draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
-                    ? "drag: orbit   right drag: pan   wheel: zoom. Pulsar's 3D colony site; the ground is after the impact (crater from the planet impact model)."
-                    : "Pulsar's 3D colony site; the ground is after the impact (crater from the planet impact model).");
+                    ? "drag: orbit   right drag: pan   wheel: zoom. Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model)."
+                    : "Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model).");
             else
             draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
                 ? "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. The engine places modules itself: not the designer's layout."
