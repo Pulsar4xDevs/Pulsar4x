@@ -30,6 +30,7 @@
           "Faces": "Aft",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "nozzle",
@@ -185,6 +186,7 @@
           "Faces": "Aft",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "nozzle",
@@ -637,6 +639,7 @@
           "Faces": "Aft",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "ion-optics",
@@ -818,6 +821,7 @@
           "Faces": "Aft",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "magnetic-nozzle",

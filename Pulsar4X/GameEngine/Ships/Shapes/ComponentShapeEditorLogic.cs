@@ -211,6 +211,7 @@ namespace Pulsar4X.Ships.Shapes
                     Faces = spec.Placement.Faces,
                     ClearArcDeg = spec.Placement.ClearArcDeg,
                 },
+                Form = spec.Form,
                 Zones = spec.Zones.Select(CopyZone).ToList(),
                 Hardpoints = spec.Hardpoints.Select(h => new ShapeHardpoint { Id = h.Id, Kind = h.Kind, X = h.X, Y = h.Y, Faces = h.Faces }).ToList(),
                 Site = spec.Site == null ? null : new ShapeSite { Kind = spec.Site.Kind, HeightM = spec.Site.HeightM, AreaProperty = spec.Site.AreaProperty },
@@ -232,6 +233,7 @@ namespace Pulsar4X.Ships.Shapes
                 Bond = zone.Bond,
                 Stretch = zone.Stretch,
                 Contents = zone.Contents,
+                Form = zone.Form,
                 ArmorLineX = zone.ArmorLineX,
                 DriveW = CopyDrive(zone.DriveW),
                 DriveH = CopyDrive(zone.DriveH),
@@ -363,6 +365,8 @@ namespace Pulsar4X.Ships.Shapes
                 z["Resources"] = resources;
                 if (zone.Contents != null)
                     z["Contents"] = zone.Contents;
+                if (zone.Form is ZoneForm form)
+                    z["Form"] = form.ToString();
                 if (zone.ArmorLineX is double line)
                     z["ArmorLineX"] = Number(line);
                 if (zone.Bond != ZoneBond.Welded)
@@ -411,6 +415,8 @@ namespace Pulsar4X.Ships.Shapes
                     ["ClearArcDeg"] = WholeOrNumber(spec.Placement.ClearArcDeg),
                 },
             };
+            if (spec.Form is ZoneForm shapeForm)
+                result["Form"] = shapeForm.ToString();
             if (spec.Site != null)
             {
                 var site = new JObject

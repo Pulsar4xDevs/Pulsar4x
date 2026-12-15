@@ -9,6 +9,7 @@ using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Modding;
+using Pulsar4X.Movement;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
@@ -30,7 +31,9 @@ namespace Pulsar4X.Damage;
 /// see <see cref="HullContour"/>), as thick as the design's armour: one plate per straight edge, and a 45-degree edge cut into
 /// short pieces so their boxes stay close to it. A plate's mass is its own length of armour, so the ring weighs what the outline does.</para>
 /// <para>Beside the slice: one <see cref="SceneModule"/> per live slot (<see cref="ShipScene.Modules"/>: name, role, mass, volume,
-/// crew, mount) and the hull body (<see cref="ShipScene.Hull"/>); the 3D plates carry their armour id and zone.</para>
+/// crew, mount) and the hull body (<see cref="ShipScene.Hull"/>); the 3D plates carry their armour id and zone, and each block's
+/// 3D volume its zone's solid (<see cref="ZoneSolids"/>: the zone's form, its footprint as laid out, its share of the component's
+/// volume).</para>
 /// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates. The hash covers the
 /// structure only: layout, slot ids, structural blocks, armour and the structural and armour materials. Component health and
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
@@ -69,6 +72,9 @@ public static class ShipSceneBuilder
         var blocks = new List<SceneBlock>();
         // Contents blocks: in the scene, not in the hash.
         var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
+        // Each component block in 3D (its zone's solid), in block order; the contents blocks' are left out of the hash too.
+        var volumes = new List<ModuleVolume3D>();
+        var storedVolumes = new HashSet<ModuleVolume3D>(ReferenceEqualityComparer.Instance);
         var placed = new List<RectM>();
         var live = new List<(string SlotId, ComponentDesign Design)>();
         double depth = layout.SliceDepthM;
@@ -79,7 +85,8 @@ public static class ShipSceneBuilder
                 continue; // lost or swapped since the layout was made
             placed.Add(placement.RectM);
             live.Add((placement.SlotId, instance.Design));
-            AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design, ShipDesignLayout.ShapeOf(instance.Design, data));
+            AddComponent(blocks, stored, volumes, storedVolumes, materials, table, data, cargo, placement, instance.Design,
+                ShipDesignLayout.ShapeOf(instance.Design, data), depth);
         }
 
         var outline = layout.ArmorOutlineM;
@@ -111,8 +118,8 @@ public static class ShipSceneBuilder
         var materialList = materials.Values.ToList();
         var modules = Modules(live, data);
         var hull = HullOf(outlineM, depth);
-        var geometry = Geometry3D(slice, armor, t);
-        string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry);
+        var geometry = Geometry3D(slice, volumes, armor, t);
+        string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
             Math.Max(MinSideM, depth / 8), geometry)
         {
@@ -245,13 +252,18 @@ public static class ShipSceneBuilder
 
     /// <summary>
     /// The blocks of one component laid out by <paramref name="shape"/>: a block per zone with structure, and one per contents
-    /// zone holding stored goods.
+    /// zone holding stored goods; and each block's 3D volume in <paramref name="volumes"/>, its zone's solid
+    /// (<see cref="ZoneSolids"/>; <paramref name="depth"/>, the slice's, is the column height when the component has no volume).
     /// </summary>
-    static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
-        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape)
+    static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes,
+        IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
+        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape, double depth)
     {
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
+        var (lengthM, widthM) = Envelope(placement);
+        double h0 = ZoneSolids.ColumnHeightM(shape, lengthM, widthM, component.VolumePerUnit, depth);
+        bool thruster = component.HasAttribute<NewtonionThrustAtb>();
         var zoneMasses = ZoneMassNormalizer.Normalize(shape, component.ResourceCosts).Zones;
         double structureTotal = zoneMasses.Sum(z => (double)z.Total);
         // With no resource costs at all the whole mass goes where the normaliser puts unclaimed resources.
@@ -263,18 +275,22 @@ public static class ShipSceneBuilder
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
+            var solid = ZoneSolids.Of(placement, zone, ComponentShapes.FormOf(shape, zone, thruster), h0);
             double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
                 : i == fallbackZone ? (double)component.MassPerUnit : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
             {
                 var material = StructureMaterial(table, data, zoneMass, component);
                 materials[material.Key] = material;
-                blocks.Add(Block(placement, zone, bounds, material.Key, ContentsOf(zone), mass));
+                var block = Block(placement, zone, bounds, material.Key, ContentsOf(zone), mass);
+                blocks.Add(block);
+                volumes.Add(ZoneSolids.Module(block, zone.Id, solid));
             }
             if (zone.Contents != null && goods != null)
             {
-                // A bipropellant's fuel and oxidiser lie one after the other along the zone, aft to fore, each over its volume share.
-                double from = 0;
+                // A bipropellant's fuel and oxidiser lie one after the other along the zone, aft to fore, each over its volume share:
+                // in the plan by length, in 3D cut where the solid's volume matches.
+                double from = 0, cut = 0;
                 foreach (var part in goods)
                 {
                     var piece = new ShapeZone { Side = zone.Side, X = zone.X + zone.W * from, W = zone.W * part.VolumeShare, H = zone.H };
@@ -284,6 +300,11 @@ public static class ShipSceneBuilder
                         part.Material.Key, BondKind.Loose, part.Kind, part.Mass);
                     blocks.Add(contents);
                     stored.Add(contents);
+                    double next = goods.Count > 1 && from < 1 - 1e-12 ? ZoneSolids.CutAt(solid, from) : 1;
+                    var volume = ZoneSolids.Module(contents, zone.Id, solid, cut, next);
+                    cut = next;
+                    volumes.Add(volume);
+                    storedVolumes.Add(volume);
                 }
                 goods = null; // the goods go in the first contents zone
             }
@@ -312,6 +333,9 @@ public static class ShipSceneBuilder
         var goods = new Dictionary<string, double>(StringComparer.Ordinal);
         var oxidiser = new Dictionary<string, double>(StringComparer.Ordinal);
         var parts = new HashSet<string>(StringComparer.Ordinal);
+        // The resources (cargo ids) each side holds some of, with the resource's whole mass in this store's share.
+        var goodsResources = new Dictionary<string, double>(StringComparer.Ordinal);
+        var oxidiserResources = new Dictionary<string, double>(StringComparer.Ordinal);
         var densities = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var (id, units) in store.CurrentStoreInUnits)
         {
@@ -324,19 +348,22 @@ public static class ShipSceneBuilder
                 double sum = composition.Values.Sum();
                 foreach (var (partId, fraction) in composition)
                 {
-                    var side = data.ParticleMaterials[partId].Oxidiser ? oxidiser : goods;
+                    bool isOxidiser = data.ParticleMaterials[partId].Oxidiser;
+                    var side = isOxidiser ? oxidiser : goods;
                     side[partId] = side.GetValueOrDefault(partId) + mass * fraction / sum;
+                    (isOxidiser ? oxidiserResources : goodsResources)[good.UniqueID] = mass;
                     parts.Add(partId);
                 }
                 continue;
             }
             goods[good.UniqueID] = goods.GetValueOrDefault(good.UniqueID) + mass;
+            goodsResources[good.UniqueID] = goods[good.UniqueID];
             densities[good.UniqueID] = good.VolumePerUnit > 0 ? good.MassPerUnit / good.VolumePerUnit : 0;
         }
 
         var kind = atb.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? BlockContents.Fuel : BlockContents.Cargo;
         var blocks = new List<StoredPart>();
-        foreach (var side in new[] { goods, oxidiser })
+        foreach (var (side, resources) in new[] { (goods, goodsResources), (oxidiser, oxidiserResources) })
         {
             double mass = side.Values.Where(m => m > 0).Sum();
             if (!(mass > 0))
@@ -344,7 +371,7 @@ public static class ShipSceneBuilder
             // One good is its own profile; several are blended by mass.
             var profile = DamageMaterials.FromShape(CompositeMaterialBuilder.Blend(side,
                 id => parts.Contains(id) ? table.PartMatProfile(id) : table.ContentsProfileOf(id, densities[id])));
-            blocks.Add(new StoredPart(kind, mass, profile, mass / profile.DensityKgM3));
+            blocks.Add(new StoredPart(kind, mass, profile, mass / profile.DensityKgM3, resources));
         }
         double volume = blocks.Sum(b => b.VolumeShare);
         if (blocks.Count == 0 || !(volume > 0))
@@ -398,7 +425,7 @@ public static class ShipSceneBuilder
     };
 
     /// <summary>The component's own length (along its X) and width before the placement's rotation.</summary>
-    static (double LengthM, double WidthM) Envelope(SlotPlacement placement)
+    internal static (double LengthM, double WidthM) Envelope(SlotPlacement placement)
         => placement.RotationDeg is 90 or 270 ? (placement.RectM.Width, placement.RectM.Length) : (placement.RectM.Length, placement.RectM.Width);
 
     /// <summary>
@@ -431,16 +458,13 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>
-    /// The slice as boxes: each component block DepthM tall about Z = 0, and the armour as one plate per outline edge, with its
-    /// edge's armour id ("armor.&lt;edge&gt;"; a slanted edge's blocks are its pieces "armor.&lt;edge&gt;.&lt;k&gt;"), its zone
-    /// (<see cref="ZoneOf"/>) and layer 0 (Pulsar has one armour layer).
+    /// The ship in 3D: each component block as its zone's solid (<paramref name="modules"/>, from <see cref="AddComponent"/>), and the
+    /// armour as one plate per outline edge, DepthM tall about Z = 0, with its edge's armour id ("armor.&lt;edge&gt;"; a slanted edge's
+    /// blocks are its pieces "armor.&lt;edge&gt;.&lt;k&gt;"), its zone (<see cref="ZoneOf"/>) and layer 0 (Pulsar has one armour layer).
     /// </summary>
-    static Scene3D Geometry3D(SceneSlice slice, MaterialProfile? armor, double thicknessM)
+    static Scene3D Geometry3D(SceneSlice slice, List<ModuleVolume3D> modules, MaterialProfile? armor, double thicknessM)
     {
         double hz = slice.DepthM / 2;
-        var modules = slice.Blocks.Where(b => b.Contents != BlockContents.Armor)
-            .Select(b => new ModuleVolume3D(b.SlotId, new Vec3d(b.BoundsM.Center.X, b.BoundsM.Center.Y, 0),
-                new Vec3d(b.BoundsM.Width / 2, b.BoundsM.Height / 2, hz), b.MaterialKey, b.MassKg, b.Contents)).ToList();
         var plates = new List<ArmorPlate3D>();
         if (armor != null && thicknessM > 0)
         {
@@ -467,7 +491,7 @@ public static class ShipSceneBuilder
     /// A material's reflectivity edge is appended only when it has one.
     /// </summary>
     static string Hash(ShipDesign design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored,
-        List<SceneModule> modules, HullBody3D hull, Scene3D geometry)
+        List<SceneModule> modules, HullBody3D hull, Scene3D geometry, ISet<ModuleVolume3D> storedVolumes)
     {
         var inv = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
@@ -480,6 +504,9 @@ public static class ShipSceneBuilder
             text.Append(inv, $";{st.XM:R},{st.HalfWidthM:R},{st.HalfHeightM:R}");
         foreach (var plate in geometry.Plates)
             text.Append(inv, $"|p:{plate.SlotId},{plate.Zone},{plate.Layer},{plate.StandoffM:R},{plate.ThicknessM:R},{plate.MaterialKey}");
+        // The structural blocks' solids (contract 1.6.0); a tank's contents follow its fill and stay out.
+        foreach (var v in geometry.Modules.Where(v => !storedVolumes.Contains(v) && v.Solid != null))
+            text.Append(inv, $"|v:{v.SlotId},{v.ZoneId},{v.Solid!.Form},{v.Solid.LengthM:R},{v.Solid.WidthM:R},{v.Solid.HeightM:R},{v.Solid.VolumeM3:R},{v.Solid.HollowLengthM:R},{v.Solid.HollowWidthM:R}");
         return StructureHash(text, slice, materials, stored);
     }
 
@@ -523,9 +550,10 @@ public static class ShipSceneBuilder
 
 /// <summary>
 /// One contents block of a tank or hold (<see cref="ShipSceneBuilder.StoredGoods"/>): what it holds, its mass, its material and its
-/// share, 0..1, of the contents' volume.
+/// share, 0..1, of the contents' volume; and <paramref name="Resources"/>, the stored resources (cargo id) it holds some of, each with
+/// that resource's whole mass in the component's share (a bipropellant is in both its blocks with its whole mass).
 /// </summary>
-internal sealed record StoredPart(BlockContents Kind, double Mass, MaterialProfile Material, double VolumeShare);
+internal sealed record StoredPart(BlockContents Kind, double Mass, MaterialProfile Material, double VolumeShare, IReadOnlyDictionary<string, double> Resources);
 
 /// <summary>
 /// Pulsar's material table for damage engines. Every number comes from the PartMat data (particleMaterials.json): a resource

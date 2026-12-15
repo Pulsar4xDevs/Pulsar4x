@@ -112,7 +112,119 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(slice.ArmorOutlineM, Has.Count.GreaterThanOrEqualTo(4));
         Assert.That(scene.Geometry3D, Is.Not.Null);
         Assert.That(scene.Geometry3D!.Modules, Has.Count.EqualTo(slice.Blocks.Count(b => b.Contents != BlockContents.Armor)));
-        Assert.That(scene.Geometry3D.Modules.All(m => Math.Abs(m.HalfExtentsM.Z - slice.DepthM / 2) < 1e-12), Is.True);
+        Assert.That(scene.Geometry3D.Modules.All(m => m.Solid != null && m.VolumeM3 > 0 && m.ZoneId != null), Is.True, "every block is its zone's solid");
+    }
+
+    [Test]
+    public void EachComponentsZoneSolids_HoldItsDesignVolume_InTheirPlanShares_InTheirForms()
+    {
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var cargo = Blob<CargoStorageDB>(ship);
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
+        Assert.That(cargo.AddCargoByUnit(_game.StartingGameData.ProcessedMaterials["methalox"], 1000), Is.EqualTo(1000));
+        var scene = ShipSceneBuilder.Build(ship);
+        var layout = design.GetOrCreateLayout(_game.StartingGameData)!;
+        var bySlot = Blob<ComponentInstancesDB>(ship).BySlot;
+        int whole = 0;
+        foreach (var slot in scene.Geometry3D!.Modules.GroupBy(m => m.SlotId))
+        {
+            var component = bySlot[slot.Key].Design;
+            var shape = ShipDesignLayout.ShapeOf(component, _game.StartingGameData);
+            var solids = slot.GroupBy(m => m.ZoneId).ToDictionary(g => g.Key!, g => g.First().Solid!);
+            var placement = layout.Find(slot.Key)!;
+            var (l, w) = placement.RotationDeg is 90 or 270 ? (placement.RectM.Width, placement.RectM.Length) : (placement.RectM.Length, placement.RectM.Width);
+            double planTotal = shape.Zones.Sum(z => ZoneSolids.PlanAreaM2(z, l, w));
+            bool thruster = component.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
+            foreach (var zone in shape.Zones.Where(z => solids.ContainsKey(z.Id)))
+            {
+                var solid = solids[zone.Id];
+                Assert.That(solid.VolumeM3 / component.VolumePerUnit, Is.EqualTo(ZoneSolids.PlanAreaM2(zone, l, w) / planTotal).Within(1e-9),
+                    $"{component.Name} {zone.Id}: its plan-area share of the design volume");
+                var expected = ComponentShapes.FormOf(shape, zone, thruster) switch
+                {
+                    ZoneForm.Cylinder => SolidForm.Cylinder,
+                    ZoneForm.Sphere => SolidForm.Sphere,
+                    ZoneForm.Bell => SolidForm.Bell,
+                    _ => SolidForm.Column,
+                };
+                Assert.That(solid.Form, Is.EqualTo(expected), $"{component.Name} {zone.Id}");
+            }
+            if (solids.Count == shape.Zones.Count)
+            {
+                whole++;
+                Assert.That(solids.Values.Sum(v => v.VolumeM3), Is.EqualTo(component.VolumePerUnit).Within(1e-9 * component.VolumePerUnit),
+                    $"{component.Name}: its zones' solids are its design volume");
+            }
+            if (IsFuelTank(component))
+                Assert.That(solids.Values.Select(v => v.Form), Is.All.EqualTo(SolidForm.Cylinder), "a fuel tank is a cylinder");
+            if (thruster && shape.Zones.Any(z => z.Op == ZoneOp.Bell))
+                Assert.That(solids.Values.Select(v => v.Form), Does.Contain(SolidForm.Bell), $"{component.Name}: its nozzle is a bell");
+        }
+        Assert.That(whole, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void ABipropellantTanksTwoBlocks_SplitItsContentsSolidByVolume()
+    {
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var cargo = Blob<CargoStorageDB>(ship);
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
+        Assert.That(cargo.AddCargoByUnit(_game.StartingGameData.ProcessedMaterials["methalox"], 1000), Is.EqualTo(1000));
+        var scene = ShipSceneBuilder.Build(ship);
+        var tankSlots = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).Select(kv => kv.Key).ToHashSet();
+        double fuelShare = 0.2308 / 422.6 / (0.2308 / 422.6 + 0.7692 / 1141);
+        foreach (var slot in tankSlots)
+        {
+            var methane = scene.Geometry3D!.Modules.Single(m => m.SlotId == slot && m.MaterialKey == "methane");
+            var lox = scene.Geometry3D.Modules.Single(m => m.SlotId == slot && m.MaterialKey == "lox");
+            Assert.That(methane.Solid, Is.SameAs(lox.Solid), "one contents solid, two parts of it");
+            Assert.That(methane.SpanFrom, Is.EqualTo(0));
+            Assert.That(methane.SpanTo, Is.EqualTo(lox.SpanFrom));
+            Assert.That(lox.SpanTo, Is.EqualTo(1));
+            Assert.That(methane.VolumeM3! / methane.Solid!.VolumeM3, Is.EqualTo(fuelShare).Within(1e-6), "the fuel aft, by its volume share");
+            Assert.That(methane.VolumeM3! + lox.VolumeM3!, Is.EqualTo(methane.Solid.VolumeM3).Within(1e-9));
+        }
+    }
+
+    [Test]
+    public void ContentsLost_TakesTheWorseHitPartsShareOfABipropellant_AndAPlainGoodsShare_OffTheStore()
+    {
+        var data = _game.StartingGameData;
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var methalox = data.ProcessedMaterials["methalox"];
+        var cargo = Blob<CargoStorageDB>(ship);
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
+        Assert.That(cargo.AddCargoByUnit(methalox, 10000), Is.EqualTo(10000));
+        var scene = ShipSceneBuilder.Build(ship);
+        string slot = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).First();
+        var blocks = scene.Slices[0].Blocks.Where(b => b.SlotId == slot && b.Bond == BondKind.Loose).ToList();
+        var methane = blocks.Single(b => b.MaterialKey == "methane");
+        var lox = blocks.Single(b => b.MaterialKey == "lox");
+        double tankKg = methane.MassKg + lox.MassKg;
+
+        // 10 % of the methane and 30 % of the LOX: 30 % of the methalox in that tank can no longer be burned.
+        var result = DamageResult.Empty("test") with
+        {
+            ContentsLost = new[] { new ContentsLoss(slot, "methane", 0.1 * methane.MassKg), new ContentsLoss(slot, "lox", 0.3 * lox.MassKg) },
+        };
+        long before = cargo.GetUnitsStored(methalox, false);
+        var applied = DamageResultApplier.Apply(ship, result);
+        long lostUnits = before - cargo.GetUnitsStored(methalox, false);
+        Assert.That(lostUnits, Is.EqualTo((long)Math.Round(0.3 * tankKg / methalox.MassPerUnit)));
+        Assert.That(applied.ResourcesLostKg, Is.Not.Null);
+        Assert.That(applied.ResourcesLostKg!["methalox"], Is.EqualTo(lostUnits * methalox.MassPerUnit).Within(1e-9));
+
+        // More than the block holds is the whole block; an unknown slot or material is nothing.
+        double left = ShipSceneBuilder.Build(ship).Slices[0].Blocks.Where(b => b.SlotId == slot && b.Bond == BondKind.Loose).Sum(b => b.MassKg);
+        var again = DamageResultApplier.Apply(ship, DamageResult.Empty("test") with
+        {
+            ContentsLost = new[] { new ContentsLoss(slot, "lox", 1e12), new ContentsLoss("nowhere", "lox", 5), new ContentsLoss(slot, "unobtainium", 5) },
+        });
+        Assert.That(again.ResourcesLostKg!["methalox"], Is.EqualTo(left).Within(methalox.MassPerUnit), "the rest of that tank's share");
+        Assert.That(DamageResultApplier.Apply(ship, DamageResult.Empty("test")).ResourcesLostKg, Is.Null, "no channel, no loss");
     }
 
     [Test]

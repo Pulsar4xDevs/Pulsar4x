@@ -1178,6 +1178,7 @@
           "Faces": "Aft",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "case",
@@ -1339,6 +1340,7 @@
           "Faces": "Aft",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "nozzle",

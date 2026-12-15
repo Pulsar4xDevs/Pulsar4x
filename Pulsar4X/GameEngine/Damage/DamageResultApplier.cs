@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Modding;
 using Pulsar4X.Ships;
+using Pulsar4X.Ships.Shapes;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Damage;
 
@@ -12,7 +16,10 @@ namespace Pulsar4X.Damage;
 /// <param name="ComponentsDisabled">Components that were working and no longer are (<see cref="Pulsar4X.Components.ComponentInstance.IsWorking"/>).</param>
 /// <param name="ComponentsDestroyed">Components removed at 0 health.</param>
 /// <param name="ShipDestroyed">The last component went, and the ship with it.</param>
-public sealed record DamageApplication(DamageResult Result, int ComponentsDamaged, int ComponentsDisabled, int ComponentsDestroyed, bool ShipDestroyed);
+/// <param name="ResourcesLostKg">Stored resources (cargo id) taken off the ship for the result's <see cref="DamageResult.ContentsLost"/>, kg;
+/// null when none were.</param>
+public sealed record DamageApplication(DamageResult Result, int ComponentsDamaged, int ComponentsDisabled, int ComponentsDestroyed, bool ShipDestroyed,
+    IReadOnlyDictionary<string, double>? ResourcesLostKg = null);
 
 /// <summary>Writes an engine's <see cref="DamageResult"/> onto the ship's components.</summary>
 public static class DamageResultApplier
@@ -20,6 +27,7 @@ public static class DamageResultApplier
     /// <summary>
     /// Sets each reported slot's health (slots the ship does not have are ignored, except armour plates, "armor.*", which go to <see cref="ShipArmorDamageDB"/>), removes components at 0 health,
     /// destroys the ship when none are left, else recalculates it. A cancelled or failed result changes nothing.
+    /// First, while every tank is still aboard, the contents the engine reports lost come off the ship's stores (<see cref="TakeContentsLost"/>).
     /// </summary>
     public static DamageApplication Apply(Entity ship, DamageResult result)
     {
@@ -27,6 +35,7 @@ public static class DamageResultApplier
             || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances))
             return new DamageApplication(result, 0, 0, 0, false);
 
+        var lost = TakeContentsLost(ship, instances, result.ContentsLost);
         int damaged = 0, disabled = 0, destroyed = 0;
         List<ComponentDamage>? plates = null;
         foreach (var change in result.Components)
@@ -62,7 +71,7 @@ public static class DamageResultApplier
                 ShipFactory.DestroyShip(ship);
             else
                 ship.Destroy();
-            return new DamageApplication(result, damaged, disabled, destroyed, true);
+            return new DamageApplication(result, damaged, disabled, destroyed, true, lost);
         }
 
         // Armour health keeps breaches open until repaired. It has no effect on the ship's parts or its survival.
@@ -71,11 +80,67 @@ public static class DamageResultApplier
                 if (float.IsFinite(plate.NewHealth))
                     ShipArmor.SetArmorPlateHealth(ship, plate.SlotId, plate.Destroyed ? 0f : plate.NewHealth);
 
-        if (damaged > 0 || destroyed > 0)
+        if (damaged > 0 || destroyed > 0 || lost != null)
         {
             ReCalcProcessor.ReCalcAbilities(ship);
             ship.Manager.Game.ProcessorManager.RecalcEntity(ship);
         }
-        return new DamageApplication(result, damaged, disabled, destroyed, false);
+        return new DamageApplication(result, damaged, disabled, destroyed, false, lost);
+    }
+
+    /// <summary>
+    /// Takes what the engine reports lost from tanks and holds (<see cref="DamageResult.ContentsLost"/>) off the ship's stores, and
+    /// returns it by resource (cargo id), kg; null when nothing was taken. Ships only: a colony's contents blocks hold the goods of
+    /// several installations under one slot.
+    /// <para>The rule (docs/plans/material-data-tidy.md, split bipropellant tanks): each loss is matched to the slot's contents block
+    /// of that material, as the scene builder makes them now (<see cref="ShipSceneBuilder.StoredGoods"/>), giving the share f of the
+    /// block lost (at most 1). A resource in that slot loses f times its mass there, the largest f of the blocks holding it. So a
+    /// plain good loses its block's share, and a bipropellant (methalox, hydrolox, RP-1: its fuel in one block, its LOX in the
+    /// other) loses max(fuel lost / fuel mass, LOX lost / LOX mass) of the mix in that tank: losing either part makes the matching
+    /// share of the mix unusable. Slots add up. The mass is taken in whole units (rounded), never more than the store holds.</para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, double>? TakeContentsLost(Entity ship, ComponentInstancesDB instances, IReadOnlyList<ContentsLoss>? contentsLost)
+    {
+        if (contentsLost == null || contentsLost.Count == 0 || !ship.HasDataBlob<ShipInfoDB>() || !ship.TryGetDataBlob<CargoStorageDB>(out var cargo))
+            return null;
+        var table = new MaterialTable(ship.Manager?.Game?.StartingGameData ?? new ModDataStore());
+        // Work out every slot from the stores as they are, then take.
+        var byResource = new Dictionary<string, (ICargoable Good, double Kg)>(StringComparer.Ordinal);
+        foreach (var slot in contentsLost.GroupBy(l => l.SlotId, StringComparer.Ordinal))
+        {
+            if (!instances.BySlot.TryGetValue(slot.Key, out var component)
+                || !component.Design.TryGetAttribute<CargoStorageAtb>(out var atb)
+                || !cargo.TypeStores.TryGetValue(atb.StoreTypeID, out var store)
+                || ShipSceneBuilder.StoredGoods(table, cargo, component.Design, 1) is not { } parts)
+                continue;
+            var share = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var loss in slot)
+            {
+                var part = parts.FirstOrDefault(p => p.Material.Key == loss.MaterialKey);
+                if (part == null || !(part.Mass > 0) || !(loss.LostKg > 0))
+                    continue;
+                double f = Math.Min(1, loss.LostKg / part.Mass);
+                foreach (var id in part.Resources.Keys)
+                    share[id] = Math.Max(share.GetValueOrDefault(id), f);
+            }
+            var cargoables = store.GetCargoables().Values;
+            foreach (var (id, f) in share)
+            {
+                double kg = f * parts.Where(p => p.Resources.ContainsKey(id)).Max(p => p.Resources[id]);
+                var good = cargoables.FirstOrDefault(c => c.UniqueID == id);
+                if (kg > 0 && good != null)
+                    byResource[id] = (good, byResource.GetValueOrDefault(id).Kg + kg);
+            }
+        }
+
+        var taken = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (id, (good, kg)) in byResource.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            long units = good.MassPerUnit > 0 ? (long)Math.Round(kg / good.MassPerUnit) : 0;
+            long removed = units > 0 ? cargo.RemoveCargoByUnit(good, units) : 0;
+            if (removed > 0)
+                taken[id] = removed * good.MassPerUnit;
+        }
+        return taken.Count > 0 ? taken : null;
     }
 }

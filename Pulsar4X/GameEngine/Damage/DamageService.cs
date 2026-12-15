@@ -573,7 +573,7 @@ public sealed class DamageService
     /// Joins the runs' results into one <see cref="DamageResult"/> and one <see cref="DamageApplication"/>. A slot's
     /// change runs from its health before the first run that touched it to its health after the last; breaches, debris,
     /// overlays and replay moments, frames and tracks are joined in run order, each later run's replay times moved on past
-    /// the earlier runs'. Impulses and energy reports add up. The engine id names every engine used, in order (e.g.
+    /// the earlier runs'. Impulses, energy reports, contents lost and resources taken add up. The engine id names every engine used, in order (e.g.
     /// "sandsim+simple"). Component counts compare the ship's health before the first run (<paramref name="startHealth"/>)
     /// with after the last, so a part hit by several runs counts once.
     /// </summary>
@@ -604,6 +604,8 @@ public sealed class DamageService
         ShipImpulse? impulse = null;
         EnergyReport? energy = null;
         var messages = new List<string>();
+        var contentsLost = new List<ContentsLoss>();
+        var resourcesLost = new Dictionary<string, double>(StringComparer.Ordinal);
         double replayOffset = 0;
         int disabled = 0;
 
@@ -636,6 +638,10 @@ public sealed class DamageService
             if (!string.IsNullOrEmpty(result.Message))
                 messages.Add($"{run.EngineId}: {result.Message}");
             disabled += run.Applied?.ComponentsDisabled ?? 0;
+            if (result.ContentsLost != null)
+                contentsLost.AddRange(result.ContentsLost);
+            foreach (var (id, kg) in run.Applied?.ResourcesLostKg ?? new Dictionary<string, double>())
+                resourcesLost[id] = resourcesLost.GetValueOrDefault(id) + kg;
 
             if (result.Replay is { } replay)
             {
@@ -658,7 +664,10 @@ public sealed class DamageService
         var merged = new DamageResult(status, engineId, order.Select(sl => components[sl]).ToList(), breaches, debris, impulse, energy,
             anyReplay ? new DamageReplay(moments, keyframes, frames, tracks) : null,
             overlays.Count > 0 ? overlays : null,
-            messages.Count > 0 ? string.Join("; ", messages) : null);
+            messages.Count > 0 ? string.Join("; ", messages) : null)
+        {
+            ContentsLost = contentsLost.Count > 0 ? contentsLost : null,
+        };
 
         bool shipGone = done.Any(r => r.Applied?.ShipDestroyed == true) || !ship.IsValid;
         var after = !shipGone && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.BySlot : null;
@@ -671,7 +680,7 @@ public sealed class DamageService
             if (gone || after![slot].HealthPercent < startHealth[slot])
                 damaged++;
         }
-        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone);
+        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone, resourcesLost.Count > 0 ? resourcesLost : null);
     }
 
     /// <summary>

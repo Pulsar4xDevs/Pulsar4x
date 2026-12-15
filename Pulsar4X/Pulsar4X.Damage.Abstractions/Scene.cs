@@ -388,5 +388,82 @@ public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double Thickne
     public double StandoffM { get; init; }
 }
 
-/// <summary>A component's volume as a box.</summary>
-public sealed record ModuleVolume3D(string SlotId, Vec3d CenterM, Vec3d HalfExtentsM, string MaterialKey, double MassKg, BlockContents Contents);
+/// <summary>
+/// One block of a component (a plan <see cref="SceneBlock"/>) in 3D: its bounding box, and from contract 1.6.0 its zone's solid.
+/// </summary>
+/// <param name="CenterM">Centre of the bounding box, ship frame.</param>
+/// <param name="HalfExtentsM">Half the bounding box's size along the ship's X, Y and Z.</param>
+public sealed record ModuleVolume3D(string SlotId, Vec3d CenterM, Vec3d HalfExtentsM, string MaterialKey, double MassKg, BlockContents Contents)
+{
+    /// <summary>Contract 1.6.0. The id of the component's shape zone this block is (Pulsar's Shape block), or null. Init-only.</summary>
+    public string? ZoneId { get; init; }
+
+    /// <summary>
+    /// Contract 1.6.0. The whole solid of the zone this block is or lies in, or null (a colony's or a body's scene, an older host).
+    /// Several blocks share one solid when a tank's contents are two blocks (fuel and oxidiser): each fills the part of it between
+    /// <see cref="SpanFrom"/> and <see cref="SpanTo"/>. Init-only.
+    /// </summary>
+    public ZoneSolid3D? Solid { get; init; }
+
+    /// <summary>
+    /// Contract 1.6.0. Where along <see cref="Solid"/>'s axis this block starts, 0 (its aft end) to 1 (its fore end). A bipropellant
+    /// tank's fuel block is 0 to the cut and its oxidiser block the cut to 1; the cut is placed so each block's volume is its share.
+    /// The bounding box is the box of this part only. Init-only.
+    /// </summary>
+    public double SpanFrom { get; init; }
+
+    /// <summary>Contract 1.6.0. Where along <see cref="Solid"/>'s axis this block ends (see <see cref="SpanFrom"/>); 1 unless split. Init-only.</summary>
+    public double SpanTo { get; init; } = 1;
+
+    /// <summary>Contract 1.6.0. The block's own volume, m³: its span of <see cref="Solid"/>. Null with no solid. Init-only.</summary>
+    public double? VolumeM3 { get; init; }
+}
+
+/// <summary>Contract 1.6.0. How a component zone stands up in 3D (Pulsar's ZoneForm).</summary>
+public enum SolidForm
+{
+    /// <summary>The zone's plan section stood straight up <see cref="ZoneSolid3D.HeightM"/> tall, flat top and bottom: a box, or an
+    /// elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>.</summary>
+    Column,
+    /// <summary>A cylinder along <see cref="ZoneSolid3D.AxisM"/>, <see cref="ZoneSolid3D.LengthM"/> long, with an elliptic section
+    /// <see cref="ZoneSolid3D.WidthM"/> wide and <see cref="ZoneSolid3D.HeightM"/> tall, flat ends.</summary>
+    Cylinder,
+    /// <summary>An ellipsoid with axes <see cref="ZoneSolid3D.LengthM"/>, <see cref="ZoneSolid3D.WidthM"/> and <see cref="ZoneSolid3D.HeightM"/>.</summary>
+    Sphere,
+    /// <summary>A nozzle turned about <see cref="ZoneSolid3D.AxisM"/>: at each station of <see cref="ZoneSolid3D.Profile"/> an
+    /// elliptic section of width × WidthM by width × HeightM. The exhaust lip is the aft end (along 0).</summary>
+    Bell,
+}
+
+/// <summary>
+/// Contract 1.6.0. The solid of one zone of a component, ship frame. Pulsar keeps the zone's top-down footprint as laid out
+/// (<see cref="LengthM"/> × <see cref="WidthM"/>, the zone's box in the plan) and works out <see cref="HeightM"/> so the solid
+/// holds the zone's share of the component's volume: the zones' solids together are the component's design volume, each zone's
+/// share being its plan area's share as in the plan slice. Z is up out of the plan; the solid is centred on <see cref="CenterM"/>.
+/// <para>A hollow zone (a tank's wall, <see cref="HollowLengthM"/> above 0) is the solid less a hollow of the same form,
+/// <see cref="HollowLengthM"/> × <see cref="HollowWidthM"/> and the same <see cref="HeightM"/>, centred in it: its wall is as
+/// thick as in the plan round the sides and open (a Column) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
+/// bottom, so the zone inside it fits it exactly.</para>
+/// </summary>
+/// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector in the plan (Z 0).</param>
+/// <param name="LengthM">Size along <paramref name="AxisM"/>, metres.</param>
+/// <param name="WidthM">Size across, in the plan, metres.</param>
+/// <param name="HeightM">Size along Z, metres.</param>
+/// <param name="VolumeM3">The solid's volume (less its hollow), m³.</param>
+public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, double LengthM, double WidthM, double HeightM, double VolumeM3)
+{
+    /// <summary>A <see cref="SolidForm.Column"/> of a round zone: its section is the ellipse inscribed in its box. Init-only.</summary>
+    public bool Elliptic { get; init; }
+
+    /// <summary>Length of the hollow along the axis, metres; 0 for a solid zone. Init-only.</summary>
+    public double HollowLengthM { get; init; }
+
+    /// <summary>Width of the hollow across, metres; 0 for a solid zone. Init-only.</summary>
+    public double HollowWidthM { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Bell"/>'s outline: stations from the exhaust lip (X 0, aft end) to the inlet (X 1, fore end), each
+    /// with the width there as a share of the full size (Y 0..1), straight between stations. Null for the other forms. Init-only.
+    /// </summary>
+    public IReadOnlyList<Vec2d>? Profile { get; init; }
+}
