@@ -107,4 +107,31 @@ public class SystemBodyBlueprint : Blueprint
     /// </summary>
     public bool? KnownCrust { get; set; }
 
+    /// <summary>
+    /// A premade look for the body (docs/plans/map-3d.md §2.5), drawn on the system map in place of the generated surface (a
+    /// setting switches back). Paths are relative to the system's folder in the data file and are made absolute when it loads.
+    /// </summary>
+    public SurfaceBlueprint? Surface { get; set; }
+
+    public class SurfaceBlueprint
+    {
+        /// <summary>Equirectangular colour map (PNG or JPG): longitude -180° at the left edge, 0 in the middle, north up.</summary>
+        public string? Texture { get; set; }
+        /// <summary>Equirectangular land/sea mask, same layout: light land, dark sea. Decides land or sea in the generated surface
+        /// (the impact cinematic, strike scenes) and in the map's generated look.</summary>
+        public string? Mask { get; set; }
+        /// <summary>A cloud layer; read but not drawn yet (a later item).</summary>
+        public string? Clouds { get; set; }
+
+        /// <summary>A copy with each relative path made absolute against <paramref name="directory"/>.</summary>
+        public SurfaceBlueprint ResolvedAgainst(string directory) => new()
+        {
+            Texture = Resolve(Texture, directory),
+            Mask = Resolve(Mask, directory),
+            Clouds = Resolve(Clouds, directory),
+        };
+
+        static string? Resolve(string? path, string directory)
+            => string.IsNullOrWhiteSpace(path) ? null : System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, path));
+    }
 }

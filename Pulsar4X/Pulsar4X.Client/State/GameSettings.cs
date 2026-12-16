@@ -68,6 +68,10 @@ namespace Pulsar4X.Client
         /// the map straight top-down at every zoom.</summary>
         public bool MapAutoTilt { get; set; } = true;
 
+        /// <summary>System map: draw a known body (Sol's) with its premade picture when the data gives one and the file is there.
+        /// Off draws every body with the generated surface.</summary>
+        public bool MapPhotoTextures { get; set; } = true;
+
         // Input Settings
         public bool MouseInvertY { get; set; } = false;
         public float MouseSensitivity { get; set; } = 1.0f;

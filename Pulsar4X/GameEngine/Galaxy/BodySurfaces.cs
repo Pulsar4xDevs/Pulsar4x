@@ -66,27 +66,51 @@ namespace Pulsar4X.Galaxy
         }
 
         static readonly object s_lock = new();
-        static readonly Dictionary<BodySurfaceParams, BodySurface> s_cache = new();
+        static readonly Dictionary<(BodySurfaceParams, string?), BodySurface> s_cache = new();
+        static readonly Dictionary<string, SurfaceMask?> s_masks = new();
         const int CacheCap = 64;
 
-        /// <summary>The body's surface, built once per distinct params and cached (a handful of milliseconds to build).</summary>
-        public static BodySurface SurfaceFor(Entity body) => SurfaceFor(ParamsFor(body));
+        /// <summary>The body's surface, built once per distinct params and mask and cached (a handful of milliseconds to build).
+        /// A blueprint mask (Earth's) decides land and sea; a missing or unreadable one is logged once and left out.</summary>
+        public static BodySurface SurfaceFor(Entity body)
+        {
+            string? mask = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) ? info.SurfaceMask : null;
+            return SurfaceFor(ParamsFor(body), mask);
+        }
 
-        public static BodySurface SurfaceFor(BodySurfaceParams p)
+        public static BodySurface SurfaceFor(BodySurfaceParams p, string? maskPath = null)
         {
             lock (s_lock)
             {
-                if (s_cache.TryGetValue(p, out var cached))
+                if (s_cache.TryGetValue((p, maskPath), out var cached))
                     return cached;
             }
-            var surface = new BodySurface(p);
+            var surface = new BodySurface(p, MaskAt(maskPath));
             lock (s_lock)
             {
                 if (s_cache.Count >= CacheCap)
                     s_cache.Clear();
-                s_cache[p] = surface;
+                s_cache[(p, maskPath)] = surface;
             }
             return surface;
+        }
+
+        /// <summary>The mask at <paramref name="path"/>, read once; null (with one log line) when it is missing or unreadable.</summary>
+        public static SurfaceMask? MaskAt(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return null;
+            lock (s_lock)
+            {
+                if (s_masks.TryGetValue(path, out var known))
+                    return known;
+            }
+            var mask = SurfaceMask.Load(path, out var problem);
+            if (mask == null)
+                Console.WriteLine($"Body surface mask {path}: {problem}; land and sea come from the generated surface instead.");
+            lock (s_lock)
+                s_masks[path] = mask;
+            return mask;
         }
     }
 }

@@ -51,6 +51,8 @@ namespace Pulsar4X.Galaxy
                 LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero,
                 Ocean = systemBodyBlueprint.Ocean == true,
                 FromBlueprint = true,
+                SurfaceTexture = systemBodyBlueprint.Surface?.Texture,
+                SurfaceMask = systemBodyBlueprint.Surface?.Mask,
             };
             blobsToAdd.Add(systemBodyInfoDB);
 

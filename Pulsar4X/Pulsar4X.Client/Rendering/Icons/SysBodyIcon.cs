@@ -22,6 +22,9 @@ namespace Pulsar4X.Client
         readonly SDL.Vertex[] _discVertices = new SDL.Vertex[LitDisc.Segments + 1];
         // The generated surface's inputs (null when the snapshot has none), the spin, and the air for the rim.
         readonly BodySurfaceParams? _surface;
+        // A premade picture and land/sea mask from the body's blueprint (absolute paths), or null.
+        readonly string? _texturePath;
+        readonly string? _maskPath;
         readonly double _daySeconds;
         readonly double _axialTiltRad;
         readonly double _pressureAtm;
@@ -43,7 +46,10 @@ namespace Pulsar4X.Client
             var body = entity.GetView<BodyView>();
             var air = entity.GetView<AtmosphereView>();
             _colour = BodyColour.For(entity.Kind, body, air);
-            _surface = entity.GetView<BodySurfaceView>()?.Params;
+            var surfaceView = entity.GetView<BodySurfaceView>();
+            _surface = surfaceView?.Params;
+            _texturePath = surfaceView?.TexturePath;
+            _maskPath = surfaceView?.MaskPath;
             _daySeconds = body?.DayLength.TotalSeconds ?? 0;
             _axialTiltRad = (body?.AxialTiltDegrees ?? 0) * Math.PI / 180;
             _pressureAtm = air?.PressureAtm ?? 0;
@@ -187,7 +193,7 @@ namespace Pulsar4X.Client
 
         /// <summary>The colour for discs and dots: the surface's mean colour once worked out, else the colour rule's.</summary>
         (byte r, byte g, byte b) MeanColour()
-            => _surface != null ? BodySurfaceCache.Shared.TryMeanColour(_surface) ?? _colour : _colour;
+            => _surface != null ? BodySurfaceCache.Shared.TryMeanColour(_surface, _maskPath) ?? _colour : _colour;
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
@@ -246,9 +252,14 @@ namespace Pulsar4X.Client
         bool DrawSphere(IntPtr renderer, BodyLod lod, double cx, double cy, double radius, (double x, double y) light, double viewTilt)
         {
             var cache = BodySurfaceCache.Shared;
-            var texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, MapLod.TextureWidth(lod)), renderer);
+            // The premade picture when the setting allows and the file loads; until it does, or without one, the generated look.
+            var texture = IntPtr.Zero;
+            if (_texturePath != null && (_state?.GameSettings.MapPhotoTextures ?? true) && !cache.FileFailed(_texturePath))
+                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, MapLod.FineTextureWidth, _texturePath), renderer);
+            if (texture == IntPtr.Zero)
+                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, MapLod.TextureWidth(lod), Mask: _maskPath), renderer);
             if (texture == IntPtr.Zero && lod == BodyLod.FineSphere)
-                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, MapLod.SphereTextureWidth), renderer);
+                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, MapLod.SphereTextureWidth, Mask: _maskPath), renderer);
             if (texture == IntPtr.Zero)
                 return false;
 
@@ -259,7 +270,7 @@ namespace Pulsar4X.Client
             {
                 // Lumps for the coarse mesh only: a small body never fills the screen enough to need the fine one's.
                 mesh = SphereMesh.For(MapLod.SphereSegments);
-                if (_lumps == null && cache.TrySurface(_surface) is { } surface)
+                if (_lumps == null && cache.TrySurface(_surface, _maskPath) is { } surface)
                     _lumps = mesh.LumpyRadii(surface);
                 radii = _lumps;
             }
@@ -289,7 +300,7 @@ namespace Pulsar4X.Client
             double vz = Math.Sqrt(Math.Max(0, 1 - vx * vx - vy * vy));
             var (wx, wy, wz) = MapFrames.ViewToWorld(vx, vy, vz, viewTilt);
             var colour = MeanColour();
-            if (_surface != null && BodySurfaceCache.Shared.TrySurface(_surface) is { } surface)
+            if (_surface != null && BodySurfaceCache.Shared.TrySurface(_surface, _maskPath) is { } surface)
             {
                 var (bx, by, bz) = MapFrames.WorldToBody(wx, wy, wz, Spin(), _axialTiltRad);
                 colour = surface.Colour(surface.SampleAt(bx, by, bz));

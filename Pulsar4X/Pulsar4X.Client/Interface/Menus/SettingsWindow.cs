@@ -304,6 +304,15 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 SetTooltipUnformatted("Zoomed in close, the system map's camera leans over so planets and ships show their sides. A view effect only: positions and orders stay flat. Off keeps the map straight top-down.");
 
+            // Premade pictures of known bodies on the system map.
+            bool mapPhotoTextures = settings.MapPhotoTextures;
+            if (ImGui.Checkbox("Photo Textures for Known Bodies", ref mapPhotoTextures))
+            {
+                settings.MapPhotoTextures = mapPhotoTextures;
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Draw Earth, Mars and the other Sol bodies with their premade maps when the game data has them. Off draws every body with the generated surface.");
+
             // Tutorial briefings from the faction's officers (OfficerCommsWindow).
             bool showTutorial = settings.ShowTutorial;
             if (ImGui.Checkbox("Show Tutorial Briefings", ref showTutorial))

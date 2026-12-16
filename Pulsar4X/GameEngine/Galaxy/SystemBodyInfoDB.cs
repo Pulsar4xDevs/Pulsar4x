@@ -118,6 +118,14 @@ namespace Pulsar4X.Galaxy
         [JsonProperty]
         public bool FromBlueprint { get; internal set; }
 
+        /// <summary>The blueprint's premade colour map for the map (absolute path; null for none). See <c>SystemBodyBlueprint.Surface</c>.</summary>
+        [JsonProperty]
+        public string? SurfaceTexture { get; internal set; }
+
+        /// <summary>The blueprint's land/sea mask (absolute path; null for none): where it shows sea, the generated surface has sea.</summary>
+        [JsonProperty]
+        public string? SurfaceMask { get; internal set; }
+
         public SystemBodyInfoDB()
         {
         }
@@ -137,6 +145,8 @@ namespace Pulsar4X.Galaxy
             Ocean = systemBodyDB.Ocean;
             Albedo = systemBodyDB.Albedo;
             FromBlueprint = systemBodyDB.FromBlueprint;
+            SurfaceTexture = systemBodyDB.SurfaceTexture;
+            SurfaceMask = systemBodyDB.SurfaceMask;
         }
 
         public override object Clone()

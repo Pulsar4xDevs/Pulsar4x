@@ -22,11 +22,17 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The map's cache.</summary>
         public static BodySurfaceCache Shared => s_shared ??= new BodySurfaceCache(DefaultBudgetBytes);
 
-        public readonly record struct Key(BodySurfaceParams Params, int Width);
+        /// <summary>A texture: the generated surface of <paramref name="Params"/> (and <paramref name="Mask"/>, a land/sea mask
+        /// path) at <paramref name="Width"/> × Width/2, or, with <paramref name="File"/>, that premade picture as it is.</summary>
+        public readonly record struct Key(BodySurfaceParams Params, int Width, string? File = null, string? Mask = null);
 
         sealed class Entry
         {
             public volatile byte[]? Pixels;
+            /// <summary>A premade picture loaded as an SDL surface on the background task, turned into a texture on the UI thread.</summary>
+            public IntPtr FileSurface;
+            public volatile bool Loaded;
+            public volatile bool Failed;
             public IntPtr Texture;
             public long Bytes;
             public long LastUsed;
@@ -38,9 +44,13 @@ namespace Pulsar4X.Client.Rendering
         readonly Action<IntPtr> _destroyTexture;
         readonly bool _inline;
         readonly Dictionary<Key, Entry> _entries = new();
-        readonly ConcurrentDictionary<BodySurfaceParams, Lazy<BodySurface>> _surfaces = new();
-        readonly ConcurrentDictionary<BodySurfaceParams, (byte r, byte g, byte b)> _means = new();
-        readonly ConcurrentDictionary<BodySurfaceParams, byte> _meansPending = new();
+        readonly ConcurrentDictionary<(BodySurfaceParams, string?), Lazy<BodySurface>> _surfaces = new();
+        readonly ConcurrentDictionary<(BodySurfaceParams, string?), (byte r, byte g, byte b)> _means = new();
+        readonly ConcurrentDictionary<(BodySurfaceParams, string?), byte> _meansPending = new();
+        readonly ConcurrentDictionary<string, SurfaceMask?> _masks = new();
+        readonly ConcurrentDictionary<string, byte> _failedFiles = new();
+        readonly Func<string, IntPtr> _loadFile;
+        readonly Action<string> _log;
         long _clock;
         long _bytes;
 
@@ -48,13 +58,34 @@ namespace Pulsar4X.Client.Rendering
         /// <param name="createTexture">Makes a texture from RGBA pixels (renderer, pixels, width, height); SDL by default.</param>
         /// <param name="destroyTexture">Frees a texture; SDL by default.</param>
         /// <param name="inline">Fill on the calling thread instead of a background task (tests).</param>
+        /// <param name="loadFile">Loads a picture file as an SDL surface, zero when it cannot; SDL_image by default.</param>
+        /// <param name="log">Where a missing or unreadable picture or mask is reported (once per file); the console by default.</param>
         public BodySurfaceCache(long budgetBytes, Func<IntPtr, byte[], int, int, IntPtr>? createTexture = null,
-            Action<IntPtr>? destroyTexture = null, bool inline = false)
+            Action<IntPtr>? destroyTexture = null, bool inline = false, Func<string, IntPtr>? loadFile = null, Action<string>? log = null)
         {
             _budget = budgetBytes;
             _createTexture = createTexture ?? CreateSdlTexture;
             _destroyTexture = destroyTexture ?? SDL.DestroyTexture;
             _inline = inline;
+            _loadFile = loadFile ?? (path => System.IO.File.Exists(path) ? Image.Load(path) : IntPtr.Zero);
+            _log = log ?? Console.WriteLine;
+        }
+
+        /// <summary>True once a premade picture has failed to load (missing or unreadable): the caller draws the generated look.</summary>
+        public bool FileFailed(string path) => _failedFiles.ContainsKey(path);
+
+        /// <summary>The land/sea mask at <paramref name="path"/>, read once; null (logged once) when missing or unreadable.</summary>
+        public SurfaceMask? Mask(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return null;
+            return _masks.GetOrAdd(path, p =>
+            {
+                var mask = SurfaceMask.Load(p, out var problem);
+                if (mask == null)
+                    _log($"Body surface mask {p}: {problem}; land and sea come from the generated surface instead.");
+                return mask;
+            });
         }
 
         /// <summary>Texture bytes held now (filled or being filled).</summary>
@@ -65,14 +96,14 @@ namespace Pulsar4X.Client.Rendering
 
         public bool Contains(Key key) => _entries.ContainsKey(key);
 
-        /// <summary>The surface for these params, built once (a few milliseconds) and shared.</summary>
-        public BodySurface Surface(BodySurfaceParams p)
-            => _surfaces.GetOrAdd(p, q => new Lazy<BodySurface>(() => new BodySurface(q))).Value;
+        /// <summary>The surface for these params (and land/sea mask path), built once (a few milliseconds) and shared.</summary>
+        public BodySurface Surface(BodySurfaceParams p, string? mask = null)
+            => _surfaces.GetOrAdd((p, mask), q => new Lazy<BodySurface>(() => new BodySurface(q.Item1, Mask(q.Item2)))).Value;
 
         /// <summary>The surface if it is already built, else null (and it starts building in the background).</summary>
-        public BodySurface? TrySurface(BodySurfaceParams p)
+        public BodySurface? TrySurface(BodySurfaceParams p, string? mask = null)
         {
-            var lazy = _surfaces.GetOrAdd(p, q => new Lazy<BodySurface>(() => new BodySurface(q)));
+            var lazy = _surfaces.GetOrAdd((p, mask), q => new Lazy<BodySurface>(() => new BodySurface(q.Item1, Mask(q.Item2))));
             if (lazy.IsValueCreated)
                 return lazy.Value;
             if (_inline)
@@ -82,17 +113,17 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>The surface's mean colour, or null until it has been worked out in the background.</summary>
-        public (byte r, byte g, byte b)? TryMeanColour(BodySurfaceParams p)
+        public (byte r, byte g, byte b)? TryMeanColour(BodySurfaceParams p, string? mask = null)
         {
-            if (_means.TryGetValue(p, out var mean))
+            if (_means.TryGetValue((p, mask), out var mean))
                 return mean;
-            if (!_meansPending.TryAdd(p, 0))
+            if (!_meansPending.TryAdd((p, mask), 0))
                 return null;
-            void Work() => _means[p] = BodySurfaceTexture.MeanColour(Surface(p));
+            void Work() => _means[(p, mask)] = BodySurfaceTexture.MeanColour(Surface(p, mask));
             if (_inline)
             {
                 Work();
-                return _means[p];
+                return _means[(p, mask)];
             }
             Task.Run(Work);
             return null;
@@ -106,16 +137,36 @@ namespace Pulsar4X.Client.Rendering
         public IntPtr TryTexture(Key key, IntPtr renderer)
         {
             long now = ++_clock;
+            if (key.File != null && FileFailed(key.File))
+                return IntPtr.Zero;
             if (!_entries.TryGetValue(key, out var entry))
             {
                 int w = key.Width, h = Math.Max(1, key.Width / 2);
                 entry = new Entry { Width = w, Height = h, Bytes = (long)w * h * 4, LastUsed = now };
                 _entries[key] = entry;
                 _bytes += entry.Bytes;
-                StartFill(key.Params, entry);
+                if (key.File != null)
+                    StartLoad(key.File, entry);
+                else
+                    StartFill(key.Params, key.Mask, entry);
                 Evict(key);
             }
             entry.LastUsed = now;
+            if (entry.Failed)
+            {
+                _entries.Remove(key);
+                _bytes -= entry.Bytes;
+                return IntPtr.Zero;
+            }
+            if (entry.Texture == IntPtr.Zero && entry.Loaded)
+            {
+                entry.Texture = SDL.CreateTextureFromSurface(renderer, entry.FileSurface);
+                SDL.DestroySurface(entry.FileSurface);
+                entry.FileSurface = IntPtr.Zero;
+                entry.Loaded = false;
+                if (entry.Texture != IntPtr.Zero)
+                    SDL.SetTextureScaleMode(entry.Texture, SDL.ScaleMode.Linear);
+            }
             if (entry.Texture == IntPtr.Zero && entry.Pixels is { } pixels)
             {
                 entry.Texture = _createTexture(renderer, pixels, entry.Width, entry.Height);
@@ -124,11 +175,33 @@ namespace Pulsar4X.Client.Rendering
             return entry.Texture;
         }
 
-        void StartFill(BodySurfaceParams p, Entry entry)
+        // A premade picture: loaded on a background task; a missing or unreadable file is logged once and remembered.
+        void StartLoad(string path, Entry entry)
         {
             void Work()
             {
-                var surface = Surface(p);
+                var surface = _loadFile(path);
+                if (surface == IntPtr.Zero)
+                {
+                    if (_failedFiles.TryAdd(path, 0))
+                        _log($"Body texture {path}: {(System.IO.File.Exists(path) ? "unreadable (" + SDL.GetError() + ")" : "not found")}; drawing the generated surface instead.");
+                    entry.Failed = true;
+                    return;
+                }
+                entry.FileSurface = surface;
+                entry.Loaded = true;
+            }
+            if (_inline)
+                Work();
+            else
+                Task.Run(Work);
+        }
+
+        void StartFill(BodySurfaceParams p, string? mask, Entry entry)
+        {
+            void Work()
+            {
+                var surface = Surface(p, mask);
                 var pixels = new byte[entry.Width * entry.Height * 4];
                 // Big maps in row bands on half the cores; a 512 map is quick enough on one.
                 const int Band = 64;
