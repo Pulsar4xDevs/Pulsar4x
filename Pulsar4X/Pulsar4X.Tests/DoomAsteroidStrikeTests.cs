@@ -98,6 +98,27 @@ public class DoomAsteroidStrikeTests
         Assert.That(hit.Message, Does.Contain("by the impact winter").And.Contain("survive"));
     }
 
+    /// <summary>Ellie's orbit is aimed at the scenario's site: its own path meets Earth there, at about the scenario's angle, and the side it comes from is the path's.</summary>
+    [Test]
+    public void EllieComesIn_AlongHerOrbit_OnTheScenariosSite_AtItsAngle()
+    {
+        var created = DoomScenario();
+        var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
+        var rock = doom.OwningEntity!;
+        var earth = created.Body;
+        Assert.That(doom.ImpactLatitudeDeg, Is.Not.Null);
+        var site = ColonySites.Up(doom.ImpactLatitudeDeg!.Value, doom.ImpactLongitudeDeg!.Value);
+        var hit = DoomAsteroidStrike.ImpactPoint(rock, earth, doom.PredictedImpactDate);
+        double apartDeg = Math.Acos(Math.Clamp(hit.X * site.X + hit.Y * site.Y + hit.Z * site.Z, -1, 1)) * 180 / Math.PI;
+        Assert.That(apartDeg, Is.LessThan(1), "the path comes down on the site");
+
+        var approach = DoomAsteroidStrike.Approach(rock, earth, doom);
+        Assert.That(approach.FromOrbit, Is.True);
+        Assert.That(approach.AngleDeg, Is.EqualTo(doom.ImpactAngleDeg).Within(5));
+        Assert.That(approach.FromBearingDeg, Is.InRange(0, 360));
+        TestContext.Out.WriteLine(FormattableString.Invariant($"Ellie: {approach.AngleDeg:0.0} degrees, from {approach.FromBearingDeg:0} ({DoomAsteroidStrike.Compass(approach.FromBearingDeg)}), {apartDeg:0.000} degrees from the site"));
+    }
+
     sealed class Given(GlobalImpactOutputs outputs) : IGlobalImpactEffects
     {
         public GlobalImpactInputs? Asked;
@@ -116,10 +137,13 @@ public class DoomAsteroidStrikeTests
         var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
         var clear = new Given(new GlobalImpactOutputs(1e24, 0, 0, Source: "stub"));
         var o = DoomAsteroidStrike.Run(doom.OwningEntity!, clear)!;
-        Assert.That(clear.Asked!.MassKg, Is.EqualTo(doom.MassKg));
-        Assert.That(clear.Asked.RadiusM, Is.EqualTo(doom.RadiusM));
-        Assert.That(clear.Asked.SpeedMs, Is.EqualTo(doom.ImpactSpeedMs));
-        Assert.That(clear.Asked.AngleDeg, Is.EqualTo(doom.ImpactAngleDeg));
+        // What reaches the ground: a 10 km rock loses next to nothing in the air. The angle is the orbit's, at the scenario's site.
+        Assert.That(clear.Asked!.MassKg, Is.EqualTo(doom.MassKg).Within(1).Percent);
+        Assert.That(clear.Asked.RadiusM, Is.EqualTo(doom.RadiusM).Within(1).Percent);
+        Assert.That(clear.Asked.SpeedMs, Is.EqualTo(doom.ImpactSpeedMs).Within(1).Percent);
+        Assert.That(o.Approach.FromOrbit, Is.True);
+        Assert.That(clear.Asked.AngleDeg, Is.EqualTo(o.Approach.AngleDeg));
+        Assert.That(o.Approach.AngleDeg, Is.EqualTo(doom.ImpactAngleDeg).Within(5), "the orbit is aimed to come in at the scenario's angle");
         Assert.That(o.Global.Source, Is.EqualTo("stub"));
         Assert.That(o.KilledFamine, Is.Zero, "no dust and no soot: no famine, whatever the energy");
         Assert.That(o.Aftermath.CropYieldLoss, Is.Zero);

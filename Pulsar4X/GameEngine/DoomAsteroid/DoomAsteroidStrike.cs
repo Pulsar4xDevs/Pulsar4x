@@ -25,12 +25,21 @@ public sealed record DoomColonyResult(int ColonyId, string Name, int FactionId, 
     public long PeopleAfter => PeopleBefore - KilledDirect - KilledFamine;
 }
 
+/// <summary>How the doom asteroid comes in at its impact point (<see cref="DoomAsteroidStrike.Approach"/>).</summary>
+/// <param name="Up">The impact point, a unit vector from the target's centre.</param>
+/// <param name="AngleDeg">Above the horizontal, relative to the turning ground.</param>
+/// <param name="FromBearingDeg">The side it comes from, degrees clockwise from north at the impact point.</param>
+/// <param name="FromOrbit">True when the angle is the orbit's; false when it is the stored <see cref="DoomsdayAsteroidDB.ImpactAngleDeg"/>.</param>
+public readonly record struct DoomApproach(Vec3d Up, double AngleDeg, double FromBearingDeg, bool FromOrbit);
+
 /// <summary>What the doom asteroid did on its target: every colony there, and the global effects.</summary>
 /// <param name="ImpactUp">The impact point on the target, a unit vector from its centre (star system frame).</param>
 public sealed record DoomStrikeOutcome(Vec3d ImpactUp, IReadOnlyList<DoomColonyResult> Colonies, GlobalImpactOutputs Global, ImpactAftermath Aftermath)
 {
     /// <summary>The planet-scale cinematic of the strike for the Hit Replay viewer: it only shows the results above.</summary>
     public ImpactCinematic? Cinematic { get; init; }
+    /// <summary>How the rock came in (<see cref="DoomAsteroidStrike.Approach"/>).</summary>
+    public DoomApproach Approach { get; init; }
 
     public long PeopleBefore => Colonies.Sum(c => c.PeopleBefore);
     public long KilledDirect => Colonies.Sum(c => c.KilledDirect);
@@ -64,22 +73,18 @@ public static class DoomAsteroidStrike
         double radius = mv.RadiusInM;
         double gravity = target.TryGetDataBlob<SystemBodyInfoDB>(out var bodyInfo) && bodyInfo.Gravity > 0 && double.IsFinite(bodyInfo.Gravity)
             ? bodyInfo.Gravity : ColonySurfacePatch.DefaultGravityMs2;
-        // A scenario may set where it lands; else where its approach meets the surface.
-        var up = ImpactPoint(asteroid, target, doom.PredictedImpactDate);
-        if (doom.ImpactLatitudeDeg is { } lat && doom.ImpactLongitudeDeg is { } lon)
-        {
-            var site = ColonySites.Up(lat, lon);
-            up = new Vec3d(site.X, site.Y, site.Z);
-        }
+        // Where it lands and how it comes in: from its orbit (docs/plans/colony-impact.md §4.4).
+        var approach = Approach(asteroid, target, doom);
+        var up = approach.Up;
         double density = doom.MassKg / (4.0 / 3.0 * Math.PI * doom.RadiusM * doom.RadiusM * doom.RadiusM);
         string name = asteroid.GetDefaultName();
         // Through the air first (each colony's ColonyImpact.Run does the same): the global effects and the cinematic take what lands.
-        var rock = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, doom.ImpactAngleDeg, density);
+        var rock = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, approach.AngleDeg, density);
         var entry = ColonyImpact.AfterEntry(rock, target, asteroid.Manager.Game.StartingGameData, radius, gravity);
         var landed = entry.Effective;
 
         var global = (globalEffects ?? new PulsarGlobalImpactEstimate()).Estimate(
-            new GlobalImpactInputs(landed.MassKg, landed.RockDiameterM / 2, landed.SpeedMs, doom.ImpactAngleDeg, radius, gravity));
+            new GlobalImpactInputs(landed.MassKg, landed.RockDiameterM / 2, landed.SpeedMs, approach.AngleDeg, radius, gravity));
         var aftermath = ImpactAftermath.From(global, radius);
 
         var colonies = asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
@@ -148,36 +153,92 @@ public static class DoomAsteroidStrike
             results.Add(new DoomColonyResult(colony.Id, colony.GetOwnersName(), colony.FactionOwnerID, distance, before, direct, famine,
                 installations, destroyed, damaged));
         }
-        // The rock comes from against its approach velocity, seen along the ground at the impact point; north when it falls straight in.
-        double fromBearing = 0;
-        if (ApproachVelocity(asteroid, target, doom.PredictedImpactDate) is { } v)
-        {
-            var from = v * -1;
-            var flat = from - up * from.Dot(up);
-            if (flat.Length > 1e-9 * from.Length)
-                fromBearing = Math.Atan2(flat.Dot(impactPatch.East), flat.Dot(impactPatch.North)) * 180 / Math.PI;
-        }
         var ctx = ColonyImpact.ContextOf(landed, radius, gravity);
         bool air = target.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Pressure > 0;
         var cinematic = ImpactCinematic.Build(
-            FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {doom.ImpactAngleDeg:0} degrees"),
+            FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {approach.AngleDeg:0} degrees from {Compass(approach.FromBearingDeg)}"),
             CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx), doom.TargetName, radius, gravity, air,
-            ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM, doom.ImpactSpeedMs, doom.ImpactAngleDeg, fromBearing, cells,
+            ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM, doom.ImpactSpeedMs, approach.AngleDeg, approach.FromBearingDeg, cells,
             new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM);
-        return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic };
+        return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic, Approach = approach };
+    }
+
+    /// <summary>"north-east" for 45: the side a rock comes from, to the nearest of eight.</summary>
+    public static string Compass(double bearingDeg)
+    {
+        string[] names = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+        return names[(int)Math.Round(((bearingDeg % 360) + 360) % 360 / 45) % 8];
     }
 
     /// <summary>
-    /// Where the rock meets the target: the target's surface point facing the way the rock comes from (against its velocity relative
-    /// to the target at <paramref name="at"/>), as a unit vector from the target's centre. Without orbits: towards the rock now.
+    /// How the rock comes in: the impact point, its angle above the horizontal and the side it comes from. They come from its velocity
+    /// relative to the target's turning ground at the impact point (<see cref="ColonySurfacePatch.GroundVelocity"/>, at the predicted
+    /// impact). The impact point is the scenario's (<see cref="DoomsdayAsteroidDB.ImpactLatitudeDeg"/>) when it sets one, else where
+    /// the rock's path meets the surface (<see cref="ImpactPoint"/>). When the path does not come down at that point (a save from
+    /// before the orbit was aimed at it, with the point on the far side), the stored <see cref="DoomsdayAsteroidDB.ImpactAngleDeg"/>
+    /// is used, with the side from the path.
+    /// </summary>
+    public static DoomApproach Approach(Entity asteroid, Entity target, DoomsdayAsteroidDB doom)
+    {
+        var at = doom.PredictedImpactDate;
+        var up = ImpactPoint(asteroid, target, at);
+        if (doom.ImpactLatitudeDeg is { } lat && doom.ImpactLongitudeDeg is { } lon)
+        {
+            var site = ColonySites.Up(lat, lon);
+            up = new Vec3d(site.X, site.Y, site.Z);
+        }
+        double radius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
+        if (ApproachVelocity(asteroid, target, at) is not { } v)
+            return new DoomApproach(up, doom.ImpactAngleDeg, 0, false);
+        var patch = ColonySurfacePatch.At(target.Id, doom.TargetName, radius, ColonySurfacePatch.DefaultGravityMs2, up);
+        var (angle, from) = patch.Incoming(v - ColonySurfacePatch.GroundVelocity(target, up, radius));
+        return angle >= MinPathAngleDeg ? new DoomApproach(up, angle, from, true) : new DoomApproach(up, doom.ImpactAngleDeg, from, false);
+    }
+
+    /// <summary>A path shallower than this at the impact point does not come down there (Pulsar's choice).</summary>
+    public const double MinPathAngleDeg = 5;
+
+    /// <summary>
+    /// Where the rock meets the target: where its path, at <paramref name="at"/>, first meets the target's surface, as a unit vector
+    /// from the target's centre. Its path is a straight line through where its orbit has it at that date, along its velocity relative
+    /// to the target. An orbit aimed at the target's centre (saves from before 2026-12-16) gives the point straight under the approach.
+    /// A path that misses the target also gives that point. Without orbits: towards the rock now.
     /// </summary>
     public static Vec3d ImpactPoint(Entity asteroid, Entity target, DateTime at)
     {
         if (ApproachVelocity(asteroid, target, at) is { } rel)
+        {
+            var d = rel.Normalized();
+            double radius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
+            if (RelativePosition(asteroid, target, at) is { } p && radius > 0)
+            {
+                // p + d s on the sphere, the first crossing.
+                double b = p.Dot(d), c = p.Dot(p) - radius * radius, disc = b * b - c;
+                if (disc >= 0)
+                    return (p + d * (-b - Math.Sqrt(disc))).Normalized();
+            }
             return (rel * -1).Normalized();
-        var d = asteroid.GetDataBlob<PositionDB>().AbsolutePosition - target.GetDataBlob<PositionDB>().AbsolutePosition;
-        var toward = new Vec3d(d.X, d.Y, d.Z);
+        }
+        var dd = asteroid.GetDataBlob<PositionDB>().AbsolutePosition - target.GetDataBlob<PositionDB>().AbsolutePosition;
+        var toward = new Vec3d(dd.X, dd.Y, dd.Z);
         return toward.Length > 1e-9 ? toward.Normalized() : new Vec3d(0, 0, 1);
+    }
+
+    /// <summary>The rock's position relative to the target at <paramref name="at"/>, from the two orbits; null without them.</summary>
+    static Vec3d? RelativePosition(Entity asteroid, Entity target, DateTime at)
+    {
+        if (!asteroid.TryGetDataBlob<OrbitDB>(out var rockOrbit) || rockOrbit.Parent == null)
+            return null;
+        var p = OrbitMath.GetPosition(rockOrbit, at);
+        var rel = new Vec3d(p.X, p.Y, p.Z);
+        if (rockOrbit.Parent.Id == target.Id)
+            return rel;
+        if (target.TryGetDataBlob<OrbitDB>(out var targetOrbit) && targetOrbit.Parent?.Id == rockOrbit.Parent.Id)
+        {
+            var t = OrbitMath.GetPosition(targetOrbit, at);
+            return rel - new Vec3d(t.X, t.Y, t.Z);
+        }
+        return null;
     }
 
     /// <summary>The rock's velocity relative to the target at <paramref name="at"/>, from the two orbits; null without an orbit.</summary>

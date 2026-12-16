@@ -91,6 +91,12 @@ public sealed class ImpactCinematic
     /// <summary>The isometric follow camera's tilt above the horizontal from the flash on, degrees (Pulsar's choice).</summary>
     public const double IsometricPitchDeg = 40;
     /// <summary>
+    /// How far round from the side the rock comes from the follow camera stands, degrees (Pulsar's choice, since 2026-12-16). Before,
+    /// it stood on that side, behind the rock, so the rock flew along the line of sight and every path looked straight down. From
+    /// 60° off it, the path crosses the view at its slant, and the camera still looks along it somewhat.
+    /// </summary>
+    public const double SideOnDeg = 60;
+    /// <summary>
     /// The isometric camera's tilt once it is fully pulled back to the whole planet (Pulsar's choice): from there, 40° would put the
     /// impact site and the spreading veil on the planet's upper limb, so it eases this far towards top-down past 1.2 radii out.
     /// </summary>
@@ -126,6 +132,10 @@ public sealed class ImpactCinematic
     public double AngleDeg { get; }
     /// <summary>The side the rock comes from, degrees clockwise from north at the impact point.</summary>
     public double FromBearingDeg { get; }
+    /// <summary>What comes in, for the labels: "rock", "round", "missile", "beam".</summary>
+    public string Noun { get; init; } = "rock";
+    /// <summary>A beam: drawn as a column of light down its path instead of a falling body.</summary>
+    public bool IsBeam { get; init; }
     public double EnergyMt { get; }
 
     public double TransientRadiusM { get; }
@@ -373,9 +383,10 @@ public sealed class ImpactCinematic
     /// </remarks>
     public static ImpactCinematic Build(string title, CinematicScale scale, DS.ColonyImpactContext ctx, ColonyCrater crater, string bodyName, double bodyRadiusM,
         double gravityMs2, bool air, double waterShare, double rockDiameterM, double speedMs, double angleDeg, double fromBearingDeg,
-        IReadOnlyList<CinematicCell> cells, CinematicVeil? veil = null, AtmosphericEntry? entry = null, double burstAltitudeM = 0)
+        IReadOnlyList<CinematicCell> cells, CinematicVeil? veil = null, AtmosphericEntry? entry = null, double burstAltitudeM = 0, string noun = "rock",
+        bool beam = false)
         => new(title, scale, ctx, crater, bodyName, bodyRadiusM, gravityMs2, air, waterShare, rockDiameterM, speedMs, angleDeg, fromBearingDeg, cells, veil,
-            entry, burstAltitudeM);
+            entry, burstAltitudeM) { Noun = noun, IsBeam = beam };
 
     // ================================================================ physics timing
 
@@ -766,7 +777,8 @@ public sealed class ImpactCinematic
     static double SoftMin(double a, double b) => 1 / SoftMax(1 / a, 1 / b);
 
     /// <summary>
-    /// The follow camera at <paramref name="playS"/>: before the impact it rides behind and above the rock, its distance shrinking with
+    /// The follow camera at <paramref name="playS"/>: before the impact it rides above the rock and <see cref="SideOnDeg"/> round from
+    /// behind it, so a slanting path reads as a slant on the screen and not as a streak straight down; its distance shrinking with
     /// the rock's, Google Earth style on a log scale, from the planet (or the region) to <see cref="CloseM"/>; after it, it pulls back to keep
     /// three times the spreading front's radius in view; a planet-scale cinematic ends looking at the whole planet while the veil spreads.
     /// <see cref="CinematicCameraStyle.Isometric"/> (the default) eases from the approach's tilt to <see cref="IsometricPitchDeg"/> as it
@@ -801,7 +813,7 @@ public sealed class ImpactCinematic
         if (style == CinematicCameraStyle.Isometric)
             pitch -= FlattenAt(d) * (IsometricPitchDeg - IsometricLowPitchDeg);
         double after = Math.Clamp((playS - PlayAt(0)) / Math.Max(TotalS - PlayAt(0), 1e-9), 0, 1);
-        double yaw = FromBearingDeg + 20 * after;
+        double yaw = FromBearingDeg + SideOnDeg + 20 * after;
         // Close in, the camera looks between the rock and the impact point; pulled back past 1.2 radii (so the eye stays well above the
         // ground), at the planet's centre (planet scale).
         // Over an air burst it looks halfway up to the burst (where it looked as the rock got there).
