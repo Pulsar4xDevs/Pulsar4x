@@ -295,6 +295,74 @@ public class Designer3DTests
     }
 
     /// <summary>
+    /// designer-fixes item 2: a click on a part only selects it. The plan editor, headless (ImGui with no renderer), is clicked
+    /// (pressed and let go without moving) all over the Cargo Courier's plan, whose crew bunks sit off the 0.1 m grid; nothing
+    /// moves. (The press used to snap the part's centre to the grid, and the release laid the ship out again round it.)
+    /// </summary>
+    [Test]
+    public void ClickingParts_InThePlanEditor_MovesNothing()
+    {
+        var design = Copy("Cargo Courier");
+        design.GetOrCreateLayout(_store);
+        var before = design.Layout!;
+        Assume.That(before.Slots.Any(s => ShipLayoutView.Snap(s.RectM.Centre.X) != s.RectM.Centre.X || ShipLayoutView.Snap(s.RectM.Centre.Y) != s.RectM.Centre.Y),
+            Is.True, "some part sits off the grid");
+        var editor = new ShipLayoutEditor();
+        SDL3.SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
+        SDL3.SDL.SetHint("SDL_RENDER_DRIVER", "software");
+        Assume.That(SDL3.SDL.Init(SDL3.SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL3.SDL.GetError());
+        IntPtr window = IntPtr.Zero, renderer = IntPtr.Zero, context = IntPtr.Zero;
+        try
+        {
+            Assert.That(SDL3.SDL.CreateWindowAndRenderer("layout", 1400, 800, 0, out window, out renderer), Is.True, SDL3.SDL.GetError());
+            context = ImGuiNET.ImGui.CreateContext();
+            ImGuiNET.ImGui.SetCurrentContext(context);
+            var io = ImGuiNET.ImGui.GetIO();
+            io.DisplaySize = new System.Numerics.Vector2(1400, 800);
+            io.DeltaTime = 1f / 60;
+            var imgui = new ImGuiSDL3Renderer(renderer);
+            bool edited = false;
+            void Frame()
+            {
+                imgui.NewFrame();
+                ImGuiNET.ImGui.NewFrame();
+                ImGuiNET.ImGui.SetNextWindowPos(System.Numerics.Vector2.Zero);
+                ImGuiNET.ImGui.SetNextWindowSize(io.DisplaySize);
+                ImGuiNET.ImGui.Begin("layout", ImGuiNET.ImGuiWindowFlags.NoDecoration);
+                edited |= editor.Display(design, _store, new System.Numerics.Vector2(1380, 780));
+                ImGuiNET.ImGui.End();
+                ImGuiNET.ImGui.Render();
+                imgui.RenderDrawData(ImGuiNET.ImGui.GetDrawData());
+            }
+            Frame();
+            // The plan canvas: below the toolbar, left of the layout check (and its snap buttons).
+            for (float y = 60; y < 760; y += 30)
+                for (float x = 20; x < 900; x += 30)
+                {
+                    io.AddMousePosEvent(x, y);
+                    Frame();
+                    io.AddMouseButtonEvent(0, true);
+                    Frame();
+                    io.AddMouseButtonEvent(0, false);
+                    Frame();
+                }
+            Assert.That(edited, Is.False, "no click edited the layout");
+            Assert.That(ShipDesignLayout.SamePlan(before, design.Layout!), Is.True, "every part where it was");
+            Assert.That(design.Layout!.Slots.Any(s => s.Pinned), Is.False, "nothing pinned");
+        }
+        finally
+        {
+            if (context != IntPtr.Zero)
+                ImGuiNET.ImGui.DestroyContext(context);
+            if (renderer != IntPtr.Zero)
+                SDL3.SDL.DestroyRenderer(renderer);
+            if (window != IntPtr.Zero)
+                SDL3.SDL.DestroyWindow(window);
+            SDL3.SDL.Quit();
+        }
+    }
+
+    /// <summary>
     /// designer-fixes: the Ob'enn Dropship's four warp drives once hung the scene build (a ring placed aft of another was, by
     /// rounding, still "touching" it, for ever). It builds, each drive's ring in its own place.
     /// </summary>

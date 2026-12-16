@@ -553,9 +553,13 @@ namespace Pulsar4X.Client
                 }
                 else if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
                 {
+                    // A click only selects: nothing moves until the mouse has moved past ImGui's drag threshold. (The grid snap
+                    // below would otherwise move a part whose centre is off the grid on the press itself, and the release would
+                    // then lay the ship out again round it.)
+                    bool dragging = _dragMoved || ImGui.IsMouseDragging(ImGuiMouseButton.Left);
                     double x = ShipLayoutView.Snap(plan.X + _dragOffset.X);
                     double y = ShipLayoutView.Snap(plan.Y + _dragOffset.Y);
-                    if (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y || free != _dragFree)
+                    if (dragging && (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y || free != _dragFree))
                     {
                         // The twin follows at the mirror image; with Shift held it goes back to where it was and stays.
                         if (free)
