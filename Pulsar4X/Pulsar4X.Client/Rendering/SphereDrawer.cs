@@ -88,10 +88,22 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Triangles drawn in the last <see cref="Draw"/>.</summary>
         public int LastTriangles { get; private set; }
 
+        /// <summary>A sphere's night-side brightness: a little above the small disc's <see cref="LitDisc.Ambient"/>, since a
+        /// close-up shows a large stretch of night ground that should stay readable.</summary>
+        public const float Ambient = 0.3f;
+        /// <summary>How far past the terminator (in the cosine to the star) the light fades out: a soft edge, not a hard line.</summary>
+        public const double Twilight = 0.15;
+
         /// <summary>A sphere's brightness where the cosine between its surface normal and the direction to the star is
-        /// <paramref name="cosToStar"/>: Lambert plus <see cref="LitDisc.Ambient"/>. Shared by the mesh and the patch.</summary>
+        /// <paramref name="cosToStar"/>: <see cref="Ambient"/> on the night side, rising from <see cref="Twilight"/> past the
+        /// terminator to 1 in full sun along an ease-out curve (1 - (1 - t)²). That lifts the half-lit ground most of a tilted
+        /// close-up shows (the star lies in the map's plane) without a crease at the terminator, and full sun stays at 1, so the
+        /// day side is not washed out. Shared by the mesh and the patch.</summary>
         public static float Shade(double cosToStar)
-            => LitDisc.Ambient + (1 - LitDisc.Ambient) * (float)Math.Max(0, cosToStar);
+        {
+            double t = Math.Clamp((cosToStar + Twilight) / (1 + Twilight), 0, 1);
+            return Ambient + (1 - Ambient) * (float)(1 - (1 - t) * (1 - t));
+        }
 
         /// <summary>
         /// Draws the sphere centred at (cx, cy) with radius <paramref name="radiusPx"/>. <paramref name="radii"/> (per vertex,

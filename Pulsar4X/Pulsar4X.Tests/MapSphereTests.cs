@@ -187,6 +187,21 @@ public class MapSphereTests
         }
     }
 
+    /// <summary>The sphere's light: the night side at its ambient, full sun at 1, a soft terminator, the half-lit ground
+    /// brighter than plain Lambert, and never darker toward the star.</summary>
+    [Test]
+    public void Shade_NightReadable_DayNotWashedOut()
+    {
+        Assert.That(SphereDrawer.Shade(-0.5), Is.EqualTo(SphereDrawer.Ambient));
+        Assert.That(SphereDrawer.Shade(1), Is.EqualTo(1f).Within(1e-6));
+        Assert.That(SphereDrawer.Ambient, Is.GreaterThan(LitDisc.Ambient));
+        Assert.That(SphereDrawer.Shade(0), Is.GreaterThan(SphereDrawer.Ambient).And.LessThan(0.5f), "a soft edge at the terminator");
+        float lambert = LitDisc.Ambient + (1 - LitDisc.Ambient) * 0.3f;
+        Assert.That(SphereDrawer.Shade(0.3), Is.GreaterThan(lambert + 0.1f), "half-lit ground lifted");
+        for (double c = -1; c < 1; c += 0.01)
+            Assert.That(SphereDrawer.Shade(c + 0.01), Is.GreaterThanOrEqualTo(SphereDrawer.Shade(c)));
+    }
+
     [Test]
     public void Frames_RoundTrip()
     {
