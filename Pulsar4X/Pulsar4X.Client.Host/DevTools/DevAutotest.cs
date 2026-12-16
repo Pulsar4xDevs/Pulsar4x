@@ -35,6 +35,15 @@ namespace Pulsar4X.Client
         const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
         /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
         public const string BombardFlag = "--dev-autotest-bombard";
+        /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's ground attack missile on the hostile colony in play, and its cinematic (<see cref="StrikeScript"/>).</summary>
+        public const string MissileFlag = "--dev-autotest-missile-strike";
+        /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's laser on the hostile colony, and its cinematic (<see cref="StrikeScript"/>).</summary>
+        public const string BeamFlag = "--dev-autotest-beam-strike";
+        /// <summary>With <see cref="Flag"/> and <see cref="MissileFlag"/>: the missile comes down at its real speed, with a skin of titanium armour on it.</summary>
+        public const string ArmouredFlag = "--dev-autotest-armoured";
+        /// <summary>With <see cref="Flag"/>: a point defence round on a bare Dart and on an armoured one, through DamageSim3D (<see cref="PointDefenceScript"/>).</summary>
+        public const string PointDefenceFlag = "--dev-autotest-missile-pd";
+        const string StrikeScenario = "Pulsar4x.Scenario.OrbitalStrikeQA";
         /// <summary>With <see cref="Flag"/>: the DamageSim3D X-ray of the Truman, the Tachi and the Tanker, a hit on the Tanker's tank (<see cref="PlacedHullsScript"/>).</summary>
         public const string PlacedHullsFlag = "--dev-autotest-placed-hulls";
         /// <summary>With <see cref="Flag"/>: the Hit Replay camera across the hits of a combined replay and its three modes instead (<see cref="CameraScript"/>).</summary>
@@ -72,6 +81,14 @@ namespace Pulsar4X.Client
 
         public static bool BombardFrom(string[] args) => args.Any(a => string.Equals(a, BombardFlag, StringComparison.OrdinalIgnoreCase));
 
+        public static bool MissileFrom(string[] args) => args.Any(a => string.Equals(a, MissileFlag, StringComparison.OrdinalIgnoreCase));
+
+        public static bool BeamFrom(string[] args) => args.Any(a => string.Equals(a, BeamFlag, StringComparison.OrdinalIgnoreCase));
+
+        public static bool ArmouredFrom(string[] args) => args.Any(a => string.Equals(a, ArmouredFlag, StringComparison.OrdinalIgnoreCase));
+
+        public static bool PointDefenceFrom(string[] args) => args.Any(a => string.Equals(a, PointDefenceFlag, StringComparison.OrdinalIgnoreCase));
+
         public static bool PlacedHullsFrom(string[] args) => args.Any(a => string.Equals(a, PlacedHullsFlag, StringComparison.OrdinalIgnoreCase));
 
         public static bool CameraFrom(string[] args) => args.Any(a => string.Equals(a, CameraFlag, StringComparison.OrdinalIgnoreCase));
@@ -79,14 +96,14 @@ namespace Pulsar4X.Client
         public static bool TutorialFrom(string[] args) => args.Any(a => string.Equals(a, TutorialFlag, StringComparison.OrdinalIgnoreCase));
 
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool placedHulls = false, bool replayCamera = false, bool tutorial = false)
+            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -518,9 +535,11 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// The bombardment play test (<see cref="BombardFlag"/>): the quickstart Earth colony struck from orbit by one heavy kinetic
-        /// round (a 10 t tungsten rod at 10 km/s, aimed at the City Hall) through the game's own ground strike, which keeps a Hit Replay
-        /// with the impact cinematic; then the Impact tab at its key moments and an MP4.
+        /// The bombardment play test (<see cref="BombardFlag"/>): the quickstart Earth colony struck by one heavy kinetic round (a 10 t
+        /// tungsten rod 0.3 m across, nose first with the railgun slug's drag coefficient, aimed at the City Hall) fired at 5 km/s from a ship in low orbit 637 km up and 12 degrees of longitude west of
+        /// the colony, heading east. The round flies the solved arc (<see cref="GroundStrike.Ballistic"/>) and lands as a salvo does
+        /// (<see cref="Pulsar4X.Weapons.KineticSalvoProcessor"/>), through the game's own ground strike, which takes it through the air and
+        /// keeps a Hit Replay with the impact cinematic; then the Impact tab at its key moments and an MP4.
         /// </summary>
         IEnumerable<int> BombardScript()
         {
@@ -538,12 +557,46 @@ namespace Pulsar4X.Client
             yield return 30;
             var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
             var hall = site.Cells.FirstOrDefault(c => c.Kind == "admin") ?? site.Cells[0];
-            const double mass = 10_000, down = 10_000, along = 2_000, tungsten = 19_300;
-            double radius = Math.Cbrt(3 * mass / (4 * Math.PI * tungsten));
-            var round = Pulsar4X.Weapons.GroundStrike.KineticRound(mass, down, along, "tungsten", radius, "a kinetic rod from orbit");
-            var outcome = Pulsar4X.Weapons.GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, null,
-                "a kinetic rod from orbit", game.TimePulse.GameGlobalDateTime);
-            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten (r {radius:0.00} m) at {Math.Sqrt(down * down + along * along):0} m/s aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
+
+            // The shooter, as the Orbital Strike QA start places its frigate.
+            var body = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+            var faction = game.Factions[colony.FactionOwnerID];
+            // Any ship design will do (the shooter only gives the position and velocity); the player's faction may have none of its own.
+            var design = game.Factions.Values.Where(f => f.HasDataBlob<Pulsar4X.Factions.FactionInfoDB>())
+                .SelectMany(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values).First();
+            double bodyRadius = body.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM, bodyMass = body.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().MassDry;
+            var siteUp = Pulsar4X.Orbital.Vector3.Normalise(colony.GetDataBlob<PositionDB>().RelativePosition);
+            double turn = -12 * Math.PI / 180;
+            var up = new Pulsar4X.Orbital.Vector3(siteUp.X * Math.Cos(turn) - siteUp.Y * Math.Sin(turn), siteUp.X * Math.Sin(turn) + siteUp.Y * Math.Cos(turn), siteUp.Z);
+            var east = Pulsar4X.Orbital.Vector3.Normalise(Pulsar4X.Orbital.Vector3.Cross(new Pulsar4X.Orbital.Vector3(0, 0, 1), up));
+            var position = up * (bodyRadius + 637_000);
+            var velocity = east * Math.Sqrt(Pulsar4X.Orbital.GeneralMath.StandardGravitationalParameter(bodyMass + design.MassPerUnit) / position.Length());
+            var orbit = Pulsar4X.Orbits.OrbitDB.FromVector(body, design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
+            var ship = ShipFactory.CreateShip(design, faction, orbit, body, "Bombard Test Ship");
+            if (!GroundStrike.TryGetGeometry(ship, colony, out var g, out var block))
+            {
+                Log($"The ship cannot strike the colony: {block}");
+                yield break;
+            }
+            const double mass = 10_000, muzzle = 5_000, tungsten = 19_300;
+            var shot = GroundStrike.Ballistic(g, muzzle);
+            Log(FormattableString.Invariant($"Shooter {g.AltitudeM / 1000:0} km up at {g.ShooterVelocity.Length():0} m/s, {GroundStrike.ElevationDeg(ship.GetDataBlob<PositionDB>().AbsolutePosition, colony):0.0} deg above the colony's horizon; ")
+                + FormattableString.Invariant($"the arc at {muzzle:0} m/s: miss {shot.MissM:0.0} m, {shot.TimeOfFlightS:0} s, at the top of the air {shot.ArrivalVelocity.Length():0} m/s, {shot.AngleDeg:0.0} deg, from {shot.FromBearingDeg:0}"));
+            // As KineticSalvoProcessor.LandOnGround: down and along in the colony's east-west side cut, and the side it comes from.
+            var v = shot.ArrivalVelocity;
+            double vertical = Pulsar4X.Orbital.Vector3.Dot(v, g.Up);
+            var flat = v - g.Up * vertical;
+            var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(body.Id, "", 1, 1, new Pulsar4X.Damage.Abstractions.Vec3d(g.Up.X, g.Up.Y, g.Up.Z));
+            var (angle, from) = patch.Incoming(new Pulsar4X.Damage.Abstractions.Vec3d(v.X, v.Y, v.Z));
+            double along = flat.Length() * (Pulsar4X.Orbital.Vector3.Dot(flat, new Pulsar4X.Orbital.Vector3(patch.East.X, patch.East.Y, patch.East.Z)) < 0 ? -1 : 1);
+            // A rod 0.3 m across (7.3 m long), flying nose first with the railgun slug's drag coefficient from kinetics.json.
+            const double radius = 0.15;
+            double drag = double.Parse(game.StartingGameData.ComponentTemplates["railgun"].Properties.Single(p => p.Name == "Drag Coefficient").PropertyFormula,
+                System.Globalization.CultureInfo.InvariantCulture);
+            var round = GroundStrike.KineticRound(mass, -vertical, along, "tungsten", radius, "a kinetic rod from orbit") with { DragCoefficient = drag };
+            var outcome = GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, ship,
+                "a kinetic rod from orbit", game.TimePulse.GameGlobalDateTime, new GroundApproach(from, angle));
+            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten rod (r {radius:0.00} m, {mass / (tungsten * Math.PI * radius * radius):0.0} m long, C_D {drag}) at {v.Length():0} m/s, {angle:0.0} deg from {from:0}, aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
             var viewer = DamageReplayWindow.GetInstance();
             viewer.SetActive();
             yield return SettleFrames;
@@ -553,8 +606,205 @@ namespace Pulsar4X.Client
                 Log("No replay with a cinematic was stored");
                 yield break;
             }
-            foreach (int w in Cinematic(viewer, "b01-bombard", "bombardment-cinematic"))
+            foreach (int w in Cinematic(viewer, "b01-bombard", "bombard-slant"))
                 yield return w;
+        }
+
+        /// <summary>
+        /// The missile or beam strike play test (<see cref="MissileFlag"/>, <see cref="BeamFlag"/>): the Orbital Strike QA start, its
+        /// frigate's missile tube or laser targeted on the hostile colony's warehouse and opened fire, the clock run until the colony is
+        /// struck (the game's own fire control, missile flight or beam, and ground strike, which keeps the Hit Replay with the
+        /// cinematic); then the Impact tab at its key moments and an MP4.
+        /// </summary>
+        IEnumerable<int> StrikeScript(bool missile, bool armoured = false)
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {StrikeScenario}");
+            var activation = lifecycle.QuickstartScenario(StrikeScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            var colony = Pulsar4X.Factions.OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+            var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+                .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == Pulsar4X.Factions.OrbitalStrikeQaStart.ShipDesignId);
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 30;
+            var fireControls = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+                .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>()).ToList();
+            var fc = fireControls.First(f => f.GetChildrenInstances().Length == 1 && (missile
+                ? f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>()
+                : f.GetChildrenInstances()[0].Design.HasAttribute<GenericBeamWeaponAtb>()));
+            var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse");
+            if (missile)
+            {
+                // The ground attack missile (its suite's Ground Attack guidance, a liquid engine it relights); armoured: the same with
+                // 2 mm of titanium over it.
+                var factionInfo = game.Factions[ship.FactionOwnerID].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+                var design = factionInfo.MissileDesigns[Pulsar4X.Factions.OrbitalStrikeQaStart.GroundAttackMissileId];
+                if (armoured)
+                {
+                    design = new OrdnanceDesign(factionInfo, design.Name + " (2 mm titanium)", design.WetMass - design.DryMass, design.Components,
+                        armor: (game.StartingGameData.Armor["titanium-armor"], 2));
+                    Pulsar4X.Storage.CargoTransferProcessor.AddStartingCount(ship, design, 4);
+                }
+                if (!fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(design))
+                {
+                    Log($"{design.Name} does not fit the tube");
+                    yield break;
+                }
+                Log(FormattableString.Invariant($"Loaded {design.Name}: {design.WetMass:0} kg, {design.DeltaV_ms:0} m/s of Δv"));
+            }
+            var now = game.TimePulse.GameGlobalDateTime;
+            SetTargetFireControlOrder.CreateCommand(game, now, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, warehouse.SlotId);
+            SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
+            GroundStrike.TryGetGeometry(ship, colony, out var g, out var block);
+            Log(FormattableString.Invariant($"{(missile ? "Missile" : "Laser")} from {NameOf(ship)} at {g.AltitudeM / 1000:0} km, {GroundStrike.ElevationDeg(ship.GetDataBlob<PositionDB>().AbsolutePosition, colony):0.0} deg above {NameOf(colony)}'s horizon ({block}), at its {warehouse.Design.Name}"));
+            long impacts = 0;
+            var sw = Stopwatch.StartNew();
+            var bodyPos = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<PositionDB>();
+            double bodyRadius = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM;
+            // Until a strike on an installation keeps a replay of the colony (a beam's pulses on open ground keep none; the colony's
+            // turret's hits on the frigate keep the frigate's). The ground attack missile launches at once and coasts round (launch now,
+            // burn later: the colony is too close for a burn now) to its de-orbit burn about an hour and a half on, then flies down for
+            // about ten minutes; while it coasts the clock runs a minute a step.
+            Entity? flown = null;
+            double fastest = 0;
+            for (int i = 0; i < 3000 && !game.Damage.Replays.Snapshot().Any(r => r.TargetId == colony.Id); i++)
+            {
+                var flying = missile ? ship.Manager!.GetAllDataBlobsOfType<Pulsar4X.Weapons.MissileGuidanceDB>().FirstOrDefault(m => m.LaunchedById == ship.Id) : null;
+                bool coasting = flying?.BurnAt is { } burnAt && burnAt > game.TimePulse.GameGlobalDateTime.AddSeconds(90);
+                StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(missile && (coasting || (flying == null && flown == null)) ? 60 : 2));
+                impacts = colony.TryGetDataBlob<ColonyStrikeDB>(out var st) ? st.Impacts : 0;
+                if (flying?.OwningEntity is { IsValid: true } m)
+                {
+                    if (flown == null)
+                        Log(FormattableString.Invariant($"Launched at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}, {(m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km from the colony")
+                            + (flying.BurnAt is { } at ? FormattableString.Invariant($", coasting to its de-orbit burn at {at:HH:mm:ss} ({flying.PlannedBurn.Length():0} m/s)") : ""));
+                    flown = m;
+                    double speed = m.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+                    fastest = Math.Max(fastest, speed);
+                    if (i % 10 == 0 || flying.Braking)
+                        Log(FormattableString.Invariant($"   {(m.GetDataBlob<PositionDB>().AbsolutePosition - bodyPos.AbsolutePosition).Length() - bodyRadius:0} m up, {speed:0} m/s, {flying.Phase}, predicted miss {flying.GroundMissM:0} m, Δv left {m.GetDataBlob<NewtonThrustAbilityDB>().DeltaV:0} m/s"));
+                }
+                yield return 1;
+            }
+            if (missile)
+            {
+                Log(FormattableString.Invariant($"Fastest {fastest:0} m/s"));
+                foreach (var line in ship.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var shipBook) ? shipBook.Entries.Where(e => e.Text.Contains("Ground Attack")).Take(10) : Enumerable.Empty<GameEngine.Engine.Orders.ShipLogEntry>())
+                    Log("   " + line.Text);
+            }
+            var record = colony.TryGetDataBlob<ColonyStrikeDB>(out var r) ? r : null;
+            Log($"Clock at {game.TimePulse.GameGlobalDateTime:HH:mm:ss} after {sw.Elapsed.TotalSeconds:0.0} s: struck {record?.Impacts ?? 0}, killed {record?.Casualties ?? 0:N0}, destroyed {record?.InstallationsDestroyed ?? 0}");
+            foreach (var line in colony.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var book) ? book.Entries.TakeLast(6) : Enumerable.Empty<GameEngine.Engine.Orders.ShipLogEntry>())
+                Log("   " + line.Text);
+            if (impacts == 0)
+                yield break;
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            yield return SettleFrames;
+            viewer.AutotestToggleMaximised();
+            if (!viewer.AutotestSelectNewestCinematic())
+            {
+                Log("No replay with a cinematic was stored");
+                yield break;
+            }
+            foreach (int w in Cinematic(viewer, missile ? armoured ? "a01-armoured" : "m01-missile" : "l01-beam", missile ? armoured ? "armoured-missile-strike" : "missile-strike" : "beam-strike"))
+                yield return w;
+        }
+
+        /// <summary>
+        /// The missile point defence play test (<see cref="PointDefenceFlag"/>): the Expanse Flashpoint, DamageSim3D for every fight; a Dart
+        /// 5 km out closing at 3 km/s on a ship with a point defence mount, and one round of that mount striking it
+        /// (<see cref="MissileDamage.PointDefenceRound"/> and <see cref="MissileDamage.Resolve"/>, as <see cref="PointDefenceProcessor"/>
+        /// does); then the same on a Dart with 5 mm of stainless steel armour. Each hit's Hit Replay: the 3D X-ray, the plan, an MP4.
+        /// </summary>
+        IEnumerable<int> PointDefenceScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {Scenario}");
+            var activation = lifecycle.QuickstartScenario(Scenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            game.Settings.DamageEngineId = DamageEngineRegistry.DamageSim3DEngineId;
+            game.Settings.UseSimpleForOutOfViewNpcCombat = false;
+            game.Damage.ResetEngines();
+            game.Damage.Replays.CaptureAll = true;
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 30;
+
+            var owner = game.Factions.Values.First(f => f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var i) && i.MissileDesigns.Values.Any(d => d.Name == "Dart"));
+            var info = owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            var dart = info.MissileDesigns.Values.First(d => d.Name == "Dart");
+            var armoured = new OrdnanceDesign(info, "Dart", dart.WetMass - dart.DryMass, dart.Components, armor: (game.StartingGameData.Armor["stainless-steel-armor"], 5));
+            Entity? defender = null;
+            PointDefenceAtb? mount = null;
+            foreach (var s in game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Where(s => s.FactionOwnerID != owner.Id))
+            {
+                mount = s.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Select(c => c.Design.TryGetAttribute<PointDefenceAtb>(out var a) ? a : null)
+                    .FirstOrDefault(a => a is { HasRound: true });
+                if (mount != null)
+                {
+                    defender = s;
+                    break;
+                }
+            }
+            if (defender == null || mount == null)
+            {
+                Log("No ship with a point defence mount that fires a round");
+                yield break;
+            }
+            Log(FormattableString.Invariant($"Defender {NameOf(defender)}: {mount.RoundMass_kg:0.###} kg {mount.RoundMaterialId} round, {mount.RoundCalibre_m * 1000:0} mm, {mount.MuzzleVelocity_ms:0} m/s"));
+            var viewer = DamageReplayWindow.GetInstance();
+            int n = 0;
+            foreach (var design in new[] { dart, armoured })
+            {
+                n++;
+                // A Dart launched by a ship of its side at the defender (the game's own launch), taken 5 km out, nose on, closing at 3 km/s.
+                var launch = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Where(s => s.FactionOwnerID == owner.Id && s.Manager == defender.Manager)
+                    .SelectMany(s => s.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Select(c => (ship: s, launcher: c.Design.TryGetAttribute<MissileLauncherAtb>(out var l) ? l : null)))
+                    .FirstOrDefault(x => x.launcher != null && x.launcher.CanLoadOrdnance(design));
+                if (launch.launcher == null)
+                {
+                    Log($"No launcher of faction {owner.Id} in {NameOf(defender)}'s system takes {design.Name} ({design.BodyDiameter_m * 1000:0} mm)");
+                    continue;
+                }
+                Pulsar4X.Storage.CargoTransferProcessor.AddStartingCount(launch.ship, design, 1);
+                var missile = MissileProcessor.LaunchMissile(launch.ship, defender, launch.launcher, design, 1);
+                if (missile == null)
+                {
+                    Log($"{NameOf(launch.ship)} did not launch {design.Name}");
+                    continue;
+                }
+                var facing = missile.GetDataBlob<MissileGuidanceDB>().Facing;
+                var offset = -facing * 5000;
+                var velocity = facing * 3000;
+                var round = MissileDamage.PointDefenceRound(missile, mount, offset, velocity, "point defence");
+                ulong seed = SeedTree.Derive(MissileImpactBuilder.MakeSeed(defender.Id, game.TimePulse.GameGlobalDateTime.Ticks), "point-defence-strike", n);
+                var hit = MissileDamage.Resolve(missile, new[] { round }, defender, "point defence", seed);
+                Log(FormattableString.Invariant($"{design.Name}{(design.ArmorThickness_m > 0 ? $" with {design.Armor.thickness:0} mm {design.Armor.type.UniqueID}" : "")}, {design.DryMass:0.0} kg dry: {hit.Describe()} ({hit.EngineId}, {hit.WallTime.TotalMilliseconds:0} ms, replay {hit.ReplaySequence})"));
+                missile.Destroy();
+                viewer.SetActive();
+                yield return SettleFrames;
+                if (!viewer.AutotestSelectNewestRecord())
+                {
+                    Log("No replay was stored");
+                    continue;
+                }
+                string name = design.ArmorThickness_m > 0 ? "pd-armoured" : "pd-bare";
+                foreach (var tab in new[] { "Plan", "Modules", "3D X-ray" })
+                {
+                    viewer.AutotestShowTab(tab);
+                    yield return SettleFrames;
+                    Shot($"p{n:00}-{name}-{FileSafe(tab)}");
+                    yield return 2;
+                }
+                foreach (int w in Export(viewer, name + "-xray"))
+                    yield return w;
+            }
         }
 
         /// <summary>

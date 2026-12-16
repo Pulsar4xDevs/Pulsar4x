@@ -22,6 +22,8 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public bool ActiveLock { get; internal set; }
         /// <summary>The faction has a sensor contact on the target.</summary>
         [JsonProperty] public bool HasContact { get; internal set; }
+        /// <summary>A colony target is below the ship's horizon (or a ship below the colony's): the planet blocks the lock and direct fire.</summary>
+        [JsonProperty] public bool BelowHorizon { get; internal set; }
         /// <summary>Echo × gain over the threshold (1 at the lock range); 0 with no echo.</summary>
         [JsonProperty] public double SignalToNoise { get; internal set; }
         /// <summary>0-1: the better of the lock's strength (from the signal to noise) and the contact's quality.</summary>
@@ -42,6 +44,7 @@ namespace Pulsar4X.Weapons
             Locked = false;
             ActiveLock = false;
             HasContact = false;
+            BelowHorizon = false;
             SignalToNoise = 0;
             Quality = 0;
             LockRange_m = 0;
@@ -59,7 +62,8 @@ namespace Pulsar4X.Weapons
     /// <item>It knows where to point while the faction has a sensor contact on the target, or for <see cref="CueWindow_s"/>
     /// after the target was set or last locked.</item>
     /// <item>An active lock: pointed, and the torch's echo × gain is over its threshold (<see cref="FireControlTorch.SignalToNoise"/> ≥ 1).
-    /// A colony target's echo is its planet's.</item>
+    /// A colony target's echo is its installations' and its bare ground's (<see cref="ColonyEcho"/>); the planet must not stand
+    /// between them (the horizon).</item>
     /// <item><see cref="FireControlTrack.Locked"/> (weapons may fire) is the active lock when <see cref="RequireActiveLock"/>,
     /// else the active lock or the faction's contact.</item>
     /// <item>While locked (or, without an active lock, while the faction has the contact) the estimate is updated from the
@@ -120,12 +124,14 @@ namespace Pulsar4X.Weapons
             Vector3 here = PositionOf(owner);
             Vector3 there = target.GetDataBlob<PositionDB>().AbsolutePosition;
             double range = (there - here).Length();
-            double sigmaRho = EchoSigmaRho(target);
+            double sigmaRho = EchoSigmaRho(target, range, torch.Beam_sr);
             double snr = torch.SignalToNoise(sigmaRho, range);
             track.LockRange_m = torch.LockRange_m(sigmaRho);
-            track.ActiveLock = cued && snr >= 1;
+            // The planet blocks the torch: a colony below the ship's horizon, or a ship below a colony's (docs/plans/space-to-ground-combat.md).
+            track.BelowHorizon = !InSight(owner, here, target, there);
+            track.ActiveLock = cued && snr >= 1 && !track.BelowHorizon;
             track.SignalToNoise = track.ActiveLock ? snr : 0;
-            track.Locked = track.ActiveLock || (!RequireActiveLock && track.HasContact);
+            track.Locked = !track.BelowHorizon && (track.ActiveLock || (!RequireActiveLock && track.HasContact));
 
             double contactQuality = track.HasContact && contact?.SensorInfo != null ? contact.SensorInfo.LatestDetectionQuality.SignalQuality.Percent : 0;
             double lockQuality = track.ActiveLock ? 1 - 1 / Math.Sqrt(snr) : 0;
@@ -142,11 +148,31 @@ namespace Pulsar4X.Weapons
             return track;
         }
 
-        /// <summary>Albedo × cross section, m², the torch sees: a colony's is its planet's.</summary>
-        public static double EchoSigmaRho(Entity target)
+        /// <summary>
+        /// Nothing of a body stands between <paramref name="owner"/> at <paramref name="here"/> and <paramref name="target"/> at
+        /// <paramref name="there"/>: a colony must be above the horizon of a ship (or anything else) orbiting its body, and that ship
+        /// above the colony's (<see cref="GroundStrike.InSightOf(Vector3, Entity)"/>). Anything not orbiting the colony's body is not
+        /// checked: Pulsar's colonies do not turn with their body, so a fixed horizon would hide half the sky from them for good.
+        /// Two ships, or two colonies, are not checked.
+        /// </summary>
+        public static bool InSight(Entity owner, Vector3 here, Entity target, Vector3 there)
         {
-            if (GroundStrike.IsGroundTarget(target) && GroundStrike.BodyOf(target) is { } body && body.TryGetDataBlob<SensorProfileDB>(out var bodyProfile))
-                return bodyProfile.ReflectionCoefficent;
+            bool ownerOnGround = GroundStrike.IsGroundTarget(owner), targetOnGround = GroundStrike.IsGroundTarget(target);
+            if (targetOnGround && !ownerOnGround)
+                return !GroundStrike.OrbitsBodyOf(owner, target) || GroundStrike.InSightOf(here, target);
+            if (ownerOnGround && !targetOnGround)
+                return !GroundStrike.OrbitsBodyOf(target, owner) || GroundStrike.InSightOf(there, owner);
+            return true;
+        }
+
+        /// <summary>
+        /// Albedo × cross section, m², the torch sees. A colony's is its own installations and the bare ground between them
+        /// (<see cref="ColonyEcho"/>), only the share inside the torch's spot of <paramref name="beam_sr"/> at <paramref name="range_m"/>.
+        /// </summary>
+        public static double EchoSigmaRho(Entity target, double range_m = 0, double beam_sr = 0)
+        {
+            if (GroundStrike.IsGroundTarget(target))
+                return ColonyEcho.SigmaRho(target, range_m, beam_sr);
             return target.TryGetDataBlob<SensorProfileDB>(out var profile) ? profile.ReflectionCoefficent : 0;
         }
 

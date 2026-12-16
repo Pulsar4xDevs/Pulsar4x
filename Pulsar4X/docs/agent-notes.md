@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Ground strikes ignore the air
+
+2026-12-16, job impact-trajectory. Kinetic ground strikes now come down through the air: `GroundStrike.Strike` runs each kinetic round through `ThroughTheAir` (`AtmosphericEntry` with the round's PartMat), so the damage takes the slowed, ablated round, or an air burst at its height. Airless bodies are unchanged (plans/colony-impact.md §4.3).
+
 ### Damage results do not report lost tank contents
 
 2026-12-15. Contract 1.6.0 `DamageResult.ContentsLost`, filled by SandSim 0.9.0 and the DamageSim3D wrapper 0.6.0, applied by the limiting share to ships' stores (`DamageResultApplier.TakeContentsLost`; docs/plans/damagesim3d-full-integration.md §9.3). Colonies still lose contents only with a destroyed store.
@@ -239,9 +243,23 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 
 2026-12-16, job colony-sites. Colonies now stand at their own surface sites (`ColonySites`, plans/colony-impact.md §2.1). `CommandTranslator` (warp with `InsertionPointRelative`, around line 2015) calls `WarpMoveAction.CreateCommand` with the raw destination, so a colony id as the destination puts the insertion offset relative to the colony's surface point and sets no orbit. `CreateCommandEZ` and the client (`WarpOrderWindow` swaps a colony for its planet) are fine. Resolve a colony to its planet (`MoveTargeting.TryResolve`) there if a client ever sends a colony.
 
-### Ground strikes ignore the air
+### Three missile tests fail on DamageBranch 8ff17be97
 
-2026-12-16, job impact-entry. `GroundStrike.ImpactSpeeds` (`GameEngine/Weapons/GroundStrike/GroundStrike.cs`) gives a kinetic round its fired speed plus the fall, with no drag. `AtmosphericEntry` (plans/colony-impact.md §4.2) says Earth's air slows a 10 t tungsten sphere from 10.2 to 4.2 km/s and stops small slugs. The bombardment cinematic draws the slowing but the damage uses the fired speed (§4.3). Whether strikes should take the air is a design question. Not changed.
+2026-12-16, job impact-trajectory. They fail on the untouched base commit as well: `InterceptAccuracyTests.SolFlashpoint_LaunchedInterceptors_CloseOnTheirTargets_AndScoreHits` (93 hits, wants over 150), `MirvCarrierTests.GuidanceTick_BusReleasesLiveMissiles_SharedOverHostileShips_AndIsSpent` (4, wants 2) and `MissileLauncherReworkTests.LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_AndAMissileThatDoesNotFitStaysAboard` (line 279). Not looked into.
+
+### OrbitDB.FromPosition loses the latitude
+
+2026-12-16, job impact-trajectory. `OrbitDB.FromPosition(parent, Vector3, mass, date)` (`GameEngine/Orbits/OrbitDB.cs`, around line 313) keeps the radius and longitude of the position but sets the inclination to atan2(z, r) with the node at 0, so the orbit does not pass through a point off the XY plane: a ship made "over" a colony at 43° N ended up over the equator. Ground strike tests and the Orbital Strike QA start now use `OrbitDB.FromVector`. Also `MoveMath.GetAbsoluteFutureVelocity` gives the parent-relative velocity for an entity on an `OrbitDB` (not the absolute one), so taking the parent's velocity off it is wrong; `GroundStrike.TryGetGeometry` now uses `GetRelativeFutureVelocity`.
+
+### Missiles at a colony fly past it (fixed)
+
+2026-12-16, job impact-trajectory, corrected in job strike-followups. Missiles do feel the planet's gravity: `NewtonionMovementProcessor` steps them with `OrbitalMath.IntegrateOneStep` about their SOI parent (`NewtonMoveDB.ParentMass`). The old `MissileProcessor.GroundArc` launch missed for other reasons. It aimed at the top of the air above the site, nothing steered the missile onto the ground, and the QA missile's solid booster was spent in 15 s. They passed about 130 km up at 9 km/s and self-destructed. Since strike-followups a missile at a colony needs ground attack guidance (`GroundAttackGuidance`, plans/colony-impact.md §4.5).
+
+Lesson for steering a missile onto the ground: resolve the strike from a prediction of where it crosses the top of the air, not from the first 1 s tick below it. On a shallow path the straight line to the ground sweeps kilometres per second.
+
+### The Dart's booster sits at its nose
+
+2026-12-16, job missile-damage. `MissileBody.Compute` and `MissileSceneBuilder` lay a missile's parts nose first in component order, and the Expanse Flashpoint Dart lists its SRB before its warhead (`ExpanseFlashpointStart`, `new OrdnanceDesign(info, "Dart", …, (dartSrb, 1), (frag, 1))`), so the Dart is drawn and hit with its motor at the nose and its warhead behind. Either order the parts payload first in those two, or have the body put the engine aft whatever the order. Not changed: it moves the Dart's picture and its damage scenes.
 
 ### Saves from before 2026-12-12 no longer load
 
@@ -267,3 +285,14 @@ Done 2026-12-16 (job all-in-3d, phase B, Jon's direction): tanks are built from 
 ### A mod's partial edit resets the entry's number and bool fields
 
 2026-12-14. Seen on `mod-data-cleanup` while splitting iodine from hydrogen sulphide. `ModLoader.ApplyModGeneric` copies every non-null property of an edit onto the existing entry. A `double`, `int` or `bool` is never null, so an edit that names only `Weight` of a gas also sets its `BoilingPoint`, `MeltingPoint`, `MinGravity` and the rest to 0 or false. `GasIdMigrationTests.AModThatEditsAnOldId_EditsTheRenamedGas` only checks a string field is kept. The new gas fields `MinTemperature` and `TraceOnly` are nullable to avoid it. Fix would be to apply only the fields present in the JSON payload. Not fixed.
+
+### A ship on an inclined OrbitDB: its velocity gains a radial part while its radius stays fixed
+
+2026-12-16, job strike-followups-2. In the Orbital Strike QA start (the frigate's orbit is inclined to the colony's latitude, built by
+`OrbitDB.FromVector`), `GroundStrike.TryGetGeometry` (position from `PositionDB`, velocity from `MoveMath.GetRelativeFutureVelocity`)
+gives r = 7,015,100 m and a horizontal 7,538 m/s at the start, then r = 6,995,036 m (20 km lower) and the same speed with a radial
+part of -8, -16, -24 m/s on the next three seconds, while r stays at 6,995,036. So position and velocity of an `OrbitDB` ship do not
+agree for an inclined orbit. Ground attack missiles launched from it on successive seconds start on different orbits and pick
+coast times 86 to 89 min apart by more than their launch times. Seen with a throwaway probe; look at the inclined case of the
+OrbitDB position and velocity (OrbitalMath or `MoveMath`). Not changed.
+

@@ -32,6 +32,9 @@ public sealed record BodyDamageRequest(
     /// status, which the engine did not see). Null: stored as the engine gave it.
     /// </summary>
     public Func<DamageReplayRecord, DamageReplayRecord>? DecorateReplay { get; init; }
+
+    /// <summary>Run the engine with its gas and fire simulation off (see <see cref="DamageService.GasOffFor"/>). False: as configured.</summary>
+    public bool GasOff { get; init; }
 }
 
 /// <summary>What <see cref="DamageService.ResolveBody"/> gave.</summary>

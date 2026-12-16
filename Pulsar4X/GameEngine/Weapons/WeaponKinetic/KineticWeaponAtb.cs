@@ -59,6 +59,12 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
     /// <summary>The gun does not fire at a target further than this, metres.</summary>
     [JsonProperty] public double MaxRangeM { get; internal set; }
 
+    /// <summary>
+    /// Drag coefficient of a slug flying nose first through a planet's air (the template's Drag Coefficient; docs/plans/colony-impact.md
+    /// §4.3). 0 for a design from before it: the air then treats the round as a rock (<see cref="Pulsar4X.Colonies.Impact.AtmosphericEntry.DragCoefficient"/>).
+    /// </summary>
+    [JsonProperty] public double DragCoefficient { get; internal set; }
+
     public double ProjectileRadiusM => CaliberM / 2;
     public double MuzzleEnergyJ => KineticBallistics.SlugEnergyJ(SlugMassKg, MuzzleVelocityMs);
     public double EnergyPerShotJ => KineticBallistics.ChargeEnergyJ(SlugMassKg, MuzzleVelocityMs, ChargeEfficiency);
@@ -85,6 +91,16 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         DispersionRad = Math.Max(0, dispersionMrad) / 1000;
         ChargeEfficiency = chargeEfficiency;
         MaxRangeM = maxRangeM;
+    }
+
+    /// <summary>The template's <c>AtbConstrArgs</c> with the slug's <paramref name="dragCoefficient"/> (nose first, in air).</summary>
+    public KineticWeaponAtb(string kind, string materialId, double slugMassKg, double muzzleVelocityMs, double caliberMm,
+        double burstRounds, double cycleTimeS, double magazineRounds, double reloadTimeS, double dispersionMrad,
+        double chargeEfficiency, double maxRangeM, double dragCoefficient)
+        : this(kind, materialId, slugMassKg, muzzleVelocityMs, caliberMm, burstRounds, cycleTimeS, magazineRounds, reloadTimeS,
+            dispersionMrad, chargeEfficiency, maxRangeM)
+    {
+        DragCoefficient = Math.Max(0, dragCoefficient);
     }
 
     public string WeaponType => Kind;
@@ -145,15 +161,17 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         double tof, sigma;
         if (GroundStrike.IsGroundTarget(target))
         {
-            // A colony: fired straight down from orbit (see GroundStrike); the gun's range is for ships, the ground is too big to miss.
+            // A colony in sight below: fired along the arc that brings the round down on it (GroundStrike.Ballistic); the gun's
+            // range is for ships, the ground is too big to miss.
             if (!GroundStrike.TryGetGeometry(shooter, target, out var g))
                 return 0;
-            tof = GroundStrike.TimeOfFlightS(g, MuzzleVelocityMs);
-            var (down, along) = GroundStrike.ImpactSpeeds(g, MuzzleVelocityMs);
-            var horizontal = g.ShooterVelocity - g.Up * Vector3.Dot(g.ShooterVelocity, g.Up);
-            var alongDir = horizontal.Length() > 0 ? horizontal / horizontal.Length() : Vector3.Zero;
-            impactVelocity = -g.Up * down + alongDir * along;
-            slugVelocity = shooterVel - g.Up * MuzzleVelocityMs;
+            // A slow round from orbit may not reach the site from where the ship is (it cannot take off the ship's speed): hold fire.
+            var shot = GroundStrike.Ballistic(g, MuzzleVelocityMs);
+            if (!shot.ComesDown || shot.MissM > GroundStrike.AimToleranceM)
+                return 0;
+            tof = shot.TimeOfFlightS;
+            impactVelocity = shot.ArrivalVelocity;
+            slugVelocity = shooterVel + shot.AimDirection * MuzzleVelocityMs;
             sigma = KineticBallistics.SpreadSigmaM(DispersionRad, MuzzleVelocityMs, tof);
         }
         else

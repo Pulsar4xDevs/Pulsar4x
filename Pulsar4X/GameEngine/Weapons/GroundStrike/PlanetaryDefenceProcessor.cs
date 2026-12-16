@@ -109,7 +109,9 @@ public class PlanetaryDefenceProcessor : IHotloopProcessor
     {
         if (!(reachM > 0) || !ship.TryGetDataBlob<PositionDB>(out var pos))
             return false;
-        return (pos.AbsolutePosition - here).Length() <= reachM || GroundStrike.TryGetGeometry(ship, colony, out _);
+        // The planet blocks: a ship below the colony's horizon is out of reach whatever the range.
+        return FireControlTracking.InSight(colony, here, ship, pos.AbsolutePosition)
+            && ((pos.AbsolutePosition - here).Length() <= reachM || GroundStrike.TryGetGeometry(ship, colony, out _));
     }
 
     /// <summary>As <see cref="SetOpenFireControlOrder"/> opening fire.</summary>

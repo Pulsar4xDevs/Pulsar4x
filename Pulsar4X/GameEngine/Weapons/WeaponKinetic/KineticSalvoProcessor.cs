@@ -84,6 +84,7 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
             SlugMassKg = gun.SlugMassKg,
             ProjectileRadiusM = gun.ProjectileRadiusM,
             MaterialId = gun.MaterialId,
+            DragCoefficient = gun.DragCoefficient,
             ImpactVelocity = impactVelocity,
             VelocityVector = velocity,
             LaunchPosition = launchPosition,
@@ -155,15 +156,20 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         var up = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPos) && (colonyPos - bodyPos.AbsolutePosition).Length() > 0
             ? Vector3.Normalise(colonyPos - bodyPos.AbsolutePosition)
             : new Vector3(1, 0, 0);
+        // The round's velocity at the top of the air, relative to the ground (GroundStrike.Ballistic): down, along, and the side it comes from.
         var v = salvo.ImpactVelocity;
         double vertical = Vector3.Dot(v, up);
-        double along = (v - up * vertical).Length();
+        var flat = v - up * vertical;
+        var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(body?.Id ?? -1, "", 1, 1, new Vec3d(up.X, up.Y, up.Z));
+        var (angle, from) = patch.Incoming(new Vec3d(v.X, v.Y, v.Z));
+        // In the colony's east-west side cut: along +X when it moves east.
+        double along = flat.Length() * (Vector3.Dot(flat, new Vector3(patch.East.X, patch.East.Y, patch.East.Z)) < 0 ? -1 : 1);
         string source = salvo.FiredBy.ToString();
         var hits = new List<DamageEvent>(salvo.Rounds);
         for (int i = 0; i < salvo.Rounds; i++)
-            hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source));
+            hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source) with { DragCoefficient = salvo.DragCoefficient });
         var attacker = colony.Manager.TryGetEntityById(salvo.FiredBy, out var firedBy) ? firedBy : null;
-        GroundStrike.Land(colony, hits, salvo.AimSlotId, salvo.SpreadSigmaM, attacker, salvo.WeaponName, at);
+        GroundStrike.Land(colony, hits, salvo.AimSlotId, salvo.SpreadSigmaM, attacker, salvo.WeaponName, at, new GroundApproach(from, angle));
     }
 
     /// <summary>

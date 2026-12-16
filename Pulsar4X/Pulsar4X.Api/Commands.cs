@@ -664,7 +664,14 @@ public sealed record SetFireControlTargetCommand(
     int TargetEntityId,
     string FireControlId,
     int TargetId,
-    string? InstallationSlotId = null) : GameCommand(TargetEntityId);
+    string? InstallationSlotId = null) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// With a colony target: strike this many seconds from now (ground attack missiles launch at once and coast, then burn so they come
+    /// into the air then or at the first chance after); null: as soon as they can.
+    /// </summary>
+    public double? StrikeInS { get; init; }
+}
 
 /// <summary>Load an ordnance design (<see cref="OrdnanceStoreItem.Id"/>) into a weapon.</summary>
 public sealed record AssignOrdnanceCommand(

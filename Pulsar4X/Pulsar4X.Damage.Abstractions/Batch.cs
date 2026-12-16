@@ -44,6 +44,12 @@ public sealed record KineticHit(
     /// </summary>
     public InternalBurstSpec? InternalBurst { get; init; }
 
+    /// <summary>
+    /// Drag coefficient of the projectile flying nose first through a planet's air (Pulsar's atmospheric entry of a round on its way
+    /// to the ground). 0: not given; the air then treats it as a rock. Engines resolving the hit itself do not use it.
+    /// </summary>
+    public double DragCoefficient { get; init; }
+
     /// <summary>½mv². The burst is not included; see <see cref="InternalBurstSpec.EnergyJ"/>.</summary>
     public override double IncomingEnergyJ => 0.5 * MassKg * RelativeVelocityMs.Dot(RelativeVelocityMs);
 

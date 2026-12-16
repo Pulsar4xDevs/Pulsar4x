@@ -1631,6 +1631,43 @@
           "PropertyFormula": "if(PropertyValue('Guidance Type') = 3, 1, 0)"
         },
         {
+          "Name": "Ground Attack",
+          "DescriptionFormula": "'Guidance onto a colony on the ground from orbit: an inertial unit and a radar altimeter. The missile is launched on the smallest burn that brings it down on the colony, corrects its path on the way, and brakes just above the air (see Ground Attack Brake). It needs an engine that can be shut off and relit (a liquid engine). Without it a missile is not launched at the ground.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ground Attack Brake",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'How it brakes above the air. CasingSafe: only down to the speed its casing survives the air at, so its warhead reaches the ground. None: it keeps its speed, for a kinetic or penetrator missile (its casing may burn through or break up on the way down).'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "Pulsar4X.DataStructures.GroundAttackBrake",
+          "MaxFormula": "1",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ground Attack Accuracy",
+          "Units": "m",
+          "Better": "Lower",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'How far a ground attack missile lands from its aim, m (the spread along each ground axis): the inertial unit and radar altimeter drift about 30 m, 30 % less for each level of Guidance Tech; a seeker homing on the colony at the end takes it down to 30 % (passive) or 15 % (active). Values to verify.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Ground Attack') = 1, 30 * Pow(0.7, TechLevel('tech-guidance')) * if(PropertyValue('Active Seeker') = 1, 0.15, if(PropertyValue('Passive Seeker') = 1, 0.3, 1)), 0)"
+        },
+        {
+          "Name": "Ground Attack Mass",
+          "Units": "kg",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'2 kg of inertial unit and radar altimeter with ground attack, else nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Ground Attack') = 1, 2, 0)"
+        },
+        {
           "Name": "Data Link Range",
           "Units": "km",
           "GuiIsEnabledFormula": "if(PropertyValue('Parent Data Link') = 1, true, false)",
@@ -1854,15 +1891,15 @@
         {
           "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'10 kg of autopilot and fuze, plus the data link and the seeker'",
+          "DescriptionFormula": "'10 kg of autopilot and fuze, plus the data link, the seeker and the ground attack unit'",
           "GuiHint": "None",
-          "PropertyFormula": "10 + PropertyValue('Data Link Mass') + PropertyValue('Seeker Mass')"
+          "PropertyFormula": "10 + PropertyValue('Data Link Mass') + PropertyValue('Seeker Mass') + PropertyValue('Ground Attack Mass')"
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(int TargetClass, int TriggerType, double ProximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m)'",
+          "DescriptionFormula": "'(int TargetClass, int TriggerType, double ProximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m, double groundAttack, int groundAttackBrake, double groundAttackAccuracy_m)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'), PropertyValue('Parent Data Link'), PropertyValue('Passive Seeker'), PropertyValue('Active Seeker'), PropertyValue('Data Link Range') * 1000)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'), PropertyValue('Parent Data Link'), PropertyValue('Passive Seeker'), PropertyValue('Active Seeker'), PropertyValue('Data Link Range') * 1000, PropertyValue('Ground Attack'), PropertyValue('Ground Attack Brake'), PropertyValue('Ground Attack Accuracy') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {

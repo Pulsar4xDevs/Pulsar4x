@@ -90,6 +90,26 @@ namespace Pulsar4X.Weapons
         /// <summary>True when something can update the estimate after launch: a data link or a seeker.</summary>
         [JsonIgnore] public bool IsGuided => ParentLink || Seeker != null;
 
+        /// <summary>It flies at a colony on <see cref="GroundAttackGuidance"/> (its suite's ground attack option).</summary>
+        [JsonProperty] public bool GroundAttack { get; internal set; }
+        /// <summary>A ground attack missile's landing spread from its suite and crew, m (<see cref="GroundAttackGuidance.AccuracyM"/>), set at launch.</summary>
+        [JsonProperty] public double GroundAccuracyM { get; internal set; }
+        /// <summary>
+        /// Launched to burn later (<see cref="GroundAttackGuidance.LaunchPlan.CoastS"/>): it coasts until then and burns its de-orbit burn
+        /// (planned again from where it is, else <see cref="PlannedBurn"/>). Null once burned, or for a burn at launch.
+        /// </summary>
+        [JsonProperty] public DateTime? BurnAt { get; internal set; }
+        /// <summary>The de-orbit burn planned at launch for <see cref="BurnAt"/>, body frame, m/s.</summary>
+        [JsonProperty] public Vector3 PlannedBurn { get; internal set; }
+        /// <summary>The installation (slot id) its fire control aimed at on the colony; null for the whole colony.</summary>
+        [JsonProperty] public string? AimSlotId { get; internal set; }
+        /// <summary>Its retro burn above the air has started.</summary>
+        [JsonProperty] public bool Braking { get; internal set; }
+        /// <summary>How far from the colony its path came down at the last check, m (where it strikes: the spread of its hits).</summary>
+        [JsonProperty] public double GroundMissM { get; internal set; }
+        /// <summary>The next time it checks its path and corrects it.</summary>
+        [JsonProperty] public DateTime NextCourseCheck { get; internal set; }
+
         [JsonProperty] public bool HasSample { get; internal set; }
         [JsonProperty] public DateTime LastSampleTime { get; internal set; }
         [JsonProperty] public Vector3 LastMissilePosition_m { get; internal set; }
@@ -137,6 +157,14 @@ namespace Pulsar4X.Weapons
             HasHadFix = db.HasHadFix;
             TerminalSince = db.TerminalSince;
             LastAimPosition_m = db.LastAimPosition_m;
+            GroundAttack = db.GroundAttack;
+            GroundAccuracyM = db.GroundAccuracyM;
+            BurnAt = db.BurnAt;
+            PlannedBurn = db.PlannedBurn;
+            AimSlotId = db.AimSlotId;
+            Braking = db.Braking;
+            GroundMissM = db.GroundMissM;
+            NextCourseCheck = db.NextCourseCheck;
         }
 
         /// <summary>

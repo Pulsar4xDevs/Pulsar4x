@@ -1,3 +1,4 @@
+using System;
 using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
@@ -25,6 +26,13 @@ namespace Pulsar4X.Weapons
         public string? AimSlotId { get; private set; }
 
         /// <summary>
+        /// With a colony target: when its ground attack missiles should strike (launched at once, they coast and burn so they come into
+        /// the air then or at the first chance after; <see cref="GroundAttackGuidance.PlanFor"/>); null: as soon as they can.
+        /// </summary>
+        [JsonProperty]
+        public DateTime? GroundStrikeAt { get; private set; }
+
+        /// <summary>
         /// The track on the target: the fire control's estimate and lock (<see cref="FireControlTracking"/>). Weapons fire
         /// and missiles launch on this, not on the target's true state.
         /// </summary>
@@ -35,12 +43,13 @@ namespace Pulsar4X.Weapons
         /// Takes the faction's contact on <paramref name="target"/> as the target: the track starts from it. A new target
         /// is cued for <see cref="FireControlTracking.CueWindow_s"/> even if the contact is lost before the first lock.
         /// </summary>
-        internal void SetTarget(Entity target, string? aimSlotId = null)
+        internal void SetTarget(Entity target, string? aimSlotId = null, DateTime? groundStrikeAt = null)
         {
             if (target?.Id != Target?.Id || Track.TargetId != (target?.Id ?? -1))
                 Track.Reset(target, target?.Manager != null ? target.StarSysDateTime : default);
             Target = target;
             AimSlotId = aimSlotId;
+            GroundStrikeAt = groundStrikeAt;
             if (target == null && ComponentInstance?.ParentInstances?.OwningEntity is { } owner)
                 SensorTools.ClearTorch(owner, FireControlTracking.TorchKey(this));
             if (target == null)
@@ -78,6 +87,7 @@ namespace Pulsar4X.Weapons
         {
             Target = db.Target;
             AimSlotId = db.AimSlotId;
+            GroundStrikeAt = db.GroundStrikeAt;
             IsEngaging = db.IsEngaging;
         }
     }

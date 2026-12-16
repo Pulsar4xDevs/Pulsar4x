@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Damage.Abstractions;
 using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
@@ -113,6 +114,8 @@ namespace Pulsar4X.Weapons
 
             List<Incoming>? incoming = null;
             int kills = 0;
+            // Strikes resolved on the missile by the damage engine this pass (MissileDamage.DetailedHitsPerPass); the rest are kills.
+            int detailed = 0;
             foreach (var (defender, db) in defenders)
             {
                 db.LastEngagementTime = now;
@@ -214,9 +217,28 @@ namespace Pulsar4X.Weapons
                             fired++;
                             if (rng.NextDouble() < p)
                             {
-                                m.Count--;
-                                killsAt++;
-                                mountKills++;
+                                // A strike: resolved on the missile while the pass has budget, else (and through the
+                                // simple model) a kill. The seed is not drawn from rng, so the shots fall as before.
+                                bool leaves = true;
+                                if (mount.HasRound && detailed < MissileDamage.DetailedHitsPerPass)
+                                {
+                                    var round = MissileDamage.PointDefenceRound(m.Entity, mount, s.P0 + s.V * m.Dt, s.V, mounts[i].Name);
+                                    var seed = SeedTree.Derive(MissileImpactBuilder.MakeSeed(defender.Id, now.Ticks), "point-defence-strike", detailed);
+                                    var hit = MissileDamage.Resolve(m.Entity, new DamageEvent[] { round }, defender, mounts[i].Name, seed);
+                                    if (hit.Detailed)
+                                    {
+                                        detailed++;
+                                        if (hit.Outcome != MissileHitOutcome.Destroyed)
+                                            ShipCombatLog.NoteMissileReport(m.Entity, $"struck by the {mounts[i].Name} of {ShipCombatLog.TargetNameForLauncher(m.Entity, defender)}: {hit.Describe()}.", now);
+                                    }
+                                    leaves = MissileDamage.Apply(m.Entity, hit, m.Count);
+                                }
+                                if (leaves)
+                                {
+                                    m.Count--;
+                                    killsAt++;
+                                    mountKills++;
+                                }
                             }
                         }
                         if (mountKills > 0)

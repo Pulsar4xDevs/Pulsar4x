@@ -500,6 +500,9 @@ namespace Pulsar4X.Engine
             foreach (var mgr in loadedGame.GlobalManagerDictionary)
                 mgr.Value.Initialize(loadedGame, postLoad: true);
 
+            // Colony sites saved outside the latitude band come into it (docs/plans/colony-impact.md §2.1).
+            Pulsar4X.Colonies.ColonySites.ClampToBand(loadedGame);
+
             // Hook up the event logs. MasterTimePulse and the retention limits are not serialized on the log, so re-attach them.
             // A save from before the retention settings loads the defaults.
             loadedGame.Settings.Retention ??= new DataRetentionSettings();

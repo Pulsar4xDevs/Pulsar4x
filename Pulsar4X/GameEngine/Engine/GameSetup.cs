@@ -383,13 +383,17 @@ public static class GameSetup
             var start = modDataStore.ScenarioDefaultStart;
             double years = doomDays is { } days ? days / 365.25 : request.DoomAsteroidYears;
             var (mass, radius) = AsteroidFactory.DoomMassAndRadius(modDataStore, start?.DoomAsteroidDiameterM, start?.DoomAsteroidMaterial);
+            // A scenario's impact point: the orbit is built to meet the surface there at the scenario's angle. Its latitude is brought
+            // into the colonies' band (ColonySites.InBand), as the colonies' own sites are, so the scenario's geography holds.
+            Pulsar4X.Orbital.Vector3? site = start?.DoomAsteroidImpactLatitudeDeg is { } siteLat && start.DoomAsteroidImpactLongitudeDeg is { } siteLon
+                ? Pulsar4X.Colonies.ColonySites.Up(Pulsar4X.Colonies.ColonySites.InBand(siteLat), siteLon) : null;
             doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
                 game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365.25 * years), mass, radius,
-                impactSpeedMs: start?.DoomAsteroidSpeedMs, angleDeg: start?.DoomAsteroidAngleDeg ?? AsteroidFactory.DefaultDoomAngleDeg);
+                impactSpeedMs: start?.DoomAsteroidSpeedMs, angleDeg: start?.DoomAsteroidAngleDeg ?? AsteroidFactory.DefaultDoomAngleDeg, impactUp: site);
             if (start?.DoomAsteroidImpactLatitudeDeg is { } impactLat && start.DoomAsteroidImpactLongitudeDeg is { } impactLon)
             {
                 var doomDB = doomAsteroid.GetDataBlob<DoomsdayAsteroidDB>();
-                doomDB.ImpactLatitudeDeg = Math.Clamp(impactLat, -90, 90);
+                doomDB.ImpactLatitudeDeg = Pulsar4X.Colonies.ColonySites.InBand(impactLat);
                 doomDB.ImpactLongitudeDeg = impactLon;
             }
         }

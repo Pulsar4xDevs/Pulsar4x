@@ -1700,7 +1700,11 @@ public sealed record FireControlView(IReadOnlyList<FireControlSnapshot> FireCont
 /// A colony a ship in orbit can target (space-to-ground combat). <paramref name="InStrikeRange"/>: the ship is low enough
 /// over the body to strike it now (else its weapons hold fire at it).
 /// </summary>
-public sealed record GroundTargetSnapshot(int ColonyId, string Name, bool InStrikeRange, IReadOnlyList<InstallationTargetSnapshot> Installations);
+public sealed record GroundTargetSnapshot(int ColonyId, string Name, bool InStrikeRange, IReadOnlyList<InstallationTargetSnapshot> Installations)
+{
+    /// <summary>The colony's site is below the ship's horizon: the planet blocks beams and kinetic rounds (missiles may fly round).</summary>
+    public bool BelowHorizon { get; init; }
+}
 
 /// <summary>One installation of a <see cref="GroundTargetSnapshot"/>: its slot id (the aim), name and health 0..1.</summary>
 public sealed record InstallationTargetSnapshot(string SlotId, string Name, float Health);
@@ -1764,9 +1768,13 @@ public sealed record FireControlSnapshot(
 
     /// <summary>With a colony target: the installation (slot id) aimed at; null for the whole colony.</summary>
     public string? AimSlotId { get; init; }
+    /// <summary>With a colony target: in how many seconds its ground attack missiles are to strike (0 once that time has come); null as soon as they can.</summary>
+    public double? GroundStrikeInS { get; init; }
 
     /// <summary>Weapons may fire: the fire control's own torch lock (FireControlTrack.Locked).</summary>
     public bool Locked { get; init; }
+    /// <summary>The target is out of line of sight: a colony below the horizon (FireControlTrack.BelowHorizon).</summary>
+    public bool BelowHorizon { get; init; }
     /// <summary>The torch has the target's echo.</summary>
     public bool ActiveLock { get; init; }
     /// <summary>The faction has a sensor contact on the target: the fire control knows roughly where to point.</summary>

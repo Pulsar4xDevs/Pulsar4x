@@ -23,6 +23,9 @@ public class KineticSalvoDB : BaseDataBlob
     /// <summary>Resource id of the slug material, passed to the damage engine as the projectile material.</summary>
     [JsonProperty] public string MaterialId = "";
 
+    /// <summary>The slugs' drag coefficient in air, nose first (<see cref="KineticWeaponAtb.DragCoefficient"/>; 0: not given).</summary>
+    [JsonProperty] public double DragCoefficient;
+
     /// <summary>Slug velocity relative to the target, world frame, m/s.</summary>
     [JsonProperty] public Vector3 ImpactVelocity;
 
@@ -57,6 +60,7 @@ public class KineticSalvoDB : BaseDataBlob
         SlugMassKg = db.SlugMassKg;
         ProjectileRadiusM = db.ProjectileRadiusM;
         MaterialId = db.MaterialId;
+        DragCoefficient = db.DragCoefficient;
         ImpactVelocity = db.ImpactVelocity;
         VelocityVector = db.VelocityVector;
         LaunchPosition = db.LaunchPosition;

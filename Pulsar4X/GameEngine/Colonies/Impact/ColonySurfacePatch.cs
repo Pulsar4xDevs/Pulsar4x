@@ -94,5 +94,37 @@ public sealed record ColonySurfacePatch(int BodyId, string BodyName, double Body
         return (r * Math.Sin(theta), r * Math.Cos(theta));
     }
 
+    /// <summary>
+    /// How something comes in here, moving at <paramref name="velocity"/> relative to the ground (system frame). Returns its angle
+    /// above the horizontal (90: straight down; 0 or less: it does not come down here) and the side it comes from, in degrees
+    /// clockwise from north. It comes from north when it falls straight down.
+    /// </summary>
+    public (double AngleDeg, double FromBearingDeg) Incoming(Vec3d velocity)
+    {
+        double speed = velocity.Length;
+        if (!(speed > 0))
+            return (90, 0);
+        var from = velocity * (-1 / speed);
+        double angle = Math.Asin(Math.Clamp(from.Dot(Up), -1, 1)) * 180 / Math.PI;
+        var flat = from - Up * from.Dot(Up);
+        double bearing = flat.Length > 1e-9 ? Math.Atan2(flat.Dot(East), flat.Dot(North)) * 180 / Math.PI : 0;
+        return (angle, (bearing + 360) % 360);
+    }
+
+    /// <summary>
+    /// The ground's velocity at <paramref name="up"/> on <paramref name="body"/> from its spin, system frame, m/s. The game models no
+    /// spin axis, so the spin is taken about the system's +Z, prograde, once per <see cref="SystemBodyInfoDB.LengthOfDay"/>. That
+    /// is the axis <c>MoveMath.GetRelativeState</c> takes for a colony. Zero with no day length.
+    /// </summary>
+    public static Vec3d GroundVelocity(Entity body, Vec3d up, double radiusM)
+    {
+        double day = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) ? info.LengthOfDay.TotalSeconds : 0;
+        if (!(day > 0))
+            return Vec3d.Zero;
+        double w = 2 * Math.PI / day;
+        var r = up.Normalized() * radiusM;
+        return new Vec3d(-w * r.Y, w * r.X, 0);
+    }
+
     static Vec3d Cross(Vec3d a, Vec3d b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 }

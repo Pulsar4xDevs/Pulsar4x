@@ -33,9 +33,17 @@ Branch `space-ground` (off DamageBranch), December 2026. Ships in orbit strike a
 - **Who can strike.** A ship can strike only from low enough: altitude at most `MaxStrikeAltitudeRadii` = 0.25 body radii, and never less than 500 km on small moons.
   - For Earth that is 1,593 km. Low orbit (1.1 R, 637 km) qualifies; a new ship's 2 R orbit does not.
   - Above that, the weapons hold fire at the colony.
-- **Geometry.** A strike is resolved as if fired from directly overhead at the ship's altitude.
-  - An orbit (about 90 min) is far shorter than a siege, so the ship is taken to fire as the colony passes under it.
-  - Whether the line of fire passes through the planet is not checked.
+- **Geometry** (since 2026-12-16, plans/colony-impact.md §4.4).
+  - **Line of sight.** The colony's site must be above the ship's horizon: (ship − site) · up > 0 (`GroundStrike.InSightOf`). Below it, beams and guns hold fire, the fire control reports "Blocked: below the horizon (no line of sight)" (`FireControlTrack.BelowHorizon`, `FireControlSnapshot.BelowHorizon`) and "Colonies below" marks the colony "(below the horizon)" (`GroundTargetSnapshot.BelowHorizon`).
+  - The same rule holds both ways for sensors (`SensorTools.GetDetectedEntites` with the scanner) and the fire controls of ships and colonies, but only for a ship orbiting the colony's body. Anything further out is not checked, because Pulsar's colonies do not turn with their body: a fixed horizon would hide half the sky from them for good.
+  - **Kinetic rounds** fly the real arc from the ship's position and velocity (`GroundStrike.Ballistic`: RK4 in the body's point-mass gravity to the top of the air, the aim solved by Newton steps on the aim point). A gun holds fire when no arc comes down within 1 km of the site (`AimToleranceM`). So a slow gun cannot bombard from low orbit: an autocannon's 1.1 km/s cannot take off 7.5 km/s. A railgun (5 km/s) can, while the site is ahead of the ship (at 637 km, from about 30° to 6° of longitude before it is overhead).
+  - **Missiles** at a colony go, in sight or below the horizon, only with ground attack guidance (the electronics suite's option) and a launch plan onto it (`GroundAttackGuidance.PlanFor`, also the launch range rule for a colony): a retro burn that brings it into the air at 15° or steeper within 250 m of the site, keeping the rest of its Δv to brake and correct on the way down (colony-impact.md §4.5). The straight-line lead used for ships cannot catch a colony from orbit.
+  - **Lock** (since 2026-12-16, job strike-followups). A colony is locked by its echo, through the fire control's normal torch and SNR path, as a ship is: `FireControlTracking.EchoSigmaRho` gives a ground target `ColonyEcho.SigmaRho`, the line-of-sight check stays, and the plain-view stopgap is gone.
+    - **The colony's σρ** is its roofs plus the bare ground between them. Roofs: each installation's site area (`FacilityFootprints`) times its `Site Albedo` (installations.json, energy.json and storage.json; solar farm 0.1, mine 0.25, farm 0.5, otherwise by hardness: Light 0.6, Medium 0.4, Heavy 0.35, Hardened 0.3; verify). Ground: the body's albedo times the built area (`OpenGroundPerBuilt` 1).
+    - **Spot limit.** When the site is wider than the torch's spot (beam solid angle × R²), only the share inside the spot counts.
+    - **Numbers.** The QA colony (25 installations): σρ 1.74 million m², 660,000 m² inside the spot from 1,533 km; lock range 81,000 km; SNR 8 million from the frigate. A one-warehouse outpost: 59,000 m², lock range 44,600 km (the reference hull, σρ 150 m², 10,000 km).
+    - **Limit.** Ground clutter is not modelled, so any colony is lockable from far beyond strike altitude; a tiny outpost only has 0.55× the reach.
+  - **Beams** need the line of sight. They lose energy along the slant through the air (air mass 1/sin elevation, capped at 38).
 - **Range.** A gun's `MaxRangeM` (set for hitting ships) does not apply to the ground. A colony is too big to miss; where a round lands on it comes from the weapon's spread.
 - **Aim.** A fire control aims at the whole colony or at one installation (`AimSlotId`), and the aim travels with each salvo and beam.
   - **Aimed shots.** A hit lands on the aimed installation with the chance that a round spread σ lands inside its footprint (`KineticBallistics.HitChance`). Otherwise it lands as a whole-colony hit.
@@ -179,9 +187,9 @@ A and B combine: A with σ/2 gives a 2,000 m² factory about 31 % per round.
    - A railgun at 637 km has σ ≈ 60 m, so an aimed shot hits a 16 m building about 1 % of the time. Lasers, with a spot of a few metres, hit far more often.
    - Is that the intended feel (bombardment needs dedicated kinetic rods, nukes or lasers), or should installations be softer, e.g. only their machinery share counting as health?
 2. **Population density.** It is a flat 2,000 per km². Should it depend on the colony (habitation installations, body area, infrastructure)? Should people inside a struck installation (its workers) be added?
-3. **Line of sight.** The overhead simplification ignores where the ship is in its orbit. Should firing wait for the colony to be under the ship, needing a ground-track model, with planetary defences only seeing ships above their horizon?
+3. **Line of sight.** Done 2026-12-16 (Geometry above). A slow gun now cannot hit the ground from low orbit at all; see plans/colony-impact.md §4.4.
 4. **Atmosphere.**
-   - Beams lose energy to the atmosphere; kinetic rounds are not slowed or ablated, and missiles are not affected.
+   - Beams lose energy to the atmosphere along their slant. Since 2026-12-16 kinetic rounds and missiles come down through it (`AtmosphericEntry`, plans/colony-impact.md §4.3 and §4.5).
    - The strike scene carries the air (`ShipScene.Environment`), but the SandSim plugin does not read it yet, nor gravity, and has no settle phase cheap enough for rubble to fall (see the measurements above). Needed on the SandSim side: read the environment (uniform gravity, hydrostatic `gas` rows, `boundary: ambient`) and a cheap settle.
    - A 0.15 kg slug would burn up in Earth's air; a 10 kg rod would not.
 5. **Sensors and intel.** A colony below is visible and its installation list is shown to any ship that orbits the body. Should that need a sensor contact or a survey, and should the list hide health?
@@ -209,3 +217,10 @@ A and B combine: A with σ/2 gives a 2,000 m² factory about 31 % per round.
 - Missile launchers and point defence as installations.
 - Colony sensors gating the defences.
 - A strike-site view of several installations side by side; each site holds one building, for speed.
+- **Ground clutter in the colony lock** (Jon, strike-followups-2: later, not now). Today a colony's lock SNR is its echo
+  (`ColonyEcho.SigmaRho`) over the receiver's noise alone, so even a one-warehouse outpost locks from about 44,000 km. Make it
+  clutter-limited: the bare ground lit by the same torch spot (the spot's area on the ground × the body's albedo, less the
+  colony's own built area) echoes back with the colony, and that ground echo is the background the colony must stand out from.
+  SNR = colony echo / (ground echo in the spot + noise), so a large colony still locks easily, while a small outpost in a wide spot
+  is lost in its own ground until the spot narrows (a closer ship, a shorter wavelength or a bigger antenna). Hook:
+  `FireControlTracking.EchoSigmaRho` and `ColonyEcho`.

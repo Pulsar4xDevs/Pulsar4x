@@ -328,7 +328,8 @@ namespace Pulsar4X.Client
         /// Dry mass = missile-mountable parts only. Exhaust velocity is the last engine row's (the engine assumes one engine
         /// type); burn rate counts every engine copy, as the launched missile installs each copy.
         /// </summary>
-        public static MissilePerformance From(IEnumerable<(ComponentDesign design, int count)> components, double fuel_kg)
+        /// <param name="armor_kg">The armour skin's mass (<see cref="MissileArmor.Mass_kg"/>), part of the dry mass as in <see cref="OrdnanceDesign"/>.</param>
+        public static MissilePerformance From(IEnumerable<(ComponentDesign design, int count)> components, double fuel_kg, double armor_kg = 0)
         {
             double dry = 0, ve = 0, burn = 0;
             int engines = 0;
@@ -344,7 +345,7 @@ namespace Pulsar4X.Client
                     engines += count;
                 }
             }
-            return new MissilePerformance(dry, Math.Max(0, fuel_kg), ve, burn, engines);
+            return new MissilePerformance(dry + Math.Max(0, armor_kg), Math.Max(0, fuel_kg), ve, burn, engines);
         }
     }
 
@@ -683,8 +684,12 @@ namespace Pulsar4X.Client
         public double Fuel_kg = 20;
         public List<(ComponentDesign design, int count)> Others = new();
         public MissileFuzeSettings Fuze = MissileFuzeSettings.Default;
+        /// <summary>The armour skin's type (an armor.json armour the faction has), null for none, and its thickness in mm (<see cref="OrdnanceDesign.Armor"/>).</summary>
+        public Pulsar4X.Blueprints.ArmorBlueprint? Armor;
+        public float ArmorThickness_mm;
 
         public const double MaxFuel_kg = 1_000_000;
+        public const float MaxArmor_mm = 50;
         public const int MaxCount = 1000;
 
         /// <summary>The rows <see cref="OrdnanceDesign"/> would be made from, nose parts first.</summary>
@@ -707,12 +712,17 @@ namespace Pulsar4X.Client
             PayloadCount = Math.Clamp(PayloadCount, 1, MaxCount);
             EngineCount = Math.Clamp(EngineCount, 1, MaxCount);
             Fuel_kg = double.IsFinite(Fuel_kg) ? Math.Clamp(Fuel_kg, 0, MaxFuel_kg) : 0;
+            ArmorThickness_mm = float.IsFinite(ArmorThickness_mm) ? Math.Clamp(ArmorThickness_mm, 0, MaxArmor_mm) : 0;
         }
+
+        /// <summary>The armour skin's thickness in metres; 0 with no armour picked.</summary>
+        public double ArmorThickness_m => Armor != null ? ArmorThickness_mm / 1000.0 : 0;
 
         /// <summary>A draft of an existing design: the first payload, guidance and engine rows fill the slots, the rest are kept as other rows.</summary>
         public static MissileDraft FromDesign(OrdnanceDesign design)
         {
-            var draft = new MissileDraft { Name = design.Name, Fuel_kg = Math.Max(0, design.WetMass - design.DryMass), Payload = null, Guidance = null, Engine = null };
+            var draft = new MissileDraft { Name = design.Name, Fuel_kg = Math.Max(0, design.WetMass - design.DryMass), Payload = null, Guidance = null, Engine = null,
+                Armor = design.Armor.type, ArmorThickness_mm = design.Armor.type != null ? design.Armor.thickness : 0 };
             foreach (var (part, count) in design.Components)
             {
                 var kind = MissileStackView.KindOf(part);

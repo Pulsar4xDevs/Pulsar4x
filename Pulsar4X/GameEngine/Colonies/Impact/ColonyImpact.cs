@@ -32,6 +32,11 @@ public sealed record ColonyImpactSpec(string Name, double RockDiameterM, double 
     public const double RockDensityKgM3 = 2865;
     public double MassKg => Math.PI / 6 * RockDiameterM * RockDiameterM * RockDiameterM * DensityKgM3;
     public double EnergyJ => 0.5 * MassKg * SpeedMs * SpeedMs;
+    /// <summary>
+    /// Its drag coefficient in air, on the front <see cref="RockDiameterM"/> wide: a weapon's round nose first (from its component data,
+    /// <see cref="Pulsar4X.Weapons.KineticWeaponAtb.DragCoefficient"/>). 0: a rock's (<see cref="AtmosphericEntry.DragCoefficient"/>).
+    /// </summary>
+    public double DragCoefficient { get; init; }
 }
 
 /// <summary>
@@ -254,7 +259,8 @@ public static class ColonyImpact
     /// ablation heat from the PartMat of <see cref="ColonyImpactSpec.Material"/>). What DamageSim3D's colony model is then given
     /// (it has no air-burst input; Pulsar's choices, docs/plans/colony-impact.md §4.2):
     /// <list type="bullet">
-    /// <item>It reaches the ground: the rock as it lands, slowed, with the mass it has left (the same density, so a smaller diameter).</item>
+    /// <item>It reaches the ground: the rock as it lands, slowed, with the mass it has left (the same density, so a smaller diameter),
+    /// at the angle its curved path comes down at.</item>
     /// <item>It bursts in the air: the rock as it broke up (all the energy the burst releases), and every site is placed at its slant
     /// distance from the burst point, √(d² + h²), so the air blast, heat and shaking are a surface burst's at that range; no crater is
     /// drawn. A burst lower than the crater's rim zone that rock would dig counts as reaching the ground (with that energy).</item>
@@ -265,10 +271,13 @@ public static class ColonyImpact
         var air = EntryAir.Of(body);
         if (air == null)
             return new ImpactEntryOutcome(null, spec, 0);
-        var entry = AtmosphericEntry.Run(air, EntryRock.Of(data, spec.Material, spec.RockDiameterM, spec.DensityKgM3), spec.SpeedMs, spec.AngleDeg);
+        var rock = EntryRock.Of(data, spec.Material, spec.RockDiameterM, spec.DensityKgM3);
+        if (spec.DragCoefficient > 0)
+            rock = rock with { DragCoefficient = spec.DragCoefficient };
+        var entry = AtmosphericEntry.Run(air, rock, spec.SpeedMs, spec.AngleDeg);
         double m0 = spec.MassKg;
         if (!entry.AirBurst)
-            return new ImpactEntryOutcome(entry, spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.EndMassKg / m0), SpeedMs = entry.EndSpeedMs }, 0);
+            return new ImpactEntryOutcome(entry, spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.EndMassKg / m0), SpeedMs = entry.EndSpeedMs, AngleDeg = entry.EndAngleDeg }, 0);
         var burst = spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.BreakupMassKg / m0), SpeedMs = entry.BreakupSpeedMs };
         var ctx = ContextOf(burst, radiusM, gravityMs2);
         double rimZone = DS.ImpactEffectConstants.RimZoneFactor * ctx.CraterRadiusM;
@@ -500,41 +509,99 @@ public static class ColonyImpact
     }
 
     /// <summary>
-    /// The impact cinematic of a weapon's kinetic round on <paramref name="colony"/> (a bombardment from orbit, <c>GroundStrike</c>),
-    /// <see cref="CinematicScale.Local"/>: the round coming down (drawn through the air by <see cref="AtmosphericEntry"/>, its strength
-    /// and ablation heat from its PartMat), the hit on the installation in <paramref name="struckSlot"/>, and the strike's damage
-    /// (<paramref name="slots"/>, the damage engine's result, unchanged) reaching each layout cell: the struck cell when the crater
-    /// opens, any other cell it hurt when the air blast gets there. The fronts are timed from DamageSim3D's closed form for the round
-    /// as fired. The strike's damage does not include the air (docs/plans/colony-impact.md §4.3); the title says so when the air
-    /// would have slowed the round. Null when the colony has no installations. Call it before the result is applied (the layout must
-    /// still hold the struck installations).
+    /// A weapon's kinetic round as a <see cref="ColonyImpactSpec"/>: its speed, its angle from its velocity in the strike-site frame
+    /// (down is -Y), its size and density (a steel sphere of its mass when it gives no radius), and its material (a PartMat id or a
+    /// resource that links to one; "steel" when it names none), and its drag coefficient (nose first; its radius is its calibre's, so
+    /// the front the air sees is the round's own).
     /// </summary>
-    public static ImpactCinematic? StrikeCinematic(Entity colony, KineticHit hit, string struckSlot, double lateralM, IReadOnlyList<DamageReplaySlot> slots, string title)
+    public static ColonyImpactSpec RoundSpec(KineticHit hit, string name, double eastM = 0, double northM = 0)
     {
-        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.BySlot.Count == 0)
-            return null;
-        var data = colony.Manager.Game.StartingGameData;
-        colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        colony.TryGetDataBlob<ColonyInfoDB>(out var info);
-        var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo);
-        var patch = ColonySurfacePatch.Of(colony);
-        var struck = site.Cells.FirstOrDefault(c => c.SlotIds.Contains(struckSlot));
-        var impact = struck == null ? new Vec3d(0, 0, 0) : new Vec3d(struck.Centre.X + lateralM, struck.Centre.Y, 0);
         double speed = hit.RelativeVelocityMs.Length;
         double angle = speed > 0 ? Math.Asin(Math.Clamp(Math.Abs(hit.RelativeVelocityMs.Y) / speed, 0, 1)) * 180 / Math.PI : 90;
         const double steel = 7850;
         double radius = hit.ProjectileRadiusM > 0 ? hit.ProjectileRadiusM : Math.Cbrt(3 * hit.MassKg / (4 * Math.PI * steel));
         double density = hit.MassKg / (4.0 / 3.0 * Math.PI * radius * radius * radius);
         string material = string.IsNullOrEmpty(hit.ProjectileMaterialKey) ? "steel" : hit.ProjectileMaterialKey;
-        var spec = new ColonyImpactSpec(title, 2 * radius, speed, impact.X, impact.Y, angle, density, material);
+        return new ColonyImpactSpec(name, 2 * radius, speed, eastM, northM, angle, density, material) { DragCoefficient = hit.DragCoefficient };
+    }
+
+    /// <summary>The speed of light, m/s: a beam's "fall" in a cinematic.</summary>
+    public const double LightMs = 299_792_458;
+
+    /// <summary>
+    /// The impact cinematic of a weapon's strike on <paramref name="colony"/> (a bombardment from orbit, <c>GroundStrike</c>),
+    /// <see cref="CinematicScale.Local"/>, for <paramref name="main"/>, the strike's heaviest hit on an installation
+    /// (docs/plans/colony-impact.md §4.3 to §4.5). It comes in at its real angle and from its real side
+    /// (<see cref="GroundImpact.Approach"/>, from the firing ship's arc, the missile's path or the beam's line; §4.4).
+    /// <list type="bullet">
+    /// <item>A kinetic round: drawn falling through the air as the strike's damage had it (<see cref="GroundImpact.Entry"/>);
+    /// a burst in the air is drawn as one.</item>
+    /// <item>A missile: its own fall (<see cref="GroundApproach.MissileFall"/>). Where its casing failed in the air, its warhead goes
+    /// off there (a burst); else it lands and goes off on the ground.</item>
+    /// <item>A beam: a column of light down its line, and the energy it put into the ground.</item>
+    /// </list>
+    /// Then the hit on the installation in <see cref="GroundImpact.SlotId"/>, and the strike's damage (<paramref name="slots"/>,
+    /// the damage engine's result, unchanged) reaching each layout cell: the struck cell when the crater opens, any other cell it
+    /// hurt when the air blast gets there. The fronts are timed from DamageSim3D's closed form for what reached the ground or went
+    /// off. A missile or a beam stands in as a body of the hit's energy (for the timing only). Null when the colony has no
+    /// installations. Call it before the result is applied, since the layout must still hold the struck installations.
+    /// </summary>
+    public static ImpactCinematic? StrikeCinematic(Entity colony, GroundImpact main, IReadOnlyList<DamageReplaySlot> slots, string title)
+    {
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.BySlot.Count == 0)
+            return null;
+        var approach = main.Approach;
+        var data = colony.Manager.Game.StartingGameData;
+        colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
+        colony.TryGetDataBlob<ColonyInfoDB>(out var info);
+        var layout = ColonyLayoutBuilder.Build(instances, data);
+        var site = ColonySite3DBuilder.Build(layout, data, cargo);
+        var patch = ColonySurfacePatch.Of(colony);
+        var struck = main.SlotId == null ? null : site.Cells.FirstOrDefault(c => c.SlotIds.Contains(main.SlotId));
+        var impact = struck == null ? new Vec3d(0, 0, 0) : new Vec3d(struck.Centre.X + main.LateralM, struck.Centre.Y, 0);
+        double from = approach?.FromBearingDeg ?? ReplayFromBearingDeg;
+        double energy = (main.Fired ?? main.Hit).IncomingEnergyJ;
+        ColonyImpactSpec spec;
+        ImpactEntryOutcome entry;
+        string noun, what;
+        bool beam = false;
+        if (approach?.MissileFall is { } missile)
+        {
+            var fall = missile.Fall;
+            spec = new ColonyImpactSpec(title, fall.Rock.DiameterM, approach.MissileSpeedMs, impact.X, impact.Y, approach.AngleDeg, fall.Rock.DensityKgM3, fall.Rock.Material);
+            // For the fronts: a body of the missile's size carrying the hit's energy.
+            var effective = spec with { SpeedMs = Math.Sqrt(2 * main.Hit.IncomingEnergyJ / Math.Max(spec.MassKg, 1e-9)) };
+            entry = new ImpactEntryOutcome(fall, effective, missile.Survives ? 0 : Math.Max(missile.FailAltitudeM, 1));
+            noun = "missile";
+            string fate = missile.Survives
+                ? FormattableString.Invariant($"; it came through the air at {fall.EndSpeedMs / 1000:0.##} km/s")
+                : FormattableString.Invariant($"; its casing failed {missile.FailAltitudeM / 1000:0.#} km up, where the warhead went off");
+            what = FormattableString.Invariant($"{title}: {fall.EntryMassKg:N0} kg missile at {spec.SpeedMs / 1000:0.#} km/s, {spec.AngleDeg:0}° from {DoomAsteroid.DoomAsteroidStrike.Compass(from)}{fate}");
+        }
+        else if (approach?.Beam == true)
+        {
+            // A beam: drawn as light down its line; for the fronts, a metre-wide body carrying its energy.
+            spec = new ColonyImpactSpec(title, 1, LightMs, impact.X, impact.Y, approach.AngleDeg, 1, "air");
+            entry = new ImpactEntryOutcome(null, spec with { SpeedMs = Math.Sqrt(2 * energy / spec.MassKg) }, 0);
+            noun = "beam";
+            beam = true;
+            what = FormattableString.Invariant($"{title}: beam pulse of {energy / 1e6:0.##} MJ at the ground, {spec.AngleDeg:0}° from {DoomAsteroid.DoomAsteroidStrike.Compass(from)}, from {approach.BeamRangeM / 1000:0} km");
+        }
+        else if ((main.Fired ?? main.Hit) is KineticHit hit)
+        {
+            spec = RoundSpec(hit, title, impact.X, impact.Y);
+            entry = main.Entry ?? new ImpactEntryOutcome(null, spec, 0);
+            noun = "round";
+            string fall = entry.Entry == null ? ""
+                : entry.AirBurst ? FormattableString.Invariant($"; the air broke it up {entry.BurstAltitudeM / 1000:0.#} km up")
+                : FormattableString.Invariant($"; the air slowed it to {entry.Effective.SpeedMs / 1000:0.##} km/s");
+            what = FormattableString.Invariant($"{title}: {hit.MassKg:N0} kg {spec.Material} round at {spec.SpeedMs / 1000:0.#} km/s, {spec.AngleDeg:0}° from {DoomAsteroid.DoomAsteroidStrike.Compass(from)}{fall}");
+        }
+        else
+            return null;
         bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
-        var entry = AfterEntry(spec, info?.PlanetEntity, data, patch.BodyRadiusM, patch.SurfaceGravityMs2).Entry;
-        // The strike's engine had the round reach the ground whole, so a burst in the air is not drawn.
-        if (entry?.AirBurst == true)
-            entry = null;
-        var ctx = ContextOf(spec, patch.BodyRadiusM, patch.SurfaceGravityMs2);
-        var crater = CraterOf(ctx);
+        var ctx = ContextOf(entry.Effective, patch.BodyRadiusM, patch.SurfaceGravityMs2);
+        var crater = entry.AirBurst || beam ? new ColonyCrater(0, 0, 0, 0, 0) : CraterOf(ctx);
         var bySlot = slots.GroupBy(x => x.SlotId).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         string colonyName = colony.GetOwnersName();
         var cells = new List<CinematicCell>(site.Cells.Count);
@@ -544,7 +611,7 @@ public static class ColonyImpact
             var after = cell.SlotIds.Select((x, j) => bySlot.TryGetValue(x, out var r) ? (r.Destroyed ? 0f : r.HealthAfter) : before[j]).ToList();
             int destroyed = cell.SlotIds.Count(x => bySlot.TryGetValue(x, out var r) && r.Destroyed);
             bool hurt = after.Zip(before).Any(x => x.First < x.Second);
-            string cause = cell == struck ? "crater" : hurt ? "airblast" : "";
+            string cause = cell == struck && crater.RadiusM > 0 ? "crater" : cell == struck && beam ? "thermal" : hurt ? "airblast" : "";
             double d = patch.SurfaceDistanceM(cell.Centre, impact);
             double bearing = Math.Atan2(cell.Centre.X - impact.X, cell.Centre.Y - impact.Y) * 180 / Math.PI;
             double share = cell.SlotIds.Count > 0 ? (double)destroyed / cell.SlotIds.Count : 0;
@@ -552,11 +619,9 @@ public static class ColonyImpact
                 HardnessOf(site, cell) ?? "", BurialOf(cell), destroyed, share, hurt ? Math.Max(share, 1e-3) : 0, 0, 0, 0, 0, 0, 0);
             cells.Add(new CinematicCell(colonyName, fate, bearing, (cell.Max.X - cell.Min.X) / 2, (cell.Max.Y - cell.Min.Y) / 2, Math.Max(cell.Max.Z, 2)));
         }
-        string note = entry != null && entry.EndSpeedMs < 0.95 * speed
-            ? FormattableString.Invariant($" (the air would slow it to {entry.EndSpeedMs / 1000:0.##} km/s: drawn, not yet in the strike's damage)") : "";
-        string what = FormattableString.Invariant($"{title}: {hit.MassKg:N0} kg {material} round at {speed / 1000:0.#} km/s{note}");
         return ImpactCinematic.Build(what, CinematicScale.Local, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
-            WaterShareOf(info?.PlanetEntity), 2 * radius, speed, angle, ReplayFromBearingDeg, cells, entry: entry);
+            WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, from, cells, entry: entry.Entry, burstAltitudeM: entry.BurstAltitudeM,
+            noun: noun, beam: beam);
     }
 
     /// <summary>Every installation's health before and after, for the replay record.</summary>

@@ -19,12 +19,22 @@ namespace Pulsar4X.Colonies
         /// <summary>How far apart, along the surface, the game tries to put a body's colonies when it picks a place, metres.</summary>
         public const double MinSpacingM = 500_000;
 
+        /// <summary>
+        /// The band colonies are founded in, degrees either side of the system's XY plane (docs/plans/colony-impact.md §2.1). A ship in
+        /// an equatorial (XY-plane) orbit 400 km up sees 20.3° of arc round the point below it (24.6° from 637 km), so every site
+        /// in the band comes over the horizon of a low, low-inclination orbit. Pulsar's choice (a default; a game rule, not data).
+        /// </summary>
+        public const double MaxLatitudeDeg = 20;
+
+        /// <summary><paramref name="latitudeDeg"/> brought into the band (±<see cref="MaxLatitudeDeg"/>).</summary>
+        public static double InBand(double latitudeDeg) => Math.Clamp(latitudeDeg, -MaxLatitudeDeg, MaxLatitudeDeg);
+
         /// <summary>Places tried before taking the one furthest from the body's other colonies.</summary>
         const int Tries = 64;
 
         /// <summary>
-        /// Puts <paramref name="colony"/> at <paramref name="latitudeDeg"/>, <paramref name="longitudeDeg"/> when both are given,
-        /// else at a place picked from the game's seed and the colony's id (<see cref="Pick"/>). Sets the site on
+        /// Puts <paramref name="colony"/> at <paramref name="latitudeDeg"/> (brought into the band, <see cref="InBand"/>),
+        /// <paramref name="longitudeDeg"/> when both are given, else at a place picked from the game's seed and the colony's id (<see cref="Pick"/>). Sets the site on
         /// <see cref="ColonyInfoDB"/> and the colony's position. Call after the colony is added to its manager (it needs its id).
         /// </summary>
         public static void Place(Entity colony, double? latitudeDeg, double? longitudeDeg)
@@ -32,7 +42,7 @@ namespace Pulsar4X.Colonies
             var info = colony.GetDataBlob<ColonyInfoDB>();
             double radius = info.PlanetEntity.GetDataBlob<MassVolumeDB>().RadiusInM;
             var (lat, lon) = latitudeDeg is { } givenLat && longitudeDeg is { } givenLon
-                ? (Math.Clamp(givenLat, -90, 90), givenLon)
+                ? (InBand(givenLat), givenLon)
                 : Pick(colony);
             info.SiteLatitudeDeg = lat;
             info.SiteLongitudeDeg = lon;
@@ -49,7 +59,7 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// A place for <paramref name="colony"/> from the game's master seed and the colony's id, so the same game makes the same
-        /// places: up to <see cref="Tries"/> points spread evenly over the sphere, the first at least <see cref="MinSpacingM"/>
+        /// places: up to <see cref="Tries"/> points spread evenly over the band (±<see cref="MaxLatitudeDeg"/>), the first at least <see cref="MinSpacingM"/>
         /// from every other colony on the body, else (a small or crowded body) the one furthest from its nearest neighbour.
         /// </summary>
         public static (double LatitudeDeg, double LongitudeDeg) Pick(Entity colony)
@@ -74,7 +84,7 @@ namespace Pulsar4X.Colonies
             double bestGap = -1;
             for (int i = 0; i < Tries; i++)
             {
-                double lat = Math.Asin(2 * random.NextDouble() - 1) * 180 / Math.PI;
+                double lat = Math.Asin((2 * random.NextDouble() - 1) * Math.Sin(MaxLatitudeDeg * Math.PI / 180)) * 180 / Math.PI;
                 double lon = random.NextDouble() * 360 - 180;
                 var up = Up(lat, lon);
                 double gap = others.Count == 0
@@ -89,6 +99,28 @@ namespace Pulsar4X.Colonies
                     break;
             }
             return best;
+        }
+
+        /// <summary>
+        /// A colony saved with a site outside the band (before <see cref="MaxLatitudeDeg"/>) is moved to the band's edge at its own
+        /// longitude, its position with it. Returns how many moved. Called when a game is loaded.
+        /// </summary>
+        public static int ClampToBand(Game game)
+        {
+            int moved = 0;
+            foreach (var system in game.Systems)
+            {
+                foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+                {
+                    var info = colony.GetDataBlob<ColonyInfoDB>();
+                    if (info.SiteLatitudeDeg is not { } lat || info.SiteLongitudeDeg is not { } lon || Math.Abs(lat) <= MaxLatitudeDeg
+                        || info.PlanetEntity == null || !info.PlanetEntity.HasDataBlob<MassVolumeDB>() || !colony.HasDataBlob<PositionDB>())
+                        continue;
+                    Place(colony, lat, lon);
+                    moved++;
+                }
+            }
+            return moved;
         }
     }
 }

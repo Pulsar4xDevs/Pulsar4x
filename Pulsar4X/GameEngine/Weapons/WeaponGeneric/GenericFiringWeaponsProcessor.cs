@@ -39,12 +39,15 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
                 if(tgt != null && tgt.IsValid)
                 {
                     var track = FireControlTracking.Update(db.OwningEntity, db.FireControlStates[i], db.OwningEntity.StarSysDateTime);
-                    if (!track.Locked)
+                    // A colony below the horizon: beams and guns hold fire; a missile goes if it can fly round on an arc.
+                    bool overHorizon = !track.Locked && track.BelowHorizon && db.FireInstructions[i] is MissileLauncherAtb arcLauncher
+                        && arcLauncher.ReachesOverHorizon(db.OwningEntity, tgt, db.WeaponStates[i]);
+                    if (!track.Locked && !overHorizon)
                     {
                         db.ShotsFiredThisTick[i] = 0;
                         continue; // no lock: hold fire, keep the magazine
                     }
-                    if (db.FireInstructions[i] is MissileLauncherAtb launcher && !launcher.InLaunchRange(db.OwningEntity, track, db.WeaponStates[i]))
+                    if (!overHorizon && db.FireInstructions[i] is MissileLauncherAtb launcher && !launcher.InLaunchRange(db.OwningEntity, track, db.WeaponStates[i]))
                     {
                         db.ShotsFiredThisTick[i] = 0;
                         continue; // the loaded missile cannot reach the track's intercept: hold it

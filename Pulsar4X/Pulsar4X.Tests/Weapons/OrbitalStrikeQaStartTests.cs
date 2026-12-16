@@ -8,6 +8,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Api;
 using Pulsar4X.Factions;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
@@ -82,5 +83,55 @@ public class OrbitalStrikeQaStartTests
         Assert.That(salvo.AimSlotId, Is.EqualTo(warehouse.SlotId));
         Assert.DoesNotThrow(() => KineticSalvoProcessor.UpdateSalvo(salvo, (int)Math.Ceiling((salvo.ArrivalTime - salvo.FiredAt).TotalSeconds) + 1));
         Assert.That(colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(fired));
+    }
+
+    /// <summary>
+    /// The colony lock is the torch's echo (docs/plans/space-to-ground-combat.md, Targeting; <see cref="ColonyEcho"/>): the frigate's
+    /// fire control locks the QA colony from its low orbit through the normal signal to noise, and a one-warehouse outpost beside
+    /// it gives far less echo, so it is locked only from closer.
+    /// </summary>
+    [Test]
+    public void FireControl_LocksTheColony_ByItsEcho_AndATinyOutpostOnlyFromCloser()
+    {
+        var created = GameSetup.NewFromScenario("Data", Scenario, 12345);
+        var game = created.Game;
+        game.Settings.EnforceSingleThread = true;
+        var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+        var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+            .Select(c => c.GetAbilityState<FireControlAbilityState>()).First(f => f.GetChildrenInstances().Length == 1);
+        var torch = fc.ComponentInstance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
+        var now = ship.StarSysDateTime;
+        double range = (FireControlTracking.PositionOf(ship) - colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition).Length();
+
+        fc.SetTarget(colony);
+        var track = FireControlTracking.Update(ship, fc, now);
+        double echo = FireControlTracking.EchoSigmaRho(colony, range, torch.Beam_sr);
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"QA colony ({GroundStrike.Installations(colony).Count} installations): σρ {ColonyEcho.SigmaRho(colony):N0} m² whole, {echo:N0} m² in the spot from {range / 1000:N0} km; lock range {torch.LockRange_m(echo) / 1000:N0} km; SNR {track.SignalToNoise:0.0}; reference hull (150 m²) {torch.LockRange_m(150) / 1000:N0} km"));
+        Assert.That(track.BelowHorizon, Is.False);
+        Assert.That(track.ActiveLock, Is.True, "the echo is over the threshold: a real lock, not plain view");
+        Assert.That(track.Locked, Is.True);
+        Assert.That(echo, Is.GreaterThan(ActiveSensorMath.ReferenceTargetSigmaRho_m2), "a colony returns more than a hull");
+
+        // A tiny outpost: one warehouse, next to the colony.
+        var owner = game.Factions[colony.FactionOwnerID];
+        var species = owner.GetDataBlob<FactionInfoDB>().Species[0];
+        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var outpost = ColonyFactory.CreateColony(owner, species, body, 10);
+        var info = colony.GetDataBlob<ColonyInfoDB>();
+        ColonySites.Place(outpost, info.SiteLatitudeDeg, info.SiteLongitudeDeg + 1);
+        var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse").Design;
+        foreach (var c in outpost.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList())
+            outpost.RemoveComponent(c);
+        outpost.AddComponent(warehouse, 1);
+        double outpostRange = (FireControlTracking.PositionOf(ship) - outpost.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition).Length();
+        double outpostEcho = FireControlTracking.EchoSigmaRho(outpost, outpostRange, torch.Beam_sr);
+        double outpostLock = torch.LockRange_m(outpostEcho);
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"Outpost (1 warehouse, {ColonyEcho.Of(warehouse, game.StartingGameData).AreaM2:N0} m² at albedo {ColonyEcho.Of(warehouse, game.StartingGameData).Albedo}): σρ {outpostEcho:N1} m², lock range {outpostLock / 1000:N0} km, {outpostRange / 1000:N0} km away"));
+        Assert.That(outpostEcho, Is.LessThan(echo / 10), "a tiny outpost gives back far less");
+        Assert.That(outpostLock, Is.LessThan(torch.LockRange_m(echo)), "and is locked only from closer");
     }
 }

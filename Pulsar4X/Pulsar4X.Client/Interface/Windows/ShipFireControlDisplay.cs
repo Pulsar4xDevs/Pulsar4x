@@ -85,7 +85,7 @@ namespace Pulsar4X.Client
                         ImGui.SeparatorText("Colonies below");
                         foreach (var ground in view.GroundTargets)
                         {
-                            string label = ground.InStrikeRange ? ground.Name : ground.Name + " (too high to strike)";
+                            string label = ground.InStrikeRange ? ground.Name : ground.BelowHorizon ? ground.Name + " (below the horizon)" : ground.Name + " (too high to strike)";
                             if (ImGui.Selectable(label + "##g" + ground.ColonyId, fc.TargetId == ground.ColonyId))
                                 submit(new SetFireControlTargetCommand(ship.Id, fc.Id, ground.ColonyId));
                         }
@@ -150,6 +150,8 @@ namespace Pulsar4X.Client
                 return (LockLevel.NoTarget, "");
             if (fc.Locked)
                 return (LockLevel.Locked, $"Locked, echo SNR {fc.SignalToNoise:0.#}");
+            if (fc.BelowHorizon)
+                return (LockLevel.NoTrack, "Blocked: below the horizon (no line of sight)");
             if (fc.HasContact)
                 return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"Tracking, no echo (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, no echo");
             return (LockLevel.NoTrack, "No track");
@@ -176,6 +178,9 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("The torch is on while the fire control engages a target. Everyone with a receiver in its band hears it, much further than it locks.");
         }
 
+        /// <summary>The strike times the Fire Control tab offers for ground attack missiles, minutes from now.</summary>
+        static readonly int[] StrikeInMinutes = { 15, 30, 60, 90, 120, 240 };
+
         static void AimAt(EntitySnapshot ship, FireControlSnapshot fc, GroundTargetSnapshot colony, Action<GameCommand> submit)
         {
             ImGui.Text("Aim at");
@@ -186,19 +191,41 @@ namespace Pulsar4X.Client
             if (ImGui.BeginCombo("##aim", current))
             {
                 if (ImGui.Selectable("Whole colony", aimed == null))
-                    submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId));
+                    submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId) { StrikeInS = fc.GroundStrikeInS });
                 foreach (var installation in colony.Installations)
                 {
                     if (ImGui.Selectable($"{installation.Name} ({installation.Health:P0})##{installation.SlotId}", installation.SlotId == fc.AimSlotId))
-                        submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId, installation.SlotId));
+                        submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId, installation.SlotId) { StrikeInS = fc.GroundStrikeInS });
                 }
                 ImGui.EndCombo();
             }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Whole colony: hits land anywhere on its ground, mostly among its people.\n" +
                                  "An installation: hits land on it as often as the weapons' spread at this altitude allows.\n" +
-                                 "Missiles always strike the whole colony.");
-            if (!colony.InStrikeRange)
+                                 "Ground attack missiles come down on it too, spread by their guidance's accuracy.");
+            // Ground attack missiles: as soon as they can, or launched now to strike later (they coast round and burn in time).
+            ImGui.Text("Missiles strike");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(160);
+            string when = fc.GroundStrikeInS is { } inS ? (inS > 0 ? $"in {Math.Ceiling(inS / 60):0} min" : "now (time reached)") : "Earliest";
+            if (ImGui.BeginCombo("##strike", when))
+            {
+                if (ImGui.Selectable("Earliest", fc.GroundStrikeInS == null))
+                    submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId, fc.AimSlotId));
+                foreach (int minutes in StrikeInMinutes)
+                {
+                    if (ImGui.Selectable($"In {minutes} min", false))
+                        submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId, fc.AimSlotId) { StrikeInS = minutes * 60 });
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Ground attack missiles launch as soon as they have a plan, even from behind the planet: they coast round and burn later.\n" +
+                                 "Earliest: they strike as soon as they can. A time: they still launch now, and burn so they strike then (or at the first chance after),\n" +
+                                 "so the ship can launch and leave before the colony can answer.");
+            if (colony.BelowHorizon)
+                ImGui.TextColored(Styles.BadColor, "Blocked: the colony is below the horizon. Beams and rounds hold fire until it rises into view; ground attack missiles launch and coast round.");
+            else if (!colony.InStrikeRange)
                 ImGui.TextColored(Styles.BadColor, "Too high to strike: descend to within a quarter of the body's radius (at least 500 km).");
         }
 

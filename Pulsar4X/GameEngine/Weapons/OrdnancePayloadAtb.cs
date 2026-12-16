@@ -363,6 +363,21 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public bool ActiveSeeker { get; private set; }
         /// <summary>Range of the data link, m. Its mass grows with the square of it (template).</summary>
         [JsonProperty] public double LinkRange_m { get; private set; }
+        /// <summary>
+        /// Ground attack guidance: the missile can be sent at a colony on the body its launcher orbits, and flies there on
+        /// <see cref="GroundAttackGuidance"/> (a planned burn, course corrections, a retro burn above the air).
+        /// </summary>
+        [JsonProperty] public bool GroundAttack { get; private set; }
+        /// <summary>
+        /// How it brakes above the air with <see cref="GroundAttack"/>: down to the speed its casing survives the air at (the default,
+        /// and a suite from before the option), or not at all.
+        /// </summary>
+        [JsonProperty] public GroundAttackBrake Brake { get; private set; }
+        /// <summary>
+        /// How far a ground attack missile lands from its aim, m (the spread along each ground axis, from the template: its inertial
+        /// unit and the guidance tech, better with a seeker). 0 for a suite from before it (only the guidance's own miss counts).
+        /// </summary>
+        [JsonProperty] public double GroundAttackAccuracy_m { get; private set; }
 
         /// <summary>True when it has a receiver of its own.</summary>
         [JsonIgnore] public bool HasSeeker => PassiveSeeker || ActiveSeeker;
@@ -407,6 +422,30 @@ namespace Pulsar4X.Weapons
                 : PassiveSeeker ? GuidanceTypes.Passive
                 : ParentLink ? GuidanceTypes.Parent
                 : GuidanceTypes.Dumbfire;
+        }
+
+        /// <summary>The template's suite with the <paramref name="groundAttack"/> checkbox (0 or 1).</summary>
+        public ElectronicsSuite(int targetClass, int trigger, double proximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m,
+            double groundAttack)
+            : this(targetClass, trigger, proximityStandoff_m, parentLink, passiveSeeker, activeSeeker, linkRange_m)
+        {
+            GroundAttack = groundAttack > 0.5;
+        }
+
+        /// <summary>The template's suite with the ground attack <paramref name="brake"/> (<see cref="GroundAttackBrake"/>).</summary>
+        public ElectronicsSuite(int targetClass, int trigger, double proximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m,
+            double groundAttack, int brake)
+            : this(targetClass, trigger, proximityStandoff_m, parentLink, passiveSeeker, activeSeeker, linkRange_m, groundAttack)
+        {
+            Brake = (GroundAttackBrake)brake;
+        }
+
+        /// <summary>The template's suite with the ground attack <paramref name="groundAttackAccuracy_m"/>.</summary>
+        public ElectronicsSuite(int targetClass, int trigger, double proximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m,
+            double groundAttack, int brake, double groundAttackAccuracy_m)
+            : this(targetClass, trigger, proximityStandoff_m, parentLink, passiveSeeker, activeSeeker, linkRange_m, groundAttack, brake)
+        {
+            GroundAttackAccuracy_m = Math.Max(0, groundAttackAccuracy_m);
         }
 
         /// <summary>Default link range of a suite from before the checkboxes that was Parent guided, m.</summary>

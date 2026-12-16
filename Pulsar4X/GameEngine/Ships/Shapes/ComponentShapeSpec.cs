@@ -48,6 +48,12 @@ namespace Pulsar4X.Ships.Shapes
         /// </summary>
         public string Hardness { get; set; } = "";
 
+        /// <summary>
+        /// Share of a fire control torch's light (1064 nm) the structure's roofs and walls send back, 0-1: what its echo is made of
+        /// (<see cref="Pulsar4X.Weapons.ColonyEcho"/>). 0: not given (<see cref="Pulsar4X.Sensors.SensorProfileDB.DefaultReflectivity"/>).
+        /// </summary>
+        public double Albedo { get; set; }
+
         /// <summary>Height of the structure, metres.</summary>
         public double HeightM { get; set; } = 10;
 
