@@ -217,3 +217,10 @@ A and B combine: A with σ/2 gives a 2,000 m² factory about 31 % per round.
 - Missile launchers and point defence as installations.
 - Colony sensors gating the defences.
 - A strike-site view of several installations side by side; each site holds one building, for speed.
+- **Ground clutter in the colony lock** (Jon, strike-followups-2: later, not now). Today a colony's lock SNR is its echo
+  (`ColonyEcho.SigmaRho`) over the receiver's noise alone, so even a one-warehouse outpost locks from about 44,000 km. Make it
+  clutter-limited: the bare ground lit by the same torch spot (the spot's area on the ground × the body's albedo, less the
+  colony's own built area) echoes back with the colony, and that ground echo is the background the colony must stand out from.
+  SNR = colony echo / (ground echo in the spot + noise), so a large colony still locks easily, while a small outpost in a wide spot
+  is lost in its own ground until the spot narrows (a closer ship, a shorter wavelength or a bigger antenna). Hook:
+  `FireControlTracking.EchoSigmaRho` and `ColonyEcho`.
