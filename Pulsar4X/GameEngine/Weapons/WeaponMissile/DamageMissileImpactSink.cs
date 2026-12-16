@@ -167,12 +167,13 @@ namespace Pulsar4X.Weapons
         {
             var approach = ApproachOf(result, colony);
             var events = GroundEvents(result, approach.MissileFall);
-            // A ground attack missile comes down where its guidance brought it: on the aimed slot, spread by its miss.
+            // A ground attack missile comes down where its guidance brought it: on the aimed slot, spread by its final miss and its
+            // suite's accuracy (GroundAttackGuidance.AccuracyM).
             string? aim = null;
             double sigma = 0;
             if (_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var flown) && flown.IsValid
                 && flown.TryGetDataBlob<MissileGuidanceDB>(out var g) && g.GroundAttack)
-                (aim, sigma) = (g.AimSlotId, Math.Max(g.GroundMissM, 1));
+                (aim, sigma) = (g.AimSlotId, GroundAttackGuidance.SpreadM(g.GroundMissM, g.GroundAccuracyM));
             ColonyStrikeOutcome? outcome = events.Count > 0
                 ? GroundStrike.Land(colony, events, aim, sigma, attacker, Source(result), result.DetonationTime, approach)
                 : null;

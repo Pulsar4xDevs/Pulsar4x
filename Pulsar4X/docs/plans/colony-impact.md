@@ -390,7 +390,13 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
 - **Strike.** When the prediction reaches the top of the air within the next second, the strike is resolved there (not at the tick
   after, which on a 15° path moves the ground point by kilometres). Within 1 km of the site it strikes on contact, with its velocity
   against the turning ground; otherwise it reports where it came down. The fire control's aim slot is carried
-  (`MissileGuidanceDB.AimSlotId`), and the landing spread is the final miss.
+  (`MissileGuidanceDB.AimSlotId`), and the landing spread is the final miss together with the suite's accuracy.
+- **Accuracy** (strike follow-ups 2, item 4). The guidance is not perfect: the suite's `Ground Attack Accuracy` (ordnance.json,
+  `ElectronicsSuite.GroundAttackAccuracy_m`; verify) is 30 m of inertial and altimeter drift × 0.7 per Guidance Tech level, × 0.3
+  with a passive seeker and × 0.15 with an active one (homing on the colony at the end). `GroundAttackGuidance.AccuracyM` multiplies
+  it by `CrewAccuracyFactor(launcher)`, the hook for an officer's skill later (1 now), and stores it on the missile at launch
+  (`MissileGuidanceDB.GroundAccuracyM`). The landing spread is √(final miss² + accuracy²) (`SpreadM`). On the QA colony's warehouse
+  (400 rolls): 398 hits at the old 3 m, 307 with an active seeker (4.5 m), 15 with inertial guidance alone (30 m).
 - **QA start.** A "QA Ground Attack Missile" (liquid engine, the frag warhead, the suite with Ground Attack; 40 kg fuel, 68 kg,
   4.26 km/s) is stowed four times aboard, and the tube is 2.5 m long to take it.
 - **Result** (`GroundAttackMissileTests`, `--dev-autotest-missile-strike`). Launched 4,225 km from the colony with a 1.27 km/s burn,

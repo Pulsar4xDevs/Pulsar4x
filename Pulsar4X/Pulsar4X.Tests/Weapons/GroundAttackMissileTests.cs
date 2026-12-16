@@ -51,7 +51,7 @@ public class GroundAttackMissileTests
         // It launches when the colony comes round into its window (about an hour in: the frigate starts too close to it) and
         // flies down for about ten minutes.
         Entity? first = null;
-        double launchedAt = 0, top = 0, last = 0, miss = 0;
+        double launchedAt = 0, top = 0, last = 0, miss = 0, accuracy = 0;
         string? aim = null;
         var start = game.TimePulse.GameGlobalDateTime;
         for (int i = 0; i < 8000 && !colony.HasDataBlob<ColonyStrikeDB>(); i++)
@@ -69,6 +69,7 @@ public class GroundAttackMissileTests
             last = speed;
             miss = guidance.GroundMissM;
             aim = guidance.AimSlotId;
+            accuracy = guidance.GroundAccuracyM;
         }
 
         var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
@@ -90,7 +91,8 @@ public class GroundAttackMissileTests
         Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
         Assert.That(log.Any(l => l.Contains("struck")), Is.True);
         Assert.That(miss, Is.LessThan(GroundAttackGuidance.TerminalAimM * 2), "the terminal reserve brought it down on the aim");
-        Assert.That(colony.GetDataBlob<ShipLogDB>().Entries.Any(e => e.Text.Contains("on Warehouse")), Is.True, "it came down on the aimed warehouse");
+        Assert.That(accuracy, Is.EqualTo(GroundAttackGuidance.AccuracyM(ga, ship)).And.GreaterThan(0), "its suite's accuracy rides with it into the landing spread");
+        // Where on the colony each hit lands is rolled with its landing spread (Accuracy_ComesFromTheSuite_AndJoinsTheLandingSpread).
     }
 
     /// <summary>
@@ -188,5 +190,59 @@ public class GroundAttackMissileTests
             TestContext.Out.WriteLine(line);
         Assert.That(first, Is.Not.Null, "launched");
         return (log, top, last);
+    }
+
+    /// <summary>
+    /// Strike follow-ups 2, item 4: a ground attack missile is not perfectly guided. Its suite says how far it lands from its aim (the
+    /// data: inertial drift by the guidance tech, better with a seeker), a hook multiplies it for the crew (1 for now), and that joins
+    /// the guidance's own miss in the landing spread.
+    /// </summary>
+    [Test]
+    public void Accuracy_ComesFromTheSuite_AndJoinsTheLandingSpread()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
+        var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+        var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        var faction = game.Factions[ship.FactionOwnerID];
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var ga = info.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        int level = info.Data.Techs.TryGetValue("tech-guidance", out var tech) ? tech.Level : 0;
+
+        double inertial = GroundAttackGuidance.AccuracyM(ga, ship);
+        TestContext.Out.WriteLine($"guidance tech level {level}: inertial and altimeter {inertial:0.#} m");
+        Assert.That(inertial, Is.EqualTo(30 * Math.Pow(0.7, level)).Within(0.01), "from the data");
+        Assert.That(GroundAttackGuidance.CrewAccuracyFactor(ship), Is.EqualTo(1), "no crew skill yet");
+
+        ComponentDesign Suite(string id, string seeker)
+        {
+            info.Data.Unlock("missile-electronics-suite");
+            var designer = new ComponentDesigner(info.Data.ComponentTemplates["missile-electronics-suite"], info.Data, faction.GetDataBlob<FactionTechDB>(), id) { Name = id };
+            designer.ComponentDesignProperties["Ground Attack"].SetValueFromInput(1);
+            designer.ComponentDesignProperties[seeker].SetValueFromInput(1);
+            return designer.CreateDesign(faction);
+        }
+        foreach (var (seeker, share) in new[] { ("Passive Seeker", 0.3), ("Active Seeker", 0.15) })
+        {
+            var suite = Suite("test-ga-" + seeker, seeker);
+            var parts = ga.Components.Select(c => c.design.HasAttribute<ElectronicsSuite>() ? (suite, c.count) : c).ToList();
+            var withSeeker = new OrdnanceDesign(info, "Seeker " + seeker, ga.WetMass - ga.DryMass, parts, "test-ga-design-" + seeker, true);
+            TestContext.Out.WriteLine($"{seeker}: {GroundAttackGuidance.AccuracyM(withSeeker, ship):0.#} m");
+            Assert.That(GroundAttackGuidance.AccuracyM(withSeeker, ship), Is.EqualTo(inertial * share).Within(0.01));
+        }
+
+        Assert.That(GroundAttackGuidance.SpreadM(3, 30), Is.EqualTo(Math.Sqrt(9 + 900)).Within(1e-9));
+        Assert.That(GroundAttackGuidance.SpreadM(0, 0), Is.EqualTo(1), "never a point");
+        // The tighter the spread, the more often it lands on the aimed building.
+        var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse");
+        int Hits(double sigma)
+        {
+            var rng = new Random(7);
+            return Enumerable.Range(0, 400).Count(_ => GroundStrike.PickTarget(colony, warehouse.SlotId, sigma, rng).Installation == warehouse);
+        }
+        int perfect = Hits(GroundAttackGuidance.SpreadM(3, 0)), homing = Hits(GroundAttackGuidance.SpreadM(3, inertial * 0.15)), plain = Hits(GroundAttackGuidance.SpreadM(3, inertial));
+        TestContext.Out.WriteLine($"on the warehouse of 400: {perfect} at 3 m (the old perfect guidance), {homing} with an active seeker, {plain} inertial only");
+        Assert.That(perfect, Is.GreaterThan(homing));
+        Assert.That(homing, Is.GreaterThan(plain));
     }
 }

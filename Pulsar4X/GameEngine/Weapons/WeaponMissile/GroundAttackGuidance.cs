@@ -543,6 +543,24 @@ public static class GroundAttackGuidance
         return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs);
     }
 
+    /// <summary>
+    /// How far a missile of <paramref name="design"/> fired from <paramref name="launcher"/> lands from where its guidance brings it,
+    /// m, along each ground axis (strike follow-ups 2, item 4): its suite's <see cref="ElectronicsSuite.GroundAttackAccuracy_m"/>
+    /// (inertial unit, guidance tech and seeker, from the data) × <see cref="CrewAccuracyFactor"/>. It joins the guidance's own final
+    /// miss in the landing spread.
+    /// </summary>
+    public static double AccuracyM(OrdnanceDesign design, Entity? launcher)
+        => (ElectronicsSuite.Of(design.Components)?.GroundAttackAccuracy_m ?? 0) * CrewAccuracyFactor(launcher);
+
+    /// <summary>
+    /// The hook for the launching ship's people (an officer's targeting skill, later): a multiplier on <see cref="AccuracyM"/>, under 1
+    /// for better. 1 for now: no skill is modelled yet.
+    /// </summary>
+    public static double CrewAccuracyFactor(Entity? launcher) => 1;
+
+    /// <summary>The landing spread of a missile whose guidance came down <paramref name="missM"/> off with <paramref name="accuracyM"/>, m: the two together.</summary>
+    public static double SpreadM(double missM, double accuracyM) => Math.Max(1, Math.Sqrt(missM * missM + accuracyM * accuracyM));
+
     /// <summary>The design has ground attack guidance and an engine it can shut off and relight.</summary>
     public static bool CanAttackGround(OrdnanceDesign design)
         => ElectronicsSuite.Of(design.Components)?.GroundAttack == true

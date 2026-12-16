@@ -78,6 +78,7 @@ namespace Pulsar4X.Weapons
                 guidance.Facing = dir;
                 guidance.GroundAttack = true;
                 guidance.GroundMissM = plan.Fall.MissM;
+                guidance.GroundAccuracyM = GroundAttackGuidance.AccuracyM(missileDesign, launchingEntity);
                 guidance.AimSlotId = aimSlotId;
                 guidance.NextCourseCheck = atDatetime + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
                 guidance.Estimate.Observe(targetEntity, Vector3.Zero, atDatetime);

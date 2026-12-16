@@ -91,6 +91,8 @@ namespace Pulsar4X.Weapons
         [JsonIgnore] public bool IsGuided => ParentLink || Seeker != null;
 
         /// <summary>It flies at a colony on <see cref="GroundAttackGuidance"/> (its suite's ground attack option).</summary>
+        /// <summary>A ground attack missile's landing spread from its suite and crew, m (<see cref="GroundAttackGuidance.AccuracyM"/>), set at launch.</summary>
+        [JsonProperty] public double GroundAccuracyM { get; internal set; }
         [JsonProperty] public bool GroundAttack { get; internal set; }
         /// <summary>The installation (slot id) its fire control aimed at on the colony; null for the whole colony.</summary>
         [JsonProperty] public string? AimSlotId { get; internal set; }
@@ -149,6 +151,7 @@ namespace Pulsar4X.Weapons
             TerminalSince = db.TerminalSince;
             LastAimPosition_m = db.LastAimPosition_m;
             GroundAttack = db.GroundAttack;
+            GroundAccuracyM = db.GroundAccuracyM;
             AimSlotId = db.AimSlotId;
             Braking = db.Braking;
             GroundMissM = db.GroundMissM;

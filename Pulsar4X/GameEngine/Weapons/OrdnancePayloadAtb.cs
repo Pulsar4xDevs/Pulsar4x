@@ -373,6 +373,11 @@ namespace Pulsar4X.Weapons
         /// and a suite from before the option), or not at all.
         /// </summary>
         [JsonProperty] public GroundAttackBrake Brake { get; private set; }
+        /// <summary>
+        /// How far a ground attack missile lands from its aim, m (the spread along each ground axis, from the template: its inertial
+        /// unit and the guidance tech, better with a seeker). 0 for a suite from before it (only the guidance's own miss counts).
+        /// </summary>
+        [JsonProperty] public double GroundAttackAccuracy_m { get; private set; }
 
         /// <summary>True when it has a receiver of its own.</summary>
         [JsonIgnore] public bool HasSeeker => PassiveSeeker || ActiveSeeker;
@@ -433,6 +438,14 @@ namespace Pulsar4X.Weapons
             : this(targetClass, trigger, proximityStandoff_m, parentLink, passiveSeeker, activeSeeker, linkRange_m, groundAttack)
         {
             Brake = (GroundAttackBrake)brake;
+        }
+
+        /// <summary>The template's suite with the ground attack <paramref name="groundAttackAccuracy_m"/>.</summary>
+        public ElectronicsSuite(int targetClass, int trigger, double proximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m,
+            double groundAttack, int brake, double groundAttackAccuracy_m)
+            : this(targetClass, trigger, proximityStandoff_m, parentLink, passiveSeeker, activeSeeker, linkRange_m, groundAttack, brake)
+        {
+            GroundAttackAccuracy_m = Math.Max(0, groundAttackAccuracy_m);
         }
 
         /// <summary>Default link range of a suite from before the checkboxes that was Parent guided, m.</summary>
