@@ -165,71 +165,8 @@
           "PropertyFormula": "5"
         },
         {
-          "Name": "Beam Quality",
-          "Units": "M²",
-          "DescriptionFormula": "'Beam quality factor M² (1 is a perfect beam); the spot grows in proportion (tech)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1.5"
-        },
-        {
-          "Name": "Peak Efficiency",
-          "Units": "%",
-          "DescriptionFormula": "'Share of the drawn power that leaves as light at 1 µm and longer (tech; verify against diode-pumped solid-state and CO2 lasers)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.3"
-        },
-        {
-          "Name": "Operating Temperature",
-          "Units": "K",
-          "DescriptionFormula": "'Temperature the radiators run at (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "600"
-        },
-        {
-          "Name": "Emissivity",
-          "Units": "%",
-          "DescriptionFormula": "'How well the radiators radiate (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.85"
-        },
-        {
-          "Name": "Radiator Areal Density",
-          "Units": "kg/m²",
-          "DescriptionFormula": "'Mass of a square metre of radiator (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "5"
-        },
-        {
-          "Name": "Gain Medium Density",
-          "Units": "kg/kW",
-          "DescriptionFormula": "'Mass of gain medium and pump per kW of average light out (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1"
-        },
-        {
-          "Name": "Capacitor Energy Density",
-          "Units": "J/kg",
-          "DescriptionFormula": "'Energy a kilogram of capacitor bank holds (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "2000"
-        },
-        {
-          "Name": "Optics Areal Density",
-          "Units": "kg/m²",
-          "DescriptionFormula": "'Mass of a square metre of output mirror (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "100"
-        },
-        {
-          "Name": "Mount Factor",
-          "DescriptionFormula": "'The mount and turret, as a multiple of the mass of the working parts (tech; verify)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1.2"
-        },
-        {
           "Name": "Efficiency",
           "Better": "Higher",
-          "Units": "%",
           "DescriptionFormula": "'Share of the drawn power that leaves as light: the peak at 1 µm and longer, falling as the square root of the wavelength below it (a third of the peak at 100 nm). Never 100 %'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Peak Efficiency') * Min(1, Sqrt(PropertyValue('Wavelength') / 1000))"
@@ -249,6 +186,34 @@
           "DescriptionFormula": "'The drawn power that does not leave as light: the radiators shed it'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Power Draw') * (1 - PropertyValue('Efficiency'))"
+        },
+        {
+          "Name": "Range",
+          "Units": "m",
+          "DescriptionFormula": "'Range at which a pulse still melts through 1 cm of stainless steel armour (the simple damage engine: absorbed fluence against density x heat capacity x (melting point - 300 K) x thickness = 8000 x 500 x 1373 x 0.01 J/m², with the armour reflecting up to 60 % from 200 nm to 1 µm, and no spot under the engine 1 cm), never under 1 km. A colony laser engages out to this range, and no further than its fire control locks'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Pulse Energy') * 1000000 * (1 - 0.6 * Min(1, Max(0, (PropertyValue('Wavelength') - 200) / 800))) / (3.14159265359 * 8000 * 500 * 1373 * 0.01) < 0.0001, 1000, Max(1000, Sqrt(Max(0, PropertyValue('Pulse Energy') * 1000000 * (1 - 0.6 * Min(1, Max(0, (PropertyValue('Wavelength') - 200) / 800))) / (3.14159265359 * 8000 * 500 * 1373 * 0.01) - Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2))) / (1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 / PropertyValue('Aperture'))))"
+        },
+        {
+          "Name": "Spot at 10 km",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of the spot on a target 10 km away: Sqrt(w0^2 + (theta R)^2), theta = 1.22 M2 lambda / D, w0 = 1.22 M2 lambda'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 10000 / PropertyValue('Aperture'), 2) )"
+        },
+        {
+          "Name": "Spot at 100 km",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of the spot on a target 100 km away'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 100000 / PropertyValue('Aperture'), 2) )"
+        },
+        {
+          "Name": "Spot at 1000 km",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of the spot on a target 1,000 km away'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 1000000 / PropertyValue('Aperture'), 2) )"
         },
         {
           "Name": "Radiator Area",
@@ -286,32 +251,64 @@
           "PropertyFormula": "3.14159265359 * PropertyValue('Aperture') * PropertyValue('Aperture') / 4 * PropertyValue('Optics Areal Density')"
         },
         {
-          "Name": "Spot at 10 km",
-          "Units": "m",
-          "DescriptionFormula": "'Radius of the spot on a target 10 km away: Sqrt(w0^2 + (theta R)^2), theta = 1.22 M2 lambda / D, w0 = 1.22 M2 lambda'",
+          "Name": "Beam Quality",
+          "Units": "M²",
+          "DescriptionFormula": "'Beam quality factor M² (1 is a perfect beam); the spot grows in proportion (tech)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 10000 / PropertyValue('Aperture'), 2) )"
+          "PropertyFormula": "1.5"
         },
         {
-          "Name": "Spot at 100 km",
-          "Units": "m",
-          "DescriptionFormula": "'Radius of the spot on a target 100 km away'",
+          "Name": "Peak Efficiency",
+          "DescriptionFormula": "'Share of the drawn power that leaves as light at 1 µm and longer (tech; verify against diode-pumped solid-state and CO2 lasers)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 100000 / PropertyValue('Aperture'), 2) )"
+          "PropertyFormula": "0.3"
         },
         {
-          "Name": "Spot at 1000 km",
-          "Units": "m",
-          "DescriptionFormula": "'Radius of the spot on a target 1,000 km away'",
+          "Name": "Operating Temperature",
+          "Units": "K",
+          "DescriptionFormula": "'Temperature the radiators run at (tech; verify)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 1000000 / PropertyValue('Aperture'), 2) )"
+          "PropertyFormula": "600"
         },
         {
-          "Name": "Range",
-          "Units": "m",
-          "DescriptionFormula": "'Range at which a pulse still melts through 1 cm of stainless steel armour (the simple damage engine: absorbed fluence against density x heat capacity x (melting point - 300 K) x thickness = 8000 x 500 x 1373 x 0.01 J/m², with the armour reflecting up to 60 % from 200 nm to 1 µm, and no spot under the engine 1 cm), never under 1 km. A colony laser engages out to this range, and no further than its fire control locks'",
+          "Name": "Emissivity",
+          "DescriptionFormula": "'How well the radiators radiate (tech; verify)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Pulse Energy') * 1000000 * (1 - 0.6 * Min(1, Max(0, (PropertyValue('Wavelength') - 200) / 800))) / (3.14159265359 * 8000 * 500 * 1373 * 0.01) < 0.0001, 1000, Max(1000, Sqrt(Max(0, PropertyValue('Pulse Energy') * 1000000 * (1 - 0.6 * Min(1, Max(0, (PropertyValue('Wavelength') - 200) / 800))) / (3.14159265359 * 8000 * 500 * 1373 * 0.01) - Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2))) / (1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 / PropertyValue('Aperture'))))"
+          "PropertyFormula": "0.85"
+        },
+        {
+          "Name": "Radiator Areal Density",
+          "Units": "kg/m²",
+          "DescriptionFormula": "'Mass of a square metre of radiator (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Gain Medium Density",
+          "Units": "kg/kW",
+          "DescriptionFormula": "'Mass of gain medium and pump per kW of average light out (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Capacitor Energy Density",
+          "Units": "J/kg",
+          "DescriptionFormula": "'Energy a kilogram of capacitor bank holds (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Optics Areal Density",
+          "Units": "kg/m²",
+          "DescriptionFormula": "'Mass of a square metre of output mirror (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "Mount Factor",
+          "DescriptionFormula": "'The mount and turret, as a multiple of the mass of the working parts (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.2"
         },
         {
           "Name": "DBargsPower",
