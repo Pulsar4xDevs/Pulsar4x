@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -55,7 +56,8 @@ public sealed record DoomStrikeOutcome(Vec3d ImpactUp, IReadOnlyList<DoomColonyR
 /// <list type="number">
 /// <item>Direct effects: <see cref="ColonyImpact.Run"/> on every colony on the target, each at its own distance and bearing from
 /// the impact point, written back as a single colony impact is (installations, casualties, strike record, log line). No Hit
-/// Replay: the colonies may be thousands of kilometres away (the impact's own replay is <see cref="EarthImpactSlice"/>'s).</item>
+/// Replay: the colonies may be thousands of kilometres away (the impact's own replay is <see cref="EarthImpactSlice"/>'s: the strike's
+/// cinematic, with the cut through the crater it builds here).</item>
 /// <item>Global effects: the physical outputs from <see cref="IGlobalImpactEffects"/> (Pulsar's estimate unless another is given),
 /// turned into the famine toll by <see cref="ImpactAftermath"/>, applied to the people each colony has left after the direct effects,
 /// so nobody dies twice.</item>
@@ -155,12 +157,18 @@ public static class DoomAsteroidStrike
         }
         var ctx = ColonyImpact.ContextOf(landed, radius, gravity);
         bool air = target.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Pressure > 0;
+        // The cut through the crater (EarthImpactSlice): the sea and the regolith of the impact point on the target's generated surface.
+        var surface = ColonyImpact.SurfaceOf(target);
+        double regolith = surface == null ? ColonySceneBuilder.RegolithM
+            : Math.Clamp(surface.SampleAt(up.X, up.Y, up.Z).RegolithDepthM, ColonySceneBuilder.MinRegolithM, ColonySceneBuilder.MaxRegolithM);
+        var section = entry.AirBurst ? null
+            : EarthImpactSlice.Section(landed, approach.FromBearingDeg, radius, gravity, EarthImpactSlice.OceanAt(surface, up), regolith);
         var cinematic = ImpactCinematic.Build(
             FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {approach.AngleDeg:0} degrees from {Compass(approach.FromBearingDeg)}"),
             CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx, landed), doom.TargetName, radius, gravity, air,
             ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM, doom.ImpactSpeedMs, approach.AngleDeg, approach.FromBearingDeg, cells,
             new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM, groundSpeedMs: landed.SpeedMs,
-            surface: ColonyImpact.SurfaceOf(target), patch: ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up));
+            surface: surface, patch: ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up), section: section);
         return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic, Approach = approach };
     }
 

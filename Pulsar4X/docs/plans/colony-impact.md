@@ -128,8 +128,12 @@ air first (§4.2), and a 10 m or 50 m stony rock bursts in the air.
 
 **DamageSim3D's floors (since 2026-12-17, job strike-3).** DamageSim3D's closed form holds above floors: 1 km/s for crater
 scaling, 5 km/s for a fireball and 1 t TNT for blast. Its newer builds flag a result below a floor as not valid (`ModelValid` /
-`Validity`); the vendored build does not report them yet, so Pulsar checks the floors itself (`ColonyImpact.CraterScalingMinSpeedMs`,
-`FireballMinSpeedMs`, `BlastMinEnergyJ`; verify). Below a floor Pulsar uses its simple model:
+`Validity`). Since DamageSim3D 78123cd (job ds3d-bodies) the crater check is DamageSim3D's own (`ColonyImpact.CraterOf` reads
+`ColonyImpactContext.Validity.CraterScalingValid`; the context is always the landed body's, so it is the same test), and
+`ColonyImpact.CraterScalingMinSpeedMs`, `FireballMinSpeedMs` and `BlastMinEnergyJ` are read from DamageSim3D's
+`ImpactEffectOptions.Default` (same 1 km/s, 5 km/s, 1 t TNT, verify). The cinematic keeps its own fireball and blast comparisons:
+a missile's cinematic draws its fronts from a context that is not the landed body's (the warhead's energy), and a beam has no
+floor. Below a floor Pulsar uses its simple model:
 - **Crater.** Slower than 1 km/s: `ColonyImpact.SimpleCrater`, the simple engine's punched-out disc
   (`SimpleDamageEngine.KineticCraterRadii`, 3 body radii) and as deep as the body is wide. This is for the crater drawn, logged and
   shown in the replay. The damage is still DamageSim3D's.
@@ -154,6 +158,15 @@ is on (through `BodyDamageRequest.DecorateReplay`):
   plane follows the camera and it zooms out to 50 km; facility kinds have colours; a caption says what it is.
 
 Dev autotest: `--dev-autotest <folder> --dev-autotest-colony-impact` (see the report for the command).
+
+**Cross-section (since 2026-12-17, job ds3d-bodies).** A cinematic carries `Section` (`CraterSection`): DamageSim3D's body scene 3,
+`ImpactCrossSection`, of its ground impact `GroundImpact.FromEffects(ctx.Effects, target)`, so the crater is the colony model's own
+(target 2,500 kg/m³ under the body's gravity and radius), drawn downrange, 256 × 128 cells (air, fireball, blast dome to 24 kPa,
+water, ejecta, fallback breccia, melt, fractured rock, bedrock), with the colony's regolith (`ColonySceneBuilder.RegolithAt`) over the
+bedrock outside the crater. None for an air burst, a beam or below the crater-scaling floor. The viewer shows it in a Cross-section
+tab (a doom record: its Section tab), at true scale, with the crater's numbers and the cell under the mouse. A 200 m rock at
+17 km/s on the quickstart colony: 3.70 km across, 592 m deep, rim 139 m, fallback 59 m. It is a picture; the damage is the colony
+model's. `ColonyImpactSection` (the opt-in SandSim run on a scaled section, Plan tab) is unchanged.
 
 ### 4.1 The impact cinematic (`ImpactCinematic`, since 2026-12-16)
 

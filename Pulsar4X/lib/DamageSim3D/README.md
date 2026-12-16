@@ -13,7 +13,7 @@ Engine id `damagesim3d`, version 0.9.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `6e75361` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `78123cd` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:

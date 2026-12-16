@@ -1367,7 +1367,8 @@ namespace Pulsar4X.Client
             ImGui.Text($"Doom asteroid: {doom.State}, impact on {doom.TargetName} {doom.PredictedImpactDate:yyyy-MM-dd}");
             ImGui.Text($"Mass {doom.MassKg:E3} kg ({doom.MassKg / doom.InitialMassKg:P3}), integrity {doom.Integrity:P2}, "
                        + $"delta-v {doom.DeflectionDeltaVMs * 1000:N3} mm/s, miss {Pulsar4X.DoomAsteroid.DoomAsteroidDamage.PredictedMissDistanceM(doom, entity.StarSysDateTime) / 1000:N0} km");
-            ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits; "
+            ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits"
+                       + (doom.LastHitOutcome.Length > 0 ? $" (last: {doom.LastHitOutcome})" : "") + "; "
                        + $"detected by {doom.DetectedBy.Count} faction(s)");
             var faction = GameLifecycle.Instance?.Faction;
             if (faction != null && ImGui.Button("Scan for alien tech"))

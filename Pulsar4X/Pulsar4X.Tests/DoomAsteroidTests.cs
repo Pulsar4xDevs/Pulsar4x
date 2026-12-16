@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
+using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
@@ -174,6 +175,7 @@ public class DoomAsteroidTests
         Assert.That(record.TargetId, Is.EqualTo(rock.Id));
         Assert.That(record.Replay, Is.Not.Null);
         Assert.That(record.Slots.Any(s => s.HealthAfter < s.HealthBefore), Is.True);
+        Assert.That(record.Summary, Does.Contain("Whole rock (DamageSim3D AsteroidHit): Cratered"));
     }
 
     [Test]
@@ -201,14 +203,32 @@ public class DoomAsteroidTests
     {
         var rock = Doom();
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
-        // A 50 t kinetic impactor at 20 km/s, β 3.6: about 2.4 mm/s, which 50 years turn into a miss of several Earth radii.
-        var impactor = new KineticHit(impact, 50_000, new Vec3d(-20000, 0, 0), SourceId: "impactor");
+        // A 100 t kinetic impactor at 20 km/s, DamageSim3D's β about 2.3: about 3 mm/s, which 50 years turn into a miss of over two
+        // Earth radii. (50 t gives about 1.5 mm/s and a miss of about 7,200 km: short.)
+        var impactor = new KineticHit(impact, 100_000, new Vec3d(-20000, 0, 0), SourceId: "impactor");
 
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { impactor });
 
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(doom.LastHitOutcome, Is.EqualTo("Cratered"));
         Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));
         Assert.That(DoomAsteroidDamage.PredictedMissDistanceM(doom, rock.StarSysDateTime), Is.GreaterThan(1.5 * EarthRadiusM));
+    }
+
+    [Test]
+    public void AMegatonStandOffBurst_PushesItAside_WithoutShatteringIt()
+    {
+        var rock = Doom();
+        var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+
+        // 1 Mt 100 m off the surface: DamageSim3D's X-ray and neutron blow-off push the rock (about 15 mm/s) and leave it whole.
+        _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new BlastHit(impact, 4.184e15, 100, "nuke") });
+
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(doom.LastHitOutcome, Is.EqualTo("Intact"));
+        Assert.That(doom.Integrity, Is.GreaterThan(0.9));
+        Assert.That(doom.DeflectionDeltaVMs, Is.GreaterThan(5e-3));
+        Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));
     }
 
     [Test]
@@ -225,20 +245,26 @@ public class DoomAsteroidTests
     }
 
     [Test]
-    public void EarthImpactSlice_ResolvesQuickly_WithAReplay()
+    public void TheImpactReplay_CarriesTheCutThroughTheCrater()
     {
-        UseRetiredSandSimSetting();
-        var doom = Doom().GetDataBlob<DoomsdayAsteroidDB>();
+        _game.Damage.Replays.CaptureAll = true;
+        var rock = Doom();
 
-        var outcome = EarthImpactSlice.Resolve(_game.Damage, _game.StartingGameData, doom, _earth.Id, "Earth", _sys.StarSysDateTime, true, 42);
-        TestContext.Out.WriteLine($"earth slice: {outcome.WallTime.TotalMilliseconds:N0} ms, engine {outcome.Result.EngineId}, "
-                                  + $"{outcome.Result.Components.Count(c => c.NewHealth < c.PriorHealth)} strips damaged, "
-                                  + $"keyframe {outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Columns}x{outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Rows}");
+        Assert.That(DoomAsteroidProcessor.Impact(rock), Is.True);
 
-        AskedDamageSim3D();
-        Assert.That(outcome.Result.Status, Is.EqualTo(DamageStatus.Completed), outcome.Result.Message);
-        Assert.That(outcome.Result.Components.Any(c => c.SlotId.StartsWith("ocean") && c.NewHealth < c.PriorHealth), Is.True, "the ocean over the impact is hit");
-        Assert.That(outcome.ReplaySequence, Is.GreaterThan(0));
-        Assert.That(outcome.WallTime, Is.LessThan(TimeSpan.FromSeconds(10)));
+        var record = _game.Damage.Replays.Snapshot().Single();
+        Assert.That(record.EngineId, Is.EqualTo(EarthImpactSlice.EngineId));
+        var section = record.Cinematic?.Section;
+        Assert.That(section, Is.Not.Null, "DamageSim3D's cross-section of the ground impact");
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{record.Summary}; {section!.EnergyMt:N0} Mt, rock at {section.RockImpactSpeedMs:0} m/s at the sea floor, transient {section.TransientDiameterM:0} m"));
+        // The test Earth has no generated surface: the default 4 km of sea. DamageSim3D's Collins drag (C_D 2) slows a 1 km rock at
+        // 45 degrees to under 100 m/s through it, so the sea floor's crater is about 1 km across (on land it would be about 14 km).
+        Assert.That(section.WaterDepthM, Is.EqualTo(EarthImpactSlice.OceanRealM));
+        Assert.That(section.RockImpactSpeedMs, Is.LessThan(100));
+        Assert.That(section.FinalDiameterM, Is.InRange(500, 2_000));
+        Assert.That(section.Cells.Contains(CraterSectionCell.Water), Is.True);
+        Assert.That(section.Cells.Contains(CraterSectionCell.Fireball), Is.True);
+        Assert.That(record.Summary, Does.Contain("crater"));
     }
 }

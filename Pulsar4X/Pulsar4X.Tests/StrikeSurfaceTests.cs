@@ -49,21 +49,25 @@ public class StrikeSurfaceTests
     public void EarthSlice_HasTheSeaOfTheImpactPoint_NoneOnLand()
     {
         var (game, colony) = ColonyImpactTests.Quickstart();
-        var data = game.StartingGameData;
-        Assert.That(EarthImpactSlice.Build(data).SceneHash, Is.EqualTo("earth-impact-slice:v2"), "the default sea keeps its hash");
-
-        var land = EarthImpactSlice.Build(data, 0);
-        Assert.That(land.Slices[0].Blocks.Any(b => b.SlotId.StartsWith("ocean")), Is.False);
-        Assert.That(land.Slices[0].WidthM, Is.EqualTo(EarthImpactSlice.DepthModelM(0)).Within(1e-9));
-        Assert.That(land.SceneHash, Is.Not.EqualTo("earth-impact-slice:v2"));
-
-        var shallow = EarthImpactSlice.Build(data, 1500);
-        var ocean = shallow.Slices[0].Blocks.Where(b => b.SlotId.StartsWith("ocean")).ToList();
-        Assert.That(ocean, Has.Count.EqualTo(EarthImpactSlice.Strips));
-        Assert.That(ocean[0].BoundsM.Width, Is.EqualTo(1500 * EarthImpactSlice.LengthScale).Within(1e-9));
-        var rock = new DoomsdayAsteroidDB { RadiusM = 500, MassKg = 1.4e12, ImpactSpeedMs = 17000 };
-        Assert.That(EarthImpactSlice.Impactor(rock, 1500).Impact.EntryM.X, Is.EqualTo(EarthImpactSlice.DepthModelM(1500) / 2 + EarthImpactSlice.StandoffM).Within(1e-9),
-            "the rock starts just above the slice's surface");
+        // The doom rock as it lands: 1 km, 2,865 kg/m3, 17 km/s at 45 degrees from the north.
+        var rock = new ColonyImpactSpec("rock", 1000, 17000, 0, 0, 45, 2865);
+        CraterSection At(double oceanM) => EarthImpactSlice.Section(rock, 0, 6.371e6, 9.81, oceanM, 2);
+        var land = At(0);
+        var sea = At(EarthImpactSlice.OceanRealM);
+        Assert.That(land.Cells.Contains(CraterSectionCell.Water), Is.False, "no sea on land");
+        Assert.That(land.WaterDepthM, Is.EqualTo(0));
+        Assert.That(sea.Cells.Contains(CraterSectionCell.Water), Is.True, "the crater is drawn refilled");
+        Assert.That(sea.WaterDepthM, Is.EqualTo(EarthImpactSlice.OceanRealM));
+        Assert.That(sea.RockImpactSpeedMs, Is.LessThan(land.RockImpactSpeedMs), "the sea slows the rock");
+        Assert.That(sea.FinalDiameterM, Is.LessThan(land.FinalDiameterM));
+        Assert.That(land.IsComplex, Is.True);
+        Assert.That(land.Invalid, Is.Empty);
+        Assert.That(land.RegolithM, Is.EqualTo(2));
+        // A crater metres across shows the regolith (on a 1 km rock's cut, 2 m is under one cell).
+        var round = EarthImpactSlice.Section(new ColonyImpactSpec("round", 0.5, 10000, 0, 0, 45, 7850), 0, 6.371e6, 9.81, 0, 2);
+        Assert.That(round.Cells.Contains(CraterSectionCell.Regolith), Is.True, "the ground's regolith is drawn");
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"land: {land.FinalDiameterM / 1000:0.00} km x {land.FinalDepthM:0} m, rim {land.RimHeightM:0} m; 4 km sea: {sea.FinalDiameterM / 1000:0.00} km, rock at {sea.RockImpactSpeedMs / 1000:0.0} km/s"));
 
         // The sea the surface has: none without a surface means the old default; under Earth HQ it is the generated sea's depth.
         Assert.That(EarthImpactSlice.OceanAt(null, new Vec3d(0, 0, 1)), Is.EqualTo(EarthImpactSlice.OceanRealM));

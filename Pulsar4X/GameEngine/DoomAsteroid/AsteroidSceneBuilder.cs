@@ -40,7 +40,7 @@ public static class AsteroidSceneBuilder
     /// Most energy one hit brings to the site scene, J (about 2.4 t of TNT). A grid engine resolves a railgun slug or a
     /// missile in well under a second, but a nuclear yield (1 Mt is 4.2e15 J) runs SandSim into the 30 s watchdog. A bigger
     /// hit is scaled down to this for the crater picture; the whole rock still takes its full energy and momentum
-    /// (<see cref="DoomAsteroidDamage.ApplyResult"/>).
+    /// (<see cref="DoomAsteroidDamage.ApplyToRock"/>).
     /// </summary>
     public const double SiteEnergyCapJ = 1e10;
 

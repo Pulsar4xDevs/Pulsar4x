@@ -15,6 +15,7 @@ using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
 using DS = DamageSim3D.Core.Planet;
+using DSB = DamageSim3D.Core.Bodies;
 
 namespace Pulsar4X.Colonies.Impact;
 
@@ -251,29 +252,51 @@ public static class ColonyImpact
         => DS.ColonyImpactContext.ClosedForm(new DS.ImpactorSpec(spec.MassKg, spec.RockDiameterM / 2, spec.SpeedMs, spec.AngleDeg), 0, 0, radiusM, gravityMs2);
 
     /// <summary>
-    /// Slowest impact DamageSim3D's crater scaling holds for, m/s. DamageSim3D's model floors (its newer builds flag a result below
-    /// them as not valid; the vendored build does not report them yet): crater scaling 1 km/s, fireball 5 km/s, blast 1 t TNT (verify).
-    /// Below a floor Pulsar uses its simple model: <see cref="SimpleCrater"/>; the cinematic draws no fireball and a blast's reach from
-    /// <c>GroundStrike.LethalAreaM2</c>.
+    /// Slowest impact DamageSim3D's crater scaling holds for, m/s: its own floor (<c>ImpactEffectOptions.MinCraterScalingSpeedMs</c>,
+    /// 1 km/s, verify), which flags a result below it as not valid (<c>ImpactEffects.Validity</c>). Below it Pulsar uses its simple model:
+    /// <see cref="SimpleCrater"/>, read from <c>Validity.CraterScalingValid</c> of the impact's context (<see cref="CraterOf"/>).
     /// </summary>
-    public const double CraterScalingMinSpeedMs = 1000;
-    /// <summary>Slowest impact that makes a fireball in DamageSim3D's model, m/s (see <see cref="CraterScalingMinSpeedMs"/>; verify).</summary>
-    public const double FireballMinSpeedMs = 5000;
-    /// <summary>Smallest energy DamageSim3D's blast scaling holds for, J: 1 t TNT (see <see cref="CraterScalingMinSpeedMs"/>; verify).</summary>
-    public const double BlastMinEnergyJ = 1000 * 4.184e6;
+    public static readonly double CraterScalingMinSpeedMs = DS.ImpactEffectOptions.Default.MinCraterScalingSpeedMs;
+    /// <summary>
+    /// Slowest impact that makes a fireball in DamageSim3D's model, m/s (<c>ImpactEffectOptions.MinFireballSpeedMs</c>, 5 km/s, verify).
+    /// The cinematic draws no fireball below it. It is compared with the speed of what reaches the ground, which for a missile's
+    /// cinematic is not the speed of the context its fronts are drawn from, so the cinematic keeps this comparison.
+    /// </summary>
+    public static readonly double FireballMinSpeedMs = DS.ImpactEffectOptions.Default.MinFireballSpeedMs;
+    /// <summary>
+    /// Smallest energy DamageSim3D's blast scaling holds for, J (<c>ImpactEffectOptions.MinValidEnergyJ</c>, 1 t TNT, verify). Below it the
+    /// cinematic draws a blast's reach from <c>GroundStrike.LethalAreaM2</c>.
+    /// </summary>
+    public static readonly double BlastMinEnergyJ = DS.ImpactEffectOptions.Default.MinValidEnergyJ;
 
     /// <summary>
     /// The crater of a body that reaches the ground as <paramref name="landed"/> (<paramref name="ctx"/> is DamageSim3D's context for it).
-    /// At or above <see cref="CraterScalingMinSpeedMs"/>: DamageSim3D's crater, the destroying radius, a bowl as deep as the transient
-    /// crater (D_tc / 2√2, Collins; verify) and the diameters. Slower: <see cref="SimpleCrater"/>.
+    /// Inside DamageSim3D's crater-scaling floor (<c>ctx.Validity.CraterScalingValid</c>, <see cref="CraterScalingMinSpeedMs"/>):
+    /// DamageSim3D's crater, the destroying radius, a bowl as deep as the transient crater (D_tc / 2√2, Collins; verify) and the
+    /// diameters. Slower: <see cref="SimpleCrater"/>.
     /// </summary>
     public static ColonyCrater CraterOf(DS.ColonyImpactContext ctx, ColonyImpactSpec landed)
     {
-        if (landed.SpeedMs < CraterScalingMinSpeedMs)
+        if (!ctx.Validity.CraterScalingValid)
             return SimpleCrater(landed.RockDiameterM);
         double dtc = ctx.Effects.TransientCraterDiameterM;
         return new ColonyCrater(ctx.CraterRadiusM, dtc / (2 * Math.Sqrt(2)), dtc, DS.ImpactEffects.CollinsFinalCraterDiameterM(dtc),
             DS.ImpactEffectConstants.RimZoneFactor * ctx.CraterRadiusM);
+    }
+
+    /// <summary>
+    /// The cut through the crater of <paramref name="ctx"/> (the context of what reaches the ground) for the Hit Replay: DamageSim3D's
+    /// ground impact of the colony model's own effects (<see cref="DSB.GroundImpact.FromEffects"/>, so the same crater) on rock of
+    /// <see cref="CraterSection.RockDensityKgM3"/> under the patch's gravity and radius, with <paramref name="regolithM"/> of regolith,
+    /// drawn downrange of <paramref name="fromBearingDeg"/>. Null below DamageSim3D's crater-scaling floor (Pulsar's
+    /// <see cref="SimpleCrater"/> is the crater there).
+    /// </summary>
+    public static CraterSection? SectionOf(DS.ColonyImpactContext ctx, ColonySurfacePatch patch, double regolithM, double fromBearingDeg)
+    {
+        if (!ctx.Validity.CraterScalingValid)
+            return null;
+        var target = DSB.GroundTargetSpec.EarthLike(CraterSection.RockDensityKgM3) with { GravityMs2 = patch.SurfaceGravityMs2, PlanetRadiusM = patch.BodyRadiusM };
+        return CraterSection.Of(DSB.GroundImpact.FromEffects(ctx.Effects, target), regolithM, fromBearingDeg + 180);
     }
 
     /// <summary>
@@ -432,7 +455,8 @@ public static class ColonyImpact
                 Math.Max(c.Max.Z, 2))).ToList();
             cinematic = ImpactCinematic.Build(summary, CinematicScale.Regional, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
                 WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, ReplayFromBearingDeg, cells, entry: entry.Entry, burstAltitudeM: burstM,
-                groundSpeedMs: landed.SpeedMs, surface: SurfaceOf(info?.PlanetEntity), patch: patch);
+                groundSpeedMs: landed.SpeedMs, surface: SurfaceOf(info?.PlanetEntity), patch: patch,
+                section: burstM > 0 ? null : SectionOf(ctx, patch, ColonySceneBuilder.RegolithAt(colony), ReplayFromBearingDeg));
         }
         if (options.Section)
         {
@@ -644,8 +668,9 @@ public static class ColonyImpact
         bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
         var ctx = ContextOf(entry.Effective, patch.BodyRadiusM, patch.SurfaceGravityMs2);
         landed ??= entry.Effective;
-        var crater = entry.AirBurst || beam ? new ColonyCrater(0, 0, 0, 0, 0)
-            : landed == entry.Effective ? CraterOf(ctx, landed) : CraterOf(ContextOf(landed, patch.BodyRadiusM, patch.SurfaceGravityMs2), landed);
+        var landedCtx = landed == entry.Effective ? ctx : ContextOf(landed, patch.BodyRadiusM, patch.SurfaceGravityMs2);
+        bool dug = !(entry.AirBurst || beam);
+        var crater = dug ? CraterOf(landedCtx, landed) : new ColonyCrater(0, 0, 0, 0, 0);
         var bySlot = slots.GroupBy(x => x.SlotId).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         string colonyName = colony.GetOwnersName();
         var cells = new List<CinematicCell>(site.Cells.Count);
@@ -665,7 +690,8 @@ public static class ColonyImpact
         }
         return ImpactCinematic.Build(what, CinematicScale.Local, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
             WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, from, cells, entry: entry.Entry, burstAltitudeM: entry.BurstAltitudeM,
-            noun: noun, beam: beam, groundSpeedMs: beam ? double.NaN : landed.SpeedMs, surface: SurfaceOf(info?.PlanetEntity), patch: patch);
+            noun: noun, beam: beam, groundSpeedMs: beam ? double.NaN : landed.SpeedMs, surface: SurfaceOf(info?.PlanetEntity), patch: patch,
+            section: dug ? SectionOf(landedCtx, patch, ColonySceneBuilder.RegolithAt(colony), from) : null);
     }
 
     /// <summary>Every installation's health before and after, for the replay record.</summary>

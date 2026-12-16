@@ -418,13 +418,14 @@ namespace Pulsar4X.Client
             ImGui.Text($"Engine: {r.EngineId}   Status: {r.Status}   Scene: {r.Scene.SceneHash}");
             if (!string.IsNullOrEmpty(r.Message))
                 ImGui.TextWrapped(r.Message);
-            if (r.Replay == null)
+            if (r.Replay == null && r.Cinematic?.Section == null)
                 ImGui.TextDisabled("The engine recorded no replay frames: showing before and after only.");
 
             _cinematicTabShown = false;
             if (r.Cinematic != null && r.Replay?.Model == null)
             {
-                // A planetary impact with no 3D site (the doom asteroid): its cinematic, and the engine's own replay under a tab of its own.
+                // A planetary impact with no 3D site (the doom asteroid): its cinematic, and the cut through its crater (or the engine's own
+                // replay) under a tab of its own.
                 _xrayTabShown = false;
                 if (!ImGui.BeginTabBar("CinematicTabs"))
                     return;
@@ -436,7 +437,11 @@ namespace Pulsar4X.Client
                 }
                 if (TabItem.Begin("Section", TabFlags("Section")))
                 {
-                    DisplayRecordBody(r);
+                    // The cut through the crater (DamageSim3D's cross-section), else the engine's own record.
+                    if (r.Cinematic.Section != null)
+                        DisplayCraterSection(r.Cinematic.Section);
+                    else
+                        DisplayRecordBody(r);
                     ImGui.EndTabItem();
                 }
                 ImGui.EndTabBar();
@@ -507,6 +512,11 @@ namespace Pulsar4X.Client
             {
                 _cinematicTabShown = true;
                 DisplayCinematic(r, r.Cinematic);
+                ImGui.EndTabItem();
+            }
+            if (r.Cinematic?.Section != null && TabItem.Begin("Cross-section", TabFlags("Cross-section")))
+            {
+                DisplayCraterSection(r.Cinematic.Section);
                 ImGui.EndTabItem();
             }
             if (TabItem.Begin("Plan", TabFlags("Plan")))
