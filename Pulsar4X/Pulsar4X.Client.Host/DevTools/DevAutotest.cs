@@ -379,7 +379,29 @@ namespace Pulsar4X.Client
                 }
             }
 
-            foreach (var name in new[] { "Sanctum Adroit Gunship", "Tanker", "Freighter", "Colony Ship" })
+            // Frame time of the ship designer's 3D view: the Cargo Courier, orbited a little each frame (item 1 of designer-fixes).
+            var courier = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Cargo Courier");
+            if (courier != null)
+            {
+                window.Show(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(courier, data)!), "Cargo Courier (frame time)");
+                window.View.HullAlpha = 0.5f;
+                yield return SettleFrames;
+                foreach (var (label, orbit) in new[] { ("still", 0f), ("orbiting", 4f) })
+                {
+                    window.DisplayMs = 0;
+                    window.DisplayFrames = 0;
+                    var frames = Stopwatch.StartNew();
+                    const int Frames = 120;
+                    for (int f = 0; f < Frames; f++)
+                    {
+                        window.View.Camera.Orbit(orbit, 0);
+                        yield return 0;
+                    }
+                    Log(FormattableString.Invariant($"Frame time, Cargo Courier 3D, {label}: {frames.Elapsed.TotalMilliseconds / Frames:0.00} ms a frame, the view's Display {window.DisplayMs / System.Math.Max(1, window.DisplayFrames):0.00} ms ({window.DisplayFrames} frames)"));
+                }
+            }
+
+            foreach (var name in new[] { "Cargo Courier", "Sanctum Adroit Gunship", "Tanker", "Freighter", "Colony Ship", "Ob'enn Dropship" })
             {
                 var design = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == name);
                 if (design == null)

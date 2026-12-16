@@ -139,8 +139,28 @@ namespace Pulsar4X.Client
         /// <summary>Segments round a round section, and rings along a sphere.</summary>
         public const int RingSegments = 16, SphereRings = 8;
 
+        /// <summary>
+        /// A module's solids, indexed: each corner once (<see cref="Points"/>), so a frame projects a corner once however many
+        /// triangles share it; each triangle's corners, outward normal, centre, light and contents; the end rims as corner pairs.
+        /// </summary>
+        sealed class SolidMesh
+        {
+            public Vector3[] Points = Array.Empty<Vector3>();
+            public (int A, int B, int C)[] Tris = Array.Empty<(int, int, int)>();
+            public Vector3[] Normals = Array.Empty<Vector3>();
+            public Vector3[] Centres = Array.Empty<Vector3>();
+            public float[] Shades = Array.Empty<float>();
+            public int[] Contents = Array.Empty<int>();
+            public (int A, int B)[] Rims = Array.Empty<(int, int)>();
+        }
+
         ReplayModel3D? _solidModel;
-        readonly List<(List<SolidTri> Tris, List<(Vector3, Vector3)> Rims)?> _solidMeshes = new();
+        readonly List<SolidMesh?> _solidMeshes = new();
+        // One frame's projection of a mesh's corners (reused).
+        Vector2[] _screen = Array.Empty<Vector2>();
+        float[] _depth = Array.Empty<float>();
+        bool[] _inFront = Array.Empty<bool>();
+        static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
 
         /// <summary>The last <see cref="Build"/>'s triangles, far to near.</summary>
         public IReadOnlyList<DrawTri> Triangles => _tris;
@@ -323,8 +343,60 @@ namespace Pulsar4X.Client
                 int contents = 0;
                 foreach (var s in solids)
                     Tessellate(s, s.IsContents ? ++contents : 0, tris, rims);
-                _solidMeshes.Add((tris, rims));
+                _solidMeshes.Add(Index(tris, rims));
             }
+        }
+
+        /// <summary>The triangles and rims of <see cref="Tessellate"/> as one indexed mesh: corners at the same place are one corner.</summary>
+        static SolidMesh Index(List<SolidTri> tris, List<(Vector3, Vector3)> rims)
+        {
+            var points = new List<Vector3>();
+            var at = new Dictionary<Vector3, int>();
+            int Corner(Vector3 p)
+            {
+                if (!at.TryGetValue(p, out int i))
+                {
+                    at[p] = i = points.Count;
+                    points.Add(p);
+                }
+                return i;
+            }
+            var mesh = new SolidMesh
+            {
+                Tris = new (int, int, int)[tris.Count],
+                Normals = new Vector3[tris.Count],
+                Centres = new Vector3[tris.Count],
+                Shades = new float[tris.Count],
+                Contents = new int[tris.Count],
+                Rims = new (int, int)[rims.Count],
+            };
+            for (int i = 0; i < tris.Count; i++)
+            {
+                var t = tris[i];
+                mesh.Tris[i] = (Corner(t.A), Corner(t.B), Corner(t.C));
+                mesh.Normals[i] = t.Normal;
+                mesh.Centres[i] = (t.A + t.B + t.C) / 3f;
+                mesh.Shades[i] = 0.6f + 0.4f * MathF.Abs(Vector3.Dot(t.Normal, Light));
+                mesh.Contents[i] = t.Contents;
+            }
+            for (int i = 0; i < rims.Count; i++)
+                mesh.Rims[i] = (Corner(rims[i].Item1), Corner(rims[i].Item2));
+            mesh.Points = points.ToArray();
+            return mesh;
+        }
+
+        /// <summary>Projects every corner of <paramref name="mesh"/> once into the frame's scratch arrays.</summary>
+        void Project(XRayCamera cam, SolidMesh mesh)
+        {
+            int n = mesh.Points.Length;
+            if (_screen.Length < n)
+            {
+                _screen = new Vector2[n];
+                _depth = new float[n];
+                _inFront = new bool[n];
+            }
+            for (int i = 0; i < n; i++)
+                _inFront[i] = cam.Project(mesh.Points[i], out _screen[i], out _depth[i]);
         }
 
         /// <summary>
@@ -469,7 +541,7 @@ namespace Pulsar4X.Client
             var eye = cam.Eye;
             double end = EndTime(replay);
             var modules = ModuleStateAt(replay, t, Math.Max(end * 0.15, 1e-5));
-            var light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
+            var light = Light;
 
             // ---- hull plates ----
             foreach (var p in model.Plates)
@@ -517,15 +589,19 @@ namespace Pulsar4X.Client
                 if (_solidMeshes[i] is { } mesh)
                 {
                     // A placed module: its own solids, camera-facing triangles only; contents blocks in their own colour.
-                    foreach (var tri in mesh.Tris)
+                    Project(cam, mesh);
+                    var contentsBase = health < 0.999f ? col : CategoryColour(m.Category);
+                    for (int k = 0; k < mesh.Tris.Length; k++)
                     {
-                        if (Vector3.Dot(tri.Normal, eye - (tri.A + tri.B + tri.C) / 3f) <= 0f)
+                        if (Vector3.Dot(mesh.Normals[k], eye - mesh.Centres[k]) <= 0f)
                             continue;
-                        if (!cam.Project(tri.A, out var a, out float da) || !cam.Project(tri.B, out var b, out float db) || !cam.Project(tri.C, out var c, out float dc))
+                        var (ia, ib, ic) = mesh.Tris[k];
+                        if (!_inFront[ia] || !_inFront[ib] || !_inFront[ic])
                             continue;
-                        var tc = tri.Contents > 0 && !destroyed ? ContentsColour(health < 0.999f ? col : CategoryColour(m.Category), tri.Contents) : col;
-                        float sh = 0.6f + 0.4f * MathF.Abs(Vector3.Dot(tri.Normal, light));
-                        _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha)));
+                        var tc = mesh.Contents[k] > 0 && !destroyed ? ContentsColour(contentsBase, mesh.Contents[k]) : col;
+                        float sh = mesh.Shades[k];
+                        _tris.Add(new DrawTri(_screen[ia], _screen[ib], _screen[ic], (_depth[ia] + _depth[ib] + _depth[ic]) / 3f,
+                            Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha)));
                     }
                     continue;
                 }
@@ -543,10 +619,7 @@ namespace Pulsar4X.Client
                 AddFace(corners, sc, sd, 4, 6, 7, 5, Vector3.UnitZ, eye, col, alpha, light);
             }
 
-            // Painter's order: farthest first. A stable sort, so equal depths keep their build order.
-            var sorted = _tris.OrderByDescending(x => x.Depth).ToList();
-            _tris.Clear();
-            _tris.AddRange(sorted);
+            SortFarToNear();
 
             // ---- wireframes ----
             if (opt.ShowHullWire)
@@ -561,7 +634,7 @@ namespace Pulsar4X.Client
                 if (_solidMeshes[i] is { } mesh)
                 {
                     foreach (var (a3, b3) in mesh.Rims)
-                        Line(cam, a3, b3, edgeColours[i], 1f);
+                        Line(cam, mesh.Points[a3], mesh.Points[b3], edgeColours[i], 1f);
                     continue;
                 }
                 Corners(model.Modules[i], corners);
@@ -618,6 +691,35 @@ namespace Pulsar4X.Client
                     _prims.Add(new DrawPrim(PrimKind.Text, tp, default, 0, EventColour(e.Kind), label));
                 }
             }
+        }
+
+        ulong[] _sortKeys = Array.Empty<ulong>();
+        DrawTri[] _sortTris = Array.Empty<DrawTri>();
+
+        /// <summary>
+        /// Painter's order: farthest first, and equal depths keep their build order. Each triangle's key is its depth's bits made to
+        /// sort far first, then its build index, so a plain array sort of the keys gives the order (a LINQ sort was most of a frame).
+        /// </summary>
+        void SortFarToNear()
+        {
+            int n = _tris.Count;
+            if (_sortKeys.Length < n)
+            {
+                _sortKeys = new ulong[n];
+                _sortTris = new DrawTri[n];
+            }
+            for (int i = 0; i < n; i++)
+            {
+                // A float's bits as an unsigned number that grows with the float (sign bit set for positives, all flipped for
+                // negatives), then flipped again so the farthest comes first.
+                uint bits = BitConverter.SingleToUInt32Bits(_tris[i].Depth);
+                bits = (bits & 0x80000000u) != 0 ? ~bits : bits | 0x80000000u;
+                _sortKeys[i] = ((ulong)~bits << 32) | (uint)i;
+                _sortTris[i] = _tris[i];
+            }
+            Array.Sort(_sortKeys, _sortTris, 0, n);
+            _tris.Clear();
+            _tris.AddRange(new ArraySegment<DrawTri>(_sortTris, 0, n));
         }
 
         /// <summary>Puts the last <see cref="Build"/> into <paramref name="dl"/>.</summary>

@@ -18,6 +18,11 @@ namespace Pulsar4X.Client
         ReplayModel3D? _framed;
         DamageReplay? _replay;
         ReplayModel3D? _replayModel;
+        // What the last frame's triangles were built for: the same model, camera, canvas and options draw the same triangles again.
+        BuildKey? _built;
+
+        readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
+            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire);
 
         /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
         public XRayCamera Camera => _camera;
@@ -87,9 +92,21 @@ namespace Pulsar4X.Client
             var draw = ImGui.GetWindowDrawList();
             draw.AddRectFilled(origin, origin + canvas, XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1));
             draw.PushClipRect(origin, origin + canvas, true);
-            _camera.Update(origin, canvas);
-            _xray.Build(_camera, _replay!, 0, _options);
+            // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
+            // draws last frame's triangles.
+            var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire);
+            if (_built != key)
+            {
+                _camera.Update(origin, canvas);
+                _xray.Build(_camera, _replay!, 0, _options);
+                _built = key;
+            }
+            // Thousands of see-through triangles: ImGui's anti-aliased fill doubles their vertices and draws a seam where two meet.
+            var flags = draw.Flags;
+            draw.Flags &= ~ImDrawListFlags.AntiAliasedFill;
             _xray.Draw(draw);
+            draw.Flags = flags;
             draw.AddText(origin + new Vector2(6, 4), XRayRenderer.Rgba(0.8f, 0.8f, 0.8f, 1), caption);
             draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1),
                 "View only. drag: orbit   right drag: pan   wheel: zoom   double-click: frame");
