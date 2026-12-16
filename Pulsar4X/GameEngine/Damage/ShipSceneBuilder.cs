@@ -538,6 +538,9 @@ public static class ShipSceneBuilder
             // Contract 1.4.0, appended only when set.
             if (m.CombustionProductKey != null || m.SelfOxidisedFraction != null)
                 text.Append(inv, $",burn:{m.CombustionProductKey},{m.SelfOxidisedFraction:R}");
+            // Contract 1.7.0, appended only when set.
+            if (m.OxidiserFraction != null)
+                text.Append(inv, $",ox:{m.OxidiserFraction:R}");
         }
         foreach (var b in structural)
             text.Append(inv, $"|{b.SlotId},{b.Shape},{b.BoundsM.X:R},{b.BoundsM.Y:R},{b.BoundsM.Width:R},{b.BoundsM.Height:R},{b.MaterialKey},{b.Bond},{b.Contents},{b.MassKg:R},{b.ThicknessM:R},{b.RadiusM:R}");
@@ -615,6 +618,7 @@ public static class DamageMaterials
             IgnitionTemperatureK = m.IgnitionTemperature,
             StoichO2PerKg = m.StoichO2PerKg,
             IsOxidiser = m.Oxidiser,
+            OxidiserFraction = m.OxidiserFraction,
             CombustionProductKey = m.CombustionProduct,
         };
 
