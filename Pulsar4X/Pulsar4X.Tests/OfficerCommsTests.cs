@@ -215,6 +215,11 @@ public class OfficerCommsTests
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "pin-zoom")).Accepted, Is.True);
         Assert.That(Projected().TutorialStepTrigger, Is.EqualTo(TutorialTrigger.ColonyWindowOpened));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "colony")).Accepted, Is.True);
+        var tour = Projected().Messages.Single(m => m.TutorialStepId == "colony-tour");
+        Assert.That(tour.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)),
+            "opening Colony Management does not hand over to the captain: the colony official keeps speaking");
+        while (Projected().TutorialStepId is { } next && next != "ship")
+            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, next)).Accepted, Is.True, next);
         var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
         Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(ship.SpeakerEntityId, Is.GreaterThanOrEqualTo(0), "a real captain");
@@ -252,6 +257,19 @@ public class OfficerCommsTests
         Assert.That(Projected().TutorialTargets, Does.Contain("card-zoom:" + planet.Id).And.Contain("card-pin:" + planet.Id));
         TutorialDirector.Advance(_player, "pin-zoom", Now);
         Assert.That(Projected().TutorialTargets, Does.Contain("toolbar:colony").And.Contain("card-colony:" + HomeColony.Id));
+    }
+
+    [Test]
+    public void Tutorial_TheColonyOfficialSpeaks_UntilTheStepsMoveOnToShips()
+    {
+        int firstCaptain = TutorialDirector.Steps.ToList().FindIndex(s => s.Speaker == CommsSpeakerRole.Captain);
+        Assert.That(firstCaptain, Is.GreaterThan(0));
+        foreach (var step in TutorialDirector.Steps.Take(firstCaptain))
+            Assert.That(step.Speaker, Is.EqualTo(CommsSpeakerRole.Administrator), step.Id);
+        foreach (var step in TutorialDirector.Steps.Where(s => s.Speaker == CommsSpeakerRole.Captain))
+            Assert.That(step.Focus, Is.EqualTo(TutorialFocus.CaptainedShip), step.Id + ": a captain speaks only about the ship");
+        Assert.That(TutorialDirector.Steps.Skip(firstCaptain).TakeWhile(s => s.Speaker == CommsSpeakerRole.Captain)
+                .Any(s => s.Targets?.Contains("colony") == true), Is.False, "no colony step is said by the captain");
     }
 
     [Test]

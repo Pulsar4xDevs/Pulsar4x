@@ -62,6 +62,15 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Open this window on a colony with its Staffing tab selected.</summary>
+        /// <summary>A colony tab that a tutorial step can outline as <c>colony-tab:Label</c>.</summary>
+        private static bool Tab(string label, ImGuiTabItemFlags flags = ImGuiTabItemFlags.None)
+        {
+            bool open = BeginTabItem(label, flags);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("colony-tab:" + label);
+            return open;
+        }
+
         public void OpenRecruitment(int colonyId, string systemId)
         {
             SelectColony(colonyId, systemId);
@@ -216,7 +225,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.BeginTabBar("EconomicsTabBar", ImGuiTabBarFlags.None);
 
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Summary) && ImGui.BeginTabItem("Summary"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Summary) && Tab("Summary"))
                 {
                     DisplaySummary(selectedColony, selectedSystem);
                     ImGui.EndTabItem();
@@ -228,7 +237,7 @@ namespace Pulsar4X.Client
                         selectedColony.GetView<ColonyNeedsView>(), selectedSystem.DateTime);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && ImGui.BeginTabItem("Production"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && Tab("Production"))
                 {
                     _productionDisplay ??= new ColonyProductionDisplay();
                     _productionDisplay.Display(selectedColony.Id, selectedColony.GetView<IndustryView>(), _uiState,
@@ -241,7 +250,7 @@ namespace Pulsar4X.Client
                     _constructionDisplay.Display(selectedColony.Id, selectedColony.GetView<ConstructionView>(), _uiState);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Warehouse) && ImGui.BeginTabItem("Warehouse"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Warehouse) && Tab("Warehouse"))
                 {
                     if (ImGui.BeginChild("ColonyWarehouseTab"))
                     {
@@ -266,7 +275,7 @@ namespace Pulsar4X.Client
                     ImGui.EndChild();
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Market) && ImGui.BeginTabItem("Market"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Market) && Tab("Market"))
                 {
                     var marketView = selectedColony.GetView<MarketView>();
                     float bottomReserve = 0f;
@@ -316,7 +325,7 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Staffing)
-                    && BeginTabItem("Staffing", _focusStaffingTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+                    && Tab("Staffing", _focusStaffingTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
                     _focusStaffingTab = false;
                     DisplayStaffingTab(selectedColony);

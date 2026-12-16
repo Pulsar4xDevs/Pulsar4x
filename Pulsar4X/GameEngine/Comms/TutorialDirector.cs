@@ -72,6 +72,14 @@ public static class TutorialDirector
             TutorialFocus.HomeColony, TutorialTrigger.ColonyWindowOpened,
             "Open Colony Management: the toolbar, {planet}'s card and {colony} in the Colonies list all lead there.",
             "toolbar:colony | card-colony:{colony} | selector-colony:{colony}"),
+        new TutorialStep("colony-tour", CommsSpeakerRole.Administrator,
+            "Colony Management",
+            "This is where I work. Summary has our people, power and stockpile. Production has the factory, refinery "
+            + "and shipyard lines and their job queues. Warehouse sets how much of each good we keep, Market what we trade, "
+            + "and Staffing who runs what. Let us start with Production.",
+            TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
+            "Open the Production tab.",
+            "toolbar:colony | card-colony:{colony} | selector-colony:{colony} > colony-tab:Production"),
         new TutorialStep("ship", CommsSpeakerRole.Captain,
             "Reporting for duty",
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
