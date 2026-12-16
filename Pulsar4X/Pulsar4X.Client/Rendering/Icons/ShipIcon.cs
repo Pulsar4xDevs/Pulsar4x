@@ -89,11 +89,23 @@ namespace Pulsar4X.Client
         SDL.Vertex[][]? _breachVertices;
         // Ship frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
         double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
+        // The 3D model (docs/plans/map-3d.md §2.3): asked for only once the hull is MapLod.ShipModelMinPx long on screen; it
+        // fades in over the flat hull, which stops being drawn once the model is opaque.
+        Func<ShipMapModel?>? _modelSource;
+        MapLight? _light;
+        ShipModelRenderer? _model3D;
+        double _blend3D;
 
-        /// <summary>Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source.</summary>
+        /// <summary>
+        /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
+        /// and where to get the design's 3D model and the star's light from.
+        /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
-            IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null) : this(position)
+            IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
+            Func<ShipMapModel?>? modelSource = null, MapLight? light = null) : this(position)
         {
+            _modelSource = modelSource;
+            _light = light;
             if (hullOutlineM != null && hullOutlineM.Length >= 6)
             {
                 _hull = hullOutlineM;
@@ -122,6 +134,7 @@ namespace Pulsar4X.Client
             _outlineShapes = null;
             _blend = 0;
             _detail = 0;
+            _blend3D = 0;
             if (_hull == null)
                 return;
             double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
@@ -176,6 +189,18 @@ namespace Pulsar4X.Client
                     Position = ToScreen(_mesh.Positions[2 * i], _mesh.Positions[2 * i + 1]),
                     Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
                 };
+            }
+
+            // Only a ship on screen asks for and builds its model (the box round its hull, by its length every way).
+            if (lengthPx >= MapLod.ShipModelMinPx
+                && camera.IsOnScreen((float)(centre.X - lengthPx), (float)(centre.Y - lengthPx), (float)(2 * lengthPx), (float)(2 * lengthPx), 0)
+                && _modelSource?.Invoke() is { } model)
+            {
+                _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
+                var (lx, ly) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+                _model3D ??= new ShipModelRenderer();
+                _model3D.Build(lengthPx >= MapLod.ShipFineMinPx ? model.Fine : model.Coarse, _lastHeading, ppm, centre.X, centre.Y,
+                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D);
             }
 
             if (_breaches != null)
@@ -242,17 +267,21 @@ namespace Pulsar4X.Client
                 return;
             SDL.GetRenderDrawBlendMode(renderer, out var oldMode);
             SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
-            if (_detail > 0)
+            bool flat = _blend3D < 1;
+            if (flat && _detail > 0)
                 DrawParts(renderer, camera, overHull: false);
-            SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
-            if (_detail > 0)
+            if (flat)
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
+            if (flat && _detail > 0)
             {
                 double a = _blend * _detail;
                 DrawSegments(renderer, camera, _ribs, (28, 30, 36), TrueScaleOutline.ScaleAlpha(110, a));
                 DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
             }
+            if (_blend3D > 0)
+                _model3D!.Draw(renderer);
             DrawBreaches(renderer, camera);
-            if (_detail > 0)
+            if (flat && _detail > 0)
                 DrawParts(renderer, camera, overHull: true);
             SDL.SetRenderDrawBlendMode(renderer, oldMode);
         }

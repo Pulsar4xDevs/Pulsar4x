@@ -3,6 +3,7 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "stainless-steel-armor",
+      "MapColour": "#A4A8AE",
       "ResourceID": "stainless-steel",
       "Albedo": 0.55,
       "PhotonReflectivity": {
@@ -17,6 +18,7 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "plastic-armor",
+      "MapColour": "#D8D2C2",
       "Name": "Delrin (plastic)",
       "ResourceID": "plastic",
       "Albedo": 0.3,
@@ -32,6 +34,7 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "hdpe-armor",
+      "MapColour": "#E2E0D8",
       "Name": "HDPE (plastic)",
       "ResourceID": "plastic",
       "PartMatUniqueID": "hdpe",
@@ -48,6 +51,7 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "aluminium-armor",
+      "MapColour": "#B8BCC2",
       "ResourceID": "aluminium",
       "Albedo": 0.6,
       "PhotonReflectivity": {
@@ -62,6 +66,7 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "titanium-armor",
+      "MapColour": "#8E8C88",
       "ResourceID": "titanium",
       "Albedo": 0.5,
       "PhotonReflectivity": {

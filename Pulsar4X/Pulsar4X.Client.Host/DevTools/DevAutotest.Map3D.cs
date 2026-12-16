@@ -60,7 +60,7 @@ namespace Pulsar4X.Client
                 .OrderByDescending(b => b.GetDataBlob<MassVolumeDB>().RadiusInM).FirstOrDefault();
             if (asteroid != null)
                 views.Add(("asteroid-" + FileSafe(NameOf(asteroid)), asteroid, ZoomFor(asteroid, 250)));
-            foreach (var zoom in new[] { 5e9f, 3e10f, 1e11f, 4e11f })
+            foreach (var zoom in new[] { 5e9f, 3e10f, 1e11f, 4e11f, 1.2e12f })
                 views.Add(($"fleet-{zoom:0e0}", tachi, zoom));
 
             var draw = Profiler.Metrics["DrawUpdate"];

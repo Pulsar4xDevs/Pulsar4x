@@ -399,6 +399,15 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.PriceIntel.For(_game, colony);
         }
 
+        public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
+        {
+            // Any ship the map shows: its hull outline is in the snapshot already.
+            if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
+                || !ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info) || info.Design == null)
+                return null;
+            return Pulsar4X.Damage.ShipMapModels.Of(info.Design, _game.StartingGameData);
+        }
+
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         {
             int asked = originBodyId ?? -1;

@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 
 namespace Pulsar4X.Client

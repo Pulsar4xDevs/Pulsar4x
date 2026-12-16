@@ -333,8 +333,11 @@ namespace Pulsar4X.Client.Rendering
             if (entity.HasView<ShipView>() && entity.HasView<PositionView>())
             {
                 var shipView = entity.GetView<ShipView>()!;
-                AddEntityIcon(entity, new ShipIcon(position, shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray(),
-                    TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity), shipView.ExternalParts, shipView.ArmorBreaches));
+                var outline = shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray();
+                int shipId = entity.Id;
+                AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
+                    shipView.ExternalParts, shipView.ArmorBreaches,
+                    outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

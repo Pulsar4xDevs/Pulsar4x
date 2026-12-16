@@ -15,9 +15,14 @@ namespace Pulsar4X.Client.Rendering
         FineSphere,
     }
 
-    /// <summary>The map's level-of-detail thresholds (first guesses, tuned by eye). Ships' come in with their 3D models.</summary>
+    /// <summary>The map's level-of-detail thresholds (first guesses, tuned by eye).</summary>
     public static class MapLod
     {
+        /// <summary>Hull length on screen from which a ship's 3D model fades in over its flat hull (fully in at 1.25 times).</summary>
+        public const double ShipModelMinPx = 64;
+        /// <summary>Hull length on screen from which the fine 3D model is drawn instead of the coarse one.</summary>
+        public const double ShipFineMinPx = 256;
+
         public const double BodyDiscMinPx = 3;
         public const double BodySphereMinPx = 48;
         public const double BodyFineMinPx = 400;

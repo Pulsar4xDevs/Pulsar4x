@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Damage.Abstractions;
 
-namespace Pulsar4X.Client
+namespace Pulsar4X.Damage
 {
     /// <summary>
     /// A design's damage scene (<see cref="Pulsar4X.Damage.ShipSceneBuilder.BuildForDesign"/>) as the X-ray renderer's 3D model, for
@@ -12,8 +12,8 @@ namespace Pulsar4X.Client
     /// </summary>
     public static class DesignModel3D
     {
-        /// <summary>Sides of each hull station's ellipse.</summary>
-        const int Segments = 16;
+        /// <summary>Sides of each hull station's ellipse, for the designers' views and the map's fine ship model.</summary>
+        public const int Segments = 16;
 
         /// <summary>The zone id of a warp ring's beads in a ship's scene (ShipSceneBuilder.AddWarpRings).</summary>
         const string WarpRingZone = "warp-ring";
@@ -22,14 +22,15 @@ namespace Pulsar4X.Client
         public static DamageReplay ReplayOf(ReplayModel3D model) =>
             new(Array.Empty<ReplayMoment>(), Array.Empty<ReplayKeyframe>(), Array.Empty<ReplayFrame>(), Array.Empty<ReplayTrack>()) { Model = model };
 
-        public static ReplayModel3D From(ShipScene scene)
+        /// <summary>The design's model, each hull station an ellipse of <paramref name="segments"/> sides.</summary>
+        public static ReplayModel3D From(ShipScene scene, int segments = Segments)
         {
             var vertices = new List<Vec3d>();
             var plates = new List<ReplayPlate3D>();
             double thicknessM = scene.Geometry3D?.Plates.FirstOrDefault()?.ThicknessM ?? 0;
             string armourKey = scene.Geometry3D?.Plates.FirstOrDefault()?.MaterialKey ?? "";
             if (scene.Hull is { Stations.Count: >= 2 } hull)
-                Loft(hull, thicknessM, armourKey, vertices, plates);
+                Loft(hull, segments, thicknessM, armourKey, vertices, plates);
 
             var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>());
 
@@ -107,7 +108,7 @@ namespace Pulsar4X.Client
         };
 
         /// <summary>An ellipse at each station, joined to the next by quads (two triangles), and a fan at each end.</summary>
-        static void Loft(HullBody3D hull, double thicknessM, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
+        static void Loft(HullBody3D hull, int segments, double thicknessM, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
         {
             var stations = hull.Stations;
             double minX = stations[0].XM, lengthM = Math.Max(stations[^1].XM - minX, 1e-9);
@@ -115,9 +116,9 @@ namespace Pulsar4X.Client
             int Ring(HullStation s)
             {
                 int first = vertices.Count;
-                for (int k = 0; k < Segments; k++)
+                for (int k = 0; k < segments; k++)
                 {
-                    double a = 2 * Math.PI * k / Segments;
+                    double a = 2 * Math.PI * k / segments;
                     vertices.Add(new Vec3d(s.XM, s.HalfWidthM * Math.Cos(a), s.HalfHeightM * Math.Sin(a)));
                 }
                 return first;
@@ -150,10 +151,10 @@ namespace Pulsar4X.Client
             {
                 int ring = Ring(stations[i]);
                 double x = (stations[i - 1].XM + stations[i].XM) / 2;
-                for (int k = 0; k < Segments; k++)
+                for (int k = 0; k < segments; k++)
                 {
-                    int k1 = (k + 1) % Segments;
-                    string zone = ZoneAt(x, Math.Sin(2 * Math.PI * (k + 0.5) / Segments));
+                    int k1 = (k + 1) % segments;
+                    string zone = ZoneAt(x, Math.Sin(2 * Math.PI * (k + 0.5) / segments));
                     // Counter-clockwise seen from outside: the normal points out.
                     Tri(previous + k, ring + k1, ring + k, zone);
                     Tri(previous + k, previous + k1, ring + k1, zone);
@@ -166,8 +167,8 @@ namespace Pulsar4X.Client
             {
                 int centre = vertices.Count;
                 vertices.Add(new Vec3d(aft.XM, 0, 0));
-                for (int k = 0; k < Segments; k++)
-                    Tri(centre, (k + 1) % Segments, k, "Stern");
+                for (int k = 0; k < segments; k++)
+                    Tri(centre, (k + 1) % segments, k, "Stern");
             }
             var fore = stations[^1];
             if (fore.HalfWidthM > 1e-6 && fore.HalfHeightM > 1e-6)
@@ -175,8 +176,8 @@ namespace Pulsar4X.Client
                 int first = previous;
                 int centre = vertices.Count;
                 vertices.Add(new Vec3d(fore.XM, 0, 0));
-                for (int k = 0; k < Segments; k++)
-                    Tri(centre, first + k, first + (k + 1) % Segments, "Bow");
+                for (int k = 0; k < segments; k++)
+                    Tri(centre, first + k, first + (k + 1) % segments, "Bow");
             }
         }
     }

@@ -31,5 +31,10 @@ namespace Pulsar4X.Blueprints
         /// is a polished face at one wavelength. Bare metal about 0.5-0.6, darker composites lower.
         /// </summary>
         public float Albedo = 0.5f;
+        /// <summary>
+        /// The hull's colour on the system map's 3D ship model, "#RRGGBB", before the owner's tint. Empty: a grey as light as
+        /// <see cref="Albedo"/>.
+        /// </summary>
+        public string MapColour { get; set; } = "";
     }
 }

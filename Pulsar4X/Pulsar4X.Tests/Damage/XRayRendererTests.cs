@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using Pulsar4X.Client;
+using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 
 namespace Pulsar4X.Tests.Damage;
@@ -122,11 +123,11 @@ public class XRayRendererTests
     public void APlacedModule_IsDrawnAsItsSolids_WithOutwardNormals()
     {
         // Sides of 2 triangles each and two end fans round a hub: a box column has 4 sides, a cylinder 16.
-        foreach (var (form, count) in new[] { (SolidForm.Column, 16), (SolidForm.Cylinder, 4 * XRayRenderer.RingSegments) })
+        foreach (var (form, count) in new[] { (SolidForm.Column, 16), (SolidForm.Cylinder, 4 * SolidMeshes.RingSegments) })
         {
             var solid = new ReplaySolid3D(new ZoneSolid3D(form, new Vec3d(1, 0, 0), new Vec3d(1, 0, 0), 2, 1, 1, 1), 0, 1, "steel", false);
-            var tris = new List<XRayRenderer.SolidTri>();
-            XRayRenderer.Tessellate(solid, 0, tris, new List<(Vector3, Vector3)>());
+            var tris = new List<SolidMeshes.SolidTri>();
+            SolidMeshes.Tessellate(solid, 0, tris, new List<(Vector3, Vector3)>());
             Assert.That(tris.Count, Is.EqualTo(count), form.ToString());
             Assert.That(tris.All(t => Vector3.Dot(t.Normal, (t.A + t.B + t.C) / 3 - new Vector3(1, 0, 0)) > 0), form.ToString());
         }
@@ -138,7 +139,7 @@ public class XRayRendererTests
         replay = replay with { Model = model };
         var renderer = new XRayRenderer();
         renderer.Build(Camera(replay, 0, 0), replay, 1, new XRayOptions { ShowBulkheads = false });
-        Assert.That(renderer.Triangles.Count, Is.EqualTo(12 + XRayRenderer.RingSegments));
+        Assert.That(renderer.Triangles.Count, Is.EqualTo(12 + SolidMeshes.RingSegments));
     }
 
     [Test]
