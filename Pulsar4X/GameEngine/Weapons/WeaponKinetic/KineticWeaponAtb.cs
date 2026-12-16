@@ -145,15 +145,17 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         double tof, sigma;
         if (GroundStrike.IsGroundTarget(target))
         {
-            // A colony: fired straight down from orbit (see GroundStrike); the gun's range is for ships, the ground is too big to miss.
+            // A colony in sight below: fired along the arc that brings the round down on it (GroundStrike.Ballistic); the gun's
+            // range is for ships, the ground is too big to miss.
             if (!GroundStrike.TryGetGeometry(shooter, target, out var g))
                 return 0;
-            tof = GroundStrike.TimeOfFlightS(g, MuzzleVelocityMs);
-            var (down, along) = GroundStrike.ImpactSpeeds(g, MuzzleVelocityMs);
-            var horizontal = g.ShooterVelocity - g.Up * Vector3.Dot(g.ShooterVelocity, g.Up);
-            var alongDir = horizontal.Length() > 0 ? horizontal / horizontal.Length() : Vector3.Zero;
-            impactVelocity = -g.Up * down + alongDir * along;
-            slugVelocity = shooterVel - g.Up * MuzzleVelocityMs;
+            // A slow round from orbit may not reach the site from where the ship is (it cannot take off the ship's speed): hold fire.
+            var shot = GroundStrike.Ballistic(g, MuzzleVelocityMs);
+            if (!shot.ComesDown || shot.MissM > GroundStrike.AimToleranceM)
+                return 0;
+            tof = shot.TimeOfFlightS;
+            impactVelocity = shot.ArrivalVelocity;
+            slugVelocity = shooterVel + shot.AimDirection * MuzzleVelocityMs;
             sigma = KineticBallistics.SpreadSigmaM(DispersionRad, MuzzleVelocityMs, tof);
         }
         else

@@ -22,6 +22,8 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public bool ActiveLock { get; internal set; }
         /// <summary>The faction has a sensor contact on the target.</summary>
         [JsonProperty] public bool HasContact { get; internal set; }
+        /// <summary>A colony target is below the ship's horizon (or a ship below the colony's): the planet blocks the lock and direct fire.</summary>
+        [JsonProperty] public bool BelowHorizon { get; internal set; }
         /// <summary>Echo × gain over the threshold (1 at the lock range); 0 with no echo.</summary>
         [JsonProperty] public double SignalToNoise { get; internal set; }
         /// <summary>0-1: the better of the lock's strength (from the signal to noise) and the contact's quality.</summary>
@@ -42,6 +44,7 @@ namespace Pulsar4X.Weapons
             Locked = false;
             ActiveLock = false;
             HasContact = false;
+            BelowHorizon = false;
             SignalToNoise = 0;
             Quality = 0;
             LockRange_m = 0;
@@ -123,9 +126,15 @@ namespace Pulsar4X.Weapons
             double sigmaRho = EchoSigmaRho(target);
             double snr = torch.SignalToNoise(sigmaRho, range);
             track.LockRange_m = torch.LockRange_m(sigmaRho);
-            track.ActiveLock = cued && snr >= 1;
+            // The planet blocks the torch: a colony below the ship's horizon, or a ship below a colony's (docs/plans/space-to-ground-combat.md).
+            track.BelowHorizon = !InSight(owner, here, target, there);
+            track.ActiveLock = cued && snr >= 1 && !track.BelowHorizon;
             track.SignalToNoise = track.ActiveLock ? snr : 0;
-            track.Locked = track.ActiveLock || (!RequireActiveLock && track.HasContact);
+            track.Locked = !track.BelowHorizon && (track.ActiveLock || (!RequireActiveLock && track.HasContact));
+            // A colony on the body the ship orbits is in plain view when above its horizon (docs/plans/space-to-ground-combat.md,
+            // Targeting): no echo is needed. A planet's reflection coefficient can be 0, which left no lock on a colony at all.
+            if (!track.BelowHorizon && GroundStrike.IsGroundTarget(target) && GroundStrike.OrbitsBodyOf(owner, target))
+                track.Locked = true;
 
             double contactQuality = track.HasContact && contact?.SensorInfo != null ? contact.SensorInfo.LatestDetectionQuality.SignalQuality.Percent : 0;
             double lockQuality = track.ActiveLock ? 1 - 1 / Math.Sqrt(snr) : 0;
@@ -140,6 +149,23 @@ namespace Pulsar4X.Weapons
                 track.LastCueTime = now;
             }
             return track;
+        }
+
+        /// <summary>
+        /// Nothing of a body stands between <paramref name="owner"/> at <paramref name="here"/> and <paramref name="target"/> at
+        /// <paramref name="there"/>: a colony must be above the horizon of a ship (or anything else) orbiting its body, and that ship
+        /// above the colony's (<see cref="GroundStrike.InSightOf(Vector3, Entity)"/>). Anything not orbiting the colony's body is not
+        /// checked: Pulsar's colonies do not turn with their body, so a fixed horizon would hide half the sky from them for good.
+        /// Two ships, or two colonies, are not checked.
+        /// </summary>
+        public static bool InSight(Entity owner, Vector3 here, Entity target, Vector3 there)
+        {
+            bool ownerOnGround = GroundStrike.IsGroundTarget(owner), targetOnGround = GroundStrike.IsGroundTarget(target);
+            if (targetOnGround && !ownerOnGround)
+                return !GroundStrike.OrbitsBodyOf(owner, target) || GroundStrike.InSightOf(here, target);
+            if (ownerOnGround && !targetOnGround)
+                return !GroundStrike.OrbitsBodyOf(target, owner) || GroundStrike.InSightOf(there, owner);
+            return true;
         }
 
         /// <summary>Albedo × cross section, m², the torch sees: a colony's is its planet's.</summary>

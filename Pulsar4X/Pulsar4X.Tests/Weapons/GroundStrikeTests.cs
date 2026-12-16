@@ -15,6 +15,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.Ships;
 using Pulsar4X.Weapons;
 
@@ -69,10 +70,23 @@ public class GroundStrikeTests
 
     double Radius => _planet.GetDataBlob<MassVolumeDB>().RadiusInM;
 
-    /// <summary>A ship over the colony (straight above its site on the body) at <paramref name="altitudeM"/>.</summary>
-    Entity ShipOver(double altitudeM, Entity? faction = null)
-        => ShipFactory.CreateShip(_hull, faction ?? _faction,
-            Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition) * (Radius + altitudeM), _planet, "Ground Strike Test");
+    /// <summary>
+    /// A ship over the colony (straight above its site on the body, or <paramref name="westDeg"/> of longitude west of it, so
+    /// the site is ahead) at <paramref name="altitudeM"/>, in a circular orbit heading east. Built from its position and velocity:
+    /// <see cref="OrbitDB.FromPosition(Entity, Vector3, double, DateTime)"/> keeps the radius but not the latitude.
+    /// </summary>
+    Entity ShipOver(double altitudeM, Entity? faction = null, double westDeg = 0)
+    {
+        var site = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
+        double turn = -westDeg * Math.PI / 180;
+        var up = new Vector3(site.X * Math.Cos(turn) - site.Y * Math.Sin(turn), site.X * Math.Sin(turn) + site.Y * Math.Cos(turn), site.Z);
+        var position = up * (Radius + altitudeM);
+        double planetMass = _planet.GetDataBlob<MassVolumeDB>().MassDry;
+        var east = Vector3.Normalise(Vector3.Cross(new Vector3(0, 0, 1), up));
+        var velocity = east * Math.Sqrt(GeneralMath.StandardGravitationalParameter(planetMass + _hull.MassPerUnit) / position.Length());
+        var orbit = OrbitDB.FromVector(_planet, _hull.MassPerUnit, planetMass, position, velocity, _planet.StarSysDateTime);
+        return ShipFactory.CreateShip(_hull, faction ?? _faction, orbit, _planet, "Ground Strike Test");
+    }
 
     static (ComponentInstance Instance, KineticWeaponState Gun) Mount(Entity ship, ComponentDesign design)
     {
@@ -98,10 +112,13 @@ public class GroundStrikeTests
         var site = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
         Assert.That((g.Up - site).Length(), Is.LessThan(1e-9), "up is towards the colony's own site on the body");
 
-        var (down, along) = GroundStrike.ImpactSpeeds(g, 1000);
-        Assert.That(down, Is.GreaterThan(1000), "the slug gains its fall from orbit");
-        Assert.That(along, Is.GreaterThan(5000), "and keeps the ship's orbital speed");
-        Assert.That(GroundStrike.TimeOfFlightS(g, 1000), Is.InRange(g.AltitudeM / down, g.AltitudeM / 1000));
+        // A fast round fired from straight overhead comes down on the site, steeply, after falling the altitude.
+        var shot = GroundStrike.Ballistic(g, 10_000);
+        Assert.That(shot.ComesDown, Is.True);
+        Assert.That(shot.MissM, Is.LessThan(10), "the aim is solved onto the site");
+        Assert.That(shot.AngleDeg, Is.InRange(45, 90));
+        Assert.That(shot.ArrivalVelocity.Length(), Is.GreaterThan(5000));
+        Assert.That(shot.TimeOfFlightS, Is.InRange((g.AltitudeM - 120_000) / shot.ArrivalVelocity.Length(), g.AltitudeM / 5000));
 
         var high = ShipFactory.CreateShip(_hull, _faction, _planet, "High"); // twice the radius out
         Assert.That(GroundStrike.TryGetGeometry(high, _colony, out _), Is.False);
@@ -216,8 +233,12 @@ public class GroundStrikeTests
     {
         long people = Population;
         int parts = _colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
-        var hit = GroundStrike.KineticRound(1000, 10000, 0, null, 0.5, "x"); // 50 GJ
-        double expected = GroundStrike.LethalAreaM2(hit.IncomingEnergyJ) * GroundStrike.UrbanDensityPerM2;
+        var hit = GroundStrike.KineticRound(1000, 10000, 0, "tungsten", 0.25, "x"); // 50 GJ at the top of the air
+        // It kills by what reaches the ground: slowed and worn by the air, less than it brought.
+        var landed = GroundStrike.ThroughTheAir(_colony, new GroundImpact(hit, null, 0)).Hit;
+        Assert.That(landed, Is.InstanceOf<KineticHit>(), "a tungsten tonne reaches the ground");
+        Assert.That(landed.IncomingEnergyJ, Is.InRange(1e-3 * hit.IncomingEnergyJ, 0.99 * hit.IncomingEnergyJ));
+        double expected = GroundStrike.LethalAreaM2(landed.IncomingEnergyJ) * GroundStrike.UrbanDensityPerM2;
         var outcome = GroundStrike.Strike(_colony, new[] { new GroundImpact(hit, null, 0) }, null, "a test rod", _colony.StarSysDateTime, 1);
 
         Assert.That(outcome.OpenGroundImpacts, Is.EqualTo(1));
@@ -279,22 +300,26 @@ public class GroundStrikeTests
     // ---- weapons at a colony ----
 
     [Test]
-    public void Autocannon_FromLowOrbit_FiresDownAtTheAimedInstallation_AndTheSalvoStrikesIt()
+    public void Railgun_FromLowOrbit_FiresAlongTheArcToTheAimedInstallation_AndTheSalvoStrikesIt()
     {
-        var shooter = ShipOver(0.1 * Radius);
-        var (instance, gun) = Mount(shooter, _autocannon);
-        var atb = _autocannon.GetAttribute<KineticWeaponAtb>();
+        // The site 12 degrees ahead: a 5 km/s round can take off enough of the ship's speed to come down on it.
+        var shooter = ShipOver(0.1 * Radius, westDeg: 12);
+        var railgun = Design("railgun");
+        var (instance, gun) = Mount(shooter, railgun);
+        var atb = railgun.GetAttribute<KineticWeaponAtb>();
         var aim = SomeInstallation();
         AimFireControl(shooter, instance, aim.SlotId);
         long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r0) ? r0.Impacts : 0;
 
+        gun.CapacitorJ = atb.EnergyPerShotJ * atb.BurstRounds; // charged
         Assert.That(atb.ToHitChance(shooter, _colony), Is.EqualTo(1));
         Assert.That(atb.TryFire(shooter, _colony, gun, shooter.StarSysDateTime), Is.EqualTo(atb.BurstRounds),
             "the gun's ship range does not apply to the ground");
         var salvo = shooter.Manager.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
         Assert.That(salvo.TargetEntity, Is.SameAs(_colony));
         Assert.That(salvo.AimSlotId, Is.EqualTo(aim.SlotId));
-        Assert.That(Vector3.Dot(salvo.ImpactVelocity, new Vector3(1, 0, 0)), Is.LessThan(-atb.MuzzleVelocityMs), "coming down faster than the muzzle");
+        var up = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
+        Assert.That(Vector3.Dot(salvo.ImpactVelocity, up), Is.LessThan(0), "coming down");
 
         KineticSalvoProcessor.UpdateSalvo(salvo, (int)Math.Ceiling((salvo.ArrivalTime - salvo.FiredAt).TotalSeconds) + 1);
 
@@ -302,8 +327,23 @@ public class GroundStrikeTests
         Assert.That(_colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(impactsBefore + atb.BurstRounds));
 
         var high = ShipFactory.CreateShip(_hull, _faction, _planet, "High");
-        var (_, highGun) = Mount(high, _autocannon);
+        var (_, highGun) = Mount(high, railgun);
         Assert.That(atb.TryFire(high, _colony, highGun, high.StarSysDateTime), Is.EqualTo(0), "too high to strike");
+    }
+
+    [Test]
+    public void Autocannon_FromLowOrbit_HoldsFire_ItsRoundCannotComeDownOnTheSite()
+    {
+        // 1.1 km/s cannot take off a low orbit's 7.5 km/s: wherever it is aimed the round comes down far from the site, or not at all.
+        foreach (double west in new[] { 0.0, 12 })
+        {
+            var shooter = ShipOver(0.1 * Radius, westDeg: west);
+            var (instance, gun) = Mount(shooter, _autocannon);
+            AimFireControl(shooter, instance, SomeInstallation().SlotId);
+            Assert.That(GroundStrike.TryGetGeometry(shooter, _colony, out var g), Is.True, "in sight and low enough");
+            Assert.That(GroundStrike.Ballistic(g, _autocannon.GetAttribute<KineticWeaponAtb>().MuzzleVelocityMs).MissM, Is.GreaterThan(GroundStrike.AimToleranceM));
+            Assert.That(_autocannon.GetAttribute<KineticWeaponAtb>().TryFire(shooter, _colony, gun, shooter.StarSysDateTime), Is.EqualTo(0));
+        }
     }
 
     [Test]
@@ -379,8 +419,52 @@ public class GroundStrikeTests
         var state = fc.GetAbilityState<FireControlAbilityState>();
         Assert.That(state.Target, Is.SameAs(_colony));
         Assert.That(state.AimSlotId, Is.EqualTo(aim.SlotId));
+        var track = FireControlTracking.Update(shooter, state, shooter.StarSysDateTime);
+        Assert.That(track.Locked, Is.True, "a colony in sight below is in plain view: locked with no echo");
+        Assert.That(track.BelowHorizon, Is.False);
         view = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(shooter, enemy.Id).GetView<Pulsar4X.Api.FireControlView>()!;
         Assert.That(view.FireControls.Single(f => f.Id == fc.UniqueID).AimSlotId, Is.EqualTo(aim.SlotId));
+    }
+
+    [Test]
+    public void ThePlanet_BlocksStrikes_FireControlAndSensors_FromTheFarSide()
+    {
+        var enemy = FactionFactory.CreateBasicFaction(_game, "Far Side Raiders", "FSR", 0);
+        var far = ShipOver(0.1 * Radius, westDeg: 180);
+        var near = ShipOver(0.1 * Radius);
+        far.FactionOwnerID = enemy.Id;
+        enemy.GetDataBlob<FactionOwnerDB>().SetOwned(far);
+        var farPos = far.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+        var colonyPos = _colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+
+        Assert.That(GroundStrike.TryGetGeometry(far, _colony, out _, out var block), Is.False);
+        Assert.That(block, Is.EqualTo(GroundStrike.StrikeBlock.BelowHorizon), "low enough, but the planet is in the way");
+        Assert.That(GroundStrike.InSightOf(far, _colony), Is.False);
+        Assert.That(GroundStrike.InSightOf(near, _colony), Is.True);
+        Assert.That(FireControlTracking.InSight(far, farPos, _colony, colonyPos), Is.False, "a ship's fire control cannot lock on through the planet");
+        Assert.That(FireControlTracking.InSight(_colony, colonyPos, far, farPos), Is.False, "nor a colony's on a ship behind it");
+
+        var railgun = Design("railgun");
+        var (instance, gun) = Mount(far, railgun);
+        AimFireControl(far, instance, null);
+        var atb = railgun.GetAttribute<KineticWeaponAtb>();
+        gun.CapacitorJ = atb.EnergyPerShotJ * atb.BurstRounds;
+        Assert.That(atb.ToHitChance(far, _colony), Is.Zero);
+        Assert.That(atb.TryFire(far, _colony, gun, far.StarSysDateTime), Is.Zero);
+
+        var view = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(far, enemy.Id).GetView<Pulsar4X.Api.FireControlView>()!;
+        var listed = view.GroundTargets.Single(t => t.ColonyId == _colony.Id);
+        Assert.That(listed.InStrikeRange, Is.False);
+        Assert.That(listed.BelowHorizon, Is.True, "the Fire Control tab says why");
+
+        // A sensor does not see through the planet; the same sensor from the near side does.
+        var sensor = Design("passive-sensor").GetAttribute<Pulsar4X.Sensors.SensorReceiverAtb>();
+        var targets = new List<Entity> { _colony };
+        var nearPos = near.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+        var blocked = Pulsar4X.Sensors.SensorTools.GetDetectedEntites(sensor, farPos, targets, far.StarSysDateTime, -1, false, false, far);
+        var clear = Pulsar4X.Sensors.SensorTools.GetDetectedEntites(sensor, nearPos, targets, near.StarSysDateTime, -1, false, false, near);
+        Assert.That(blocked[0].SignalStrength_W, Is.Zero);
+        Assert.That(clear[0].SignalStrength_W, Is.GreaterThan(0));
     }
 
     // ---- planetary defences ----
@@ -432,4 +516,6 @@ public class GroundStrikeTests
         state.SetChildren(new[] { weapon.GetAbilityState<WeaponState>() });
         state.SetTarget(_colony, aimSlot);
     }
+
+
 }

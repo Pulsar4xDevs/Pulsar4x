@@ -85,7 +85,7 @@ namespace Pulsar4X.Client
                         ImGui.SeparatorText("Colonies below");
                         foreach (var ground in view.GroundTargets)
                         {
-                            string label = ground.InStrikeRange ? ground.Name : ground.Name + " (too high to strike)";
+                            string label = ground.InStrikeRange ? ground.Name : ground.BelowHorizon ? ground.Name + " (below the horizon)" : ground.Name + " (too high to strike)";
                             if (ImGui.Selectable(label + "##g" + ground.ColonyId, fc.TargetId == ground.ColonyId))
                                 submit(new SetFireControlTargetCommand(ship.Id, fc.Id, ground.ColonyId));
                         }
@@ -150,6 +150,8 @@ namespace Pulsar4X.Client
                 return (LockLevel.NoTarget, "");
             if (fc.Locked)
                 return (LockLevel.Locked, $"Locked, echo SNR {fc.SignalToNoise:0.#}");
+            if (fc.BelowHorizon)
+                return (LockLevel.NoTrack, "Blocked: below the horizon (no line of sight)");
             if (fc.HasContact)
                 return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"Tracking, no echo (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, no echo");
             return (LockLevel.NoTrack, "No track");
@@ -198,7 +200,9 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("Whole colony: hits land anywhere on its ground, mostly among its people.\n" +
                                  "An installation: hits land on it as often as the weapons' spread at this altitude allows.\n" +
                                  "Missiles always strike the whole colony.");
-            if (!colony.InStrikeRange)
+            if (colony.BelowHorizon)
+                ImGui.TextColored(Styles.BadColor, "Blocked: the colony is below the horizon. Beams and rounds hold fire until it rises into view; missiles may fly round if they have the delta-v.");
+            else if (!colony.InStrikeRange)
                 ImGui.TextColored(Styles.BadColor, "Too high to strike: descend to within a quarter of the body's radius (at least 500 km).");
         }
 

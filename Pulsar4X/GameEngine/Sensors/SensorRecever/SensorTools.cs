@@ -17,7 +17,10 @@ namespace Pulsar4X.Sensors
 
         /// <param name="torchOn">For an active sensor (<see cref="SensorReceiverAtb.IsActive"/>): its torch is on, so each
         /// target's echo (<see cref="AddEcho"/>) is added to what it receives.</param>
-        public static SensorReturnValues[] GetDetectedEntites(SensorReceiverAtb sensorAtb, Vector3 position, List<Entity> detectableEntities, DateTime atDate, int factionOwnerId,  bool filterSameFaction = true, bool torchOn = false)
+        /// <param name="scanner">The entity scanning: a colony below its horizon, or a ship below a scanning colony's, is not
+        /// seen through the body (<see cref="Pulsar4X.Weapons.FireControlTracking.InSight"/>). Null: not checked.</param>
+        public static SensorReturnValues[] GetDetectedEntites(SensorReceiverAtb sensorAtb, Vector3 position, List<Entity> detectableEntities, DateTime atDate, int factionOwnerId,  bool filterSameFaction = true, bool torchOn = false,
+            Entity? scanner = null)
         {
             SensorReturnValues[] detectionValues = new SensorReturnValues[detectableEntities.Count];
             for (int i = 0; i < detectableEntities.Count; i++)
@@ -31,6 +34,9 @@ namespace Pulsar4X.Sensors
                     {
                         continue;
                     }
+                    // The body between them blocks every band.
+                    if (scanner != null && !Pulsar4X.Weapons.FireControlTracking.InSight(scanner, position, detectableEntity, detectablePosDB.AbsolutePosition))
+                        continue;
 
                     //TODO: check if the below actualy saves us anything. it might be better just to seperatly loop through each of the entites and set the reflection profiles every so often..
                     // TimeSpan timeSinceLastCalc = atDate - detectableProfile.LastDatetimeOfReflectionSet;

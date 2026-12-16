@@ -660,6 +660,11 @@ namespace Pulsar4X.Client
         /// </summary>
         void Rock(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t, double playS)
         {
+            if (c.IsBeam)
+            {
+                Beam(dl, cam, c, t);
+                return;
+            }
             var rock = c.RockAt(t);
             double height = rock.Z;
             var entry = c.EntryAt(t);
@@ -815,12 +820,42 @@ namespace Pulsar4X.Client
                     dl.AddCircle(bs, pr * 2 + 60 * (float)since, Rgba(new Vector3(1f, 0.9f, 0.6f), (float)(1 - since / 0.7)), 32, 2f);
             }
 
-            string size = c.RockDiameterM >= 1000 ? FormattableString.Invariant($"{c.RockDiameterM / 1000:0.#} km") : FormattableString.Invariant($"{c.RockDiameterM:0} m");
+            string size = c.RockDiameterM >= 1000 ? FormattableString.Invariant($"{c.RockDiameterM / 1000:0.#} km")
+                : c.RockDiameterM < 10 ? FormattableString.Invariant($"{c.RockDiameterM:0.##} m") : FormattableString.Invariant($"{c.RockDiameterM:0} m");
             string up = height >= 1e5 ? FormattableString.Invariant($"{height / 1000:N0} km up") : FormattableString.Invariant($"{height / 1000:0.0} km up");
             double speed = entry?.SpeedMs ?? c.SpeedMs;
-            string noun = c.Scale == CinematicScale.Local ? "round" : "rock";
+            string noun = c.Noun;
             string label = FormattableString.Invariant($"{size} {noun}, {speed / 1000:0.#} km/s, {c.AngleDeg:0}°, {up}") + (broken ? ", broken up" : cracked ? ", fractured" : "");
             dl.AddText(rs + new Vector2(pr + 8, -7), Rgba(new Vector3(1f, 0.9f, 0.75f), 0.95f), label);
+        }
+
+        /// <summary>How long a beam pulse shines on the ground, real seconds (the strike's pulses are 1 s).</summary>
+        const double BeamPulseS = 1;
+
+        /// <summary>
+        /// A beam pulse coming down its line at the speed of light: its head runs down from where the view starts, then the whole
+        /// column shines for the pulse and fades; a glowing spot where it meets the ground.
+        /// </summary>
+        void Beam(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t)
+        {
+            if (t > BeamPulseS + 0.5)
+                return;
+            var top = c.RockAt(c.StartRealS);
+            var head = t < 0 ? c.RockAt(t) : c.EndPoint;
+            if (!cam.Project(top, out var ts, out _) || !cam.Project(head, out var hs, out _))
+                return;
+            float fade = t <= BeamPulseS ? 1f : (float)Math.Max(0, 1 - (t - BeamPulseS) / 0.5);
+            var colour = new Vector3(0.55f, 0.85f, 1f);
+            dl.AddLine(ts, hs, Rgba(colour, 0.18f * fade), 16f);
+            dl.AddLine(ts, hs, Rgba(colour, 0.45f * fade), 6f);
+            dl.AddLine(ts, hs, Rgba(new Vector3(0.95f, 0.98f, 1f), 0.95f * fade), 2f);
+            if (t >= 0)
+            {
+                dl.AddCircleFilled(hs, 14f * fade + 4, Rgba(new Vector3(1f, 0.95f, 0.8f), 0.6f * fade), 24);
+                dl.AddCircleFilled(hs, 6f, Rgba(new Vector3(1f, 1f, 1f), 0.9f * fade), 16);
+            }
+            string label = FormattableString.Invariant($"beam, {c.AngleDeg:0}° above the horizon");
+            dl.AddText(Vector2.Lerp(ts, hs, 0.35f) + new Vector2(12, -7), Rgba(new Vector3(0.8f, 0.92f, 1f), 0.95f * fade), label);
         }
 
         /// <summary>Two unit vectors square to <paramref name="d"/> and to each other.</summary>

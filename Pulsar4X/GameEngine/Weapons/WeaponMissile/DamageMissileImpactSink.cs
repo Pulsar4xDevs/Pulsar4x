@@ -136,9 +136,10 @@ namespace Pulsar4X.Weapons
         /// </summary>
         void OnGround(MissileDetonationResult result, Entity colony, Entity? attacker)
         {
-            var events = GroundEvents(result);
+            var approach = ApproachOf(result, colony);
+            var events = GroundEvents(result, approach.MissileFall);
             ColonyStrikeOutcome? outcome = events.Count > 0
-                ? GroundStrike.Land(colony, events, null, 0, attacker, Source(result), result.DetonationTime)
+                ? GroundStrike.Land(colony, events, null, 0, attacker, Source(result), result.DetonationTime, approach)
                 : null;
             if (!_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var missile) || !missile.IsValid)
                 return;
@@ -150,37 +151,85 @@ namespace Pulsar4X.Weapons
         }
 
         /// <summary>
+        /// How the missile came down on <paramref name="colony"/> (docs/plans/colony-impact.md §4.4, §4.5): its angle and side from
+        /// its velocity relative to the colony, and its fall through the body's air (<see cref="MissileEntry"/>, from the missile's
+        /// own components, mass and fuel left). Its hits are marked as already through the air.
+        /// </summary>
+        GroundApproach ApproachOf(MissileDetonationResult result, Entity colony)
+        {
+            var body = GroundStrike.BodyOf(colony);
+            var v = result.RelativeVelocity_ms;
+            var up = new Vec3d(0, 0, 1);
+            if (body != null && body.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var bodyPos) && colony.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var colonyPos))
+            {
+                var d = colonyPos.AbsolutePosition - bodyPos.AbsolutePosition;
+                if (d.Length() > 0)
+                    up = new Vec3d(d.X, d.Y, d.Z).Normalized();
+            }
+            var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(body?.Id ?? -1, "", 1, 1, up);
+            var (angle, from) = patch.Incoming(new Vec3d(v.X, v.Y, v.Z));
+            var approach = new GroundApproach(from, angle) { CameThroughTheAir = true, MissileSpeedMs = v.Length() };
+            var air = Pulsar4X.Colonies.Impact.EntryAir.Of(body);
+            if (air == null || !_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var missile) || !missile.IsValid
+                || !missile.TryGetDataBlob<ComponentInstancesDB>(out var parts) || !missile.TryGetDataBlob<MissileGuidanceDB>(out var guidance))
+                return approach;
+            int count = Math.Max(1, missile.TryGetDataBlob<ProjectileInfoDB>(out var info) ? info.Count : 1);
+            double mass = missile.GetDataBlob<MassVolumeDB>().MassTotal / count;
+            double fuel = 0, thrust = 0, exhaust = 0;
+            if (missile.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var motor))
+            {
+                fuel = motor.TotalFuel_kg / count;
+                thrust = motor.ThrustInNewtons;
+                exhaust = motor.ExhaustVelocity;
+            }
+            var fall = MissileEntry.Run(air, parts.DesignsAndComponentCount.Select(kv => (kv.Key, kv.Value)), _game.StartingGameData, 2 * guidance.BodyRadius_m,
+                mass, fuel, thrust, exhaust, v.Length(), angle);
+            return approach with { MissileFall = fall };
+        }
+
+        /// <summary>
         /// A detonation's hits on the ground, in the strike-site frame, for every missile in the salvo: the body,
         /// penetrators and jets coming straight down at the missile's speed, each blast at its height over the ground (0 on
         /// contact), half of the fragments (the rest fly up and out) merged into a few hits, and the laser rods aimed at the colony.
+        /// With its <paramref name="fall"/> through the air (<see cref="MissileEntry"/>): a missile whose casing held has its body
+        /// and penetrators slowed as the air slowed it. One whose casing failed in the air has its warhead go off there: its
+        /// blasts at that height (none when higher than their radius), and no body, penetrator, jet or fragment reaches the ground.
         /// </summary>
-        public static List<DamageEvent> GroundEvents(MissileDetonationResult result)
+        public static List<DamageEvent> GroundEvents(MissileDetonationResult result, MissileEntryOutcome? fall = null)
         {
             string source = result.LaunchedByEntityId.ToString();
             double height = result.Trigger == MissileDetonationTrigger.Contact ? 0 : Math.Max(0, result.MissDistance_m - GroundStrike.MissileFuzeRadiusM);
+            bool failed = fall != null && !fall.Survives;
+            if (failed)
+                height = fall!.FailAltitudeM;
+            double slowed = fall != null && fall.Survives && fall.Fall.EntrySpeedMs > 0 ? fall.Fall.EndSpeedMs / fall.Fall.EntrySpeedMs : 1;
             var one = new List<DamageEvent>();
-            KineticHit Down(MissileKineticImpact p)
+            KineticHit Down(MissileKineticImpact p, double scale = 1)
             {
                 string? material = p.Source is MissileKineticSource.ShapedJet or MissileKineticSource.EfpSlug ? MissileImpactBuilder.LinerMaterialKey : null;
                 var burst = p.InternalBurst;
-                return GroundStrike.KineticRound(p.Mass_kg, p.RelativeVelocity_ms.Length(), 0, material, p.Radius_m, source) with
+                return GroundStrike.KineticRound(p.Mass_kg, p.RelativeVelocity_ms.Length() * scale, 0, material, p.Radius_m, source) with
                 {
                     InternalBurst = burst == null ? null
                         : new InternalBurstSpec(burst.Energy_J, burst.FuzeDelay_s, burst.FragmentCount, burst.FragmentMass_kg, burst.FragmentSpeed_ms),
                 };
             }
-            if (result.Body != null)
-                one.Add(Down(result.Body));
+            if (result.Body != null && !failed)
+                one.Add(Down(result.Body, slowed));
             foreach (var blast in result.Blasts)
             {
-                if (!blast.IsContact && height > blast.Radius_m)
+                bool contact = blast.IsContact && !failed;
+                if (!contact && height > blast.Radius_m)
                     continue;
-                one.Add(GroundStrike.Blast(blast.Energy_J, height, blast.IsContact, blast.PadRadius_m, source));
+                one.Add(GroundStrike.Blast(blast.Energy_J, height, contact, blast.PadRadius_m, source));
             }
-            foreach (var jet in result.ShapedJets)
-                one.Add(Down(jet));
-            foreach (var penetrator in result.Penetrators)
-                one.Add(Down(penetrator));
+            if (!failed)
+            {
+                foreach (var jet in result.ShapedJets)
+                    one.Add(Down(jet));
+                foreach (var penetrator in result.Penetrators)
+                    one.Add(Down(penetrator, slowed));
+            }
             foreach (var rod in result.LaserRods)
             {
                 if (rod.TargetEntityId == result.TargetEntityId && rod.EmittedEnergy_J > 0)
@@ -191,7 +240,7 @@ namespace Pulsar4X.Weapons
             var all = new List<DamageEvent>(one.Count * missiles + MaxFragmentHitsPerTarget);
             for (int i = 0; i < missiles; i++)
                 all.AddRange(one);
-            var down = result.Fragments.Select(f => (f, Math.Max(1, f.Count * missiles / 2))).ToList();
+            var down = failed ? new List<(MissileKineticImpact, int)>() : result.Fragments.Select(f => (f, Math.Max(1, f.Count * missiles / 2))).ToList();
             foreach (var merged in MergeFragmentHits(down, MaxFragmentHitsPerTarget))
                 all.Add(Down(merged));
             return all;

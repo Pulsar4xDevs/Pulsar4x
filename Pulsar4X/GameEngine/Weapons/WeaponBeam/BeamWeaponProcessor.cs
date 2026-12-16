@@ -200,14 +200,20 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
     {
         var colony = beamInfo.TargetEntity;
         var attacker = colony.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) && firedBy.IsValid ? firedBy : null;
-        double rangeM = attacker != null && GroundStrike.TryGetGeometry(attacker, colony, out var g)
-            ? g.AltitudeM
-            : (beamInfo.LaunchPosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length();
+        // Along its own line from where it was fired: the slant range spreads the spot, the slant path through the air takes its share.
+        var site = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        var line = site - beamInfo.LaunchPosition;
+        double rangeM = line.Length();
+        double elevation = GroundStrike.ElevationDeg(beamInfo.LaunchPosition, colony);
         var body = GroundStrike.BodyOf(colony);
-        double energy = beamInfo.Energy * (body != null ? GroundStrike.BeamTransmission(body) : 1);
+        double energy = beamInfo.Energy * (body != null ? GroundStrike.BeamTransmission(body, elevation) : 1);
         double spot = BeamOptics.SpotRadiusM(beamInfo.ApertureM, beamInfo.WavelengthNm, beamInfo.BeamQualityM2, rangeM);
         var pulse = GroundStrike.BeamPulse(energy, beamInfo.WavelengthNm, spot, beamInfo.FiredBy.ToString());
-        GroundStrike.Land(colony, new DamageEvent[] { pulse }, beamInfo.AimSlotId, Math.Max(1, spot), attacker, "a beam", nowTime);
+        var up = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPos) ? site - bodyPos.AbsolutePosition : new Vector3(0, 0, 1);
+        var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(body?.Id ?? -1, "", 1, 1, new Vec3d(up.X, up.Y, up.Z));
+        var (_, from) = patch.Incoming(new Vec3d(line.X, line.Y, line.Z));
+        var approach = new GroundApproach(from, elevation) { CameThroughTheAir = true, BeamRangeM = Math.Max(rangeM, 1) };
+        GroundStrike.Land(colony, new DamageEvent[] { pulse }, beamInfo.AimSlotId, Math.Max(1, spot), attacker, "a beam", nowTime, approach);
     }
 
     private static void OnMiss(BeamInfoDB beamInfoDB, DateTime nowTime)

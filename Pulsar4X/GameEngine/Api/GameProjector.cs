@@ -1790,6 +1790,7 @@ namespace Pulsar4X.Engine.Api
                     AssignedWeaponIds = fc.ChildrenStates.Select(w => w.ID).ToList(),
                     AimSlotId = fc.AimSlotId,
                     Locked = hasTarget && track.Locked,
+                    BelowHorizon = hasTarget && track.BelowHorizon,
                     ActiveLock = hasTarget && track.ActiveLock,
                     HasContact = hasTarget && track.HasContact,
                     SignalToNoise = hasTarget ? track.SignalToNoise : 0,
@@ -1865,8 +1866,11 @@ namespace Pulsar4X.Engine.Api
                         continue;
                     var installations = Pulsar4X.Weapons.GroundStrike.Installations(colony)
                         .Select(i => new InstallationTargetSnapshot(i.SlotId!, i.GetName(), i.HealthPercent)).ToList();
-                    groundTargets.Add(new GroundTargetSnapshot(colony.Id, colony.GetName(entity.FactionOwnerID),
-                        Pulsar4X.Weapons.GroundStrike.TryGetGeometry(entity, colony, out _), installations));
+                    bool canStrike = Pulsar4X.Weapons.GroundStrike.TryGetGeometry(entity, colony, out _, out var block);
+                    groundTargets.Add(new GroundTargetSnapshot(colony.Id, colony.GetName(entity.FactionOwnerID), canStrike, installations)
+                    {
+                        BelowHorizon = block == Pulsar4X.Weapons.GroundStrike.StrikeBlock.BelowHorizon,
+                    });
                 }
             }
 

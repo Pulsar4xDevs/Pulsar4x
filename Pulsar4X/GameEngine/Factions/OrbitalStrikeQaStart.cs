@@ -8,8 +8,10 @@ using Pulsar4X.Engine;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Modding;
+using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
@@ -33,6 +35,9 @@ public static class OrbitalStrikeQaStart
     /// <summary>Altitude of the warship's orbit, m: 1.1 Earth radii, inside the 1,593 km strike ceiling.</summary>
     public const double AltitudeM = 637_000;
 
+    /// <summary>How far west of the colony the warship starts, degrees of longitude.</summary>
+    public const double LeadDeg = 12;
+
     public const string ShipDesignId = "strike-qa-ship-frigate";
     public const string ShipName = "QA Strike Frigate";
     public const string FleetName = "QA Strike Group";
@@ -47,7 +52,8 @@ public static class OrbitalStrikeQaStart
 
     /// <summary>
     /// Builds the warship over the target colony (already placed) for <paramref name="playerFaction"/> and returns it.
-    /// The ship sits straight over the colony (both at +X of the body), so a strike is in reach from the first tick.
+    /// The ship is <see cref="LeadDeg"/> of longitude west of the colony and heading east, so the colony is above its horizon and
+    /// a railgun round can come down on it from the first tick (a round from straight overhead cannot take off the ship's speed).
     /// </summary>
     public static Entity Apply(Game game, ModDataStore data, Entity playerFaction, StarSystem system)
     {
@@ -72,8 +78,18 @@ public static class OrbitalStrikeQaStart
         parts.Add((fireControl, 2));
         var design = new ShipDesign(info, "QA Strike Frigate", parts, gunship.Armor, ShipDesignId);
 
+        // Over the colony's site, LeadDeg of longitude short of it, in a circular orbit heading east, so the site is ahead.
         double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
-        var ship = ShipFactory.CreateShip(design, playerFaction, new Vector3(radius + AltitudeM, 0, 0), body, ShipName);
+        double bodyMass = body.GetDataBlob<MassVolumeDB>().MassDry;
+        var site = Vector3.Normalise(target.GetDataBlob<PositionDB>().RelativePosition);
+        double turn = -LeadDeg * Math.PI / 180;
+        var up = new Vector3(site.X * Math.Cos(turn) - site.Y * Math.Sin(turn), site.X * Math.Sin(turn) + site.Y * Math.Cos(turn), site.Z);
+        var east = Vector3.Cross(new Vector3(0, 0, 1), up);
+        east = east.Length() > 1e-6 ? Vector3.Normalise(east) : new Vector3(0, 1, 0);
+        var position = up * (radius + AltitudeM);
+        var velocity = east * Math.Sqrt(GeneralMath.StandardGravitationalParameter(bodyMass + design.MassPerUnit) / position.Length());
+        var orbit = OrbitDB.FromVector(body, design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
+        var ship = ShipFactory.CreateShip(design, playerFaction, orbit, body, ShipName);
         var fleet = FleetFactory.Create(system, playerFaction.Id, FleetName);
         var fleetDB = fleet.GetDataBlob<FleetDB>();
         fleetDB.SetParent(playerFaction);

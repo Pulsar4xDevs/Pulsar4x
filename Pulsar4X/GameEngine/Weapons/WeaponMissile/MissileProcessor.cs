@@ -73,6 +73,9 @@ namespace Pulsar4X.Weapons
             // Aim: straight-line lead on the estimate from the launcher, at the speed the kick and the boost add.
             var (targetRelPos, targetRelVel) = EstimateRelativeTo(guidance.Estimate, launchingEntity, targetEntity, atDatetime);
             var (aim, interceptTime) = MissileGuidance.InterceptDirection(targetRelPos, targetRelVel, launchSpeed + boostDv);
+            // A colony on the body below: launched along the arc that comes down on it (GroundArc).
+            if (GroundArc(launchingEntity, targetEntity, launchSpeed + boostDv) is { } arc)
+                (aim, interceptTime) = (arc.AimDirection, arc.TimeOfFlightS);
 
             newtmovedb.CurrentVector_ms = parentVelocity + aim * launchSpeed;
             newtmovedb.ActionOnDateTime = atDatetime;
@@ -86,6 +89,26 @@ namespace Pulsar4X.Weapons
             return missile;
         }
 
+        /// <summary>
+        /// The arc a missile launched from <paramref name="launchingEntity"/> flies to a colony on the body it orbits, in sight or
+        /// below its horizon (docs/plans/space-to-ground-combat.md, Geometry). The missile takes <paramref name="speedMs"/> (its
+        /// launch kick and boost) along the aim, then coasts in the body's gravity (<see cref="GroundStrike.Ballistic"/>); a
+        /// straight-line lead cannot catch a colony from orbit, which moves at the orbital speed relative to the ship. Null when
+        /// the target is not a colony on the body the launcher orbits, or when no arc with that speed comes down within
+        /// <see cref="GroundStrike.AimToleranceM"/> of the site (its seeker and terminal burn do the rest) inside the flight time
+        /// limit. A simple check: the whole speed is put on at launch, and the missile is not steered round the planet.
+        /// </summary>
+        public static GroundStrike.BallisticShot? GroundArc(Entity launchingEntity, Entity target, double speedMs)
+        {
+            if (!GroundStrike.IsGroundTarget(target))
+                return null;
+            GroundStrike.TryGetGeometry(launchingEntity, target, out var g, out var block);
+            if (block == GroundStrike.StrikeBlock.NotInOrbit)
+                return null;
+            var shot = GroundStrike.Ballistic(g, speedMs);
+            return shot.ComesDown && shot.MissM <= GroundStrike.AimToleranceM && shot.TimeOfFlightS <= MissileGuidanceDB.DefaultMaxFlightTime_s ? shot : null;
+        }
+
         /// <summary>A track older than this does not launch a missile, s.</summary>
         public const double MaxTrackAgeForLaunch_s = 30;
 
@@ -95,11 +118,19 @@ namespace Pulsar4X.Weapons
         /// at the launch kick plus the boost Δv (<see cref="MissileGuidanceDB.DefaultBoostFraction"/>, all of it for a
         /// solid booster), reaches it within the flight time limit less the track's age. So the range grows with the
         /// missile's Δv and shrinks as the track ages. <paramref name="interceptTime_s"/> is the lead time (infinity: none).
+        /// A colony on the body the launcher orbits is in range when <see cref="GroundArc"/> finds an arc to it.
         /// </summary>
         public static bool InLaunchRange(Entity launchingEntity, MissileLauncherAtb launcher, OrdnanceDesign design, TargetEstimate estimate, Entity target,
             out double interceptTime_s)
         {
             interceptTime_s = double.PositiveInfinity;
+            // A colony from orbit: in range when an arc comes down on it (the track's age does not matter, it does not move).
+            if (GroundStrike.IsGroundTarget(target))
+            {
+                var arc = GroundArc(launchingEntity, target, LaunchAndBoostSpeed(launcher, design));
+                interceptTime_s = arc?.TimeOfFlightS ?? double.PositiveInfinity;
+                return arc != null;
+            }
             DateTime now = launchingEntity.StarSysDateTime;
             double age = estimate.Age_s(now);
             if (!(age <= MaxTrackAgeForLaunch_s))

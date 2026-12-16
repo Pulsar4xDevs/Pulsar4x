@@ -120,6 +120,16 @@ namespace Pulsar4X.Weapons
             return MissileProcessor.InLaunchRange(launchingEntity, this, ordnance, track.Estimate, target, out _);
         }
 
+        /// <summary>
+        /// The missile loaded in the launcher of <paramref name="state"/> can reach a colony below the horizon on an arc
+        /// (<see cref="MissileProcessor.GroundArc"/>) with its launch kick and boost.
+        /// </summary>
+        public bool ReachesOverHorizon(Entity launchingEntity, Entity target, WeaponState state)
+        {
+            var ordnance = state.AssignedOrdnance;
+            return ordnance != null && MissileProcessor.GroundArc(launchingEntity, target, MissileProcessor.LaunchAndBoostSpeed(this, ordnance)) != null;
+        }
+
         public float ToHitChance(Entity launchingEntity, Entity tgtEntity)
         {
             //should change this to 1 or 0 depending if the missile is "in range"

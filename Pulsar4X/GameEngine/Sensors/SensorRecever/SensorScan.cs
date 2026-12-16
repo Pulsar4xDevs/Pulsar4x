@@ -68,7 +68,7 @@ namespace Pulsar4X.Sensors
                         else
                             SensorTools.ClearTorch(entity, instance.UniqueID);
                     }
-                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true, torchOn);
+                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true, torchOn, entity);
                     
                     SensorInfoDB sensorInfo;
                     for (int j = 0; j < detections.Length; j++)
