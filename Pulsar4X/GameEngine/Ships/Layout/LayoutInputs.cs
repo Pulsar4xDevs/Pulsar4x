@@ -94,6 +94,11 @@ public sealed record LayoutSlotInput
     public int ProtectPriority { get; init; }
     /// <summary>The slot this one is mounted on (a dish on a mast, a turret on a barbette), or null.</summary>
     public string? MountedOnSlotId { get; init; }
+    /// <summary>
+    /// An internal slot laid across the ship: on the centreline, as wide as the internal spine (its length follows from its area),
+    /// never turned. A shuttlebay with a door on each side.
+    /// </summary>
+    public bool SpansBeam { get; init; }
     /// <summary>A pinned slot keeps its placement across re-layouts; everything else flows around it.</summary>
     public bool Pinned { get; init; }
     /// <summary>The placement to keep when <see cref="Pinned"/>. When null the previous layout's placement is kept.</summary>

@@ -307,10 +307,18 @@ public sealed class AutoLayoutSolver
                 width = Math.Sqrt(totalArea / (_style.TargetAspect > 0 ? _style.TargetAspect : 1.0));
             if (innerD > 0)
                 width = Math.Min(width, innerD);
-            foreach (var item in internals)
+            foreach (var item in internals.Where(i => !i.Input.SpansBeam))
                 width = Math.Max(width, Math.Min(item.Length, item.Width));
             foreach (var item in internals)
             {
+                if (item.Input.SpansBeam)
+                {
+                    // Across the ship: as wide as the spine, on the centreline (a lone slot in its row), never turned.
+                    double area = item.Length * item.Width;
+                    item.Width = width;
+                    item.Length = area / width;
+                    continue;
+                }
                 if (item.Width > width + _s.DistanceToleranceM && item.Length <= width + _s.DistanceToleranceM)
                 {
                     (item.Length, item.Width) = (item.Width, item.Length);

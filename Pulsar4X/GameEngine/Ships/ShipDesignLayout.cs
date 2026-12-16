@@ -200,6 +200,7 @@ namespace Pulsar4X.Ships
                 PreferredLengthM = null,
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
+                SpansBeam = own?.Placement.SpansBeam ?? false,
             };
         }
 

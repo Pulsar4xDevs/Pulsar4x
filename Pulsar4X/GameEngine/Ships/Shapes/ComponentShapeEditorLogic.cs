@@ -210,6 +210,7 @@ namespace Pulsar4X.Ships.Shapes
                     Exposure = spec.Placement.Exposure,
                     Faces = spec.Placement.Faces,
                     ClearArcDeg = spec.Placement.ClearArcDeg,
+                    SpansBeam = spec.Placement.SpansBeam,
                 },
                 Form = spec.Form,
                 Zones = spec.Zones.Select(CopyZone).ToList(),
@@ -447,6 +448,8 @@ namespace Pulsar4X.Ships.Shapes
                     ["ClearArcDeg"] = WholeOrNumber(spec.Placement.ClearArcDeg),
                 },
             };
+            if (spec.Placement.SpansBeam)
+                ((JObject)result["Placement"]!)["SpansBeam"] = true;
             if (spec.Form is ZoneForm shapeForm)
                 result["Form"] = shapeForm.ToString();
             if (spec.Site != null)

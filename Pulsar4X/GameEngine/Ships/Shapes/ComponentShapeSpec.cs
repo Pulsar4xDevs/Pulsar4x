@@ -90,6 +90,12 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>Arc, degrees, that must be clear of other parts of the ship (weapon and sensor fields of view).</summary>
         public double ClearArcDeg { get; set; } = 0;
+
+        /// <summary>
+        /// An internal component laid across the ship: it sits on the centreline as wide as the internal spine, so it reaches the
+        /// hull on both sides (a shuttlebay with a door each side). Its length follows from its volume.
+        /// </summary>
+        public bool SpansBeam { get; set; }
     }
 
     /// <summary>Envelope side a zone is anchored to. Center zones sit on the centreline.</summary>
