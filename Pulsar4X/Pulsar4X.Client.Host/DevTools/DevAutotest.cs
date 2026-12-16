@@ -6,6 +6,7 @@ using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Damage;
+using Pulsar4X.Comms;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -235,6 +236,49 @@ namespace Pulsar4X.Client
                 }
                 yield return 20;
             }
+            // The warehouse step: Ctrl-click the Plastic row's Make tag and type the level the step asks for.
+            IEnumerable<int> TypeMake(string cargoId, long level)
+            {
+                for (int tries = 0; tries < 60 && !Interface.Widgets.WarehouseRangeSlider.MakeTagCentres.ContainsKey(cargoId); tries++)
+                    yield return 1;
+                yield return 10; // the lit row may still be scrolling into view
+                if (!Interface.Widgets.WarehouseRangeSlider.MakeTagCentres.TryGetValue(cargoId, out var at))
+                {
+                    Log($"step {Step()}: no Make tag drawn for '{cargoId}'");
+                    yield break;
+                }
+                Log($"step {Step()}: ctrl-click Make on {cargoId} at {at.X:0},{at.Y:0}, type {level}");
+                var io = ImGuiNET.ImGui.GetIO();
+                io.AddMousePosEvent(at.X, at.Y);
+                yield return 2;
+                io.AddKeyEvent(ImGuiNET.ImGuiKey.ModCtrl, true);
+                io.AddMouseButtonEvent(0, true);
+                yield return 2;
+                io.AddMouseButtonEvent(0, false);
+                io.AddKeyEvent(ImGuiNET.ImGuiKey.ModCtrl, false);
+                yield return 4;
+                io.AddInputCharactersUTF8(level.ToString());
+                yield return 2;
+                foreach (int wait in Snap("make-typed"))
+                    yield return wait;
+                io.AddKeyEvent(ImGuiNET.ImGuiKey.Enter, true);
+                yield return 2;
+                io.AddKeyEvent(ImGuiNET.ImGuiKey.Enter, false);
+                yield return 20;
+            }
+            // Before the survey step: the fleet window open on another fleet, to see the step move it to the tutorial ship.
+            IEnumerable<int> OpenFleetsOnAnotherFleet()
+            {
+                var fleets = _state.GameClient?.Galaxy.Fleets;
+                if (fleets is { Count: > 0 })
+                {
+                    var window = FleetWindow.GetInstance();
+                    window.SelectFleet(fleets[^1].Id);
+                    window.SetActive(true);
+                    Log($"step {Step()}: fleet window opened on {fleets[^1].Name}");
+                }
+                yield return 10;
+            }
             IEnumerable<int> Play(params IEnumerable<int>[] parts)
             {
                 foreach (var part in parts)
@@ -251,16 +295,14 @@ namespace Pulsar4X.Client
                 Snap("outline"), Click("toolbar:colony"),
                 Snap("outline"), Click("colony-tab:Production"),
                 Snap("new-job"), Click("production-new-job"), Snap("combo"), Click("production-design-combo"),
-                Snap("design"), Click("production-design:plastic"), Snap("queue"), Click("production-queue"),
+                Snap("design"), Click("production-design:" + TutorialDirector.TutorialFacilityId), Snap("queue"), Click("production-queue"),
                 Snap("seat"), Click("industry-seat"), Snap("chooser"), Click("assign-person"), Click("assign-confirm"),
-                Snap("new-job"), Click("production-new-job"), Click("production-design-combo"), Click("production-design:plastic"),
-                Snap("repeat"), Click("production-repeat"), Click("production-stock-below", "5000"), Snap("stock-level"), Click("production-queue"),
                 Snap("tab"), Click("colony-tab:Warehouse"),
-                Snap("sliders"), Next("warehouse-industry"),
+                Snap("sliders"), TypeMake(TutorialDirector.TutorialItemId, TutorialDirector.TutorialMakeTarget), Snap("make-set"),
                 Snap("tab"), Click("colony-tab:Market"), Snap("seat"), Click("market-seat"), Click("assign-person"), Click("assign-confirm"),
                 Snap("tab"), Click("colony-tab:Warehouse"), Snap("sliders"), Next("warehouse-market"),
-                Snap("outline"), Click("selector-ship"),
-                Snap("card"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
+                OpenFleetsOnAnotherFleet(), Snap("fleet-window-before"), Click("selector-ship"),
+                Snap("fleet-window-jumped"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
                 Snap("geo-survey"), Click("fleet-order:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
                 Snap("luna"), Click("geosurvey-button:"),
                 Snap("comms"), Next("time"),
