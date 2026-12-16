@@ -70,7 +70,8 @@ namespace Pulsar4X.Client
             {
                 _state.Camera.PinToEntity(focus.Id, activation.SystemId, _state);
                 _state.Camera.SetZoomLevel(zoom);
-                yield return SettleFrames;
+                // Body textures fill on a background task; a 2048 map takes a second or two.
+                yield return 120;
                 Shot("map3d-" + name);
                 yield return 2;
                 double drawMs = 0, updateMs = 0;

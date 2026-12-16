@@ -8,6 +8,11 @@ public static class BodySurfaceTexture
 {
     /// <summary>Fills <paramref name="rgba"/> (width × height × 4 bytes, rows top to bottom) with the surface's colours.</summary>
     public static void Fill(BodySurface surface, int width, int height, Span<byte> rgba)
+        => Fill(surface, width, height, rgba, 0, height);
+
+    /// <summary>Fills rows <paramref name="firstRow"/> to <paramref name="firstRow"/> + <paramref name="rows"/> - 1 only, so a
+    /// large map can be filled in bands on several threads.</summary>
+    public static void Fill(BodySurface surface, int width, int height, Span<byte> rgba, int firstRow, int rows)
     {
         if (rgba.Length < width * height * 4)
             throw new ArgumentException("rgba is smaller than width x height x 4", nameof(rgba));
@@ -20,7 +25,7 @@ public static class BodySurfaceTexture
             cosLon[i] = Math.Cos(lon);
             sinLon[i] = Math.Sin(lon);
         }
-        for (int j = 0; j < height; j++)
+        for (int j = firstRow; j < Math.Min(height, firstRow + rows); j++)
         {
             double lat = (90 - (j + 0.5) * 180.0 / height) * Math.PI / 180;
             double c = Math.Cos(lat), z = Math.Sin(lat);
