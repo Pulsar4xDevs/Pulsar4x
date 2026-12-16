@@ -446,7 +446,9 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Orders"))
+                bool ordersOpen = ImGui.BeginTabItem("Orders");
+                TutorialHighlight.Item("fleet-tab:Orders");
+                if (ordersOpen)
                 {
                     var size = ImGui.GetContentRegionAvail();
                     var column = new Vector2(size.X * 0.33f, size.Y);
@@ -904,6 +906,8 @@ namespace Pulsar4X.Client
             bool selected = !manual && selectedIssueOrderType == type && selectedBand == band;
             if (CrewBars.GatedSelectable(label + "###" + type + "-" + band, selected, CrewRules.OrderRefusal(orderShip)))
                 Choose(type, plot: false, band);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("fleet-order:" + type + "-" + band);
         }
 
         void Choose(IssueOrderType type, bool plot, OrderBand band = OrderBand.Ship)
@@ -1981,6 +1985,8 @@ namespace Pulsar4X.Client
                 ImGui.SetNextItemOpen(true, ImGuiCond.Always);
 
             bool open = ImGui.TreeNodeEx($"##{buttonPrefix}-node-{entity.Id}", flags);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item(buttonPrefix + "-node", entity.Id);
             ImGui.SameLine();
             string name = DisplayName(entity);
             string doneTooltip = systemSpan
@@ -2005,6 +2011,8 @@ namespace Pulsar4X.Client
                 bool pressed = autoRefusal != null
                     ? CrewBars.GatedSmallButton($"{name}###{buttonPrefix}-{node.Id}", autoRefusal)
                     : ImGui.SmallButton($"{name}###{buttonPrefix}-{node.Id}");
+                if (TutorialHighlight.On)
+                    TutorialHighlight.Item(buttonPrefix, node.Id);
                 if(pressed)
                 {
                     if(selectOnClick)

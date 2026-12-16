@@ -46,6 +46,8 @@ public enum TutorialTrigger
     CameraPinned,
     /// <summary>The player clicked one of the step's final highlighted targets (<see cref="CommsSnapshot.TutorialTargets"/>).</summary>
     TargetClicked,
+    /// <summary>The tutorial ship (or its fleet) has a geo-survey order on the home planet's moon. Checked by the engine.</summary>
+    SurveyOrdered,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>

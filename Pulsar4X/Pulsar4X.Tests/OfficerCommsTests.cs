@@ -223,7 +223,7 @@ public class OfficerCommsTests
         var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
         Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(ship.SpeakerEntityId, Is.GreaterThanOrEqualTo(0), "a real captain");
-        Assert.That(ship.FocusEntityId, Is.EqualTo(CommsSpeakerResolver.CaptainedShip(_player)!.Id));
+        Assert.That(ship.FocusEntityId, Is.EqualTo(TutorialDirector.TutorialShip(_player)!.Id));
 
         foreach (var step in TutorialDirector.Steps.SkipWhile(s => s.Id != "ship"))
             Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, step.Id)).Accepted, Is.True, step.Id);

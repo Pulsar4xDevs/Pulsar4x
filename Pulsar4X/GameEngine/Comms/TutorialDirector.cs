@@ -1,10 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Movement;
 
 namespace Pulsar4X.Comms;
 
@@ -18,10 +24,11 @@ public enum TutorialFocus
 
 /// <summary>
 /// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
-/// colony's planet), <c>{ship}</c> and <c>{faction}</c>; they are filled in when the step is posted.
+/// colony's planet), <c>{moon}</c> (that planet's moon), <c>{ship}</c> (<see cref="TutorialDirector.TutorialShip"/>) and
+/// <c>{faction}</c>; they are filled in when the step is posted.
 /// <para><see cref="Targets"/> names the UI the client outlines for this step: levels split by <c>&gt;</c> (what opens the
-/// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{colony}</c> and
-/// <c>{ship}</c> in it become entity ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
+/// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{moon}</c>, <c>{colony}</c>
+/// and <c>{ship}</c> in it become entity ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -87,11 +94,21 @@ public static class TutorialDirector
             TutorialFocus.CaptainedShip, TutorialTrigger.FocusSelected,
             "Click the {ship} under Fleets in the list on the right, or on the map.",
             "selector-section:Fleets > selector-ship:{ship}"),
-        new TutorialStep("time", CommsSpeakerRole.Administrator,
+        new TutorialStep("survey", CommsSpeakerRole.Captain,
+            "Survey {moon}",
+            "Nobody has surveyed {moon} properly yet, and our geo surveyor can. Give us the order: "
+            + "Fleet & Ship Management on our card, then the Orders tab, then Geo Survey under This ship, "
+            + "then {moon}. {moon} sits under {planet} in the list; open {planet} with its arrow if it is closed. "
+            + "I plan the trip myself once the order is in.",
+            TutorialFocus.CaptainedShip, TutorialTrigger.SurveyOrdered,
+            "Order the {ship} to geo-survey {moon}.",
+            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:GeoSurvey-Ship"
+            + " > geosurvey-button-node:{planet} > geosurvey-button:{moon}"),
+        new TutorialStep("time", CommsSpeakerRole.Captain,
             "Set the clock running",
-            "Nothing moves while the clock is stopped. Use the time controls at the top of the screen "
+            "We are ready, but nothing moves while the clock is stopped. Use the time controls at the top of the screen "
             + "to start time or step it forward. The game pauses itself when something needs you.",
-            TutorialFocus.None, TutorialTrigger.TimeAdvanced,
+            TutorialFocus.CaptainedShip, TutorialTrigger.TimeAdvanced,
             "Start the clock, or step it once."),
         new TutorialStep("done", CommsSpeakerRole.Administrator,
             "You have the helm",
@@ -174,9 +191,50 @@ public static class TutorialDirector
     {
         if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step)
             return false;
-        if (step.Trigger != TutorialTrigger.TimeAdvanced || now <= db.TutorialStepPostedOn)
-            return false;
-        return Advance(faction, step.Id, now) == null;
+        bool done = step.Trigger switch
+        {
+            TutorialTrigger.TimeAdvanced => now > db.TutorialStepPostedOn,
+            TutorialTrigger.SurveyOrdered => TutorialShip(faction) is { } ship && HomeMoon(faction) is { } moon
+                && (OrderedToSurvey(ship, moon) || (FleetOf(ship) is { } fleet && OrderedToSurvey(fleet, moon))),
+            _ => false,
+        };
+        return done && Advance(faction, step.Id, now) == null;
+    }
+
+    /// <summary>The ship the ship steps are about: the first captained ship that can geo-survey (Starship I in Early Tech), else any captained ship.</summary>
+    public static Entity? TutorialShip(Entity faction)
+        => CommsSpeakerResolver.CaptainedShip(faction, ship => ship.HasGeoSurveyAbility()) ?? CommsSpeakerResolver.CaptainedShip(faction);
+
+    /// <summary>The home planet's moon (Luna), which the survey step names; null when it has none.</summary>
+    public static Entity? HomeMoon(Entity faction)
+    {
+        var planet = HomeColony(faction)?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (planet?.Manager == null)
+            return null;
+        foreach (var body in planet.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
+        {
+            if (body.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Moon
+                && body.TryGetDataBlob<PositionDB>(out var position) && position.Parent == planet)
+                return body;
+        }
+        return null;
+    }
+
+    static bool OrderedToSurvey(Entity unit, Entity body)
+        => unit.TryGetDataBlob<GoalsDB>(out var goals)
+            && goals.GivenGoal is { Type: GoalType.ServeyBodies } goal && goal.TargetEntityID == body.Id;
+
+    // The fleet the ship is in, when the order went to the fleet.
+    static Entity? FleetOf(Entity ship)
+    {
+        if (ship.Manager == null)
+            return null;
+        foreach (var fleet in ship.Manager.GetAllEntitiesWithDataBlob<FleetDB>())
+        {
+            if (fleet.GetDataBlob<FleetDB>().GetChildren().Contains(ship))
+                return fleet;
+        }
+        return null;
     }
 
     static void PostStep(Entity faction, FactionCommsDB db, DateTime now)
@@ -185,8 +243,9 @@ public static class TutorialDirector
         db.TutorialStepPostedOn = now;
 
         Entity? colony = HomeColony(faction);
-        Entity? ship = CommsSpeakerResolver.CaptainedShip(faction);
+        Entity? ship = TutorialShip(faction);
         Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? moon = HomeMoon(faction);
         Entity? focus = step.Focus switch
         {
             TutorialFocus.HomeColony => planet,
@@ -195,10 +254,10 @@ public static class TutorialDirector
         };
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
 
-        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction, colony, planet, ship),
-            Fill(step.Body, faction, colony, planet, ship), now, about, focus,
+        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction, colony, planet, moon, ship),
+            Fill(step.Body, faction, colony, planet, moon, ship), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
-            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction, colony, planet, ship));
+            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction, colony, planet, moon, ship));
     }
 
     /// <summary>The running step's <see cref="TutorialStep.Targets"/> with its entity ids filled in, or null when it has none.</summary>
@@ -208,9 +267,10 @@ public static class TutorialDirector
             return null;
         Entity? colony = HomeColony(faction);
         Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        Entity? ship = CommsSpeakerResolver.CaptainedShip(faction);
+        Entity? ship = TutorialShip(faction);
         return step.Targets.Replace("{colony}", (colony?.Id ?? -1).ToString())
             .Replace("{planet}", (planet?.Id ?? -1).ToString())
+            .Replace("{moon}", (HomeMoon(faction)?.Id ?? -1).ToString())
             .Replace("{ship}", (ship?.Id ?? -1).ToString());
     }
 
@@ -226,9 +286,10 @@ public static class TutorialDirector
         return null;
     }
 
-    static string Fill(string text, Entity faction, Entity? colony, Entity? planet, Entity? ship)
+    static string Fill(string text, Entity faction, Entity? colony, Entity? planet, Entity? moon, Entity? ship)
         => text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
             .Replace("{planet}", planet?.GetName(faction.Id) ?? "our home world")
+            .Replace("{moon}", moon?.GetName(faction.Id) ?? "the nearest moon")
             .Replace("{ship}", ship?.GetName(faction.Id) ?? "our first ship")
             .Replace("{faction}", faction.GetName(faction.Id));
 }

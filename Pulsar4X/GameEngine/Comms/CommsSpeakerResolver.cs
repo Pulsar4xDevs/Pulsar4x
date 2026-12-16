@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GameEngine.People;
 using Pulsar4X.Api;
@@ -86,8 +87,11 @@ public static class CommsSpeakerResolver
         return CaptainedShip(faction) is { } ship ? CaptainOf(faction, ship) : null;
     }
 
-    /// <summary>The ship whose captain speaks when no ship is named: a fleet flagship with a captain, else any captained ship, in fleet order.</summary>
-    public static Entity? CaptainedShip(Entity faction)
+    /// <summary>
+    /// The ship whose captain speaks when no ship is named: a fleet flagship with a captain, else any captained ship, in fleet order.
+    /// With <paramref name="where"/>, only ships it accepts.
+    /// </summary>
+    public static Entity? CaptainedShip(Entity faction, Func<Entity, bool>? where = null)
     {
         if (!faction.TryGetDataBlob<FleetDB>(out var root) || root.RootDB?.Children is not { } fleets)
             return null;
@@ -95,26 +99,26 @@ public static class CommsSpeakerResolver
         {
             if (fleet.TryGetDataBlob<FleetDB>(out var fleetDB) && fleetDB.FlagShipID >= 0
                 && faction.Manager!.TryGetGlobalEntityById(fleetDB.FlagShipID, out var flagship)
-                && CaptainOf(faction, flagship) != null)
+                && CaptainOf(faction, flagship) != null && (where == null || where(flagship)))
                 return flagship;
         }
         foreach (var fleet in fleets)
         {
-            if (FirstCaptained(faction, fleet) is { } any)
+            if (FirstCaptained(faction, fleet, where) is { } any)
                 return any;
         }
         return null;
     }
 
-    static Entity? FirstCaptained(Entity faction, Entity node)
+    static Entity? FirstCaptained(Entity faction, Entity node, Func<Entity, bool>? where)
     {
-        if (CaptainOf(faction, node) != null)
+        if (CaptainOf(faction, node) != null && (where == null || where(node)))
             return node;
         if (node.TryGetDataBlob<FleetDB>(out var fleet))
         {
             foreach (var child in fleet.GetChildren())
             {
-                if (FirstCaptained(faction, child) is { } inner)
+                if (FirstCaptained(faction, child, where) is { } inner)
                     return inner;
             }
         }
