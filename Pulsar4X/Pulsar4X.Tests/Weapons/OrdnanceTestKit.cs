@@ -182,6 +182,7 @@ namespace Pulsar4X.Tests.Weapons
                 LastTargetPosition_m = targetPos.AbsolutePosition,
                 NestingLevel = nestingLevel,
                 TargetClass = design.TargetClass,
+                DesignId = design.UniqueID ?? "",
             };
             guidance.Warheads.AddRange(MissileWarheadSpec.FromComponents(design.Components));
             MissileProcessor.ArmFuzes(guidance, double.PositiveInfinity, velocity.Length());

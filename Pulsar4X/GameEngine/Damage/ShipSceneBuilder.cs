@@ -133,7 +133,7 @@ public static class ShipSceneBuilder
     /// One <see cref="SceneModule"/> per live slot, ordinal slot id order: the design's name ("#n" added, in slot order, when the
     /// ship carries the design more than once), its role (<see cref="DamageRoles"/>), mass, volume, crew and mount.
     /// </summary>
-    static List<SceneModule> Modules(List<(string SlotId, ComponentDesign Design)> live, ModDataStore data)
+    internal static List<SceneModule> Modules(List<(string SlotId, ComponentDesign Design)> live, ModDataStore data)
     {
         var sorted = live.OrderBy(m => m.SlotId, StringComparer.Ordinal).ToList();
         var copies = sorted.GroupBy(m => m.Design.UniqueID).ToDictionary(g => g.Key, g => g.Count());
@@ -161,7 +161,7 @@ public static class ShipSceneBuilder
     /// πD/4 deep), and a station at each distinct outline X, its half-width the outline's widest |Y| there and its half-height the
     /// same, capped at D/2.
     /// </summary>
-    static HullBody3D HullOf(List<Vec2d> outline, double depth)
+    internal static HullBody3D HullOf(List<Vec2d> outline, double depth)
     {
         double diameter = depth * 4 / Math.PI;
         double minX = outline.Min(v => v.X), maxX = outline.Max(v => v.X);
@@ -256,7 +256,7 @@ public static class ShipSceneBuilder
     /// (<see cref="ZoneSolids.Heights"/>, capped at the hull's diameter, 4/π × <paramref name="depth"/>; the slice's depth is the column
     /// height when the component has no volume).
     /// </summary>
-    static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes,
+    internal static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes,
         IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
         CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape, double depth)
     {

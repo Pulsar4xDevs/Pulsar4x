@@ -202,6 +202,19 @@ namespace Pulsar4X.Weapons
         public double EnergyPerRod_J => RodCount > 0 ? Yield_J * LasingEfficiency / RodCount : 0;
 
         /// <summary>
+        /// A copy with <paramref name="share"/> (0..1) of the yield: the explosive's TNT equivalent and a laser device's yield.
+        /// A damaged warhead (<see cref="MissileDamage"/>).
+        /// </summary>
+        public MissileWarheadSpec WithYieldScaled(double share)
+        {
+            var copy = (MissileWarheadSpec)MemberwiseClone();
+            share = Math.Clamp(share, 0, 1);
+            copy.TntEquivalent_kg *= share;
+            copy.Yield_J *= share;
+            return copy;
+        }
+
+        /// <summary>
         /// The warheads of a missile made of <paramref name="components"/>, one per payload row, fuzed by the first
         /// electronics suite that sets a fuze (<see cref="ElectronicsSuite.FuzeOf"/>).
         /// </summary>

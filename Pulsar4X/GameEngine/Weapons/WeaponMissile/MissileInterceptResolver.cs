@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 
 namespace Pulsar4X.Weapons
@@ -49,11 +50,25 @@ namespace Pulsar4X.Weapons
         /// <paramref name="bodyLength_m"/> and <paramref name="toughness_J"/>.
         /// </summary>
         public static MissileInterceptOutcome Resolve(MissileDetonationResult result, int count, double bodyRadius_m, double bodyLength_m, double toughness_J)
+            => Resolve(result, count, bodyRadius_m, bodyLength_m, toughness_J, out _, out _);
+
+        /// <summary>
+        /// <see cref="Resolve(MissileDetonationResult,int,double,double,double)"/>, also giving each member's energy taken,
+        /// J (<paramref name="energy"/>), and what struck it (<paramref name="struck"/>, in the order it struck), so a damage engine can
+        /// resolve a member's own hits (<see cref="MissileDamage"/>).
+        /// </summary>
+        public static MissileInterceptOutcome Resolve(MissileDetonationResult result, int count, double bodyRadius_m, double bodyLength_m, double toughness_J,
+            out double[] energy, out List<MissileKineticImpact>[] struck)
         {
+            energy = new double[Math.Max(0, count)];
+            struck = new List<MissileKineticImpact>[Math.Max(0, count)];
+            for (int i = 0; i < struck.Length; i++)
+                struck[i] = new List<MissileKineticImpact>();
             if (count <= 0)
                 return new MissileInterceptOutcome(0, 0, 0);
 
-            var damage = new double[count];
+            var damage = energy;
+            var hitBy = struck;
             var rng = new Pcg32Random(SeedTree.Derive(result.Seed, "missile-intercept", 0));
             double cluster = ClusterRadius_m(bodyRadius_m, bodyLength_m, count);
             var offset = result.DetonationOffset_m;
@@ -63,7 +78,9 @@ namespace Pulsar4X.Weapons
             {
                 for (int k = 0; k < times; k++)
                 {
-                    damage[rng.Next(count)] += impact.KineticEnergyEach_J;
+                    int member = rng.Next(count);
+                    damage[member] += impact.KineticEnergyEach_J;
+                    hitBy[member].Add(impact);
                     hits++;
                 }
             }

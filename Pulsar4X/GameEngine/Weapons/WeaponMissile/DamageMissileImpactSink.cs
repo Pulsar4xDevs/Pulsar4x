@@ -93,8 +93,37 @@ namespace Pulsar4X.Weapons
                     hitsToKill += part.Design.DestructionPercent;
             }
 
-            var outcome = MissileInterceptResolver.Resolve(result, count, guidance.BodyRadius_m, guidance.BodyLength_m,
-                MissileInterceptResolver.Toughness_J(mass, hitsToKill));
+            double toughness = MissileInterceptResolver.Toughness_J(mass, hitsToKill);
+            var outcome = MissileInterceptResolver.Resolve(result, count, guidance.BodyRadius_m, guidance.BodyLength_m, toughness,
+                out var energy, out var struck);
+
+            // Each struck member's own hits through the damage engine, as many as a pass may (MissileDamage); the rest, and every
+            // member through the simple model, by the energy rule.
+            Entity? interceptorOwner = _game.GlobalManager.TryGetGlobalEntityById(result.LaunchedByEntityId, out var launchedBy) && launchedBy.IsValid ? launchedBy : null;
+            int kills = 0, detailed = 0;
+            var facing = MissileDamage.FacingOf(target);
+            for (int k = 0; k < count; k++)
+            {
+                if (struck[k].Count == 0)
+                    continue;
+                if (detailed < MissileDamage.DetailedHitsPerPass)
+                {
+                    var events = struck[k].Select(i => (DamageEvent)MissileDamage.AimedAt(i, facing, "interceptor")).ToList();
+                    var hit = MissileDamage.Resolve(target, events, interceptorOwner, "an interceptor", SeedTree.Derive(result.Seed, "intercept-member", k));
+                    if (hit.Detailed)
+                    {
+                        detailed++;
+                        if (MissileDamage.Apply(target, hit, count - kills))
+                            kills++;
+                        else
+                            ShipCombatLog.NoteMissileReport(target, $"struck by an interceptor's burst: {hit.Describe()}.", result.DetonationTime);
+                        continue;
+                    }
+                }
+                if (energy[k] >= toughness)
+                    kills++;
+            }
+            outcome = outcome with { Kills = kills, Left = count - kills };
 
             // A miss is the interceptor's report to its launcher; a kill is logged as a shoot-down by the launcher
             // (its log and its faction's event log).
@@ -173,17 +202,20 @@ namespace Pulsar4X.Weapons
             if (air == null || !_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var missile) || !missile.IsValid
                 || !missile.TryGetDataBlob<ComponentInstancesDB>(out var parts) || !missile.TryGetDataBlob<MissileGuidanceDB>(out var guidance))
                 return approach;
-            int count = Math.Max(1, missile.TryGetDataBlob<ProjectileInfoDB>(out var info) ? info.Count : 1);
-            double mass = missile.GetDataBlob<MassVolumeDB>().MassTotal / count;
+            // A salvo's mass and fuel are one missile's (MissileProcessor.CreateMissile, NewtonianMovementProcessor).
+            double mass = missile.GetDataBlob<MassVolumeDB>().MassTotal;
             double fuel = 0, thrust = 0, exhaust = 0;
             if (missile.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var motor))
             {
-                fuel = motor.TotalFuel_kg / count;
+                fuel = motor.TotalFuel_kg;
                 thrust = motor.ThrustInNewtons;
                 exhaust = motor.ExhaustVelocity;
             }
+            // Its casing from its design, armour and all (MissileEntry.CasingOf); from its parts alone when the design is gone.
+            var design = MissileDamage.DesignOf(missile);
+            var casing = design != null ? MissileEntry.CasingOf(design, _game.StartingGameData) : null;
             var fall = MissileEntry.Run(air, parts.DesignsAndComponentCount.Select(kv => (kv.Key, kv.Value)), _game.StartingGameData, 2 * guidance.BodyRadius_m,
-                mass, fuel, thrust, exhaust, v.Length(), angle);
+                mass, fuel, thrust, exhaust, v.Length(), angle, casing);
             return approach with { MissileFall = fall };
         }
 
@@ -490,7 +522,7 @@ namespace Pulsar4X.Weapons
                 events.Add(hit);
         }
 
-        static KineticHit Kinetic(MissileKineticImpact projectile, ShipFacing facing, Vector3 offset, string source)
+        internal static KineticHit Kinetic(MissileKineticImpact projectile, ShipFacing facing, Vector3 offset, string source)
         {
             // The map is 2D, so the line is flattened; the speed keeps its Z so the energy is whole.
             Vector3 v = projectile.RelativeVelocity_ms;

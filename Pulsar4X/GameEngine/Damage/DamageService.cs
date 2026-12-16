@@ -244,7 +244,7 @@ public sealed class DamageService
         var settings = _game.Settings;
         string id = request.EngineId
                     ?? (string.IsNullOrEmpty(settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : settings.DamageEngineId);
-        var engine = EngineFor(id);
+        var engine = EngineFor(id, request.GasOff);
         var batch = new DamageBatch(request.TargetId.ToString(), request.Seed, request.Events, request.GameTime);
         var budget = request.CaptureReplay ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
         var timeout = BuildContext().WatchdogTimeout ?? DefaultWatchdog;
@@ -946,8 +946,9 @@ public sealed class DamageQueue
     /// </summary>
     public void Add(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker, string? source, Action<DamageApplication>? onApplied)
     {
-        // A doom asteroid is not a ship: its hits go to its impact-site scene when the queue resolves.
-        if (ship.HasDataBlob<DoomAsteroid.DoomsdayAsteroidDB>() && events.Count > 0)
+        // A doom asteroid is not a ship: its hits go to its impact-site scene when the queue resolves. Nor is a missile: a beam or
+        // gun hit on one goes to its own damage body (MissileDamage).
+        if ((ship.HasDataBlob<DoomAsteroid.DoomsdayAsteroidDB>() || Weapons.MissileDamage.IsMissile(ship)) && events.Count > 0)
         {
             _bodyHits.Add((ship, events, attacker, source, onApplied));
             return;
@@ -979,7 +980,9 @@ public sealed class DamageQueue
         {
             if (!body.IsValid)
                 continue;
-            var applied = DoomAsteroid.DoomAsteroidDamage.Apply(body, events, attacker, source);
+            var applied = Weapons.MissileDamage.IsMissile(body)
+                ? Weapons.MissileDamage.ApplyHits(body, events, attacker, source)
+                : DoomAsteroid.DoomAsteroidDamage.Apply(body, events, attacker, source);
             onApplied?.Invoke(applied);
         }
     }

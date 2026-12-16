@@ -162,10 +162,69 @@
         {
           "Name": "Accuracy",
           "Units": "%",
-          "DescriptionFormula": "'Kill chance of one shot on a fully tracked, full size missile'",
+          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is the damage engine's: a hit through the simple model is a kill'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
           "PropertyFormula": "5"
+        },
+        {
+          "Name": "Round Material",
+          "DescriptionFormula": "'What the rounds are made of: their density and the material the damage engine sees when a round strikes a missile.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Tungsten": "'tungsten'",
+            "Stainless steel": "'stainless-steel'"
+          },
+          "PropertyFormula": "'tungsten'"
+        },
+        {
+          "Name": "Round Calibre",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the round (the penetrator of a sabot round)'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "30",
+          "MinFormula": "10",
+          "StepFormula": "1",
+          "PropertyFormula": "13"
+        },
+        {
+          "Name": "Round Length",
+          "Units": "calibres",
+          "DescriptionFormula": "'Length of the round in calibres'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "8",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "Round Density",
+          "Units": "kg/m^3",
+          "DescriptionFormula": "'Density of the round material'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "if(PropertyValue('Round Material') = 'tungsten', 19300, 8000)"
+        },
+        {
+          "Name": "Round Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of one round: a cylinder one calibre wide and Round Length calibres long'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "PropertyValue('Round Density') * 3.14159265358979 * Pow(PropertyValue('Round Calibre') / 2000, 2) * (PropertyValue('Round Calibre') / 1000) * PropertyValue('Round Length')"
+        },
+        {
+          "Name": "Muzzle Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed of the round leaving the barrel, relative to the ship'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "2000",
+          "MinFormula": "500",
+          "StepFormula": "50",
+          "PropertyFormula": "1100"
         },
         {
           "Name": "Mass",
@@ -178,7 +237,7 @@
           "Name": "DBargs",
           "GuiHint": "None",
           "DataDict": {},
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range') * 1000.0, PropertyValue('Tracking Speed') * 1000.0, PropertyValue('Rate of Fire') * 1.0, PropertyValue('Accuracy') / 100.0, 1.0)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range') * 1000.0, PropertyValue('Tracking Speed') * 1000.0, PropertyValue('Rate of Fire') * 1.0, PropertyValue('Accuracy') / 100.0, 1.0, PropertyValue('Round Material'), PropertyValue('Round Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Round Calibre') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.PointDefenceAtb"
         }
       ]
@@ -346,10 +405,69 @@
         {
           "Name": "Accuracy",
           "Units": "%",
-          "DescriptionFormula": "'Kill chance of one shot on a fully tracked, full size missile'",
+          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is the damage engine's: a hit through the simple model is a kill'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
           "PropertyFormula": "25"
+        },
+        {
+          "Name": "Round Material",
+          "DescriptionFormula": "'What the rounds are made of: their density and the material the damage engine sees when a round strikes a missile.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Tungsten": "'tungsten'",
+            "Stainless steel": "'stainless-steel'"
+          },
+          "PropertyFormula": "'stainless-steel'"
+        },
+        {
+          "Name": "Round Calibre",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the round (the penetrator of a sabot round)'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "76",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "PropertyFormula": "40"
+        },
+        {
+          "Name": "Round Length",
+          "Units": "calibres",
+          "DescriptionFormula": "'Length of the round in calibres'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "8",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "Round Density",
+          "Units": "kg/m^3",
+          "DescriptionFormula": "'Density of the round material'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "if(PropertyValue('Round Material') = 'tungsten', 19300, 8000)"
+        },
+        {
+          "Name": "Round Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of one round: a cylinder one calibre wide and Round Length calibres long'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "PropertyValue('Round Density') * 3.14159265358979 * Pow(PropertyValue('Round Calibre') / 2000, 2) * (PropertyValue('Round Calibre') / 1000) * PropertyValue('Round Length')"
+        },
+        {
+          "Name": "Muzzle Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed of the round leaving the barrel, relative to the ship'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "2000",
+          "MinFormula": "500",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
         },
         {
           "Name": "Mass",
@@ -362,7 +480,7 @@
           "Name": "DBargs",
           "GuiHint": "None",
           "DataDict": {},
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range') * 1000.0, PropertyValue('Tracking Speed') * 1000.0, PropertyValue('Rate of Fire') * 1.0, PropertyValue('Accuracy') / 100.0, 0.0)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range') * 1000.0, PropertyValue('Tracking Speed') * 1000.0, PropertyValue('Rate of Fire') * 1.0, PropertyValue('Accuracy') / 100.0, 0.0, PropertyValue('Round Material'), PropertyValue('Round Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Round Calibre') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.PointDefenceAtb"
         }
       ]
