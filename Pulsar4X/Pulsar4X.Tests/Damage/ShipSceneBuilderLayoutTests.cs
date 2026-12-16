@@ -122,8 +122,9 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(slice.DepthM, Is.EqualTo(Math.PI * hull.DiameterM / 4).Within(1e-12));
         Assert.That(slice.ArmorOutlineM, Has.Count.GreaterThanOrEqualTo(4));
         Assert.That(scene.Geometry3D, Is.Not.Null);
-        // A part's blocks are one solid each; a structural support's two plan strips are its four struts.
-        Assert.That(scene.Geometry3D!.Modules.Count(m => !ShipSupports.IsSupportSlot(m.SlotId)),
+        // A part's blocks are one solid each (and a warp drive has its ring's beads too); a structural support's two plan strips
+        // are its four struts.
+        Assert.That(scene.Geometry3D!.Modules.Count(m => !ShipSupports.IsSupportSlot(m.SlotId) && m.ZoneId != "warp-ring"),
             Is.EqualTo(slice.Blocks.Count(b => b.Contents != BlockContents.Armor && !ShipSupports.IsSupportSlot(b.SlotId))));
         Assert.That(scene.Geometry3D.Modules.Count(m => ShipSupports.IsSupportSlot(m.SlotId)),
             Is.EqualTo(2 * slice.Blocks.Count(b => ShipSupports.IsSupportSlot(b.SlotId))));

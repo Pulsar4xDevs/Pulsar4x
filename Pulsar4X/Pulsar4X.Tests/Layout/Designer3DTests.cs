@@ -146,7 +146,8 @@ public class Designer3DTests
         Assert.That(slots, Has.Count.EqualTo(count));
         var centres = slots.Select(slot =>
         {
-            var blocks = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId).ToList();
+            // The drive's own solids; its warp ring (item 8) goes round the ship's axis.
+            var blocks = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.ZoneId != "warp-ring").ToList();
             double y0 = blocks.Min(b => b.CenterM.Y - b.HalfExtentsM.Y), y1 = blocks.Max(b => b.CenterM.Y + b.HalfExtentsM.Y);
             double z0 = blocks.Min(b => b.CenterM.Z - b.HalfExtentsM.Z), z1 = blocks.Max(b => b.CenterM.Z + b.HalfExtentsM.Z);
             return (Y: (y0 + y1) / 2, Z: (z0 + z1) / 2, W: y1 - y0, H: z1 - z0);
@@ -249,5 +250,46 @@ public class Designer3DTests
         Assert.That(ShipArmor.GetArmorPlateHealth(ship, support), Is.EqualTo(0.4f));
         Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents, Has.Count.EqualTo(parts));
         ShipFactory.DestroyShip(ship);
+    }
+
+    /// <summary>
+    /// Item 8: a warp drive has a big ring round the ship's axis, outside the hull, bigger for a bigger drive; it holds a quarter of
+    /// the drive's volume, so the drive's solids still hold its design volume. Copies at one station stand in a row of rings.
+    /// </summary>
+    [Test]
+    public void AWarpDrive_HasARingRoundTheShip_ThatGrowsWithTheDrive()
+    {
+        var design = Stock("Sanctum Adroit Gunship");
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        var drives = scene.Modules!.Where(m => m.Role == ModuleRole.WarpDrive).ToList();
+        Assert.That(drives, Is.Not.Empty);
+        double hullRadius = scene.Hull!.Stations.Max(st => Math.Max(st.HalfWidthM, st.HalfHeightM));
+        var ringXs = new System.Collections.Generic.List<double>();
+        foreach (var drive in drives)
+        {
+            var solids = scene.Geometry3D!.Modules.Where(v => v.SlotId == drive.SlotId).ToList();
+            var ring = solids.Where(v => v.ZoneId == "warp-ring").ToList();
+            Assert.That(ring, Has.Count.GreaterThanOrEqualTo(12), drive.Name);
+            double radius = Math.Sqrt(ring[0].CenterM.Y * ring[0].CenterM.Y + ring[0].CenterM.Z * ring[0].CenterM.Z);
+            Assert.That(ring.All(v => Math.Abs(Math.Sqrt(v.CenterM.Y * v.CenterM.Y + v.CenterM.Z * v.CenterM.Z) - radius) < 1e-6), Is.True, "a ring round the axis");
+            Assert.That(radius, Is.GreaterThan(hullRadius), "outside the hull");
+            Assert.That(ring.Sum(v => v.Solid!.VolumeM3), Is.EqualTo(ShipSceneBuilder.WarpRingShare * solids.Select(v => v.Solid!).Distinct().Sum(x => x.VolumeM3)).Within(1e-6 * drive.VolumeM3 + 1e-9));
+            ringXs.Add(ring[0].CenterM.X);
+        }
+        Assert.That(ringXs, Is.Unique, "copies' rings stand in a row");
+
+        // A bigger drive: a bigger ring.
+        var small = _info.ComponentDesigns.Values.Where(c => DamageRoles.All(c).Contains(ModuleRole.WarpDrive)).OrderBy(c => c.VolumePerUnit).First();
+        var big = _info.ComponentDesigns.Values.Where(c => DamageRoles.All(c).Contains(ModuleRole.WarpDrive)).OrderBy(c => c.VolumePerUnit).Last();
+        Assume.That(big.VolumePerUnit, Is.GreaterThan(small.VolumePerUnit));
+        double RingRadius(Pulsar4X.Components.ComponentDesign drive)
+        {
+            var copy = Copy("Sanctum Adroit Gunship");
+            copy.Components = copy.Components.Select(c => DamageRoles.All(c.design).Contains(ModuleRole.WarpDrive) ? (design: drive, count: 1) : c).ToList();
+            copy.Recalculate(_info);
+            var bead = ShipSceneBuilder.BuildForDesign(copy, _store)!.Geometry3D!.Modules.First(v => v.ZoneId == "warp-ring");
+            return Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z);
+        }
+        Assert.That(RingRadius(big), Is.GreaterThan(RingRadius(small)));
     }
 }

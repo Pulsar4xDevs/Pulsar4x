@@ -186,7 +186,9 @@ public static class ShipSceneBuilder
             modules.Add(new SceneModule(s.Id, SupportDesignId, "Support " + s.Id.Substring(ShipSupports.SlotPrefix.Length), ModuleRole.Structure,
                 s.MassKg, s.StrutAreaM2 * s.PlanRect.Length * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
         var hull = HullOf(outlineM, depth);
-        StackRadially(volumes, storedVolumes, layout, live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal));
+        var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
+        StackRadially(volumes, storedVolumes, layout, liveParts);
+        AddWarpRings(volumes, storedVolumes, hull, liveParts);
         volumes.AddRange(supportVolumes);
         var geometry = Geometry3D(slice, volumes, armor, t);
         string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
@@ -585,6 +587,94 @@ public static class ShipSceneBuilder
         var c = placement.RectM.Centre;
         double minX = Math.Min(a.X, b.X), minY = Math.Min(a.Y, b.Y);
         return new Rect2d(c.X + minX, c.Y + minY, Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
+    }
+
+    /// <summary>The share of a warp drive's volume and mass that is its ring (<see cref="AddWarpRings"/>).</summary>
+    public const double WarpRingShare = 0.25;
+
+    /// <summary>
+    /// Each warp drive's ring, in 3D only: a ring of round beads round the ship's axis at the drive's station, its radius the hull's
+    /// widest plus half the cube root of the drive's volume (a bigger drive, a bigger ring), holding <see cref="WarpRingShare"/> of the
+    /// drive's solids' volume and mass; the drive's own solids shrink about their centres to hold the rest. A ring that would touch
+    /// one already placed moves aft clear of it, so copies at one station stand in a row. The plan and its blocks are unchanged.
+    /// </summary>
+    static void AddWarpRings(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, HullBody3D hull,
+        IReadOnlyDictionary<string, ComponentDesign> parts)
+    {
+        var placed = new List<(double X, double TubeRadius)>();
+        double hullRadius = hull.Stations.Count > 0 ? hull.Stations.Max(st => Math.Max(st.HalfWidthM, st.HalfHeightM)) : hull.DiameterM / 2;
+        double shrink = Math.Cbrt(1 - WarpRingShare);
+        foreach (var (slotId, component) in parts.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            if (!DamageRoles.All(component).Contains(ModuleRole.WarpDrive))
+                continue;
+            var indices = Enumerable.Range(0, volumes.Count)
+                .Where(i => volumes[i].SlotId == slotId && !storedVolumes.Contains(volumes[i]) && volumes[i].Solid != null).ToList();
+            if (indices.Count == 0)
+                continue;
+            var blocks = indices.Select(i => volumes[i]).ToList();
+            double held = blocks.Select(b => b.Solid!).Distinct(ReferenceEqualityComparer.Instance).Cast<ZoneSolid3D>().Sum(x => x.VolumeM3);
+            double mass = blocks.Sum(b => b.MassKg);
+            if (!(held > 0))
+                continue;
+
+            var shrunk = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
+            foreach (int i in indices)
+            {
+                var old = volumes[i];
+                if (!shrunk.TryGetValue(old.Solid!, out var solid))
+                {
+                    var o = old.Solid!;
+                    solid = o with
+                    {
+                        LengthM = o.LengthM * shrink, WidthM = o.WidthM * shrink, HeightM = o.HeightM * shrink,
+                        HollowLengthM = o.HollowLengthM * shrink, HollowWidthM = o.HollowWidthM * shrink,
+                        VolumeM3 = o.VolumeM3 * (1 - WarpRingShare),
+                    };
+                    shrunk[o] = solid;
+                }
+                // Each block keeps its place in the solid: its centre moves toward the solid's with it.
+                var c = old.CenterM;
+                var sc = old.Solid!.CenterM;
+                volumes[i] = old with
+                {
+                    CenterM = new Vec3d(sc.X + (c.X - sc.X) * shrink, sc.Y + (c.Y - sc.Y) * shrink, sc.Z + (c.Z - sc.Z) * shrink),
+                    HalfExtentsM = new Vec3d(old.HalfExtentsM.X * shrink, old.HalfExtentsM.Y * shrink, old.HalfExtentsM.Z * shrink),
+                    Solid = solid,
+                    MassKg = old.MassKg * (1 - WarpRingShare),
+                    VolumeM3 = old.VolumeM3 * (1 - WarpRingShare),
+                };
+            }
+
+            double x = (blocks.Min(b => b.CenterM.X - b.HalfExtentsM.X) + blocks.Max(b => b.CenterM.X + b.HalfExtentsM.X)) / 2;
+            double radius = hullRadius + 0.5 * Math.Cbrt(Math.Max(0, component.VolumePerUnit));
+            double ringVolume = held * WarpRingShare;
+            double guess = Math.Sqrt(ringVolume / (2 * Math.PI * Math.PI * radius));
+            // Beads 4/3 of a tube radius apart hold a torus's volume between them.
+            int beads = Math.Clamp((int)Math.Ceiling(1.5 * Math.PI * radius / guess), 12, 120);
+            double r = Math.Cbrt(3 * ringVolume / (4 * Math.PI * beads));
+            for (int k = 0; k < placed.Count; k++)
+                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].TubeRadius + r))
+                {
+                    x = placed[k].X - 1.2 * (placed[k].TubeRadius + r);
+                    k = -1;
+                }
+            placed.Add((x, r));
+
+            var heaviest = blocks.OrderByDescending(b => b.MassKg).First();
+            double beadVolume = 4.0 / 3 * Math.PI * r * r * r;
+            for (int k = 0; k < beads; k++)
+            {
+                double angle = 2 * Math.PI * k / beads;
+                var centre = new Vec3d(x, radius * Math.Cos(angle), radius * Math.Sin(angle));
+                volumes.Add(new ModuleVolume3D(slotId, centre, new Vec3d(r, r, r), heaviest.MaterialKey, mass * WarpRingShare / beads, heaviest.Contents)
+                {
+                    ZoneId = "warp-ring",
+                    Solid = new ZoneSolid3D(SolidForm.Sphere, centre, new Vec3d(1, 0, 0), 2 * r, 2 * r, 2 * r, beadVolume),
+                    VolumeM3 = beadVolume,
+                });
+            }
+        }
     }
 
     /// <summary>
