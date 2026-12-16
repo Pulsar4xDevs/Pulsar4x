@@ -635,6 +635,8 @@ public sealed class DamageService
         var messages = new List<string>();
         var contentsLost = new List<ContentsLoss>();
         var resourcesLost = new Dictionary<string, double>(StringComparer.Ordinal);
+        var structureLost = new List<StructureLoss>();
+        double structureLostKg = 0;
         double replayOffset = 0;
         int disabled = 0;
 
@@ -671,6 +673,9 @@ public sealed class DamageService
                 contentsLost.AddRange(result.ContentsLost);
             foreach (var (id, kg) in run.Applied?.ResourcesLostKg ?? new Dictionary<string, double>())
                 resourcesLost[id] = resourcesLost.GetValueOrDefault(id) + kg;
+            if (result.StructureLost != null)
+                structureLost.AddRange(result.StructureLost);
+            structureLostKg += run.Applied?.StructureLostKg ?? 0;
 
             if (result.Replay is { } replay)
             {
@@ -696,6 +701,7 @@ public sealed class DamageService
             messages.Count > 0 ? string.Join("; ", messages) : null)
         {
             ContentsLost = contentsLost.Count > 0 ? contentsLost : null,
+            StructureLost = structureLost.Count > 0 ? structureLost : null,
         };
 
         bool shipGone = done.Any(r => r.Applied?.ShipDestroyed == true) || !ship.IsValid;
@@ -709,7 +715,7 @@ public sealed class DamageService
             if (gone || after![slot].HealthPercent < startHealth[slot])
                 damaged++;
         }
-        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone, resourcesLost.Count > 0 ? resourcesLost : null);
+        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone, resourcesLost.Count > 0 ? resourcesLost : null, structureLostKg);
     }
 
     /// <summary>

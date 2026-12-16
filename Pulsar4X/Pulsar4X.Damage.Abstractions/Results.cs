@@ -38,6 +38,13 @@ public sealed record DamageResult(
     /// </summary>
     public IReadOnlyList<ContentsLoss>? ContentsLost { get; init; }
 
+    /// <summary>
+    /// Contract 1.8.0. Structure a component lost in the resolve without being destroyed by it: metal that burned (a magnesium
+    /// magazine or an aluminium frame on fire burns away over game time). One entry per slot and material. Null: the engine does
+    /// not say. Pulsar takes it off the ship's dry mass. Init-only.
+    /// </summary>
+    public IReadOnlyList<StructureLoss>? StructureLost { get; init; }
+
     /// <summary>A result with nothing in it.</summary>
     public static DamageResult Empty(string engineId, DamageStatus status = DamageStatus.Completed, string? message = null)
         => new(status, engineId, Array.Empty<ComponentDamage>(), Array.Empty<Breach>(), Array.Empty<DebrisBody>(), Message: message);
@@ -61,6 +68,14 @@ public sealed record ComponentDamage(string SlotId, float PriorHealth, float New
 /// <param name="MaterialKey">The block's <see cref="SceneBlock.MaterialKey"/> (one slot never has two contents blocks of one key).</param>
 /// <param name="LostKg">Mass lost, kg, at most the block's mass.</param>
 public sealed record ContentsLoss(string SlotId, string MaterialKey, double LostKg);
+
+/// <summary>
+/// Contract 1.8.0. Mass of a component's structure (not its stored goods) that is gone: burned in a metal fire.
+/// </summary>
+/// <param name="SlotId">The component's slot (it may already be destroyed: a wreck still burns).</param>
+/// <param name="MaterialKey">The structure's <see cref="SceneBlock.MaterialKey"/> that burned (its heaviest burnable block's).</param>
+/// <param name="LostKg">Mass lost, kg.</param>
+public sealed record StructureLoss(string SlotId, string MaterialKey, double LostKg);
 
 /// <summary>A hole through the hull.</summary>
 public sealed record Breach(string? SliceId, Vec3d PositionM, double AreaM2, string? SlotId = null);

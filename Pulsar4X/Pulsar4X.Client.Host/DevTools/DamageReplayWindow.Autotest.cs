@@ -37,6 +37,15 @@ namespace Pulsar4X.Client
             return _testHitProblem;
         }
 
+        /// <summary>Shows <paramref name="record"/> (a dev record, such as one of <see cref="DamageSim3DTestHit.RunOverTime"/>) as the test hit.</summary>
+        internal void AutotestShowRecord(Pulsar4X.Damage.DamageReplayRecord record)
+        {
+            _testHit = record with { Sequence = TestHitSequence };
+            _testHitProblem = null;
+            Select(_testHit);
+            _missing = null;
+        }
+
         /// <summary>Set to press "Maximise" or "Restore size" on the next draw (it must happen inside the window).</summary>
         bool _autotestToggleMaximised;
 
