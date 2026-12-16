@@ -417,7 +417,11 @@ public sealed record BodyView(
     double MagneticFieldMicroTesla,
     bool SupportsPopulations,
     double RadiationLevel = 0,
-    double AtmosphericDust = 0) : IComponentView;
+    double AtmosphericDust = 0) : IComponentView
+{
+    /// <summary>Bond albedo, 0 to 1 (the share of starlight the body reflects); drives how bright the map draws it.</summary>
+    public double Albedo { get; init; }
+}
 
 /// <summary>A body's atmosphere; gas names are pre-resolved from game static data.</summary>
 public sealed record AtmosphereView(

@@ -3,6 +3,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Orbital;
 using SDL3;
 using Pulsar4X.Input;
+using Pulsar4X.Client.Rendering;
 
 namespace Pulsar4X.Client
 {
@@ -14,13 +15,19 @@ namespace Pulsar4X.Client
         Random _rng;
         int _entityId;
         string _sysId;
+        readonly MapLight? _light;
+        // The body's unlit colour (BodyColour), and the lit disc's vertices, reused each frame.
+        readonly (byte r, byte g, byte b) _colour;
+        readonly SDL.Vertex[] _discVertices = new SDL.Vertex[LitDisc.Segments + 1];
 
         public byte Priority { get { return 100; } }
 
-        public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU)
+        public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
             : base(position)
         {
             _bodyType = entity.Kind;
+            _light = light;
+            _colour = BodyColour.For(entity.Kind, entity.GetView<BodyView>(), entity.GetView<AtmosphereView>());
             _bodyRadiusAU = bodyRadiusAU;
             _entityId = entity.Id;
             _sysId = systemId;
@@ -74,13 +81,7 @@ namespace Pulsar4X.Client
             var points = CreatePrimitiveShapes.Circle(0, 0, 100, segments);
 
 
-            //colors picked out of my ass for a blue/green look.
-            //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
-            byte r = 0;
-            byte g = 100;
-            byte b = 100;
-            byte a = 255;
-            SDL.Color colour = new SDL.Color() { R = r, G = g, B = b, A = a };
+            SDL.Color colour = new SDL.Color() { R = _colour.r, G = _colour.g, B = _colour.b, A = 255 };
             Shapes.Add(new Shape() { Color = colour, Points = points });
         }
 
@@ -94,13 +95,7 @@ namespace Pulsar4X.Client
 
             var points = CreatePrimitiveShapes.CreateArc(0, 0, horDiameter, vertDiameter, 0, Math.PI * 2, segments);
             AsteroidShape.JagTowardCenterAndClose(points, segments, () => _rng.Next(jagMin, jagMax));
-            //colors picked out of my ass for a brown look.
-            //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
-            byte r = 150;
-            byte g = 100;
-            byte b = 50;
-            byte a = 255;
-            SDL.Color colour = new SDL.Color() { R = r, G = g, B = b, A = a };
+            SDL.Color colour = new SDL.Color() { R = _colour.r, G = _colour.g, B = _colour.b, A = 255 };
             Shapes.Add(new Shape() { Color = colour, Points = points });
         }
 
@@ -109,13 +104,7 @@ namespace Pulsar4X.Client
 
             short segments = 24;
             var points = CreatePrimitiveShapes.Circle(0, 0, 100, segments);
-            //colors picked out of my ass .
-            //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
-            byte r = 100;
-            byte g = 100;
-            byte b = 100;
-            byte a = 255;
-            SDL.Color colour = new SDL.Color() { R = r, G = g, B = b, A = a };
+            SDL.Color colour = new SDL.Color() { R = _colour.r, G = _colour.g, B = _colour.b, A = 255 };
             Shapes.Add(new Shape() { Color = colour, Points = points });
         }
 
@@ -129,6 +118,20 @@ namespace Pulsar4X.Client
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
             Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
             base.OnFrameUpdate(matrix, camera);
+        }
+
+        /// <summary>Below this drawn radius a body is a flat dot; at and above it, lit toward its star.</summary>
+        public const double MinLitRadiusPx = 3;
+        /// <summary>Above this drawn radius the disc's fan would sit far outside the window: the rows inside it are filled instead.</summary>
+        public const double HugeRadiusPx = 20000;
+
+        /// <summary>The unit screen direction toward the nearest star ((0, 0) with none). Screen Y runs down.</summary>
+        (double x, double y) LightOnScreen()
+        {
+            if (_light == null)
+                return (0, 0);
+            var (x, y) = _light.DirectionFrom(WorldPosition_m);
+            return (x, -y);
         }
 
         /// <summary>Scratch rows for the filled disc. UI thread only.</summary>
@@ -145,9 +148,9 @@ namespace Pulsar4X.Client
                 var shape = DrawShapes[0];
                 if (shape.Points != null && shape.Points.Length > 2)
                 {
-                    // True pixel radius. A planet at the zoom cap is millions of pixels
-                    // across, so the fill walks only the rows inside the window, and the
-                    // circle equation stays in double. An int square overflows past 46340px.
+                    // True pixel radius. A planet at the zoom cap is millions of pixels across: past HugeRadiusPx the
+                    // fill walks only the rows inside the window in one lit colour, and the circle equation stays in double
+                    // (an int square overflows past 46340px). Below it, a lit disc (LitDisc) toward the star.
                     double radius = Scale * 100.0;
                     double cx = ViewScreenPos.X;
                     double cy = ViewScreenPos.Y;
@@ -159,17 +162,27 @@ namespace Pulsar4X.Client
                         || cx - radius > viewW || cy - radius > viewH)
                         return;
 
+                    var (lx, ly) = LightOnScreen();
+                    if (radius < HugeRadiusPx)
+                    {
+                        // A dot under MinLitRadiusPx is not worth shading: flat, in the day side's colour.
+                        if (radius < MinLitRadiusPx)
+                            (lx, ly) = (0, 0);
+                        LitDisc.Fill(_discVertices, cx, cy, radius, lx, ly, _colour);
+                        SDL.RenderGeometry(rendererPtr, IntPtr.Zero, _discVertices, _discVertices.Length, LitDisc.Indices, LitDisc.Indices.Length);
+                        return;
+                    }
+
                     int y0 = (int)Math.Max(0, Math.Ceiling(cy - radius));
                     int y1 = (int)Math.Min(viewH, Math.Floor(cy + radius));
                     if (y0 > y1)
                         return;
 
-                    // Brighter fill color derived from the body's base color, dimmed for moons
-                    float brighten = _bodyType == BodyKind.Moon ? 0.8f : 1.0f;
-                    byte fillR = (byte)Math.Min(255, (int)((shape.Color.R + 80) * brighten));
-                    byte fillG = (byte)Math.Min(255, (int)((shape.Color.G + 80) * brighten));
-                    byte fillB = (byte)Math.Min(255, (int)((shape.Color.B + 80) * brighten));
-                    SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, shape.Color.A);
+                    // The shade of the surface under the middle of the window.
+                    double mx = Math.Clamp((viewW * 0.5 - cx) / radius, -1, 1);
+                    double my = Math.Clamp((viewH * 0.5 - cy) / radius, -1, 1);
+                    float k = LitDisc.Brightness(mx, my, lx, ly);
+                    SDL.SetRenderDrawColor(rendererPtr, (byte)(_colour.r * k), (byte)(_colour.g * k), (byte)(_colour.b * k), 255);
 
                     // One 1px-tall rect per row (the same pixels a horizontal line from xStart to
                     // xEnd covers), handed to SDL in a single call rather than a call per row.
@@ -203,10 +216,7 @@ namespace Pulsar4X.Client
             {
                 int viewW = (int)camera.ViewPortSize.X;
                 int viewH = (int)camera.ViewPortSize.Y;
-                byte fillR = (byte)Math.Min(255, asteroid.Color.R + 80);
-                byte fillG = (byte)Math.Min(255, asteroid.Color.G + 80);
-                byte fillB = (byte)Math.Min(255, asteroid.Color.B + 80);
-                SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, asteroid.Color.A);
+                SDL.SetRenderDrawColor(rendererPtr, asteroid.Color.R, asteroid.Color.G, asteroid.Color.B, asteroid.Color.A);
                 DrawPrimitive.FillPolygon(rendererPtr, asteroid.Points, viewW, viewH);
             }
             base.Draw(rendererPtr, camera);

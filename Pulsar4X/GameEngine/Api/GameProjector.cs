@@ -805,7 +805,7 @@ namespace Pulsar4X.Engine.Api
         private static BodyView ToBodyView(SystemBodyInfoDB b)
             => new(b.BodyType.ToDescription(), b.Gravity, b.BaseTemperature, b.LengthOfDay,
                    b.AxialTilt, b.Tectonics.ToDescription(), b.MagneticField, b.SupportsPopulations,
-                   b.RadiationLevel, b.AtmosphericDust);
+                   b.RadiationLevel, b.AtmosphericDust) { Albedo = b.Albedo.Percent };
 
         private static AtmosphereView ToAtmosphereView(AtmosphereDB a, Game? game)
         {

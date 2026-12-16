@@ -25,7 +25,7 @@ namespace Pulsar4X.Client
     /// combined replay, then lets the MCRN Tachi and the OPA Pella fight (every other task-force ship holds fire) and shows a real
     /// replay of it. A screenshot of each step, the videos and a log go to the folder; then the game quits.
     /// </summary>
-    public sealed class DevAutotest
+    public sealed partial class DevAutotest
     {
         public const string Flag = "--dev-autotest";
         /// <summary>With <see cref="Flag"/>: play the colony impact scenario instead (<see cref="ColonyScript"/>).</summary>
@@ -53,6 +53,8 @@ namespace Pulsar4X.Client
         public const string TutorialFlag = "--dev-autotest-tutorial";
         /// <summary>With <see cref="Flag"/>: the designer-3d job's 3D views, from above, the side and at an angle (<see cref="Designer3DScript"/>).</summary>
         public const string Designer3DFlag = "--dev-autotest-designer-3d";
+        /// <summary>With <see cref="Flag"/>: the system map's 3D bodies and ships, its tilt and its frame time (<see cref="Map3DScript"/>).</summary>
+        public const string Map3DFlag = "--dev-autotest-map3d";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -98,16 +100,17 @@ namespace Pulsar4X.Client
 
         public static bool TutorialFrom(string[] args) => args.Any(a => string.Equals(a, TutorialFlag, StringComparison.OrdinalIgnoreCase));
         public static bool Designer3DFrom(string[] args) => args.Any(a => string.Equals(a, Designer3DFlag, StringComparison.OrdinalIgnoreCase));
+        public static bool Map3DFrom(string[] args) => args.Any(a => string.Equals(a, Map3DFlag, StringComparison.OrdinalIgnoreCase));
 
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false)
+            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false, bool map3D = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
