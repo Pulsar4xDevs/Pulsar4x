@@ -150,17 +150,43 @@ each colony going intact → damaged → destroyed as its front arrives → pull
 **Colony sync.** A site turns damaged at the earliest arrival among the mechanisms that reach it at damaging strength, and destroyed at the
 arrival of its cell's cause (`InstallationFate`). Each cell has its own bearing and distance from the impact point.
 
-**Time warp.** Playback is linear in ln(1 + t/ε) inside each phase. Planet budgets 12/3/6/17/12/3 s (53 s), regional 3.5/1.5/2.5/6/0/2 s
-(15.5 s); never over 60 s. The HUD shows the real time (T−… to T+… h), playback time, and how much real time one playback second is.
+**Time warp.** Playback is linear in ln(1 + t/ε) inside each phase. Planet budgets 12/2/7/17/12/3 s (53 s; the flash was 3 s and the
+crater 6 s before the isometric camera), regional 3.5/1.5/2.5/6/0/2 s (15.5 s); never over 60 s. The HUD shows the real time (T−… to T+… h), playback time, and how much real time one playback second is.
+
+**Camera styles** (`CinematicCameraStyle`, since 2026-12-16). `CameraAt(playS, style)`; the style changes only the tilt, never where the
+camera looks or how far away it is.
+- **Isometric** (the default): the approach eases from the start tilt (65° planet, 60° regional) down to 40° (`IsometricPitchDeg`) as it
+  closes on the rock, and keeps 40° from the flash through the fronts and the pull-back. Past 1.2 body radii out (planet scale only) it
+  eases to 65° (`IsometricPlanetPitchDeg`): at 40° the whole planet is still framed, but the impact site and the veil sit on the upper limb.
+- **TopDown**: the first version's camera, swinging up to look straight down (89.5° planet, 65° regional) as it pulls back.
+- The camera stands back from the fireball while it shines: `CameraFrontM` counts 1.5 × its radius × its drawn glow (`FireballGlowAt`,
+  full to the thermal pulse, then e-folding in half a pulse), and comes back in to the crater once it fades.
+
+**Height for the tilted view** (drawing only):
+- Crater shape: `GroundHeightAt(t, d)`: a parabolic bowl rising to the rim, the rim falling off as (r/d)³ outside. Transient depth
+  D_tc/2√2 and rim D_tc/14.1; final depth 0.2 D_fr (simple) or 0.4 D_fr^0.3 km (complex), rim 0.07 D_tc⁴/D_fr³ (Collins et al. 2005,
+  verify); depth and rim ease from transient to final through the collapse. The renderer lifts the globe mesh by it (drawn ×2,
+  `ImpactCinematicRenderer.Relief`), shades it by its slope, culls by each triangle's own normal (so the far wall shows and the near one
+  hides behind the rim, the rings drawn from the impact point out), and stands buildings on it.
+- Ejecta curtain: an inverted cone standing on the landing ring, leaning out at the 45° launch angle to a quarter of that ring's radius,
+  fading upwards.
+- Plume: a funnel over the crater widening as it rises to `PlumeHeightAt` (1.5 fireball radii or 3 transient radii, cosmetic), glowing
+  at its foot while hot, thinning out through the crater phase.
+- Air blast: a translucent hemisphere, then a wall on its ring, as high as 2 fireball radii or 4% of its radius (at most 10 km + 6%).
+- Fireball: dimmer (body alpha 0.5 × glow², was 0.75 × glow), shrinking and rising into the plume as it fades; the white screen flash
+  0.55 and a third as long; the heat tint on the ground about half as strong.
 
 **Viewer.** Hit Replay shows an "Impact" tab (first): play/pause, restart, scrubber, follow camera on by default (drag or wheel frees it,
-double-click restores it). The globe is a log-polar mesh around the impact point, Gouraud-shaded on the CPU through ImGui; land and sea are
+double-click restores it), and a **Camera** combo (Isometric / Top-down) beside it; the export popup shows the same combo when it exports
+the cinematic, and the export keeps the choice. The HUD names the camera. The globe is a log-polar mesh around the impact point, Gouraud-shaded on the CPU through ImGui; land and sea are
 procedural (the client has no planet texture). Video export renders the cinematic at the follow camera.
 
 **Autotest.** `--dev-autotest <folder> --dev-autotest-doom-impact` runs the Doom Asteroid Impact start to the strike, shoots the cinematic's
 key frames and exports `ellie-cinematic.mp4`; the colony autotest does the same for the 50 m rock.
 
-**Tests.** `ImpactCinematicTests` (timing, sync, length, follow camera, determinism and unchanged damage, clock text).
+**Tests.** `ImpactCinematicTests` (timing, sync, length, follow camera, determinism and unchanged damage, clock text; camera style default
+and tilt 35–45° from the flash on below planet scale; crater bowl and rim; the fireball fading within the flash and never over half the
+view). The autotests also shoot five top-down frames per cinematic (`*-topdown-*`) to compare.
 
 ## 5. Requests to the DamageSim3D team (Marie) — superseded
 
