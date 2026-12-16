@@ -126,6 +126,42 @@ is on (through `BodyDamageRequest.DecorateReplay`):
 
 Dev autotest: `--dev-autotest <folder> --dev-autotest-colony-impact` (see the report for the command).
 
+### 4.1 The impact cinematic (`ImpactCinematic`, since 2026-12-16)
+
+A record may carry `Cinematic` (`DamageReplayRecord.Cinematic`, an `ImpactCinematic`). The colony impact builds a Regional one, the doom
+strike a Planet one (handed to the Earth slice's record). It reads only the impact's results; it changes no damage number.
+
+**Sequence.** Approach (camera follows the rock at its angle, from 1.5 R out for a planet or 120 km of path for a regional hit) → flash
+→ crater grows to its transient size and collapses to its final size → ejecta curtain → air blast, heat and shaking rings sweep out,
+each colony going intact → damaged → destroyed as its front arrives → pull-back to the planet, with the dust and soot veil for Ellie.
+
+**Physical timings** (all closed form, from DamageSim3D's `ImpactEffects`):
+- Air blast: shock speed from the overpressure by Rankine–Hugoniot (γ 1.4, sound speed 330 m/s) integrated along a log grid.
+- Ejecta: 45-degree ballistic flight on the sphere (Kepler, launch speed by Collins); short hops √(2d/g). Verify for very long ranges
+  (no air drag, no planet spin).
+- Crater: transient forms in √(D_tc/g), radius ∝ t^0.4 (verify), collapse to the final size over the same time again for complex
+  craters, half of it for simple ones (verify).
+- Heat: the fireball grows to its radius by the thermal pulse time; it lights the ground to its horizon, at most the second-degree
+  burn radius (verify).
+- Seismic: 5 km/s (DamageSim3D's constant).
+- Veil: reaches the whole planet at the ejecta flight time to 0.9 πR (a stand-in, verify), its opacity from `ImpactAftermath`'s
+  optical depth.
+
+**Colony sync.** A site turns damaged at the earliest arrival among the mechanisms that reach it at damaging strength, and destroyed at the
+arrival of its cell's cause (`InstallationFate`). Each cell has its own bearing and distance from the impact point.
+
+**Time warp.** Playback is linear in ln(1 + t/ε) inside each phase. Planet budgets 12/3/6/17/12/3 s (53 s), regional 3.5/1.5/2.5/6/0/2 s
+(15.5 s); never over 60 s. The HUD shows the real time (T−… to T+… h), playback time, and how much real time one playback second is.
+
+**Viewer.** Hit Replay shows an "Impact" tab (first): play/pause, restart, scrubber, follow camera on by default (drag or wheel frees it,
+double-click restores it). The globe is a log-polar mesh around the impact point, Gouraud-shaded on the CPU through ImGui; land and sea are
+procedural (the client has no planet texture). Video export renders the cinematic at the follow camera.
+
+**Autotest.** `--dev-autotest <folder> --dev-autotest-doom-impact` runs the Doom Asteroid Impact start to the strike, shoots the cinematic's
+key frames and exports `ellie-cinematic.mp4`; the colony autotest does the same for the 50 m rock.
+
+**Tests.** `ImpactCinematicTests` (timing, sync, length, follow camera, determinism and unchanged damage, clock text).
+
 ## 5. Requests to the DamageSim3D team (Marie) — superseded
 
 The old request (an open ground site for the ship engine) is superseded by her colony model (DamageSim3D main 204923a and later, used
