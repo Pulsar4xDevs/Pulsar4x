@@ -258,6 +258,7 @@ namespace Pulsar4X.Client
             this.Img_Cargo();
             this.Img_DesComponent();
             this.Img_DesignOrdnance();
+            this.Img_DesignMissile();
             this.Img_DesignShip();
             this.Img_Discord();
             this.Img_Down();

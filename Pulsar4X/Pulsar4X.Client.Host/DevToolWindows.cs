@@ -125,7 +125,7 @@ public static class DevToolWindows
             () => MissileDesignWindow.GetInstance().GetActive(),
             DevToolPlacement.Toolbar)
         {
-            ToolbarIcon = () => state.Img_DesignOrdnance(),
+            ToolbarIcon = () => state.Img_DesignMissile(),
             Order = 120,
         });
 
