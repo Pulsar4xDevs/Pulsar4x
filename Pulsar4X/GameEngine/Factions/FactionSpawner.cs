@@ -338,7 +338,6 @@ namespace Pulsar4X.Factions
                 ComponentDesigns = installations.Select(i => i.Id).Distinct(StringComparer.Ordinal).ToList(),
                 Market = CharterMarket(sponsorInfo, cargoId, targetPerDay),
                 SeatAdministrator = true,
-                SeatIndustryHead = true,
                 TechFromStartingItems = true,
             };
 

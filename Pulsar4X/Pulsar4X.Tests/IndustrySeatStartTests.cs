@@ -264,12 +264,10 @@ public class IndustrySeatStartTests
     // ----- the blueprint rule -----
 
     [Test]
-    public void Blueprint_SeatsHeadsOnAnNpcOnly_WhateverTheFlag()
+    public void Blueprint_SeatsHeadsOnAnNpcOnly()
     {
         Assert.That(new ColonyBlueprint { OwnerFaction = "Some Co." }.ShouldSeatHeads(), Is.True);
-        Assert.That(new ColonyBlueprint { OwnerFaction = "Some Co.", SeatIndustryHead = false }.ShouldSeatHeads(), Is.True);
         Assert.That(new ColonyBlueprint().ShouldSeatHeads(), Is.False, "a player colony starts without heads");
-        Assert.That(new ColonyBlueprint { SeatIndustryHead = true }.ShouldSeatHeads(), Is.False, "the old flag is not read");
     }
 
     // ----- back-fill -----

@@ -5,7 +5,6 @@
       "UniqueID": "colony-flashpoint-unn-earth",
       "Name": "UN Earth Command",
       "UnlockAllTech": true,
-      "SeatIndustryHead": false,
       "StartingPopulation": 8000,
       "StartingCrewPool": 500,
       "Installations": [
@@ -173,7 +172,6 @@
       "UniqueID": "colony-flashpoint-mcrn-mars",
       "Name": "MCRN Mars Command",
       "UnlockAllTech": true,
-      "SeatIndustryHead": false,
       "StartingPopulation": 4000,
       "StartingCrewPool": 500,
       "Installations": [
@@ -341,7 +339,6 @@
       "UniqueID": "colony-flashpoint-opa-ceres",
       "Name": "Ceres Station",
       "UnlockAllTech": true,
-      "SeatIndustryHead": false,
       "StartingPopulation": 2000,
       "StartingCrewPool": 500,
       "Installations": [

@@ -6,7 +6,6 @@
       "Name": "Default Earth Start",
       "LatitudeDeg": 43.6,
       "LongitudeDeg": 1.4,
-      "SeatIndustryHead": true,
       "StartingPopulation": 8000,
       "StartingCrewPool": 100,
       "Installations": [
@@ -376,7 +375,6 @@
     "Payload": {
       "UniqueID": "colony-luna-concord",
       "Name": "Luna Concord",
-      "SeatIndustryHead": true,
       "StartingPopulation": 12000,
       "Body": "Luna",
       "System": "system-sol",
@@ -476,7 +474,6 @@
     "Payload": {
       "UniqueID": "colony-mars-outpost",
       "Name": "Mars Outpost",
-      "SeatIndustryHead": false,
       "StartingPopulation": 1000,
       "Body": "Mars",
       "System": "system-sol",
@@ -516,7 +513,6 @@
     "Payload": {
       "UniqueID": "colony-ceres-depot",
       "Name": "Ceres Depot",
-      "SeatIndustryHead": true,
       "StartingPopulation": 800,
       "Body": "Ceres",
       "System": "system-sol",
@@ -591,7 +587,6 @@
       "Name": "Americas Compact",
       "LatitudeDeg": 39.0,
       "LongitudeDeg": -77.0,
-      "SeatIndustryHead": true,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,
       "Body": "Earth",
@@ -820,7 +815,6 @@
       "Name": "Sino-Pacific Coalition",
       "LatitudeDeg": 31.2,
       "LongitudeDeg": 121.5,
-      "SeatIndustryHead": true,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,
       "Body": "Earth",
@@ -1045,7 +1039,6 @@
       "Name": "Euro Consortium",
       "LatitudeDeg": 50.1,
       "LongitudeDeg": 8.7,
-      "SeatIndustryHead": true,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,
       "Body": "Earth",

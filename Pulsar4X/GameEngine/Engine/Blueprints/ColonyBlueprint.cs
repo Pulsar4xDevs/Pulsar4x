@@ -39,11 +39,6 @@ public class ColonyBlueprint : Blueprint
     /// </summary>
     public bool SeatAdministrator { get; set; }
     /// <summary>
-    /// Not read. Scenario files still set it; whether a start colony gets heads is <see cref="ShouldSeatHeads"/>.
-    /// </summary>
-    public bool SeatIndustryHead { get; set; }
-
-    /// <summary>
     /// True when creation seats an industry head and a market head (<c>IndustrySeatDB</c>, <c>MarketSeatDB</c>): only an
     /// NPC colony (one with an <see cref="OwnerFaction"/>), whose AI needs them. A player colony starts with both seats
     /// empty in every start, and the player appoints them (Jon, 16 Dec 2026; the tutorial walks it).

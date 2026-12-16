@@ -135,7 +135,7 @@ public class ScenarioDesignWriterTests
         // The colony is a whole copy of the base entry, so the loader keeps its funds and flags.
         var colony = ReadInstructions(Path.Combine(folder, "colonies.json")).Single()["Payload"]!;
         Assert.That((string?)colony["UniqueID"], Is.EqualTo("colony-earth"));
-        Assert.That((bool?)colony["SeatIndustryHead"], Is.True);
+        Assert.That((double?)colony["LongitudeDeg"], Is.EqualTo(1.4));
         Assert.That((long?)colony["StartingCrewPool"], Is.EqualTo(100));
         Assert.That(colony["ComponentDesigns"]!.Select(t => (string?)t), Does.Contain(BunkId).And.Contain("default-design-crew-quarters-7"));
         Assert.That(colony["ShipDesigns"]!.Select(t => (string?)t), Does.Contain(ShipId).And.Contain("default-ship-design-starship"));
