@@ -592,6 +592,78 @@ namespace Pulsar4X.Client
                         }
                     }
                 }
+                if (scenario == Scenario)
+                    foreach (int frames in CookOffShots(game, viewer))
+                        yield return frames;
+            }
+        }
+
+        /// <summary>
+        /// The magazine cook-off (all-in-3d phase C): a new Truman with the scenario Truman's ordnance has its first magazine
+        /// destroyed, once with the stock fixed magazines and once with the magazine made ejectable; logs what each cook-off did, then
+        /// shows what is left (the Plan tab and the 3D X-ray from above and in iso before the test hit's first shot).
+        /// </summary>
+        IEnumerable<int> CookOffShots(Game game, DamageReplayWindow viewer)
+        {
+            var original = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+                .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == "Truman-class Dreadnought").OrderBy(s => s.Id).FirstOrDefault();
+            if (original == null)
+            {
+                Log("Cook-off: no Truman");
+                yield break;
+            }
+            var add = typeof(Pulsar4X.Storage.CargoStorageDB).Assembly.GetType("Pulsar4X.Storage.CargoMath")!
+                .GetMethod("AddCargoByUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            foreach (bool ejectable in new[] { false, true })
+            {
+                string tag = ejectable ? "cookoff-ejectable" : "cookoff-fixed";
+                var ship = ShipFactory.CreateShip(original.GetDataBlob<ShipInfoDB>().Design!, game.Factions[original.FactionOwnerID],
+                    original.GetDataBlob<Pulsar4X.Movement.PositionDB>().Parent!, ejectable ? "Truman (ejectable magazines)" : "Truman (fixed magazines)");
+                var from = original.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>().TypeStores[Pulsar4X.Damage.MagazineCookOff.OrdnanceStoreTypeId];
+                var cargo = ship.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>();
+                foreach (var (id, units) in from.CurrentStoreInUnits)
+                    add.Invoke(null, new object[] { cargo, from.GetCargoables()[id], units });
+                var instances = ship.GetDataBlob<ComponentInstancesDB>();
+                int before = instances.BySlot.Count;
+                var magazine = instances.BySlot.Values.Where(Pulsar4X.Damage.MagazineCookOff.IsMagazine).OrderBy(c => c.SlotId, StringComparer.Ordinal).First();
+                // Ejectable: the magazine's design swapped to the option for this one kill, then put back.
+                var design = magazine.Design;
+                var fixedAtb = design.AttributesByType.GetValueOrDefault(typeof(Pulsar4X.Damage.MagazineAtb));
+                if (ejectable)
+                    design.AttributesByType[typeof(Pulsar4X.Damage.MagazineAtb)] = new Pulsar4X.Damage.MagazineAtb(1);
+                var applied = Pulsar4X.Damage.DamageResultApplier.Apply(ship, new Pulsar4X.Damage.Abstractions.DamageResult(
+                    Pulsar4X.Damage.Abstractions.DamageStatus.Completed, "dev-cookoff",
+                    new[] { new Pulsar4X.Damage.Abstractions.ComponentDamage(magazine.SlotId!, 1f, 0f, true) },
+                    Array.Empty<Pulsar4X.Damage.Abstractions.Breach>(), Array.Empty<Pulsar4X.Damage.Abstractions.DebrisBody>()));
+                if (fixedAtb != null)
+                    design.AttributesByType[typeof(Pulsar4X.Damage.MagazineAtb)] = fixedAtb;
+                else
+                    design.AttributesByType.Remove(typeof(Pulsar4X.Damage.MagazineAtb));
+                foreach (var c in applied.CookOffs ?? Array.Empty<Pulsar4X.Damage.MagazineCookOffResult>())
+                    Log(FormattableString.Invariant($"Cook-off {tag}: {c.SlotId} {(c.Ejected ? "ejected" : "cooked off")}, {c.TntKg:0} kg TNT, {c.OrdnanceLost} rounds lost, {c.ComponentsDestroyed} destroyed, {c.ComponentsDamaged} damaged"));
+                int left = ship.IsValid ? ship.GetDataBlob<ComponentInstancesDB>().BySlot.Count : 0;
+                Log(FormattableString.Invariant($"Cook-off {tag}: {before} components before, {left} left, {applied.ComponentsDestroyed} destroyed, ship destroyed {applied.ShipDestroyed}"));
+                if (!ship.IsValid)
+                    continue;
+                var scene = ShipSceneBuilder.Build(ship);
+                string? problem = viewer.AutotestRunTestHit(ship, DamageSim3DTestHit.Hits(DamageReplayRecord.SnapshotOf(scene).WidthM).ToList());
+                Log($"Cook-off {tag}: X-ray {problem ?? "ok"}");
+                if (!viewer.AutotestMaximised)
+                    viewer.AutotestToggleMaximised();
+                viewer.AutotestShowTab("Plan");
+                viewer.AutotestSetStep(0);
+                yield return SettleFrames;
+                Shot($"{tag}-plan");
+                yield return 2;
+                viewer.AutotestShowTab("3D X-ray");
+                foreach (var (view, yaw, pitch) in new[] { ("top", 90f, 89.5f), ("iso", 210f, 30f) })
+                {
+                    viewer.AutotestSetStep(0);
+                    viewer.AutotestXRayView(yaw, pitch, 1f);
+                    yield return SettleFrames;
+                    Shot($"{tag}-xray-{view}");
+                    yield return 2;
+                }
             }
         }
 
