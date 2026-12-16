@@ -323,6 +323,48 @@ public class ImpactCinematicTests
         Assert.That(struck.DamagedAtS, Is.LessThan(1));
     }
 
+    /// <summary>
+    /// Strike follow-ups 3, item 3: a slow ground attack missile showed a 6 to 7 m crater, because its cinematic sized the crater from a
+    /// body of the missile's size carrying the whole hit's energy (its warhead, about 10 MJ, so a 28 kg "rock" at about 850 m/s). The
+    /// crater is now the body's as the air left it, and below DamageSim3D's floors (1 km/s crater scaling, 5 km/s fireball, 1 t TNT
+    /// blast) Pulsar's simple model: a crater three body radii across, no fireball, the blast as far as it kills.
+    /// </summary>
+    [Test]
+    public void ASlowImpact_DigsThePulsarSimpleCrater_AndAMissilesWarheadDoesNotSizeIt()
+    {
+        // The 25 kg rock at 85 m/s: DamageSim3D's closed form gives about 2 m outside its range; Pulsar's simple crater is under 1 m.
+        double d = Math.Cbrt(6 * 25 / (Math.PI * ColonyImpactSpec.RockDensityKgM3));
+        var slow = new ColonyImpactSpec("25 kg rock", d, 85, 0, 0, 80);
+        var crater = ColonyImpact.CraterOf(ColonyImpact.ContextOf(slow, 6_378_000, 9.81), slow);
+        Assert.That(crater, Is.EqualTo(ColonyImpact.SimpleCrater(d)));
+        Assert.That(2 * crater.RadiusM, Is.EqualTo(3 * d).Within(1e-9).And.LessThan(1));
+        // At or above the floor it is DamageSim3D's.
+        var fast = slow with { SpeedMs = 2000 };
+        var ctx = ColonyImpact.ContextOf(fast, 6_378_000, 9.81);
+        Assert.That(ColonyImpact.CraterOf(ctx, fast).RadiusM, Is.EqualTo(ctx.CraterRadiusM));
+
+        // A 28 kg, 0.2 m missile into Earth's air at 3.9 km/s and 15 degrees; it comes down at under 0.2 km/s and its 10 MJ warhead goes off on contact.
+        var body = _colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+        var fall = Pulsar4X.Weapons.MissileEntry.Run(EntryAir.Of(body)!, Array.Empty<(Pulsar4X.Components.ComponentDesign, int)>(), _game.StartingGameData, 0.2, 28, 0, 0, 0, 3900, 15,
+            new Pulsar4X.Weapons.MissileCasing(null, Pulsar4X.Weapons.MissileEntry.DefaultWallToDiameter, 10, 2));
+        Assert.That(fall.Survives, Is.True);
+        Assert.That(fall.Fall.EndSpeedMs, Is.LessThan(ColonyImpact.CraterScalingMinSpeedMs));
+        var hall = ColonySite3DBuilder.Build(_colony).Cells.First(c => c.Kind == "admin");
+        var main = new Pulsar4X.Weapons.GroundImpact(Pulsar4X.Weapons.GroundStrike.Blast(1e7, 0, true, 0, "test"), hall.SlotIds[0], 0)
+        {
+            Approach = new Pulsar4X.Weapons.GroundApproach(ColonyImpact.ReplayFromBearingDeg, 15) { CameThroughTheAir = true, MissileFall = fall, MissileSpeedMs = 3900 },
+        };
+        var c = ColonyImpact.StrikeCinematic(_colony, main, Array.Empty<Pulsar4X.Damage.DamageReplaySlot>(), "test missile")!;
+        double landedD = 0.2 * Math.Cbrt(fall.Fall.EndMassKg / fall.Fall.EntryMassKg);
+        TestContext.Out.WriteLine($"lands at {fall.Fall.EndSpeedMs:0} m/s, {fall.Fall.EndMassKg:0.0} kg: crater {2 * c.CraterRadiusM:0.00} m, fireball {c.FireballRadiusM:0.00} m, blast to {c.BlastFadeRadiusM:0.0} m");
+        Assert.That(c.CraterRadiusM, Is.EqualTo(ColonyImpact.SimpleCrater(landedD).RadiusM).Within(1e-9), "the body's crater, not the warhead's energy");
+        Assert.That(2 * c.CraterRadiusM, Is.LessThan(1));
+        Assert.That(c.FireballRadiusM, Is.EqualTo(0.1).Within(1e-9), "no fireball below 5 km/s");
+        Assert.That(c.BurnRadiusM, Is.EqualTo(0));
+        Assert.That(c.BlastFadeRadiusM, Is.EqualTo(Pulsar4X.Weapons.GroundStrike.LethalRadiusMPerCubeRootKg * Math.Cbrt(1e7 / Pulsar4X.Weapons.GroundStrike.TntJPerKg)).Within(0.01),
+            "under 1 t TNT the blast reaches as far as Pulsar's simple blast kills");
+    }
+
     [Test]
     public void TheClock_ReadsSecondsToHours()
     {

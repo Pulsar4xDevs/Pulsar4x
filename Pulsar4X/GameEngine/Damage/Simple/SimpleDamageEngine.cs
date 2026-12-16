@@ -63,8 +63,8 @@ public sealed class SimpleDamageEngine : IDamageEngine
     /// <summary>A projectile of unknown material is steel.</summary>
     const double DefaultProjectileDensityKgM3 = 7850;
 
-    /// <summary>The armour a projectile punches out is a disc this many projectile radii across.</summary>
-    const double KineticCraterRadii = 3;
+    /// <summary>The armour a projectile punches out is a disc this many projectile radii across (also a slow colony hit's crater, <c>ColonyImpact.CraterOf</c>).</summary>
+    public const double KineticCraterRadii = 3;
 
     /// <summary>Smallest beam spot considered, metres (also used for a NaN spot).</summary>
     const double MinBeamRadiusM = 0.01;

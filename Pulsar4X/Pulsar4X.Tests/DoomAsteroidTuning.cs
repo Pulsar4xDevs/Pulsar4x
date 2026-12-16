@@ -142,7 +142,7 @@ public class DoomAsteroidTuning
         {
             var spec = new ColonyImpactSpec(c.Label, c.DiameterM, c.SpeedMs, 0, 0, c.AngleDeg, density);
             var ctx = ColonyImpact.ContextOf(spec, radius, g);
-            var crater = ColonyImpact.CraterOf(ctx);
+            var crater = ColonyImpact.CraterOf(ctx, spec);
             var r = ctx.Effects.Radii();
             var w = World(ctx, mix, radius);
             double mt = spec.EnergyJ / ColonyImpact.JPerMt;
