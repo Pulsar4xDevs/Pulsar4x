@@ -39,7 +39,9 @@
     records stay as they were, so a ship log's Replay button still opens its own hit; that hit then shows "Show combined (n
     hits)", and the combined view has "Show one hit alone...".
   - The group is cut into segments of one kind of picture (`DamageReplayKind`: Plan frames, a SandSim keyframe Grid, ThreeD
-    records) and one scene hash. A segment of several hits is one joined record (`Join`): frames, rays, keyframes, tracks,
+    records). A changed scene hash does not cut a segment (each hit that destroys a module changes it, so three hits on one ship
+    were three parts; changed on `replay-camera`): a joined record is drawn on its first hit's scene and model. A segment of
+    several hits is one joined record (`Join`): frames, rays, keyframes, tracks,
     moments, shots and events laid end to end in the replay's clock, each hit after the last with a gap of 10 % of the earlier
     hit's span; a "Hit n" moment at each start; slot health and module status from the first "before" to the last "after";
     a hit without frames gets one frame with its "after" health. `DamageReplayRecord.Parts` says where each hit starts.
@@ -51,6 +53,36 @@
     Events gets a Hit column.
   - Not saved: the store is on `game.Damage`, which is `[JsonIgnore]`, and the setting is runtime only like `Capacity`. Ship
     logs keep only `ReplaySequence`, which is unchanged.
+
+## Camera across hits, pace per hit, plan arrows (16 Dec 2026, branch `replay-camera`)
+
+- **The camera is kept.** The player's camera (X-ray angles, zoom, pan; the plan's view mode, zoom and pan) stays from one hit
+  of a combined replay to the next and across its segments, on screen and in the video. Only the X-ray's Reset, a double-click,
+  the plan's view buttons or opening another replay (another list row, "Show combined", "Show one hit alone...") reset it.
+  `SelectGroup` within the group shown, Play all, the timeline and the export's end no longer call `Select`/`ResetView`.
+- **Camera mode** (a combo above the replay, beside "move" and "a hit plays" sliders; saved in `game-settings.json` as
+  `ReplayCameraMode`, `ReplayCameraTransitionS`, `ReplayHitSeconds`):
+  - **Free** (default): the camera stays. Another model in a later segment keeps the angles; its distance and its offset from
+    the model's centre scale with the model's size. The plan's zoom is relative to the whole-ship fit, so it needs nothing.
+  - **Follow target**: the camera's target moves to each new hit (the box round its shots' events in the X-ray; its hull
+    entry points and near rays on the plan), keeping the player's angles, zoom and offset from the hit (a pan is kept for the
+    next hit). Choosing the mode centres on the hit shown.
+  - **Auto-frame each hit**: each new hit is framed: the X-ray from one of the four quarter views (the most square to the
+    round's line, on the side it came from, nearest the yaw now) at 25 degrees, close enough to fill the view; the plan with
+    `ReplayView.Frame` of the hit's area.
+  - Moves between hits and segments are eased (smoothstep, yaw the short way, distance and zoom in log) over the move seconds
+    (default 0.75 s; 0 cuts). A drag, wheel or view button stops a move. `XRayCameraDirector` and `PlanCameraDirector`
+    (`DevTools/ReplayCamera.cs`) are pure; the screen and the export each run their own over their own clock (the export
+    cuts to the first hit's camera, then moves at its frame time).
+- **Pace per hit.** A frame replay's step time is `ReplayPlayback.StepSecondsFor`: each hit (each part of a joined record)
+  plays in the chosen seconds (default 4), the hold at its end included; 0 keeps 0.6 s per engine frame. Play, the timeline and
+  the export share it, so a video is as long as Play all (a 6-hit fight: 24 s and 1 s of hold, was 49.6 s). A 3D record with a
+  SandSim section (a colony site) is timed by its frames, not its section's one keyframe, which made its video about 1 s.
+- **Plan arrows** end where the hit's line first crosses the armour outline (`HullPoint`), not the ship's box, which left them
+  about 40 px short of the drawn hull.
+- `--dev-autotest <folder> --dev-autotest-replay-camera`: five hits on the Donnager (three DamageSim3D, one simple, one
+  DamageSim3D: three segments), the X-ray turned and zoomed by script, Play all on screen with screenshots at each hit, and an
+  MP4 in each mode. Played 16 Dec 2026.
 
 ## Dev autotest (16 Dec 2026, branch `overnight-test`)
 
@@ -81,5 +113,10 @@ It does not read or write `imgui.ini`. Played on 16 Dec 2026: see the agent note
    the window of the one before (a long barrage would then be one replay)? *Default: anchored, so a group is at most the window long.*
 10. Should the merge window be a game or client setting (saved) rather than a runtime field on the store? *Default: runtime, like
     `Capacity`.*
+12. Camera: in Follow target and Auto-frame the hit's point is the box round the engine's shot events, which reaches out to
+    where spall stopped; the first hull impact alone would be tighter. And should a single record with several shots (the dev
+    test hit) count each shot as a hit for the camera? *Default: events box; a record's own shots are one hit.*
+13. Pace: a joined record's steps all take one time, so a hit with more engine frames takes longer than one with few (the
+    camera test: 3.2 s, 6.4 s, 2.4 s for three hits at 4 s each). Even per hit instead? *Default: one step time per record.*
 11. Export: is `Replays` beside `Saves` the right folder, or the user's Videos folder? Should the video show more text (attacker,
     a legend), or less? *Default: `Replays` beside `Saves`; one caption (ship, game time, engine, hit n of m) bottom right.*

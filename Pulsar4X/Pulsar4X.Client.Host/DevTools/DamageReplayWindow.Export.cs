@@ -46,6 +46,9 @@ namespace Pulsar4X.Client
             public required XRayCamera Camera;
             public required bool CameraFramed;
             public readonly XRayRenderer Renderer = new();
+            /// <summary>The camera across hits and segments, as on screen (<see cref="ReplayCameraMode"/>), run over the video's own frames.</summary>
+            public readonly XRayCameraDirector XRayDirector = new();
+            public readonly PlanCameraDirector PlanDirector = new();
             public readonly Stopwatch Clock = Stopwatch.StartNew();
             public int Next;
             public byte[]? Pending;
@@ -268,22 +271,30 @@ namespace Pulsar4X.Client
                 entry = job.Timeline[0];
             var r = entry.Record;
             double local = Math.Min(t - entry.Start, entry.Duration);
+            // The view goes on from one segment to the next as on screen: the player's view to start with, then the camera mode's
+            // moves between hits, the video's frame time apart (the first hit is cut to).
             if (!ReferenceEquals(r, job.Current))
             {
                 job.Current = r;
                 UseGridOf(r);
-                ResetView(r);
-                _viewMode = job.SavedMode == ReplayViewMode.Follow && _keyframes.Count < 2 ? ReplayViewMode.Whole : job.SavedMode;
-                _view = job.SavedView;
+                UseViewOf(r);
             }
+            if (index == 0)
+            {
+                _viewMode = job.SavedMode;
+                _view = _shownView = job.SavedView;
+            }
+            double dt = index == 0 ? 0 : 1.0 / job.Fps;
+            double transitionS = index == 0 ? 0 : TransitionS;
+            int segmentIndex = job.Timeline.FindIndex(e => ReferenceEquals(e.Record, r));
+            int firstHit = job.Group?.FirstHitOf(Math.Max(segmentIndex, 0)) ?? 1;
             SetPlayhead(r, local);
             _playing = true;
 
             string caption = $"{r.TargetName}   {r.GameTime:yyyy-MM-dd HH:mm:ss}   {r.EngineId}";
             if (job.Group != null)
             {
-                int segment = job.Timeline.FindIndex(e => ReferenceEquals(e.Record, r));
-                var parts = r.Parts ?? new[] { new DamageReplayPart(r, job.Group.FirstHitOf(segment), 0, 0, 0, 0, 0) };
+                var parts = r.Parts ?? new[] { new DamageReplayPart(r, firstHit, 0, 0, 0, 0, 0) };
                 var part = parts.LastOrDefault(p => PartSeconds(r, p) <= local + 1e-9) ?? parts[0];
                 caption = $"{job.Group.TargetName}   {part.Source.GameTime:yyyy-MM-dd HH:mm:ss}   {part.Source.EngineId}   hit {part.Hit} of {job.Group.Members.Count}";
             }
@@ -303,12 +314,15 @@ namespace Pulsar4X.Client
                         job.Camera.Frame(replay.Model);
                         job.CameraFramed = true;
                     }
+                    DirectXRay(job.XRayDirector, job.Camera, r, replay.Model, dt, firstHit, transitionS);
                     PaintXRay(list, Vector2.Zero, size, job.Renderer, job.Camera, r, replay, PlayheadTime(r, StepCount(r)), help: false);
                 }
-                else if (_keyframes.Count > 0)
+                else if (PlaysKeyframes(r))
                 {
                     var keyframe = _keyframes[_step];
+                    DirectPlan(job.PlanDirector, r, CanvasOf(r, size), dt, firstHit, transitionS);
                     var view = ViewFor(r, CanvasOf(r, size), keyframe, _playStep);
+                    _shownView = view;
                     PaintCanvas(list, Vector2.Zero, size, r, HealthAtKeyframe(r, _playStep, _keyframes.Count), _step, _playStep,
                         DamageReplayGridRaster.TimeAt(_keyframes, _playStep), keyframe, view, null);
                 }
@@ -317,7 +331,9 @@ namespace Pulsar4X.Client
                     var frames = replay?.Frames;
                     double frameTimeS = _step == 0 ? double.NegativeInfinity
                         : frames is { Count: > 0 } ? frames[Math.Min(_step, frames.Count) - 1].TimeS : double.PositiveInfinity;
+                    DirectPlan(job.PlanDirector, r, CanvasOf(r, size), dt, firstHit, transitionS);
                     var view = ViewFor(r, CanvasOf(r, size), null, _step);
+                    _shownView = view;
                     PaintCanvas(list, Vector2.Zero, size, r, HealthAt(r, _step), _step, _step, frameTimeS, null, view, null);
                 }
                 var textSize = ImGui.CalcTextSize(caption);
@@ -338,7 +354,10 @@ namespace Pulsar4X.Client
             EndExport(job);
         }
 
-        /// <summary>Frees the export and puts the viewer back on what it showed, at its start.</summary>
+        /// <summary>
+        /// Frees the export and puts the viewer back on what it showed, at its start, with the player's view as it was (the export
+        /// ran its own camera).
+        /// </summary>
         void EndExport(ExportJob job)
         {
             job.Writer.Dispose();
@@ -347,9 +366,12 @@ namespace Pulsar4X.Client
             if (job.Group != null)
                 SelectGroup(job.Group, job.SavedSegment);
             else
-                Select(job.Shown);
+            {
+                _step = PlaysKeyframes(job.Shown) ? 0 : StepCount(job.Shown);
+                _playStep = 0;
+            }
             _viewMode = job.SavedMode;
-            _view = job.SavedView;
+            _view = _shownView = job.SavedView;
         }
 
         /// <summary>The saved file with "Open folder", or why the last export stopped.</summary>
