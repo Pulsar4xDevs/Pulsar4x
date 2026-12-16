@@ -35,6 +35,17 @@ namespace Pulsar4X.Client
             return _uiState.AddUniqueWindow(new ComponentDesignWindow());
         }
 
+        /// <summary>Dev autotest: selects the template <paramref name="templateId"/> as a click on it does. False when the faction has no such template.</summary>
+        internal static bool SelectTemplate(string templateId)
+        {
+            var template = _uiState.GameClient?.Galaxy?.ComponentDesigns?.Templates.FirstOrDefault(t => t.Id == templateId);
+            if (template == null)
+                return false;
+            selectedTemplate = template;
+            ComponentDesignDisplay.GetInstance().SetTemplate(template, _uiState);
+            return true;
+        }
+
         private static void RefreshDerivedData(ComponentDesignsSnapshot snapshot)
         {
             designs = snapshot;
