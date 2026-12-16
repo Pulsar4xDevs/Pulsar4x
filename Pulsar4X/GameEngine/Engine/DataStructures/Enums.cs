@@ -316,6 +316,16 @@ namespace Pulsar4X.DataStructures
         EFP,
     }
 
+    /// <summary>
+    /// How a ground attack missile brakes above the air (strike follow-ups 2, item 1). CasingSafe: down to the speed its casing survives
+    /// the air at. None: it keeps its speed (a kinetic or penetrator missile).
+    /// </summary>
+    public enum GroundAttackBrake
+    {
+        CasingSafe,
+        None,
+    }
+
     /// <summary>What a missile's electronics suite will lock onto. Missile: an anti-missile interceptor.</summary>
     public enum MissileTargetClass
     {

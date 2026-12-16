@@ -5,6 +5,8 @@ using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Storage;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -79,10 +81,112 @@ public class GroundAttackMissileTests
         Assert.That(first, Is.Not.Null, "the fire control launched it");
         Assert.That(aim, Is.EqualTo(warehouse.SlotId), "the fire control's aim slot is carried");
         Assert.That(log.Any(l => l.Contains("braking for")), Is.True, "it braked");
+        // Casing-safe (the default): it would brake to 90 % of the fastest its casing survives at; this missile's fuel runs out first,
+        // a little above that, still under the casing's limit.
+        double safe = GroundAttackGuidance.SafeEntrySpeedMs(ga, GroundStrike.BodyOf(colony)!, game.StartingGameData);
+        TestContext.Out.WriteLine($"casing survives {safe:0} m/s, brakes to {safe * GroundAttackGuidance.CasingSafeMargin:0} m/s");
         Assert.That(top - last, Is.GreaterThan(2000), "the brake took more than 2 km/s off");
+        Assert.That(last, Is.LessThan(safe), "under the speed its casing survives at");
         Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
         Assert.That(log.Any(l => l.Contains("struck")), Is.True);
         Assert.That(miss, Is.LessThan(GroundAttackGuidance.TerminalAimM * 2), "the terminal reserve brought it down on the aim");
         Assert.That(colony.GetDataBlob<ShipLogDB>().Entries.Any(e => e.Text.Contains("on Warehouse")), Is.True, "it came down on the aimed warehouse");
+    }
+
+    /// <summary>
+    /// Strike follow-ups 2, item 1: the design's brake. Casing-safe brakes to <see cref="GroundAttackGuidance.CasingSafeMargin"/> of the
+    /// fastest its casing survives the air at (the casing does survive there); None does not brake, so the same missile comes into the
+    /// air at its full speed.
+    /// </summary>
+    [Test]
+    public void TheBrake_IsTheDesignsChoice_CasingSafeOrNone()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
+        game.Settings.EnforceSingleThread = true;
+        var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+        var body = GroundStrike.BodyOf(colony)!;
+        var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        var faction = game.Factions[ship.FactionOwnerID];
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var ga = info.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        var data = game.StartingGameData;
+
+        double safe = GroundAttackGuidance.SafeEntrySpeedMs(ga, body, data);
+        double brakeTo = GroundAttackGuidance.BrakeToMsFor(ga, body, data);
+        var air = Pulsar4X.Colonies.Impact.EntryAir.Of(body)!;
+        TestContext.Out.WriteLine($"casing survives up to {safe:0} m/s; casing-safe brakes to {brakeTo:0} m/s");
+        Assert.That(ElectronicsSuite.Of(ga.Components)!.Brake, Is.EqualTo(GroundAttackBrake.CasingSafe), "the default");
+        Assert.That(safe, Is.InRange(1000, 20_000));
+        Assert.That(brakeTo, Is.EqualTo(safe * GroundAttackGuidance.CasingSafeMargin).Within(1));
+        Assert.That(MissileEntry.Run(air, ga, data, ga.WetMass - ga.DryMass, brakeTo, GroundAttackGuidance.MinEntryAngleDeg).Survives, Is.True);
+        Assert.That(MissileEntry.Run(air, ga, data, ga.WetMass - ga.DryMass, safe * 1.1, GroundAttackGuidance.MinEntryAngleDeg).Survives
+                    && MissileEntry.Run(air, ga, data, ga.WetMass - ga.DryMass, safe * 1.1, 45).Survives, Is.False, "a little faster and it fails at some angle");
+
+        // The same missile with the brake set to None.
+        info.Data.Unlock("missile-electronics-suite");
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates["missile-electronics-suite"], info.Data, faction.GetDataBlob<FactionTechDB>(), "test-ga-suite-no-brake")
+            { Name = "No Brake Suite" };
+        designer.ComponentDesignProperties["Ground Attack"].SetValueFromInput(1);
+        designer.ComponentDesignProperties["Ground Attack Brake"].SetValueFromInput((int)GroundAttackBrake.None);
+        var suite = designer.CreateDesign(faction);
+        Assert.That(suite.GetAttribute<ElectronicsSuite>().Brake, Is.EqualTo(GroundAttackBrake.None));
+        var parts = ga.Components.Select(c => c.design.HasAttribute<ElectronicsSuite>() ? (suite, c.count) : c).ToList();
+        var kinetic = new OrdnanceDesign(info, "No Brake Missile", ga.WetMass - ga.DryMass, parts, "test-ga-no-brake", true);
+        Assert.That(GroundAttackGuidance.BrakeToMsFor(kinetic, body, data), Is.EqualTo(double.PositiveInfinity));
+        CargoTransferProcessor.AddStartingCount(ship, kinetic, 1);
+
+        var (log, top, last) = Fly(game, ship, colony, kinetic);
+        TestContext.Out.WriteLine($"no brake: fastest {top:0} m/s, {last:0} m/s at the top of the air");
+        Assert.That(log.Any(l => l.Contains("braking for")), Is.False, "it does not brake");
+        Assert.That(log.Any(l => l.Contains("not braking")), Is.True, "it flies its terminal run unbraked");
+        Assert.That(last, Is.GreaterThan(brakeTo + 1000), "it keeps its speed");
+        Assert.That(log.Any(l => l.Contains("nothing reached the ground")), Is.True, "and this frag missile's casing does not survive it");
+
+        // Where the fuel suffices the brake stops at the speed it brakes to: a fall from 637 km after a 1.3 km/s retro burn.
+        const double mu = 3.986e14, radius = 6_371_000;
+        var ground = new GroundAttackGuidance.Ground(mu, radius, air.TopM, new Pulsar4X.Orbital.Vector3(radius, 0, 0));
+        var p = new Pulsar4X.Orbital.Vector3(radius + 637_000, 0, 0);
+        var v = new Pulsar4X.Orbital.Vector3(0, Math.Sqrt(mu / p.Length()) - 1300, 0);
+        var motor = new GroundAttackGuidance.Motor(ga.ExaustVelocity * ga.BurnRate, ga.ExaustVelocity);
+        double mass = ga.WetMass * Math.Exp(-1300 / ga.ExaustVelocity);
+        double available = GroundAttackGuidance.BrakeDv(ga.DeltaV_ms - 1300);
+        double coast = GroundAttackGuidance.Predict(p, v, ground with { BrakeToMs = double.PositiveInfinity }, motor, mass, available).TopVelocity.Length();
+        double full = GroundAttackGuidance.Predict(p, v, ground, motor, mass, available).TopVelocity.Length();
+        double partial = GroundAttackGuidance.Predict(p, v, ground with { BrakeToMs = coast - 1000 }, motor, mass, available).TopVelocity.Length();
+        TestContext.Out.WriteLine($"into the air: no brake {coast:0} m/s, brake to {coast - 1000:0}: {partial:0} m/s, full brake ({available:0} m/s) {full:0} m/s");
+        Assert.That(partial, Is.EqualTo(coast - 1000).Within(100), "it brakes to the speed asked");
+        Assert.That(full, Is.LessThan(partial - 500), "a full brake takes more");
+    }
+
+    /// <summary>Loads <paramref name="design"/> in the QA frigate's tube, fires it at <paramref name="colony"/> and flies until it is down; the log, its fastest and last speed.</summary>
+    static (List<string> Log, double Top, double Last) Fly(Game game, Entity ship, Entity colony, OrdnanceDesign design)
+    {
+        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+            .Select(c => c.GetAbilityState<FireControlAbilityState>())
+            .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
+        Assert.That(fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(design), Is.True);
+        SetTargetFireControlOrder.CreateCommand(game, game.TimePulse.GameGlobalDateTime, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id);
+        SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
+        Entity? first = null;
+        double top = 0, last = 0;
+        for (int i = 0; i < 8000; i++)
+        {
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+            game.TimePulse.WaitUntilStopped();
+            first ??= ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().FirstOrDefault(g => g.LaunchedById == ship.Id)?.OwningEntity;
+            if (first == null)
+                continue;
+            if (!first.IsValid)
+                break;
+            double speed = first.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+            top = Math.Max(top, speed);
+            last = speed;
+        }
+        var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
+        foreach (var line in log.Where(l => l.Contains(design.Name)).Take(8))
+            TestContext.Out.WriteLine(line);
+        Assert.That(first, Is.Not.Null, "launched");
+        return (log, top, last);
     }
 }

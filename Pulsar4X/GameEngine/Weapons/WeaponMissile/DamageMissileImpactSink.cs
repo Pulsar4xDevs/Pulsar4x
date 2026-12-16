@@ -188,7 +188,7 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// How the missile came down on <paramref name="colony"/> (docs/plans/colony-impact.md §4.4, §4.5): its angle and side from
         /// its velocity relative to the colony, and its fall through the body's air (<see cref="MissileEntry"/>, from the missile's
-        /// own components, mass and fuel left; any fuel left brakes it, item 4 of the strike follow-ups). Its hits are marked as
+        /// own components, mass and fuel left; fuel left brakes it while it is faster than its design brakes to). Its hits are marked as
         /// already through the air.
         /// </summary>
         GroundApproach ApproachOf(MissileDetonationResult result, Entity colony)
@@ -221,6 +221,10 @@ namespace Pulsar4X.Weapons
             // Its casing from its design, armour and all (MissileEntry.CasingOf); from its parts alone when the design is gone.
             var design = MissileDamage.DesignOf(missile);
             var casing = design != null ? MissileEntry.CasingOf(design, _game.StartingGameData) : null;
+            // The fuel left brakes on in the air only while it comes in faster than its design brakes to (none for a missile that
+            // does not brake, nor once a casing-safe brake has done its work).
+            if (design != null && body != null && guidance.GroundAttack && !(v.Length() > GroundAttackGuidance.BrakeToMsFor(design, body, _game.StartingGameData)))
+                thrust = 0;
             var fall = MissileEntry.Run(air, parts.DesignsAndComponentCount.Select(kv => (kv.Key, kv.Value)), _game.StartingGameData, 2 * guidance.BodyRadius_m,
                 mass, fuel, thrust, exhaust, v.Length(), angle, casing, retro: true);
             return approach with { MissileFall = fall };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Colonies.Impact;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Modding;
 using Pulsar4X.Movement;
@@ -18,9 +19,10 @@ namespace Pulsar4X.Weapons;
 /// colony, counting the retro burn (below) with the Δv that is left. The launch kick is along that burn.</item>
 /// <item><b>Course</b>: every <see cref="CourseCheckS"/> it predicts where it comes down (<see cref="Predict"/>) and, when that is
 /// more than <see cref="CorrectAboveM"/> off, burns the correction (<see cref="Correction"/>, a Newton step).</item>
-/// <item><b>Brake</b> (<see cref="BrakeNow"/>): once the time to the top of the air is no more than the time to burn all its Δv
-/// left (plus <see cref="BrakeMarginS"/>), it burns against its path until the tank is empty: it comes into the air slower, so its
-/// casing survives it (item 4). Each second of the brake it predicts again and tilts the burn by the correction it needs (the brake
+/// <item><b>Brake</b> (<see cref="BrakeNow"/>): once the time to the top of the air is no more than the time to burn its brake
+/// (plus <see cref="BrakeMarginS"/>), it burns against its path. How much is the design's choice (<see cref="ElectronicsSuite.Brake"/>,
+/// strike follow-ups 2 item 1): down to the speed its casing survives the air at (<see cref="SafeEntrySpeedMs"/>), or none, so a
+/// kinetic missile keeps its speed; never more than its Δv but the terminal reserve. Each second of the brake it predicts again and tilts the burn by the correction it needs (the brake
 /// magnifies small errors: its path into the air is shallow). What is left at the top of the air brakes in the air
 /// (<see cref="EntryThrust.Retro"/>).</item>
 /// <item><b>Entry</b>: at the top of the air (the ground on an airless body; taken from the prediction in the second before it gets
@@ -75,7 +77,75 @@ public static class GroundAttackGuidance
     {
         public double TopR => RadiusM + TopM;
         public AirPath? Air { get; init; }
+        /// <summary>
+        /// The brake stops once the missile would come into the air no faster than this, m/s (<see cref="BrakeToMsFor"/>): 0 brakes
+        /// all it may, infinity not at all.
+        /// </summary>
+        public double BrakeToMs { get; init; }
     }
+
+    /// <summary>The speed a coasting missile at <paramref name="p"/>, <paramref name="v"/> reaches the top of the air at (its energy), m/s.</summary>
+    public static double TopSpeed(Vector3 p, Vector3 v, Ground g)
+        => Math.Sqrt(Math.Max(0, Vector3.Dot(v, v) + 2 * g.Mu * (1 / g.TopR - 1 / Math.Max(p.Length(), g.TopR))));
+
+    /// <summary>
+    /// What the brake burns of <paramref name="availableMs"/> (<see cref="BrakeDv"/>) from <paramref name="p"/>, <paramref name="v"/>: enough
+    /// to come into the air at <see cref="Ground.BrakeToMs"/> (<see cref="TopSpeed"/> less it), no more.
+    /// </summary>
+    public static double BrakeAmount(Vector3 p, Vector3 v, Ground g, double availableMs)
+        => Math.Clamp(TopSpeed(p, v, g) - g.BrakeToMs, 0, Math.Max(0, availableMs));
+
+    /// <summary>A casing-safe brake aims this far under the speed the casing just survives at (Pulsar's choice).</summary>
+    public const double CasingSafeMargin = 0.9;
+    /// <summary>Speeds the casing-safe search tries, m/s.</summary>
+    const double SafeSpeedLowMs = 500, SafeSpeedHighMs = 20_000;
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), double> SafeSpeeds = new();
+
+    /// <summary>
+    /// The fastest a missile of <paramref name="design"/> may come into <paramref name="body"/>'s air with its casing holding to the
+    /// ground (<see cref="MissileEntry"/>, its terminal reserve's fuel aboard and braking in the air), the slowest of a path at
+    /// <see cref="MinEntryAngleDeg"/>, 30° and 45°; bisected. Infinity with no air (nothing to survive), 0 when it fails even at
+    /// 500 m/s. Kept per design and body.
+    /// </summary>
+    public static double SafeEntrySpeedMs(OrdnanceDesign design, Entity body, ModDataStore? data)
+        => SafeSpeeds.GetOrAdd((design.UniqueID, body.Id), _ =>
+        {
+            var air = EntryAir.Of(body);
+            if (air == null)
+                return double.PositiveInfinity;
+            double fuel = Math.Max(0, design.WetMass - design.DryMass);
+            double reserve = design.ExaustVelocity > 0 ? Math.Min(fuel, design.DryMass * (Math.Exp(TerminalReserveMs / design.ExaustVelocity) - 1)) : 0;
+            double safe = double.PositiveInfinity;
+            foreach (double angle in new[] { MinEntryAngleDeg, 30, 45 })
+            {
+                bool Survives(double speed) => MissileEntry.Run(air, design.Components, data, design.BodyDiameter_m, design.DryMass + reserve, reserve,
+                    design.ExaustVelocity * design.BurnRate, design.ExaustVelocity, speed, angle, MissileEntry.CasingOf(design, data), retro: true).Survives;
+                double lo = SafeSpeedLowMs, hi = SafeSpeedHighMs;
+                if (Survives(hi))
+                    continue;
+                if (!Survives(lo))
+                    return 0;
+                for (int i = 0; i < 14; i++)
+                {
+                    double mid = (lo + hi) / 2;
+                    if (Survives(mid))
+                        lo = mid;
+                    else
+                        hi = mid;
+                }
+                safe = Math.Min(safe, lo);
+            }
+            return safe;
+        });
+
+    /// <summary>
+    /// The speed the brake of a missile of <paramref name="design"/> stops at over <paramref name="body"/> (<see cref="Ground.BrakeToMs"/>):
+    /// with <see cref="GroundAttackBrake.CasingSafe"/> its <see cref="SafeEntrySpeedMs"/> × <see cref="CasingSafeMargin"/>; with
+    /// <see cref="GroundAttackBrake.None"/> infinity (no brake).
+    /// </summary>
+    public static double BrakeToMsFor(OrdnanceDesign design, Entity body, ModDataStore? data)
+        => ElectronicsSuite.Of(design.Components)?.Brake == GroundAttackBrake.None ? double.PositiveInfinity : SafeEntrySpeedMs(design, body, data) * CasingSafeMargin;
 
     /// <summary>
     /// How far over the ground a missile's fall through the air carries it from where it comes into the air
@@ -162,15 +232,19 @@ public static class GroundAttackGuidance
     /// </summary>
     public static bool BrakeNow(Vector3 p, Vector3 v, Ground g, Motor m, double massKg, double brakeDvMs)
     {
-        if (!(brakeDvMs > 0) || !(m.ThrustN > 0) || !(massKg > 0) || !(m.ExhaustMs > 0))
+        if (!(m.ThrustN > 0) || !(massKg > 0) || !(m.ExhaustMs > 0))
             return false;
         double r = p.Length();
         double down = -Vector3.Dot(v, p) / r;
         if (!(down > 0))
             return false;
-        double burn = m.ExhaustMs * massKg / m.ThrustN * (1 - Math.Exp(-brakeDvMs / m.ExhaustMs));
-        return (r - g.TopR) / down <= burn + BrakeMarginS;
+        double burn = m.ExhaustMs * massKg / m.ThrustN * (1 - Math.Exp(-Math.Max(0, brakeDvMs) / m.ExhaustMs));
+        // With nothing to brake the terminal corrections still start in time.
+        return (r - g.TopR) / down <= Math.Max(burn + BrakeMarginS, brakeDvMs > 0 ? 0 : TerminalLeadS);
     }
+
+    /// <summary>A missile with no brake to burn starts its terminal corrections this long before the top of the air, s.</summary>
+    public const double TerminalLeadS = 30;
 
     /// <summary>Where a straight path from <paramref name="p"/> along <paramref name="v"/> meets a sphere of <paramref name="radiusM"/>; the point under it when it misses.</summary>
     public static Vector3 StraightDown(Vector3 p, Vector3 v, double radiusM)
@@ -228,9 +302,10 @@ public static class GroundAttackGuidance
                 wentDown = true;
             else if (wentDown && radial > 0)
                 break;
-            if (!braking && dvLeft > 0 && BrakeNow(p, v, g, m, mass, dvLeft))
+            if (!braking && dvLeft > 0 && BrakeAmount(p, v, g, dvLeft) is var amount && amount > 0 && BrakeNow(p, v, g, m, mass, amount))
                 braking = true;
-            bool thrusting = braking && dvLeft > 0 && m.ThrustN > 0 && mass > 0;
+            // It brakes until it would come into the air at the speed it brakes to (Ground.BrakeToMs), or its brake is spent.
+            bool thrusting = braking && dvLeft > 0 && m.ThrustN > 0 && mass > 0 && TopSpeed(p, v, g) > g.BrakeToMs;
             double acc = thrusting ? m.ThrustN / mass : 0;
             double h = Math.Clamp(0.02 * (r - g.TopR) / Math.Max(v.Length(), 1), 0.01, thrusting ? 1 : 5);
             if (thrusting)
@@ -463,7 +538,9 @@ public static class GroundAttackGuidance
         if (block is GroundStrike.StrikeBlock.NotInOrbit or GroundStrike.StrikeBlock.TooHigh)
             return null;
         var motor = new Motor(design.ExaustVelocity * design.BurnRate, design.ExaustVelocity);
-        return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, GroundOf(geometry, design, launcher.Manager?.Game.StartingGameData), motor, design.WetMass, design.DeltaV_ms, kickMs);
+        var data = launcher.Manager?.Game.StartingGameData;
+        var ground = GroundOf(geometry, design, data) with { BrakeToMs = BrakeToMsFor(design, geometry.Body, data) };
+        return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs);
     }
 
     /// <summary>The design has ground attack guidance and an engine it can shut off and relight.</summary>

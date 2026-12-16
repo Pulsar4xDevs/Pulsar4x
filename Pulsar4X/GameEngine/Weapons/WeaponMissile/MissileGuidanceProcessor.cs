@@ -181,8 +181,10 @@ namespace Pulsar4X.Weapons
         /// <item>At the top of the air (the ground on an airless body) its path is carried on down on its curved fall: within
         /// <see cref="GroundAttackGuidance.HitRadiusM"/> of the colony it strikes it on contact (the sink then flies it through the
         /// air, braking with any fuel left), else it comes down on open ground and reports how far off.</item>
-        /// <item>Braking: it burns its Δv left but the terminal reserve against its path, tilted by the course correction it predicts each
-        /// second; then the reserve corrects, each second.</item>
+        /// <item>Braking: it burns against its path, tilted by the course correction it predicts each second, until it would come into
+        /// the air at the speed its design brakes to (<see cref="GroundAttackGuidance.BrakeToMsFor"/>; never the terminal reserve); then
+        /// the reserve corrects, each second. A missile that does not brake starts those corrections
+        /// <see cref="GroundAttackGuidance.TerminalLeadS"/> before the air.</item>
         /// <item>Else it starts braking when <see cref="GroundAttackGuidance.BrakeNow"/> says so, or, every
         /// <see cref="GroundAttackGuidance.CourseCheckS"/> while not burning, burns the course correction.</item>
         /// </list>
@@ -215,6 +217,7 @@ namespace Pulsar4X.Weapons
                 Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM)
             {
                 Air = design != null ? GroundAttackGuidance.AirPath.For(design, body, game.StartingGameData) : null,
+                BrakeToMs = design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
             };
 
             bool burningNow = move.ManuverDeltaV.Length() > 0;
@@ -280,16 +283,20 @@ namespace Pulsar4X.Weapons
             var motor = new GroundAttackGuidance.Motor(tank?.ThrustInNewtons ?? 0, tank?.ExhaustVelocity ?? 0);
             bool hasDv = dvLeft > ThrustToTargetCmd.MinDeltaV_ms;
 
-            double brakeDv = GroundAttackGuidance.BrakeDv(dvLeft);
-            if (!db.Braking && brakeDv > ThrustToTargetCmd.MinDeltaV_ms && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakeDv))
+            // Its brake: down to the speed it brakes to (casing-safe or none), of all it has but the terminal reserve.
+            double brakeDv = GroundAttackGuidance.BrakeAmount(p, v, ground, GroundAttackGuidance.BrakeDv(dvLeft));
+            bool brakes = brakeDv > ThrustToTargetCmd.MinDeltaV_ms;
+            if (!db.Braking && hasDv && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakes ? brakeDv : 0))
             {
                 db.Braking = true;
-                ShipCombatLog.NoteMissileReport(missile, $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s.", now);
+                ShipCombatLog.NoteMissileReport(missile, brakes
+                    ? $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s."
+                    : $"on its terminal run at {name} at {v.Length():0} m/s, not braking.", now);
             }
             if (db.Braking)
             {
                 var burn = Vector3.Zero;
-                if (brakeDv > ThrustToTargetCmd.MinDeltaV_ms)
+                if (brakes)
                 {
                     // Against its path, tilted by the correction the prediction with the brake asks for.
                     var fix = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, braking: true);

@@ -379,6 +379,14 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
   5 s. It burns against its path, tilted each second by the correction the prediction asks for, and keeps
   `TerminalReserveMs` 150 m/s back. The reserve then corrects to `TerminalAimM` 3 m, each second, down to the top of the air. What is
   left there brakes in the air (`EntryThrust.Retro`).
+- **How much it brakes** (strike follow-ups 2, item 1). One design choice on the electronics suite, `Ground Attack Brake`
+  (`ElectronicsSuite.Brake`, a dropdown in the component designer): `CasingSafe` (the default) brakes only until it would come into
+  the air at 90 % (`CasingSafeMargin`) of the fastest its casing survives at (`SafeEntrySpeedMs`: `MissileEntry` bisected, the
+  slowest of 15°, 30° and 45°, kept per design and body); `None` does not brake, so a kinetic or penetrator missile keeps its speed,
+  and starts its terminal corrections 30 s before the air. Never more than all but the terminal reserve. The brake stops on the
+  coasting speed it would reach the air at (energy: v² + 2μ(1/r_top − 1/r)). Fuel left burns on in the air only while it is
+  faster than its design brakes to. The QA missile's casing survives 4.3 km/s, so casing-safe aims at 3.9 km/s; its fuel runs out
+  first (4.2 km/s), as before. With `None` it comes in at 6.7 km/s and its casing burns through (the frag warhead goes off in the air).
 - **Strike.** When the prediction reaches the top of the air within the next second, the strike is resolved there (not at the tick
   after, which on a 15° path moves the ground point by kilometres). Within 1 km of the site it strikes on contact, with its velocity
   against the turning ground; otherwise it reports where it came down. The fire control's aim slot is carried
