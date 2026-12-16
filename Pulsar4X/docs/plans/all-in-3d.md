@@ -97,3 +97,17 @@ Found by reading `AutoLayoutSolver`, `HullContour`, `LayoutRules`, `LayoutSnap` 
   - **Miner.** It gets a 30° side slope. That uses the new optional `Layout` field of a JSON ship design (the API's `ShipLayoutRules`, applied as the design's overrides; a bad value is a mod load error). Its neck is the small bow parts ahead of two 10 m-wide tanks. A lower target aspect does not move them (each tank is as wide as the hull), so a real fix would rearrange the design's parts (a question for Jon).
   - **Lists and tests.** The new bay is in the warp-tech and early-tech colony design lists and in the two test fixtures that build the Freighter by hand. `ModLoaderTests`' density floor is now 50 kg/m³, since phase B's ntp is 70.85.
   - **Tests.** `ComponentTemplateShapesTests.TankerAndFreighter_AreMirrored_AndTheMinerKeepsItsSideSlope`.
+- Phase G: measured; no code change. Warm numbers, median of 7 fresh Sanctum Adroit Gunships, one 0.5 kg railgun slug at 15 km/s from port, single thread, this laptop, Debug build:
+
+  | Per hit | Gas on | Gas off |
+  | --- | --- | --- |
+  | Whole `ResolveAndApply` | 25.1 ms | 11.9 ms |
+  | Engine `PrepareScene` | 2.5 ms | 2.3 ms |
+  | Engine `Resolve` | 24.1 ms | 2.4 ms |
+  | `Resolve` with a full replay | 27.5 ms | 2.9 ms |
+  | Engine `CaptureState` | 4.9 ms | 1.8 ms |
+  | Pulsar's scene build (once per hit) | 3.7 ms | 3.7 ms |
+
+  The scene build's 3.7 ms splits into slots' `AddComponent` 1.6, `Hash` 1.4, armour and slice 0.5, and the rest under 0.1 each. Apply and the rest come to about 1.5 ms. So Pulsar's own share is about 5 ms a hit, and gas is almost all engine time: 22 ms of `Resolve` and 3 ms of `CaptureState`. The one big Pulsar-side saving is to cache a ship's scene between hits (agent notes, "A ship's damage scene is built afresh for every hit"); the hash text cannot be cheapened without dropping saved blobs. The earlier figure of 67 ms against 21 ms was the plugin test's first hits, which include warm-up. In the same test now: kinetic 38.8 / 17.4 ms.
+
+  For Marie, the engine hot spots: the gas step in a kinetic hit, about 9 times the hit's gas-off cost; `CaptureState` with gas, the gas field serialised (2.7 × the gas-off blob time); and the replay with gas, +3.4 ms against +0.5 ms gas off.
