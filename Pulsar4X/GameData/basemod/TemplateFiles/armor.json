@@ -34,7 +34,7 @@
       "UniqueID": "hdpe-armor",
       "Name": "HDPE (plastic)",
       "ResourceID": "plastic",
-      "PartMatUniqueID": "plastic",
+      "PartMatUniqueID": "hdpe",
       "Albedo": 0.35,
       "PhotonReflectivity": {
         "WavelengthMin_nm": 100,

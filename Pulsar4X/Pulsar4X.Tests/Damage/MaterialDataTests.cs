@@ -175,10 +175,10 @@ public class MaterialDataTests
 
         // A blend takes the product of the part that brings the most heat.
         var al = table.PartMatProfile("aluminum");
-        var plastic = table.PartMatProfile("plastic");
-        var mostlyAl = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["aluminum"] = 9, ["plastic"] = 1 }, id => id == "aluminum" ? al : plastic);
+        var plastic = table.PartMatProfile("hdpe");
+        var mostlyAl = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["aluminum"] = 9, ["hdpe"] = 1 }, id => id == "aluminum" ? al : plastic);
         Assert.That(mostlyAl.CombustionProduct, Is.EqualTo("ceramic"));
-        var mostlyPlastic = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["aluminum"] = 1, ["plastic"] = 1 }, id => id == "aluminum" ? al : plastic);
+        var mostlyPlastic = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["aluminum"] = 1, ["hdpe"] = 1 }, id => id == "aluminum" ? al : plastic);
         Assert.That(mostlyPlastic.CombustionProduct, Is.Null, "plastic brings more heat: the hydrocarbon rule");
     }
 
@@ -261,6 +261,8 @@ public class MaterialDataTests
         Assert.That(delrin.DensityKgM3, Is.EqualTo(1410));
         Assert.That(hdpe.DensityKgM3, Is.EqualTo(950));
         Assert.That(hdpe.Key, Is.Not.EqualTo(delrin.Key), "two materials, two keys in the scene's library");
+        Assert.That(store.Armor["hdpe-armor"].PartMatUniqueID, Is.EqualTo("hdpe"), "HDPE is a material of its own, not named after the plastic (Delrin) resource");
+        Assert.That(store.ParticleMaterials.ContainsKey("plastic"), Is.False);
         Assert.That(hdpe.YieldStrengthPa, Is.LessThan(delrin.YieldStrengthPa));
         Assert.That(store.Armor["plastic-armor"].Name, Does.Contain("Delrin"));
         Assert.That(store.Armor["hdpe-armor"].Name, Does.Contain("HDPE"));
