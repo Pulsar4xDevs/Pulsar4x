@@ -152,6 +152,8 @@ namespace Pulsar4X.Client
             public float[] Shades = Array.Empty<float>();
             public int[] Contents = Array.Empty<int>();
             public (int A, int B)[] Rims = Array.Empty<(int, int)>();
+            /// <summary>A structural module's struts as lines end to end, so a strut a few centimetres thick still shows.</summary>
+            public (Vector3 A, Vector3 B)[] Struts = Array.Empty<(Vector3, Vector3)>();
         }
 
         ReplayModel3D? _solidModel;
@@ -205,6 +207,8 @@ namespace Pulsar4X.Client
             "Sensor" => new(0.45f, 0.92f, 0.90f),
             "Weapon" => new(0.82f, 0.82f, 0.82f),
             "Cargo" => new(0.62f, 0.45f, 0.28f),
+            // Structural supports: bright, as they are thin.
+            "Structure" => new(1.00f, 0.62f, 0.15f),
             // A colony site's facility kinds (ColonyImpact.ReplayModel).
             "habitat" => new(0.95f, 0.95f, 0.85f),
             "mine" => new(0.70f, 0.55f, 0.35f),
@@ -343,7 +347,15 @@ namespace Pulsar4X.Client
                 int contents = 0;
                 foreach (var s in solids)
                     Tessellate(s, s.IsContents ? ++contents : 0, tris, rims);
-                _solidMeshes.Add(Index(tris, rims));
+                var mesh = Index(tris, rims);
+                if (m.Category == "Structure")
+                    mesh.Struts = solids.Select(x =>
+                    {
+                        var axis = Vector3.Normalize(new Vector3((float)x.Solid.AxisM.X, (float)x.Solid.AxisM.Y, 0));
+                        var half = axis * (float)(x.Solid.LengthM / 2);
+                        return (V(x.Solid.CenterM) - half, V(x.Solid.CenterM) + half);
+                    }).ToArray();
+                _solidMeshes.Add(mesh);
             }
         }
 
@@ -676,6 +688,8 @@ namespace Pulsar4X.Client
                 {
                     foreach (var (a3, b3) in mesh.Rims)
                         Line(cam, mesh.Points[a3], mesh.Points[b3], edgeColours[i], 1f);
+                    foreach (var (a3, b3) in mesh.Struts)
+                        Line(cam, a3, b3, edgeColours[i], 2.5f);
                     continue;
                 }
                 Corners(model.Modules[i], corners);

@@ -297,6 +297,49 @@ public class Designer3DTests
     }
 
     /// <summary>
+    /// designer-fixes item 4: a support's struts join the two parts in 3D: each lies within the section the part it holds and the
+    /// part it stands on share (after radial stacking), across the gap between them; and the struts are drawn in their own colour.
+    /// </summary>
+    [TestCase("Cargo Courier")]
+    [TestCase("Tanker")]
+    public void ASupportsStruts_JoinTheTwoParts_In3D(string name)
+    {
+        var design = Stock(name);
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        var supports = ShipSupports.Of(design, design.Layout, _info.Data, _store);
+        Assert.That(supports, Is.Not.Empty);
+        (double MinY, double MaxY, double MinZ, double MaxZ) Section(string slot)
+        {
+            var own = scene.Geometry3D!.Modules.Where(v => v.SlotId == slot && v.ZoneId is not ("warp-ring" or "warp-spoke")).ToList();
+            return (own.Min(v => v.CenterM.Y - v.HalfExtentsM.Y), own.Max(v => v.CenterM.Y + v.HalfExtentsM.Y),
+                own.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), own.Max(v => v.CenterM.Z + v.HalfExtentsM.Z));
+        }
+        int joined = 0;
+        foreach (var support in supports)
+        {
+            var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == support.Id).ToList();
+            Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
+            var fore = Section(support.ForeSlotId);
+            var aft = Section(support.AftSlotId);
+            double y0 = Math.Max(fore.MinY, aft.MinY), y1 = Math.Min(fore.MaxY, aft.MaxY), z0 = Math.Max(fore.MinZ, aft.MinZ), z1 = Math.Min(fore.MaxZ, aft.MaxZ);
+            if (y1 - y0 < 2 * support.StrutDiameterM || z1 - z0 < 2 * support.StrutDiameterM)
+                continue; // the two share no section in 3D: the struts stand as in the plan
+            joined++;
+            foreach (var strut in struts)
+            {
+                Assert.That(strut.CenterM.Y - strut.HalfExtentsM.Y, Is.GreaterThanOrEqualTo(y0 - 1e-9));
+                Assert.That(strut.CenterM.Y + strut.HalfExtentsM.Y, Is.LessThanOrEqualTo(y1 + 1e-9));
+                Assert.That(strut.CenterM.Z - strut.HalfExtentsM.Z, Is.GreaterThanOrEqualTo(z0 - 1e-9));
+                Assert.That(strut.CenterM.Z + strut.HalfExtentsM.Z, Is.LessThanOrEqualTo(z1 + 1e-9));
+                Assert.That(strut.CenterM.X, Is.EqualTo(support.PlanRect.Centre.X).Within(1e-9), "across the gap");
+            }
+        }
+        Assert.That(joined, Is.GreaterThan(supports.Count / 2), "most supports join parts that share a section");
+        Assert.That(DesignModel3D.CategoryOf(ModuleRole.Structure), Is.EqualTo("Structure"));
+        Assert.That(XRayRenderer.CategoryColour("Structure"), Is.Not.EqualTo(XRayRenderer.CategoryColour("Other")), "the struts have a colour of their own");
+    }
+
+    /// <summary>
     /// designer-fixes item 5: a warp ring has four spokes (port, top, starboard, bottom) from the ring in through the armour, and the
     /// designers' 3D views draw its loop of beads as one solid torus.
     /// </summary>

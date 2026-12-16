@@ -143,14 +143,14 @@ public static class ShipSceneBuilder
         }
 
         // The structural supports (ShipSupports): in the plan, a strip along each side of the gap a support spans (two of its four
-        // struts seen from above); in 3D, its four struts as cylinders along the ship.
+        // struts seen from above); in 3D, its four struts as cylinders along the ship (SupportVolumes, once the parts' solids are placed).
         var supports = ShipSupports.Of(design, layout, design.LayoutFaction?.Data, data);
-        var supportVolumes = new List<ModuleVolume3D>();
+        MaterialProfile? support = null;
         if (supports.Count > 0)
         {
             // The material's resource, as a component of it would be (armour keys are the plates'); the default material without a PartMat.
             var supportMaterial = ShipSupports.MaterialOf(design, design.LayoutFaction?.Data)!;
-            var support = DamageMaterials.FromShape(MaterialTable.PartMatIdOf(data, supportMaterial.ResourceID) != null
+            support = DamageMaterials.FromShape(MaterialTable.PartMatIdOf(data, supportMaterial.ResourceID) != null
                 ? table.ProfileOf(supportMaterial.ResourceID)
                 : table.PartMatProfile(MaterialKeys.DefaultMaterialId));
             materials[support.Key] = support;
@@ -159,24 +159,11 @@ public static class ShipSceneBuilder
                 var r = s.PlanRect;
                 double d = Math.Min(s.StrutDiameterM, r.Width / 2);
                 double offset = Math.Max(0, r.Width / 2 - d / 2);
-                double z = Math.Min(offset, depth / 2 - d / 2);
-                double volume = s.StrutAreaM2 * r.Length;
                 foreach (int side in new[] { 1, -1 })
                 {
                     double y = r.Centre.Y + side * offset;
                     blocks.Add(new SceneBlock(s.Id, BlockShape.Rectangle, new Rect2d(r.MinX, y - d / 2, r.Length, d), support.Key,
                         BondKind.Welded, BlockContents.Structure, s.MassKg / 2));
-                    foreach (int up in new[] { 1, -1 })
-                    {
-                        var centre = new Vec3d(r.Centre.X, y, up * z);
-                        supportVolumes.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(r.Length / 2, d / 2, d / 2), support.Key,
-                            s.MassKg / ShipSupports.StrutsPerSupport, BlockContents.Structure)
-                        {
-                            ZoneId = "strut",
-                            VolumeM3 = volume,
-                            Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(1, 0, 0), r.Length, d, d, volume),
-                        });
-                    }
                 }
             }
         }
@@ -205,7 +192,8 @@ public static class ShipSceneBuilder
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
         StackRadially(volumes, storedVolumes, layout, liveParts);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
-        volumes.AddRange(supportVolumes);
+        if (support != null)
+            volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
         var geometry = Geometry3D(slice, volumes, armor, t);
         string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
@@ -603,6 +591,54 @@ public static class ShipSceneBuilder
         var c = placement.RectM.Centre;
         double minX = Math.Min(a.X, b.X), minY = Math.Min(a.Y, b.Y);
         return new Rect2d(c.X + minX, c.Y + minY, Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
+    }
+
+    /// <summary>
+    /// Each support's four struts in 3D: cylinders along the ship across the gap it spans in the plan, at the corners of the section the
+    /// part it holds and the part it stands on share in 3D (their solids' boxes after radial stacking, Y and Z), inset by half a strut,
+    /// so the struts join the two parts; where the two share no section, at the corners of a square as wide as the plan width it spans
+    /// (no taller than the slice is deep).
+    /// </summary>
+    static List<ModuleVolume3D> SupportVolumes(List<SupportStrut> supports, List<ModuleVolume3D> volumes, double depth, string materialKey)
+    {
+        (double MinY, double MaxY, double MinZ, double MaxZ)? Section(string slotId)
+        {
+            var own = volumes.Where(v => v.SlotId == slotId && v.ZoneId is not ("warp-ring" or "warp-spoke")).ToList();
+            if (own.Count == 0)
+                return null;
+            return (own.Min(v => v.CenterM.Y - v.HalfExtentsM.Y), own.Max(v => v.CenterM.Y + v.HalfExtentsM.Y),
+                own.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), own.Max(v => v.CenterM.Z + v.HalfExtentsM.Z));
+        }
+        var struts = new List<ModuleVolume3D>();
+        foreach (var s in supports)
+        {
+            var r = s.PlanRect;
+            double d = Math.Min(s.StrutDiameterM, r.Width / 2);
+            double minY = r.MinY, maxY = r.MaxY, minZ = -Math.Min(r.Width, depth) / 2, maxZ = Math.Min(r.Width, depth) / 2;
+            if (Section(s.ForeSlotId) is { } fore && Section(s.AftSlotId) is { } aft)
+            {
+                double y0 = Math.Max(fore.MinY, aft.MinY), y1 = Math.Min(fore.MaxY, aft.MaxY);
+                double z0 = Math.Max(fore.MinZ, aft.MinZ), z1 = Math.Min(fore.MaxZ, aft.MaxZ);
+                if (y1 - y0 >= 2 * d && z1 - z0 >= 2 * d)
+                    (minY, maxY, minZ, maxZ) = (y0, y1, z0, z1);
+            }
+            double cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+            double offsetY = Math.Max(0, (maxY - minY) / 2 - d / 2), offsetZ = Math.Max(0, (maxZ - minZ) / 2 - d / 2);
+            double volume = s.StrutAreaM2 * r.Length;
+            foreach (int side in new[] { 1, -1 })
+                foreach (int up in new[] { 1, -1 })
+                {
+                    var centre = new Vec3d(r.Centre.X, cy + side * offsetY, cz + up * offsetZ);
+                    struts.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(r.Length / 2, d / 2, d / 2), materialKey,
+                        s.MassKg / ShipSupports.StrutsPerSupport, BlockContents.Structure)
+                    {
+                        ZoneId = "strut",
+                        VolumeM3 = volume,
+                        Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(1, 0, 0), r.Length, d, d, volume),
+                    });
+                }
+        }
+        return struts;
     }
 
     /// <summary>The share of a warp drive's volume and mass that is its ring (<see cref="AddWarpRings"/>).</summary>

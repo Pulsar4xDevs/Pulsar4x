@@ -220,6 +220,9 @@ namespace Pulsar4X.Client
         List<string> _checkLines = new();
         Dictionary<string, string> _names = new();
         HashSet<string> _errorSlots = new();
+        // The structural supports (ShipSupports), drawn over the parts; recomputed with the check, or when the support material changes.
+        List<SupportStrut> _supports = new();
+        string? _supportsMaterial;
 
         /// <summary>
         /// Draws the editor in <paramref name="size"/> pixels. True when the layout was edited (the design is unsaved).
@@ -239,7 +242,7 @@ namespace Pulsar4X.Client
 
             edited |= Toolbar(design, data, faction);
             layout = design.Layout!;
-            Refresh(design, data, layout);
+            Refresh(design, data, layout, faction);
 
             var style = ImGui.GetStyle();
             float top = ImGui.GetFrameHeightWithSpacing();
@@ -401,10 +404,12 @@ namespace Pulsar4X.Client
                 otherDesign);
         }
 
-        void Refresh(ShipDesign design, ModDataStore? data, ShipLayout layout)
+        void Refresh(ShipDesign design, ModDataStore? data, ShipLayout layout, FactionInfoDB? faction)
         {
-            if (ReferenceEquals(layout, _checkedLayout))
+            if (ReferenceEquals(layout, _checkedLayout) && design.SupportMaterialId == _supportsMaterial)
                 return;
+            _supports = ShipSupports.Of(design, layout, faction?.Data, data);
+            _supportsMaterial = design.SupportMaterialId;
             _check = design.ValidateLayout(data);
             _names = ShipDesignLayout.SlotNames(design);
             _checkLines = ShipDesignLayout.Describe(_check, _names);
@@ -695,6 +700,23 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // The structural supports over the parts: each a strip along both sides of the gap it spans (two of its four struts
+            // seen from above), at least 2 px wide so a strut of a few centimetres shows.
+            uint supportColour = ImGui.GetColorU32(SupportColour);
+            foreach (var support in _supports)
+            {
+                var r = support.PlanRect;
+                double d = Math.Min(support.StrutDiameterM, r.Width / 2);
+                double offset = Math.Max(0, r.Width / 2 - d / 2);
+                foreach (int side in new[] { 1, -1 })
+                {
+                    var (a, b) = t.ToScreen(new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
+                    var centre = (a + b) / 2;
+                    var half = Vector2.Max((b - a) / 2, new Vector2(1f, 1f));
+                    draw.AddRectFilled(centre - half, centre + half, supportColour);
+                }
+            }
+
             ScaleBar(draw, t, origin, size);
             draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "STARBOARD -Y");
             draw.AddText(origin + new Vector2(8f, size.Y - 2 * ImGui.GetTextLineHeight() - 14f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
@@ -909,12 +931,15 @@ namespace Pulsar4X.Client
             draw.AddText(a + new Vector2(px + 4f, -8f), colour, $"{m:0.###} m");
         }
 
+        /// <summary>The supports' colour in the plan: the 3D views' Structure colour.</summary>
+        static readonly Vector4 SupportColour = new(1.00f, 0.62f, 0.15f, 0.95f);
+
         static void Legend(ImDrawListPtr draw, Vector2 origin, Vector2 size)
         {
             float lineHeight = ImGui.GetTextLineHeight();
             var groups = Enum.GetValues<LayoutColourGroup>();
             var at = origin + new Vector2(size.X - 112f, 4f);
-            if (size.Y < groups.Length * (lineHeight + 1f) + 30f || size.X < 320f)
+            if (size.Y < (groups.Length + 1) * (lineHeight + 1f) + 30f || size.X < 320f)
                 return;
             foreach (var group in groups)
             {
@@ -922,6 +947,8 @@ namespace Pulsar4X.Client
                 draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(Styles.NeutralColor), ShipLayoutView.LabelOf(group));
                 at.Y += lineHeight + 1f;
             }
+            draw.AddRectFilled(at + new Vector2(0, 3f), at + new Vector2(9f, lineHeight - 2f), ImGui.GetColorU32(SupportColour));
+            draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(Styles.NeutralColor), "Supports");
         }
     }
 }
