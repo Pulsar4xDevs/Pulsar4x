@@ -55,6 +55,15 @@ namespace Pulsar4X.Client
         /// <summary>The Log tab's filters, shared by every ship, fleet and colony log; the tab works on this instance.</summary>
         public LogFilter ShipLogFilter { get; set; } = new();
 
+        /// <summary>Hit Replay viewer: what the camera does when a combined replay moves on to its next hit (Free, Follow target or Auto-frame each hit).</summary>
+        public ReplayCameraMode ReplayCameraMode { get; set; } = ReplayCameraMode.Free;
+
+        /// <summary>Hit Replay viewer: real seconds a camera move between hits takes (eased); 0 cuts.</summary>
+        public float ReplayCameraTransitionS { get; set; } = 0.75f;
+
+        /// <summary>Hit Replay viewer: real seconds one hit of a frame replay plays in, on screen and in a video; 0 keeps 0.6 s per engine frame.</summary>
+        public float ReplayHitSeconds { get; set; } = 4f;
+
         // Input Settings
         public bool MouseInvertY { get; set; } = false;
         public float MouseSensitivity { get; set; } = 1.0f;
@@ -168,5 +177,16 @@ namespace Pulsar4X.Client
         public string GetTimeFormat() => DateDisplay.TimeFormat(TimeStyle, seconds: true);
         public string GetDateFormat() => DateDisplay.DateFormat(DateStyle);
         public string GetDateTimeFormat() => GetDateFormat() + " " + GetTimeFormat();
+    }
+
+    /// <summary>What the Hit Replay viewer's camera does when a combined replay moves on to its next hit or segment.</summary>
+    public enum ReplayCameraMode
+    {
+        /// <summary>The camera stays where the player left it.</summary>
+        Free,
+        /// <summary>The camera moves with the hit, keeping the player's angles, zoom and offset from it.</summary>
+        FollowTarget,
+        /// <summary>The camera moves to frame each new hit.</summary>
+        AutoFrame,
     }
 }

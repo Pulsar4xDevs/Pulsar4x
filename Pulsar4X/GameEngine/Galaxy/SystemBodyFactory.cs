@@ -1697,6 +1697,8 @@ namespace Pulsar4X.Galaxy
         {
             // get the gas list:
             var gases = new WeightedList<GasBlueprint>();
+            // gases that may only be trace gases, added to the list once the primary and secondary gas are chosen:
+            var traceOnlyGases = new WeightedList<GasBlueprint>();
 
             // creat a gas list for this planet, it should not include any gases that are too light or which would boil away due to too high temp.
             foreach (var possibleGas in dataStore.AtmosphericGas)
@@ -1706,7 +1708,14 @@ namespace Pulsar4X.Galaxy
                     // then it is too cold for this gas to boil off
                     if (possibleGas.Value.MinGravity < bodyMassDB.SurfaceGravity)
                     {
-                        gases.Add(possibleGas.Value.Weight, possibleGas.Value);
+                        // and a gas with a MinTemperature (e.g. iodine, solid when cold) needs a body at least that hot:
+                        if (possibleGas.Value.MinTemperature is { } minTemperature && body.BaseTemperature < minTemperature)
+                            continue;
+
+                        if (possibleGas.Value.TraceOnly == true)
+                            traceOnlyGases.Add(possibleGas.Value.Weight, possibleGas.Value);
+                        else
+                            gases.Add(possibleGas.Value.Weight, possibleGas.Value);
                     }
                 }
             }
@@ -1728,6 +1737,7 @@ namespace Pulsar4X.Galaxy
             gases.Remove(gas);
 
             // get the trace gases, note that we will not care so much about
+            gases.AddRange(traceOnlyGases);
             int noOfTraceGases = (int)GeneralMath.Clamp(Math.Round(5 * atmoModifer), 1, 5);
 
             // do another quick safty check:

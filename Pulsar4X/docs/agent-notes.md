@@ -217,14 +217,11 @@ Seen 2026-12-15 on `sensor-rework`. None of them comes from the sensor-rework-6 
 
 ### Hit Replay play test: what is still wrong
 
-2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Still open:
+2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Fixed on `replay-camera`: the plan arrows stopping short of the hull, a 3-hit combined replay in 3 parts, the export pacing (now seconds per hit). Still open:
 - **Cease fire on one fire control stands the whole ship down.** `SetOpenFireControlOrder` (CeaseFire) removes the ship's `GenericFiringWeaponsDB`, so the other fire controls stop too though they still say engaging. `GenericFiringWeaponsDB.RemoveWeapons` could drop just that fire control's weapons. Behaviour change: ask Jon.
-- **Plan view hit arrows stop short of the hull.** `DamageReplayWindow.HullPoint` aims at the scene's box (`ShipW` x `ShipH`), not the armour outline, so each arrow ends about 40 px outside the drawn hull.
 - **Plan view: DamageSim3D's rays and Pulsar's arrows do not line up along the ship.** The test hit's third shell is aimed at x = -0.3 L; its engine rays enter near -0.1 L. DamageSim3D uses its own hull and packs its own modules (§9.5 of the full-integration plan), so its frame is not the plan's. Not looked into further.
 - **DamageSim3D destroys modules after its last frame.** In the test hit, Crew Quarters r1.1 is 94.1 HP in the last frame (t = 0.074 s) and destroyed in the module status and the result. The viewer now shows the final status from the last frame on; the frames themselves are the engine's (for Marie).
 - **One 0.5 kg slug at 15 km/s destroys five modules on the Donnager** (both 3000 m³ fuel tanks and three crew quarters, by fire and leaks). Engine balance; for Marie and Jon to judge.
-- **Combined replay of 3 hits on one ship is 3 parts.** Each hit changes the scene hash (destroyed modules), so `DamageReplayMerge` starts a new segment each time; the hits play one after another instead of in one picture.
-- **Export pacing.** A 2 s, 6-hit combined fight replay exports as a 49.6 s video (0.6 s per engine frame step). See open question 5 of the replay-export report.
 - **System map at Ceres:** thick, jagged vertical blue bars under ship stacks at close zoom (an orbit line at extreme zoom?). Not looked into.
 
 
@@ -267,3 +264,6 @@ Done 2026-12-16 (job all-in-3d, phase B, Jon's direction): tanks are built from 
 ### Cargo transfer: bays' whole-number rates add, their ranges average
 
 2026-12-16. `StorageSpaceProcessor.CalcRateAndRange` adds each bay's `TransferRate_kgs`, an int cut from the template's fractional kg/s, and averages `TransferRange_ms`. Two 2500 m³ bays therefore give 2 kg/s against one 5000 m³ bay's 3 kg/s, and half the range. Seen in all-in-3d phase F (the Tanker and Freighter now carry a pair).
+### A mod's partial edit resets the entry's number and bool fields
+
+2026-12-14. Seen on `mod-data-cleanup` while splitting iodine from hydrogen sulphide. `ModLoader.ApplyModGeneric` copies every non-null property of an edit onto the existing entry. A `double`, `int` or `bool` is never null, so an edit that names only `Weight` of a gas also sets its `BoilingPoint`, `MeltingPoint`, `MinGravity` and the rest to 0 or false. `GasIdMigrationTests.AModThatEditsAnOldId_EditsTheRenamedGas` only checks a string field is kept. The new gas fields `MinTemperature` and `TraceOnly` are nullable to avoid it. Fix would be to apply only the fields present in the JSON payload. Not fixed.

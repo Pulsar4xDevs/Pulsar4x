@@ -267,6 +267,7 @@
         },
         {
           "Name": "Input Light",
+          "Better": "Higher",
           "Units": "W",
           "DescriptionFormula": "'Energy out put of a laser pulse'",
           "GuiHint": "GuiTextDisplay",
@@ -281,6 +282,7 @@
         },
         {
           "Name": "Conversion Efficency",
+          "Better": "Higher",
           "Units": "%",
           "DescriptionFormula": "'What percentage of input energy gets converted into light (tech)'",
           "GuiHint": "GuiTextDisplay",
@@ -288,6 +290,7 @@
         },
         {
           "Name": "Lense Emission",
+          "Better": "Higher",
           "Units": "%",
           "DescriptionFormula": "'What percentage of stored light is fired (tech)'",
           "GuiHint": "GuiTextDisplay",
@@ -295,6 +298,7 @@
         },
         {
           "Name": "Pulse Energy",
+          "Better": "Higher",
           "Units": "J",
           "DescriptionFormula": "'Energy output of a laser pulse'",
           "GuiHint": "GuiTextDisplay",
@@ -302,6 +306,7 @@
         },
         {
           "Name": "Thermal Output",
+          "Better": "Lower",
           "Units": "W",
           "DescriptionFormula": "'Waste Thermal heat output by laser'",
           "GuiHint": "GuiTextDisplay",

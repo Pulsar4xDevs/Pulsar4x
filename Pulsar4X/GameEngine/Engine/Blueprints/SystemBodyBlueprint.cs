@@ -100,5 +100,11 @@ public class SystemBodyBlueprint : Blueprint
     /// <summary>When true, this body has a seabed layer even if its hydrosphere is below the ocean threshold.</summary>
     public bool? Ocean { get; set; }
     public string? GenerateMinerals { get; set; }
+    /// <summary>
+    /// When true, every faction present at game start knows this body's crust at L2 (full, exact readings), with no
+    /// Crust Survey. Unset counts as true for <see cref="Pulsar4X.Api.CoreIds.EarthBody"/> only, so data written before
+    /// this flag still grants Earth's crust; false turns that off.
+    /// </summary>
+    public bool? KnownCrust { get; set; }
 
 }

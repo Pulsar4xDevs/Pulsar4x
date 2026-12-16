@@ -23,9 +23,9 @@ namespace Pulsar4X.GeoSurveys;
 /// </summary>
 public static class GeoSurveyLevels
 {
-    public const string CrustSurveyTechId = "tech-crust-survey";
-    public const string MantleSurveyTechId = "tech-mantle-survey";
-    public const string SeabedSurveyTechId = "tech-seabed-survey";
+    public const string CrustSurveyTechId = CoreIds.CrustSurveyTech;
+    public const string MantleSurveyTechId = CoreIds.MantleSurveyTech;
+    public const string SeabedSurveyTechId = CoreIds.SeabedSurveyTech;
 
     /// <summary>The tech that opens survey stations and mines for <paramref name="layer"/>.</summary>
     public static string SurveyTechId(DepositLayer layer) => layer switch
@@ -522,33 +522,41 @@ public static class GeoSurveyLevels
     }
 
     /// <summary>
-    /// Earth's crust is known at L2 (full, exact amounts) to every faction present at
-    /// game start. The scenario / Earth exemption grants this, not Crust Survey.
-    /// If Earth later has a survey record, starting factions are marked L2 there.
+    /// A body whose blueprint sets <c>KnownCrust</c> (Earth in the shipped Sol) has its crust known at L2 (full, exact
+    /// amounts) to every faction present at game start. The scenario / Earth exemption grants this, not Crust Survey.
+    /// If the body has a survey record, starting factions are marked L2 there. A blueprint that leaves the flag unset
+    /// counts only if it is <see cref="CoreIds.EarthBody"/>, so older data still grants Earth.
     /// </summary>
     public static void GrantEarthCrustToStartingFactions(Game? game)
     {
         if (game == null)
             return;
-        Entity? earth = null;
-        foreach (var system in game.Systems)
-        {
-            if (NameLookup.TryGetFirstEntityWithName(system, "Earth", out var body))
-            {
-                earth = body;
-                break;
-            }
-        }
-        if (earth == null || !earth.TryGetDataBlob<MineralsDB>(out var minerals))
+        // Bodies are matched to their blueprint by the blueprint's name, as the starting body is in GameSetup.Create.
+        var knownCrustNames = game.StartingGameData.SystemBodies.Values
+            .Where(b => b.KnownCrust ?? b.UniqueID == CoreIds.EarthBody)
+            .Select(b => b.Name)
+            .ToHashSet();
+        if (knownCrustNames.Count == 0)
             return;
 
-        foreach (var faction in game.Factions.Values)
+        foreach (var system in game.Systems)
         {
-            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
-                continue;
-            minerals.GrantFactionAccess(info.FactionMask);
-            if (earth.TryGetDataBlob<GeoSurveyableDB>(out var geo))
-                MarkComplete(geo, faction.Id, CrustLevel);
+            foreach (var bodyInfo in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
+            {
+                var body = bodyInfo.OwningEntity;
+                if (body == null || !knownCrustNames.Contains(body.GetDefaultName() ?? ""))
+                    continue;
+                if (!body.TryGetDataBlob<MineralsDB>(out var minerals))
+                    continue;
+                foreach (var faction in game.Factions.Values)
+                {
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                        continue;
+                    minerals.GrantFactionAccess(info.FactionMask);
+                    if (body.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+                        MarkComplete(geo, faction.Id, CrustLevel);
+                }
+            }
         }
     }
 

@@ -115,6 +115,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 1 kWh per kg of the main mineral plus any by-products (20 times the 0.05 kWh/kg extraction energy used for mineral prices). Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -161,6 +162,7 @@
         },
         {
           "Name": "MiningAmount",
+          "Better": "Higher",
           "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: five times the old general-mine per-mineral rate, times the Mining Production Efficiency multiplier at the moment you design it. Any by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"
@@ -293,6 +295,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 1 kWh per kg across the 15 minerals, at full accessibility (same intensity as a dedicated mine). Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -317,6 +320,7 @@
         },
         {
           "Name": "MiningAmount",
+          "Better": "Higher",
           "DescriptionFormula": "'Kilograms per day of each mineral on this body, before accessibility. Mining Production Efficiency multiplies it.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 100 * TechData('tech-mining-production')"
@@ -460,6 +464,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 1 kWh per kg of spice. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -752,6 +757,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Instruments, fume hoods and compute at standard funding: 1.5 MW. A working lab draws more with more funding (1.5x at level 2 up to 3x at level 5); with no project it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -766,12 +772,14 @@
         },
         {
           "Name": "Research Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Research points produced per day'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "5"
         },
         {
           "Name": "Cost Per Day",
+          "Better": "Lower",
           "DescriptionFormula": "'Base cost to operate the research lab per day'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "10000"
@@ -945,6 +953,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 144 kWh per refining point per day (process heat, pumps, chillers, HVAC, controls), drawn in full while a batch runs; idle it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -975,6 +984,7 @@
         },
         {
           "Name": "Refinery Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Refines at a rate of'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -1151,6 +1161,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 144 kWh per refining point per day (process heat, pumps, chillers, HVAC, controls), drawn in full while a batch runs; idle it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -1181,6 +1192,7 @@
         },
         {
           "Name": "Refinery Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Refines at a rate of'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -1321,6 +1333,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -1351,22 +1364,26 @@
         },
         {
           "Name": "Component Construction Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards components'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },            {
           "Name": "Installation Construction Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards installations'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
         {
           "Name": "Fighter Construction Points",
+          "Better": "Higher",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "0"
         },
         {
           "Name": "Ordnance Construction Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards ordnance'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -1526,6 +1543,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -1556,23 +1574,27 @@
         },
         {
           "Name": "Component Construction Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards components'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
         {
           "Name": "Installation Construction Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards installations'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
         {
           "Name": "Fighter Construction Points",
+          "Better": "Higher",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "0"
         },
         {
           "Name": "Ordnance Construction Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards ordnance'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -1705,6 +1727,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 75 kWh per assembly point per day plus a 250 kW yard hotel load (cranes, lighting, gantries), drawn in full while a hull is built; idle it draws 20 %. Refits share the yard and add nothing.'",
           "GuiHint": "GuiTextDisplay",
@@ -1726,6 +1749,7 @@
         },
         {
           "Name": "Ship Assembly Points",
+          "Better": "Higher",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Crew Size') * 0.2"
         },
@@ -1749,6 +1773,7 @@
         },
         {
           "Name": "Refit Points",
+          "Better": "Higher",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Crew Size') * 0.005"
         },
@@ -1879,6 +1904,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
@@ -2015,6 +2041,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
@@ -2266,6 +2293,7 @@
         },
         {
           "Name": "Dry Weight",
+          "Better": "Lower",
           "Units": "kg",
           "DescriptionFormula": "'The weight of the empty tank: the shell, built round the space it holds, plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
@@ -2393,6 +2421,7 @@
         },
         {
           "Name": "Tank Radius",
+          "Better": "Higher",
           "Units": "m",
           "DescriptionFormula": "'The radius of the tank. Its height is its diameter.'",
           "GuiHint": "GuiTextDisplay",
@@ -2455,6 +2484,7 @@
         },
         {
           "Name": "Dry Weight",
+          "Better": "Lower",
           "Units": "kg",
           "DescriptionFormula": "'The weight of the empty farm: the shell plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
@@ -2585,6 +2615,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
@@ -2748,6 +2779,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Cargo handling, 25 kW per kg/s of transfer rate: 250 kW at the default 10 kg/s, in line with the site-built spaceport.'",
           "GuiHint": "GuiTextDisplay",
@@ -2895,18 +2927,21 @@
       "Properties": [
         {
           "Name": "Support Colonists",
+          "Better": "Higher",
           "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "200"
         },
         {
           "Name": "Storage Amount",
+          "Better": "Higher",
           "DescriptionFormula": "'The amount of space that is dedicated to storage space. '",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "200"
         },
         {
           "Name": "Support Capacity",
+          "Better": "Higher",
           "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "400"
@@ -3105,12 +3140,14 @@
       "Properties": [
         {
           "Name": "Support Colonists",
+          "Better": "Higher",
           "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "4000"
         },
         {
           "Name": "Support Capacity",
+          "Better": "Higher",
           "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "8000"
@@ -3298,6 +3335,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
@@ -3444,6 +3482,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory (1.5 MW for 100 points a day). A level-1 prefab office (5 points) is 75 kW. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -3582,6 +3621,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory (1.5 MW for 100 points a day). A level-1 site office (8 points) is 120 kW. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -3731,6 +3771,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory and a construction office. A size-1 bay (5 points) is 75 kW. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -3878,6 +3919,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
@@ -4048,6 +4090,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'1 kWh per kg of food. The installed load equals the process capacity; a farm has no extra hotel load yet.'",
           "GuiHint": "GuiTextDisplay",
@@ -4217,6 +4260,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Sensor arrays and compute: about 20 kW at the smallest size.'",
           "GuiHint": "GuiTextDisplay",
@@ -4372,6 +4416,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Seismic sources, drilling rigs and compute: about 450 kW at the default size.'",
           "GuiHint": "GuiTextDisplay",
@@ -4526,6 +4571,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Sonar, submersibles, platform systems and compute: about 180 kW at the default size.'",
           "GuiHint": "GuiTextDisplay",
@@ -4681,6 +4727,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load, in the mantle: 2 kWh per kg of the main mineral plus any by-products, twice a surface mine. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -4728,6 +4775,7 @@
         },
         {
           "Name": "MiningAmount",
+          "Better": "Higher",
           "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: 0.6 times a surface mine of the same area, times the Mining Production Efficiency multiplier at the moment you design it. Mantle deposits are less accessible than the crust; Mantle Mining adds to that. A by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5 * 0.6"
@@ -4844,6 +4892,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Installed load, on the seabed: 1.5 kWh per kg of the main mineral plus any by-products, one and a half times a surface mine. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
@@ -4890,6 +4939,7 @@
         },
         {
           "Name": "MiningAmount",
+          "Better": "Higher",
           "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: the same as a surface mine of the same area, times the Mining Production Efficiency multiplier at the moment you design it. Seabed deposits are less accessible than the crust; Seabed Mining adds to that. A by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"

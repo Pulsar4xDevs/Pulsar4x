@@ -444,7 +444,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
         }
 
         // Description section
-        if(!string.IsNullOrEmpty(template.Formulas["Description"]))
+        if(template.Formulas.TryGetValue("Description", out var description) && !string.IsNullOrEmpty(description))
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.9f, 0.7f, 0.4f, 1.0f));
             ImGui.Text("📝 Description");
@@ -453,7 +453,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             ImGui.Spacing();
 
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.8f, 0.8f, 0.9f, 1.0f));
-            ImGui.TextWrapped(template.Formulas["Description"]);
+            ImGui.TextWrapped(description);
             ImGui.PopStyleColor();
         }
     }

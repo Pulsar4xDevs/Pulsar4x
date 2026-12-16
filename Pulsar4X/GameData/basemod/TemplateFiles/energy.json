@@ -110,6 +110,7 @@
         },
         {
           "Name": "Power Output",
+          "Better": "Higher",
           "Units": "Kw",
           "DescriptionFormula": "'in Kw'",
           "GuiHint": "GuiTextDisplay",
@@ -117,6 +118,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption kg per second at Max Output'",
           "GuiHint": "GuiTextDisplay",
@@ -266,6 +268,7 @@
         },
         {
           "Name": "Energy Storage",
+          "Better": "Higher",
           "Units": "KJ",
           "DescriptionFormula": "'Energy capacity of this part'",
           "GuiHint": "GuiTextDisplay",
@@ -273,6 +276,7 @@
         },
         {
           "Name": "C-Rate",
+          "Better": "Higher",
           "Units": "C",
           "DescriptionFormula": "'Lithium-ion pack: charges or discharges fully in about an hour (1C)'",
           "GuiHint": "GuiTextDisplay",
@@ -280,6 +284,7 @@
         },
         {
           "Name": "Charge Rate",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Highest power the battery takes in: capacity times C-rate, per hour'",
           "GuiHint": "GuiTextDisplay",
@@ -287,6 +292,7 @@
         },
         {
           "Name": "Discharge Rate",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Highest power the battery gives out: capacity times C-rate, per hour'",
           "GuiHint": "GuiTextDisplay",
@@ -294,6 +300,7 @@
         },
         {
           "Name": "Round-trip Efficiency",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Share of the charging energy that comes back out. The loss is taken while charging'",
           "GuiHint": "GuiTextDisplay",
@@ -438,6 +445,7 @@
         },
         {
           "Name": "Heat per kg",
+          "Better": "Higher",
           "Units": "kW/kg",
           "DescriptionFormula": "'Decay heat of Pu-238 when new, about 0.57 kW per kg'",
           "GuiHint": "GuiTextDisplay",
@@ -445,6 +453,7 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "Units": "percent",
           "DescriptionFormula": "'Thermoelectric conversion: 6% at level 0, +0.5 points per Conductors level'",
           "GuiHint": "GuiTextDisplay",
@@ -452,6 +461,7 @@
         },
         {
           "Name": "Power Output",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Output when new: fuel x heat per kg x efficiency. Halves every half-life.'",
           "GuiHint": "GuiTextDisplay",
@@ -459,6 +469,7 @@
         },
         {
           "Name": "Half-life",
+          "Better": "Higher",
           "Units": "years",
           "DescriptionFormula": "'Pu-238 half-life'",
           "GuiHint": "GuiTextDisplay",
@@ -466,6 +477,7 @@
         },
         {
           "Name": "Output after 20 years",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Output once the isotope has decayed for 20 years'",
           "GuiHint": "GuiTextDisplay",
@@ -473,6 +485,7 @@
         },
         {
           "Name": "Watt per kg",
+          "Better": "Higher",
           "Units": "Watt",
           "DescriptionFormula": "'Specific power when new'",
           "GuiHint": "GuiTextDisplay",
@@ -644,6 +657,7 @@
         },
         {
           "Name": "Specific Power",
+          "Better": "Higher",
           "Units": "W/kg",
           "DescriptionFormula": "'Electric output per kg of stack, about 60 W/kg (the Shuttle cells were 7 kW at 118 kg)'",
           "GuiHint": "GuiTextDisplay",
@@ -651,12 +665,14 @@
         },
         {
           "Name": "Cell Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'Share of the propellant chemical energy turned into electricity'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "0.6"
         },
         {
           "Name": "Power Output",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Maximum electric output'",
           "GuiHint": "GuiTextDisplay",
@@ -664,6 +680,7 @@
         },
         {
           "Name": "Fuel per kWh",
+          "Better": "Lower",
           "Units": "kg/kWh",
           "DescriptionFormula": "'Propellant burnt per kWh: 3,600 kJ / (chemical energy per kg x efficiency)'",
           "GuiHint": "GuiTextDisplay",
@@ -671,6 +688,7 @@
         },
         {
           "Name": "Fuel Burn Rate",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Propellant burnt per second at full output'",
           "GuiHint": "GuiTextDisplay",
@@ -851,6 +869,7 @@
         },
         {
           "Name": "CoreMass",
+          "Better": "Lower",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the Core including fuel and shielding'",
           "GuiHint": "GuiTextDisplay",
@@ -858,6 +877,7 @@
         },
         {
           "Name": "GennyMass",
+          "Better": "Lower",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the Turbine and generator'",
           "GuiHint": "GuiTextDisplay",
@@ -865,6 +885,7 @@
         },
         {
           "Name": "FuelMass",
+          "Better": "Lower",
           "Units": "kg",
           "DescriptionFormula": "'As a percentage of core mass'",
           "GuiHint": "GuiTextDisplay",
@@ -883,6 +904,7 @@
         },
         {
           "Name": "Generator Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'Share of the core heat the turbine and generator turn into electricity: Reactor Power Conversion, 30% at level 0. The rest is waste heat.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "TechData('tech-power-conversion')"
@@ -901,6 +923,7 @@
         },
         {
           "Name": "GeneratorOutput",
+          "Better": "Higher",
           "Units": "KW",
           "DescriptionFormula": "'Electricity output of the generator'",
           "GuiHint": "GuiTextDisplay",
@@ -908,6 +931,7 @@
         },
         {
           "Name": "FuelDuration",
+          "Better": "Higher",
           "Units": "s",
           "DescriptionFormula": "''",
           "GuiHint": "GuiTextDisplay",
@@ -1051,6 +1075,7 @@
         },
         {
           "Name": "Best Efficiency",
+          "Better": "Higher",
           "Units": "%",
           "DescriptionFormula": "'Absorption efficiency at peak wavelength'",
           "GuiHint": "GuiTextDisplay",
@@ -1058,6 +1083,7 @@
         },
         {
           "Name": "Worst Efficiency",
+          "Better": "Higher",
           "Units": "%",
           "DescriptionFormula": "'Absorption efficiency at bandwidth edges'",
           "GuiHint": "GuiTextDisplay",
@@ -1233,6 +1259,7 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Fuel heat to electricity: Thermal Plant Efficiency, capped at 45% (60% with Combined Cycle)'",
           "GuiHint": "GuiTextDisplay",
@@ -1247,6 +1274,7 @@
         },
         {
           "Name": "Fuel Use",
+          "Better": "Lower",
           "Units": "kg/day",
           "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
           "GuiHint": "GuiTextDisplay",
@@ -1390,6 +1418,7 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Fuel heat to electricity: Thermal Plant Efficiency + 2 points, capped at 45% (55% with Combined Cycle)'",
           "GuiHint": "GuiTextDisplay",
@@ -1404,6 +1433,7 @@
         },
         {
           "Name": "Fuel Use",
+          "Better": "Lower",
           "Units": "kg/day",
           "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
           "GuiHint": "GuiTextDisplay",
@@ -1561,6 +1591,7 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Fuel heat to electricity: Thermal Plant Efficiency, capped at 45% (a steam cycle; Combined Cycle does not apply)'",
           "GuiHint": "GuiTextDisplay",
@@ -1575,6 +1606,7 @@
         },
         {
           "Name": "Fuel Use",
+          "Better": "Lower",
           "Units": "kg/day",
           "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
           "GuiHint": "GuiTextDisplay",
@@ -1730,6 +1762,7 @@
         },
         {
           "Name": "Best Efficiency",
+          "Better": "Higher",
           "Units": "%",
           "DescriptionFormula": "'Absorption efficiency at peak wavelength'",
           "GuiHint": "GuiTextDisplay",
@@ -1737,6 +1770,7 @@
         },
         {
           "Name": "Worst Efficiency",
+          "Better": "Higher",
           "Units": "%",
           "DescriptionFormula": "'Absorption efficiency at bandwidth edges'",
           "GuiHint": "GuiTextDisplay",
@@ -1866,6 +1900,7 @@
         },
         {
           "Name": "Energy Storage",
+          "Better": "Higher",
           "Units": "KJ",
           "DescriptionFormula": "'Energy capacity'",
           "GuiHint": "GuiTextDisplay",
@@ -1873,6 +1908,7 @@
         },
         {
           "Name": "C-Rate",
+          "Better": "Higher",
           "Units": "C",
           "DescriptionFormula": "'Grid storage: charges or discharges fully in about 6.7 hours (0.15C)'",
           "GuiHint": "GuiTextDisplay",
@@ -1880,6 +1916,7 @@
         },
         {
           "Name": "Charge Rate",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Highest power the battery takes in: capacity times C-rate, per hour'",
           "GuiHint": "GuiTextDisplay",
@@ -1887,6 +1924,7 @@
         },
         {
           "Name": "Discharge Rate",
+          "Better": "Higher",
           "Units": "kW",
           "DescriptionFormula": "'Highest power the battery gives out: capacity times C-rate, per hour'",
           "GuiHint": "GuiTextDisplay",
@@ -1894,6 +1932,7 @@
         },
         {
           "Name": "Round-trip Efficiency",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Share of the charging energy that comes back out. The loss is taken while charging'",
           "GuiHint": "GuiTextDisplay",

@@ -51,6 +51,18 @@ namespace Pulsar4X.Blueprints
         public double MinGravity { get; set;}
 
         /// <summary>
+        /// System generation only: the gas is only put in the atmosphere of a body whose base temperature (in °C) is at
+        /// least this, e.g. a gas that is solid below its boiling point. Leave it out for no lower limit.
+        /// </summary>
+        public double? MinTemperature { get; set; }
+
+        /// <summary>
+        /// System generation only: when true the gas is never the primary or secondary gas of an atmosphere, only a
+        /// trace gas. Leave it out (or false) to let it be any of them.
+        /// </summary>
+        public bool? TraceOnly { get; set; }
+
+        /// <summary>
         /// A value representing the Greenhouse effect this gas has (if any).
         ///  0 = Inert/No Effect
         ///  A negative number would be an Anti-Greenhouse gas.

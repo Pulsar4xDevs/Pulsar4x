@@ -13,6 +13,7 @@ using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Engine;
 
@@ -236,6 +237,12 @@ public static class GameSetup
     /// <summary>Creates the game, systems, player faction, species, colonies and starting people. Null when the start system or body is not found.</summary>
     public static NewGameResult? Create(ModDataStore modDataStore, NewGameOptions request)
     {
+        // A full mod load must define every id the engine names (CoreIds.Required); the game constructor checks the
+        // references inside the data. Tests that build a partial store make a Game directly and skip this.
+        var missingCoreIds = ModDataReferences.FindMissingCoreIds(modDataStore);
+        if (missingCoreIds.Count > 0)
+            throw new ModLoadException(missingCoreIds);
+
         var gameSettings = new NewGameSettings
         {
             MaxSystems = Math.Min(request.MaxSystems, GalaxyGraphSettings.MaxStarCount),
@@ -401,7 +408,7 @@ public static class GameSetup
                 0.1,
                 BonusType.Perentage,
                 BonusCategory.ResearchPoints,
-                "tech-category-power-propulsion"
+                CoreIds.PowerPropulsionTechCategory
             ));
         }
 

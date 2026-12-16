@@ -1,6 +1,8 @@
 using Pulsar4X.Modding;
 using NUnit.Framework;
+using System;
 using System.Data;
+using System.IO;
 
 namespace Pulsar4X.Tests
 {
@@ -61,6 +63,52 @@ namespace Pulsar4X.Tests
                 // Load the same mod again
                 _modLoader.LoadModManifest("Data/basemod/modInfo.json", _modDataStore);
             });
+        }
+
+        [Test]
+        public void AModThatDefinesOneIdTwiceInOneType_FailsToLoad_NamingBothFiles()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "duplicate-id-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "modInfo.json"),
+                    "{ \"ModName\": \"Dup\", \"Namespace\": \"Dup\", \"DataFiles\": [ \"a.json\", \"b.json\" ] }");
+                File.WriteAllText(Path.Combine(dir, "a.json"),
+                    "[ { \"Type\": \"Gas\", \"Payload\": { \"UniqueID\": \"argon\", \"Name\": \"Argon\", \"ChemicalSymbol\": \"Ar\" } } ]");
+                File.WriteAllText(Path.Combine(dir, "b.json"),
+                    "[ { \"Type\": \"Gas\", \"Payload\": { \"UniqueID\": \"argon\", \"Name\": \"Iodine\", \"ChemicalSymbol\": \"I2\" } } ]");
+
+                var ex = Assert.Throws<InvalidDataException>(() => _modLoader.LoadModManifest(Path.Combine(dir, "modInfo.json"), _modDataStore));
+                Assert.That(ex!.Message, Does.Contain("Dup").And.Contain("Gas 'argon'").And.Contain("a.json").And.Contain("b.json"));
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
+        public void AModThatEditsAnotherModsId_OrRemovesAndRedefinesItsOwn_Loads()
+        {
+            _modLoader.LoadModManifest("Data/basemod/modInfo.json", _modDataStore);
+            string dir = Path.Combine(Path.GetTempPath(), "duplicate-id-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "modInfo.json"),
+                    "{ \"ModName\": \"Edit\", \"Namespace\": \"Edit\", \"DataFiles\": [ \"a.json\" ] }");
+                File.WriteAllText(Path.Combine(dir, "a.json"), "[ "
+                    + "{ \"Type\": \"Gas\", \"Payload\": { \"UniqueID\": \"argon\", \"Weight\": 3.0 } }, "
+                    + "{ \"Type\": \"Gas\", \"Operation\": \"Remove\", \"Payload\": { \"UniqueID\": \"argon\" } }, "
+                    + "{ \"Type\": \"Gas\", \"Payload\": { \"UniqueID\": \"argon\", \"Name\": \"Argon\", \"ChemicalSymbol\": \"Ar\" } } ]");
+
+                Assert.DoesNotThrow(() => _modLoader.LoadModManifest(Path.Combine(dir, "modInfo.json"), _modDataStore));
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
         }
     }
 }

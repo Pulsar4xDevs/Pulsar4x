@@ -90,6 +90,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.01 kW per square metre of antenna (cooled detectors and processing). On a ship it runs on spare output once the batteries are full, so it is shed during warp.'",
           "GuiHint": "GuiTextDisplay",
@@ -166,12 +167,14 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ), times the Detector Coverage: a narrower band is more sensitive, and a band where you have no detector is blind there'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength')) * Max(0.000001, PropertyValue('Detector Coverage'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
+          "Better": "Lower",
           "Units": "W/m²",
           "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the ideal wavelength, lower is better. Falls as 1 / (effective area x efficiency): range grows with the square root of the antenna area.'",
           "GuiHint": "GuiTextDisplay",
@@ -179,6 +182,7 @@
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
+          "Better": "Lower",
           "Units": "W/m²",
           "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the edges of its band, lower is better.'",
           "GuiHint": "GuiTextDisplay",
@@ -328,6 +332,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.01 kW per square metre of antenna for the receiver, plus the torch at 25 % efficiency (4 kW drawn per kW of torch).'",
           "GuiHint": "GuiTextDisplay",
@@ -404,12 +409,14 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ), times the Detector Coverage: a narrower band is more sensitive, and a band where you have no detector is blind there'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength')) * Max(0.000001, PropertyValue('Detector Coverage'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
+          "Better": "Lower",
           "Units": "W/m²",
           "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the ideal wavelength, lower is better. Falls as 1 / (effective area x efficiency): range grows with the square root of the antenna area.'",
           "GuiHint": "GuiTextDisplay",
@@ -417,6 +424,7 @@
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
+          "Better": "Lower",
           "Units": "W/m²",
           "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the edges of its band, lower is better.'",
           "GuiHint": "GuiTextDisplay",
@@ -660,6 +668,7 @@
         },
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'The torch at 25 % efficiency, as the active sensor: 4 kW drawn per kW of torch, plus 0.01 kW for its 1 m² receiver. It draws all the time the component is on. Twice the range is 16 times the draw.'",
           "GuiHint": "GuiTextDisplay",
@@ -841,6 +850,7 @@
       "Properties":[
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(5 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
@@ -991,6 +1001,7 @@
       "Properties":[
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(5 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
@@ -1147,6 +1158,7 @@
       "Properties":[
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(1 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"

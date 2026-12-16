@@ -11,6 +11,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -977,7 +978,7 @@ namespace Pulsar4X.Energy
         {
             if (body == null || !body.TryGetDataBlob<AtmosphereDB>(out var atmosphere) || atmosphere.Composition == null)
                 return false;
-            return atmosphere.Composition.TryGetValue("oxygen", out var o2) && o2 >= MinOxygen_atm;
+            return atmosphere.Composition.TryGetValue(CoreIds.Oxygen, out var o2) && o2 >= MinOxygen_atm;
         }
 
         static void Add<TKey>(Dictionary<TKey, double> dict, TKey key, double value) where TKey : notnull

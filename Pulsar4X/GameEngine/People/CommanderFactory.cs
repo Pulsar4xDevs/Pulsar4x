@@ -9,6 +9,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Names;
 using Pulsar4X.Technology;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.People
 {
@@ -133,7 +134,7 @@ namespace Pulsar4X.People
             return sci;
         }
 
-        public const string DesignsTechCategory = "tech-category-designs";
+        public const string DesignsTechCategory = CoreIds.DesignsTechCategory;
 
         /// <summary>
         /// The categories a scientist can be rolled into, sorted by id, with their roll weights (research categories

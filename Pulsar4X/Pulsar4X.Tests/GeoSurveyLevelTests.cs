@@ -408,4 +408,39 @@ public class GeoSurveyLevelTests
         pos.SetParent(body);
         pos.RelativePosition = Vector3.Zero;
     }
+    /// <summary>
+    /// Mod data coupling step 6: the start-known crust follows the body blueprint's KnownCrust flag, not the display
+    /// name "Earth". A renamed flagged body is still granted; an unflagged planet-earth is granted (older data); a
+    /// body flagged false is not.
+    /// </summary>
+    [Test]
+    public void KnownCrust_FollowsTheBlueprintFlag_NotTheNameEarth()
+    {
+        var store = LoadWarp();
+        store.SystemBodies["fixture-terra"] = new Pulsar4X.Blueprints.SystemBodyBlueprint { UniqueID = "fixture-terra", Name = "Terra", KnownCrust = true };
+        store.SystemBodies["fixture-dust"] = new Pulsar4X.Blueprints.SystemBodyBlueprint { UniqueID = "fixture-dust", Name = "Dust", KnownCrust = false };
+        store.SystemBodies[CoreIds.EarthBody] = new Pulsar4X.Blueprints.SystemBodyBlueprint { UniqueID = CoreIds.EarthBody, Name = "Old Earth" };
+        var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        var sys = new StarSystem();
+        sys.Initialize(game, "Test", -1);
+        var faction = FactionFactory.CreateBasicFaction(game, "Starters", "ST", 0);
+        int mask = faction.GetDataBlob<FactionInfoDB>().FactionMask;
+
+        MineralsDB Body(string name)
+        {
+            var minerals = new MineralsDB();
+            minerals.Minerals[1] = Deposit(1_000, 0.5);
+            sys.AddEntity(Entity.Create(), new Pulsar4X.Datablobs.BaseDataBlob[] { new NameDB(name), new SystemBodyInfoDB(), minerals });
+            return minerals;
+        }
+        var terra = Body("Terra");
+        var oldEarth = Body("Old Earth");
+        var dust = Body("Dust");
+
+        GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+
+        Assert.That(terra.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full), "flagged, whatever its name");
+        Assert.That(oldEarth.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full), "planet-earth with the flag unset");
+        Assert.That(dust.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.None), "flagged false");
+    }
 }

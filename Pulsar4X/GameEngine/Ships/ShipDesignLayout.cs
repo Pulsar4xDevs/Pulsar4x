@@ -11,6 +11,7 @@ using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -28,10 +29,10 @@ namespace Pulsar4X.Ships
         public const double MinHullDiameterM = 1.0;
 
         /// <summary>The store type of fuel tanks (see cargoTypes.json).</summary>
-        public const string FuelStoreTypeId = "fuel-storage";
+        public const string FuelStoreTypeId = CoreIds.FuelStorage;
 
         /// <summary>The store type of ordnance (missile) holds (see cargoTypes.json); an <see cref="Weapons.OrdnanceDesign"/> is stored in it.</summary>
-        public const string OrdnanceStoreTypeId = "ordnance-storage";
+        public const string OrdnanceStoreTypeId = CoreIds.OrdnanceStorage;
 
         /// <summary>
         /// The style <paramref name="design"/> is laid out in: the house style of its faction or the preset its
