@@ -577,21 +577,35 @@ namespace Pulsar4X.Client.Rendering
             DrawIcons(UIWidgets.Values);
             s_PerfMarkDrawUI.End();
 
+            // Everything on the map lies in one plane and the view is orthographic (tilted or not), so the order is by kind:
+            // the bodies' orbit rings and the stars, then the bodies, then ships, missiles and beams with their orbit and move
+            // lines on top. A ship over a planet's disc, and its low orbit, show in front of the planet; a planet's own ring,
+            // which runs through its centre, stays under its disc.
             s_PerfMarkDrawOrbit.Begin();
-            DrawIcons(_orbitRings.Values);
+            foreach (var (id, item) in _orbitRings)
+                if (_bodyIcons.ContainsKey(id))
+                    item.Draw(_window.Renderer, _camera);
             s_PerfMarkDrawOrbit.End();
 
+            s_PerfMarkDrawBody.Begin();
+            foreach (var item in _entityIcons.Values)
+                if (item is StarIcon)
+                    item.Draw(_window.Renderer, _camera);
+            DrawIcons(_bodyIcons.Values);
+            s_PerfMarkDrawBody.End();
+
             s_PerfMarkDrawMoveIcons.Begin();
+            foreach (var (id, item) in _orbitRings)
+                if (!_bodyIcons.ContainsKey(id))
+                    item.Draw(_window.Renderer, _camera);
             DrawIcons(_moveIcons.Values);
             s_PerfMarkDrawMoveIcons.End();
 
             s_PerfMarkDrawEntity.Begin();
-            DrawIcons(_entityIcons.Values);
+            foreach (var item in _entityIcons.Values)
+                if (item is not StarIcon)
+                    item.Draw(_window.Renderer, _camera);
             s_PerfMarkDrawEntity.End();
-
-            s_PerfMarkDrawBody.Begin();
-            DrawIcons(_bodyIcons.Values);
-            s_PerfMarkDrawBody.End();
 
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.
