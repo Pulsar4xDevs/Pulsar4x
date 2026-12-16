@@ -973,7 +973,8 @@ namespace Pulsar4X.Client
                     + (e.Broken ? FormattableString.Invariant($", broken, spread {e.DiameterM:N0} m") : "");
             else if (t >= 0 && c.AirBurst)
                 fall = FormattableString.Invariant($"Air burst {c.BurstAltitudeM / 1000:0.0} km up: {Tnt(c.EnergyMt)} released in the air, no crater");
-            else if (t >= 0 && c.Entry != null && c.Scale == CinematicScale.Local)
+            // A round's damage was resolved at its speed into the air; a missile's at the speed it landed at (strike-3).
+            else if (t >= 0 && c.Entry != null && c.Scale == CinematicScale.Local && c.Noun != "missile")
                 fall = FormattableString.Invariant($"The air would slow it to {c.Entry.EndSpeedMs / 1000:0.00} km/s ({c.Entry.EndMassKg / c.Entry.EntryMassKg:P0} of its mass); the strike's damage used {c.SpeedMs / 1000:0.0} km/s ({Tnt(c.EnergyMt)})");
             else if (t >= 0 && c.Entry != null)
                 fall = FormattableString.Invariant($"Landed at {c.Entry.EndSpeedMs / 1000:0.00} km/s with {c.Entry.EndMassKg / c.Entry.EntryMassKg:P1} of its mass ({Tnt(c.EnergyMt)})");
@@ -1028,7 +1029,8 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>An energy as TNT: "8,087,269 Mt", "6.47 Mt", "52 kt", "124 t TNT".</summary>
-        static string Tnt(double mt) => mt >= 1000 ? FormattableString.Invariant($"{mt:N0} Mt") : mt >= 0.1 ? FormattableString.Invariant($"{mt:0.##} Mt") : mt >= 1e-4 ? FormattableString.Invariant($"{mt * 1000:0.#} kt") : FormattableString.Invariant($"{mt * 1e6:0.#} t TNT");
+        static string Tnt(double mt) => mt >= 1000 ? FormattableString.Invariant($"{mt:N0} Mt") : mt >= 0.1 ? FormattableString.Invariant($"{mt:0.##} Mt") : mt >= 1e-4 ? FormattableString.Invariant($"{mt * 1000:0.#} kt")
+            : mt >= 1e-6 ? FormattableString.Invariant($"{mt * 1e6:0.#} t TNT") : FormattableString.Invariant($"{mt * 1e9:0.#} kg TNT");
 
         static string Pa(double pa) => pa >= 1e6 ? FormattableString.Invariant($"{pa / 1e6:0.##} MPa") : FormattableString.Invariant($"{pa / 1000:0.#} kPa");
 

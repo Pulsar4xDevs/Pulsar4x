@@ -152,9 +152,11 @@ namespace Pulsar4X.Client
                 return (LockLevel.Locked, fc.ClutterToNoise > 1 ? $"Locked, echo SNR {fc.SignalToNoise:0.#} over ground clutter" : $"Locked, echo SNR {fc.SignalToNoise:0.#}");
             if (fc.BelowHorizon)
                 return (LockLevel.NoTrack, "Blocked: below the horizon (no line of sight)");
+            // A colony in sight whose echo does not stand out of the ground round it: it knows where to point, but has no lock.
+            if (fc.ClutterToNoise > 1)
+                return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"No lock: lost in ground clutter (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "No lock: lost in ground clutter");
             if (fc.HasContact)
-                return (LockLevel.Tracking, fc.ClutterToNoise > 1 ? (fc.LockRange_m > 0 ? $"Tracking, lost in ground clutter (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, lost in ground clutter")
-                    : fc.LockRange_m > 0 ? $"Tracking, no echo (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, no echo");
+                return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"Tracking, no echo (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, no echo");
             return (LockLevel.NoTrack, "No track");
         }
 
