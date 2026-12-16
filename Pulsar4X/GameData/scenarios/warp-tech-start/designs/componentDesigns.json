@@ -178,6 +178,18 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-shuttlebay-2500",
+      "Name": "Cargo Shuttlebay 2500",
+      "TemplateId": "cargo-Shuttlebay",
+      "Properties": [
+        { "Key": "Size", "Value": 2500 },
+        { "Key": "Rate vs Range", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-spaceport",
       "Name": "Spaceport",
       "TemplateId": "spaceport",

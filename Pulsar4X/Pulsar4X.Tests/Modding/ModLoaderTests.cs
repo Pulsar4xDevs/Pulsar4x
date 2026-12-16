@@ -27,7 +27,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(1, _modLoader.LoadedMods.Count);
 
             // Cargo mass is kg and volume is m³. Density outside this band is a unit slip
-            // (g/cm³ written as m³/kg, or the reverse).
+            // (g/cm³ written as m³/kg, or the reverse). The floor is 50: liquid hydrogen (ntp) is 70.85 kg/m³.
             foreach (var mineral in _modDataStore.Minerals.Values)
             {
                 Assert.AreEqual(1L, mineral.MassPerUnit, mineral.UniqueID);
@@ -47,7 +47,7 @@ namespace Pulsar4X.Tests
 
                 Assert.AreEqual(1L, material.MassPerUnit, material.UniqueID);
                 double density = material.MassPerUnit / material.VolumePerUnit;
-                Assert.GreaterOrEqual(density, 100d, material.UniqueID);
+                Assert.GreaterOrEqual(density, 50d, material.UniqueID);
                 Assert.LessOrEqual(density, 25000d, material.UniqueID);
             }
         }

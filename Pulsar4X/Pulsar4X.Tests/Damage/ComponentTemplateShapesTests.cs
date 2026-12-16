@@ -262,6 +262,27 @@ public class ComponentTemplateShapesTests
         Assert.That(problems, Is.Empty);
     }
 
+    /// <summary>
+    /// All-in-3d phase F: the Tanker and Freighter carry a mirrored pair of 2500 m³ shuttlebays instead of one 5000 m³ bay on one
+    /// side, so their armour is the same to port and starboard; the Miner's design sets a 30-degree side slope (its JSON Layout).
+    /// </summary>
+    [Test]
+    public void TankerAndFreighter_AreMirrored_AndTheMinerKeepsItsSideSlope()
+    {
+        foreach (string name in new[] { "Tanker", "Freighter" })
+        {
+            var design = _info.ShipDesigns.Values.Single(d => d.Name == name);
+            Assert.That(design.Components.Where(c => c.design.UniqueID.StartsWith("default-design-shuttlebay", StringComparison.Ordinal)).Sum(c => c.count),
+                Is.EqualTo(2), name);
+            var outline = design.GetOrCreateLayout(_store)!.ArmorOutlineM;
+            foreach (var v in outline.Vertices)
+                Assert.That(outline.SignedDistanceInside(new Vec2(v.X, -v.Y)), Is.GreaterThanOrEqualTo(-1e-6), $"{name}: port mirrors starboard");
+        }
+        var miner = _info.ShipDesigns.Values.Single(d => d.Name == "Miner");
+        Assert.That(miner.LayoutStyleOverrides?.SideSlopeDeg, Is.EqualTo(30));
+        Assert.That(miner.GetOrCreateLayout(_store)!.Ends.SideSlopeDeg, Is.EqualTo(30));
+    }
+
     ComponentDesign Design(string templateId)
     {
         var blueprint = new ComponentDesignBlueprint

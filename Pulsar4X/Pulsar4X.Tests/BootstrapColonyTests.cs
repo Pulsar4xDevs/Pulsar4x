@@ -1608,6 +1608,7 @@ public class BootstrapColonyTests
             "default-design-ship-construction",
             "default-design-fuel-tank-1500",
             "default-design-shuttlebay",
+            "default-design-shuttlebay-2500", // the Freighter's pair (all-in-3d phase F)
             "default-design-cargo-hold-5t",
             "default-design-passenger-hold",
             "default-design-crew-quarters-1",
