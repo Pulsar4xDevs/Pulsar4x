@@ -104,7 +104,7 @@ namespace Pulsar4X.Weapons
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
             var fc = state.ParentState as FireControlAbilityState;
-            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance, count, fc?.Track, fc?.ID);
+            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance, count, fc?.Track, fc?.ID, fc?.AimSlotId);
         }
 
         /// <summary>
@@ -121,13 +121,13 @@ namespace Pulsar4X.Weapons
         }
 
         /// <summary>
-        /// The missile loaded in the launcher of <paramref name="state"/> can reach a colony below the horizon on an arc
-        /// (<see cref="MissileProcessor.GroundArc"/>) with its launch kick and boost.
+        /// The missile loaded in the launcher of <paramref name="state"/> can reach a colony below the horizon: it has ground attack
+        /// guidance and a launch plan onto it (<see cref="GroundAttackGuidance.PlanFor"/>).
         /// </summary>
         public bool ReachesOverHorizon(Entity launchingEntity, Entity target, WeaponState state)
         {
             var ordnance = state.AssignedOrdnance;
-            return ordnance != null && MissileProcessor.GroundArc(launchingEntity, target, MissileProcessor.LaunchAndBoostSpeed(this, ordnance)) != null;
+            return ordnance != null && GroundAttackGuidance.PlanFor(launchingEntity, target, ordnance, LaunchSpeedFor(ordnance.WetMass)) != null;
         }
 
         public float ToHitChance(Entity launchingEntity, Entity tgtEntity)

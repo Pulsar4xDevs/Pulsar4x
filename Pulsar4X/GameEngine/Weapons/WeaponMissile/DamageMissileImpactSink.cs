@@ -167,8 +167,14 @@ namespace Pulsar4X.Weapons
         {
             var approach = ApproachOf(result, colony);
             var events = GroundEvents(result, approach.MissileFall);
+            // A ground attack missile comes down where its guidance brought it: on the aimed slot, spread by its miss.
+            string? aim = null;
+            double sigma = 0;
+            if (_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var flown) && flown.IsValid
+                && flown.TryGetDataBlob<MissileGuidanceDB>(out var g) && g.GroundAttack)
+                (aim, sigma) = (g.AimSlotId, Math.Max(g.GroundMissM, 1));
             ColonyStrikeOutcome? outcome = events.Count > 0
-                ? GroundStrike.Land(colony, events, null, 0, attacker, Source(result), result.DetonationTime, approach)
+                ? GroundStrike.Land(colony, events, aim, sigma, attacker, Source(result), result.DetonationTime, approach)
                 : null;
             if (!_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var missile) || !missile.IsValid)
                 return;
@@ -182,7 +188,8 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// How the missile came down on <paramref name="colony"/> (docs/plans/colony-impact.md §4.4, §4.5): its angle and side from
         /// its velocity relative to the colony, and its fall through the body's air (<see cref="MissileEntry"/>, from the missile's
-        /// own components, mass and fuel left). Its hits are marked as already through the air.
+        /// own components, mass and fuel left; any fuel left brakes it, item 4 of the strike follow-ups). Its hits are marked as
+        /// already through the air.
         /// </summary>
         GroundApproach ApproachOf(MissileDetonationResult result, Entity colony)
         {
@@ -215,7 +222,7 @@ namespace Pulsar4X.Weapons
             var design = MissileDamage.DesignOf(missile);
             var casing = design != null ? MissileEntry.CasingOf(design, _game.StartingGameData) : null;
             var fall = MissileEntry.Run(air, parts.DesignsAndComponentCount.Select(kv => (kv.Key, kv.Value)), _game.StartingGameData, 2 * guidance.BodyRadius_m,
-                mass, fuel, thrust, exhaust, v.Length(), angle, casing);
+                mass, fuel, thrust, exhaust, v.Length(), angle, casing, retro: true);
             return approach with { MissileFall = fall };
         }
 

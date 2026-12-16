@@ -25,13 +25,15 @@ namespace Pulsar4X.Weapons
         /// (<see cref="MissileLauncherAtb.CanLoadOrdnance"/>), is not launched. The kick is
         /// <see cref="MissileLauncherAtb.LaunchSpeedFor"/> the missile's wet mass. A design that cannot lock onto the target
         /// (<see cref="OrdnanceDesign.CanTarget"/>: an interceptor at a ship, a ship missile at a missile) is not launched.
+        /// A colony is attacked only by a missile with ground attack guidance, on its launch plan (<see cref="GroundAttackGuidance"/>):
+        /// its kick and engine burn are the plan's, and the guidance then flies it; no plan, no launch.
         /// Returns the salvo entity, or null when nothing was launched.
         /// With a fire control <paramref name="track"/> the aim and the missile's starting estimate are the track's
         /// (<see cref="FireControlTrack.Estimate"/>), not the target's true state; the missile's data link asks
         /// <paramref name="fireControlId"/> for updates. Without one (point defence) the target as seen now.
         /// </summary>
         public static Entity? LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count,
-            FireControlTrack? track = null, string? fireControlId = null)
+            FireControlTrack? track = null, string? fireControlId = null, string? aimSlotId = null)
         {
             if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign) || !missileDesign.CanTarget(targetEntity))
                 return null;
@@ -49,6 +51,14 @@ namespace Pulsar4X.Weapons
                 count = (int)numMis;
 
             double launchSpeed = launcher.LaunchSpeedFor(missileDesign.WetMass);
+            // A colony: only with ground attack guidance, on its launch plan (GroundAttackGuidance).
+            GroundAttackGuidance.LaunchPlan? groundPlan = null;
+            if (GroundStrike.IsGroundTarget(targetEntity))
+            {
+                groundPlan = GroundAttackGuidance.PlanFor(launchingEntity, targetEntity, missileDesign, launchSpeed);
+                if (groundPlan == null)
+                    return null;
+            }
 
             var missilePositionDB = (PositionDB)parentPositionDB.Clone();
             if(missilePositionDB.Parent == null) throw new NullReferenceException("missilePositionDB.Parent cannot be null");
@@ -56,6 +66,26 @@ namespace Pulsar4X.Weapons
 
             var (missile, guidance, newtmovedb) = CreateMissile(launchingEntity.Manager, launchingEntity.FactionOwnerID, launchingEntity.Id,
                 missileDesign, count, missilePositionDB, parentVelocity, targetEntity.Id, atDatetime, 0);
+
+            if (groundPlan is { } plan)
+            {
+                // The kick along the planned burn, the engine the rest (or back, when the kick alone is more than the plan).
+                var dir = Vector3.Normalise(plan.DeltaV);
+                newtmovedb.CurrentVector_ms = parentVelocity + dir * launchSpeed;
+                newtmovedb.ActionOnDateTime = atDatetime;
+                newtmovedb.ManuverDeltaV = plan.DeltaV - dir * launchSpeed;
+                guidance.BoostDeltaV_ms = newtmovedb.ManuverDeltaV.Length();
+                guidance.Facing = dir;
+                guidance.GroundAttack = true;
+                guidance.GroundMissM = plan.Fall.MissM;
+                guidance.AimSlotId = aimSlotId;
+                guidance.NextCourseCheck = atDatetime + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                guidance.Estimate.Observe(targetEntity, Vector3.Zero, atDatetime);
+                guidance.FireControlId = fireControlId;
+                CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
+                ShipCombatLog.NoteMissilesFired(launchingEntity, targetEntity, missileDesign.Name, count, atDatetime);
+                return missile;
+            }
 
             // A solid booster cannot be shut off once lit, so its boost is everything it has; a liquid engine keeps the
             // rest for the terminal burn.
@@ -73,9 +103,6 @@ namespace Pulsar4X.Weapons
             // Aim: straight-line lead on the estimate from the launcher, at the speed the kick and the boost add.
             var (targetRelPos, targetRelVel) = EstimateRelativeTo(guidance.Estimate, launchingEntity, targetEntity, atDatetime);
             var (aim, interceptTime) = MissileGuidance.InterceptDirection(targetRelPos, targetRelVel, launchSpeed + boostDv);
-            // A colony on the body below: launched along the arc that comes down on it (GroundArc).
-            if (GroundArc(launchingEntity, targetEntity, launchSpeed + boostDv) is { } arc)
-                (aim, interceptTime) = (arc.AimDirection, arc.TimeOfFlightS);
 
             newtmovedb.CurrentVector_ms = parentVelocity + aim * launchSpeed;
             newtmovedb.ActionOnDateTime = atDatetime;
@@ -89,26 +116,6 @@ namespace Pulsar4X.Weapons
             return missile;
         }
 
-        /// <summary>
-        /// The arc a missile launched from <paramref name="launchingEntity"/> flies to a colony on the body it orbits, in sight or
-        /// below its horizon (docs/plans/space-to-ground-combat.md, Geometry). The missile takes <paramref name="speedMs"/> (its
-        /// launch kick and boost) along the aim, then coasts in the body's gravity (<see cref="GroundStrike.Ballistic"/>); a
-        /// straight-line lead cannot catch a colony from orbit, which moves at the orbital speed relative to the ship. Null when
-        /// the target is not a colony on the body the launcher orbits, or when no arc with that speed comes down within
-        /// <see cref="GroundStrike.AimToleranceM"/> of the site (its seeker and terminal burn do the rest) inside the flight time
-        /// limit. A simple check: the whole speed is put on at launch, and the missile is not steered round the planet.
-        /// </summary>
-        public static GroundStrike.BallisticShot? GroundArc(Entity launchingEntity, Entity target, double speedMs)
-        {
-            if (!GroundStrike.IsGroundTarget(target))
-                return null;
-            GroundStrike.TryGetGeometry(launchingEntity, target, out var g, out var block);
-            if (block == GroundStrike.StrikeBlock.NotInOrbit)
-                return null;
-            var shot = GroundStrike.Ballistic(g, speedMs);
-            return shot.ComesDown && shot.MissM <= GroundStrike.AimToleranceM && shot.TimeOfFlightS <= MissileGuidanceDB.DefaultMaxFlightTime_s ? shot : null;
-        }
-
         /// <summary>A track older than this does not launch a missile, s.</summary>
         public const double MaxTrackAgeForLaunch_s = 30;
 
@@ -118,18 +125,20 @@ namespace Pulsar4X.Weapons
         /// at the launch kick plus the boost Δv (<see cref="MissileGuidanceDB.DefaultBoostFraction"/>, all of it for a
         /// solid booster), reaches it within the flight time limit less the track's age. So the range grows with the
         /// missile's Δv and shrinks as the track ages. <paramref name="interceptTime_s"/> is the lead time (infinity: none).
-        /// A colony on the body the launcher orbits is in range when <see cref="GroundArc"/> finds an arc to it.
+        /// A colony on the body the launcher orbits is in range when the missile has ground attack guidance and a launch plan onto it
+        /// (<see cref="GroundAttackGuidance.PlanFor"/>).
         /// </summary>
         public static bool InLaunchRange(Entity launchingEntity, MissileLauncherAtb launcher, OrdnanceDesign design, TargetEstimate estimate, Entity target,
             out double interceptTime_s)
         {
             interceptTime_s = double.PositiveInfinity;
-            // A colony from orbit: in range when an arc comes down on it (the track's age does not matter, it does not move).
+            // A colony from orbit: in range when a ground attack missile has a launch plan onto it (the track's age does not matter,
+            // it does not move).
             if (GroundStrike.IsGroundTarget(target))
             {
-                var arc = GroundArc(launchingEntity, target, LaunchAndBoostSpeed(launcher, design));
-                interceptTime_s = arc?.TimeOfFlightS ?? double.PositiveInfinity;
-                return arc != null;
+                var plan = GroundAttackGuidance.PlanFor(launchingEntity, target, design, launcher.LaunchSpeedFor(design.WetMass));
+                interceptTime_s = plan?.Fall.TimeS ?? double.PositiveInfinity;
+                return plan != null;
             }
             DateTime now = launchingEntity.StarSysDateTime;
             double age = estimate.Age_s(now);

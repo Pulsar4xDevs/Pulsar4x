@@ -72,6 +72,13 @@ namespace Pulsar4X.Weapons
                 return;
             }
 
+            // A ground attack missile at a colony flies by its own guidance (GroundAttackGuidance).
+            if (db.GroundAttack && GroundStrike.IsGroundTarget(target))
+            {
+                FlyGroundAttack(missile, db, target, now, game);
+                return;
+            }
+
             Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
             Vector3 targetPos = targetPosDB.AbsolutePosition;
 
@@ -166,6 +173,164 @@ namespace Pulsar4X.Weapons
             db.LastMissilePosition_m = missilePos;
             db.LastTargetPosition_m = targetPos;
             db.LastAimPosition_m = aimPos;
+        }
+
+        /// <summary>
+        /// A ground attack missile at <paramref name="colony"/> (<see cref="GroundAttackGuidance"/>), each second:
+        /// <list type="bullet">
+        /// <item>At the top of the air (the ground on an airless body) its path is carried on straight down: within
+        /// <see cref="GroundAttackGuidance.HitRadiusM"/> of the colony it strikes it on contact (the sink then flies it through the
+        /// air, braking with any fuel left), else it comes down on open ground and reports how far off.</item>
+        /// <item>Braking: it burns its Δv left but the terminal reserve against its path, tilted by the course correction it predicts each
+        /// second; then the reserve corrects, each second.</item>
+        /// <item>Else it starts braking when <see cref="GroundAttackGuidance.BrakeNow"/> says so, or, every
+        /// <see cref="GroundAttackGuidance.CourseCheckS"/> while not burning, burns the course correction.</item>
+        /// </list>
+        /// It self-destructs at its flight time limit, or when it no longer flies about the colony's body.
+        /// </summary>
+        static void FlyGroundAttack(Entity missile, MissileGuidanceDB db, Entity colony, DateTime now, Game game)
+        {
+            var body = GroundStrike.BodyOf(colony);
+            string name = ShipCombatLog.TargetNameForLauncher(missile, colony);
+            if (body == null || !body.IsValid || !missile.TryGetDataBlob<NewtonMoveDB>(out var move) || move.SOIParent != body
+                || !body.TryGetDataBlob<MassVolumeDB>(out var bodyMv) || !colony.TryGetDataBlob<PositionDB>(out var colonyPos))
+            {
+                ShipCombatLog.NoteMissileReport(missile, $"lost its way to {name} and self-destructed.", now);
+                missile.Destroy();
+                return;
+            }
+            if ((now - db.LaunchTime).TotalSeconds >= db.MaxFlightTime_s)
+            {
+                ShipCombatLog.NoteMissileReport(missile, $"reached its flight time limit and self-destructed short of {name}.", now);
+                missile.Destroy();
+                return;
+            }
+
+            Vector3 bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
+            Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            Vector3 p = missilePos - bodyPos, v = move.CurrentVector_ms;
+            Vector3 up = Vector3.Normalise(colonyPos.AbsolutePosition - bodyPos);
+            var ground = new GroundAttackGuidance.Ground(GeneralMath.StandardGravitationalParameter(bodyMv.MassDry), bodyMv.RadiusInM,
+                Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM);
+
+            bool burningNow = move.ManuverDeltaV.Length() > 0;
+            double dvNow = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tankNow) ? tankNow.DeltaV : 0;
+            double massHere = missile.TryGetDataBlob<MassVolumeDB>(out var mvHere) ? mvHere.MassTotal : 0;
+            var motorNow = new GroundAttackGuidance.Motor(tankNow?.ThrustInNewtons ?? 0, tankNow?.ExhaustVelocity ?? 0);
+            // It reaches the top of the air within the next second: where and how it gets there from the prediction (with the brake it
+            // is burning), not from wherever the tick after it happens to be.
+            var next = GroundAttackGuidance.Predict(p, v, ground, motorNow, massHere, db.Braking ? GroundAttackGuidance.BrakeDv(dvNow) : 0, db.Braking);
+            if (p.Length() <= ground.TopR || (next.ComesDown && next.TimeS <= 1))
+            {
+                Vector3 down = next.ComesDown ? next.GroundPoint : GroundAttackGuidance.StraightDown(p, v, ground.RadiusM);
+                if (next.ComesDown)
+                {
+                    v = next.TopVelocity;
+                    now += TimeSpan.FromSeconds(next.TimeS);
+                }
+                double miss = (down - ground.Site).Length();
+                db.GroundMissM = miss;
+                if (miss > GroundAttackGuidance.HitRadiusM)
+                {
+                    ShipCombatLog.NoteMissileReport(missile, $"came down on open ground {miss / 1000:0.#} km from {name}.", now);
+                    missile.Destroy();
+                    return;
+                }
+                // Its velocity against the turning ground at the site.
+                var gv = Pulsar4X.Colonies.Impact.ColonySurfacePatch.GroundVelocity(body, new Pulsar4X.Damage.Abstractions.Vec3d(up.X, up.Y, up.Z), ground.RadiusM);
+                Vector3 relative = v - new Vector3(gv.X, gv.Y, gv.Z);
+                double mass = missile.TryGetDataBlob<MassVolumeDB>(out var mmv) ? mmv.MassTotal : 0;
+                int count = missile.TryGetDataBlob<ProjectileInfoDB>(out var info) ? info.Count : 1;
+                var result = MissileImpactBuilder.Build(new MissileDetonationContext
+                {
+                    MissileEntityId = missile.Id,
+                    TargetEntityId = colony.Id,
+                    LaunchedByEntityId = db.LaunchedById,
+                    FactionId = missile.FactionOwnerID,
+                    TargetFactionId = colony.FactionOwnerID,
+                    SystemId = missile.Manager!.ManagerID,
+                    MissileCount = count,
+                    Trigger = MissileDetonationTrigger.Contact,
+                    DetonationTime = now,
+                    MissDistance_m = miss,
+                    DetonationPoint_m = colonyPos.AbsolutePosition,
+                    DetonationOffset_m = Vector3.Zero,
+                    RelativeVelocity_ms = relative,
+                    Facing = Vector3.Normalise(relative),
+                    MissileMass_kg = mass,
+                    MissileRadius_m = db.BodyRadius_m,
+                    MissileLength_m = db.BodyLength_m,
+                    Warheads = db.Warheads,
+                    Seed = MissileImpactBuilder.MakeSeed(missile.Id, now.Ticks),
+                    TargetRadius_m = GroundStrike.MissileFuzeRadiusM,
+                    LaserTargets = new List<MissileLaserTarget>(),
+                });
+                MissileImpactSinks.For(game).OnMissileDetonation(result);
+                missile.Destroy();
+                return;
+            }
+
+            bool burning = move.ManuverDeltaV.Length() > 0;
+            double dvLeft = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) ? tank.DeltaV : 0;
+            double massNow = missile.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.MassTotal : 0;
+            var motor = new GroundAttackGuidance.Motor(tank?.ThrustInNewtons ?? 0, tank?.ExhaustVelocity ?? 0);
+            bool hasDv = dvLeft > ThrustToTargetCmd.MinDeltaV_ms;
+
+            double brakeDv = GroundAttackGuidance.BrakeDv(dvLeft);
+            if (!db.Braking && brakeDv > ThrustToTargetCmd.MinDeltaV_ms && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakeDv))
+            {
+                db.Braking = true;
+                ShipCombatLog.NoteMissileReport(missile, $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s.", now);
+            }
+            if (db.Braking)
+            {
+                var burn = Vector3.Zero;
+                if (brakeDv > ThrustToTargetCmd.MinDeltaV_ms)
+                {
+                    // Against its path, tilted by the correction the prediction with the brake asks for.
+                    var fix = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, braking: true);
+                    if (fall.ComesDown)
+                        db.GroundMissM = fall.MissM;
+                    burn = fix - Vector3.Normalise(v) * Math.Max(0, brakeDv - fix.Length());
+                }
+                else if (hasDv)
+                {
+                    // The brake is done: the terminal reserve corrects, every second.
+                    burn = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, terminal: true);
+                    if (fall.ComesDown)
+                        db.GroundMissM = fall.MissM;
+                }
+                move.ManuverDeltaV = burn;
+                move.ActionOnDateTime = now;
+            }
+            else if (!burning && hasDv && now >= db.NextCourseCheck)
+            {
+                db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                var dv = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall);
+                if (fall.ComesDown)
+                    db.GroundMissM = fall.MissM;
+                if (dv.Length() > 0)
+                {
+                    move.ManuverDeltaV = dv;
+                    move.ActionOnDateTime = now;
+                }
+            }
+
+            burning = move.ManuverDeltaV.Length() > 0;
+            db.Phase = db.Braking ? MissileGuidancePhase.Terminal : burning ? MissileGuidancePhase.Boost : MissileGuidancePhase.Coast;
+            if (burning)
+                db.Facing = Vector3.Normalise(move.ManuverDeltaV);
+            if (missile.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
+            {
+                if (!burning)
+                    profile.EmittedEMSpectra.Clear();
+                else if (profile.EmittedEMSpectra.Count == 0)
+                    Pulsar4X.Sensors.SensorProfileTools.SetProfileDB(missile);
+            }
+            db.HasSample = true;
+            db.LastSampleTime = now;
+            db.LastMissilePosition_m = missilePos;
+            db.LastTargetPosition_m = colonyPos.AbsolutePosition;
         }
 
         /// <summary>

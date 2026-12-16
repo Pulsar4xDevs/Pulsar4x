@@ -1621,6 +1621,23 @@
           "PropertyFormula": "if(PropertyValue('Guidance Type') = 3, 1, 0)"
         },
         {
+          "Name": "Ground Attack",
+          "DescriptionFormula": "'Guidance onto a colony on the ground from orbit: an inertial unit and a radar altimeter. The missile is launched on the smallest burn that brings it down on the colony, corrects its path on the way, and brakes with all the fuel it has left just above the air, so it comes through the air slowly enough to survive. It needs an engine that can be shut off and relit (a liquid engine). Without it a missile is not launched at the ground.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ground Attack Mass",
+          "Units": "kg",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'2 kg of inertial unit and radar altimeter with ground attack, else nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Ground Attack') = 1, 2, 0)"
+        },
+        {
           "Name": "Data Link Range",
           "Units": "km",
           "GuiIsEnabledFormula": "if(PropertyValue('Parent Data Link') = 1, true, false)",
@@ -1841,15 +1858,15 @@
         {
           "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'10 kg of autopilot and fuze, plus the data link and the seeker'",
+          "DescriptionFormula": "'10 kg of autopilot and fuze, plus the data link, the seeker and the ground attack unit'",
           "GuiHint": "None",
-          "PropertyFormula": "10 + PropertyValue('Data Link Mass') + PropertyValue('Seeker Mass')"
+          "PropertyFormula": "10 + PropertyValue('Data Link Mass') + PropertyValue('Seeker Mass') + PropertyValue('Ground Attack Mass')"
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(int TargetClass, int TriggerType, double ProximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m)'",
+          "DescriptionFormula": "'(int TargetClass, int TriggerType, double ProximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m, double groundAttack)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'), PropertyValue('Parent Data Link'), PropertyValue('Passive Seeker'), PropertyValue('Active Seeker'), PropertyValue('Data Link Range') * 1000)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'), PropertyValue('Parent Data Link'), PropertyValue('Passive Seeker'), PropertyValue('Active Seeker'), PropertyValue('Data Link Range') * 1000, PropertyValue('Ground Attack'))",
           "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {

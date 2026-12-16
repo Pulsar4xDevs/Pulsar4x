@@ -1,0 +1,393 @@
+using System;
+using System.Linq;
+using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Engine;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Weapons;
+
+/// <summary>
+/// A missile with ground attack guidance (its electronics suite's option, <see cref="ElectronicsSuite.GroundAttack"/>) flying from
+/// orbit onto a colony (docs/plans/colony-impact.md §4.5, strike follow-ups items 3 and 4). It flies in the game's own Newtonian
+/// motion, in the body's gravity; this class says how to steer it. Everything is relative to the body's centre.
+/// <list type="number">
+/// <item><b>Launch</b> (<see cref="Plan"/>): the smallest burn, along and across its path, after which the path comes down on the
+/// colony, counting the retro burn (below) with the Δv that is left. The launch kick is along that burn.</item>
+/// <item><b>Course</b>: every <see cref="CourseCheckS"/> it predicts where it comes down (<see cref="Predict"/>) and, when that is
+/// more than <see cref="CorrectAboveM"/> off, burns the correction (<see cref="Correction"/>, a Newton step).</item>
+/// <item><b>Brake</b> (<see cref="BrakeNow"/>): once the time to the top of the air is no more than the time to burn all its Δv
+/// left (plus <see cref="BrakeMarginS"/>), it burns against its path until the tank is empty: it comes into the air slower, so its
+/// casing survives it (item 4). Each second of the brake it predicts again and tilts the burn by the correction it needs (the brake
+/// magnifies small errors: its path into the air is shallow). What is left at the top of the air brakes in the air
+/// (<see cref="EntryThrust.Retro"/>).</item>
+/// <item><b>Entry</b>: at the top of the air (the ground on an airless body; taken from the prediction in the second before it gets
+/// there, so the tick does not decide where it lands) its path is carried on straight down to the ground, as
+/// <see cref="AtmosphericEntry"/> flies it. Within <see cref="HitRadiusM"/> of the colony it strikes it; else it comes down on
+/// open ground.</item>
+/// </list>
+/// The missile needs an engine it can shut off and relight (<see cref="Movement.NewtonionThrustAtb.CanThrottle"/>): a solid booster
+/// cannot correct or brake, so a ground attack missile with one is not launched.
+/// </summary>
+public static class GroundAttackGuidance
+{
+    /// <summary>A path coming down within this of the colony's site strikes it, m (the guns' aim tolerance).</summary>
+    public const double HitRadiusM = GroundStrike.AimToleranceM;
+    /// <summary>The course is corrected when it would come down further than this from the site, m.</summary>
+    public const double CorrectAboveM = 150;
+    /// <summary>
+    /// After the brake the terminal reserve corrects the course when it would come down further than this from the site, m: an
+    /// installation is a building some tens of metres across (<see cref="GroundStrike.PickTarget"/>).
+    /// </summary>
+    public const double TerminalAimM = 3;
+    /// <summary>Seconds between course checks.</summary>
+    public const double CourseCheckS = 5;
+    /// <summary>Share of the Δv the launch plan keeps back for course corrections (the rest of what it does not use is the brake).</summary>
+    public const double ReserveShare = 0.1;
+    /// <summary>
+    /// Δv the brake leaves for the last corrections, m/s: after it, down to the top of the air, it corrects every second (the end of
+    /// the brake throws the path off most, and with nothing left it could not be put back).
+    /// </summary>
+    public const double TerminalReserveMs = 150;
+
+    /// <summary>The brake of a missile with <paramref name="dvLeftMs"/> left: all of it but <see cref="TerminalReserveMs"/>.</summary>
+    public static double BrakeDv(double dvLeftMs) => Math.Max(0, dvLeftMs - TerminalReserveMs);
+
+    /// <summary>The brake starts this much earlier than the burn time alone, s.</summary>
+    public const double BrakeMarginS = 5;
+    /// <summary>Retro speeds the launch plan tries, m/s apart.</summary>
+    public const double PlanStepMs = 50;
+    /// <summary>
+    /// The launch plan's path comes into the air at least this steeply, degrees below the horizontal: a grazing path's straight line
+    /// to the ground sweeps over it kilometres a second, so the smallest error lands it far off, and it flies through more air.
+    /// </summary>
+    public const double MinEntryAngleDeg = 15;
+    /// <summary>Longest flight a prediction follows, s.</summary>
+    public const double MaxFlightS = 3 * 3600;
+
+    /// <summary>The body: gravity μ, radius, the top of its air above it (0: none), and the colony's site (body-centred, on the surface).</summary>
+    public readonly record struct Ground(double Mu, double RadiusM, double TopM, Vector3 Site)
+    {
+        public double TopR => RadiusM + TopM;
+    }
+
+    /// <summary>The missile's engine: full thrust and exhaust speed.</summary>
+    public readonly record struct Motor(double ThrustN, double ExhaustMs);
+
+    /// <summary>
+    /// A predicted fall: it comes down (else nothing else holds), where on the ground (its straight path through the air), where and
+    /// how fast it reaches the top of the air, when, how far from the site, and the brake Δv still unburned there.
+    /// </summary>
+    public readonly record struct Fall(bool ComesDown, Vector3 GroundPoint, Vector3 TopPoint, Vector3 TopVelocity, double TimeS, double MissM, double BrakeLeftMs)
+    {
+        /// <summary>How steeply it comes into the air, degrees below the horizontal.</summary>
+        public double EntryAngleDeg => ComesDown && TopVelocity.Length() > 0
+            ? Math.Asin(Math.Clamp(-Vector3.Dot(Vector3.Normalise(TopPoint), Vector3.Normalise(TopVelocity)), -1, 1)) * 180 / Math.PI
+            : 0;
+    }
+
+    /// <summary>The launch: the velocity change (the kick along it and the engine's burn), and the fall it gives.</summary>
+    public readonly record struct LaunchPlan(Vector3 DeltaV, Fall Fall, double BrakeMs);
+
+    /// <summary>
+    /// The brake starts now: its path is coming down, and at the rate it comes down it reaches the top of the air within the time its
+    /// engine needs to burn <paramref name="brakeDvMs"/> (from <paramref name="massKg"/>; Tsiolkovsky) plus <see cref="BrakeMarginS"/>.
+    /// </summary>
+    public static bool BrakeNow(Vector3 p, Vector3 v, Ground g, Motor m, double massKg, double brakeDvMs)
+    {
+        if (!(brakeDvMs > 0) || !(m.ThrustN > 0) || !(massKg > 0) || !(m.ExhaustMs > 0))
+            return false;
+        double r = p.Length();
+        double down = -Vector3.Dot(v, p) / r;
+        if (!(down > 0))
+            return false;
+        double burn = m.ExhaustMs * massKg / m.ThrustN * (1 - Math.Exp(-brakeDvMs / m.ExhaustMs));
+        return (r - g.TopR) / down <= burn + BrakeMarginS;
+    }
+
+    /// <summary>Where a straight path from <paramref name="p"/> along <paramref name="v"/> meets a sphere of <paramref name="radiusM"/>; the point under it when it misses.</summary>
+    public static Vector3 StraightDown(Vector3 p, Vector3 v, double radiusM)
+    {
+        double speed = v.Length();
+        if (p.Length() <= radiusM || !(speed > 0))
+            return Vector3.Normalise(p) * radiusM;
+        var d = v / speed;
+        double b = Vector3.Dot(p, d), c = p.Length() * p.Length() - radiusM * radiusM;
+        double disc = b * b - c;
+        if (disc < 0 || b > 0)
+            return Vector3.Normalise(p + d * Math.Max(0, -b)) * radiusM;
+        return p + d * (-b - Math.Sqrt(disc));
+    }
+
+    /// <summary>
+    /// The fall from <paramref name="p"/>, <paramref name="v"/> (RK4 in the body's point-mass gravity), braking by the rule of
+    /// <see cref="BrakeNow"/> (or already, <paramref name="braking"/>) with <paramref name="brakeDvMs"/>, until it reaches the top of
+    /// the air; then straight down to the ground. A path that passes its lowest point above the air stays up (not
+    /// <see cref="Fall.ComesDown"/>).
+    /// </summary>
+    public static Fall Predict(Vector3 p, Vector3 v, Ground g, Motor m, double massKg, double brakeDvMs, bool braking = false)
+    {
+        double r0 = p.Length();
+        double dvLeft = Math.Max(0, brakeDvMs), mass = massKg, t = 0;
+        Fall Down(Vector3 top, Vector3 vel, double time)
+        {
+            var ground = StraightDown(top, vel, g.RadiusM);
+            return new Fall(true, ground, top, vel, time, (ground - g.Site).Length(), dvLeft);
+        }
+        if (r0 <= g.TopR)
+            return Down(p, v, 0);
+        bool wentDown = false;
+        while (t < MaxFlightS)
+        {
+            double r = p.Length();
+            if (r > 10 * r0)
+                break;
+            // Past its lowest point without coming down (thrust against the path cannot turn it down again): it stays up.
+            double radial = Vector3.Dot(p, v);
+            if (radial < 0)
+                wentDown = true;
+            else if (wentDown && radial > 0)
+                break;
+            if (!braking && dvLeft > 0 && BrakeNow(p, v, g, m, mass, dvLeft))
+                braking = true;
+            bool thrusting = braking && dvLeft > 0 && m.ThrustN > 0 && mass > 0;
+            double acc = thrusting ? m.ThrustN / mass : 0;
+            double h = Math.Clamp(0.02 * (r - g.TopR) / Math.Max(v.Length(), 1), 0.01, thrusting ? 1 : 5);
+            if (thrusting)
+                h = Math.Max(0.01, Math.Min(h, dvLeft / acc));
+            Vector3 A(Vector3 x, Vector3 u)
+            {
+                double rr = x.Length();
+                var a = x * (-g.Mu / (rr * rr * rr));
+                double us = u.Length();
+                return acc > 0 && us > 0 ? a - u * (acc / us) : a;
+            }
+            var k1v = A(p, v);
+            var k1p = v;
+            var k2v = A(p + k1p * (h / 2), v + k1v * (h / 2));
+            var k2p = v + k1v * (h / 2);
+            var k3v = A(p + k2p * (h / 2), v + k2v * (h / 2));
+            var k3p = v + k2v * (h / 2);
+            var k4v = A(p + k3p * h, v + k3v * h);
+            var k4p = v + k3v * h;
+            var np = p + (k1p + k2p * 2 + k3p * 2 + k4p) * (h / 6);
+            var nv = v + (k1v + k2v * 2 + k3v * 2 + k4v) * (h / 6);
+            if (thrusting)
+            {
+                double used = acc * h;
+                dvLeft = Math.Max(0, dvLeft - used);
+                mass *= Math.Exp(-used / m.ExhaustMs);
+            }
+            double nr = np.Length();
+            if (nr <= g.TopR)
+            {
+                double u = (r - g.TopR) / Math.Max(r - nr, 1e-12);
+                return Down(p + (np - p) * u, v + (nv - v) * u, t + h * u);
+            }
+            p = np;
+            v = nv;
+            t += h;
+        }
+        return new Fall(false, Vector3.Zero, Vector3.Zero, Vector3.Zero, t, double.PositiveInfinity, dvLeft);
+    }
+
+    /// <summary>The site's east and north on the ground, for a miss as two numbers.</summary>
+    static (Vector3 E, Vector3 N) SiteFrame(Ground g)
+    {
+        var up = Vector3.Normalise(g.Site);
+        var e = Vector3.Cross(new Vector3(0, 0, 1), up);
+        e = e.Length() > 1e-9 ? Vector3.Normalise(e) : new Vector3(1, 0, 0);
+        return (e, Vector3.Cross(up, e));
+    }
+
+    static (double X, double Y) Off(Fall f, Ground g)
+    {
+        var (e, n) = SiteFrame(g);
+        var d = f.GroundPoint - g.Site;
+        return (Vector3.Dot(d, e), Vector3.Dot(d, n));
+    }
+
+    /// <summary>Along its path, and across it (the orbit's normal).</summary>
+    static (Vector3 Along, Vector3 Across) Axes(Vector3 p, Vector3 v)
+    {
+        var along = Vector3.Normalise(v);
+        var h = Vector3.Cross(p, v);
+        var across = h.Length() > 1e-9 ? Vector3.Normalise(h) : Vector3.Cross(along, Vector3.Normalise(p));
+        return (along, across);
+    }
+
+    /// <summary>
+    /// Newton's method on a burn <c>a</c> along the path and <c>c</c> across it, from (<paramref name="a"/>, <paramref name="c"/>),
+    /// for the fall to come down on the site; the brake is <paramref name="brakeOf"/> of the burn's size. At most
+    /// <paramref name="iterations"/> steps, each halved while it makes the miss worse. Returns the best burn and its fall.
+    /// </summary>
+    static (Vector3 DeltaV, Fall Fall) Solve(Vector3 p, Vector3 v, Ground g, Motor m, double massKg, Func<double, double> brakeOf, double a, double c, int iterations,
+        bool braking = false, double goodEnoughM = CorrectAboveM / 3)
+    {
+        var (along, across) = Axes(p, v);
+        Fall Try(double x, double y)
+        {
+            var dv = along * x + across * y;
+            return Predict(p, v + dv, g, m, massKg, brakeOf(dv.Length()), braking);
+        }
+        var here = Try(a, c);
+        double probe = Math.Clamp(goodEnoughM / 10, 0.05, 5);
+        for (int i = 0; i < iterations && here.ComesDown && here.MissM > goodEnoughM; i++)
+        {
+            var fa = Try(a + probe, c);
+            var fc = Try(a, c + probe);
+            if (!fa.ComesDown || !fc.ComesDown)
+                break;
+            var (x0, y0) = Off(here, g);
+            var (xa, ya) = Off(fa, g);
+            var (xc, yc) = Off(fc, g);
+            double j11 = (xa - x0) / probe, j21 = (ya - y0) / probe, j12 = (xc - x0) / probe, j22 = (yc - y0) / probe;
+            double det = j11 * j22 - j12 * j21;
+            if (!(Math.Abs(det) > 1e-12))
+                break;
+            double sa = -(j22 * x0 - j12 * y0) / det, sc = -(-j21 * x0 + j11 * y0) / det;
+            bool better = false;
+            for (int half = 0; half < 8; half++, sa /= 2, sc /= 2)
+            {
+                var next = Try(a + sa, c + sc);
+                if (next.ComesDown && next.MissM < here.MissM)
+                {
+                    a += sa;
+                    c += sc;
+                    here = next;
+                    better = true;
+                    break;
+                }
+            }
+            if (!better)
+                break;
+        }
+        return (along * a + across * c, here);
+    }
+
+    /// <summary>
+    /// The burn that brings the path from <paramref name="p"/>, <paramref name="v"/> down on the site with the brake it then has
+    /// (<paramref name="dvLeftMs"/> less the burn); none when it already comes down within <see cref="CorrectAboveM"/>, or when the
+    /// correction would take more than half of what is left. <paramref name="braking"/>: it is braking already, so the rest brakes
+    /// (<see cref="BrakeDv"/>). <paramref name="terminal"/>: the brake is done; it may use all that is left, and nothing brakes.
+    /// </summary>
+    public static Vector3 Correction(Vector3 p, Vector3 v, Ground g, Motor m, double massKg, double dvLeftMs, out Fall fall, bool braking = false,
+        bool terminal = false)
+    {
+        // The brake still to come: none once only the terminal reserve is left.
+        double Brake(double used) => terminal ? 0 : BrakeDv(dvLeftMs - used);
+        double share = terminal ? 1 : 0.5;
+        double within = terminal ? TerminalAimM : CorrectAboveM;
+        fall = Predict(p, v, g, m, massKg, Brake(0), braking);
+        if (fall.ComesDown && fall.MissM <= within)
+            return Vector3.Zero;
+        double a0 = 0;
+        if (!fall.ComesDown)
+        {
+            // Not coming down at all: start from the smallest retro burn that brings it down.
+            for (a0 = -PlanStepMs; a0 > -dvLeftMs / 2; a0 -= PlanStepMs)
+                if (Predict(p, v + Vector3.Normalise(v) * a0, g, m, massKg, Brake(-a0), braking).ComesDown)
+                    break;
+        }
+        var (dv, solved) = Solve(p, v, g, m, massKg, Brake, a0, 0, 4, braking, within / 3);
+        if (!solved.ComesDown || dv.Length() > dvLeftMs * share || (fall.ComesDown && solved.MissM >= fall.MissM))
+            return Vector3.Zero;
+        fall = solved;
+        return dv;
+    }
+
+    /// <summary>How far round the body the fall comes down past the site, along the path's direction of travel, radians (negative: short of it).</summary>
+    static double AngleAhead(Fall f, Ground g, Vector3 normal)
+    {
+        var site = Vector3.Normalise(g.Site);
+        var down = Vector3.Normalise(f.GroundPoint);
+        return Math.Atan2(Vector3.Dot(Vector3.Cross(site, down), normal), Vector3.Dot(site, down));
+    }
+
+    /// <summary>
+    /// The launch from <paramref name="p"/>, <paramref name="v"/> (the launcher's state) of a missile of <paramref name="wetMassKg"/>
+    /// with <paramref name="budgetMs"/> of Δv and a launch kick of <paramref name="kickMs"/> along the burn. A retro burn along the path
+    /// brings it down; the more it burns, the shorter it comes down, and what the engine has not burned is the brake. The smallest
+    /// burn that brings it into the air at <see cref="MinEntryAngleDeg"/> (bisected) and the largest it may (all but
+    /// <see cref="ReserveShare"/>) must come down either side of the site, else there is no plan (a few predictions: cheap enough for
+    /// the fire control to ask every second). Between them the burn is bisected on where it comes down along the path, then refined along and across it by
+    /// <see cref="Solve"/>; the plan holds when it comes down within <see cref="HitRadiusM"/> / 4.
+    /// </summary>
+    public static LaunchPlan? Plan(Vector3 p, Vector3 v, Ground g, Motor m, double wetMassKg, double budgetMs, double kickMs)
+    {
+        if (!(budgetMs > 0) || !(m.ThrustN > 0) || !(m.ExhaustMs > 0) || !(v.Length() > 0))
+            return null;
+        double EngineDv(double size) => Math.Abs(size - kickMs);
+        double BrakeOf(double size) => BrakeDv(budgetMs - EngineDv(size));
+        var along = Vector3.Normalise(v);
+        var normal = Vector3.Normalise(Vector3.Cross(p, v));
+        Fall Retro(double a) => Predict(p, v + along * a, g, m, wetMassKg, BrakeOf(Math.Abs(a)));
+
+        double most = -budgetMs * (1 - ReserveShare);
+        var far = Retro(most);
+        double farAhead = AngleAhead(far, g, normal);
+        if (!far.ComesDown || far.EntryAngleDeg < MinEntryAngleDeg || farAhead > 0)
+            return null; // even its largest burn comes down past the site (too close), or too flat
+        if (farAhead < -Math.PI / 2)
+            return null; // a quarter of the way round the body or more beyond where it can come down: far too far
+        bool Steep(Fall f) => f.ComesDown && f.EntryAngleDeg >= MinEntryAngleDeg;
+        double least = 0, steep = most;
+        Fall near = Retro(least);
+        if (!Steep(near))
+        {
+            for (int i = 0; i < 14 && least - steep > PlanStepMs / 10; i++)
+            {
+                double mid = (least + steep) / 2;
+                if (Steep(Retro(mid)))
+                    steep = mid;
+                else
+                    least = mid;
+            }
+            least = steep;
+            near = Retro(least);
+        }
+        if (!Steep(near) || AngleAhead(near, g, normal) < 0)
+            return null; // even its smallest steep enough burn comes down short of it: too far
+
+        double lo = least, hi = most;
+        for (int i = 0; i < 30 && lo - hi > 0.5; i++)
+        {
+            double mid = (lo + hi) / 2;
+            var f = Retro(mid);
+            if (f.ComesDown && AngleAhead(f, g, normal) > 0)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        var (dv, fall) = Solve(p, v, g, m, wetMassKg, BrakeOf, (lo + hi) / 2, 0, 15);
+        if (!fall.ComesDown || fall.MissM > HitRadiusM / 4 || EngineDv(dv.Length()) > budgetMs * (1 - ReserveShare)
+            || fall.EntryAngleDeg < MinEntryAngleDeg * 0.9)
+            return null;
+        return new LaunchPlan(dv, fall, BrakeOf(dv.Length()));
+    }
+
+    /// <summary>The body and site of <paramref name="colony"/> as <see cref="Ground"/> (from a strike's geometry).</summary>
+    public static Ground GroundOf(GroundStrike.StrikeGeometry g)
+        => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM);
+
+    /// <summary>
+    /// The launch plan for a missile of <paramref name="design"/> from <paramref name="launcher"/> at <paramref name="colony"/> with a
+    /// launch kick of <paramref name="kickMs"/>; null when the design has no ground attack guidance or no engine it can relight, the
+    /// launcher does not orbit the colony's body, or no burn it can afford brings it down there.
+    /// </summary>
+    public static LaunchPlan? PlanFor(Entity launcher, Entity colony, OrdnanceDesign design, double kickMs)
+    {
+        if (!CanAttackGround(design) || !GroundStrike.IsGroundTarget(colony))
+            return null;
+        GroundStrike.TryGetGeometry(launcher, colony, out var geometry, out var block);
+        if (block is GroundStrike.StrikeBlock.NotInOrbit or GroundStrike.StrikeBlock.TooHigh)
+            return null;
+        var motor = new Motor(design.ExaustVelocity * design.BurnRate, design.ExaustVelocity);
+        return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, GroundOf(geometry), motor, design.WetMass, design.DeltaV_ms, kickMs);
+    }
+
+    /// <summary>The design has ground attack guidance and an engine it can shut off and relight.</summary>
+    public static bool CanAttackGround(OrdnanceDesign design)
+        => ElectronicsSuite.Of(design.Components)?.GroundAttack == true
+           && design.Components.Any(c => c.design.TryGetAttribute<NewtonionThrustAtb>(out var engine) && engine.CanThrottle);
+}

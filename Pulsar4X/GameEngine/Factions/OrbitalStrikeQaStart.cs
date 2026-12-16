@@ -42,10 +42,17 @@ public static class OrbitalStrikeQaStart
     public const string ShipName = "QA Strike Frigate";
     public const string FleetName = "QA Strike Group";
     public const string MissileId = "strike-qa-missile";
+    /// <summary>The ground attack missile: a liquid engine it can relight, the frag warhead, and an electronics suite with ground attack guidance.</summary>
+    public const string GroundAttackMissileId = "strike-qa-ground-attack-missile";
+    /// <summary>The ground attack missile's propellant, kg.</summary>
+    public const double GroundAttackFuelKg = 40;
+    /// <summary>The missile tube's Max Length, m (the template's default is 1).</summary>
+    public const double TubeLengthM = 2.5;
 
     /// <summary>Slugs (kg) and missiles stowed aboard.</summary>
     public const double AmmoMassKg = 2000;
     public const int Missiles = 8;
+    public const int GroundAttackMissiles = 4;
 
     /// <summary>True when the scenario's target colony blueprint is loaded: the start is the Orbital Strike QA start.</summary>
     public static bool IsInStore(ModDataStore data) => data.Colonies.ContainsKey(TargetColonyId);
@@ -63,10 +70,17 @@ public static class OrbitalStrikeQaStart
 
         var railgun = Design(playerFaction, "railgun", "strike-qa-design-railgun", "QA Railgun");
         var magazine = Design(playerFaction, "ordnance-cargo-hold", "strike-qa-design-magazine", "QA Ordnance Magazine");
-        var tube = Design(playerFaction, "missile-launcher", "strike-qa-design-missile-tube", "QA Missile Tube");
+        // Long enough for the ground attack missile (its fuel makes it 2.2 m at 200 mm).
+        var tube = Design(playerFaction, "missile-launcher", "strike-qa-design-missile-tube", "QA Missile Tube",
+            d => d.ComponentDesignProperties["Max Length"].SetValueFromInput(TubeLengthM));
         var booster = Design(playerFaction, "missile-srb", "strike-qa-design-srb", "QA Missile Booster");
         var warhead = Design(playerFaction, "missile-warhead-he", "strike-qa-design-frag", "QA Frag Warhead");
         var missile = new OrdnanceDesign(info, "QA Strike Missile", 20, new List<(ComponentDesign, int)> { (booster, 1), (warhead, 1) }, MissileId, true);
+        var engine = Design(playerFaction, "missile-liquid-engine", "strike-qa-design-liquid-engine", "QA Missile Engine");
+        var suite = Design(playerFaction, "missile-electronics-suite", "strike-qa-design-ground-attack-suite", "QA Ground Attack Suite",
+            d => d.ComponentDesignProperties["Ground Attack"].SetValueFromInput(1));
+        var groundAttack = new OrdnanceDesign(info, "QA Ground Attack Missile", GroundAttackFuelKg,
+            new List<(ComponentDesign, int)> { (engine, 1), (warhead, 1), (suite, 1) }, GroundAttackMissileId, true);
         var gunship = info.ShipDesigns["default-ship-design-gunship"];
         var fireControl = gunship.Components.Single(c => c.design.HasAttribute<BeamFireControlAtbDB>()).design;
         var laser = gunship.Components.Single(c => c.design.HasAttribute<GenericBeamWeaponAtb>()).design;
@@ -102,12 +116,15 @@ public static class OrbitalStrikeQaStart
 
         CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[railgun.GetAttribute<KineticWeaponAtb>().MaterialId], AmmoMassKg);
         CargoTransferProcessor.AddStartingCount(ship, missile, Missiles);
+        CargoTransferProcessor.AddStartingCount(ship, groundAttack, GroundAttackMissiles);
 
         // One fire control per weapon: railgun, laser, missile tube.
         var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
         var launcher = components.Single(c => c.Design == tube);
         if (!launcher.GetAbilityState<WeaponState>().AssignOrdnance(missile))
             throw new InvalidOperationException("Orbital Strike QA: the missile does not fit the missile tube.");
+        if (!launcher.GetAbilityState<WeaponState>().FireWeaponInstructions?.CanLoadOrdnance(groundAttack) == true)
+            throw new InvalidOperationException($"Orbital Strike QA: the ground attack missile ({groundAttack.BodyLength_m:0.###} m by {groundAttack.BodyDiameter_m:0.###} m) does not fit the missile tube.");
         var weapons = new[]
         {
             components.Single(c => c.Design == railgun),
@@ -135,11 +152,12 @@ public static class OrbitalStrikeQaStart
         throw new InvalidOperationException($"Orbital Strike QA: the colony {TargetColonyId} was not placed.");
     }
 
-    static ComponentDesign Design(Entity faction, string templateId, string id, string name)
+    static ComponentDesign Design(Entity faction, string templateId, string id, string name, Action<ComponentDesigner>? set = null)
     {
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
         data.Unlock(templateId);
         var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>(), id) { Name = name };
+        set?.Invoke(designer);
         ComponentDesigner.StartResearched = true;
         try { return designer.CreateDesign(faction); }
         finally { ComponentDesigner.StartResearched = false; }

@@ -105,7 +105,11 @@ public sealed record EntryRock(string Material, double DiameterM, double Density
 /// A motor burning on the way down (a missile): <paramref name="ThrustN"/> along its path while <paramref name="FuelKg"/> lasts, using
 /// fuel at thrust / <paramref name="ExhaustMs"/>.
 /// </summary>
-public sealed record EntryThrust(double ThrustN, double FuelKg, double ExhaustMs);
+public sealed record EntryThrust(double ThrustN, double FuelKg, double ExhaustMs)
+{
+    /// <summary>It burns against its path: a missile braking on its way to the ground (docs/plans/colony-impact.md §4.5).</summary>
+    public bool Retro { get; init; }
+}
 
 /// <summary>The rock at one step of its fall: time from the end of the fall (≤ 0), distance along its path to where the fall ends.</summary>
 /// <param name="DiameterM">The rock's, or once broken, the spreading swarm's.</param>
@@ -236,7 +240,7 @@ public sealed class AtmosphericEntry
                 double rate = thrust.ThrustN / Math.Max(thrust.ExhaustMs, 1);
                 double burn = Math.Min(fuel, rate * dt);
                 // It burns for burn / rate seconds of the step.
-                dv += thrust.ThrustN / m * (burn / rate);
+                dv += (thrust.Retro ? -1 : 1) * thrust.ThrustN / m * (burn / rate);
                 fuel -= burn;
                 m -= burn;
             }

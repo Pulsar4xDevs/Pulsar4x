@@ -46,7 +46,8 @@ public sealed record MissileEntryOutcome(AtmosphericEntry Fall, MissileCasing Ca
 /// thickness (verify).</item>
 /// <item>It ablates with the casing PartMat's ablation heat. When the mass ablated reaches the casing's mass, the casing has
 /// burned through.</item>
-/// <item>Its motor burns the fuel it has left on the way down, along its path (Pulsar's choice: a terminal burn).</item>
+/// <item>Its motor burns the fuel it has left on the way down: against its path when it is braking onto the ground (<c>retro</c>, a
+/// missile at a colony; it has spent what it could on its retro burn before the air), else along it.</item>
 /// </list>
 /// Where the casing fails, by breakup or burn-through, the warhead goes off in the air at that height (Pulsar's choice). A
 /// missile whose casing holds reaches the ground at the slowed speed, warhead whole.
@@ -135,12 +136,13 @@ public static class MissileEntry
     /// <paramref name="air"/> at <paramref name="speedMs"/>, <paramref name="angleDeg"/> above the horizontal.
     /// </summary>
     /// <param name="casing">The casing, when the caller has it (an armoured design's, <see cref="CasingOf(OrdnanceDesign,ModDataStore)"/>); null: from the components.</param>
+    /// <param name="retro">The motor brakes (burns against the path) instead of pushing on.</param>
     public static MissileEntryOutcome Run(EntryAir air, IEnumerable<(ComponentDesign design, int count)> components, ModDataStore? data, double diameterM,
-        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg, MissileCasing? casing = null)
+        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg, MissileCasing? casing = null, bool retro = false)
     {
         casing ??= CasingOf(components, data);
         var body = BodyOf(casing, data, diameterM, massKg);
-        var thrust = fuelKg > 0 && thrustN > 0 && exhaustMs > 0 ? new EntryThrust(thrustN, fuelKg, exhaustMs) : null;
+        var thrust = fuelKg > 0 && thrustN > 0 && exhaustMs > 0 ? new EntryThrust(thrustN, fuelKg, exhaustMs) { Retro = retro } : null;
         var fall = AtmosphericEntry.Run(air, body, speedMs, angleDeg, massKg, thrust);
         double burned = double.NaN;
         if (casing.CasingKg > 0)
