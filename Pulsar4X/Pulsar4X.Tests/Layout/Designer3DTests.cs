@@ -13,6 +13,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.Tests.Layout;
 
@@ -570,5 +571,35 @@ public class Designer3DTests
         var designer = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>());
         var preview = ComponentDetailPreviewMath.ShapeFor(template, designer, out _).Zones.Single(z => z.Id == "turret");
         Assert.That(preview.W * template.Shape!.Envelope.Aspect, Is.EqualTo(preview.H).Within(1e-9), "round in the Component Designer too");
+    }
+
+    /// <summary>
+    /// designer-fixes item 8: the sensors' and the point-defence turrets' balls are true balls, as the EMaser's is: their zones are
+    /// Round, so square in the plan, and a stock ship's sensor (the Cargo Courier's passive sensor, the Surveyor's gradiometer)
+    /// stands in 3D as a ball.
+    /// </summary>
+    [TestCase("passive-sensor", "aperture", "Cargo Courier", "default-design-passive-sensor-s50")]
+    [TestCase("active-sensor", "aperture", null, null)]
+    [TestCase("ciws-turret", "turret", null, null)]
+    [TestCase("point-defence-mount", "turret", null, null)]
+    [TestCase("gravitational-surveyor", "gradiometer", "Surveyor", "default-design-gravitational-surveyor")]
+    public void SensorAndTurretBalls_AreRound(string templateId, string zoneId, string? ship, string? designId)
+    {
+        var template = _store.ComponentTemplates[templateId];
+        Assert.That(template.Shape!.Zones.Single(z => z.Id == zoneId).Round, Is.True);
+        var zone = ShapeDrives.Resolve(template.Shape, null).Zones.Single(z => z.Id == zoneId);
+        Assert.That(zone.W * template.Shape.Envelope.Aspect, Is.EqualTo(zone.H).Within(1e-9), "square in the plan");
+        if (ship == null)
+            return;
+        var scene = ShipSceneBuilder.BuildForDesign(Stock(ship), _store)!;
+        var balls = scene.Geometry3D!.Modules.Where(v => v.SlotId.EndsWith(":" + designId, StringComparison.Ordinal) && v.ZoneId == zoneId)
+            .Select(v => v.Solid!).Distinct().ToList();
+        Assert.That(balls, Is.Not.Empty);
+        foreach (var ball in balls)
+        {
+            Assert.That(ball.Form, Is.EqualTo(SolidForm.Sphere));
+            Assert.That(ball.WidthM, Is.EqualTo(ball.LengthM).Within(1e-6 * ball.LengthM));
+            Assert.That(ball.HeightM, Is.EqualTo(ball.LengthM).Within(1e-6 * ball.LengthM), "a ball, not an ellipsoid");
+        }
     }
 }

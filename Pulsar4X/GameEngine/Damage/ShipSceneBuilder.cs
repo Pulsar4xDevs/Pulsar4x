@@ -192,6 +192,7 @@ public static class ShipSceneBuilder
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
         var stacked = StackRadially(volumes, storedVolumes, layout, liveParts, hull);
         Proportion(volumes, storedVolumes, layout, hull, stacked, liveParts);
+        RoundBalls(volumes, storedVolumes, liveParts, data);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
@@ -1100,6 +1101,45 @@ public static class ShipSceneBuilder
                         storedVolumes.Add(placed);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// A Round sphere zone (a turret's ball, a sensor's aperture: <see cref="ShapeZone.Round"/>) is a true ball in 3D (designer-fixes
+    /// item 8): one diameter, the sphere's volume as it stood, about the same centre. Its zone is square in the component's own
+    /// envelope, but a part laid out to another aspect (a sensor's small square slot holding a tall part) stretches it to an
+    /// ellipsoid. The zone's blocks scale about the ball's centre with it, so they still tile its box.
+    /// </summary>
+    static void RoundBalls(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, IReadOnlyDictionary<string, ComponentDesign> parts,
+        ModDataStore? data)
+    {
+        var balls = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < volumes.Count; i++)
+        {
+            var v = volumes[i];
+            if (v.Solid is not { Form: SolidForm.Sphere } old || v.ZoneId == null || !parts.TryGetValue(v.SlotId, out var part)
+                || !ShipDesignLayout.ShapeOf(part, data).Zones.Any(z => z.Round && z.Id == v.ZoneId))
+                continue;
+            if (!balls.TryGetValue(old, out var ball))
+            {
+                double d = Math.Cbrt(old.LengthM * old.WidthM * old.HeightM);
+                balls[old] = ball = old with { LengthM = d, WidthM = d, HeightM = d };
+            }
+            if (ReferenceEquals(ball, old) || old.LengthM <= 0 || old.WidthM <= 0 || old.HeightM <= 0)
+                continue;
+            // Along the sphere's axis its length; across it, its width and height.
+            bool alongX = Math.Abs(old.AxisM.X) >= Math.Abs(old.AxisM.Y);
+            double sx = ball.LengthM / (alongX ? old.LengthM : old.WidthM), sy = ball.LengthM / (alongX ? old.WidthM : old.LengthM), sz = ball.LengthM / old.HeightM;
+            var c = old.CenterM;
+            var placed = v with
+            {
+                CenterM = new Vec3d(c.X + (v.CenterM.X - c.X) * sx, c.Y + (v.CenterM.Y - c.Y) * sy, c.Z + (v.CenterM.Z - c.Z) * sz),
+                HalfExtentsM = new Vec3d(v.HalfExtentsM.X * sx, v.HalfExtentsM.Y * sy, v.HalfExtentsM.Z * sz),
+                Solid = ball,
+            };
+            volumes[i] = placed;
+            if (storedVolumes.Remove(v))
+                storedVolumes.Add(placed);
         }
     }
 
