@@ -21,9 +21,8 @@ namespace Pulsar4X.DoomAsteroid;
 /// against Q*D × mass, <see cref="DoomsdayAsteroidDB.Integrity"/>; at 0 it is shattered) and the speed change (β and the ejecta
 /// recoil included); enough of it, early enough, makes it miss (<see cref="PredictedMissDistanceM"/>);</item>
 /// <item>the impact site: <see cref="DamageService.ResolveBody"/> (the settings engine, DamageSim3D) on the asteroid's impact-site scene
-/// (<see cref="AsteroidSceneBuilder"/>), which gives the crater picture, the Hit Replay and the alien core's slot. Its damage does not
-/// change the rock's mass (the site is a 32 m cut of a 1 km rock); for a beam, the share of the energy it says the rock kept sets
-/// the beam's charge (<see cref="HitOf"/>).</item>
+/// (<see cref="AsteroidSceneBuilder"/>), which gives the crater picture, the Hit Replay (its summary carries the whole rock's line) and
+/// the alien core's slot. Its damage does not change the rock (the site is a 32 m cut of a 1 km rock).</item>
 /// </list>
 /// </summary>
 public static class DoomAsteroidDamage
@@ -77,26 +76,54 @@ public static class DoomAsteroidDamage
             ? null
             : new ShipDamageState(doom.BlobEngineId, doom.BlobEngineVersion, doom.BlobSceneHash, doom.BlobEngineId, doom.SceneHealth, doom.EngineBlob, doom.BlobSchema);
 
-        var outcome = game.Damage.ResolveBody(new BodyDamageRequest(scene, new Dictionary<string, float>(doom.SceneHealth), saved, siteEvents,
-            unchecked((ulong)asteroid.Manager.RNG.NextInt64()), asteroid.StarSysDateTime, asteroid.Id, name, asteroid.FactionOwnerID, capture,
-            from == null ? $"Hit by {what}" : $"Hit by {what} from {from}", AsteroidSceneBuilder.SlotName));
-
         var stateBefore = doom.State;
         bool coreBefore = doom.AlienCoreDestroyed;
-        var applied = ApplyResult(doom, scene, events, siteEvents, outcome, asteroid.StarSysDateTime);
+        // The whole rock first: its line goes into the site's Hit Replay.
+        string rock = ApplyToRock(doom, events, asteroid.StarSysDateTime);
+        var outcome = game.Damage.ResolveBody(new BodyDamageRequest(scene, new Dictionary<string, float>(doom.SceneHealth), saved, siteEvents,
+            unchecked((ulong)asteroid.Manager.RNG.NextInt64()), asteroid.StarSysDateTime, asteroid.Id, name, asteroid.FactionOwnerID, capture,
+            from == null ? $"Hit by {what}" : $"Hit by {what} from {from}", AsteroidSceneBuilder.SlotName)
+        {
+            DecorateReplay = record => record with { Summary = $"{record.Summary}. {rock}" },
+        });
+
+        var applied = ApplyResult(doom, outcome);
         Announce(asteroid, doom, attacker, stateBefore, coreBefore);
         return applied;
     }
 
     /// <summary>
-    /// Takes <paramref name="outcome"/> into <paramref name="doom"/>: the site's health and engine blob, then each of
-    /// <paramref name="events"/> (the hits as fired: their whole energy and momentum) through <see cref="AsteroidHit"/> on the
-    /// whole rock (mass lost, energy coupled, speed change), and the new state. Touches no entity. <paramref name="siteEvents"/>
-    /// are what the engine was given (turned onto the face and capped, <see cref="AsteroidSceneBuilder.ToSiteFrame"/>), whose
-    /// result only says how much of a beam's energy the rock kept.
+    /// Each of <paramref name="events"/> (the hits as fired: their whole energy and momentum) through <see cref="AsteroidHit"/> on the
+    /// whole rock as it now is (<see cref="BodyOf"/>, <see cref="HitOf"/>): the mass lost, the energy coupled, the speed change, the
+    /// outcome, and the new state. Touches no entity. Returns a line for the Hit Replay ("Whole rock: Cratered, 386 t lost, ...").
     /// </summary>
-    public static DamageApplication ApplyResult(DoomsdayAsteroidDB doom, ShipScene scene, IReadOnlyList<DamageEvent> events,
-        IReadOnlyList<DamageEvent> siteEvents, BodyDamageOutcome outcome, DateTime at)
+    public static string ApplyToRock(DoomsdayAsteroidDB doom, IReadOnlyList<DamageEvent> events, DateTime at)
+    {
+        double lost = 0, dv = 0, ratio = 0;
+        foreach (var e in events)
+        {
+            if (doom.MassKg <= 0 || HitOf(e) is not { } hit)
+                continue;
+            var r = AsteroidHit.Resolve(BodyOf(doom), hit);
+            doom.DeliveredEnergyJ += r.CoupledEnergyJ;
+            doom.DeflectionDeltaVMs += r.DeltaVMagnitudeMs;
+            doom.MassKg = Math.Max(0, doom.MassKg - r.MassLostKg);
+            doom.LastHitOutcome = r.Outcome.ToString();
+            lost += r.MassLostKg;
+            dv += r.DeltaVMagnitudeMs;
+            ratio = Math.Max(ratio, r.DisruptionRatio);
+        }
+        doom.HitCount++;
+        UpdateState(doom, at);
+        return FormattableString.Invariant(
+            $"Whole rock (DamageSim3D AsteroidHit): {doom.LastHitOutcome}, {lost / 1000:G3} t lost, Δv {dv * 1000:G3} mm/s, Q/Q*D {ratio:G3}; integrity {doom.Integrity:P2}, {doom.State}");
+    }
+
+    /// <summary>
+    /// Takes the site's <paramref name="outcome"/> into <paramref name="doom"/>: the site's health (the crater picture, the alien core)
+    /// and engine blob. The whole rock is <see cref="ApplyToRock"/>'s. Touches no entity.
+    /// </summary>
+    public static DamageApplication ApplyResult(DoomsdayAsteroidDB doom, BodyDamageOutcome outcome)
     {
         var result = outcome.Result;
         int damaged = 0, destroyed = 0;
@@ -127,26 +154,6 @@ public static class DoomAsteroidDamage
             doom.EngineBlob = null;
         }
 
-        if (result.Status is DamageStatus.Completed or DamageStatus.Partial)
-        {
-            double siteIncoming = siteEvents.Sum(e => e.IncomingEnergyJ);
-            double kept = result.Energy is { } en && siteIncoming > 0
-                ? Math.Clamp((en.DeliveredJ - en.ReflectedJ - en.EscapedJ) / siteIncoming, 0, 1)
-                : 1;
-            foreach (var e in events)
-            {
-                if (doom.MassKg <= 0 || HitOf(e, kept) is not { } hit)
-                    continue;
-                var r = AsteroidHit.Resolve(BodyOf(doom), hit);
-                doom.DeliveredEnergyJ += r.CoupledEnergyJ;
-                doom.DeflectionDeltaVMs += r.DeltaVMagnitudeMs;
-                doom.MassKg = Math.Max(0, doom.MassKg - r.MassLostKg);
-                doom.LastHitOutcome = r.Outcome.ToString();
-            }
-            doom.HitCount++;
-            UpdateState(doom, at);
-        }
-
         return new DamageApplication(result, damaged, 0, destroyed, doom.State == DoomAsteroidState.Shattered);
     }
 
@@ -169,10 +176,10 @@ public static class DoomAsteroidDamage
     /// <summary>
     /// <paramref name="e"/> as a hit on the rock, head-on (every hit's push counts along the track, as the miss distance assumes):
     /// a round as a kinetic impactor (a round with a filler as a missile, its burst at contact); a blast as a nuclear
-    /// (<see cref="NuclearFromJ"/>) or chemical burst at its stand-off; a beam as a contact charge of the share of its energy the rock
-    /// kept (<paramref name="kept"/>; Pulsar's choice: the heated rock flashes off the spot). Null for a hit that brings nothing.
+    /// (<see cref="NuclearFromJ"/>) or chemical burst at its stand-off; a beam as a contact charge of its energy (Pulsar's choice: the
+    /// heated rock flashes off the spot; rock reflects little). Null for a hit that brings nothing.
     /// </summary>
-    public static BodyHitSpec? HitOf(DamageEvent e, double kept = 1)
+    public static BodyHitSpec? HitOf(DamageEvent e)
     {
         switch (e)
         {
@@ -189,8 +196,8 @@ public static class DoomAsteroidDamage
                 return b.YieldJ >= NuclearFromJ
                     ? BodyHitSpec.Nuclear(b.YieldJ / 4.184e12, Math.Max(0, b.StandoffM))
                     : BodyHitSpec.Chemical(b.YieldJ / TntJPerKg, Math.Max(0, b.StandoffM));
-            case BeamHit beam when beam.EnergyJ * kept > 0:
-                return BodyHitSpec.Chemical(beam.EnergyJ * kept / TntJPerKg, 0);
+            case BeamHit beam when beam.EnergyJ > 0:
+                return BodyHitSpec.Chemical(beam.EnergyJ / TntJPerKg, 0);
             default:
                 return null;
         }

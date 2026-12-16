@@ -131,6 +131,11 @@ public sealed class ImpactCinematic
     /// <summary>The impact point's place on the body (its east, north and up in the body's frame), so the globe can read
     /// <see cref="Surface"/> there. The cinematic's own frame is east, north, up at the impact point.</summary>
     public ColonySurfacePatch? Patch { get; init; }
+    /// <summary>
+    /// The vertical cut through the crater (DamageSim3D's cross-section, <see cref="CraterSection"/>) for the viewer's cross-section tab;
+    /// null when no crater is dug (an air burst, a beam, or below DamageSim3D's crater-scaling floor).
+    /// </summary>
+    public CraterSection? Section { get; init; }
     public double RockDiameterM { get; }
     public double SpeedMs { get; }
     /// <summary>Impact angle above the horizontal, degrees (90: straight down).</summary>
@@ -395,9 +400,10 @@ public sealed class ImpactCinematic
     public static ImpactCinematic Build(string title, CinematicScale scale, DS.ColonyImpactContext ctx, ColonyCrater crater, string bodyName, double bodyRadiusM,
         double gravityMs2, bool air, double waterShare, double rockDiameterM, double speedMs, double angleDeg, double fromBearingDeg,
         IReadOnlyList<CinematicCell> cells, CinematicVeil? veil = null, AtmosphericEntry? entry = null, double burstAltitudeM = 0, string noun = "rock",
-        bool beam = false, double groundSpeedMs = double.NaN, Pulsar4X.Api.Surfaces.BodySurface? surface = null, ColonySurfacePatch? patch = null)
+        bool beam = false, double groundSpeedMs = double.NaN, Pulsar4X.Api.Surfaces.BodySurface? surface = null, ColonySurfacePatch? patch = null,
+        CraterSection? section = null)
         => new(title, scale, ctx, crater, bodyName, bodyRadiusM, gravityMs2, air, waterShare, rockDiameterM, speedMs, angleDeg, fromBearingDeg, cells, veil,
-            entry, burstAltitudeM, groundSpeedMs) { Noun = noun, IsBeam = beam, Surface = surface, Patch = patch };
+            entry, burstAltitudeM, groundSpeedMs) { Noun = noun, IsBeam = beam, Surface = surface, Patch = patch, Section = section };
 
     // ================================================================ physics timing
 

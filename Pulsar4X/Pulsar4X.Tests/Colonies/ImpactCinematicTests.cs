@@ -300,6 +300,29 @@ public class ImpactCinematicTests
         }
     }
 
+    /// <summary>
+    /// The replay's cross-section is DamageSim3D's (body scene 3) of the colony model's own crater: the same transient and final
+    /// crater as the cinematic, on the colony's regolith; an air burst digs none.
+    /// </summary>
+    [Test]
+    public void TheCrossSection_IsDamageSim3DsCut_ThroughTheSameCrater()
+    {
+        var c = Hit(200);
+        var s = c.Section;
+        Assert.That(s, Is.Not.Null);
+        Assert.That(s!.TransientDiameterM, Is.EqualTo(2 * c.TransientRadiusM).Within(1e-9 * s.TransientDiameterM));
+        Assert.That(s.FinalDiameterM, Is.EqualTo(2 * c.FinalRadiusM).Within(1e-9 * s.FinalDiameterM));
+        Assert.That(s.RegolithM, Is.EqualTo(Pulsar4X.Damage.ColonySceneBuilder.RegolithAt(_colony)));
+        Assert.That(s.WaterDepthM, Is.EqualTo(0), "a colony stands on land");
+        Assert.That(s.Invalid, Is.Empty);
+        foreach (var k in new[] { CraterSectionCell.Fallback, CraterSectionCell.Ejecta, CraterSectionCell.Fractured, CraterSectionCell.Bedrock, CraterSectionCell.Fireball, CraterSectionCell.Blast })
+            Assert.That(s.Cells.Contains(k), Is.True, k.ToString());
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"200 m rock: {s.Columns}x{s.Rows}, x {s.XMinM:0}..{s.XMaxM:0} m, z {s.ZMinM:0}..{s.ZMaxM:0} m; crater {s.FinalDiameterM:0} m x {s.FinalDepthM:0} m, rim {s.RimHeightM:0} m, fallback {s.FallbackThicknessM:0} m, melt {s.MeltVolumeM3:G3} m3"));
+
+        Assert.That(Hit(50).Section, Is.Null, "a 50 m rock bursts in the air: no crater");
+    }
+
     [Test]
     public void AKineticRoundFromOrbit_GetsAShortCinematic_OfTheStrikesOwnDamage()
     {
@@ -358,6 +381,7 @@ public class ImpactCinematicTests
         double landedD = 0.2 * Math.Cbrt(fall.Fall.EndMassKg / fall.Fall.EntryMassKg);
         TestContext.Out.WriteLine($"lands at {fall.Fall.EndSpeedMs:0} m/s, {fall.Fall.EndMassKg:0.0} kg: crater {2 * c.CraterRadiusM:0.00} m, fireball {c.FireballRadiusM:0.00} m, blast to {c.BlastFadeRadiusM:0.0} m");
         Assert.That(c.CraterRadiusM, Is.EqualTo(ColonyImpact.SimpleCrater(landedD).RadiusM).Within(1e-9), "the body's crater, not the warhead's energy");
+        Assert.That(c.Section, Is.Null, "below DamageSim3D's crater-scaling floor there is no cross-section");
         Assert.That(2 * c.CraterRadiusM, Is.LessThan(1));
         Assert.That(c.FireballRadiusM, Is.EqualTo(0.1).Within(1e-9), "no fireball below 5 km/s");
         Assert.That(c.BurnRadiusM, Is.EqualTo(0));

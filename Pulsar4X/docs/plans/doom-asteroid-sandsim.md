@@ -17,22 +17,23 @@ SandSim models both the weapons on the rock and the rock hitting Earth. A survey
 | Weapon hits | `DamageQueue.Add` → `DoomAsteroidDamage.Apply` | A hit on an entity with `DoomsdayAsteroidDB` (kinetic salvo, beam, missile sink, anything using `DamageQueue` / `ResolveAndApply`) goes to the asteroid path. It is resolved through `DamageService.ResolveBody` after the ships in the queue. |
 | Site scene | `DoomAsteroid/AsteroidSceneBuilder` | 32 × 32 m cut through the face, 4 m deep. 8 × 8 tiles, one slot each: a regolith skin, rock, 3 iron and 4 ice pockets, and the alien core (2 × 2 tiles, 12–20 m down). Keys are `regolith`, `rock`, `iron`, `water`, and `composite:titanium=0.600\|tungsten=0.400`. SandSim already maps all of them, so `lib/SandSim` is unchanged. |
 | Body resolve | `Damage/DamageService.ResolveBody`, `Damage/BodyDamage.cs` | Resolves a non-ship scene. Engine choice, simple fallback (missing caps, throw, timeout, Failed) and watchdog work as for ships, and the replay goes in `Replays` with named slots. Nothing is applied to an entity: the caller keeps the health. |
-| Earth impact | `DoomAsteroid/EarthImpactSlice`, `DoomAsteroidProcessor` | Hourly check. When an inbound rock reaches its date, or comes within the target's radius, it impacts. The slice is resolved with a Hit Replay and `DoomAsteroidImpact` is published with the megatons. `DoomAsteroidProcessor.Impact(entity)` is the dev trigger. The DebugWindow shows the state with **Scan for alien tech** and **Impact now** buttons. |
+| Earth impact | `DoomAsteroid/EarthImpactSlice`, `DoomAsteroidProcessor` | Hourly check. When an inbound rock reaches its date, or comes within the target's radius, it impacts. The slice (DamageSim3D's ground impact and cross-section) is kept as a Hit Replay and `DoomAsteroidImpact` is published with the megatons. `DoomAsteroidProcessor.Impact(entity)` is the dev trigger. The DebugWindow shows the state with **Scan for alien tech** and **Impact now** buttons. |
 
 New event types (appended): `AlienTechDiscovered`, `DoomAsteroidAverted`, `DoomAsteroidImpact`. None of them pauses the game by default.
 
 ## How a hit changes the whole rock
 
-The engine only sees the 32 m site: it gives the crater picture, the Hit Replay and the alien core's slot. Since 17 Dec 2026 the
-whole 1 km rock is DamageSim3D's body scene, `AsteroidHit.Resolve` (`DoomAsteroidDamage.ApplyResult`, docs/body-scenes.md in
+The engine only sees the 32 m site: it gives the crater picture, the Hit Replay and the alien core's slot; its result does not
+change the rock. Since 17 Dec 2026 the
+whole 1 km rock is DamageSim3D's body scene, `AsteroidHit.Resolve` (`DoomAsteroidDamage.ApplyToRock`, docs/body-scenes.md in
 DamageSim3D). Each hit as fired is resolved on the rock as it now is:
 
 - **The rock** (`DoomAsteroidDamage.BodyOf`): a sphere of the mass it has left, at the bulk density of its first mass and radius
   (2,865 kg/m³ by default), a rubble pile of porosity 0.3 and cohesion 100 Pa (Pulsar's choices, verify), with the rock's own
   Q*D (`DisruptionEnergyJPerKg`, 1e3 J/kg; DamageSim3D's Benz & Asphaug basalt law would give about 270 J/kg).
 - **The hit** (`DoomAsteroidDamage.HitOf`), head-on: a round is a kinetic impactor (with a filler, a missile bursting at contact);
-  a blast of 1 kt or more is nuclear, a smaller one chemical, at its stand-off; a beam is a contact charge of the share of its
-  energy the site engine says the rock kept.
+  a blast of 1 kt or more is nuclear, a smaller one chemical, at its stand-off; a beam is a contact charge of its energy
+  (rock reflects little). The whole-rock line goes into the site's Hit Replay summary.
 - **Mass** lost for good: DamageSim3D's escaping ejecta, blow-off or disruption share.
 - **Integrity** = 1 − E_coupled / (Q*D × mass), E_coupled summed over the hits. The rock is **Shattered** at 0 (one hit at or above
   Q*D does that).
@@ -54,17 +55,19 @@ Scale check with the defaults:
 - Every hit is turned to arrive head-on on the face (`ToSiteFrame`). Its offset across its line of travel becomes its place along the face.
 - The site layout is fixed, so every doom asteroid has the same scene hash. Bump `LayoutVersion` when you change it.
 
-**Earth slice.**
-- `LengthScale` = 1/500: 60 km wide × 30 km deep becomes 120 m × 60 m. The layers are 4 km of ocean (`water`), 1 km of sediment (`regolith`) and 25 km of crust (`rock`), 8 strips across.
-- The impactor keeps its density and impact speed. Its radius becomes 1 m and its mass 12 t (M × scale³). That is 1.75e12 J against the real ~2e20 J (~50,000 Mt).
-- In the strength regime, crater size scales with length, so the model crater × 500 is a first guess at the real one. Gravity-regime scaling (π-groups, Holsapple) is the better rule for a 1 km impactor and is not done.
-- Measured time is ~3.0–3.6 s, on a 177 × 347 keyframe grid. That is above the 1–2 s target.
-- SandSim sizes its grid from the projectile, so `CellHintM` changed nothing: 0.3 and 0.4 gave the same grid. A 1/1000 scale was no faster (3.2 s, 214 × 414).
-- Ways to get under 2 s:
-  - pass SandSim speed options through `DamageEngineOptions` (engine-specific; see the plugin's NOTES.md);
-  - shrink `WidthRealM`;
-  - reduce `particlesAcrossProjectile` in the plugin (its repo, not here).
-- **Not modelled:** the atmosphere (SandSim's `air` is a gas mixture and was not tried, for cost), gravity, and starting the ocean as liquid. The slice's `water` profile sits at 273 K, and SandSim may treat it as ice.
+**Earth slice.** Since 17 Dec 2026 it is DamageSim3D's body scenes 2 and 3, not a damage engine run (`EarthImpactSlice.Section`):
+- `GroundImpact.Resolve` (Collins et al. 2005, closed form, microseconds) for the rock the strike says reaches the ground (after the
+  air), at its angle and from its side, on 2,500 kg/m³ rock (the colony model's) under the target's gravity and radius. The sea over
+  the impact point is the generated surface's (`OceanAt`; 4 km without a surface; none on land); it slows the rock (Collins' drag,
+  C_D 2) and the crater is drawn refilled. The bedrock's top is the regolith of the same point.
+- `ImpactCrossSection.Build` draws it as a `CraterSection` (256 × 128 cells: air, fireball, blast dome, water, ejecta, fallback,
+  melt, fractured rock, bedrock, regolith), carried on the strike's cinematic (`ImpactCinematic.Section`) and shown in the doom
+  replay's Section tab.
+- Numbers: the default 1 km rock (1.5e12 kg) at 17.15 km/s and 45° on land: final crater 14.2 km across and 887 m deep, rim 287 m.
+  Under 4 km of sea it reaches the floor at 46 m/s and the floor's crater is 0.96 km across (DamageSim3D has no water crater or wave).
+  The colony model (the strike's casualties) does not see the sea.
+- The old slice (1:500, 60 km × 30 km of ocean, sediment and crust, about 3 s in SandSim, the strength-regime crater × 500 as a guess
+  at the real one) is gone. `OceanRealM`, `SedimentRealM` and `CrustRealM` stay for the whole-planet model.
 
 ## Open for Jon
 
@@ -79,4 +82,4 @@ Scale check with the defaults:
 
 ## Tests
 
-`Pulsar4X.Tests/DoomAsteroidTests.cs`: the 50-year intercept, the survey finding the core once, the site's materials, a SandSim slug with a replay, a SandSim megaton that shatters the rock inside the time limit, an early impactor deflecting it, the impact trigger with a replay, and the SandSim Earth slice with a replay.
+`Pulsar4X.Tests/DoomAsteroidTests.cs`: the 50-year intercept, the survey finding the core once, the site's materials, a SandSim slug with a replay, a SandSim megaton that shatters the rock inside the time limit, an early impactor deflecting it, a megaton stand-off burst pushing it aside, the impact trigger with a replay, and the impact replay's cut through the crater. `StrikeSurfaceTests.EarthSlice_HasTheSeaOfTheImpactPoint_NoneOnLand`: the sea slows the rock.
