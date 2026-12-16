@@ -426,6 +426,97 @@ namespace Pulsar4X.Client
                 yield return 2;
             }
 
+            // Close-ups (designer-fixes): the camera on one part of a ship, the hull nearly clear.
+            IEnumerable<int> Close(string shot, ShipDesign design, string caption, System.Numerics.Vector3 target, float distance, float yaw, float pitch, float hullAlpha = 0.08f)
+            {
+                window.Show(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!), caption);
+                window.View.HullAlpha = hullAlpha;
+                yield return 2; // framed afresh on its first frame; the close-up comes after
+                window.View.Camera.SetView(yaw, pitch);
+                window.View.Camera.Target = target;
+                window.View.Camera.Distance = distance;
+                yield return SettleFrames;
+                Shot(shot);
+                yield return 2;
+            }
+            System.Numerics.Vector3 At(Pulsar4X.Damage.Abstractions.Vec3d c) => new((float)c.X, (float)c.Y, (float)c.Z);
+            if (courier != null)
+            {
+                var geometry = ShipSceneBuilder.BuildForDesign(courier, data)!.Geometry3D!.Modules;
+                // The warp ring, a torus, with its four spokes in through the armour.
+                var ring = geometry.Where(v => v.ZoneId is "warp-ring" or "warp-spoke").ToList();
+                if (ring.Count > 0)
+                {
+                    float radius = (float)ring.Max(v => Math.Abs(v.CenterM.Y) + v.HalfExtentsM.Y);
+                    var centre = new System.Numerics.Vector3((float)ring.Average(v => v.CenterM.X), 0, 0);
+                    foreach (var wait in Close("close-warp-ring-iso", courier, "Cargo Courier: the warp ring and its spokes", centre, 3.2f * radius, 215f, 25f))
+                        yield return wait;
+                    foreach (var wait in Close("close-warp-ring-end", courier, "Cargo Courier: the warp ring from astern", centre, 3.2f * radius, 180f, 5f))
+                        yield return wait;
+                }
+                // A support's four struts between two parts.
+                var strut = geometry.FirstOrDefault(v => ShipSupports.IsSupportSlot(v.SlotId));
+                if (strut != null)
+                    foreach (var wait in Close("close-supports-3d", courier, "Cargo Courier: supports (amber struts)", At(strut.CenterM) with { Y = 0, Z = 0 }, 16f, 230f, 30f))
+                        yield return wait;
+                // The fuel tank's rounded ends.
+                var tank = geometry.Where(v => v.SlotId.Contains("fuel-tank") && v.ZoneId == "wall").ToList();
+                if (tank.Count > 0)
+                {
+                    float length = (float)(tank.Max(v => v.CenterM.X + v.HalfExtentsM.X) - tank.Min(v => v.CenterM.X - v.HalfExtentsM.X));
+                    var centre = new System.Numerics.Vector3((float)tank.Average(v => v.CenterM.X), (float)tank.Average(v => v.CenterM.Y), 0);
+                    foreach (var wait in Close("close-tank-rounded", courier, "Cargo Courier: the fuel tank's rounded ends", centre, 1.5f * length, 200f, 20f, 0.04f))
+                        yield return wait;
+                }
+                // The passive sensor's ball, at the nose.
+                var sensor = geometry.FirstOrDefault(v => v.SlotId.Contains("sensor") && v.ZoneId == "aperture");
+                if (sensor != null)
+                    foreach (var wait in Close("close-sensor-ball", courier, "Cargo Courier: the passive sensor's ball", At(sensor.CenterM), 5f, 215f, 20f, 0.3f))
+                        yield return wait;
+                // Supports in the 2D plan.
+                window.ShowPlan(courier, data, info);
+                yield return SettleFrames;
+                Shot("plan-supports-courier");
+                yield return 2;
+            }
+            var freighter = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Freighter");
+            if (freighter != null)
+            {
+                window.ShowPlan(freighter, data, info);
+                yield return SettleFrames;
+                Shot("plan-supports-freighter");
+                yield return 2;
+                // The shuttlebay's doors through the armour.
+                var doors = ShipSceneBuilder.BuildForDesign(freighter, data)!.Geometry3D!.Modules.Where(v => v.ZoneId == "bay-doors-port").ToList();
+                if (doors.Count > 0)
+                    foreach (var wait in Close("close-bay-door", freighter, "Freighter: the shuttlebay's port door through the armour",
+                                 new System.Numerics.Vector3((float)doors.Average(v => v.CenterM.X), 0, 0), 28f, 90f, 15f, 0.6f))
+                        yield return wait;
+            }
+
+            // A stacked part (the Gunship's three one-man bunks, round the axis in 3D) before and after one Fore snap: it moves as one.
+            var stackShip = info.ShipDesigns.Values.First(d => d.Name == "Sanctum Adroit Gunship").Clone(info);
+            stackShip.Recalculate(info);
+            var bunk = stackShip.Layout!.Slots.First(s => s.ComponentDesignId == "default-design-crew-quarters-1");
+            var stack = ShipDesignLayout.StackOf(stackShip.Layout, bunk.SlotId);
+            foreach (var wait in Close("stack-snap-before-3d", stackShip, "Gunship: its three one-man bunks before a Fore snap",
+                         new System.Numerics.Vector3((float)bunk.RectM.Centre.X, 0, 0), 30f, 215f, 25f))
+                yield return wait;
+            window.ShowPlan(stackShip, data, info);
+            yield return SettleFrames;
+            Shot("stack-snap-before-plan");
+            yield return 2;
+            ShipDesignLayout.SnapAlong(stackShip, bunk.SlotId, fore: true, data);
+            Log(FormattableString.Invariant($"Stack snap: {stack.Count} bunks from x {bunk.RectM.Centre.X:0.00} to ") + string.Join(", ",
+                stack.Select(id => stackShip.Layout!.Find(id)!.RectM.Centre.X.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
+            window.ShowPlan(stackShip, data, info);
+            yield return SettleFrames;
+            Shot("stack-snap-after-plan");
+            yield return 2;
+            foreach (var wait in Close("stack-snap-after-3d", stackShip, "Gunship: the bunks after one Fore snap, still one stack",
+                         new System.Numerics.Vector3((float)stackShip.Layout!.Find(bunk.SlotId)!.RectM.Centre.X, 0, 0), 30f, 215f, 25f))
+                yield return wait;
+
             // A Fore snap: the Gunship's bridge, before and after (its layout is laid out again round it).
             var gunship = info.ShipDesigns.Values.First(d => d.Name == "Sanctum Adroit Gunship").Clone(info);
             gunship.Recalculate(info);
@@ -445,10 +536,11 @@ namespace Pulsar4X.Client
             Shot("snap-after-top");
             yield return 2;
 
-            // The Component Designer's 3D view: the EMaser (its turret a ball) and the warp drive.
-            foreach (var templateId in new[] { "laser-weapon", "alcubierre-warp-drive" })
+            // The Component Designer's 3D view: the EMaser (its turret a ball), the warp drive, the passive sensor and the CIWS (their balls).
+            foreach (var templateId in new[] { "laser-weapon", "alcubierre-warp-drive", "passive-sensor", "ciws-turret" })
             {
-                var template = info.Data.ComponentTemplates[templateId];
+                // A template the faction has not researched yet comes from the game's data.
+                var template = info.Data.ComponentTemplates.TryGetValue(templateId, out var known) ? known : data.ComponentTemplates[templateId];
                 var designer = new ComponentDesigner(template, info.Data, faction.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
                 var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out _);
                 var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
