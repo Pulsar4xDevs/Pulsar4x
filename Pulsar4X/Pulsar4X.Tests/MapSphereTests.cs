@@ -165,6 +165,28 @@ public class MapSphereTests
         Assert.That(checkedVerts, Is.GreaterThan(100));
     }
 
+    /// <summary>The patch's detail noise comes in only where the texture is coarse on screen (a planet at a ship's zoom), is
+    /// always on without a texture, and is a smooth, bounded, repeatable noise.</summary>
+    [Test]
+    public void Patch_DetailWhereTheTextureIsCoarse()
+    {
+        Assert.That(SpherePatch.DetailWeight(330, 2048), Is.EqualTo(0));   // a texel about 1 px
+        Assert.That(SpherePatch.DetailWeight(1.7e7, 2048), Is.EqualTo(1)); // Earth at 4e11 px/AU: a texel 52,000 px
+        Assert.That(SpherePatch.DetailWeight(500, 0), Is.EqualTo(1));
+        double mid = SpherePatch.DetailWeight(1280, 2048);                   // Earth at 3e7 px/AU: a texel about 4 px
+        Assert.That(mid, Is.GreaterThan(0).And.LessThan(1));
+
+        var rng = new Random(5);
+        for (int i = 0; i < 2000; i++)
+        {
+            double x = rng.NextDouble() * 1e6, y = rng.NextDouble() * 1e6, z = rng.NextDouble() * 1e6;
+            float n = SpherePatch.DetailNoise(x, y, z);
+            Assert.That(n, Is.InRange(-1f, 1f));
+            Assert.That(SpherePatch.DetailNoise(x, y, z), Is.EqualTo(n));
+            Assert.That(Math.Abs(SpherePatch.DetailNoise(x + 1e-4, y, z) - n), Is.LessThan(0.01), "smooth");
+        }
+    }
+
     [Test]
     public void Frames_RoundTrip()
     {
