@@ -2578,11 +2578,6 @@ namespace Pulsar4X.Engine.Api
                             Returns = ReturnRows(factionInfo, job.Recycle.Returns),
                             WaitReason = job.WaitReason,
                         },
-                        StockBelow = job.StockThreshold,
-                        StockOnHand = job.StockThreshold != null && jobDesign != null ? IndustryTools.StockOf(entity, jobDesign) : null,
-                        IsIdle = job.Status == IndustryJobStatus.Idle,
-                        IdleReason = job.Status == IndustryJobStatus.Idle && job.StockThreshold is long below
-                            ? $"Stock {(jobDesign != null ? IndustryTools.StockOf(entity, jobDesign) : null)} is at or above {below}" : "",
                     });
                 }
 

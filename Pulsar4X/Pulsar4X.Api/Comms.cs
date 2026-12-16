@@ -48,12 +48,12 @@ public enum TutorialTrigger
     TargetClicked,
     /// <summary>The tutorial ship (or its fleet) has a geo-survey order on the home planet's moon. Checked by the engine.</summary>
     SurveyOrdered,
-    /// <summary>The home colony has a job for the tutorial item (Plastic). Checked by the engine.</summary>
+    /// <summary>The home colony has a job for the tutorial facility (Passive Sensor S50). Checked by the engine.</summary>
     JobQueued,
     /// <summary>The home colony's industry seat is filled. Checked by the engine.</summary>
     IndustryHeadSeated,
-    /// <summary>The home colony has a repeat tutorial-item job with a stock level (a stock order). Checked by the engine.</summary>
-    StockOrderQueued,
+    /// <summary>The home colony's warehouse Make target for the tutorial item (Plastic) is the level the step asks for. Checked by the engine.</summary>
+    MakeTargetSet,
     /// <summary>The home colony's market seat is filled. Checked by the engine.</summary>
     MarketHeadSeated,
 }

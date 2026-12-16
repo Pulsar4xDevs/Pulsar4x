@@ -3093,13 +3093,6 @@ namespace Pulsar4X.Engine.Api
                 job.InstallOn = commanded;
             }
 
-            if (queue.StockBelow is long level)
-            {
-                if (IndustryTools.StockOrderRefusal(commanded, design, queue.Repeat, level) is { } stockRefusal)
-                    return CommandResult.Reject(stockRefusal);
-                job.StockThreshold = level;
-            }
-
             job.InitialiseJob((ushort)queue.Quantity, queue.Repeat);
             return Dispatch(IndustryOrder2.CreateNewJobOrder(faction.Id, commanded, queue.ProductionLineId, job));
         }
@@ -3128,16 +3121,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("A refit job cannot be edited.");
             if (job.Recycle != null)
                 return CommandResult.Reject("A recycle job cannot be edited.");
-            if (edit.StockBelow is long level)
-            {
-                var design = IndustryTools.StockDesign(commanded, job);
-                if (design == null)
-                    return CommandResult.Reject($"Design {job.ItemGuid} not found.");
-                if (IndustryTools.StockOrderRefusal(commanded, design, edit.Repeat, level) is { } stockRefusal)
-                    return CommandResult.Reject(stockRefusal);
-            }
             return Dispatch(IndustryOrder2.CreateEditJobOrder(
-                faction.Id, commanded, edit.ProductionLineId, edit.JobId, (ushort)edit.Quantity, edit.Repeat, false, edit.StockBelow));
+                faction.Id, commanded, edit.ProductionLineId, edit.JobId, (ushort)edit.Quantity, edit.Repeat, false));
         }
 
         private CommandResult TranslateCancelIndustryJob(Entity faction, Entity commanded, GameCommand command)

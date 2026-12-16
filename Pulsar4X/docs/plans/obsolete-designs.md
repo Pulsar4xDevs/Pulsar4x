@@ -66,7 +66,7 @@ Jon, 7 Dec 2026: "an obsolete component design stays until no non-obsolete ship 
 
 ## Open
 
-- Market, stock-rule and colony-needs code was not touched. A stock rule or market plan that picks an obsolete design now has its new job order fail. Whether those should skip obsolete designs, and whether existing stock orders and repeat jobs should stop, is open. Their pickers are not filtered.
+- Market, stock-rule and colony-needs code was not touched. A stock rule or market plan that picks an obsolete design now has its new job order fail. Whether those should skip obsolete designs, and whether existing repeat jobs should stop, is open. Their pickers are not filtered.
 - Bootstrap site builds: the client no longer offers an obsolete site-only design. Whether `FleetBootstrapCommand` or the plan's on-site assembly refuses one was not checked; slice 1 put the site-only refusal in the `AddToConstructionQueueCommand` translator, not in the engine order. Whether the server should refuse it is open.
 - ~~Bootstrap crates: an obsolete crate already in stock can no longer be added from the picker.~~ Done 2026-12-07 (Jon: built obsolete items may ship, with a warning); see Fleet bootstrap above. The default list (`FromDefaults`) still drops obsolete designs, even with stock.
 - Missile designs: see slice 3. Needs an ordnance set-obsolete command before any filter is useful.

@@ -35,7 +35,7 @@ Example: `dotnet Pulsar4X.Playthrough.dll --script scripts/earlytech-smoke.json 
 | Step | Api command |
 |---|---|
 | `{"research": tech}` or `{"research": {"tech", "lab"?}}` | `AddTechToQueueCommand`, sent to the named lab or colony, otherwise to the lab with the shortest queue. The tech must be researchable now; a locked tech stops the run. |
-| `{"build": {"colony", "design", "qty"=1, "repeat"=false, "autoInstall"=true, "line"?, "stockBelow"?}}` | `QueueIndustryJobCommand`. The default line is the fastest one that accepts the design. |
+| `{"build": {"colony", "design", "qty"=1, "repeat"=false, "autoInstall"=true, "line"?}}` | `QueueIndustryJobCommand`. The default line is the fastest one that accepts the design. |
 | `{"refit": {"ship", "colony", "toDesign", "line"?}}` | `QueueShipRefitCommand`, with the part changes worked out the way the client does (`RefitDesignDiff`). |
 | `{"move": {"ship", "to"}}` | `MoveToBodyCommand` for a ship with a captain, `GoToBodyCommand` for one without. |
 | `{"survey": {"ship", "body"}}` | `GeoSurveyCommand`. The survey order travels to the body itself; don't put a `move` step before it. |

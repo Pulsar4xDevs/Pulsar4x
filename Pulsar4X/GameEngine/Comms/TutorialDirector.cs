@@ -12,6 +12,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Industry;
+using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
 
 namespace Pulsar4X.Comms;
@@ -27,11 +28,13 @@ public enum TutorialFocus
 /// <summary>
 /// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
 /// colony's planet), <c>{moon}</c> (that planet's moon), <c>{item}</c> and <c>{line}</c> (<see cref="TutorialDirector.TutorialItemId"/>
-/// and the line that makes it), <c>{ship}</c> (<see cref="TutorialDirector.TutorialShip"/>) and
-/// <c>{faction}</c>; they are filled in when the step is posted.
+/// and the line that makes it), <c>{facility}</c> and <c>{facility-line}</c> (<see cref="TutorialDirector.TutorialFacilityId"/>
+/// and its line), <c>{make}</c> (<see cref="TutorialDirector.TutorialMakeTarget"/>), <c>{ship}</c>
+/// (<see cref="TutorialDirector.TutorialShip"/>) and <c>{faction}</c>; they are filled in when the step is posted.
 /// <para><see cref="Targets"/> names the UI the client outlines for this step: levels split by <c>&gt;</c> (what opens the
 /// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{moon}</c>, <c>{colony}</c>
-/// and <c>{ship}</c> in it become entity ids, <c>{line}</c> the production line id and <c>{item}</c> the design id (see <see cref="TutorialDirector.TargetsFor"/>).</para>
+/// and <c>{ship}</c> in it become entity ids, <c>{line}</c> and <c>{facility-line}</c> production line ids and <c>{item}</c>
+/// and <c>{facility}</c> design ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -51,10 +54,20 @@ public sealed record TutorialStep(
 public static class TutorialDirector
 {
     /// <summary>
-    /// The item the factory steps queue: Plastic, made on the refinery line from hydrocarbons. It is cheap (5 points a
-    /// batch), Earth starts with plenty of hydrocarbons and no plastic, and many early designs need it.
+    /// The refinery item the factory and warehouse steps are about: Plastic, made on the refinery line from hydrocarbons.
+    /// It is cheap (5 points a batch), Earth starts with plenty of hydrocarbons and no plastic, and many early designs need it.
     /// </summary>
     public const string TutorialItemId = "plastic";
+
+    /// <summary>
+    /// The facility the first job builds: the Passive Sensor S50, a small planet-mountable sensor (90 points on the
+    /// factory line). It needs 18 Plastic, which Earth does not have, so with no industry head its job waits on an input
+    /// that nobody queues on the refinery.
+    /// </summary>
+    public const string TutorialFacilityId = "default-design-passive-sensor-s50";
+
+    /// <summary>The Make target the warehouse step asks for on <see cref="TutorialItemId"/>: enough Plastic for the sensor, with some to spare.</summary>
+    public const long TutorialMakeTarget = 50;
 
     // Every way to open Colony Management on the home colony: the toolbar, the planet's card, the Colonies list.
     const string OpenColony = "toolbar:colony | card-colony:{colony} | selector-colony:{colony}";
@@ -101,30 +114,22 @@ public static class TutorialDirector
             OpenColony + " > colony-tab:Production"),
         new TutorialStep("first-job", CommsSpeakerRole.Administrator,
             "Our first job",
-            "Each line in Production works through its own queue. Plastic is cheap to make from our hydrocarbons, and many "
-            + "of our designs need it: consumer goods, solar panels, batteries, crew bunks. We have none. "
-            + "On the {line} line press + New Job, choose {item}, and queue it.",
+            "Each line in Production works through its own queue. Let us build something small: a {facility}, a sensor we "
+            + "can mount on {planet}. On the {facility-line} line press + New Job, choose {facility}, and queue it. "
+            + "It needs some {item}, and we have none.",
             TutorialFocus.HomeColony, TutorialTrigger.JobQueued,
-            "Queue a {item} job on the {line} line.",
-            OpenColony + " > colony-tab:Production > production-new-job:{line} > production-design-combo"
-            + " > production-design:{item} > production-queue:{item}"),
+            "Queue a {facility} job on the {facility-line} line.",
+            OpenColony + " > colony-tab:Production > production-new-job:{facility-line} > production-design-combo"
+            + " > production-design:{facility} > production-queue:{facility}"),
         new TutorialStep("industry-head", CommsSpeakerRole.Administrator,
             "Appoint an industry head",
-            "I can mind one queue, not the whole of our industry. An industry head can: they queue the parts a job is short of, "
-            + "keep standing orders topped up, and work the warehouse targets I will show you. Two of our civilians are free. "
-            + "Press Seat beside Industry head, pick one, and Assign.",
+            "Look at the {line} line: nothing was queued for the {item} the sensor needs. The {line} could make it, but "
+            + "nobody asked; the job just waits. I can mind one queue, not the whole of our industry. An industry head can: "
+            + "they queue the parts a job is short of and work the warehouse targets I will show you. "
+            + "Two of our civilians are free. Press Seat beside Industry head, pick one, and Assign.",
             TutorialFocus.HomeColony, TutorialTrigger.IndustryHeadSeated,
             "Seat an industry head.",
             OpenColony + " > colony-tab:Production | colony-tab:Staffing > industry-seat:{colony} > assign-person | assign-confirm"),
-        new TutorialStep("head-job", CommsSpeakerRole.Administrator,
-            "A standing order",
-            "With a head seated, a repeat job can wait on our stock. Make a new {item} job, tick Repeat this job, and fill in "
-            + "\"when stock drops below\" (5000 will do). The head runs the line whenever our {item} falls under that, "
-            + "and lets it idle once we are stocked.",
-            TutorialFocus.HomeColony, TutorialTrigger.StockOrderQueued,
-            "Queue a repeat {item} job with a stock level.",
-            OpenColony + " > colony-tab:Production > production-new-job:{line} > production-design-combo > production-design:{item}"
-            + " > production-repeat:{item} | production-stock-below | production-queue:{item}"),
         new TutorialStep("warehouse", CommsSpeakerRole.Administrator,
             "The warehouse",
             "The Warehouse tab has a row for each good we hold or have a rule for: stock, what is queued, and one slider. "
@@ -134,13 +139,14 @@ public static class TutorialDirector
             "Open the Warehouse tab.",
             OpenColony + " > colony-tab:Warehouse"),
         new TutorialStep("warehouse-industry", CommsSpeakerRole.Administrator,
-            "The industry head's handles",
+            "Keep some {item} in stock",
             "Our industry head works two handles. Make is a production target: while stock and what is queued are below it, "
             + "the head queues jobs to reach it. It never buys; that is the market's work. Recycle, on components and "
-            + "installations only, is a ceiling: the head breaks down anything above it into materials. Your standing order does "
-            + "the same as Make for one job. Drag a handle and let go to set it; the Clear buttons remove it.",
-            TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
-            "Look over the sliders, then press Next.",
+            + "installations only, is a ceiling: the head breaks down anything above it into materials. "
+            + "Set {item}'s Make to {make}: drag the handle and let go, or double-click it and type {make}. "
+            + "The head will keep that much {item} on hand, for the sensor and whatever needs it next.",
+            TutorialFocus.HomeColony, TutorialTrigger.MakeTargetSet,
+            "Set {item}'s Make handle to {make}.",
             OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
         new TutorialStep("market-head", CommsSpeakerRole.Administrator,
             "Appoint a market head",
@@ -268,9 +274,11 @@ public static class TutorialDirector
             TutorialTrigger.TimeAdvanced => now > db.TutorialStepPostedOn,
             TutorialTrigger.SurveyOrdered => TutorialShip(faction) is { } ship && HomeMoon(faction) is { } moon
                 && (OrderedToSurvey(ship, moon) || (FleetOf(ship) is { } fleet && OrderedToSurvey(fleet, moon))),
-            TutorialTrigger.JobQueued => ItemJobs(HomeColony(faction)).Any(),
+            TutorialTrigger.JobQueued => DesignJobs(HomeColony(faction), TutorialFacilityId).Any(),
             TutorialTrigger.IndustryHeadSeated => HomeColony(faction) is { } colony && IndustrySeat.HasHead(colony),
-            TutorialTrigger.StockOrderQueued => ItemJobs(HomeColony(faction)).Any(job => job.StockThreshold != null),
+            TutorialTrigger.MakeTargetSet => HomeColony(faction) is { } stocked
+                && StockRules.Get(stocked, TutorialItemId)?.IndustryMin == TutorialMakeTarget,
+            
             TutorialTrigger.MarketHeadSeated => HomeColony(faction) is { } market && MarketSeat.HasHead(market),
             _ => false,
         };
@@ -296,12 +304,15 @@ public static class TutorialDirector
         return null;
     }
 
-    /// <summary>The home colony's production line that makes <see cref="TutorialItemId"/> (the refinery), or null.</summary>
-    public static IndustryAbilityDB.ProductionLine? TutorialLine(Entity faction, out string lineId)
+    /// <summary>
+    /// The home colony's production line that makes <paramref name="designId"/>, or null: the refinery for
+    /// <see cref="TutorialItemId"/>, the factory for <see cref="TutorialFacilityId"/>.
+    /// </summary>
+    public static IndustryAbilityDB.ProductionLine? TutorialLine(Entity faction, string designId, out string lineId)
     {
         lineId = "";
         if (HomeColony(faction) is not { } colony || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
-            || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.IndustryDesigns.TryGetValue(TutorialItemId, out var design))
+            || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.IndustryDesigns.TryGetValue(designId, out var design))
             return null;
         foreach (var (id, line) in industry.ProductionLines)
         {
@@ -314,7 +325,7 @@ public static class TutorialDirector
         return null;
     }
 
-    static IEnumerable<IndustryJob> ItemJobs(Entity? colony)
+    static IEnumerable<IndustryJob> DesignJobs(Entity? colony, string designId)
     {
         if (colony == null || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
             yield break;
@@ -322,7 +333,7 @@ public static class TutorialDirector
         {
             foreach (var job in line.Jobs)
             {
-                if (job.ItemGuid == TutorialItemId)
+                if (job.ItemGuid == designId)
                     yield return job;
             }
         }
@@ -375,12 +386,15 @@ public static class TutorialDirector
         Entity? colony = HomeColony(faction);
         Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
         Entity? ship = TutorialShip(faction);
-        TutorialLine(faction, out var lineId);
+        TutorialLine(faction, TutorialItemId, out var lineId);
+        TutorialLine(faction, TutorialFacilityId, out var facilityLineId);
         return step.Targets.Replace("{colony}", (colony?.Id ?? -1).ToString())
             .Replace("{planet}", (planet?.Id ?? -1).ToString())
             .Replace("{moon}", (HomeMoon(faction)?.Id ?? -1).ToString())
             .Replace("{ship}", (ship?.Id ?? -1).ToString())
+            .Replace("{facility-line}", facilityLineId)
             .Replace("{line}", lineId)
+            .Replace("{facility}", TutorialFacilityId)
             .Replace("{item}", TutorialItemId);
     }
 
@@ -400,14 +414,19 @@ public static class TutorialDirector
     {
         Entity? colony = HomeColony(faction);
         Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        string item = faction.TryGetDataBlob<FactionInfoDB>(out var info) && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design)
-            ? design.Name : "Plastic";
+        faction.TryGetDataBlob<FactionInfoDB>(out var info);
+        string item = info != null && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design) ? design.Name : "Plastic";
+        string facility = info != null && info.IndustryDesigns.TryGetValue(TutorialFacilityId, out var facilityDesign)
+            ? facilityDesign.Name : "Passive Sensor S50";
         return text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
             .Replace("{planet}", planet?.GetName(faction.Id) ?? "our home world")
             .Replace("{moon}", HomeMoon(faction)?.GetName(faction.Id) ?? "the nearest moon")
             .Replace("{ship}", TutorialShip(faction)?.GetName(faction.Id) ?? "our first ship")
-            .Replace("{line}", TutorialLine(faction, out _)?.Name ?? "refinery")
+            .Replace("{facility-line}", TutorialLine(faction, TutorialFacilityId, out _)?.Name ?? "factory")
+            .Replace("{line}", TutorialLine(faction, TutorialItemId, out _)?.Name ?? "refinery")
+            .Replace("{facility}", facility)
             .Replace("{item}", item)
+            .Replace("{make}", TutorialMakeTarget.ToString())
             .Replace("{faction}", faction.GetName(faction.Id));
     }
 }

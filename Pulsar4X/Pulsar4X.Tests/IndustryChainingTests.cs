@@ -853,25 +853,6 @@ public class IndustryChainingTests
     }
 
     [Test]
-    public void QueuedOutput_IgnoresAnIdleStockOrder_ButCountsOneThatStartedItsBatch()
-    {
-        var world = NewWorld();
-        var colony = Colony(world);
-        SeatHead(world, colony);
-        Stock(world, colony, "plastic", 1000);
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(world.Part), 5);
-        Assert.That(new CommandTranslator(Game).Translate(world.Faction, colony,
-            new QueueIndustryJobCommand(colony.Id, FactoryId, world.Part.UniqueID, 2, true, false, 5)).Accepted, Is.True);
-        var job = Jobs(colony, FactoryId).Single();
-        Assert.That(job.Status, Is.EqualTo(IndustryJobStatus.Idle));
-
-        Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(0), "idle: it makes nothing until stock drops");
-
-        job.StockBatchStarted = true;
-        Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(2));
-    }
-
-    [Test]
     public void TheView_CanQueueTheMissingInput_WithTheExistingCommand()
     {
         var world = NewWorld();

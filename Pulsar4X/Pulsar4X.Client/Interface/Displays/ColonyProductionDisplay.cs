@@ -36,9 +36,7 @@ namespace Pulsar4X.Client
         private readonly Dictionary<string, DesignFilterWidget> _lineFilters = new();
         private readonly MissingInputsPin _missingInputsPins = new();
         private string? _missingInputsRefusal;
-        private string _newJobStockBelowText = "";
-        private readonly Dictionary<string, string> _stockBelowEdits = new();
-        private string? _stockOrderRefusal;
+        private string? _queueRefusal;
         private string? _recycleRefusal;
         // The job row being dragged, and whose line it is: a drop only lands in the same line.
         const string JobRowPayload = "PRODUCTION_JOB_ROW";
@@ -124,7 +122,7 @@ namespace Pulsar4X.Client
                     else
                     {
                         DisplayHelpers.Header("Create a new job for: " + selectedLine.Name);
-                        NewJobDisplay(entityId, selectedLine, industry, uiState);
+                        NewJobDisplay(entityId, selectedLine, uiState);
                     }
                 }
                 ImGui.EndChild();
@@ -176,7 +174,6 @@ namespace Pulsar4X.Client
                             _rightPaneIsUpgrade = false;
                             _newJobDesignId = null;
                             _newJobBatchCount = 1;
-                            _newJobStockBelowText = "";
                         }
 
                         if (line.IsShipyard)
@@ -218,7 +215,7 @@ namespace Pulsar4X.Client
                             if (ImGui.IsItemHovered())
                                 ImGui.SetTooltip("Assuming all resources needed are available.");
 
-                            JobsTable(entityId, line, industry, uiState, cargo);
+                            JobsTable(entityId, line, uiState, cargo);
                         }
 
                         if (line.IsShipyard)
@@ -285,7 +282,7 @@ namespace Pulsar4X.Client
             }
         }
 
-        private void JobsTable(int entityId, ProductionLineView line, IndustryView industry, GlobalUIState uiState, CargoStorageView? cargo)
+        private void JobsTable(int entityId, ProductionLineView line, GlobalUIState uiState, CargoStorageView? cargo)
         {
             if (ImGui.BeginTable(line.Name, 4, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
             {
@@ -340,15 +337,11 @@ namespace Pulsar4X.Client
                     }
 
                     ImGui.TableNextColumn();
-                    bool stalled = StockOrderUi.IsStalled(job);
-                    if (stalled)
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-                    else if (!job.IsIdle)
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-
-                    if (job.IsIdle)
-                        ImGui.TextUnformatted(StockOrderUi.StatusText(job));
-                    else if (job.Refit is { WaitReason.Length: > 0 } stalledRefit)
+                    bool stalled = job.MissingResources
+                        || job.Refit is { WaitReason.Length: > 0 }
+                        || job.Recycle is { WaitReason.Length: > 0 };
+                    ImGui.PushStyleColor(ImGuiCol.Text, stalled ? Styles.BadColor : Styles.GoodColor);
+                    if (job.Refit is { WaitReason.Length: > 0 } stalledRefit)
                         ImGui.TextUnformatted(RefitJobDisplay.WaitReasonText(stalledRefit.WaitReason));
                     else if (job.Recycle is { WaitReason.Length: > 0 } stalledRecycle)
                         ImGui.TextUnformatted(RecycleUi.WaitReasonText(stalledRecycle.WaitReason));
@@ -356,18 +349,10 @@ namespace Pulsar4X.Client
                         ImGui.Text("Processing (" + job.PercentComplete.ToString("0.#") + "%%)");
                     else
                         ImGui.Text(job.Status);
-                    if (stalled || !job.IsIdle)
-                        ImGui.PopStyleColor();
+                    ImGui.PopStyleColor();
                     if (ImGui.IsItemClicked())
                         ToggleMissingInputsPin(entityId, job.JobId);
                     bool statusHovered = ImGui.IsItemHovered();
-                    if (job.IsIdle && StockOrderUi.StockSummary(job) is { Length: > 0 } stock)
-                    {
-                        ImGui.SameLine();
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                        ImGui.TextUnformatted(stock);
-                        ImGui.PopStyleColor();
-                    }
                     if (job.IsRefit && RefitJobDisplay.Eta(job) is { } eta)
                     {
                         ImGui.SameLine();
@@ -384,13 +369,7 @@ namespace Pulsar4X.Client
                         CrewBars.Badge("crew", CrewBars.ShortColour, job.CrewWarning);
                     }
 
-                    if (job.IsIdle && (nameHovered || statusHovered))
-                    {
-                        ImGui.BeginTooltip();
-                        ImGui.TextUnformatted(StockOrderUi.IdleTooltip(job));
-                        ImGui.EndTooltip();
-                    }
-                    else if (job.IsRefit && (nameHovered || statusHovered))
+                    if (job.IsRefit && (nameHovered || statusHovered))
                     {
                         ImGui.BeginTooltip();
                         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
@@ -444,8 +423,6 @@ namespace Pulsar4X.Client
                     }
                     ImGui.TableNextColumn();
                     ActionButtons(entityId, line, job.JobId, jobIndex, uiState);
-                    if (StockOrderUi.ShowEditField(industry.IndustryHeadId, job, line.IsShipyard))
-                        StockOrderDisplay.DrawJobEdit(entityId, line, job, _stockBelowEdits, uiState, ref _stockOrderRefusal);
                     ImGui.TableNextRow();
                 }
                 // A drag released outside every row drops nothing. Only the dragged line clears it:
@@ -453,7 +430,6 @@ namespace Pulsar4X.Client
                 if (_dragLineId == line.Id && _dragEntity == entityId && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
                     _dragJob = -1;
                 ImGui.EndTable();
-                StockOrderDisplay.DrawRefusal(ref _stockOrderRefusal);
             }
         }
 
@@ -514,7 +490,7 @@ namespace Pulsar4X.Client
             ImGui.PopID();
         }
 
-        private void NewJobDisplay(int entityId, ProductionLineView line, IndustryView industry, GlobalUIState uiState)
+        private void NewJobDisplay(int entityId, ProductionLineView line, GlobalUIState uiState)
         {
             if (line.Constructibles.Count == 0)
             {
@@ -617,14 +593,10 @@ namespace Pulsar4X.Client
             ImGui.Columns(1);
             ImGui.NewLine();
             ImGui.Checkbox("##repeat", ref _newJobRepeat);
-            if (TutorialHighlight.On)
-                TutorialHighlight.Item("production-repeat:" + selectedDesign.DesignId);
             ImGui.SameLine();
             ImGui.Text("Repeat this job?");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("A repeat job will run until cancelled.");
-            if (StockOrderUi.ShowNewJobField(industry.IndustryHeadId, _newJobRepeat, selectedDesign))
-                StockOrderDisplay.DrawNewJobField(ref _newJobStockBelowText);
 
             bool queueDisabled = QueueConstructionOnCompletion.IsDisabled(selectedDesign);
             bool queueConstruction = QueueConstructionOnCompletion.DisplayedValue(_newJobAutoInstall, selectedDesign);
@@ -652,22 +624,12 @@ namespace Pulsar4X.Client
                 TutorialHighlight.Item("production-queue:" + selectedDesign.DesignId);
             if (queue)
             {
-                if (!StockOrderUi.TryQueueStockBelow(
-                        industry.IndustryHeadId, _newJobRepeat, selectedDesign.IsShipDesign,
-                        _newJobStockBelowText, out var stockBelow, out var stockError))
-                {
-                    _stockOrderRefusal = stockError;
-                }
-                else
-                {
-                    StockOrderDisplay.Submit(uiState, StockOrderUi.QueueCommand(
-                        entityId, line.Id, selectedDesign.DesignId, _newJobBatchCount,
-                        _newJobRepeat,
-                        QueueConstructionOnCompletion.CommandAutoInstall(_newJobAutoInstall, selectedDesign),
-                        stockBelow), ref _stockOrderRefusal);
-                }
+                JobQueueRefusal.Submit(uiState, new QueueIndustryJobCommand(
+                    entityId, line.Id, selectedDesign.DesignId, _newJobBatchCount,
+                    _newJobRepeat, QueueConstructionOnCompletion.CommandAutoInstall(_newJobAutoInstall, selectedDesign)),
+                    ref _queueRefusal);
             }
-            StockOrderDisplay.DrawRefusal(ref _stockOrderRefusal);
+            JobQueueRefusal.DrawRefusal(ref _queueRefusal);
             if (selectedDesign.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
             else if (selectedDesign.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && selectedDesign.SlipReason.Length > 0)
