@@ -199,22 +199,41 @@ public class DamageReplayMergeTests
             Record(3, 7, 1.5, Grid(0, 0.002), "sandsim"),                                // joins the grid before it
             Record(4, 7, 2, ThreeD(0.001, 100, 90), DamageSim3DEngineId),                // DamageSim3D
             Record(5, 7, 2.5, ThreeD(0.001, 90, 80), DamageSim3DEngineId),
-            Record(6, 7, 3, ThreeD(0.001, 80, 70), DamageSim3DEngineId, hash: "rebuilt"), // the ship's scene changed: its own segment
+            Record(6, 7, 3, ThreeD(0.001, 80, 70), DamageSim3DEngineId, hash: "lost-a-module"), // a changed scene stays in the segment
             Record(7, 7, 4, Frames((0.001, "s1", 0.5f))),
         };
         var group = DamageReplayMerge.Group(members, 5).Single();
         var segments = group.Segments;
         Assert.That(segments.Select(DamageReplayMerge.KindOf), Is.EqualTo(new[]
         {
-            DamageReplayKind.Plan, DamageReplayKind.Grid, DamageReplayKind.ThreeD, DamageReplayKind.ThreeD, DamageReplayKind.Plan,
+            DamageReplayKind.Plan, DamageReplayKind.Grid, DamageReplayKind.ThreeD, DamageReplayKind.Plan,
         }));
         Assert.That(segments[0], Is.SameAs(members[0]), "a segment of one hit is that hit's own record");
         Assert.That(segments[1].Parts!.Select(p => p.Hit), Is.EqualTo(new[] { 2, 3 }), "hits are numbered through the group");
-        Assert.That(segments[2].Parts!.Select(p => p.Hit), Is.EqualTo(new[] { 4, 5 }));
+        Assert.That(segments[2].Parts!.Select(p => p.Hit), Is.EqualTo(new[] { 4, 5, 6 }));
         Assert.That(segments[2].Replay!.Moments[0].Label, Does.StartWith("Hit 4:"));
-        Assert.That(segments.Select((_, i) => group.FirstHitOf(i)), Is.EqualTo(new[] { 1, 2, 4, 6, 7 }));
+        Assert.That(segments.Select((_, i) => group.FirstHitOf(i)), Is.EqualTo(new[] { 1, 2, 4, 7 }));
         Assert.That(group.Contains(members[3]), Is.True);
         Assert.That(group.Contains(Record(99, 7, 0)), Is.False);
+    }
+
+    [Test]
+    public void SameEngineHits_WhoseSceneChangesWithEachHit_StayOnePicture_OnTheFirstHitsScene()
+    {
+        // Each hit destroys a module, so each record has another scene hash (the overnight play test's three-part replay).
+        var members = new[]
+        {
+            Record(1, 7, 0, ThreeD(0.001, 100, 90), DamageSim3DEngineId, hash: "full"),
+            Record(2, 7, 1, ThreeD(0.001, 90, 80), DamageSim3DEngineId, hash: "lost-one"),
+            Record(3, 7, 2, ThreeD(0.001, 80, 0), DamageSim3DEngineId, hash: "lost-two"),
+        };
+        var group = DamageReplayMerge.Group(members, 5).Single();
+        var joined = group.Segments.Single();
+        Assert.That(joined.Parts!.Select(p => p.Hit), Is.EqualTo(new[] { 1, 2, 3 }));
+        Assert.That(joined.Scene, Is.SameAs(members[0].Scene), "drawn on the ship before any of the hits");
+        Assert.That(joined.Replay!.Model, Is.SameAs(members[0].Replay!.Model));
+        Assert.That(joined.Replay.Modules!.Single().HpBefore, Is.EqualTo(100));
+        Assert.That(joined.Replay.Modules!.Single().HpAfter, Is.EqualTo(0));
     }
 
     [Test]

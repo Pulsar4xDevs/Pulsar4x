@@ -12,7 +12,9 @@ namespace Pulsar4X.Damage;
 /// included) form a group; a later hit starts a new group. Only groups of two or more are combined. A window of 0 (or less) turns
 /// merging off.</para>
 /// <para><b>Segments.</b> A group's hits, in game-time order (then store order), are cut into segments of the same kind
-/// (<see cref="DamageReplayKind"/>) and the same scene: a 2D keyframe grid, a 3D engine's records, or a plain plan with frames. Each
+/// (<see cref="DamageReplayKind"/>): a 2D keyframe grid, a 3D engine's records, or a plain plan with frames. A changed scene does
+/// not cut a segment: each hit that destroys a module changes the ship's scene hash, and the hits are still on one ship, so they are
+/// drawn in one picture, on the first hit's scene and model (the ship before any of them, so nothing destroyed later is missing). Each
 /// segment of two or more hits is one record whose frames, keyframes, tracks, moments, shots and events are laid end to end in the
 /// replay's own clock (each hit shifted to start after the one before it, with a short gap); a segment of one hit is that hit's own
 /// record. Hits whose views cannot share one picture (a SandSim grid beside a DamageSim3D model) land in different segments,
@@ -67,8 +69,8 @@ public static class DamageReplayMerge
     }
 
     /// <summary>
-    /// <paramref name="members"/> (in play order) cut into runs of one kind and one scene, each run one record: a single hit as
-    /// it is, two or more joined by <see cref="Join"/>.
+    /// <paramref name="members"/> (in play order) cut into runs of one kind, each run one record: a single hit as it is, two or
+    /// more joined by <see cref="Join"/>. The scene hash is not compared (see the class notes).
     /// </summary>
     public static IReadOnlyList<DamageReplayRecord> Segments(IReadOnlyList<DamageReplayRecord> members)
     {
@@ -77,9 +79,8 @@ public static class DamageReplayMerge
         while (start < members.Count)
         {
             var kind = KindOf(members[start]);
-            string hash = members[start].Scene.SceneHash;
             int end = start + 1;
-            while (end < members.Count && KindOf(members[end]) == kind && members[end].Scene.SceneHash == hash)
+            while (end < members.Count && KindOf(members[end]) == kind)
                 end++;
             var run = members.Skip(start).Take(end - start).ToList();
             segments.Add(run.Count == 1 ? run[0] : Join(run, hitIndex));
@@ -90,7 +91,8 @@ public static class DamageReplayMerge
     }
 
     /// <summary>
-    /// One record playing <paramref name="run"/> (two or more hits of one kind on one scene, in play order) end to end. Its
+    /// One record playing <paramref name="run"/> (two or more hits of one kind on one ship, in play order) end to end, on the first
+    /// hit's scene and model. Its
     /// <see cref="DamageReplayRecord.Parts"/> say where each hit starts. Slot health runs from each slot's first "before" to its
     /// last "after"; module status likewise. A hit without frames gets one frame at its start with its "after" health, so stepping
     /// shows it. A moment "Hit n" marks each hit's start (<paramref name="firstHitIndex"/> + 1 for the first).
