@@ -106,14 +106,14 @@ namespace Pulsar4X.Client
         public static bool Map3DFrom(string[] args) => args.Any(a => string.Equals(a, Map3DFlag, StringComparison.OrdinalIgnoreCase));
 
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false, bool emaser = false, bool map3D = false)
+            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false, bool emaser = false, bool map3D = false, bool map3DEarthShip = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (map3DEarthShip ? Map3DEarthShipScript() : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
