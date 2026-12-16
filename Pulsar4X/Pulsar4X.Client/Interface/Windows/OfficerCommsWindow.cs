@@ -12,7 +12,8 @@ namespace Pulsar4X.Client
     /// Reads <see cref="IClientGalaxy.Comms"/>; every change goes to the server as a command
     /// (<see cref="MarkCommsReadCommand"/>, <see cref="DismissCommsCommand"/>, <see cref="AdvanceTutorialCommand"/>,
     /// <see cref="SkipTutorialCommand"/>, <see cref="StartTutorialCommand"/>).
-    /// <para>The window opens itself when a new tutorial or alert message arrives, without taking keyboard focus.
+    /// <para>The window opens itself when a new tutorial or alert message arrives. An alert does not take keyboard focus;
+    /// a tutorial step does, so the briefing comes to the front over the window the last step opened.
     /// Closing it leaves it closed until the next such message. Older messages stay in the inbox.</para>
     /// </summary>
     public class OfficerCommsWindow : UniquePulsarGuiWindow<OfficerCommsWindow>
@@ -23,6 +24,7 @@ namespace Pulsar4X.Client
         bool _showInbox;
         bool _startSent;
         bool _skipSent;
+        bool _raise;
         string? _advanceSent;
         readonly HashSet<int> _readSent = new();
 
@@ -66,6 +68,15 @@ namespace Pulsar4X.Client
                 return;
 
             ImGui.SetNextWindowSize(new Vector2(560, 0), ImGuiCond.FirstUseEver);
+            // Bottom left, clear of the toolbar down the left edge and of the window tabs at the top: the tutorial points at both.
+            var work = ImGui.GetMainViewport();
+            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X + 140, work.WorkPos.Y + work.WorkSize.Y - 20), ImGuiCond.FirstUseEver, new Vector2(0, 1));
+            // A new briefing comes to the front, over the window the last step opened.
+            if (_raise)
+            {
+                ImGui.SetNextWindowFocus();
+                _raise = false;
+            }
             using (var w = Window.Scope("Officer Comms", ref IsActive, _flags))
             {
                 if (w.Visible)
@@ -126,6 +137,7 @@ namespace Pulsar4X.Client
                 {
                     IsActive = true;
                     _selectedId = message.Id;
+                    _raise |= message.Category == CommsCategory.Tutorial;
                 }
             }
             _lastSeenId = newest;

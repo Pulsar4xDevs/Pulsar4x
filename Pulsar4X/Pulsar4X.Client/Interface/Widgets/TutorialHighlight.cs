@@ -71,6 +71,9 @@ public static class TutorialHighlight
     static HashSet<string> _drawn = new();
     static HashSet<string> _drawnLast = new();
     static HashSet<string> _lit = new();
+    static readonly HashSet<string> _scrolledTo = new();
+    static Dictionary<string, Vector2> _litCentres = new();
+    static Dictionary<string, Vector2> _litCentresLast = new();
     static int _frame = -1;
 
     /// <summary>True when the running step has targets; buttons skip building their ids otherwise.</summary>
@@ -88,6 +91,7 @@ public static class TutorialHighlight
         _stepId = stepId;
         _levels = TutorialTargets.Parse(path);
         FinalClicked = false;
+        _scrolledTo.Clear();
         _drawn.Clear();
         _drawnLast.Clear();
         _lit.Clear();
@@ -108,16 +112,45 @@ public static class TutorialHighlight
         _drawn.Add(id);
         if (!_lit.Contains(id))
             return;
+        // A target scrolled out of its list (the selector under an entity card, a long job form) is brought into view once.
+        if (!ImGui.IsItemVisible() && _scrolledTo.Add(id))
+            ImGui.SetScrollHereY(0.5f);
 
         var min = ImGui.GetItemRectMin() - new Vector2(3f, 3f);
         var max = ImGui.GetItemRectMax() + new Vector2(3f, 3f);
+        _litCentres[id] = (min + max) * 0.5f;
         float pulse = 0.55f + 0.45f * MathF.Sin((float)ImGui.GetTime() * 6f);
         uint colour = ImGui.GetColorU32(new Vector4(1f, 0.78f, 0.1f, pulse));
-        ImGui.GetForegroundDrawList().AddRect(min, max, colour, 4f, ImDrawFlags.None, 2.5f);
+        // Drawn in the item's own window, so a window on top hides it; clipped to that window, a little past its edge.
+        var drawList = ImGui.GetWindowDrawList();
+        var windowPos = ImGui.GetWindowPos();
+        drawList.PushClipRect(windowPos - new Vector2(4f, 4f), windowPos + ImGui.GetWindowSize() + new Vector2(4f, 4f), false);
+        drawList.AddRect(min, max, colour, 4f, ImDrawFlags.None, 2.5f);
+        drawList.PopClipRect();
 
         if (ImGui.IsItemClicked() && TutorialTargets.IsFinal(_levels, id))
             FinalClicked = true;
     }
+
+    /// <summary>
+    /// Dev autotest: the centre of an outlined target drawn last frame whose id starts with <paramref name="prefix"/>,
+    /// so a script can click it. False when none is outlined.
+    /// </summary>
+    internal static bool TryGetLit(string prefix, out string id, out Vector2 centre)
+    {
+        foreach (var (litId, litCentre) in _litCentresLast)
+        {
+            if (litId.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                (id, centre) = (litId, litCentre);
+                return true;
+            }
+        }
+        (id, centre) = ("", default);
+        return false;
+    }
+
+    internal static IEnumerable<string> LitIds => _litCentresLast.Keys;
 
     static void NewFrame()
     {
@@ -127,6 +160,8 @@ public static class TutorialHighlight
         _frame = frame;
         (_drawnLast, _drawn) = (_drawn, _drawnLast);
         _drawn.Clear();
+        (_litCentresLast, _litCentres) = (_litCentres, _litCentresLast);
+        _litCentres.Clear();
         _lit = TutorialTargets.Lit(_levels, _drawnLast);
     }
 }

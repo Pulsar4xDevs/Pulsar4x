@@ -39,6 +39,8 @@ namespace Pulsar4X.Client
         public const string PlacedHullsFlag = "--dev-autotest-placed-hulls";
         /// <summary>With <see cref="Flag"/>: the Hit Replay camera across the hits of a combined replay and its three modes instead (<see cref="CameraScript"/>).</summary>
         public const string CameraFlag = "--dev-autotest-replay-camera";
+        /// <summary>With <see cref="Flag"/>: play the first-steps tutorial on Early Tech by clicking its outlined targets (<see cref="TutorialScript"/>).</summary>
+        public const string TutorialFlag = "--dev-autotest-tutorial";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -74,15 +76,17 @@ namespace Pulsar4X.Client
 
         public static bool CameraFrom(string[] args) => args.Any(a => string.Equals(a, CameraFlag, StringComparison.OrdinalIgnoreCase));
 
+        public static bool TutorialFrom(string[] args) => args.Any(a => string.Equals(a, TutorialFlag, StringComparison.OrdinalIgnoreCase));
+
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool placedHulls = false, bool replayCamera = false)
+            bool placedHulls = false, bool replayCamera = false, bool tutorial = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -156,6 +160,96 @@ namespace Pulsar4X.Client
             bool ok = SDL.SavePNG(surface, path);
             SDL.DestroySurface(surface);
             Log(ok ? $"screenshot {path}" : $"screenshot {path} failed: {SDL.GetError()}");
+        }
+
+        /// <summary>
+        /// The first-steps tutorial on Early Tech, played with the mouse: each step is shot, then its outlined target is
+        /// clicked through ImGui's input queue (Next is pressed by command on a step with nothing to click). A step whose
+        /// target never lights is logged and skipped by command, so one bad outline does not stop the run.
+        /// </summary>
+        IEnumerable<int> TutorialScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log("Starting Pulsar4x.Scenario.EarlyTech");
+            var activation = lifecycle.QuickstartScenario("Pulsar4x.Scenario.EarlyTech", 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 90;
+
+            int shot = 0;
+            string? Step() => _state.GameClient?.Galaxy.Comms.TutorialStepId;
+            IEnumerable<int> Snap(string what)
+            {
+                Log($"step {Step()}: lit {string.Join(", ", TutorialHighlight.LitIds)}");
+                Shot($"{++shot:00}-{Step()}-{what}");
+                yield return 3;
+            }
+            IEnumerable<int> Click(string prefix, string? type = null)
+            {
+                for (int tries = 0; tries < 60 && !TutorialHighlight.TryGetLit(prefix, out _, out _); tries++)
+                    yield return 1;
+                if (!TutorialHighlight.TryGetLit(prefix, out var id, out var at))
+                {
+                    Log($"step {Step()}: nothing lit for '{prefix}' (lit: {string.Join(", ", TutorialHighlight.LitIds)})");
+                    yield break;
+                }
+                Log($"step {Step()}: click {id} at {at.X:0},{at.Y:0}");
+                var io = ImGuiNET.ImGui.GetIO();
+                io.AddMousePosEvent(at.X, at.Y);
+                yield return 2;
+                io.AddMouseButtonEvent(0, true);
+                yield return 2;
+                io.AddMouseButtonEvent(0, false);
+                yield return 2;
+                if (type != null)
+                {
+                    io.AddInputCharactersUTF8(type);
+                    yield return 2;
+                }
+                yield return 15;
+            }
+            IEnumerable<int> Next(string stepId)
+            {
+                if (Step() == stepId)
+                {
+                    Log($"step {stepId}: Next");
+                    _state.GameClient?.SubmitCommandAsync(new AdvanceTutorialCommand(_state.FactionId, stepId));
+                }
+                yield return 20;
+            }
+            IEnumerable<int> Play(params IEnumerable<int>[] parts)
+            {
+                foreach (var part in parts)
+                {
+                    foreach (int wait in part)
+                        yield return wait;
+                }
+            }
+
+            foreach (int wait in Play(
+                Snap("comms"), Next("welcome"),
+                Snap("outline"), Click("selector-body"),
+                Snap("outline"), Click("card-zoom"),
+                Snap("outline"), Click("toolbar:colony"),
+                Snap("outline"), Click("colony-tab:Production"),
+                Snap("new-job"), Click("production-new-job"), Snap("combo"), Click("production-design-combo"),
+                Snap("design"), Click("production-design:plastic"), Snap("queue"), Click("production-queue"),
+                Snap("seat"), Click("industry-seat"), Snap("chooser"), Click("assign-person"), Click("assign-confirm"),
+                Snap("new-job"), Click("production-new-job"), Click("production-design-combo"), Click("production-design:plastic"),
+                Snap("repeat"), Click("production-repeat"), Click("production-stock-below", "5000"), Snap("stock-level"), Click("production-queue"),
+                Snap("tab"), Click("colony-tab:Warehouse"),
+                Snap("sliders"), Next("warehouse-industry"),
+                Snap("tab"), Click("colony-tab:Market"), Snap("seat"), Click("market-seat"), Click("assign-person"), Click("assign-confirm"),
+                Snap("tab"), Click("colony-tab:Warehouse"), Snap("sliders"), Next("warehouse-market"),
+                Snap("outline"), Click("selector-ship"),
+                Snap("card"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
+                Snap("geo-survey"), Click("fleet-order:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
+                Snap("luna"), Click("geosurvey-button:"),
+                Snap("comms"), Next("time"),
+                Snap("comms")))
+                yield return wait;
+            Log($"tutorial ended on step '{Step()}', state {_state.GameClient?.Galaxy.Comms.TutorialState}");
         }
 
         IEnumerable<int> Script()
