@@ -344,7 +344,9 @@ namespace Pulsar4X.Client
                     double w = DamageSim3D.Core.Planet.ImpactEffectConstants.WindowsShatterPa;
                     float alpha = p >= w ? (float)Math.Clamp(0.35 + 0.65 * Math.Log10(p / w) / 2, 0.35, 1)
                         : (float)Math.Clamp(0.35 * (1 - (blast - c.BlastFadeRadiusM) / (0.3 * c.BlastFadeRadiusM + 1)), 0, 0.35);
-                    if (alpha > 0.01 && blast > crater)
+                    if (alpha > 0.01 && c.AirBurst)
+                        BurstShell(dl, cam, c, c.SlantBlastFrontAt(t), alpha);
+                    else if (alpha > 0.01 && blast > crater)
                         BlastShell(dl, cam, c, blast, alpha);
                     if (alpha > 0.01 && blast > crater)
                         Ring(dl, cam, c, blast, Rgba(BlastCol, alpha), 2.5f, p >= 1e6 ? FormattableString.Invariant($"air blast {p / 1e6:0.#} MPa") : FormattableString.Invariant($"air blast {p / 1000:0.#} kPa"));
@@ -367,12 +369,22 @@ namespace Pulsar4X.Client
             Curtain(cam, c, t);
             FlushTris(dl);
             double fireball = c.FireballGlowAt(t);
+            // An air burst lights the sky round it: a wide glow that fades with the heat pulse (cosmetic).
+            if (t > 0 && c.AirBurst && c.ThermalGlowAt(t) > 0.02 && cam.Project(c.EndPoint, out var bp, out double bd))
+            {
+                double g = c.ThermalGlowAt(t);
+                float halo = (float)(cam.Focal * Math.Max(2 * c.FireballRadiusM, 0.3 * c.BurstAltitudeM) / bd);
+                dl.AddCircleFilled(bp, halo, Rgba(new Vector3(1f, 0.7f, 0.4f), (float)(0.14 * g)), 48);
+                dl.AddCircleFilled(bp, halo * 0.45f, Rgba(new Vector3(1f, 0.88f, 0.65f), (float)(0.3 * g)), 48);
+            }
             if (t > 0 && fireball > 0.02)
             {
                 // A glowing ball over the impact point, dimmer than the heat it gives off; past its peak it fades, shrinks and rises into
                 // the plume.
                 double rf = c.FireballRadiusAt(t) * (0.55 + 0.45 * fireball);
-                if (cam.Project(c.SurfacePoint(0, 0, (1.5 - fireball) * rf), out var fs, out double fd))
+                // On the ground it sits on the impact point; an air burst's hangs at the burst's height, rising a little as it fades.
+                double up = c.AirBurst ? c.BurstAltitudeM + 0.5 * (1 - fireball) * rf : (1.5 - fireball) * rf;
+                if (cam.Project(c.SurfacePoint(0, 0, up), out var fs, out double fd))
                 {
                     float pr = (float)Math.Max(2, cam.Focal * rf / fd), f = (float)(fireball * fireball);
                     dl.AddCircleFilled(fs, pr * 1.3f, Rgba(Heat, 0.12f * f), 48);
@@ -381,7 +393,7 @@ namespace Pulsar4X.Client
                 }
             }
             if (t < 0)
-                Rock(dl, cam, c, t);
+                Rock(dl, cam, c, t, playS);
             if (t >= 0)
             {
                 double flash = Math.Exp(-t / (0.12 * c.ThermalPulseS));
@@ -542,6 +554,50 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
+        /// An air burst's shock: a translucent sphere round the burst point, <paramref name="slantM"/> in radius, cut off by the ground
+        /// once it has come down to it (the ground ring is drawn with the other fronts), fading upwards.
+        /// </summary>
+        void BurstShell(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double slantM, float alpha)
+        {
+            if (!(slantM > 0))
+                return;
+            double h = c.BurstAltitudeM;
+            // Faint, and gone once it has spread to three times the burst's height: past that the ring on the ground says it.
+            alpha *= (float)Math.Clamp(1.5 - slantM / (2 * h), 0, 1) * 0.6f;
+            if (alpha < 0.01f)
+                return;
+            double low = slantM > h ? -Math.Asin(h / slantM) : -Math.PI / 2;
+            const int n = 48, levels = 8;
+            var white = ImGui.GetFontTexUvWhitePixel();
+            Vec3d At(double e, double b) => c.SurfacePoint(slantM * Math.Cos(e), b, h + slantM * Math.Sin(e));
+            for (int k = 0; k < levels; k++)
+            {
+                double e0 = low + (Math.PI / 2 - low) * k / levels, e1 = low + (Math.PI / 2 - low) * (k + 1) / levels;
+                float a0 = 0.22f * alpha * (1 - 0.8f * k / levels), a1 = 0.22f * alpha * (1 - 0.8f * (k + 1) / levels);
+                uint c0 = Rgba(BlastCol, a0 / BlastCol.W), c1 = Rgba(BlastCol, a1 / BlastCol.W);
+                for (int i = 0; i < n; i++)
+                {
+                    double b0 = 360.0 * i / n, b1 = 360.0 * (i + 1) / n;
+                    var mid = At((e0 + e1) / 2, (b0 + b1) / 2);
+                    var outward = mid - new Vec3d(0, 0, h);
+                    // Only the shell's side facing the camera, so the far side does not double it.
+                    if (outward.Dot(cam.Eye - mid) <= 0)
+                        continue;
+                    if (!cam.Project(At(e0, b0), out var s00, out _) || !cam.Project(At(e0, b1), out var s01, out _)
+                        || !cam.Project(At(e1, b0), out var s10, out _) || !cam.Project(At(e1, b1), out var s11, out _))
+                        continue;
+                    dl.PrimReserve(6, 6);
+                    dl.PrimVtx(s00, white, c0);
+                    dl.PrimVtx(s10, white, c1);
+                    dl.PrimVtx(s11, white, c1);
+                    dl.PrimVtx(s00, white, c0);
+                    dl.PrimVtx(s11, white, c1);
+                    dl.PrimVtx(s01, white, c0);
+                }
+            }
+        }
+
+        /// <summary>
         /// The plume of vapour and dust rising over the crater to <see cref="ImpactCinematic.PlumeHeightAt"/>: a funnel widening as it
         /// rises, glowing at its foot while the fireball shines, fading towards its top, and thinning out through the crater's opening
         /// (cosmetic). Its triangles go into <see cref="_tris"/> with the curtain's, so the two are sorted together.
@@ -557,7 +613,9 @@ namespace Pulsar4X.Client
             float alpha = (float)(0.6 * thin * Math.Clamp(t / c.ThermalPulseS - 0.3, 0, 1));
             if (alpha < 0.02)
                 return;
-            double h = c.PlumeHeightAt(t), foot = Math.Max(0.6 * c.CraterRadiusAt(t), 0.2 * c.FireballRadiusM);
+            // Over an air burst the cloud rises from the burst point (cosmetic).
+            double h = c.PlumeHeightAt(t), foot = c.AirBurst ? 0.5 * c.FireballRadiusM : Math.Max(0.6 * c.CraterRadiusAt(t), 0.2 * c.FireballRadiusM);
+            double baseH = c.AirBurst ? c.BurstAltitudeM : 0;
             double hot = Math.Max(c.FireballGlowAt(t), 0.5 * c.ThermalGlowAt(t));
             var dust = Vector3.Lerp(new Vector3(0.36f, 0.32f, 0.28f), new Vector3(1f, 0.55f, 0.22f), (float)(0.8 * hot));
             var high = new Vector3(0.42f, 0.38f, 0.34f);
@@ -571,8 +629,8 @@ namespace Pulsar4X.Client
                 for (int i = 0; i < n; i++)
                 {
                     double b0 = 360.0 * i / n, b1 = 360.0 * (i + 1) / n;
-                    if (!cam.Project(c.SurfacePoint(r0, b0, h0), out var s00, out double d00) || !cam.Project(c.SurfacePoint(r0, b1, h0), out var s01, out double d01)
-                        || !cam.Project(c.SurfacePoint(r1, b0, h1), out var s10, out double d10) || !cam.Project(c.SurfacePoint(r1, b1, h1), out var s11, out double d11))
+                    if (!cam.Project(c.SurfacePoint(r0, b0, baseH + h0), out var s00, out double d00) || !cam.Project(c.SurfacePoint(r0, b1, baseH + h0), out var s01, out double d01)
+                        || !cam.Project(c.SurfacePoint(r1, b0, baseH + h1), out var s10, out double d10) || !cam.Project(c.SurfacePoint(r1, b1, baseH + h1), out var s11, out double d11))
                         continue;
                     double bm = (b0 + b1) / 2 * Math.PI / 180;
                     float lit = (float)Math.Clamp(0.7 + 0.45 * (Math.Sin(bm) * _sun.X + Math.Cos(bm) * _sun.Y), 0.35, 1.15);
@@ -586,32 +644,190 @@ namespace Pulsar4X.Client
 
         static double Smooth(double u) => u * u * (3 - 2 * u);
 
-        static void Rock(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t)
+        /// <summary>A fixed pseudo-random number in [0, 1) for <paramref name="n"/> (the same every frame and every run).</summary>
+        static double Hash(long n)
+        {
+            double x = Math.Sin(n * 12.9898 + 78.233) * 43758.5453;
+            return x - Math.Floor(x);
+        }
+
+        /// <summary>
+        /// The rock coming in. Above the air: a grey body and its path. In the air its look follows the modelled heating
+        /// (<see cref="AtmosphericEntry.GlowOf"/> of ½ Λ ρ v³): a glowing plasma sheath round it, a bow shock ahead of it, sparks of
+        /// ablated rock shed behind it, a hot wake along the path it has flown that cools over a few seconds, and a grey smoke train left
+        /// in the air. Once the ram pressure has broken it, the pieces spread sideways as the modelled pancake, each with its own glow,
+        /// in one glowing cloud; a ring flashes out where it broke.
+        /// </summary>
+        void Rock(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t, double playS)
         {
             var rock = c.RockAt(t);
             double height = rock.Z;
-            // Its path to the impact point, faint, and the glowing trail once it is in the air (below about 100 km).
-            if (cam.Project(rock, out var rs, out double depth) && cam.Project(c.SurfacePoint(0, 0, 0), out var hit, out _))
-            {
+            var entry = c.EntryAt(t);
+            double glow = entry is { } now ? AtmosphericEntry.GlowOf(now.HeatFluxWm2) : 0;
+            // Broken by the ram pressure; the pieces are drawn apart only once they have spread (a big rock cracks but has no time to).
+            bool cracked = entry?.Broken == true;
+            bool broken = cracked && entry!.Value.DiameterM > 1.15 * c.RockDiameterM;
+            if (!cam.Project(rock, out var rs, out double depth))
+                return;
+            // Its path to where the fall ends, faint.
+            if (cam.Project(c.EndPoint, out var hit, out _))
                 for (int i = 0; i < 30; i += 2)
-                    dl.AddLine(Vector2.Lerp(rs, hit, i / 30f), Vector2.Lerp(rs, hit, (i + 1) / 30f), Rgba(new Vector3(1f, 0.6f, 0.3f), 0.35f), 1f);
-                if (c.HasAir && height < 100_000)
+                    dl.AddLine(Vector2.Lerp(rs, hit, i / 30f), Vector2.Lerp(rs, hit, (i + 1) / 30f), Rgba(new Vector3(1f, 0.6f, 0.3f), 0.25f), 1f);
+            double radius = c.RockDiameterM / 2;
+            float pr = (float)Math.Max(3, cam.Focal * radius / depth);
+            // Which way it moves on screen (towards the end point), for the shock and the spray.
+            Vector2 move = Vector2.Zero;
+            if (cam.Project(rock - c.PathDirection * Math.Max(radius * 4, 1), out var ahead, out _))
+                move = ahead - rs;
+            float moveLen = move.Length();
+            var m = moveLen > 1e-3f ? move / moveLen : new Vector2(0, 1);
+            var n = new Vector2(-m.Y, m.X);
+
+            if (c.Entry != null && t >= c.Entry.Samples[0].TimeS)
+            {
+                // The wake: the path flown through the air, hot where it has just passed, cooling over seconds, then a grey train.
+                double top = c.Entry.Samples[0].TimeS;
+                const int steps = 60;
+                Vector2 prev = default;
+                bool prevOk = false;
+                for (int i = 0; i <= steps; i++)
                 {
-                    double seconds = Math.Min(1, 100_000 / Math.Max(c.SpeedMs, 1));
-                    if (cam.Project(c.RockAt(t - seconds), out var tail, out _))
+                    double tp = top + (t - top) * i / steps;
+                    double age = t - tp;
+                    var at = c.EntryAt(tp);
+                    if (at == null || !cam.Project(c.RockAt(tp), out var sp, out double dp))
                     {
-                        dl.AddLine(tail, rs, Rgba(new Vector3(1f, 0.45f, 0.15f), 0.35f), 7f);
-                        dl.AddLine(tail, rs, Rgba(new Vector3(1f, 0.85f, 0.5f), 0.9f), 2.5f);
+                        prevOk = false;
+                        continue;
                     }
+                    if (prevOk)
+                    {
+                        double g = AtmosphericEntry.GlowOf(at.Value.HeatFluxWm2);
+                        double hot = g * Math.Exp(-age / 1.5);
+                        double train = g * (1 - Math.Exp(-age / 0.8)) * Math.Exp(-age / 60);
+                        double wide = at.Value.DiameterM * (1.5 + 2 * Math.Min(age, 3));
+                        float wpx = (float)Math.Max(1.5, cam.Focal * wide / dp);
+                        if (train > 0.02)
+                            dl.AddLine(prev, sp, Rgba(new Vector3(0.62f, 0.58f, 0.54f), (float)(0.35 * train)), Math.Min(wpx * 2.5f, 40f));
+                        if (hot > 0.02)
+                        {
+                            dl.AddLine(prev, sp, Rgba(new Vector3(1f, 0.42f, 0.12f), (float)(0.35 * hot)), Math.Min(wpx * 2.2f + 4, 48f));
+                            dl.AddLine(prev, sp, Rgba(new Vector3(1f, 0.85f, 0.55f), (float)(0.85 * hot)), Math.Min(wpx * 0.8f + 1.5f, 18f));
+                        }
+                    }
+                    prev = sp;
+                    prevOk = true;
                 }
-                float pr = (float)Math.Max(3, cam.Focal * c.RockDiameterM / 2 / depth);
-                if (c.HasAir && height < 100_000)
-                    dl.AddCircleFilled(rs, pr * 2.2f, Rgba(new Vector3(1f, 0.7f, 0.35f), 0.45f), 24);
-                dl.AddCircleFilled(rs, pr, Rgba(new Vector3(0.55f, 0.50f, 0.45f), 1f), 24);
-                dl.AddCircle(rs, pr, Rgba(new Vector3(0.85f, 0.8f, 0.7f), 1f), 24, 1f);
-                string label = FormattableString.Invariant($"{(c.RockDiameterM >= 1000 ? $"{c.RockDiameterM / 1000:0.#} km" : $"{c.RockDiameterM:0} m")} rock, {c.SpeedMs / 1000:0.#} km/s, {c.AngleDeg:0}°, {(height >= 1e5 ? $"{height / 1000:N0} km up" : $"{height / 1000:0.0} km up")}");
-                dl.AddText(rs + new Vector2(pr + 6, -7), Rgba(new Vector3(1f, 0.9f, 0.75f), 0.95f), label);
+
+                // Sparks: bits ablated off the front, shed on a fixed clock so they stay put from frame to frame, drifting out sideways
+                // as they fall behind and cool from yellow to red.
+                const double life = 0.6, every = life / 64;
+                long first = (long)Math.Floor((t - life) / every), last = (long)Math.Floor(t / every);
+                for (long id = first; id <= last; id++)
+                {
+                    double te = id * every, age = t - te;
+                    if (age < 0 || age > life || te < top)
+                        continue;
+                    var at = c.EntryAt(te);
+                    if (at == null)
+                        continue;
+                    double g = AtmosphericEntry.GlowOf(at.Value.HeatFluxWm2);
+                    if (Hash(id) > g)
+                        continue;
+                    double side = (Hash(id * 7 + 1) - 0.5) * 2, lift = (Hash(id * 13 + 5) - 0.5) * 2;
+                    double spread = at.Value.DiameterM * (0.6 + 6 * age / life);
+                    var origin = c.RockAt(te);
+                    var perp = VectorPerp(c.PathDirection);
+                    var p = origin + perp.A * (side * spread) + perp.B * (lift * spread);
+                    if (!cam.Project(p, out var sp, out _))
+                        continue;
+                    float k = (float)(age / life);
+                    var col = Vector3.Lerp(new Vector3(1f, 0.95f, 0.6f), new Vector3(0.9f, 0.25f, 0.05f), k);
+                    dl.AddCircleFilled(sp, 1.2f + 1.3f * (1 - k), Rgba(col, (float)(0.9 * (1 - k) * Math.Min(1, 0.5 + g))), 6);
+                }
             }
+
+            if (broken && entry is { } e && c.Entry != null)
+            {
+                // The pancake: the pieces spread across the path to the modelled width, in one glowing cloud.
+                double width = e.DiameterM / 2;
+                var perp = VectorPerp(c.PathDirection);
+                float cloud = (float)Math.Max(pr, cam.Focal * width * 1.4 / depth);
+                dl.AddCircleFilled(rs, cloud * 1.5f, Rgba(new Vector3(1f, 0.45f, 0.15f), (float)(0.18 * glow)), 32);
+                dl.AddCircleFilled(rs, cloud, Rgba(new Vector3(1f, 0.75f, 0.4f), (float)(0.3 * glow)), 32);
+                const int pieces = 11;
+                double piece = radius * 0.45;
+                for (int i = 0; i < pieces; i++)
+                {
+                    double a = 2 * Math.PI * Hash(i * 31 + 3), r = width * Math.Sqrt(Hash(i * 17 + 11));
+                    var p = rock + perp.A * (r * Math.Cos(a)) + perp.B * (r * Math.Sin(a)) + c.PathDirection * (width * 0.3 * (Hash(i * 5 + 2) - 0.5));
+                    if (!cam.Project(p, out var sp, out double dp))
+                        continue;
+                    float fr = (float)Math.Max(1.5, cam.Focal * piece * (0.5 + Hash(i * 3 + 7)) / dp);
+                    dl.AddCircleFilled(sp, fr * (2f + 2.5f * (float)glow), Rgba(new Vector3(1f, 0.6f, 0.25f), (float)(0.35 * glow)), 12);
+                    dl.AddCircleFilled(sp, fr * 1.3f, Rgba(new Vector3(1f, 0.92f, 0.75f), (float)(0.9 * glow)), 12);
+                    dl.AddCircleFilled(sp, fr, Rgba(new Vector3(0.45f, 0.38f, 0.33f), 1f - 0.6f * (float)glow), 8);
+                }
+            }
+            else
+            {
+                // The plasma sheath: the glowing air and vapour wrapped round the front, drawn out behind it.
+                if (glow > 0.01)
+                {
+                    for (int i = 3; i >= 1; i--)
+                    {
+                        var at = rs - m * (pr * 0.9f * i);
+                        dl.AddCircleFilled(at, pr * (1.1f + 0.5f * i) * (1 + (float)glow), Rgba(new Vector3(1f, 0.5f, 0.18f), (float)(0.16 * glow)), 24);
+                    }
+                    dl.AddCircleFilled(rs, pr * (1.6f + 2.4f * (float)glow), Rgba(new Vector3(1f, 0.62f, 0.28f), (float)(0.3 * glow)), 32);
+                    dl.AddCircleFilled(rs, pr * (1.15f + 0.6f * (float)glow), Rgba(new Vector3(1f, 0.9f, 0.7f), (float)(0.6 * glow)), 32);
+                }
+                dl.AddCircleFilled(rs, pr, Rgba(Vector3.Lerp(new Vector3(0.55f, 0.50f, 0.45f), new Vector3(1f, 0.95f, 0.85f), (float)(0.85 * glow)), 1f), 24);
+                dl.AddCircle(rs, pr, Rgba(new Vector3(0.85f, 0.8f, 0.7f), 1f - (float)glow), 24, 1f);
+            }
+
+            // The bow shock: a bright, thin parabola standing ahead of it, its arms swept back.
+            if (glow > 0.05)
+            {
+                float body = broken && entry is { } b ? (float)Math.Max(pr, cam.Focal * b.DiameterM / 2 / depth) : pr;
+                float stand = body * 1.35f, arm = body * (2.2f + 2.5f * (float)glow);
+                float seen = Math.Clamp(moveLen / Math.Max(body * 4, 1), 0.15f, 1f);
+                var apex = rs + m * stand * seen;
+                var pts = new Vector2[17];
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    float u = (i / (float)(pts.Length - 1) - 0.5f) * 2;
+                    pts[i] = apex + n * (u * arm) - m * (u * u * arm * 1.1f * seen);
+                }
+                for (int i = 1; i < pts.Length; i++)
+                {
+                    float edge = 1 - Math.Abs((i - 0.5f) / (pts.Length - 1) - 0.5f) * 2;
+                    dl.AddLine(pts[i - 1], pts[i], Rgba(new Vector3(0.75f, 0.85f, 1f), (float)(0.25 * glow) * edge), 5f);
+                    dl.AddLine(pts[i - 1], pts[i], Rgba(new Vector3(0.95f, 0.97f, 1f), (float)(0.75 * glow) * edge), 1.6f);
+                }
+            }
+
+            // Where it broke up: a ring flashing out for a moment.
+            if (c.Entry is { BrokeUp: true } en && t >= en.BreakupTimeS && cam.Project(c.RockAt(en.BreakupTimeS), out var bs, out _))
+            {
+                double since = playS - c.PlayAt(en.BreakupTimeS);
+                if (since >= 0 && since < 0.7)
+                    dl.AddCircle(bs, pr * 2 + 60 * (float)since, Rgba(new Vector3(1f, 0.9f, 0.6f), (float)(1 - since / 0.7)), 32, 2f);
+            }
+
+            string size = c.RockDiameterM >= 1000 ? FormattableString.Invariant($"{c.RockDiameterM / 1000:0.#} km") : FormattableString.Invariant($"{c.RockDiameterM:0} m");
+            string up = height >= 1e5 ? FormattableString.Invariant($"{height / 1000:N0} km up") : FormattableString.Invariant($"{height / 1000:0.0} km up");
+            double speed = entry?.SpeedMs ?? c.SpeedMs;
+            string noun = c.Scale == CinematicScale.Local ? "round" : "rock";
+            string label = FormattableString.Invariant($"{size} {noun}, {speed / 1000:0.#} km/s, {c.AngleDeg:0}°, {up}") + (broken ? ", broken up" : cracked ? ", fractured" : "");
+            dl.AddText(rs + new Vector2(pr + 8, -7), Rgba(new Vector3(1f, 0.9f, 0.75f), 0.95f), label);
+        }
+
+        /// <summary>Two unit vectors square to <paramref name="d"/> and to each other.</summary>
+        static (Vec3d A, Vec3d B) VectorPerp(Vec3d d)
+        {
+            var a = CinematicView.Cross(d, Math.Abs(d.Z) < 0.9 ? new Vec3d(0, 0, 1) : new Vec3d(1, 0, 0)).Normalized();
+            return (a, CinematicView.Cross(d, a));
         }
 
         static Vector4 StateCol(CinematicSiteState s) => s switch
@@ -715,6 +931,19 @@ namespace Pulsar4X.Client
             double rate = c.RealRateAt(playS);
             string rateText = rate <= 0 ? "held" : rate < 1 ? FormattableString.Invariant($"slowed {1 / rate:0.#}x") : FormattableString.Invariant($"1 s = {ImpactCinematic.ClockText(rate)[2..]} real");
             Text(p + new Vector2(0, 4 * fs + 18), dim, FormattableString.Invariant($"real time   |   playback {playS:0.0} / {c.TotalS:0.0} s   |   {rateText}"));
+            // The fall through the air: the modelled state now, or how it ended.
+            string? fall = null;
+            if (c.EntryAt(t) is { } e)
+                fall = FormattableString.Invariant($"In the air: {e.AltitudeM / 1000:0.0} km up, {e.SpeedMs / 1000:0.00} km/s, ram {Pa(e.RamPressurePa)} against {Pa(c.Entry!.Rock.StrengthPa)} strength, heating {e.HeatFluxWm2:0.#e0} W/m², {e.MassKg / c.Entry.EntryMassKg:P0} of its mass")
+                    + (e.Broken ? FormattableString.Invariant($", broken, spread {e.DiameterM:N0} m") : "");
+            else if (t >= 0 && c.AirBurst)
+                fall = FormattableString.Invariant($"Air burst {c.BurstAltitudeM / 1000:0.0} km up: {Tnt(c.EnergyMt)} released in the air, no crater");
+            else if (t >= 0 && c.Entry != null && c.Scale == CinematicScale.Local)
+                fall = FormattableString.Invariant($"The air would slow it to {c.Entry.EndSpeedMs / 1000:0.00} km/s ({c.Entry.EndMassKg / c.Entry.EntryMassKg:P0} of its mass); the strike's damage used {c.SpeedMs / 1000:0.0} km/s ({Tnt(c.EnergyMt)})");
+            else if (t >= 0 && c.Entry != null)
+                fall = FormattableString.Invariant($"Landed at {c.Entry.EndSpeedMs / 1000:0.00} km/s with {c.Entry.EndMassKg / c.Entry.EntryMassKg:P1} of its mass ({Tnt(c.EnergyMt)})");
+            if (fall != null)
+                Text(p + new Vector2(0, 5 * fs + 22), Rgba(new Vector3(1f, 0.8f, 0.55f), 1), fall);
 
             // Legend.
             var l = origin + new Vector2(8, size.Y - 7 * (fs + 3) - 8);
@@ -727,7 +956,8 @@ namespace Pulsar4X.Client
             if (c.HasAir)
                 Key(BlastCol, "air blast front (drawn while windows still break)");
             Key(HeatCol, "heat: the fireball's light on the ground");
-            Key(EjectaCol, "ejecta landing (until under 10 cm)");
+            if (!c.AirBurst)
+                Key(EjectaCol, "ejecta landing (until under 10 cm)");
             Key(SeismicCol, "seismic waves (to Mercalli VII)");
             var m = l + new Vector2(5, fs / 2);
             foreach (var (col, s) in new[] { (IntactCol, "intact"), (DamagedCol, "damaged"), (DestroyedCol, "destroyed") })
@@ -761,6 +991,11 @@ namespace Pulsar4X.Client
                 Text(origin + new Vector2(size.X - 470, size.Y - fs - 10), dim, FormattableString.Invariant(
                     $"Veil: {c.Veil.DustKg:0.#e0} kg dust, {c.Veil.SootKg:0.#e0} kg soot, optical depth {c.Veil.OpticalDepth:0.#}"));
         }
+
+        /// <summary>An energy as TNT: "8,087,269 Mt", "6.47 Mt", "52 kt", "124 t TNT".</summary>
+        static string Tnt(double mt) => mt >= 1000 ? FormattableString.Invariant($"{mt:N0} Mt") : mt >= 0.1 ? FormattableString.Invariant($"{mt:0.##} Mt") : mt >= 1e-4 ? FormattableString.Invariant($"{mt * 1000:0.#} kt") : FormattableString.Invariant($"{mt * 1e6:0.#} t TNT");
+
+        static string Pa(double pa) => pa >= 1e6 ? FormattableString.Invariant($"{pa / 1e6:0.##} MPa") : FormattableString.Invariant($"{pa / 1000:0.#} kPa");
 
         /// <summary>A smooth, fixed pattern on the sphere for land and sea: a few sine waves along fixed directions (no random numbers per frame).</summary>
         sealed class Noise

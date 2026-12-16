@@ -33,6 +33,8 @@ namespace Pulsar4X.Client
         /// <summary>With <see cref="Flag"/>: play the doom asteroid scenario to Ellie's impact and its cinematic instead (<see cref="DoomScript"/>).</summary>
         public const string DoomFlag = "--dev-autotest-doom-impact";
         const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
+        /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
+        public const string BombardFlag = "--dev-autotest-bombard";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -62,14 +64,16 @@ namespace Pulsar4X.Client
 
         public static bool DoomFrom(string[] args) => args.Any(a => string.Equals(a, DoomFlag, StringComparison.OrdinalIgnoreCase));
 
-        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false)
+        public static bool BombardFrom(string[] args) => args.Any(a => string.Equals(a, BombardFlag, StringComparison.OrdinalIgnoreCase));
+
+        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -411,6 +415,46 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
+        /// The bombardment play test (<see cref="BombardFlag"/>): the quickstart Earth colony struck from orbit by one heavy kinetic
+        /// round (a 10 t tungsten rod at 10 km/s, aimed at the City Hall) through the game's own ground strike, which keeps a Hit Replay
+        /// with the impact cinematic; then the Impact tab at its key moments and an MP4.
+        /// </summary>
+        IEnumerable<int> BombardScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {ColonyScenario}");
+            var activation = lifecycle.QuickstartScenario(ColonyScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            var colony = game.Systems.Single(s => s.ID == activation.SystemId).GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()
+                .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            int installations = colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count;
+            yield return 30;
+            var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
+            var hall = site.Cells.FirstOrDefault(c => c.Kind == "admin") ?? site.Cells[0];
+            const double mass = 10_000, down = 10_000, along = 2_000, tungsten = 19_300;
+            double radius = Math.Cbrt(3 * mass / (4 * Math.PI * tungsten));
+            var round = Pulsar4X.Weapons.GroundStrike.KineticRound(mass, down, along, "tungsten", radius, "a kinetic rod from orbit");
+            var outcome = Pulsar4X.Weapons.GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, null,
+                "a kinetic rod from orbit", game.TimePulse.GameGlobalDateTime);
+            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten (r {radius:0.00} m) at {Math.Sqrt(down * down + along * along):0} m/s aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            yield return SettleFrames;
+            viewer.AutotestToggleMaximised();
+            if (!viewer.AutotestSelectNewestCinematic())
+            {
+                Log("No replay with a cinematic was stored");
+                yield break;
+            }
+            foreach (int w in Cinematic(viewer, "b01-bombard", "bombardment-cinematic"))
+                yield return w;
+        }
+
+        /// <summary>
         /// The doom asteroid play test (<see cref="DoomFlag"/>): the Doom Asteroid Impact start, the clock run to Ellie's impact (the
         /// game's own processor strikes Earth's colonies and stores the Hit Replay with the cinematic), then the viewer's Impact tab at its
         /// key moments, a free-camera view, and an MP4 of the cinematic.
@@ -502,11 +546,29 @@ namespace Pulsar4X.Client
                 return hi;
             }
             var damaged = c.Sites.Where(s => s.Damaged).ToList();
+            if (c.Entry is { } fall)
+            {
+                // The fall through the air: in its upper air, the breakup, the spreading pieces just before the end.
+                Log(FormattableString.Invariant($"   Entry: top {fall.Air.TopM / 1000:0} km, strength {fall.Rock.StrengthPa / 1e6:0.###} MPa, ")
+                    + (fall.BrokeUp ? FormattableString.Invariant($"breaks up {fall.BreakupAltitudeM / 1000:0.0} km up, ") : "whole, ")
+                    + (fall.AirBurst ? FormattableString.Invariant($"bursts {fall.EndAltitudeM / 1000:0.0} km up") : FormattableString.Invariant($"lands at {fall.EndSpeedMs / 1000:0.00} km/s"))
+                    + FormattableString.Invariant($" with {fall.EndMassKg / fall.EntryMassKg:P1} of its mass; burst at {c.BurstAltitudeM / 1000:0.0} km"));
+            }
+            var entryMoments = new List<(string Name, double PlayS)>();
+            if (c.Entry is { } en)
+            {
+                entryMoments.Add(("03a-upper-air", c.PlayAt(en.Samples[0].TimeS * 0.7)));
+                if (en.BrokeUp)
+                    entryMoments.Add(("03b-breakup", c.PlayAt(en.BreakupTimeS) + 0.12));
+                entryMoments.Add(("03c-last-moment", c.PlayAt(-0.12 * en.DurationS)));
+            }
             var moments = new List<(string Name, double PlayS)>
             {
                 ("01-start", 0),
                 ("02-following-the-rock", c.PlayAt(c.StartRealS * (c.Scale == Pulsar4X.Colonies.Impact.CinematicScale.Planet ? 0.08 : 0.5))),
                 ("03-entry", c.PlayAt(-Math.Min(60_000 / c.SpeedMs, -c.StartRealS / 8))),
+                // Just before it lands (or bursts): the camera at its closest and flattest.
+                ("03d-close-in-low", c.PlayAt(0) - 0.04),
                 ("04-flash", c.PlayAt(0.25 * c.ThermalPulseS)),
                 ("05-fireball", c.PlayAt(1.5 * c.ThermalPulseS)),
                 ("06-crater", c.PlayAt(0.7 * c.CraterFormS)),
@@ -531,6 +593,8 @@ namespace Pulsar4X.Client
                 moments.Add(("13-veil", veil.PlayEndS - 0.1));
             }
             moments.Add(("14-end", c.TotalS));
+            moments.AddRange(entryMoments);
+            moments.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
             foreach (var (name, play) in moments)
             {
                 viewer.AutotestCinematicAt(play);
