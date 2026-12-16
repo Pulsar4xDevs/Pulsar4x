@@ -152,3 +152,4 @@ When the map is zoomed in far enough to show 3D detail, the camera tilts lower, 
 ## Build log
 
 - Phase 1 (lit discs): built on `map-3d`.
+- Phase 2 (surface generator): built. `Pulsar4X.Api/Surfaces/` (`SphereNoise`, `BodySurfaceParams`, `BodySurface`, `BodySurfaceTexture`), `BodySurfaceView` from the projector, `GameEngine/Galaxy/BodySurfaces.cs` (params and a cached surface for engine readers). `SystemBodyInfoDB.FromBlueprint` marks blueprint bodies (seeded by name). The iron tint reads the crust deposits, which a "random" blueprint body rolls per game, so Mars's redness can differ a little between games.

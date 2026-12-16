@@ -111,6 +111,13 @@ namespace Pulsar4X.Galaxy
         // [JsonProperty]
         // public Dictionary<Guid, MineralDepositInfo> Minerals { get; internal set; }
 
+        /// <summary>
+        /// True for a body made from a system blueprint (Sol's bodies): its generated surface is seeded by its name, so it looks
+        /// the same in every game. A generated body is seeded by the game seed and its id (<c>BodySurfaces.ParamsFor</c>).
+        /// </summary>
+        [JsonProperty]
+        public bool FromBlueprint { get; internal set; }
+
         public SystemBodyInfoDB()
         {
         }
@@ -128,6 +135,8 @@ namespace Pulsar4X.Galaxy
             LengthOfDay = systemBodyDB.LengthOfDay;
             Gravity = systemBodyDB.Gravity;
             Ocean = systemBodyDB.Ocean;
+            Albedo = systemBodyDB.Albedo;
+            FromBlueprint = systemBodyDB.FromBlueprint;
         }
 
         public override object Clone()

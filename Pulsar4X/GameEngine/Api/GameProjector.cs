@@ -346,6 +346,7 @@ namespace Pulsar4X.Engine.Api
                 }
                 : null,
             (e, _) => e.TryGetDataBlob<SystemBodyInfoDB>(out var b) ? ToBodyView(b) : null,
+            (e, _) => e.HasDataBlob<SystemBodyInfoDB>() && e.HasDataBlob<MassVolumeDB>() ? new BodySurfaceView(BodySurfaces.ParamsFor(e)) : null,
             (e, _) => e.TryGetDataBlob<StarInfoDB>(out var s) ? ToStarView(s) : null,
             (e, f) => e.TryGetDataBlob<ColonyInfoDB>(out var c) ? ToColonyView(c, e, f) : null,
             (e, _) => e.TryGetDataBlob<AtmosphereDB>(out var a) ? ToAtmosphereView(a, a.OwningEntity?.Manager?.Game) : null,

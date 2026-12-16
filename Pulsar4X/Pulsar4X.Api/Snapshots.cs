@@ -423,6 +423,12 @@ public sealed record BodyView(
     public double Albedo { get; init; }
 }
 
+/// <summary>
+/// The inputs of a body's generated surface (<see cref="Surfaces.BodySurface"/>), so the client draws the same surface the
+/// engine's impact scenes read. Pure data: the client builds the surface itself.
+/// </summary>
+public sealed record BodySurfaceView(Surfaces.BodySurfaceParams Params) : IComponentView;
+
 /// <summary>A body's atmosphere; gas names are pre-resolved from game static data.</summary>
 public sealed record AtmosphereView(
     double SurfaceTemperatureC,
