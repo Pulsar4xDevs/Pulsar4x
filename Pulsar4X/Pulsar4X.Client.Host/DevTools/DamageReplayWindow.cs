@@ -22,9 +22,6 @@ namespace Pulsar4X.Client
     /// </summary>
     public partial class DamageReplayWindow : UniquePulsarGuiWindow<DamageReplayWindow>
     {
-        /// <summary>Real seconds one replay step stays on screen while playing.</summary>
-        const float PlayStepS = (float)ReplayPlayback.StepSeconds;
-
         IReadOnlyList<DamageReplayRecord> _records = Array.Empty<DamageReplayRecord>();
         long _seenVersion = -1;
         long _selectedSequence = -1;
@@ -351,10 +348,13 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>Opens <paramref name="r"/> on its own: its view and the X-ray camera start afresh.</summary>
         void Select(DamageReplayRecord r)
         {
             _selectedSequence = r.Sequence;
             _selectedGroup = -1;
+            _shownGroup = null;
+            _xraySession = null;
             ResetView(r);
             // Keyframes start at the first; frames at "after".
             _step = r.Replay?.Keyframes.Count > 0 ? 0 : StepCount(r);
@@ -364,13 +364,24 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The opening view for <paramref name="r"/> (Follow for keyframe replays, else the whole ship), dropping what was worked
-        /// out for the last record.
+        /// out for the last record, and the camera's memory of the last replay's hits.
         /// </summary>
         void ResetView(DamageReplayRecord? r)
         {
-            _viewRecord = r;
+            UseViewOf(r);
+            _viewSession = r == null ? null : SessionOf(r);
             _viewMode = ReplayView.DefaultMode(r?.Replay?.Keyframes.Count ?? 0);
             _view = _shownView = ReplayView.Whole;
+            _planDirector.Reset();
+        }
+
+        /// <summary>
+        /// Works out <paramref name="r"/>'s hit area and follow track afresh when they are next asked for, keeping the view: the next
+        /// segment of a combined replay keeps the player's camera.
+        /// </summary>
+        void UseViewOf(DamageReplayRecord? r)
+        {
+            _viewRecord = r;
             _focusArea = null;
             _focusAreaKnown = false;
             _followTrack = null;
@@ -379,11 +390,28 @@ namespace Pulsar4X.Client
         /// <summary>Steps after "before": one per engine frame, or a single "after" when the engine recorded none.</summary>
         static int StepCount(DamageReplayRecord r) => r.Replay?.Frames.Count is > 0 and var n ? n : 1;
 
+        /// <summary>
+        /// Real seconds one step of <paramref name="r"/>'s frames stays on screen while playing, on screen and in a video: each of
+        /// its hits plays in the chosen seconds per hit (<see cref="ReplayPlayback.StepSecondsFor"/>).
+        /// </summary>
+        double StepS(DamageReplayRecord r) => ReplayPlayback.StepSecondsFor(StepCount(r), r.Parts?.Count ?? 1, HitSeconds);
+
+        /// <summary>
+        /// <paramref name="r"/> plays its keyframe grid (a SandSim replay): keyframes and no 3D model. A 3D engine's record with a
+        /// SandSim section beside it (a colony site) plays its frames; its Plan tab shows the section at its own keyframe.
+        /// </summary>
+        static bool PlaysKeyframes(DamageReplayRecord r) => r.Replay is { Keyframes.Count: > 0, Model: null };
+
         void DisplayRecord(DamageReplayRecord r)
         {
             UseGridOf(r);
             if (!ReferenceEquals(r, _viewRecord))
-                ResetView(r);
+            {
+                if (_viewSession != null && ReferenceEquals(_viewSession, SessionOf(r)))
+                    UseViewOf(r);
+                else
+                    ResetView(r);
+            }
             ImGui.Text($"{r.TargetName} (entity {r.TargetId}, faction {r.TargetFactionId})  at {r.GameTime:yyyy-MM-dd HH:mm:ss}");
             if (!string.IsNullOrEmpty(r.Summary))
                 ImGui.TextWrapped(r.Summary);
@@ -445,7 +473,7 @@ namespace Pulsar4X.Client
             if (_playing)
             {
                 _playClock += ImGui.GetIO().DeltaTime;
-                if (_playClock >= PlayStepS)
+                if (_playClock >= StepS(r))
                 {
                     _playClock = 0;
                     if (_step < steps)
@@ -783,14 +811,23 @@ namespace Pulsar4X.Client
             ImGui.TextDisabled("View:");
             ImGui.SameLine();
             if (ModeButton("Whole ship", ReplayViewMode.Whole, "The whole ship, centred. Double-click the canvas does the same."))
+            {
                 _viewMode = ReplayViewMode.Whole;
+                _planDirector.Adopt();
+            }
             ImGui.SameLine();
             if (ModeButton("Impact", ReplayViewMode.Impact, "Frames the hit area: where the hits enter, the engine's rays and the cells that were damaged."))
+            {
                 _viewMode = ReplayViewMode.Impact;
+                _planDirector.Adopt();
+            }
             ImGui.SameLine();
             if (ModeButton("Follow", ReplayViewMode.Follow,
                     "Starts on the whole ship, dives onto the hit, follows where the grid changes while it plays, and eases back out.\nKeyframe (grid) replays only.", grid && _keyframes.Count > 1))
+            {
                 _viewMode = ReplayViewMode.Follow;
+                _planDirector.Adopt();
+            }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(130);
             float zoom = (float)_shownView.Zoom;
@@ -798,6 +835,7 @@ namespace Pulsar4X.Client
             {
                 _view = _shownView.ZoomCentred(zoom);
                 _viewMode = ReplayViewMode.Manual;
+                _planDirector.UserMoved();
             }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Mouse wheel zooms towards the cursor; drag (left, middle or right button) pans; double-click shows the whole ship.");
@@ -853,7 +891,7 @@ namespace Pulsar4X.Client
                 return _focusArea;
             var points = new List<Vec2d>();
             foreach (var hit in r.Impacts)
-                points.Add(HullPoint(hit, canvas.ShipW, canvas.ShipH).Point);
+                points.Add(HullPoint(hit, canvas.ShipW, canvas.ShipH, r.Scene.ArmorOutlineM).Point);
             var near = Rect2d.FromCenter(Vec2d.Zero, canvas.ShipW * 1.5, canvas.ShipH * 1.5);
             foreach (var ray in (r.Replay?.Frames ?? Array.Empty<ReplayFrame>()).SelectMany(f => f.Rays ?? Array.Empty<ReplayRay>()))
             {
@@ -880,7 +918,9 @@ namespace Pulsar4X.Client
             ImGui.InvisibleButton("##replayCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
             bool hovered = ImGui.IsItemHovered();
 
-            // View: the mode's view, then the wheel (zoom at the cursor), a drag (pan) and a double-click (whole ship) on it.
+            // View: the camera mode's move between hits, the view mode's view, then the wheel (zoom at the cursor), a drag (pan) and
+            // a double-click (whole ship) on it.
+            DirectPlan(_planDirector, r, canvas, ImGui.GetIO().DeltaTime, FirstHitShown(), TransitionS);
             var view = ViewFor(r, canvas, keyframe, playStep);
             double cellSize = keyframe != null && _crisp ? ReplayView.CellSize(keyframe) : 0;
             var content = ReplayView.ContentBounds(canvas, keyframe?.BoundsM, FocusArea(r, canvas));
@@ -892,17 +932,20 @@ namespace Pulsar4X.Client
                 view = view.ZoomAt(canvas, rel.X, rel.Y, io.MouseWheel, cellSize > 0 ? cellSize : null).Clamp(content);
                 _view = view;
                 _viewMode = ReplayViewMode.Manual;
+                _planDirector.UserMoved();
             }
             if (ImGui.IsItemActive() && (io.MouseDelta.X != 0 || io.MouseDelta.Y != 0))
             {
                 view = view.PanBy(canvas, io.MouseDelta.X, io.MouseDelta.Y).Clamp(content);
                 _view = view;
                 _viewMode = ReplayViewMode.Manual;
+                _planDirector.UserMoved();
             }
             if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
                 view = ReplayView.Whole;
                 _viewMode = ReplayViewMode.Whole;
+                _planDirector.Adopt();
             }
             _shownView = view;
             string? hoverText = PaintCanvas(ImGui.GetWindowDrawList(), origin, size, r, health, step, playStep, timeS, keyframe, view, hovered ? io.MousePos : null);
@@ -1048,7 +1091,7 @@ namespace Pulsar4X.Client
                 if (framed && i >= step)
                     break;
                 var hit = r.Impacts[i];
-                var (tip, dir) = HullPoint(hit, shipW, shipH);
+                var (tip, dir) = HullPoint(hit, shipW, shipH, r.Scene.ArmorOutlineM);
                 var tail = new Vec2d(tip.X - dir.X * arrowLen, tip.Y - dir.Y * arrowLen);
                 bool current = !framed || i == step - 1;
                 uint col = hit.Kind switch
@@ -1102,8 +1145,13 @@ namespace Pulsar4X.Client
             return hoverText;
         }
 
-        /// <summary>Where a hit's line meets the ship's box, and its unit direction; a line that misses is aimed at the centre.</summary>
-        static (Vec2d Point, Vec2d Dir) HullPoint(DamageReplayImpact hit, double w, double h)
+        /// <summary>
+        /// Where a hit's line meets the drawn hull, and its unit direction. The line is taken through the hit's entry point (a line
+        /// that misses the ship's box is aimed at the centre) and its tip is where it first crosses the armour outline, the hull the
+        /// plan draws; without an outline, or when the line misses it, where it meets the ship's box (the outline lies inside the
+        /// box, so the arrows used to stop short of the hull drawn).
+        /// </summary>
+        internal static (Vec2d Point, Vec2d Dir) HullPoint(DamageReplayImpact hit, double w, double h, IReadOnlyList<Vec2d> outline)
         {
             var dir = new Vec2d(hit.Direction.X, hit.Direction.Y);
             dir = dir.Length > 0 ? dir * (1 / dir.Length) : new Vec2d(-1, 0);
@@ -1113,7 +1161,26 @@ namespace Pulsar4X.Client
                 o = dir * -(w + h);
                 Enter(o, dir, w / 2, h / 2, out t);
             }
-            return (o + dir * t, dir);
+            var box = o + dir * t;
+            if (outline.Count < 3)
+                return (box, dir);
+            // From well outside the ship along the same line, the first crossing of the outline is where the line enters the hull.
+            var start = box - dir * (w + h);
+            double first = double.PositiveInfinity;
+            for (int i = 0; i < outline.Count; i++)
+            {
+                var a = outline[i];
+                var e = outline[(i + 1) % outline.Count] - a;
+                double denom = dir.X * e.Y - dir.Y * e.X;
+                if (Math.Abs(denom) < 1e-12)
+                    continue;
+                var ao = a - start;
+                double s = (ao.X * e.Y - ao.Y * e.X) / denom;
+                double v = (ao.X * dir.Y - ao.Y * dir.X) / denom;
+                if (s >= 0 && v >= -1e-9 && v <= 1 + 1e-9)
+                    first = Math.Min(first, s);
+            }
+            return (double.IsFinite(first) ? start + dir * first : box, dir);
         }
 
         /// <summary>Slab test against the box ±hx, ±hy; <paramref name="t"/> is the entry distance (0 inside).</summary>
@@ -1203,7 +1270,7 @@ namespace Pulsar4X.Client
         /// The replay time the shared playhead stands at: before the first frame at step 0, a frame's time at its step (moving on
         /// smoothly towards the next frame while playing), and the replay's end at the last step.
         /// </summary>
-        double PlayheadTime(DamageReplayRecord r, int steps) => ReplayPlayback.FrameTimeS(r.Replay!, steps, _step, _playing, _playClock);
+        double PlayheadTime(DamageReplayRecord r, int steps) => ReplayPlayback.FrameTimeS(r.Replay!, steps, _step, _playing, _playClock, StepS(r));
 
         /// <summary>The step that shows replay time <paramref name="timeS"/>: the last frame at or before it (at least the first).</summary>
         static int StepAt(DamageReplayRecord r, double timeS)
@@ -1228,10 +1295,14 @@ namespace Pulsar4X.Client
         void DisplayXRay(DamageReplayRecord r, DamageReplay replay, double timeS)
         {
             var model = replay.Model!;
-            if (!ReferenceEquals(_xrayRecord, r))
+            // A new replay frames the camera afresh; the next segment of a combined replay keeps it (the director rescales it for
+            // another model).
+            _xrayRecord = r;
+            if (!ReferenceEquals(_xraySession, SessionOf(r)))
             {
-                _xrayRecord = r;
+                _xraySession = SessionOf(r);
                 _xrayCamera.Frame(model);
+                _xrayDirector.Reset();
                 // A colony site's ground is the crater: drawn solid enough to read, from higher up.
                 if (IsColonySite(model))
                 {
@@ -1257,24 +1328,37 @@ namespace Pulsar4X.Client
             ImGui.SliderFloat("##xrayModuleAlpha", ref _xrayOptions.ModuleAlpha, 0, 1, "modules %.2f");
             ImGui.SameLine();
             if (ImGui.SmallButton("Front"))
+            {
+                _xrayDirector.UserMoved();
                 _xrayCamera.SetView(0f, 8f);
+            }
             ImGui.SameLine();
             if (ImGui.SmallButton("Side"))
+            {
+                _xrayDirector.UserMoved();
                 _xrayCamera.SetView(90f, 5f);
+            }
             ImGui.SameLine();
             if (ImGui.SmallButton("Top"))
+            {
+                _xrayDirector.UserMoved();
                 _xrayCamera.SetView(90f, 89.5f);
+            }
             ImGui.SameLine();
             if (ImGui.SmallButton("Reset"))
+            {
                 _xrayCamera.Frame(model);
+                _xrayDirector.Adopt();
+            }
 
             var size = new Vector2(ImGui.GetContentRegionAvail().X, Math.Max(220, ImGui.GetContentRegionAvail().Y * 0.6f));
             var origin = ImGui.GetCursorScreenPos();
             ImGui.InvisibleButton("##xrayCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
             bool hovered = ImGui.IsItemHovered();
             var io = ImGui.GetIO();
-            if (ImGui.IsItemActive())
+            if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
             {
+                _xrayDirector.UserMoved();
                 if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
                     _xrayCamera.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
                 if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
@@ -1283,10 +1367,15 @@ namespace Pulsar4X.Client
             if (hovered && io.MouseWheel != 0)
             {
                 ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                _xrayDirector.UserMoved();
                 _xrayCamera.Zoom(io.MouseWheel);
             }
             if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            {
                 _xrayCamera.Frame(model);
+                _xrayDirector.Adopt();
+            }
+            DirectXRay(_xrayDirector, _xrayCamera, r, model, io.DeltaTime, FirstHitShown(), TransitionS);
 
             _lastCanvasSize = size;
             PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS);
