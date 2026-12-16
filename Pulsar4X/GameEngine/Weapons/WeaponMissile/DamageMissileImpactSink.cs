@@ -182,7 +182,7 @@ namespace Pulsar4X.Weapons
             string name = ShipCombatLog.TargetNameForLauncher(missile, colony);
             string text = outcome == null
                 ? $"detonated ({result.Trigger}) over {name}, nothing reached the ground."
-                : $"struck {name} ({result.Trigger}): {outcome.InstallationsDamaged} installations damaged, {outcome.InstallationsDestroyed} destroyed, {outcome.Casualties} killed.";
+                : $"struck {name} ({result.Trigger}){Landing(approach.MissileFall)}: {outcome.InstallationsDamaged} installations damaged, {outcome.InstallationsDestroyed} destroyed, {outcome.Casualties} killed.";
             ShipCombatLog.NoteMissileReport(missile, text, result.DetonationTime);
         }
 
@@ -222,11 +222,21 @@ namespace Pulsar4X.Weapons
             // Its casing from its design, armour and all (MissileEntry.CasingOf); from its parts alone when the design is gone.
             var design = MissileDamage.DesignOf(missile);
             var casing = design != null ? MissileEntry.CasingOf(design, _game.StartingGameData) : null;
-            // The fuel left brakes on in the air only while it comes in faster than its design brakes to (none for a missile that
-            // does not brake, nor once a casing-safe brake has done its work).
+            // The fuel left brakes on in the air only while it comes in faster than its design brakes to. A missile that does not brake
+            // coasts down. Once a casing-safe brake has done its work, the fuel left holds its speed through the air as fast as its
+            // casing allows (GroundAttackGuidance.AirFall), so it does not reach the ground at its terminal speed.
+            var components = parts.DesignsAndComponentCount.Select(kv => (kv.Key, kv.Value)).ToList();
             if (design != null && body != null && guidance.GroundAttack && !(v.Length() > GroundAttackGuidance.BrakeToMsFor(design, body, _game.StartingGameData)))
+            {
+                if (ElectronicsSuite.Of(design.Components)?.Brake == Pulsar4X.DataStructures.GroundAttackBrake.CasingSafe)
+                    return approach with
+                    {
+                        MissileFall = GroundAttackGuidance.AirFall(air, components, _game.StartingGameData, 2 * guidance.BodyRadius_m, mass, fuel, thrust, exhaust,
+                            v.Length(), angle, casing ?? MissileEntry.CasingOf(components, _game.StartingGameData)),
+                    };
                 thrust = 0;
-            var fall = MissileEntry.Run(air, parts.DesignsAndComponentCount.Select(kv => (kv.Key, kv.Value)), _game.StartingGameData, 2 * guidance.BodyRadius_m,
+            }
+            var fall = MissileEntry.Run(air, components, _game.StartingGameData, 2 * guidance.BodyRadius_m,
                 mass, fuel, thrust, exhaust, v.Length(), angle, casing, retro: true);
             return approach with { MissileFall = fall };
         }
@@ -289,6 +299,9 @@ namespace Pulsar4X.Weapons
                 all.Add(Down(merged));
             return all;
         }
+
+        /// <summary>" at 612 m/s" when the missile came down through the air with its casing whole, else "".</summary>
+        static string Landing(MissileEntryOutcome? fall) => fall != null && fall.Survives ? $" at {fall.Fall.EndSpeedMs:0} m/s" : "";
 
         /// <summary>What hit the ship, as its own log names it.</summary>
         static string Source(MissileDetonationResult result) => result.MissileCount > 1 ? "missiles" : "a missile";

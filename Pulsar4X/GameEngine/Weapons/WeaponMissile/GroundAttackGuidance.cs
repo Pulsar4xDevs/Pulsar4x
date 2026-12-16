@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Modding;
@@ -146,6 +147,76 @@ public static class GroundAttackGuidance
     /// </summary>
     public static double BrakeToMsFor(OrdnanceDesign design, Entity body, ModDataStore? data)
         => ElectronicsSuite.Of(design.Components)?.Brake == GroundAttackBrake.None ? double.PositiveInfinity : SafeEntrySpeedMs(design, body, data) * CasingSafeMargin;
+
+    /// <summary>Hold speeds <see cref="AirFall"/> tries: this many even steps up to the speed it comes into the air at.</summary>
+    public const int AirHoldSteps = 16;
+
+    /// <summary>
+    /// The fall through the air of a guided ground attack missile that brakes casing-safe (strike follow-ups 3, item 2). The air would
+    /// slow it to its terminal speed (a fraction of a km/s) long before the ground, so it pushes along its path with the fuel it has
+    /// left to hold a speed (<see cref="EntryThrust.HoldMs"/>): of <see cref="AirHoldSteps"/> holds up to its speed at the top of the
+    /// air, the one that brings it to the ground fastest while its casing holds, also at that hold / <see cref="CasingSafeMargin"/>
+    /// (so it never flies at the edge of burning up). Too high a hold spends the fuel high up, where the air hardly slows it; the best
+    /// hold makes the fuel last to the ground. With no hold better than coasting, it coasts (<see cref="MissileEntry.Run"/> with no thrust).
+    /// The path stays in its vertical plane; no lift, no steering.
+    /// </summary>
+    public static MissileEntryOutcome AirFall(EntryAir air, IEnumerable<(ComponentDesign design, int count)> components, ModDataStore? data, double diameterM,
+        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg, MissileCasing casing)
+    {
+        var parts = components.ToList();
+        var best = MissileEntry.Run(air, parts, data, diameterM, massKg, fuelKg, 0, exhaustMs, speedMs, angleDeg, casing);
+        if (!(fuelKg > 0 && thrustN > 0 && exhaustMs > 0))
+            return best;
+        for (int i = 1; i <= AirHoldSteps; i++)
+        {
+            double hold = speedMs * i / AirHoldSteps;
+            var fall = MissileEntry.Run(air, parts, data, diameterM, massKg, fuelKg, thrustN, exhaustMs, speedMs, angleDeg, casing, holdMs: hold);
+            if (!fall.Survives || !(fall.Fall.EndSpeedMs > best.Fall.EndSpeedMs))
+                continue;
+            if (!MissileEntry.Run(air, parts, data, diameterM, massKg, fuelKg, thrustN, exhaustMs, speedMs, angleDeg, casing, holdMs: hold / CasingSafeMargin).Survives)
+                continue;
+            best = fall;
+        }
+        return best;
+    }
+
+    /// <summary>Speeds <see cref="AirBrakeToMs"/> tries to come into the air at: this far apart, from the casing-safe brake down to <see cref="AirBrakeLowMs"/>, m/s.</summary>
+    public const double AirBrakeStepMs = 250, AirBrakeLowMs = 1000;
+
+    /// <summary>
+    /// The speed a guided ground attack missile that brakes casing-safe brakes to before the air (strike follow-ups 3, item 2), chosen
+    /// once it is on its way down (coming into the air at <paramref name="topSpeedMs"/> and <paramref name="angleDeg"/> unbraked, now
+    /// <paramref name="massKg"/> with <paramref name="dvLeftMs"/>). Coming in at its casing-safe speed, its casing is nearly used up by
+    /// the time it is low, so it cannot push on through the thick air and falls to its terminal speed. Braking harder costs fuel but
+    /// saves casing for the push. Each speed from the casing-safe brake down to <see cref="AirBrakeLowMs"/> (<see cref="AirBrakeStepMs"/>
+    /// apart, while its Δv but the terminal reserve covers the brake) is flown through the air with the fuel left after that brake and
+    /// the reserve (<see cref="AirFall"/>), and the one that reaches the ground fastest with its casing holding is taken. None: the
+    /// casing-safe brake (<see cref="BrakeToMsFor"/>, also for a design that does not brake or a body with no air).
+    /// </summary>
+    public static double AirBrakeToMs(OrdnanceDesign design, Entity body, ModDataStore? data, double topSpeedMs, double angleDeg, double massKg, double dvLeftMs)
+    {
+        double casingSafe = BrakeToMsFor(design, body, data);
+        var air = EntryAir.Of(body);
+        double ve = design.ExaustVelocity;
+        if (air == null || !double.IsFinite(casingSafe) || !(ve > 0))
+            return casingSafe;
+        var casing = MissileEntry.CasingOf(design, data);
+        double best = casingSafe, bestEnd = -1;
+        for (double e = Math.Min(casingSafe, topSpeedMs); e >= AirBrakeLowMs; e -= AirBrakeStepMs)
+        {
+            double brake = Math.Max(0, topSpeedMs - e);
+            if (brake > BrakeDv(dvLeftMs))
+                break;
+            double fuel = Math.Max(0, massKg * Math.Exp(-(brake + TerminalReserveMs) / ve) - design.DryMass);
+            var fall = AirFall(air, design.Components, data, design.BodyDiameter_m, design.DryMass + fuel, fuel, ve * design.BurnRate, ve, e, angleDeg, casing);
+            if (fall.Survives && fall.Fall.EndSpeedMs > bestEnd)
+            {
+                best = e;
+                bestEnd = fall.Fall.EndSpeedMs;
+            }
+        }
+        return best;
+    }
 
     /// <summary>
     /// How far over the ground a missile's fall through the air carries it from where it comes into the air
