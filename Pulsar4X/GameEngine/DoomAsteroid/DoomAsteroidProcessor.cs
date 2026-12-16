@@ -50,8 +50,9 @@ public class DoomAsteroidProcessor : IHotloopProcessor
 
     /// <summary>
     /// The asteroid hits its target now, whatever its date (also the dev trigger). Marks it <see cref="DoomAsteroidState.Impacted"/>,
-    /// resolves the Earth impact slice (<see cref="EarthImpactSlice"/>) with a Hit Replay, strikes every colony on the target and
-    /// applies the global effects (<see cref="DoomAsteroidStrike"/>), and publishes <see cref="EventType.DoomAsteroidImpact"/>.
+    /// strikes every colony on the target and applies the global effects
+    /// (<see cref="DoomAsteroidStrike"/>), resolves the Earth impact slice (<see cref="EarthImpactSlice"/>) with a Hit Replay that carries
+    /// the strike's cinematic, and publishes <see cref="EventType.DoomAsteroidImpact"/>.
     /// False when the asteroid was not a threat.
     /// </summary>
     public static bool Impact(Entity asteroid)
@@ -62,9 +63,10 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         doom.State = DoomAsteroidState.Impacted;
         var game = asteroid.Manager.Game;
         var at = asteroid.StarSysDateTime;
-        var outcome = EarthImpactSlice.Resolve(game.Damage, game.StartingGameData, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
-            unchecked((ulong)asteroid.Manager.RNG.NextInt64()));
+        // The strike first, so the slice's Hit Replay carries its cinematic; neither depends on the other.
         var strike = DoomAsteroidStrike.Run(asteroid);
+        var outcome = EarthImpactSlice.Resolve(game.Damage, game.StartingGameData, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
+            unchecked((ulong)asteroid.Manager.RNG.NextInt64()), cinematic: strike?.Cinematic);
         double energyMt = 0.5 * doom.MassKg * doom.ImpactSpeedMs * doom.ImpactSpeedMs / 4.184e15;
         // The briefed factions get the event too, so a faction log that halts on it (the player's, in the client) stops the clock.
         var briefed = DoomAsteroidComms.Outcome(asteroid, null, at);

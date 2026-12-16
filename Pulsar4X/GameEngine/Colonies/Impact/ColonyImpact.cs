@@ -141,6 +141,16 @@ public static class ColonyImpact
     /// <summary>Share of a cell's mass that must be in covered pieces under the ground before the cell counts as buried.</summary>
     public const double BuriedMassShare = 0.5;
 
+    /// <summary>
+    /// The side a colony hit's rock comes from, degrees clockwise from north: the spec gives only its angle, and the X-ray draws its
+    /// path from the south-west (0.3 west for 0.2 south), so the cinematic matches it.
+    /// </summary>
+    public const double ReplayFromBearingDeg = 236.3;
+
+    /// <summary>Share of <paramref name="body"/>'s surface under water, 0..1 (its hydrosphere extent); 0 when unknown.</summary>
+    public static double WaterShareOf(Entity? body)
+        => body != null && body.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Hydrosphere ? Math.Clamp((double)atm.HydrosphereExtent / 100, 0, 1) : 0;
+
     /// <summary>A facility shape's <see cref="ShapeSite.Hardness"/> as DamageSim3D's class; empty or unknown: Medium.</summary>
     public static DS.StructureHardness HardnessOf(string? hardness)
         => !string.IsNullOrWhiteSpace(hardness) && Enum.TryParse<DS.StructureHardness>(hardness, true, out var v) ? v : DS.StructureHardness.Medium;
@@ -247,6 +257,7 @@ public static class ColonyImpact
         double capacitySum = capacity.Sum(), slotSum = site.Cells.Sum(c => c.SlotIds.Count);
         var sites = new List<DS.ColonySite>(site.Cells.Count);
         var people = new long[site.Cells.Count];
+        var bearings = new double[site.Cells.Count];
         long placed = 0;
         for (int i = 0; i < site.Cells.Count; i++)
         {
@@ -257,6 +268,7 @@ public static class ColonyImpact
             placed += people[i];
             double d = patch.SurfaceDistanceM(cell.Centre, impact);
             double bearing = Math.Atan2(cell.Centre.X - impact.X, cell.Centre.Y - impact.Y) * 180 / Math.PI;
+            bearings[i] = bearing;
             var (lat, lon) = DS.ColonyGeometry.Destination(0, 0, d, bearing, patch.BodyRadiusM);
             sites.Add(new DS.ColonySite
             {
@@ -317,6 +329,16 @@ public static class ColonyImpact
         long sequence = -1;
         string summary = FormattableString.Invariant($"Colony impact: {spec.Name}, {spec.RockDiameterM:0} m rock at {spec.SpeedMs / 1000:0.#} km/s on {colony.GetOwnersName()} ({patch.BodyName})");
         var names = site.Cells.SelectMany(c => c.SlotIds.Select(s => (s, c.Name))).GroupBy(x => x.s).ToDictionary(g => g.Key, g => g.First().Name);
+        // The cinematic only shows the fates above; it changes none of them.
+        ImpactCinematic? cinematic = null;
+        if (options.CaptureReplay)
+        {
+            string colonyName = colony.GetOwnersName();
+            var cells = site.Cells.Select((c, i) => new CinematicCell(colonyName, fates[i], bearings[i], (c.Max.X - c.Min.X) / 2, (c.Max.Y - c.Min.Y) / 2,
+                Math.Max(c.Max.Z, 2))).ToList();
+            cinematic = ImpactCinematic.Build(summary, CinematicScale.Regional, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
+                WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, ReplayFromBearingDeg, cells);
+        }
         if (options.Section)
         {
             var env = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout));
@@ -346,6 +368,7 @@ public static class ColonyImpact
                         ComponentsDamaged = slots.Count(s => s.HealthAfter < s.HealthBefore && !s.Destroyed),
                         ComponentsDestroyed = slots.Count(s => s.Destroyed),
                         Summary = summary,
+                        Cinematic = cinematic,
                     };
                 },
             };
@@ -362,7 +385,10 @@ public static class ColonyImpact
                 DamageStatus.Completed, ctx.Source, DamageReplayRecord.SnapshotOf(ColonySceneBuilder.Build(colony)),
                 new[] { new DamageReplayImpact("Kinetic", impact, new Vec3d(0, 0, -1), energy, "rock:" + spec.Name) },
                 ReplayModel(null, site, patch, impact, crater, column, bin, fates, spec), slots,
-                slots.Count(s => s.HealthAfter < s.HealthBefore && !s.Destroyed), slots.Count(s => s.Destroyed), false, summary);
+                slots.Count(s => s.HealthAfter < s.HealthBefore && !s.Destroyed), slots.Count(s => s.Destroyed), false, summary)
+            {
+                Cinematic = cinematic,
+            };
             sequence = game.Damage.Replays.Add(record).Sequence;
         }
         double damageS = clock.Elapsed.TotalSeconds - setupS;

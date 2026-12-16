@@ -90,14 +90,18 @@ public static class EarthImpactSlice
 
     /// <summary>
     /// Resolves the impact through <see cref="DamageService.ResolveBody"/> (SandSim when selected, or <paramref name="engineId"/>)
-    /// and, with <paramref name="capture"/>, puts the Hit Replay in the store.
+    /// and, with <paramref name="capture"/>, puts the Hit Replay in the store, carrying <paramref name="cinematic"/> (the strike's
+    /// planet-scale cinematic) when given.
     /// </summary>
     public static BodyDamageOutcome Resolve(DamageService damage, ModDataStore data, DoomsdayAsteroidDB doom, int targetId, string targetName, DateTime at,
-        bool capture, ulong seed, string? engineId = null)
+        bool capture, ulong seed, string? engineId = null, Pulsar4X.Colonies.Impact.ImpactCinematic? cinematic = null)
     {
         return damage.ResolveBody(new BodyDamageRequest(Build(data), new Dictionary<string, float>(), null, new DamageEvent[] { Impactor(doom) },
             seed, at, targetId, targetName, -1, capture, $"Impact of the doom asteroid on {targetName} (1:{1 / LengthScale:N0} scale)",
-            SlotName, engineId));
+            SlotName, engineId)
+        {
+            DecorateReplay = cinematic == null ? null : record => record with { Cinematic = cinematic },
+        });
     }
 
     static string SlotName(string slot)

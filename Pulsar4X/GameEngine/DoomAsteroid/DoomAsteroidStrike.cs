@@ -29,6 +29,9 @@ public sealed record DoomColonyResult(int ColonyId, string Name, int FactionId, 
 /// <param name="ImpactUp">The impact point on the target, a unit vector from its centre (star system frame).</param>
 public sealed record DoomStrikeOutcome(Vec3d ImpactUp, IReadOnlyList<DoomColonyResult> Colonies, GlobalImpactOutputs Global, ImpactAftermath Aftermath)
 {
+    /// <summary>The planet-scale cinematic of the strike for the Hit Replay viewer: it only shows the results above.</summary>
+    public ImpactCinematic? Cinematic { get; init; }
+
     public long PeopleBefore => Colonies.Sum(c => c.PeopleBefore);
     public long KilledDirect => Colonies.Sum(c => c.KilledDirect);
     public long KilledFamine => Colonies.Sum(c => c.KilledFamine);
@@ -80,6 +83,9 @@ public static class DoomAsteroidStrike
             .OrderBy(c => c.Id)
             .ToList();
         var results = new List<DoomColonyResult>(colonies.Count);
+        // For the cinematic: the impact point's own east-north frame, and every colony's cells at the colony's bearing from it.
+        var impactPatch = ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up);
+        var cells = new List<CinematicCell>();
         foreach (var colony in colonies)
         {
             var info = colony.GetDataBlob<ColonyInfoDB>();
@@ -107,6 +113,15 @@ public static class DoomAsteroidStrike
                 var spec = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, east, north, doom.ImpactAngleDeg, density);
                 var hit = ColonyImpact.Run(colony, spec, new ColonyImpactOptions { CaptureReplay = false });
                 direct = hit.Killed;
+                for (int i = 0; i < hit.Fates.Count; i++)
+                {
+                    // Each cell at its own bearing from the impact point (a cell's few hundred metres matter when the camera is close).
+                    var c = hit.Site.Cells[i];
+                    var at = patch.ToBody(c.Centre with { Z = 0 }).Normalized();
+                    var toCell = at - up * at.Dot(up);
+                    double bearing = toCell.Length > 1e-12 ? Math.Atan2(toCell.Dot(impactPatch.East), toCell.Dot(impactPatch.North)) * 180 / Math.PI : 0;
+                    cells.Add(new CinematicCell(colony.GetOwnersName(), hit.Fates[i], bearing, (c.Max.X - c.Min.X) / 2, (c.Max.Y - c.Min.Y) / 2, Math.Max(c.Max.Z, 2)));
+                }
                 destroyed = hit.InstallationsDestroyed;
                 damaged = hit.InstallationsDamaged;
             }
@@ -129,7 +144,22 @@ public static class DoomAsteroidStrike
             results.Add(new DoomColonyResult(colony.Id, colony.GetOwnersName(), colony.FactionOwnerID, distance, before, direct, famine,
                 installations, destroyed, damaged));
         }
-        return new DoomStrikeOutcome(up, results, global, aftermath);
+        // The rock comes from against its approach velocity, seen along the ground at the impact point; north when it falls straight in.
+        double fromBearing = 0;
+        if (ApproachVelocity(asteroid, target, doom.PredictedImpactDate) is { } v)
+        {
+            var from = v * -1;
+            var flat = from - up * from.Dot(up);
+            if (flat.Length > 1e-9 * from.Length)
+                fromBearing = Math.Atan2(flat.Dot(impactPatch.East), flat.Dot(impactPatch.North)) * 180 / Math.PI;
+        }
+        var ctx = ColonyImpact.ContextOf(new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, doom.ImpactAngleDeg, density), radius, gravity);
+        bool air = target.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Pressure > 0;
+        var cinematic = ImpactCinematic.Build(
+            FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {doom.ImpactAngleDeg:0} degrees"),
+            CinematicScale.Planet, ctx, ColonyImpact.CraterOf(ctx), doom.TargetName, radius, gravity, air, ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM,
+            doom.ImpactSpeedMs, doom.ImpactAngleDeg, fromBearing, cells, new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg));
+        return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic };
     }
 
     /// <summary>
@@ -138,20 +168,25 @@ public static class DoomAsteroidStrike
     /// </summary>
     public static Vec3d ImpactPoint(Entity asteroid, Entity target, DateTime at)
     {
-        if (asteroid.TryGetDataBlob<OrbitDB>(out var rockOrbit) && rockOrbit.Parent != null)
-        {
-            var v = OrbitMath.InstantaneousOrbitalVelocityVector_m(rockOrbit, at);
-            var rel = new Vec3d(v.X, v.Y, v.Z);
-            if (rockOrbit.Parent.Id != target.Id && target.TryGetDataBlob<OrbitDB>(out var targetOrbit) && targetOrbit.Parent?.Id == rockOrbit.Parent.Id)
-            {
-                var t = OrbitMath.InstantaneousOrbitalVelocityVector_m(targetOrbit, at);
-                rel = rel - new Vec3d(t.X, t.Y, t.Z);
-            }
-            if (rel.Length > 1e-9)
-                return (rel * -1).Normalized();
-        }
+        if (ApproachVelocity(asteroid, target, at) is { } rel)
+            return (rel * -1).Normalized();
         var d = asteroid.GetDataBlob<PositionDB>().AbsolutePosition - target.GetDataBlob<PositionDB>().AbsolutePosition;
         var toward = new Vec3d(d.X, d.Y, d.Z);
         return toward.Length > 1e-9 ? toward.Normalized() : new Vec3d(0, 0, 1);
+    }
+
+    /// <summary>The rock's velocity relative to the target at <paramref name="at"/>, from the two orbits; null without an orbit.</summary>
+    public static Vec3d? ApproachVelocity(Entity asteroid, Entity target, DateTime at)
+    {
+        if (!asteroid.TryGetDataBlob<OrbitDB>(out var rockOrbit) || rockOrbit.Parent == null)
+            return null;
+        var v = OrbitMath.InstantaneousOrbitalVelocityVector_m(rockOrbit, at);
+        var rel = new Vec3d(v.X, v.Y, v.Z);
+        if (rockOrbit.Parent.Id != target.Id && target.TryGetDataBlob<OrbitDB>(out var targetOrbit) && targetOrbit.Parent?.Id == rockOrbit.Parent.Id)
+        {
+            var t = OrbitMath.InstantaneousOrbitalVelocityVector_m(targetOrbit, at);
+            rel = rel - new Vec3d(t.X, t.Y, t.Z);
+        }
+        return rel.Length > 1e-9 ? rel : null;
     }
 }
