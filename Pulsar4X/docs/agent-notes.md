@@ -241,3 +241,7 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 ### A warp command with an insertion point measures it from a colony's own site
 
 2026-12-16, job colony-sites. Colonies now stand at their own surface sites (`ColonySites`, plans/colony-impact.md §2.1). `CommandTranslator` (warp with `InsertionPointRelative`, around line 2015) calls `WarpMoveAction.CreateCommand` with the raw destination, so a colony id as the destination puts the insertion offset relative to the colony's surface point and sets no orbit. `CreateCommandEZ` and the client (`WarpOrderWindow` swaps a colony for its planet) are fine. Resolve a colony to its planet (`MoveTargeting.TryResolve`) there if a client ever sends a colony.
+
+### Ground strikes ignore the air
+
+2026-12-16, job impact-entry. `GroundStrike.ImpactSpeeds` (`GameEngine/Weapons/GroundStrike/GroundStrike.cs`) gives a kinetic round its fired speed plus the fall, with no drag. `AtmosphericEntry` (plans/colony-impact.md §4.2) says Earth's air slows a 10 t tungsten sphere from 10.2 to 4.2 km/s and stops small slugs. The bombardment cinematic draws the slowing but the damage uses the fired speed (§4.3). Whether strikes should take the air is a design question. Not changed.

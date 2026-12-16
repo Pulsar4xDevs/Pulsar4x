@@ -110,7 +110,8 @@ Results on the test quickstart colony (32 installations, 8,000 people), 17 km/s,
 | 50 m near miss, 1.5 km east of the edge | 2 / 8,000 | 31 / 5,562 |
 
 Collins' surface-burst blast is much stronger at a few km than our old rule (a 6.5 Mt rock gives 150–900 kPa across the colony in the
-near miss). No atmospheric break-up is modelled: a 10 m or 50 m stony rock would mostly burst in the air (verify).
+near miss). These are without the air (`ColonyImpactOptions.AtmosphericEntry` off); since 2026-12-16 the rock comes through the body's
+air first (§4.2), and a 10 m or 50 m stony rock bursts in the air.
 
 ## 4. In the Hit Replay viewer
 
@@ -156,7 +157,12 @@ crater 6 s before the isometric camera), regional 3.5/1.5/2.5/6/0/2 s (15.5 s); 
 **Camera styles** (`CinematicCameraStyle`, since 2026-12-16). `CameraAt(playS, style)`; the style changes only the tilt, never where the
 camera looks or how far away it is.
 - **Isometric** (the default): the approach eases from the start tilt (65° planet, 60° regional) down to 40° (`IsometricPitchDeg`) as it
-  closes on the rock, and keeps 40° from the flash through the fronts and the pull-back. Past 1.2 body radii out (planet scale only) it
+  closes on the rock, and keeps 40° from the flash through the fronts and the pull-back. Close in it flattens further, Google Earth
+  style (since 2026-12-16): from 40° at ten times `CloseM` (`FlattenSpan`) to 22° (`IsometricLowPitchDeg`) at `CloseM`, smoothly in the
+  log of the distance (`FlattenAt`), so it is lowest at the impact and rises again as it pulls back. The eye never goes below 5 % of the
+  distance above the drawn ground (the crater relief at 2.5 times and 60 m of buildings, `EyeClearanceM`); the tilt is raised a degree
+  at a time until it is. During the approach the camera stays at least three times the rock's distance from the target back, so a rock
+  the air slows stays in view. Past 1.2 body radii out (planet scale only) it
   eases to 65° (`IsometricPlanetPitchDeg`): at 40° the whole planet is still framed, but the impact site and the veil sit on the upper limb.
 - **TopDown**: the first version's camera, swinging up to look straight down (89.5° planet, 65° regional) as it pulls back.
 - The camera stands back from the fireball while it shines: `CameraFrontM` counts 1.5 × its radius × its drawn glow (`FireballGlowAt`,
@@ -188,11 +194,89 @@ key frames and exports `ellie-cinematic.mp4`; the colony autotest does the same 
 and tilt 35–45° from the flash on below planet scale; crater bowl and rim; the fireball fading within the flash and never over half the
 view). The autotests also shoot five top-down frames per cinematic (`*-topdown-*`) to compare.
 
+### 4.2 Atmospheric entry (`AtmosphericEntry`, since 2026-12-16)
+
+Before this, nothing modelled the air on the rock: DamageSim3D's colony API (`ImpactorSpec`: mass, radius, speed, angle) takes the
+speed as the impact speed and its energy is ½mv² of it (checked against the vendored dll); its `DragCoefficient` 2, `ScaleHeightM`
+8000 and `SurfaceAirDensity` 1 constants are not used by the colony closed form; the doom strike and the colony impact passed the
+rock's top-of-air speed and mass straight in; `GlobalImpactInputs` too.
+
+**Model** (`GameEngine/Colonies/Impact/AtmosphericEntry.cs`), stepped along the straight path from the top of the air (120 steps per
+scale height of altitude), no gravity (as Collins):
+- Air: isothermal, ρ0 = P M / (R T), H = R T / (M g) from the body's `AtmosphereDB` pressure and temperature and its gravity, M Earth
+  air's 0.029 kg/mol (the gas data has no molar masses; verify). Earth: 1.225 kg/m³, 8.4 km. Top where ρ = 10⁻⁶ kg/m³ (118 km).
+  No `AtmosphereDB` or no pressure: no entry.
+- Drag dv/dt = −C_D ρ A v² / 2m, C_D 2 (Collins et al. 2005; verify).
+- Ablation dm/dt = −Λ ρ A v³ / 2Q, Λ 0.1 (verify); Q from the PartMat: c_p (T_boil − 300 K) + L_fusion + L_vaporisation (rock 14.5
+  MJ/kg, iron 7.6, tungsten …). The whole rock shrinks with its mass.
+- Breakup when ρ v² passes the strength: the PartMat's tensile strength (MPa in the data) × (0.1 m / diameter)^0.5 (a Weibull-style
+  size law, 1/6 in mass; verify). Rock: 1 MPa at 10 m, 0.45 MPa at 50 m, 43 kPa at 5.5 km. Then the pancake: d²L/dt² = C_D ρ v² / (ρ_rock L)
+  (Chyba 1993, Collins 2005; verify), drag and ablation on L².
+- Air burst when L reaches 7 × the diameter (Collins' f_p; verify) before the ground.
+
+**Results, Earth, 17 km/s:**
+
+| Rock | Angle | Breaks up | Ends | Speed, mass left at the end | DamageSim3D is given |
+|---|---|---|---|---|---|
+| Ellie 5.5 km, 2700 kg/m³ | 45° | 76 km (the pieces cannot spread: 5523 m at the ground) | ground | 16.97 km/s, 99.85 % | 16.97 km/s, 99.85 % (−0.44 % energy) |
+| 200 m | 90° | 62 km | ground | 15.7 km/s, 93 % | 195 m at 15.7 km/s: 330 Mt (was 414) |
+| 50 m | 90° | 56 km | burst 7.3 km | 5.4 km/s, 64 % | burst of 6.47 Mt |
+| 50 m | 45° | 56 km | burst 12.5 km | 7.0 km/s, 66 % | burst |
+| 10 m | 45° / 90° | 49 km | burst 34 / 30 km | 13.6 km/s, 84 % | burst of 0.052 Mt |
+| 10 m iron | 45° | 19 km | burst 14 km | 10.1 km/s, 54 % | burst |
+
+**What DamageSim3D gets** (`ColonyImpact.AfterEntry`; it has no air-burst input, Pulsar's choice):
+- Reaches the ground: the rock as it lands (slowed; same density, so the diameter from the mass left).
+- Air burst: the rock as it broke up (all the energy the burst releases), with every colony cell placed at its slant distance
+  √(d² + h²) from the burst point, so blast, heat and shaking are a surface burst's at that range; no crater, no ejecta pile in the
+  X-ray (note "AIR BURST … km up"), the fates keep the ground distance. A burst below that rock's crater rim zone counts as reaching
+  the ground.
+- The doom strike does the same (each colony's `ColonyImpact.Run`, the cinematic and `GlobalImpactInputs`).
+
+**Changes in results.** Ellie (Doom Asteroid Impact start): Earth HQ 4,903 killed directly (was 4,906), 22 destroyed (same); Euro
+Consortium 24,722 (was 24,985); the famine a little lighter (62,993 left per far colony, was 62,692). Colony autotest (Americas Compact,
+272 installations, a million people): the 10 m rock now bursts 30 km up and does nothing (was 168 destroyed, 319,145 killed); the 50 m
+rock bursts 7.3 km up: 123 of 272 destroyed, 252,021 killed (it hit the 104 the 10 m rock had left, all destroyed). Quickstart test
+colony (32 installations): 50 m on the centre 17 destroyed, 2,151 killed (was 32 / 8,000).
+
+**Cinematic.** `ImpactCinematic.Entry` and `BurstAltitudeM`: the rock follows the slowed fall (`PathAt`, `RealAtPath`, `EntryAt`), a
+regional cinematic starts above the air (at least 1.15 × its top) and its approach is 4.5 s (was 3.5). An air burst's time 0 is the
+burst; phases "Air burst" and "Blast and heat spreading"; no crater or ejecta; blast arrival and overpressure from the slant distance;
+heat grows as √t to the burn radius; the camera stands at least 2.5 burst heights off and looks halfway up to it. Drawn: a plasma sheath,
+bow shock, ablation sparks, a hot wake cooling to a smoke train (all scaled by `GlowOf` the heat flux ½Λρv³, 10⁵ to 10¹⁰ W/m² on a log
+scale), the pieces spreading as the pancake once they have spread 15 %, a ring where it broke; the burst's fireball and a sky glow at its
+height, its shock as a sphere fading by three burst heights. The HUD's entry line gives height, speed, ram pressure against the strength,
+heating and mass left.
+
+**Tests.** `AtmosphericEntryTests` (Earth air; strength from the PartMat and falling with size; Ellie barely slowed; 10 and 50 m break
+up and burst, the smaller higher; samples and glow), `ColonyImpactTests.TheAir_BreaksUpSmallRocks_…`, `ImpactCinematicTests` (the burst's
+blast comes down first; the rock slowed and glowing; the camera 22° close in, clear of the ground). `ASmallRockFarAway_…` runs without
+the air (it tests DamageSim3D's fall-off).
+
+### 4.3 Bombardment (since 2026-12-16)
+
+Weapon hits on colonies (`GroundStrike`, docs/plans/space-to-ground-combat.md) do not go through `ColonyImpact`: kinetic rounds, beams
+and missiles call `GroundStrike.Land` → `Strike`, which resolves the colony's side cut with the damage engines and keeps a Hit Replay when
+the capture rule passes. Now that replay gets an impact cinematic for the heaviest **kinetic round** on an installation
+(`ColonyImpact.StrikeCinematic`, through `BodyDamageRequest.DecorateReplay`):
+- `CinematicScale.Local`: 3.5 / 1 / 1.5 / 3 / 0 / 1.5 s (10.5 s), the camera from 150 m (or 8 crater radii) in.
+- The struck installation's cell changes when the crater opens, any other cell the strike hurt when the air blast gets there; what
+  happened is the engine's result (`record.Slots`), unchanged. Fronts are timed from DamageSim3D's closed form for the round as fired.
+- The round's fall through the air is drawn from `AtmosphericEntry` with its own PartMat (a burst is not drawn), **but the strike's
+  damage does not include the air** (`GroundStrike.ImpactSpeeds` has none): the title and HUD say so. By the model a 10 t tungsten
+  sphere at 10.2 km/s lands at 4.2 km/s; a small slug would be stopped. Whether the strike should take the air is open.
+- Not hooked up: beams (no projectile) and missiles (a blast, no round). The layout is built once per captured strike (about 50 ms for
+  the 272-installation colony).
+- Dev autotest `--dev-autotest-bombard`: a 10 t tungsten rod at 10 km/s from orbit on the quickstart colony's City Hall (the simple
+  engine: 1 damaged, 140 killed), its cinematic shot and exported.
+- Test: `ImpactCinematicTests.AKineticRoundFromOrbit_GetsAShortCinematic_OfTheStrikesOwnDamage`.
+
 ## 5. Requests to the DamageSim3D team (Marie) — superseded
 
 The old request (an open ground site for the ship engine) is superseded by her colony model (DamageSim3D main 204923a and later, used
 here from 07025ed). Still open, nice to have: a per-time picture or section for the replay, the body's own gravity and air in the
-formulas (they use the Earth's), atmospheric break-up of small rocks, and global effects (see section 7).
+formulas (they use the Earth's), atmospheric break-up of small rocks (Pulsar now does it before the call, §4.2; an air-burst input would
+be better than the slant-distance stand-in), and global effects (see section 7).
 
 ## 6. Limits and open questions
 
