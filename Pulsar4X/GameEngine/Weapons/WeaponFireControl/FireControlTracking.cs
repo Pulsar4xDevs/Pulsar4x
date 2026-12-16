@@ -62,7 +62,8 @@ namespace Pulsar4X.Weapons
     /// <item>It knows where to point while the faction has a sensor contact on the target, or for <see cref="CueWindow_s"/>
     /// after the target was set or last locked.</item>
     /// <item>An active lock: pointed, and the torch's echo × gain is over its threshold (<see cref="FireControlTorch.SignalToNoise"/> ≥ 1).
-    /// A colony target's echo is its planet's.</item>
+    /// A colony target's echo is its installations' and its bare ground's (<see cref="ColonyEcho"/>); the planet must not stand
+    /// between them (the horizon).</item>
     /// <item><see cref="FireControlTrack.Locked"/> (weapons may fire) is the active lock when <see cref="RequireActiveLock"/>,
     /// else the active lock or the faction's contact.</item>
     /// <item>While locked (or, without an active lock, while the faction has the contact) the estimate is updated from the
@@ -123,7 +124,7 @@ namespace Pulsar4X.Weapons
             Vector3 here = PositionOf(owner);
             Vector3 there = target.GetDataBlob<PositionDB>().AbsolutePosition;
             double range = (there - here).Length();
-            double sigmaRho = EchoSigmaRho(target);
+            double sigmaRho = EchoSigmaRho(target, range, torch.Beam_sr);
             double snr = torch.SignalToNoise(sigmaRho, range);
             track.LockRange_m = torch.LockRange_m(sigmaRho);
             // The planet blocks the torch: a colony below the ship's horizon, or a ship below a colony's (docs/plans/space-to-ground-combat.md).
@@ -131,10 +132,6 @@ namespace Pulsar4X.Weapons
             track.ActiveLock = cued && snr >= 1 && !track.BelowHorizon;
             track.SignalToNoise = track.ActiveLock ? snr : 0;
             track.Locked = !track.BelowHorizon && (track.ActiveLock || (!RequireActiveLock && track.HasContact));
-            // A colony on the body the ship orbits is in plain view when above its horizon (docs/plans/space-to-ground-combat.md,
-            // Targeting): no echo is needed. A planet's reflection coefficient can be 0, which left no lock on a colony at all.
-            if (!track.BelowHorizon && GroundStrike.IsGroundTarget(target) && GroundStrike.OrbitsBodyOf(owner, target))
-                track.Locked = true;
 
             double contactQuality = track.HasContact && contact?.SensorInfo != null ? contact.SensorInfo.LatestDetectionQuality.SignalQuality.Percent : 0;
             double lockQuality = track.ActiveLock ? 1 - 1 / Math.Sqrt(snr) : 0;
@@ -168,11 +165,14 @@ namespace Pulsar4X.Weapons
             return true;
         }
 
-        /// <summary>Albedo × cross section, m², the torch sees: a colony's is its planet's.</summary>
-        public static double EchoSigmaRho(Entity target)
+        /// <summary>
+        /// Albedo × cross section, m², the torch sees. A colony's is its own installations and the bare ground between them
+        /// (<see cref="ColonyEcho"/>), only the share inside the torch's spot of <paramref name="beam_sr"/> at <paramref name="range_m"/>.
+        /// </summary>
+        public static double EchoSigmaRho(Entity target, double range_m = 0, double beam_sr = 0)
         {
-            if (GroundStrike.IsGroundTarget(target) && GroundStrike.BodyOf(target) is { } body && body.TryGetDataBlob<SensorProfileDB>(out var bodyProfile))
-                return bodyProfile.ReflectionCoefficent;
+            if (GroundStrike.IsGroundTarget(target))
+                return ColonyEcho.SigmaRho(target, range_m, beam_sr);
             return target.TryGetDataBlob<SensorProfileDB>(out var profile) ? profile.ReflectionCoefficent : 0;
         }
 

@@ -34,6 +34,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Albedo": 0.25,
           "Hardness": "Heavy",
           "HeightM": 30,
           "AreaProperty": "Area"
@@ -210,6 +211,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Albedo": 0.25,
           "Hardness": "Light",
           "HeightM": 8,
           "AreaProperty": "Ground Area"
@@ -390,6 +392,7 @@
         },
         "Site": {
           "Kind": "farm",
+          "Albedo": 0.5,
           "Hardness": "Medium",
           "HeightM": 12,
           "AreaProperty": "Area"
@@ -671,6 +674,7 @@
         },
         "Site": {
           "Kind": "research",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 15,
           "AreaProperty": "Ground Area"
@@ -833,6 +837,7 @@
         },
         "Site": {
           "Kind": "refinery",
+          "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 25,
           "AreaProperty": "Ground Area"
@@ -1031,6 +1036,7 @@
         },
         "Site": {
           "Kind": "refinery",
+          "Albedo": 0.35,
           "Hardness": "Heavy",
           "HeightM": 40,
           "AreaProperty": "Ground Area"
@@ -1238,6 +1244,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 12,
           "AreaProperty": "Ground Area"
@@ -1431,6 +1438,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Albedo": 0.35,
           "Hardness": "Heavy",
           "HeightM": 18,
           "AreaProperty": "Ground Area"
@@ -1637,6 +1645,7 @@
         },
         "Site": {
           "Kind": "shipyard",
+          "Albedo": 0.35,
           "Hardness": "Heavy",
           "HeightM": 60,
           "AreaProperty": "Ground Area"
@@ -1812,6 +1821,7 @@
         },
         "Site": {
           "Kind": "logistics",
+          "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 8,
           "AreaProperty": "Ground Area"
@@ -1949,6 +1959,7 @@
         },
         "Site": {
           "Kind": "logistics",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 14,
           "AreaProperty": "Ground Area"
@@ -2296,6 +2307,7 @@
         },
         "Site": {
           "Kind": "fuel",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 15
         },
@@ -2489,6 +2501,7 @@
         },
         "Site": {
           "Kind": "academy",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 15,
           "AreaProperty": "Ground Area"
@@ -2668,6 +2681,7 @@
         },
         "Site": {
           "Kind": "spaceport",
+          "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 10,
           "AreaProperty": "Ground Area"
@@ -2815,6 +2829,7 @@
         },
         "Site": {
           "Kind": "habitat",
+          "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 6,
           "AreaProperty": "Ground Area"
@@ -3010,6 +3025,7 @@
         },
         "Site": {
           "Kind": "habitat",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 20,
           "AreaProperty": "Ground Area"
@@ -3215,6 +3231,7 @@
         },
         "Site": {
           "Kind": "admin",
+          "Albedo": 0.35,
           "Hardness": "Heavy",
           "HeightM": 35,
           "AreaProperty": "Ground Area"
@@ -3365,6 +3382,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 10,
           "AreaProperty": "Ground Area"
@@ -3503,6 +3521,7 @@
         },
         "Site": {
           "Kind": "industry",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 25,
           "AreaProperty": "Ground Area"
@@ -3784,6 +3803,7 @@
         },
         "Site": {
           "Kind": "launch",
+          "Albedo": 0.35,
           "Hardness": "Heavy",
           "HeightM": 50,
           "AreaProperty": "Ground Area"
@@ -3944,6 +3964,7 @@
         },
         "Site": {
           "Kind": "farm",
+          "Albedo": 0.5,
           "Hardness": "Light",
           "HeightM": 6,
           "AreaProperty": "Ground Area"
@@ -4123,6 +4144,7 @@
         },
         "Site": {
           "Kind": "survey",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 25,
           "AreaProperty": "Ground Area"
@@ -4278,6 +4300,7 @@
         },
         "Site": {
           "Kind": "survey",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 40,
           "AreaProperty": "Ground Area"
@@ -4433,6 +4456,7 @@
         },
         "Site": {
           "Kind": "survey",
+          "Albedo": 0.4,
           "Hardness": "Medium",
           "HeightM": 20,
           "AreaProperty": "Ground Area"
@@ -4588,6 +4612,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Albedo": 0.25,
           "Hardness": "Heavy",
           "HeightM": 45,
           "AreaProperty": "Area"
@@ -4764,6 +4789,7 @@
         },
         "Site": {
           "Kind": "mine",
+          "Albedo": 0.25,
           "Hardness": "Medium",
           "HeightM": 20,
           "AreaProperty": "Area"
