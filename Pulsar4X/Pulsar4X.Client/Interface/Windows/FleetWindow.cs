@@ -111,6 +111,10 @@ namespace Pulsar4X.Client
         private readonly List<int> dragShipIds = new();
         private Dictionary<int, bool> selectedShips = new ();
         private Dictionary<int, bool> selectedUnattachedShips = new ();
+        // The tutorial step that has already put its ship in the pane, so the player can pick another one after.
+        private string? tutorialShipStep;
+        // A ship row the list scrolls to once, when the tutorial selects that ship.
+        private int? scrollToShipId;
 
         /// <summary>The id of the fleet this window is managing, or null when none is selected.</summary>
         public int? SelectedFleetId => selectedFleetId;
@@ -322,6 +326,18 @@ namespace Pulsar4X.Client
 
             var galaxy = _uiState.GameClient?.Galaxy;
             if(galaxy == null) return;
+
+            // The survey step is about one ship (its message's focus): the window selects it and scrolls to it, once a step.
+            var comms = galaxy.Comms;
+            if (comms.TutorialStepTrigger == TutorialTrigger.SurveyOrdered && comms.TutorialStepId != tutorialShipStep
+                && comms.Messages.FirstOrDefault(m => m.TutorialStepId == comms.TutorialStepId)?.FocusEntityId is int tutorialShip
+                && FindShip(galaxy, tutorialShip) != null)
+            {
+                tutorialShipStep = comms.TutorialStepId;
+                if (orderShipId != tutorialShip)
+                    OrderShip(tutorialShip);
+                scrollToShipId = tutorialShip;
+            }
 
             orderShip = orderShipId is { } shipId ? FindShip(galaxy, shipId) : null;
             if (orderShipId != null && orderShip == null)
@@ -3927,6 +3943,11 @@ namespace Pulsar4X.Client
 
             string name = ship.Id == fleet.FlagshipId ? "(F) " + ship.Name : ship.Name;
             ImGui.TreeNodeEx($"{name}###fleet-ship-{ship.Id}", flags);
+            if (scrollToShipId == ship.Id)
+            {
+                ImGui.SetScrollHereY(0.5f);
+                scrollToShipId = null;
+            }
             if(ImGui.IsItemClicked(ImGuiMouseButton.Left) && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
                 if(selectedFleetId != fleet.Id)
