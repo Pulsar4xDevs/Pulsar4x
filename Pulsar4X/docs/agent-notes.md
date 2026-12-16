@@ -86,6 +86,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A brake-None ground attack missile with fuel to spare spends it slowing down
+
+2026-12-17, job strike-3. `GroundAttackGuidance.Plan` takes the smallest burn onto the colony that holds now. With the QA missile's new 80 kg (6.5 km/s), there is one from the frigate's starting place: a retro burn of about 3 km/s. So a missile whose suite says brake `None` (keep its speed, kinetic) comes in at 3.9 km/s, not 6.6. `TheBrake_IsTheDesignsChoice_CasingSafeOrNone` gives its None missile 40 kg to keep the old coast plan. A `None` design should probably prefer a later coast plan over a big retro burn now (`PlanFor` / `PlanLater`). Ask Jon before changing it.
+
 ### Phobos transfer completes when the departure burn finishes
 
 2026-11-04. Orders-window plan slice 7d. A Phobos move now queues two `NewtonThrustAction` burns named `Transfer window` (depart, then arrive). When the departure succeeds, the ship agent drops the still-queued arrival and replans (`AgentProcessor.cs`, ship Active path, around line 312). A later wake with an empty queue sets the goal `Completed` (line 344) without checking that the ship has arrived. `MoveToPlanner.PlanActions` (around line 85) also returns done when every action still on the goal has succeeded, and that check does not look at the orbit. `ApplyPlanMessage` leaves the `Transfer to …` text when done carries an empty message. The old one-action circularise hid this. Do not weaken `AssertArrivedMatchingPhobos`, and do not put circularise back. Failing tests: the Phobos cases of `WarpOrder_EarthToPhobos_ArrivesOnTimeInPlaceWithWellFormedOrbit` (prograde, eccentric, retrograde), `LeftoverCircularAtMarsRetrograde`, the fueled one-day tick, and `MoveToPlan_HyperbolicAroundMarsNearPhobos_MatchesPhobosOrbit`. The Mars cases of that warp test still pass. The empty-tank long tick passes: the goal fails and the ship stays bound to Mars. Fix only when asked.
