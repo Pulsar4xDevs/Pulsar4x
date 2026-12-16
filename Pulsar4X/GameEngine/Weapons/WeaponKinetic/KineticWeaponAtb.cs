@@ -59,6 +59,12 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
     /// <summary>The gun does not fire at a target further than this, metres.</summary>
     [JsonProperty] public double MaxRangeM { get; internal set; }
 
+    /// <summary>
+    /// Drag coefficient of a slug flying nose first through a planet's air (the template's Drag Coefficient; docs/plans/colony-impact.md
+    /// §4.3). 0 for a design from before it: the air then treats the round as a rock (<see cref="Pulsar4X.Colonies.Impact.AtmosphericEntry.DragCoefficient"/>).
+    /// </summary>
+    [JsonProperty] public double DragCoefficient { get; internal set; }
+
     public double ProjectileRadiusM => CaliberM / 2;
     public double MuzzleEnergyJ => KineticBallistics.SlugEnergyJ(SlugMassKg, MuzzleVelocityMs);
     public double EnergyPerShotJ => KineticBallistics.ChargeEnergyJ(SlugMassKg, MuzzleVelocityMs, ChargeEfficiency);
@@ -85,6 +91,16 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         DispersionRad = Math.Max(0, dispersionMrad) / 1000;
         ChargeEfficiency = chargeEfficiency;
         MaxRangeM = maxRangeM;
+    }
+
+    /// <summary>The template's <c>AtbConstrArgs</c> with the slug's <paramref name="dragCoefficient"/> (nose first, in air).</summary>
+    public KineticWeaponAtb(string kind, string materialId, double slugMassKg, double muzzleVelocityMs, double caliberMm,
+        double burstRounds, double cycleTimeS, double magazineRounds, double reloadTimeS, double dispersionMrad,
+        double chargeEfficiency, double maxRangeM, double dragCoefficient)
+        : this(kind, materialId, slugMassKg, muzzleVelocityMs, caliberMm, burstRounds, cycleTimeS, magazineRounds, reloadTimeS,
+            dispersionMrad, chargeEfficiency, maxRangeM)
+    {
+        DragCoefficient = Math.Max(0, dragCoefficient);
     }
 
     public string WeaponType => Kind;

@@ -32,6 +32,11 @@ public sealed record ColonyImpactSpec(string Name, double RockDiameterM, double 
     public const double RockDensityKgM3 = 2865;
     public double MassKg => Math.PI / 6 * RockDiameterM * RockDiameterM * RockDiameterM * DensityKgM3;
     public double EnergyJ => 0.5 * MassKg * SpeedMs * SpeedMs;
+    /// <summary>
+    /// Its drag coefficient in air, on the front <see cref="RockDiameterM"/> wide: a weapon's round nose first (from its component data,
+    /// <see cref="Pulsar4X.Weapons.KineticWeaponAtb.DragCoefficient"/>). 0: a rock's (<see cref="AtmosphericEntry.DragCoefficient"/>).
+    /// </summary>
+    public double DragCoefficient { get; init; }
 }
 
 /// <summary>
@@ -265,7 +270,10 @@ public static class ColonyImpact
         var air = EntryAir.Of(body);
         if (air == null)
             return new ImpactEntryOutcome(null, spec, 0);
-        var entry = AtmosphericEntry.Run(air, EntryRock.Of(data, spec.Material, spec.RockDiameterM, spec.DensityKgM3), spec.SpeedMs, spec.AngleDeg);
+        var rock = EntryRock.Of(data, spec.Material, spec.RockDiameterM, spec.DensityKgM3);
+        if (spec.DragCoefficient > 0)
+            rock = rock with { DragCoefficient = spec.DragCoefficient };
+        var entry = AtmosphericEntry.Run(air, rock, spec.SpeedMs, spec.AngleDeg);
         double m0 = spec.MassKg;
         if (!entry.AirBurst)
             return new ImpactEntryOutcome(entry, spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.EndMassKg / m0), SpeedMs = entry.EndSpeedMs }, 0);
@@ -502,7 +510,8 @@ public static class ColonyImpact
     /// <summary>
     /// A weapon's kinetic round as a <see cref="ColonyImpactSpec"/>: its speed, its angle from its velocity in the strike-site frame
     /// (down is -Y), its size and density (a steel sphere of its mass when it gives no radius), and its material (a PartMat id or a
-    /// resource that links to one; "steel" when it names none).
+    /// resource that links to one; "steel" when it names none), and its drag coefficient (nose first; its radius is its calibre's, so
+    /// the front the air sees is the round's own).
     /// </summary>
     public static ColonyImpactSpec RoundSpec(KineticHit hit, string name, double eastM = 0, double northM = 0)
     {
@@ -512,7 +521,7 @@ public static class ColonyImpact
         double radius = hit.ProjectileRadiusM > 0 ? hit.ProjectileRadiusM : Math.Cbrt(3 * hit.MassKg / (4 * Math.PI * steel));
         double density = hit.MassKg / (4.0 / 3.0 * Math.PI * radius * radius * radius);
         string material = string.IsNullOrEmpty(hit.ProjectileMaterialKey) ? "steel" : hit.ProjectileMaterialKey;
-        return new ColonyImpactSpec(name, 2 * radius, speed, eastM, northM, angle, density, material);
+        return new ColonyImpactSpec(name, 2 * radius, speed, eastM, northM, angle, density, material) { DragCoefficient = hit.DragCoefficient };
     }
 
     /// <summary>The speed of light, m/s: a beam's "fall" in a cinematic.</summary>

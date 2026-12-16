@@ -163,6 +163,12 @@
           "PropertyFormula": "0.4"
         },
         {
+          "Name": "Drag Coefficient",
+          "DescriptionFormula": "'Drag coefficient of a slug flying nose first through the air of a planet (a pointed nose; a blunt flat-faced slug would be nearer 1). It sets how much of the speed of a round the air takes on its way down to a colony.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.3"
+        },
+        {
           "Name": "Muzzle Energy",
           "Units": "J",
           "DescriptionFormula": "'Kinetic energy of one slug at the muzzle'",
@@ -222,9 +228,9 @@
         },
         {
           "Name": "kineticWpnAtbArgs",
-          "DescriptionFormula": "'string kind, string materialId, double slugMassKg, double muzzleVelocityMs, double caliberMm, double burstRounds, double cycleTimeS, double magazineRounds, double reloadTimeS, double dispersionMrad, double chargeEfficiency, double maxRangeM'",
+          "DescriptionFormula": "'string kind, string materialId, double slugMassKg, double muzzleVelocityMs, double caliberMm, double burstRounds, double cycleTimeS, double magazineRounds, double reloadTimeS, double dispersionMrad, double chargeEfficiency, double maxRangeM, double dragCoefficient'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs('Railgun', PropertyValue('Slug Material'), PropertyValue('Slug Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Calibre') * 1.0, 1.0, PropertyValue('Cycle Time') * 1.0, PropertyValue('Magazine') * 1.0, PropertyValue('Reload Time') * 1.0, PropertyValue('Dispersion') * 1.0, PropertyValue('Charge Efficiency') * 1.0, PropertyValue('Max Range') * 1.0)",
+          "PropertyFormula": "AtbConstrArgs('Railgun', PropertyValue('Slug Material'), PropertyValue('Slug Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Calibre') * 1.0, 1.0, PropertyValue('Cycle Time') * 1.0, PropertyValue('Magazine') * 1.0, PropertyValue('Reload Time') * 1.0, PropertyValue('Dispersion') * 1.0, PropertyValue('Charge Efficiency') * 1.0, PropertyValue('Max Range') * 1.0, PropertyValue('Drag Coefficient') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.KineticWeaponAtb"
         },
         {
@@ -391,6 +397,12 @@
           "PropertyFormula": "0"
         },
         {
+          "Name": "Drag Coefficient",
+          "DescriptionFormula": "'Drag coefficient of a slug flying nose first through the air of a planet (a pointed nose; a blunt flat-faced slug would be nearer 1). It sets how much of the speed of a round the air takes on its way down to a colony.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.3"
+        },
+        {
           "Name": "Muzzle Energy",
           "Units": "J",
           "DescriptionFormula": "'Kinetic energy of one slug at the muzzle'",
@@ -453,9 +465,9 @@
         },
         {
           "Name": "kineticWpnAtbArgs",
-          "DescriptionFormula": "'string kind, string materialId, double slugMassKg, double muzzleVelocityMs, double caliberMm, double burstRounds, double cycleTimeS, double magazineRounds, double reloadTimeS, double dispersionMrad, double chargeEfficiency, double maxRangeM'",
+          "DescriptionFormula": "'string kind, string materialId, double slugMassKg, double muzzleVelocityMs, double caliberMm, double burstRounds, double cycleTimeS, double magazineRounds, double reloadTimeS, double dispersionMrad, double chargeEfficiency, double maxRangeM, double dragCoefficient'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs('Autocannon', PropertyValue('Slug Material'), PropertyValue('Slug Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Calibre') * 1.0, PropertyValue('Burst') * 1.0, PropertyValue('Cycle Time') * 1.0, PropertyValue('Magazine') * 1.0, PropertyValue('Reload Time') * 1.0, PropertyValue('Dispersion') * 1.0, PropertyValue('Charge Efficiency') * 1.0, PropertyValue('Max Range') * 1.0)",
+          "PropertyFormula": "AtbConstrArgs('Autocannon', PropertyValue('Slug Material'), PropertyValue('Slug Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Calibre') * 1.0, PropertyValue('Burst') * 1.0, PropertyValue('Cycle Time') * 1.0, PropertyValue('Magazine') * 1.0, PropertyValue('Reload Time') * 1.0, PropertyValue('Dispersion') * 1.0, PropertyValue('Charge Efficiency') * 1.0, PropertyValue('Max Range') * 1.0, PropertyValue('Drag Coefficient') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.KineticWeaponAtb"
         },
         {

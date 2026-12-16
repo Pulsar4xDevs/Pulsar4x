@@ -84,6 +84,7 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
             SlugMassKg = gun.SlugMassKg,
             ProjectileRadiusM = gun.ProjectileRadiusM,
             MaterialId = gun.MaterialId,
+            DragCoefficient = gun.DragCoefficient,
             ImpactVelocity = impactVelocity,
             VelocityVector = velocity,
             LaunchPosition = launchPosition,
@@ -166,7 +167,7 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         string source = salvo.FiredBy.ToString();
         var hits = new List<DamageEvent>(salvo.Rounds);
         for (int i = 0; i < salvo.Rounds; i++)
-            hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source));
+            hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source) with { DragCoefficient = salvo.DragCoefficient });
         var attacker = colony.Manager.TryGetEntityById(salvo.FiredBy, out var firedBy) ? firedBy : null;
         GroundStrike.Land(colony, hits, salvo.AimSlotId, salvo.SpreadSigmaM, attacker, salvo.WeaponName, at, new GroundApproach(from, angle));
     }

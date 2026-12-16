@@ -434,7 +434,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The bombardment play test (<see cref="BombardFlag"/>): the quickstart Earth colony struck by one heavy kinetic round (a 10 t
-        /// tungsten rod, aimed at the City Hall) fired at 5 km/s from a ship in low orbit 637 km up and 12 degrees of longitude west of
+        /// tungsten rod 0.3 m across, nose first with the railgun slug's drag coefficient, aimed at the City Hall) fired at 5 km/s from a ship in low orbit 637 km up and 12 degrees of longitude west of
         /// the colony, heading east. The round flies the solved arc (<see cref="GroundStrike.Ballistic"/>) and lands as a salvo does
         /// (<see cref="Pulsar4X.Weapons.KineticSalvoProcessor"/>), through the game's own ground strike, which takes it through the air and
         /// keeps a Hit Replay with the impact cinematic; then the Impact tab at its key moments and an MP4.
@@ -487,11 +487,14 @@ namespace Pulsar4X.Client
             var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(body.Id, "", 1, 1, new Pulsar4X.Damage.Abstractions.Vec3d(g.Up.X, g.Up.Y, g.Up.Z));
             var (angle, from) = patch.Incoming(new Pulsar4X.Damage.Abstractions.Vec3d(v.X, v.Y, v.Z));
             double along = flat.Length() * (Pulsar4X.Orbital.Vector3.Dot(flat, new Pulsar4X.Orbital.Vector3(patch.East.X, patch.East.Y, patch.East.Z)) < 0 ? -1 : 1);
-            double radius = Math.Cbrt(3 * mass / (4 * Math.PI * tungsten));
-            var round = GroundStrike.KineticRound(mass, -vertical, along, "tungsten", radius, "a kinetic rod from orbit");
+            // A rod 0.3 m across (7.3 m long), flying nose first with the railgun slug's drag coefficient from kinetics.json.
+            const double radius = 0.15;
+            double drag = double.Parse(game.StartingGameData.ComponentTemplates["railgun"].Properties.Single(p => p.Name == "Drag Coefficient").PropertyFormula,
+                System.Globalization.CultureInfo.InvariantCulture);
+            var round = GroundStrike.KineticRound(mass, -vertical, along, "tungsten", radius, "a kinetic rod from orbit") with { DragCoefficient = drag };
             var outcome = GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, ship,
                 "a kinetic rod from orbit", game.TimePulse.GameGlobalDateTime, new GroundApproach(from, angle));
-            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten (r {radius:0.00} m) at {v.Length():0} m/s, {angle:0.0} deg from {from:0}, aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
+            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten rod (r {radius:0.00} m, {mass / (tungsten * Math.PI * radius * radius):0.0} m long, C_D {drag}) at {v.Length():0} m/s, {angle:0.0} deg from {from:0}, aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
             var viewer = DamageReplayWindow.GetInstance();
             viewer.SetActive();
             yield return SettleFrames;

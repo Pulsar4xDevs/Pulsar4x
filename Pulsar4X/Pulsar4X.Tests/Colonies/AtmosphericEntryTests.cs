@@ -100,4 +100,52 @@ public class AtmosphericEntryTests
         for (int i = 1; i < e.Samples.Count; i++)
             Assert.That(e.Samples[i].TimeS, Is.GreaterThan(e.Samples[i - 1].TimeS));
     }
+
+    /// <summary>The railgun template's slug drag coefficient (kinetics.json, "Drag Coefficient"), nose first.</summary>
+    static double RailgunSlugDrag()
+        => double.Parse(System.Linq.Enumerable.Single(Data().ComponentTemplates["railgun"].Properties, p => p.Name == "Drag Coefficient").PropertyFormula,
+            System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A 10 t tungsten rod from orbit (docs/plans/colony-impact.md §4.3; the bombardment autotest's 10.35 km/s at 23.9°): before, a
+    /// sphere of its mass with a rock's drag (C_D 2); now a rod 0.3 m across flying nose first with the slug drag from the component
+    /// data. The round goes the way the strike takes it: a <c>KineticHit</c> with its drag, then <c>ColonyImpact.RoundSpec</c>.
+    /// </summary>
+    [Test]
+    public void ATungstenRod_NoseFirst_WithItsShapeDragFromTheData_KeepsMostOfItsEnergy()
+    {
+        var data = Data();
+        double cd = RailgunSlugDrag();
+        Assert.That(cd, Is.InRange(0.2, 0.6), "a nose-first slug, not a tumbling rock");
+        const double mass = 10_000, speed = 10_350, angle = 23.9, tungsten = 19_300;
+        double down = speed * Math.Sin(angle * Math.PI / 180), along = speed * Math.Cos(angle * Math.PI / 180);
+        AtmosphericEntry FallOf(Pulsar4X.Colonies.Impact.ColonyImpactSpec spec, string what)
+        {
+            var rock = EntryRock.Of(data, spec.Material, spec.RockDiameterM, spec.DensityKgM3);
+            if (spec.DragCoefficient > 0)
+                rock = rock with { DragCoefficient = spec.DragCoefficient };
+            var e = AtmosphericEntry.Run(Earth, rock, spec.SpeedMs, spec.AngleDeg);
+            TestContext.Out.WriteLine(FormattableString.Invariant(
+                $"{what}: C_D {rock.DragCoefficient}, {spec.RockDiameterM:0.00} m front; {(e.AirBurst ? $"bursts at {e.EndAltitudeM / 1000:0.0} km" : "reaches the ground")} at {e.EndSpeedMs:0} m/s with {e.EndMassKg / e.EntryMassKg:P1} of its mass, {e.EndEnergyJ / 1e9:0.###} GJ ({e.EndEnergyJ / e.EntryEnergyJ:P1} of {e.EntryEnergyJ / 1e9:0} GJ, {e.EndEnergyJ / 4.184e9:0.###} t TNT)"));
+            return e;
+        }
+        double sphereR = Math.Cbrt(3 * mass / (4 * Math.PI * tungsten));
+        var sphere = FallOf(Pulsar4X.Colonies.Impact.ColonyImpact.RoundSpec(Pulsar4X.Weapons.GroundStrike.KineticRound(mass, down, along, "tungsten", sphereR, null), "sphere"), "before: sphere, rock drag");
+        var rod = FallOf(Pulsar4X.Colonies.Impact.ColonyImpact.RoundSpec(Pulsar4X.Weapons.GroundStrike.KineticRound(mass, down, along, "tungsten", 0.15, null)
+            with { DragCoefficient = cd }, "rod"), "now: rod 0.3 m nose first");
+
+        // The stock railgun slug (15 mm tungsten, 3 calibres: 0.15 kg), arriving from low orbit at 10 km/s at 6 and 34 degrees.
+        double slug = tungsten * Math.PI * 0.0075 * 0.0075 * 0.045;
+        foreach (double a in new[] { 6.0, 34.0 })
+        {
+            double d = 10_000 * Math.Sin(a * Math.PI / 180), h = 10_000 * Math.Cos(a * Math.PI / 180);
+            FallOf(Pulsar4X.Colonies.Impact.ColonyImpact.RoundSpec(Pulsar4X.Weapons.GroundStrike.KineticRound(slug, d, h, "tungsten", 0.0075, null), "slug"), $"stock slug at {a} deg, rock drag");
+            FallOf(Pulsar4X.Colonies.Impact.ColonyImpact.RoundSpec(Pulsar4X.Weapons.GroundStrike.KineticRound(slug, d, h, "tungsten", 0.0075, null) with { DragCoefficient = cd }, "slug"), $"stock slug at {a} deg, nose first");
+        }
+
+        Assert.That(rod.EntryMassKg, Is.EqualTo(mass).Within(1), "the rod keeps its own mass");
+        Assert.That(rod.AirBurst, Is.False);
+        Assert.That(rod.EndEnergyJ, Is.GreaterThan(20 * sphere.EndEnergyJ), "a slim rod nose first loses far less to the air");
+        Assert.That(rod.EndSpeedMs, Is.GreaterThan(5000));
+    }
 }
