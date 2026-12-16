@@ -665,9 +665,11 @@ public static class ShipSceneBuilder
             double x = (blocks.Min(b => b.CenterM.X - b.HalfExtentsM.X) + blocks.Max(b => b.CenterM.X + b.HalfExtentsM.X)) / 2;
             double radius = hullRadius + 0.5 * Math.Cbrt(Math.Max(0, component.VolumePerUnit));
             double ringVolume = held * WarpRingShare;
-            double guess = Math.Sqrt(ringVolume / (2 * Math.PI * Math.PI * radius));
+            // The tube's radius were the share all ring (a torus 2π²·R·r²); the spokes are that thick round and come out of it,
+            // never more than half of it.
+            double tube = Math.Sqrt(ringVolume / (2 * Math.PI * Math.PI * radius));
             // Beads 4/3 of a tube radius apart hold a torus's volume between them.
-            int beads = Math.Clamp((int)Math.Ceiling(1.5 * Math.PI * radius / guess), 12, 120);
+            int beads = Math.Clamp((int)Math.Ceiling(1.5 * Math.PI * radius / tube), 12, 120);
             double r = Math.Cbrt(3 * ringVolume / (4 * Math.PI * beads));
             // A ring moved aft of another sits exactly its spacing away; rounding could make that "touching" again and loop for ever
             // (four drives on the Ob'enn Dropship did), so a ring only moves when it is clearly too close.
@@ -680,19 +682,82 @@ public static class ShipSceneBuilder
             placed.Add((x, r));
 
             var heaviest = blocks.OrderByDescending(b => b.MassKg).First();
-            double beadVolume = 4.0 / 3 * Math.PI * r * r * r;
+            // The spokes: from the ring's tube in to WarpSpokeDepth of the hull's half-width (half-height, up and down) at the ring.
+            var (halfWidth, halfHeight) = HullHalvesAt(hull, x);
+            var spokes = new List<(Vec3d Centre, bool Across, double Length)>();
+            foreach (var (dy, dz) in WarpSpokes)
+            {
+                double inner = WarpSpokeDepth * (dy != 0 ? halfWidth : halfHeight);
+                double length = radius - inner;
+                if (length > 0)
+                    spokes.Add((new Vec3d(x, dy * (inner + radius) / 2, dz * (inner + radius) / 2), dy != 0, length));
+            }
+            double spokeDiameter = tube;
+            double spokesVolume = spokes.Sum(sp => Math.PI / 4 * spokeDiameter * spokeDiameter * sp.Length);
+            if (spokesVolume > ringVolume / 2)
+            {
+                spokeDiameter *= Math.Sqrt(ringVolume / 2 / spokesVolume);
+                spokesVolume = ringVolume / 2;
+            }
+            double spokeShare = ringVolume > 0 ? spokesVolume / ringVolume : 0;
+            foreach (var (centre, across, length) in spokes)
+            {
+                double volume = Math.PI / 4 * spokeDiameter * spokeDiameter * length;
+                double spokeMass = mass * WarpRingShare * spokeShare * (spokesVolume > 0 ? volume / spokesVolume : 0);
+                // Across the ship a cylinder along Y; up or down a column standing on its round plan section.
+                var solid = across
+                    ? new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(0, 1, 0), length, spokeDiameter, spokeDiameter, volume)
+                    : new ZoneSolid3D(SolidForm.Column, centre, new Vec3d(1, 0, 0), spokeDiameter, spokeDiameter, length, volume) { Elliptic = true };
+                var half = across ? new Vec3d(spokeDiameter / 2, length / 2, spokeDiameter / 2) : new Vec3d(spokeDiameter / 2, spokeDiameter / 2, length / 2);
+                volumes.Add(new ModuleVolume3D(slotId, centre, half, heaviest.MaterialKey, spokeMass, heaviest.Contents)
+                {
+                    ZoneId = "warp-spoke",
+                    Solid = solid,
+                    VolumeM3 = volume,
+                });
+            }
+
+            // The beads hold the rest of the share.
+            double beadsVolume = ringVolume * (1 - spokeShare);
+            double beadVolume = beadsVolume / beads;
+            double beadRadius = Math.Cbrt(3 * beadVolume / (4 * Math.PI));
             for (int k = 0; k < beads; k++)
             {
                 double angle = 2 * Math.PI * k / beads;
                 var centre = new Vec3d(x, radius * Math.Cos(angle), radius * Math.Sin(angle));
-                volumes.Add(new ModuleVolume3D(slotId, centre, new Vec3d(r, r, r), heaviest.MaterialKey, mass * WarpRingShare / beads, heaviest.Contents)
+                volumes.Add(new ModuleVolume3D(slotId, centre, new Vec3d(beadRadius, beadRadius, beadRadius), heaviest.MaterialKey,
+                    mass * WarpRingShare * (1 - spokeShare) / beads, heaviest.Contents)
                 {
                     ZoneId = "warp-ring",
-                    Solid = new ZoneSolid3D(SolidForm.Sphere, centre, new Vec3d(1, 0, 0), 2 * r, 2 * r, 2 * r, beadVolume),
+                    Solid = new ZoneSolid3D(SolidForm.Sphere, centre, new Vec3d(1, 0, 0), 2 * beadRadius, 2 * beadRadius, 2 * beadRadius, beadVolume),
                     VolumeM3 = beadVolume,
                 });
             }
         }
+    }
+
+    /// <summary>The directions of a warp ring's spokes, (Y, Z): port, top, starboard, bottom.</summary>
+    public static readonly (int Y, int Z)[] WarpSpokes = { (1, 0), (0, 1), (-1, 0), (0, -1) };
+
+    /// <summary>How far in a warp ring's spokes reach: this share of the hull's half-width (or half-height) at the ring, through the armour.</summary>
+    public const double WarpSpokeDepth = 0.6;
+
+    /// <summary>The hull's half-width and half-height at <paramref name="x"/>, straight between its stations (the nearest end outside them).</summary>
+    static (double HalfWidth, double HalfHeight) HullHalvesAt(HullBody3D hull, double x)
+    {
+        var st = hull.Stations;
+        if (st.Count == 0)
+            return (hull.BeamM / 2, hull.DiameterM / 2);
+        if (x <= st[0].XM)
+            return (st[0].HalfWidthM, st[0].HalfHeightM);
+        for (int i = 1; i < st.Count; i++)
+            if (x <= st[i].XM)
+            {
+                double t = st[i].XM > st[i - 1].XM ? (x - st[i - 1].XM) / (st[i].XM - st[i - 1].XM) : 1;
+                return (st[i - 1].HalfWidthM + (st[i].HalfWidthM - st[i - 1].HalfWidthM) * t,
+                    st[i - 1].HalfHeightM + (st[i].HalfHeightM - st[i - 1].HalfHeightM) * t);
+            }
+        return (st[^1].HalfWidthM, st[^1].HalfHeightM);
     }
 
     /// <summary>

@@ -439,6 +439,12 @@ public enum SolidForm
     /// <summary>A nozzle turned about <see cref="ZoneSolid3D.AxisM"/>: at each station of <see cref="ZoneSolid3D.Profile"/> an
     /// elliptic section of width × WidthM by width × HeightM. The exhaust lip is the aft end (along 0).</summary>
     Bell,
+    /// <summary>
+    /// A ring round <see cref="ZoneSolid3D.AxisM"/> through <see cref="ZoneSolid3D.CenterM"/>: its tube <see cref="ZoneSolid3D.LengthM"/>
+    /// across, its outside <see cref="ZoneSolid3D.WidthM"/> across. Drawn by Pulsar's own 3D views only (a warp drive's ring); a scene
+    /// gives an engine that ring as a loop of <see cref="Sphere"/>s, so no engine meets this form.
+    /// </summary>
+    Torus,
 }
 
 /// <summary>

@@ -147,8 +147,8 @@ public class Designer3DTests
         Assert.That(slots, Has.Count.EqualTo(count));
         var centres = slots.Select(slot =>
         {
-            // The drive's own solids; its warp ring (item 8) goes round the ship's axis.
-            var blocks = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.ZoneId != "warp-ring").ToList();
+            // The drive's own solids; its warp ring (item 8) and the ring's spokes go round the ship's axis.
+            var blocks = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.ZoneId is not ("warp-ring" or "warp-spoke")).ToList();
             double y0 = blocks.Min(b => b.CenterM.Y - b.HalfExtentsM.Y), y1 = blocks.Max(b => b.CenterM.Y + b.HalfExtentsM.Y);
             double z0 = blocks.Min(b => b.CenterM.Z - b.HalfExtentsM.Z), z1 = blocks.Max(b => b.CenterM.Z + b.HalfExtentsM.Z);
             return (Y: (y0 + y1) / 2, Z: (z0 + z1) / 2, W: y1 - y0, H: z1 - z0);
@@ -274,7 +274,9 @@ public class Designer3DTests
             double radius = Math.Sqrt(ring[0].CenterM.Y * ring[0].CenterM.Y + ring[0].CenterM.Z * ring[0].CenterM.Z);
             Assert.That(ring.All(v => Math.Abs(Math.Sqrt(v.CenterM.Y * v.CenterM.Y + v.CenterM.Z * v.CenterM.Z) - radius) < 1e-6), Is.True, "a ring round the axis");
             Assert.That(radius, Is.GreaterThan(hullRadius), "outside the hull");
-            Assert.That(ring.Sum(v => v.Solid!.VolumeM3), Is.EqualTo(ShipSceneBuilder.WarpRingShare * solids.Select(v => v.Solid!).Distinct().Sum(x => x.VolumeM3)).Within(1e-6 * drive.VolumeM3 + 1e-9));
+            var spokes = solids.Where(v => v.ZoneId == "warp-spoke").ToList();
+            Assert.That(ring.Concat(spokes).Sum(v => v.Solid!.VolumeM3), Is.EqualTo(ShipSceneBuilder.WarpRingShare * solids.Select(v => v.Solid!).Distinct().Sum(x => x.VolumeM3)).Within(1e-6 * drive.VolumeM3 + 1e-9),
+                "the ring and its spokes hold the share");
             ringXs.Add(ring[0].CenterM.X);
         }
         Assert.That(ringXs, Is.Unique, "copies' rings stand in a row");
@@ -292,6 +294,52 @@ public class Designer3DTests
             return Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z);
         }
         Assert.That(RingRadius(big), Is.GreaterThan(RingRadius(small)));
+    }
+
+    /// <summary>
+    /// designer-fixes item 5: a warp ring has four spokes (port, top, starboard, bottom) from the ring in through the armour, and the
+    /// designers' 3D views draw its loop of beads as one solid torus.
+    /// </summary>
+    [Test]
+    public void AWarpRing_HasSpokesThroughTheArmour_AndIsDrawnAsATorus()
+    {
+        var scene = ShipSceneBuilder.BuildForDesign(Stock("Cargo Courier"), _store)!;
+        var drive = scene.Modules!.Single(m => m.Role == ModuleRole.WarpDrive);
+        var solids = scene.Geometry3D!.Modules.Where(v => v.SlotId == drive.SlotId).ToList();
+        var bead = solids.First(v => v.ZoneId == "warp-ring");
+        double radius = Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z);
+        var spokes = solids.Where(v => v.ZoneId == "warp-spoke").ToList();
+        Assert.That(spokes, Has.Count.EqualTo(4));
+        var station = scene.Hull!.Stations.OrderBy(st => Math.Abs(st.XM - bead.CenterM.X)).First();
+        foreach (var spoke in spokes)
+        {
+            bool across = Math.Abs(spoke.CenterM.Y) > Math.Abs(spoke.CenterM.Z);
+            double centre = across ? Math.Abs(spoke.CenterM.Y) : Math.Abs(spoke.CenterM.Z);
+            double half = across ? spoke.HalfExtentsM.Y : spoke.HalfExtentsM.Z;
+            Assert.That(centre + half, Is.EqualTo(radius).Within(1e-6), "the spoke reaches the ring");
+            Assert.That(centre - half, Is.LessThan(across ? station.HalfWidthM : station.HalfHeightM), "and goes in through the armour");
+            Assert.That(spoke.Solid!.Form, Is.EqualTo(across ? SolidForm.Cylinder : SolidForm.Column));
+            Assert.That(spoke.MassKg, Is.GreaterThan(0));
+        }
+
+        var model = DesignModel3D.From(scene);
+        var drawn = model.Modules.Single(m => m.SlotId == drive.SlotId).Solids!;
+        var torus = drawn.Single(x => x.Solid.Form == SolidForm.Torus).Solid;
+        Assert.That(torus.WidthM / 2 - torus.LengthM / 2, Is.EqualTo(radius).Within(1e-6), "the torus runs through the beads' centres");
+        Assert.That(drawn.Count(x => x.Solid.Form == SolidForm.Sphere), Is.EqualTo(solids.Count(v => v.ZoneId != "warp-ring" && v.Solid!.Form == SolidForm.Sphere)),
+            "no bead drawn");
+        var tris = new System.Collections.Generic.List<XRayRenderer.SolidTri>();
+        XRayRenderer.Tessellate(drawn.Single(x => x.Solid.Form == SolidForm.Torus), 0, tris, new());
+        Assert.That(tris, Has.Count.EqualTo(2 * XRayRenderer.TorusSegments * XRayRenderer.TorusTubeSegments));
+        // Every face looks out of the tube: away from the nearest point of the tube's middle circle.
+        bool Outward(XRayRenderer.SolidTri t)
+        {
+            var p = (t.A + t.B + t.C) / 3;
+            var radial = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0, p.Y, p.Z));
+            var middle = new System.Numerics.Vector3((float)torus.CenterM.X, 0, 0) + radial * (float)radius;
+            return System.Numerics.Vector3.Dot(t.Normal, p - middle) > 0;
+        }
+        Assert.That(tris.All(Outward), Is.True, "the torus's faces look out");
     }
 
     /// <summary>

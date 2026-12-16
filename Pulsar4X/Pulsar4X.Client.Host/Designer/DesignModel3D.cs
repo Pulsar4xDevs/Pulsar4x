@@ -15,6 +15,9 @@ namespace Pulsar4X.Client
         /// <summary>Sides of each hull station's ellipse.</summary>
         const int Segments = 16;
 
+        /// <summary>The zone id of a warp ring's beads in a ship's scene (ShipSceneBuilder.AddWarpRings).</summary>
+        const string WarpRingZone = "warp-ring";
+
         /// <summary>A replay holding only the model: nothing is hit, every module at full health.</summary>
         public static DamageReplay ReplayOf(ReplayModel3D model) =>
             new(Array.Empty<ReplayMoment>(), Array.Empty<ReplayKeyframe>(), Array.Empty<ReplayFrame>(), Array.Empty<ReplayTrack>()) { Model = model };
@@ -57,15 +60,27 @@ namespace Pulsar4X.Client
                 var min = new Vec3d(double.MaxValue, double.MaxValue, double.MaxValue);
                 var max = new Vec3d(double.MinValue, double.MinValue, double.MinValue);
                 var solids = new List<ReplaySolid3D>();
+                var ringBeads = new List<ModuleVolume3D>();
                 foreach (var block in group)
                 {
                     var c = block.CenterM;
                     var h = block.HalfExtentsM;
                     min = new Vec3d(Math.Min(min.X, c.X - h.X), Math.Min(min.Y, c.Y - h.Y), Math.Min(min.Z, c.Z - h.Z));
                     max = new Vec3d(Math.Max(max.X, c.X + h.X), Math.Max(max.Y, c.Y + h.Y), Math.Max(max.Z, c.Z + h.Z));
-                    if (block.Solid != null)
+                    if (block.ZoneId == WarpRingZone)
+                        ringBeads.Add(block);
+                    else if (block.Solid != null)
                         solids.Add(new ReplaySolid3D(block.Solid, block.SpanFrom, block.SpanTo, block.MaterialKey,
                             block.Contents is BlockContents.Fuel or BlockContents.Cargo or BlockContents.Coolant or BlockContents.Empty));
+                }
+                // A warp drive's ring: the scene gives the engine a loop of beads (it has no torus); drawn as the torus they stand for.
+                foreach (var ring in ringBeads.GroupBy(b => Math.Round(b.CenterM.X, 3)))
+                {
+                    var bead = ring.First();
+                    double tube = bead.HalfExtentsM.X, radius = Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z);
+                    var torus = new ZoneSolid3D(SolidForm.Torus, new Vec3d(bead.CenterM.X, 0, 0), new Vec3d(1, 0, 0), 2 * tube,
+                        2 * (radius + tube), 2 * (radius + tube), ring.Sum(b => b.Solid?.VolumeM3 ?? 0));
+                    solids.Add(new ReplaySolid3D(torus, 0, 1, bead.MaterialKey, false));
                 }
                 names.TryGetValue(group.Key, out var module);
                 modules.Add(new ReplayModule3D(group.Key, module?.Name ?? group.Key, CategoryOf(module?.Role ?? ModuleRole.Other), min, max, 1)

@@ -414,6 +414,11 @@ namespace Pulsar4X.Client
             var across = new Vector3(-axis.Y, axis.X, 0);
             float length = (float)z.LengthM, halfW = (float)z.WidthM / 2, halfH = (float)z.HeightM / 2;
             float from = (float)Math.Clamp(solid.SpanFrom, 0, 1), to = (float)Math.Clamp(solid.SpanTo, from, 1);
+            if (z.Form == SolidForm.Torus)
+            {
+                TessellateTorus(centre, axis, across, length / 2, halfW - length / 2, contents, tris);
+                return;
+            }
 
             // Stations along the axis (0 aft end .. 1 fore end) and the section's scale there.
             var stations = new List<(float S, float Scale)>();
@@ -494,6 +499,42 @@ namespace Pulsar4X.Client
                     rims.Add((a, b));
                 }
             }
+        }
+
+        /// <summary>Segments round a torus, and round its tube.</summary>
+        public const int TorusSegments = 48, TorusTubeSegments = 12;
+
+        /// <summary>
+        /// A ring round <paramref name="axis"/> through <paramref name="centre"/>, its tube <paramref name="tube"/> in radius and its
+        /// middle <paramref name="radius"/> from the axis, as triangles facing out of the tube.
+        /// </summary>
+        static void TessellateTorus(Vector3 centre, Vector3 axis, Vector3 across, float tube, float radius, int contents, List<SolidTri> tris)
+        {
+            var up = Vector3.Cross(axis, across);
+            Vector3 Point(int i, int j, out Vector3 middle)
+            {
+                float th = 2 * MathF.PI * i / TorusSegments, ph = 2 * MathF.PI * j / TorusTubeSegments;
+                var outward = across * MathF.Cos(th) + up * MathF.Sin(th);
+                middle = centre + outward * radius;
+                return middle + outward * (tube * MathF.Cos(ph)) + axis * (tube * MathF.Sin(ph));
+            }
+            for (int i = 0; i < TorusSegments; i++)
+                for (int j = 0; j < TorusTubeSegments; j++)
+                {
+                    var p00 = Point(i, j, out var m0);
+                    var p01 = Point(i, j + 1, out _);
+                    var p10 = Point(i + 1, j, out var m1);
+                    var p11 = Point(i + 1, j + 1, out _);
+                    var mid = (m0 + m1) / 2;
+                    foreach (var (a, b, c) in new[] { (p00, p01, p11), (p00, p11, p10) })
+                    {
+                        var normal = Vector3.Cross(b - a, c - a);
+                        if (normal.LengthSquared() < 1e-12f)
+                            continue;
+                        normal = Vector3.Normalize(normal);
+                        tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, (a + b + c) / 3 - mid) < 0 ? -normal : normal, contents));
+                    }
+                }
         }
 
         /// <summary>A bell's width share at <paramref name="t"/> (0 lip .. 1 inlet), straight between profile stations.</summary>
