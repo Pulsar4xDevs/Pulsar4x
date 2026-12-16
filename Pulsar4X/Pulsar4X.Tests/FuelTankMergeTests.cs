@@ -79,13 +79,13 @@ public class FuelTankMergeTests
     // 3000: 32167, 25: 1319, 50: 2096, 135: 4066, 450: 9077; see docs/plans/legacy-fuel-tank-removal.md). With
     // stainless at 900 MPa and a 4 mm minimum gauge (Jon, 11 Dec 2026) all of them sit on the 4 mm floor again, so
     // each is that mass plus the 50 kg fittings. The colony fuel farm is a fuel-farm design (FuelFarmTests).
-    [TestCase("warp-tech-start", "default-design-fuel-tank-1000", 1000, 15511, 1551)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-1500", 1500, 20311, 2031)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-3000", 3000, 32217, 3221)]
-    [TestCase("testing", "default-design-fuel-tank-25", 25, 1369, 136)]
-    [TestCase("testing", "default-design-fuel-tank-50", 50, 2146, 214)]
-    [TestCase("testing", "default-design-fuel-tank-135", 135, 4116, 411)]
-    [TestCase("testing", "default-design-fuel-tank-450", 450, 9127, 912)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-1000", 1000, 15531, 1553)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-1500", 1500, 20334, 2033)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-3000", 3000, 32245, 3224)]
+    [TestCase("testing", "default-design-fuel-tank-25", 25, 1375, 137)]
+    [TestCase("testing", "default-design-fuel-tank-50", 50, 2153, 215)]
+    [TestCase("testing", "default-design-fuel-tank-135", 135, 4126, 412)]
+    [TestCase("testing", "default-design-fuel-tank-450", 450, 9142, 914)]
     public void ScenarioTankDesigns_AreStainlessFuelTanks_WithTheirVolume(string scenario, string designId, double volume, long mass, long buildPoints)
     {
         var blueprint = scenario == "testing" ? TestingScenarioDesign(designId) : WarpTechStore().ComponentDesigns[designId];
@@ -122,7 +122,7 @@ public class FuelTankMergeTests
         Assert.That(oldDesign.TemplateID, Is.EqualTo(Template));
         Assert.That(Shell(oldDesign), Is.EqualTo("stainless-steel"));
         Assert.That(oldDesign.TemplatePropertyValues, Is.EquivalentTo(stainless.TemplatePropertyValues), "the size input is kept");
-        AssertTank(oldDesign, stainless.MassPerUnit, stainless.VolumePerUnit, stainless.CreditCost, stainless.IndustryPointCosts,
+        AssertTank(oldDesign, stainless.MassPerUnit, stainless.GetAttribute<CargoStorageAtb>().MaxVolume, stainless.CreditCost, stainless.IndustryPointCosts,
             new Dictionary<string, long> { ["stainless-steel"] = stainless.MassPerUnit });
         if (oldId == "stainless-steel-fuel-tank" && size == null)
             Assert.That(oldDesign.MassPerUnit, Is.EqualTo(NewStainless2500));
@@ -147,7 +147,7 @@ public class FuelTankMergeTests
         Assert.That(fromJson.TemplateID, Is.EqualTo(Template));
         Assert.That(Shell(fromJson), Is.EqualTo("stainless-steel"));
         Assert.That(fromJson.TemplatePropertyValues, Is.EquivalentTo(stainless.TemplatePropertyValues));
-        AssertTank(fromJson, stainless.MassPerUnit, stainless.VolumePerUnit, stainless.CreditCost, stainless.IndustryPointCosts,
+        AssertTank(fromJson, stainless.MassPerUnit, stainless.GetAttribute<CargoStorageAtb>().MaxVolume, stainless.CreditCost, stainless.IndustryPointCosts,
             new Dictionary<string, long> { ["stainless-steel"] = stainless.MassPerUnit });
 
         // The designer's replay of saved inputs (the Components window, the server's design check).
@@ -161,13 +161,17 @@ public class FuelTankMergeTests
             Is.EqualTo("stainless-steel"));
     }
 
+    /// <summary>All-in-3d phase B: a tank holding <paramref name="held"/> m^3 takes that over (1 - 2 x 0.02)^3 of room (its wall allowance).</summary>
+    static double OuterVolume(double held) => held / Math.Pow(1 - 2 * 0.02, 3);
+
+    /// <summary><paramref name="volume"/> is what the tank holds (its store); the design's volume is <see cref="OuterVolume"/>.</summary>
     static void AssertTank(ComponentDesign design, long mass, double volume, int credits, long buildPoints, Dictionary<string, long> resources)
     {
         Assert.That(design.MassPerUnit, Is.EqualTo(mass));
-        Assert.That(design.VolumePerUnit, Is.EqualTo(volume));
+        Assert.That(design.VolumePerUnit, Is.EqualTo(OuterVolume(volume)).Within(1e-9 * volume));
         var storage = design.GetAttribute<CargoStorageAtb>();
         Assert.That(storage.StoreTypeID, Is.EqualTo("fuel-storage"));
-        Assert.That(storage.MaxVolume, Is.EqualTo(volume));
+        Assert.That(storage.MaxVolume, Is.EqualTo(volume).Within(1e-9 * volume), "the store is the space inside the shell");
         Assert.That(design.CreditCost, Is.EqualTo(credits));
         Assert.That(design.IndustryPointCosts, Is.EqualTo(buildPoints));
         Assert.That(design.EnergyCost, Is.EqualTo(buildPoints * 10.0), "the old build energy, 10 kWh per installation point");
@@ -237,7 +241,7 @@ public class FuelTankMergeTests
         Assert.That(radius.IsLinkDerived, Is.False);
         Assert.That(volume.IsLinkDerived, Is.True);
         Assert.That(volume.Value, Is.EqualTo(4.0 / 3 * Math.PI * 1000).Within(1e-9));
-        Assert.That(designer.VolumeM3Value, Is.EqualTo(volume.Value));
+        Assert.That(designer.VolumeM3Value, Is.EqualTo(OuterVolume(volume.Value)).Within(1e-9 * volume.Value));
         long massAtTenMetres = designer.MassValue;
         Assert.That(massAtTenMetres, Is.GreaterThan(NewStainless2500));
         Assert.That(designer.ComponentDesignProperties["Shell Thickness"].Value, Is.EqualTo(0.004).Within(1e-12),
@@ -284,10 +288,11 @@ public class FuelTankMergeTests
     }
 
     // The pressure-vessel shell: wall t = Max(minimum gauge, P * r / (2 * strength / SF)), P 0.3 MPa, SF 2,
-    // dry weight = 1.333 * Pi * (r^3 - (r - t)^3) * density + 50 kg fittings.
+    // dry weight = 1.333 * Pi * ((r + t)^3 - r^3) * density + 50 kg fittings: since all-in-3d phase B the shell is built round the
+    // space the tank holds (r is the inner radius), so each tank is a little heavier than before.
     // Stainless steel: 900 MPa, 4 mm minimum gauge, so tanks up to r 12 m (about 7,200 m^3) sit on the gauge.
-    const long NewStainless2500 = 28534; // t 4 mm (gauge-limited; pressure would need 2.8 mm)
-    const long NewStainless1000 = 15511; // t 4 mm (gauge-limited; pressure would need 2.1 mm)
+    const long NewStainless2500 = 28561; // t 4 mm (gauge-limited; pressure would need 2.8 mm)
+    const long NewStainless1000 = 15531; // t 4 mm (gauge-limited; pressure would need 2.1 mm)
 
     // Material, strength (MPa), minimum gauge, density, build points and credits per kg, resource.
     // At 10,000 m^3 (r 13.37 m) every material is pressure-limited.
@@ -304,13 +309,13 @@ public class FuelTankMergeTests
         double r = Math.Pow(3 * (10000 / (4 * Math.PI)), 1.0 / 3);
         double thickness = Math.Max(minGauge, 0.3 * r / (2 * strength / 2));
         Assert.That(thickness, Is.GreaterThan(minGauge));
-        double shell = 1.333 * Math.PI * (Math.Pow(r, 3) - Math.Pow(r - thickness, 3)) * density + 50;
+        double shell = 1.333 * Math.PI * (Math.Pow(r + thickness, 3) - Math.Pow(r, 3)) * density + 50;
         Assert.That(design.MassPerUnit, Is.EqualTo((long)shell).Within(1));
         Assert.That(design.CreditCost, Is.EqualTo((int)(design.MassPerUnit * creditsPerKg)));
         Assert.That(design.IndustryPointCosts, Is.EqualTo((long)(design.MassPerUnit * buildPointsPerKg)));
         Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { [resource] = design.MassPerUnit }),
             "only the chosen material is a cost line");
-        Assert.That(design.VolumePerUnit, Is.EqualTo(10000));
+        Assert.That(design.VolumePerUnit, Is.EqualTo(OuterVolume(10000)).Within(1e-6));
         Assert.That(design.DisplayProperties["Shell Density"], Is.EqualTo(density));
         Assert.That(design.DisplayProperties["Shell Thickness"], Is.EqualTo(thickness).Within(1e-12));
         Assert.That(design.DisplayProperties["Shell Strength"], Is.EqualTo(strength));
@@ -380,7 +385,7 @@ public class FuelTankMergeTests
             Assert.That(after.CreditCost, Is.EqualTo(before.CreditCost));
             Assert.That(after.IndustryPointCosts, Is.EqualTo(before.IndustryPointCosts));
             Assert.That(after.ResourceCosts, Is.EquivalentTo(before.ResourceCosts));
-            Assert.That(after.GetAttribute<CargoStorageAtb>().MaxVolume, Is.EqualTo(before.VolumePerUnit));
+            Assert.That(after.GetAttribute<CargoStorageAtb>().MaxVolume, Is.EqualTo(before.GetAttribute<CargoStorageAtb>().MaxVolume));
 
             // The designer reloads a saved design from its stored inputs (as the Components window does).
             var inputs = after.TemplatePropertyValues.Select(p => p.propValue is double d
@@ -427,14 +432,20 @@ public class FuelTankMergeTests
         data.ComponentTemplates.Add(old.UniqueID, old);
         var design = Create(faction, data, Blueprint("old-steel-1000", "stainless-steel-fuel-tank", ("Tank Volume", new JValue(1000))));
         Assert.That(design.TemplateID, Is.EqualTo("stainless-steel-fuel-tank"), "the save's own template, not the merged one");
-        AssertTank(design, 15461, 1000, 15461, 1546, new Dictionary<string, long> { ["stainless-steel"] = 15461 });
+        // The save's own template predates the inside-out tank (all-in-3d phase B): its tank is as big as it holds.
+        Assert.That(design.MassPerUnit, Is.EqualTo(15461));
+        Assert.That(design.VolumePerUnit, Is.EqualTo(1000));
+        Assert.That(design.GetAttribute<CargoStorageAtb>().MaxVolume, Is.EqualTo(1000));
 
         var loaded = Game.Load(Game.Save(game));
         var info = loaded.Factions[faction.Id].GetDataBlob<FactionInfoDB>();
         Assert.That(info.Data.ComponentTemplates.ContainsKey("stainless-steel-fuel-tank"), Is.True);
         var after = info.ComponentDesigns["old-steel-1000"];
         Assert.That(after.TemplateID, Is.EqualTo("stainless-steel-fuel-tank"));
-        AssertTank(after, 15461, 1000, 15461, 1546, new Dictionary<string, long> { ["stainless-steel"] = 15461 });
+        // The save's own template predates the inside-out tank (all-in-3d phase B): its tank is as big as it holds.
+        Assert.That(after.MassPerUnit, Is.EqualTo(15461));
+        Assert.That(after.VolumePerUnit, Is.EqualTo(1000));
+        Assert.That(after.GetAttribute<CargoStorageAtb>().MaxVolume, Is.EqualTo(1000));
     }
 
     [Test]
@@ -454,7 +465,7 @@ public class FuelTankMergeTests
         Assert.That(steel.Mass, Is.EqualTo(NewStainless1000));
         Assert.That(steel.CreditCost, Is.EqualTo(NewStainless1000));
         Assert.That(steel.BuildPoints, Is.EqualTo(NewStainless1000 / 10));
-        Assert.That(steel.Volume, Is.EqualTo(1000));
+        Assert.That(steel.Volume, Is.EqualTo(OuterVolume(1000)).Within(1e-6), "1000 m^3 held, with the wall allowance round it");
         Assert.That(steel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = NewStainless1000 }));
         Assert.That(steel.DisplayStats["Shell Density"], Is.EqualTo(8000));
         Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.004).Within(1e-12));
@@ -487,8 +498,8 @@ public class FuelTankMergeTests
     // fibre as given in docs/plans/fuel-tank-merge.md): removing them changes none of the three. Stainless steel then
     // moved from 300 MPa / 3 mm (59975 kg) to 900 MPa / 4 mm (Jon, 11 Dec 2026): gauge-limited, the old flat 4 mm
     // tank plus the 50 kg fittings.
-    [TestCase("stainless-steel", 28534, 28534, 2853)]
-    [TestCase("carbon-fibre", 6045, 72540, 9067)]
+    [TestCase("stainless-steel", 28561, 28561, 2856)]
+    [TestCase("carbon-fibre", 6051, 72612, 9076)]
     public void TheThreeMaterials_KeepTheirNumbers(string material, long mass, int credits, long buildPoints)
     {
         var (_, faction, data) = Faction();
@@ -561,7 +572,7 @@ public class FuelTankMergeTests
                 Assert.That(info.ComponentDesigns[tank.UniqueID], Is.SameAs(tank), ship.Name);
                 Assert.That(tank.TemplateID, Is.EqualTo(Template), ship.Name);
                 Assert.That(Shell(tank), Is.EqualTo("stainless-steel"), ship.Name);
-                Assert.That(tank.GetAttribute<CargoStorageAtb>().MaxVolume, Is.EqualTo(tank.VolumePerUnit), ship.Name);
+                Assert.That(OuterVolume(tank.GetAttribute<CargoStorageAtb>().MaxVolume), Is.EqualTo(tank.VolumePerUnit).Within(1e-6 * tank.VolumePerUnit), ship.Name);
             }
         }
     }

@@ -2069,9 +2069,9 @@
         ]
       },
       "Formulas": {
-        "Description": "Stores Fuel. Set the volume or the radius; the other follows. The shell material sets the mass, cost and build time.",
+        "Description": "Stores Fuel. Set the volume it holds or its inner radius; the other follows. The shell, its insulation and frame are built round that space, so the tank takes a little more room than it holds. The shell material sets the mass, cost and build time.",
         "Mass": "PropertyValue('Dry Weight')",
-        "Volume": "PropertyValue('Tank Volume')",
+        "Volume": "PropertyValue('Outer Volume')",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "if(PropertyValue('Shell Material') = 'carbon-fibre', Min(1000, 100 * Pow(PropertyValue('Tank Volume') / 2500, 0.5)), 0)",
@@ -2101,7 +2101,7 @@
             "X": 0.0,
             "W": 1.0,
             "H": 1.0,
-            "Thickness": 0.04,
+            "Thickness": 0.02,
             "Resources": {
               "stainless-steel": 1.0,
               "aluminium": 1.0,
@@ -2112,9 +2112,9 @@
             "Id": "contents",
             "Side": "Center",
             "Op": "rect",
-            "X": 0.04,
-            "W": 0.92,
-            "H": 0.92,
+            "X": 0.02,
+            "W": 0.96,
+            "H": 0.96,
             "Resources": {},
             "Contents": "fuel",
             "Stretch": "Both"
@@ -2153,7 +2153,7 @@
         {
           "Name": "Tank Volume",
           "Units": "m^3",
-          "DescriptionFormula": "'The volume of this tank. Setting it sets the radius.'",
+          "DescriptionFormula": "'The fuel this tank holds: the space inside its shell. Setting it sets the inner radius.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000000",
           "MinFormula": "1",
@@ -2166,7 +2166,7 @@
         {
           "Name": "Tank Radius",
           "Units": "m",
-          "DescriptionFormula": "'The radius of this tank. Setting it sets the volume.'",
+          "DescriptionFormula": "'The inner radius of this tank, inside its shell. Setting it sets the volume it holds.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "62",
           "MinFormula": "0.5",
@@ -2252,11 +2252,24 @@
           "PropertyFormula": "if(PropertyValue('Shell Material') = 'carbon-fibre', 1, 0)"
         },
         {
+          "Name": "Wall Allowance",
+          "DescriptionFormula": "'The shell, its insulation and frame take this share of the tank across each side (as the 3D tank is built: its wall is 2 % of its width).'",
+          "GuiHint": "None",
+          "PropertyFormula": "0.02"
+        },
+        {
+          "Name": "Outer Volume",
+          "Units": "m^3",
+          "DescriptionFormula": "'The room the tank takes in the ship: the space it holds with its shell, insulation and frame round it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Tank Volume') / Pow(1 - 2 * PropertyValue('Wall Allowance'), 3)"
+        },
+        {
           "Name": "Dry Weight",
           "Units": "kg",
-          "DescriptionFormula": "'The weight of the empty tank: the shell plus the fittings.'",
+          "DescriptionFormula": "'The weight of the empty tank: the shell, built round the space it holds, plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius'),3) - Pow( PropertyValue('Tank Radius') - PropertyValue('Shell Thickness'), 3)  ) * PropertyValue('Shell Density')) + PropertyValue('Fittings Mass')"
+          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius') + PropertyValue('Shell Thickness'), 3) - Pow(PropertyValue('Tank Radius'), 3) ) * PropertyValue('Shell Density')) + PropertyValue('Fittings Mass')"
         },
         {
           "Name": "DBargs",

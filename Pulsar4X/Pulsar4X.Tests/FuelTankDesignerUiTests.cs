@@ -120,7 +120,7 @@ public class FuelTankDesignerUiTests
         Assert.That(options.Select(o => o.Label), Is.EqualTo(Labels));
         Assert.That(options.Select(o => o.Value),
             Is.EqualTo(new[] { "stainless-steel", "aluminium", "carbon-fibre" }));
-        Assert.That(options.Select(o => o.Volume), Is.All.EqualTo(1000));
+        Assert.That(options.Select(o => o.Volume), Is.All.EqualTo(1000 / Math.Pow(0.96, 3)).Within(1e-6), "1000 m^3 held, with the wall allowance round it");
         Assert.That(options.Select(o => o.Mass).Distinct().Count(), Is.EqualTo(3));
         Assert.That(options.Select(o => o.BuildPoints).Distinct().Count(), Is.EqualTo(3));
         Assert.That(options.Select(o => (o.DisplayStats["Shell Thickness"], o.DisplayStats["Shell Density"],
@@ -262,8 +262,8 @@ public class FuelTankDesignerUiTests
 
         designer.ComponentDesignProperties["Tank Radius"].SetValueFromInput(3);
         Assert.That(DesignerWidgetHelper.TryGetFuelCapacity(designer, out capacity), Is.True);
-        Assert.That(capacity, Is.EqualTo(designer.VolumeM3Value));
-        Assert.That(capacity, Is.EqualTo(4.0 / 3 * Math.PI * 27).Within(1e-9));
+        Assert.That(capacity, Is.EqualTo(4.0 / 3 * Math.PI * 27).Within(1e-9), "the space inside the shell (3 m inner radius)");
+        Assert.That(designer.VolumeM3Value, Is.GreaterThan(capacity), "all-in-3d phase B: the tank takes more room than it holds");
 
         Assert.That(DesignerWidgetHelper.TryGetFuelCapacity(MineDesigner(data, techs), out _), Is.False);
     }

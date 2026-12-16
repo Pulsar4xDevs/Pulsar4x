@@ -266,7 +266,26 @@ public static class ShipSceneBuilder
         bool thruster = component.HasAttribute<NewtonionThrustAtb>();
         var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
         // No solid taller than the hull's diameter (the slice is πD/4 deep).
-        var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, component.VolumePerUnit, depth * 4 / Math.PI, depth);
+        double cap = depth * 4 / Math.PI;
+        var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, component.VolumePerUnit, cap, depth);
+        // Inside out (all-in-3d phase B): a store's contents solid holds the store's volume and the walls stand round it, so the
+        // solids are sized from the contents, not the design volume; they hold less only where they meet the cap.
+        int contentsZone = shape.Zones.FindIndex(z => z.Contents != null);
+        if (contentsZone >= 0 && component.TryGetAttribute<CargoStorageAtb>(out var store) && store.MaxVolume > 0)
+        {
+            double volume = component.VolumePerUnit > 0 ? component.VolumePerUnit : store.MaxVolume;
+            for (int pass = 0; pass < 6; pass++)
+            {
+                double held = ZoneSolids.SectionM2(shape.Zones[contentsZone], forms[contentsZone], lengthM, widthM) * heights[contentsZone];
+                if (!(held > 0) || Math.Abs(held - store.MaxVolume) <= 1e-6 * store.MaxVolume)
+                    break;
+                volume *= store.MaxVolume / held;
+                var next = ZoneSolids.Heights(shape, forms, lengthM, widthM, volume, cap, depth);
+                if (next.SequenceEqual(heights))
+                    break; // at the cap
+                heights = next;
+            }
+        }
         var zoneMasses = ZoneMassNormalizer.Normalize(shape, component.ResourceCosts).Zones;
         double structureTotal = zoneMasses.Sum(z => (double)z.Total);
         // With no resource costs at all the whole mass goes where the normaliser puts unclaimed resources.

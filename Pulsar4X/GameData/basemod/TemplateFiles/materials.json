@@ -127,10 +127,10 @@
       "UniqueID": "ntp",
       "PartMatUniqueID": "lh2",
       "Name": "Nuclear Thruster Propellant",
-      "Description": "Composite fuel for nuclear thrusters, hydrogen with encapsulated fissile package.",
+      "Description": "Composite fuel for nuclear thrusters, hydrogen with encapsulated fissile package. Stored as liquid hydrogen (70.85 kg/m^3, its lh2 PartMat).",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
-      "VolumePerUnit": 0.002777778,
+      "VolumePerUnit": 0.014114326,
       "ResourceCosts": {
         "hydrocarbons": 100,
         "fissionables": 1

@@ -472,7 +472,7 @@ namespace Pulsar4X.Client
             foreach (var (scenario, designs) in new[]
                      {
                          (Scenario, new[] { "Truman-class Dreadnought", "Tachi-class Corvette" }),
-                         (ColonyScenario, new[] { "Tanker", "Sanctum Adroit Gunship", "Freighter" }),
+                         (ColonyScenario, new[] { "Tanker", "Sanctum Adroit Gunship", "Freighter", "Miner" }),
                      })
             {
                 Log($"Starting {scenario}");

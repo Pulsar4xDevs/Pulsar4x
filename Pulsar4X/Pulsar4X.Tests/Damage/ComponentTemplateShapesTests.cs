@@ -219,7 +219,8 @@ public class ComponentTemplateShapesTests
             var mine = blocks.Where(b => b.SlotId == slotId).ToList();
             var structure = mine.Where(b => !(b.Bond == BondKind.Loose && b.Contents is BlockContents.Cargo or BlockContents.Fuel)).ToList();
             var zoneMasses = ZoneMassNormalizer.Normalize(shape, part.ResourceCosts).Zones;
-            Assert.That(structure, Has.Count.EqualTo(zoneMasses.Count(z => z.Total > 0)), part.TemplateID);
+            // All-in-3d phase A: a zone of several materials is a block per material.
+            Assert.That(structure, Has.Count.GreaterThanOrEqualTo(zoneMasses.Count(z => z.Total > 0)), part.TemplateID);
             Assert.That(structure, Has.Count.GreaterThanOrEqualTo(2), part.TemplateID + " is one block");
             Assert.That(structure.Sum(b => b.MassKg), Is.EqualTo(part.MassPerUnit).Within(1e-6 * part.MassPerUnit), part.TemplateID);
 

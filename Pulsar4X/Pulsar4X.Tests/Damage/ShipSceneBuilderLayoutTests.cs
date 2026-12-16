@@ -131,7 +131,7 @@ public class ShipSceneBuilderLayoutTests
     /// they all stand at the hull's diameter.
     /// </summary>
     [Test]
-    public void EachComponentsZoneSolids_FitUnderTheHull_AndHoldItsDesignVolumeUnlessAtTheCap()
+    public void EachComponentsZoneSolids_FitUnderTheHull_AndHoldItsDesignVolume_OrAStoreItsStore_UnlessAtTheCap()
     {
         var design = DesignWith(IsFuelTank);
         var ship = NewShip(design);
@@ -174,8 +174,19 @@ public class ShipSceneBuilderLayoutTests
                     ? shape.Zones.Where((z, i) => forms[i] == ZoneForm.Column).Select(z => solids[z.Id])
                     : solids.Values;
                 bool atCap = limited.All(v => v.HeightM >= cap - 1e-9);
+                var contentsZone = shape.Zones.FirstOrDefault(z => z.Contents != null);
+                bool store = contentsZone != null && component.TryGetAttribute<CargoStorageAtb>(out var storage) && storage.MaxVolume > 0;
                 if (atCap)
-                    Assert.That(sum, Is.LessThanOrEqualTo(component.VolumePerUnit * (1 + 1e-9)), $"{component.Name}: at the hull's diameter, at most its volume");
+                    Assert.That(store ? solids[contentsZone!.Id].VolumeM3 : sum, Is.LessThanOrEqualTo((store ? component.GetAttribute<CargoStorageAtb>().MaxVolume : component.VolumePerUnit) * (1 + 1e-6)),
+                        $"{component.Name}: at the hull's diameter, at most its volume");
+                else if (store)
+                {
+                    // All-in-3d phase B: a store is built from the inside out: its contents solid holds what the store holds.
+                    kept++;
+                    double held = component.GetAttribute<CargoStorageAtb>().MaxVolume;
+                    Assert.That(solids[contentsZone!.Id].VolumeM3, Is.EqualTo(held).Within(1e-5 * held), $"{component.Name}: its contents solid holds its store");
+                    Assert.That(sum, Is.GreaterThan(held), $"{component.Name}: its walls stand round its contents");
+                }
                 else
                 {
                     kept++;
@@ -189,6 +200,35 @@ public class ShipSceneBuilderLayoutTests
         }
         Assert.That(whole, Is.GreaterThan(0));
         Assert.That(kept, Is.GreaterThan(0), "some part holds its whole design volume");
+    }
+
+    /// <summary>
+    /// All-in-3d phase B: a full tank of every fuel holds, as its 3D contents, the store's volume at the fuel's PartMat density
+    /// (ntp was 360 kg/m^3 against its lh2 PartMat's 70.85, so its contents were a sixth too dense for the solid).
+    /// </summary>
+    [TestCase("ntp")]
+    [TestCase("methalox")]
+    [TestCase("hydrolox")]
+    public void AFullTank_ItsContentsFillItsContentsSolid(string fuelId)
+    {
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var cargo = Blob<CargoStorageDB>(ship);
+        double capacity = cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume;
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(capacity);
+        var fuel = _game.StartingGameData.ProcessedMaterials[fuelId];
+        long units = (long)Math.Floor(capacity / fuel.VolumePerUnit);
+        Assert.That(cargo.AddCargoByUnit(fuel, units), Is.EqualTo(units));
+        var scene = ShipSceneBuilder.Build(ship);
+        var materials = scene.Materials.ToDictionary(m => m.Key);
+        var tanks = scene.Geometry3D!.Modules.Where(v => v.Contents == BlockContents.Fuel && v.MassKg > 0).GroupBy(v => v.SlotId).ToList();
+        Assert.That(tanks, Is.Not.Empty);
+        foreach (var tank in tanks)
+        {
+            double solid = tank.Sum(v => v.VolumeM3!.Value);
+            double liquid = tank.Sum(v => v.MassKg / materials[v.MaterialKey].DensityKgM3);
+            Assert.That(liquid, Is.EqualTo(solid).Within(0.02 * solid), $"{tank.Key}: the fuel at its PartMat density fills the contents solid");
+        }
     }
 
     [Test]
