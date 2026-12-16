@@ -185,4 +185,56 @@ public class DamageSim3DPluginTests
         Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineId, Is.EqualTo(EngineId), "the state is saved again");
         Assert.That(_game.Damage.BringUpToDate(_faction.Id), Is.LessThanOrEqualTo(1));
     }
+
+    /// <summary>
+    /// Contract 1.8.0 with DamageSim3D 6e75361: a hit only lights a metal fire, and the structure burns over game time (with the gas
+    /// simulation off, at the normal-air rate). The empty batch Pulsar sends later reports what burned, and Pulsar takes it off
+    /// the ship's dry mass.
+    /// </summary>
+    [Test]
+    public void AMetalFire_BurnsOverGameTime_AndTheBurnedStructureLeavesTheShipsDryMass()
+    {
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Metal Fire");
+        var scene = ShipSceneBuilder.Build(ship);
+        var engine = _game.Damage.Registry.Create(EngineId, new DamageEngineContext(
+            new System.Collections.Generic.Dictionary<string, string> { ["ds3d.gas"] = "false" }, 1, null));
+        var facing = ShipFacing.GetFacing(ship, ship.StarSysDateTime);
+        double length = DamageReplayRecord.SnapshotOf(scene).WidthM;
+        // Heavy slugs from port along the hull, enough to light whatever metal structure the design has.
+        var hits = Enumerable.Range(0, 12).Select(i => (DamageEvent)new KineticHit(
+            new ImpactGeometry(null, new Vec3d(-length / 2 + length * (i + 0.5) / 12, 1000, 0), new Vec3d(0, -1, 0)), 2, new Vec3d(0, -8000, 0))).ToArray();
+        var t0 = ship.StarSysDateTime;
+        DamageResult hit;
+        Pulsar4X.Damage.Abstractions.ShipDamageState state;
+        using (var prepared = engine.PrepareScene(scene, null))
+        {
+            hit = engine.Resolve(prepared, new DamageBatch("metal", 1, hits, t0), new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)));
+            state = engine.CaptureState(prepared)!;
+        }
+        var lit = hit.Replay!.Shots!.SelectMany(s => s.Events).Where(e => e.Kind == "MetalFire").ToList();
+        TestContext.Progress.WriteLine($"'{_design.Name}': {lit.Count} metal fires lit ({string.Join(", ", lit.Select(e => e.SlotId))}); "
+                                       + $"structure lost at the hit {hit.StructureLost?.Sum(l => l.LostKg) ?? 0:0} kg");
+        if (lit.Count == 0)
+            Assert.Ignore("the design has no burnable metal structure where the hits landed");
+        Assert.That(hit.StructureLost, Is.Null, "nothing burns at the hit");
+        Assert.That(state.ChangesOverTime, Is.True, "with the gas sim off, only the metal fire changes the ship over time");
+        var health = new System.Collections.Generic.Dictionary<string, float>(state.HealthBySlot);
+        foreach (var c in hit.Components)
+            health[c.SlotId] = c.NewHealth;
+        state = state with { HealthBySlot = health };
+
+        var mass = ship.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>();
+        double dry = mass.MassDry, total = mass.MassTotal;
+        DamageResult later;
+        using (var prepared = engine.PrepareScene(scene, state))
+            later = engine.Resolve(prepared, new DamageBatch("metal", 2, Array.Empty<DamageEvent>(), t0.AddHours(1)), DamageBudget.Unlimited);
+        double burned = later.StructureLost?.Sum(l => l.LostKg) ?? 0;
+        TestContext.Progress.WriteLine($"an hour later: {burned:0.0} kg burned ({string.Join(", ", later.StructureLost?.Select(l => $"{l.SlotId} {l.MaterialKey} {l.LostKg:0.0}") ?? Array.Empty<string>())})");
+        Assert.That(burned, Is.GreaterThan(0));
+
+        var applied = DamageResultApplier.Apply(ship, later);
+        Assert.That(applied.StructureLostKg, Is.EqualTo(burned).Within(1e-6));
+        Assert.That(mass.MassDry, Is.EqualTo(dry - burned).Within(1e-6));
+        Assert.That(mass.MassTotal, Is.EqualTo(total - burned).Within(1e-3));
+    }
 }
