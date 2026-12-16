@@ -62,6 +62,10 @@ namespace Pulsar4X.Client
                 views.Add(("asteroid-" + FileSafe(NameOf(asteroid)), asteroid, ZoomFor(asteroid, 250)));
             foreach (var zoom in new[] { 5e9f, 3e10f, 1e11f, 4e11f, 1.2e12f })
                 views.Add(($"fleet-{zoom:0e0}", tachi, zoom));
+            // The ships at Ceres, close in and tilted.
+            if (ships.FirstOrDefault(s => NameOf(s).Contains("Tsundoku")) is { } atCeres)
+                foreach (var zoom in new[] { 4e11f, 1.2e12f })
+                    views.Add(($"ceres-ship-{zoom:0e0}", atCeres, zoom));
 
             var draw = Profiler.Metrics["DrawUpdate"];
             var update = Profiler.Metrics["MapUpdate"];
