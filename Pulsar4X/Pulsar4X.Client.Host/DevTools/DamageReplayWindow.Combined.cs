@@ -31,10 +31,22 @@ namespace Pulsar4X.Client
 
         DamageReplayGroup? GroupOf(DamageReplayRecord r) => r.Sequence < 0 ? null : _groups.FirstOrDefault(g => g.Contains(r));
 
+        /// <summary>
+        /// Shows segment <paramref name="segment"/> of <paramref name="g"/>. Opening the combined replay resets the view; moving to
+        /// another segment of the one shown keeps the player's camera.
+        /// </summary>
         void SelectGroup(DamageReplayGroup g, int segment = 0)
         {
+            bool shown = g.Key == _selectedGroup;
             _segment = Math.Clamp(segment, 0, g.Segments.Count - 1);
-            Select(g.Segments[_segment]);
+            if (shown)
+                _playing = false;
+            else
+            {
+                Select(g.Segments[_segment]);
+                _shownGroup = g;
+                _viewSession = g;
+            }
             _selectedSequence = -1;
             _selectedGroup = g.Key;
             // Every segment starts at its beginning, keyframe or "before".
@@ -44,7 +56,9 @@ namespace Pulsar4X.Client
 
         void DisplaySingle(DamageReplayRecord r)
         {
+            _shownGroup = null;
             DisplayToolbar(r, null);
+            DisplayCameraControls();
             DisplayRecord(r);
         }
 
@@ -52,7 +66,9 @@ namespace Pulsar4X.Client
         {
             _segment = Math.Clamp(_segment, 0, group.Segments.Count - 1);
             var segment = group.Segments[_segment];
+            _shownGroup = group;
             DisplayToolbar(segment, group);
+            DisplayCameraControls();
             DisplayCombinedBar(group);
             bool wasPlaying = _playing;
             DisplayRecord(segment);
@@ -190,40 +206,44 @@ namespace Pulsar4X.Client
         IReadOnlyList<ReplayKeyframe> KeyframesOf(DamageReplayRecord r) =>
             ReferenceEquals(r, _gridRecord) ? _keyframes : DamageReplayGridRaster.Ordered(r.Replay?.Keyframes);
 
-        /// <summary>Real seconds <paramref name="r"/> takes to play: the chosen seconds for a grid, a step's time per step for frames.</summary>
-        double PlaybackDuration(DamageReplayRecord r) => r.Replay?.Keyframes.Count > 0
+        /// <summary>
+        /// Real seconds <paramref name="r"/> takes to play: the chosen seconds for a grid, a step's time per step for frames. A 3D
+        /// record with a SandSim section plays its frames (<see cref="PlaysKeyframes"/>): timing it by its section's one keyframe made
+        /// a colony site's video 1 s long.
+        /// </summary>
+        double PlaybackDuration(DamageReplayRecord r) => PlaysKeyframes(r)
             ? (KeyframesOf(r).Count > 1 ? _playSeconds : 0)
-            : ReplayPlayback.FramesDuration(StepCount(r));
+            : ReplayPlayback.FramesDuration(StepCount(r), StepS(r));
 
         /// <summary>Real seconds into <paramref name="r"/>'s playback at which <paramref name="part"/> starts.</summary>
-        double PartSeconds(DamageReplayRecord r, DamageReplayPart part) => r.Replay?.Keyframes.Count > 0
+        double PartSeconds(DamageReplayRecord r, DamageReplayPart part) => PlaysKeyframes(r)
             ? ReplayPlayback.KeyframeSeconds(KeyframesOf(r), _playSeconds, part.KeyframeStart)
-            : part.FrameStart * ReplayPlayback.StepSeconds;
+            : part.FrameStart * StepS(r);
 
         /// <summary>Real seconds into the shown record's playback the playhead stands at.</summary>
-        double CurrentSeconds(DamageReplayRecord r) => _keyframes.Count > 0 && ReferenceEquals(r, _gridRecord)
+        double CurrentSeconds(DamageReplayRecord r) => PlaysKeyframes(r) && ReferenceEquals(r, _gridRecord)
             ? ReplayPlayback.KeyframeSeconds(_keyframes, _playSeconds, _playStep)
-            : _step * ReplayPlayback.StepSeconds + (_playing ? Math.Min(_playClock, PlayStepS) : 0);
+            : _step * StepS(r) + (_playing ? Math.Min(_playClock, StepS(r)) : 0);
 
         /// <summary>Moves the playhead of the shown record <paramref name="r"/> to <paramref name="seconds"/> into its playback.</summary>
         void SetPlayhead(DamageReplayRecord r, double seconds)
         {
             UseGridOf(r);
-            if (_keyframes.Count > 0)
+            if (PlaysKeyframes(r))
             {
                 _playStep = ReplayPlayback.KeyframesAt(_keyframes, _playSeconds, seconds);
                 _step = Math.Clamp((int)Math.Floor(_playStep), 0, _keyframes.Count - 1);
             }
             else
             {
-                var (step, clock) = ReplayPlayback.FramesAt(StepCount(r), seconds);
+                var (step, clock) = ReplayPlayback.FramesAt(StepCount(r), seconds, StepS(r));
                 _step = step;
                 _playClock = (float)clock;
             }
         }
 
         /// <summary>The shown record's playhead is at its end.</summary>
-        bool AtEnd(DamageReplayRecord r) => _keyframes.Count > 0 && ReferenceEquals(r, _gridRecord)
+        bool AtEnd(DamageReplayRecord r) => PlaysKeyframes(r) && ReferenceEquals(r, _gridRecord)
             ? _playStep >= _keyframes.Count - 1
             : _step >= StepCount(r);
 

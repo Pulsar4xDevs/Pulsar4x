@@ -242,7 +242,21 @@ public sealed record ReplayPlate3D(int A, int B, int C, Vec3d Normal, string Nam
 /// <summary>A module's box (axis aligned) in the engine's model.</summary>
 /// <param name="SlotId">The Pulsar component slot.</param>
 /// <param name="Category">The engine's category (Reactor, Engine, FuelTank, Magazine, Bridge, Sensor, Weapon, Cargo, Structure...).</param>
-public sealed record ReplayModule3D(string SlotId, string Name, string Category, Vec3d Min, Vec3d Max, double MaxHp);
+public sealed record ReplayModule3D(string SlotId, string Name, string Category, Vec3d Min, Vec3d Max, double MaxHp)
+{
+    /// <summary>
+    /// Contract 1.7.0. The module's own solids when the engine placed it as Pulsar laid it out (its zones' forms, contents blocks
+    /// with their spans), in the replay's frame; null when the engine packed it (only the box is known). Init-only.
+    /// </summary>
+    public IReadOnlyList<ReplaySolid3D>? Solids { get; init; }
+}
+
+/// <summary>Contract 1.7.0. One solid of a placed module: a zone's solid, or the part of it a contents block fills.</summary>
+/// <param name="SpanFrom">Where along the solid's axis this part starts, 0 (aft end) to 1 (fore end).</param>
+/// <param name="SpanTo">Where it ends; 1 unless the solid is split between contents blocks.</param>
+/// <param name="MaterialKey">The material it is made of or holds, or null.</param>
+/// <param name="IsContents">True for stored goods (fuel, oxidiser, cargo), false for structure.</param>
+public sealed record ReplaySolid3D(ZoneSolid3D Solid, double SpanFrom, double SpanTo, string? MaterialKey, bool IsContents);
 
 /// <summary>What one shot did.</summary>
 /// <param name="StartS">Replay time the shot starts, s.</param>

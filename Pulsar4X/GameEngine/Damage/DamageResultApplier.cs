@@ -4,6 +4,7 @@ using System.Linq;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Shapes;
@@ -18,8 +19,9 @@ namespace Pulsar4X.Damage;
 /// <param name="ShipDestroyed">The last component went, and the ship with it.</param>
 /// <param name="ResourcesLostKg">Stored resources (cargo id) taken off the ship for the result's <see cref="DamageResult.ContentsLost"/>, kg;
 /// null when none were.</param>
+/// <param name="StructureLostKg">Structure taken off the ship's dry mass for the result's <see cref="DamageResult.StructureLost"/> (metal burned), kg.</param>
 public sealed record DamageApplication(DamageResult Result, int ComponentsDamaged, int ComponentsDisabled, int ComponentsDestroyed, bool ShipDestroyed,
-    IReadOnlyDictionary<string, double>? ResourcesLostKg = null);
+    IReadOnlyDictionary<string, double>? ResourcesLostKg = null, double StructureLostKg = 0);
 
 /// <summary>Writes an engine's <see cref="DamageResult"/> onto the ship's components.</summary>
 public static class DamageResultApplier
@@ -27,7 +29,8 @@ public static class DamageResultApplier
     /// <summary>
     /// Sets each reported slot's health (slots the ship does not have are ignored, except armour plates, "armor.*", which go to <see cref="ShipArmorDamageDB"/>), removes components at 0 health,
     /// destroys the ship when none are left, else recalculates it. A cancelled or failed result changes nothing.
-    /// First, while every tank is still aboard, the contents the engine reports lost come off the ship's stores (<see cref="TakeContentsLost"/>).
+    /// First, while every tank is still aboard, the contents the engine reports lost come off the ship's stores (<see cref="TakeContentsLost"/>),
+    /// and the structure it reports burned comes off the ship's dry mass (<see cref="TakeStructureLost"/>).
     /// </summary>
     public static DamageApplication Apply(Entity ship, DamageResult result)
     {
@@ -36,6 +39,7 @@ public static class DamageResultApplier
             return new DamageApplication(result, 0, 0, 0, false);
 
         var lost = TakeContentsLost(ship, instances, result.ContentsLost);
+        double structureLost = TakeStructureLost(ship, result.StructureLost);
         int damaged = 0, disabled = 0, destroyed = 0;
         List<ComponentDamage>? plates = null;
         foreach (var change in result.Components)
@@ -71,7 +75,7 @@ public static class DamageResultApplier
                 ShipFactory.DestroyShip(ship);
             else
                 ship.Destroy();
-            return new DamageApplication(result, damaged, disabled, destroyed, true, lost);
+            return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost);
         }
 
         // Armour health keeps breaches open until repaired. It has no effect on the ship's parts or its survival.
@@ -80,12 +84,32 @@ public static class DamageResultApplier
                 if (float.IsFinite(plate.NewHealth))
                     ShipArmor.SetArmorPlateHealth(ship, plate.SlotId, plate.Destroyed ? 0f : plate.NewHealth);
 
-        if (damaged > 0 || destroyed > 0 || lost != null)
+        if (damaged > 0 || destroyed > 0 || lost != null || structureLost > 0)
         {
             ReCalcProcessor.ReCalcAbilities(ship);
             ship.Manager.Game.ProcessorManager.RecalcEntity(ship);
         }
-        return new DamageApplication(result, damaged, disabled, destroyed, false, lost);
+        return new DamageApplication(result, damaged, disabled, destroyed, false, lost, structureLost);
+    }
+
+    /// <summary>
+    /// Takes the structure the engine reports gone (<see cref="DamageResult.StructureLost"/>: metal burned in a fire) off the ship's
+    /// dry mass, never below zero, and returns the kg taken. Ships only. A component keeps its design mass: the ship's dry mass is
+    /// the one figure that holds what burned (it is set when the ship is built and nothing else changes it).
+    /// </summary>
+    internal static double TakeStructureLost(Entity ship, IReadOnlyList<StructureLoss>? structureLost)
+    {
+        if (structureLost == null || structureLost.Count == 0 || !ship.HasDataBlob<ShipInfoDB>() || !ship.TryGetDataBlob<MassVolumeDB>(out var mass))
+            return 0;
+        double kg = Math.Min(mass.MassDry, structureLost.Where(l => l.LostKg > 0).Sum(l => l.LostKg));
+        if (!(kg > 0))
+            return 0;
+        mass.MassDry -= kg;
+        if (ship.TryGetDataBlob<CargoStorageDB>(out var cargo))
+            mass.UpdateMassTotal(cargo);
+        else
+            mass.SetMassTotal(mass.MassTotal - kg);
+        return kg;
     }
 
     /// <summary>

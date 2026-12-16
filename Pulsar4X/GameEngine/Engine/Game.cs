@@ -24,6 +24,7 @@ using Pulsar4X.Sensors;
 using Pulsar4X.Messaging;
 using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
+using Pulsar4X.Api;
 [assembly: InternalsVisibleTo("Pulsar4X.Tests")]
 [assembly: InternalsVisibleTo("Pulsar4X.Playthrough")]
 
@@ -314,7 +315,8 @@ namespace Pulsar4X.Engine
             Themes = new SafeDictionary<string, ThemeBlueprint>(modDataStore.Themes);
             AtmosphericGases = new SafeDictionary<string, GasBlueprint>(modDataStore.AtmosphericGas);
             TechCategories = new SafeDictionary<string, TechCategoryBlueprint>(modDataStore.TechCategories);
-            SystemGenSettings = modDataStore.SystemGenSettings["default-system-gen-settings"];
+            // A mod may rename or replace the settings entry: take the default one, else the only (or first) one.
+            SystemGenSettings = ModDataReferences.PreferredOrFirst(modDataStore.SystemGenSettings, CoreIds.DefaultSystemGenSettings);
         }
 
         [CanBeNull]
@@ -538,6 +540,9 @@ namespace Pulsar4X.Engine
 
             // A save from before a tech id was renamed: the old ids in its tech trees and research queues become the new ones.
             Pulsar4X.Technology.TechIdMigration.AfterLoad(loadedGame);
+
+            // A save from before a gas id was renamed (the "hyrdogen-" and "kyrpton" typos): its gas lists and atmospheres use the new ids.
+            Pulsar4X.Galaxy.GasIdMigration.AfterLoad(loadedGame);
 
             // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).

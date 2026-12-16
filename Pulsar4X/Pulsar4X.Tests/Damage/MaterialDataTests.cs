@@ -144,6 +144,11 @@ public class MaterialDataTests
         var wet = CompositeMaterialBuilder.Blend(new Dictionary<string, double> { ["lox"] = 3, ["stainless-steel"] = 1 }, id => id == "lox" ? lox : steel);
         Assert.That(wet.Oxidiser, Is.True, "the dominant part's");
         Assert.That(DamageMaterials.FromShape(wet).SelfOxidisedFraction, Is.Null, "Pulsar no longer sets it");
+
+        // The oxygen share is the data's (lox is all oxidiser), blended by mass; a material without it leaves it unset.
+        Assert.That(DamageMaterials.FromShape(lox).OxidiserFraction, Is.EqualTo(1));
+        Assert.That(DamageMaterials.FromShape(wet).OxidiserFraction, Is.EqualTo(0.75).Within(1e-12));
+        Assert.That(DamageMaterials.FromShape(steel).OxidiserFraction, Is.Null);
     }
 
     [Test]

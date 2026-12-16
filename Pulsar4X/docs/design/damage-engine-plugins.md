@@ -145,6 +145,16 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   Pulsar takes it off ships' stores by the limiting share. SandSim 0.9.0 and DamageSim3D 0.6.0 and later report it (DamageSim3D
   from its gas sim, over elapsed time); neither uses the solids yet (DamageSim3D 0.7.0 takes the components fore to aft as laid
   out, so its packer keeps their order); Simple leaves it null.
+* Placed ships and oxygen (contract 1.7.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) progress,
+  "Placed ships"): `MaterialProfile.OxidiserFraction` is the oxygen share of an oxidiser by mass (basemod lox 1; null when the data
+  does not give it), and a 3D engine may add `ReplayModule3D.Solids` (`ReplaySolid3D`: the module's `ZoneSolid3D`, its span,
+  material key and whether it is contents) so the X-ray draws the module as placed instead of its box. DamageSim3D 0.8.0 places
+  ships from the scene's hull outline and solids; Simple and SandSim ignore both.
+* Structure lost (contract 1.8.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) progress, "Placed-ship
+  feedback"): an engine may report `DamageResult.StructureLost` (slot, material key, kg), structure that is gone without the
+  component being destroyed by the resolve, such as metal burned in a fire over game time. Pulsar takes it off the ship's dry mass
+  (`DamageResultApplier.TakeStructureLost`). DamageSim3D 0.9.0 fills it, mostly in the empty batches of `BringUpToDate`; Simple and
+  SandSim leave it null.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

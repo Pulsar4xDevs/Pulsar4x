@@ -13,9 +13,9 @@ namespace Pulsar4X.Industry
 {
     public static class MiningHelper
     {
-        public const string CrustMiningTechId = "tech-crust-mining";
-        public const string MantleMiningTechId = "tech-mantle-mining";
-        public const string SeabedMiningTechId = "tech-seabed-mining";
+        public const string CrustMiningTechId = CoreIds.CrustMiningTech;
+        public const string MantleMiningTechId = CoreIds.MantleMiningTech;
+        public const string SeabedMiningTechId = CoreIds.SeabedMiningTech;
 
         public static string MiningTechId(DepositLayer layer) => layer switch
         {
@@ -24,9 +24,9 @@ namespace Pulsar4X.Industry
             _ => CrustMiningTechId,
         };
 
-        public const string BulkOreTechId = "tech-bulk-ore";
-        public const string BaseMetalsTechId = "tech-base-metals";
-        public const string StrategicMineralsTechId = "tech-strategic-minerals";
+        public const string BulkOreTechId = CoreIds.BulkOreTech;
+        public const string BaseMetalsTechId = CoreIds.BaseMetalsTech;
+        public const string StrategicMineralsTechId = CoreIds.StrategicMineralsTech;
 
         /// <summary>
         /// The mineral group techs (mining rework 3.3D) and the mineral UniqueIDs each one speeds up. Each tech's

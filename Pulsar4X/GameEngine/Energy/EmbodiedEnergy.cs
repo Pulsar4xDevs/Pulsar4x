@@ -5,6 +5,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -31,7 +32,7 @@ namespace Pulsar4X.Energy
         public const double DefaultExtraction_kWhPerKg = 0.05;
 
         /// <summary>The energy type cargo. One unit is one kJ.</summary>
-        public const string ElectricityId = "electricity";
+        public const string ElectricityId = CoreIds.Electricity;
 
         public const double KJPerKWh = 3600;
 

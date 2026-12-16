@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Energy;
 using Pulsar4X.Factions;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -12,7 +13,7 @@ namespace Pulsar4X.Ships
     public static class CrewTech
     {
         /// <summary>Construction Automation: multiplies a construction bay's crew, Pow(0.85, level).</summary>
-        public const string ConstructionAutomation = "tech-construction-automation";
+        public const string ConstructionAutomation = CoreIds.ConstructionAutomationTech;
 
         /// <summary>Crew multiplier for construction bays designed now, 0..1. 1 at level 0.</summary>
         public static double ConstructionCrewFactor(FactionDataStore? data)
@@ -22,7 +23,7 @@ namespace Pulsar4X.Ships
         /// Closed-Loop Life Support: Pow(0.85, level). Run-time, read live: it multiplies a ship's kW per crew
         /// aboard and a sealed colony's hostility term, so research helps the existing fleet and colonies.
         /// </summary>
-        public const string LifeSupportEfficiency = "tech-life-support-efficiency";
+        public const string LifeSupportEfficiency = CoreIds.LifeSupportEfficiencyTech;
 
         /// <summary>Life support multiplier, 0..1. 1 at level 0.</summary>
         public static double LifeSupportFactor(FactionDataStore? data)

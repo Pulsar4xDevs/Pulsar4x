@@ -185,7 +185,7 @@ public class RunMarketPlan : IGoalPlanner
             }
 
             // Phase 7a: farms grow food on their own (ColonyNeeds.FarmDays); no food jobs.
-            bool needsJob = item.CargoId != Pulsar4X.Colonies.ColonyNeeds.FoodId && item.Row.AutoProduce && item.Queued < item.Row.Max && item.Stock < item.Row.Max - item.Queued;
+            bool needsJob = item.CargoId != Pulsar4X.Colonies.ColonyNeeds.Good(managedEntity, Pulsar4X.Colonies.ColonyNeeds.FoodId) && item.Row.AutoProduce && item.Queued < item.Row.Max && item.Stock < item.Row.Max - item.Queued;
             if (needsJob)
             {
                 if (TryFindLine(managedEntity, info, item.CargoId, out var lineId))

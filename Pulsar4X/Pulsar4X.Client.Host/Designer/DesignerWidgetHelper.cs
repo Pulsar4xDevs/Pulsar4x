@@ -197,7 +197,7 @@ public static class DesignerWidgetHelper
             if (!designer.TryGetAttribute(out storage))
                 return false;
         }
-        if (storage.StoreTypeID != "fuel-storage")
+        if (storage.StoreTypeID != CoreIds.FuelStorage)
             return false;
         capacity = storage.MaxVolume;
         return true;

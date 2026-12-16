@@ -5,6 +5,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Movement;
 using Pulsar4X.Ships;
 using Pulsar4X.Technology;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.JumpPoints;
 
@@ -16,7 +17,7 @@ namespace Pulsar4X.JumpPoints;
 /// </summary>
 public static class JumpDriveMigration
 {
-    public const string TemplateId = "jump-drive";
+    public const string TemplateId = CoreIds.JumpDrive;
     const string WarpTemplateId = "alcubierre-warp-drive";
 
     /// <summary>The template's jump energy (placeholder, Tweaker to tune). Ships given the ability on load pay this.</summary>
@@ -71,7 +72,7 @@ public static class JumpDriveMigration
     {
         if (!ship.HasDataBlob<ShipInfoDB>() || !ship.HasDataBlob<WarpAbilityDB>() || ship.HasDataBlob<JumpDriveAbilityDB>())
             return false;
-        ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", LegacyEnergyPerTonne_kJ));
+        ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, CoreIds.Electricity, LegacyEnergyPerTonne_kJ));
         return true;
     }
 }

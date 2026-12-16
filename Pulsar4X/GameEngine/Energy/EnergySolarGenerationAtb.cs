@@ -7,6 +7,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Sensors;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy;
 
@@ -35,7 +36,7 @@ public class EnergySolarGenerationAtb : IComponentDesignAttribute
 
     public EnergySolarGenerationAtb(double peakWaveLength, double bandwidth, double bestEfficiency, double worstEfficiency, double area)
     {
-        EnergyTypeID = "electricity";
+        EnergyTypeID = CoreIds.Electricity;
         Area_m2 = area;
         AbsorptionWaveformCapability = new EMWaveForm(peakWaveLength - bandwidth * 0.5,peakWaveLength, peakWaveLength + bandwidth * 0.5);
         BestEfficiency = bestEfficiency;

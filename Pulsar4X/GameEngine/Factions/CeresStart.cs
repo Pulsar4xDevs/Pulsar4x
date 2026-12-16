@@ -1,5 +1,6 @@
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Factions;
 
@@ -17,9 +18,9 @@ public static class CeresStart
     public const int ChartCount = 3;
     public const decimal ChartAsk = 10m;
 
-    public const string FuelId = "methalox";
-    public const string IronId = "iron";
-    public const string WaterId = "water";
+    public const string FuelId = CoreIds.Methalox;
+    public const string IronId = CoreIds.Iron;
+    public const string WaterId = CoreIds.Water;
 
     /// <summary>The depot's methalox ask (3 before phase 5).</summary>
     public static decimal FuelAsk(Game? game, FactionDataStore data) => EnergyPricing.DepotSeedAsk(game, data, FuelId);
@@ -50,7 +51,7 @@ public static class CeresStart
             ? LotPrice(game, info.Data)
             : 0m;
 
-    public const string DepotColonyId = "colony-ceres-depot";
+    public const string DepotColonyId = CoreIds.CeresDepotColony;
     public const string SurveyFactionName = "Strata Survey";
     public const string MiningFactionName = "Lode Mining";
     public const string DepotFactionName = "Ceres Depot";

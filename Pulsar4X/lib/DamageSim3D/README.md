@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.7.0, contract `Pulsar4X.Damage.Abstractions` 1.6.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.9.0, contract `Pulsar4X.Damage.Abstractions` 1.8.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -13,7 +13,7 @@ Engine id `damagesim3d`, version 0.7.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `07025ed` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `6e75361` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -80,10 +80,36 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   nose first; ties by slot id). DamageSim3D's packer has no placement input, but it fills each compartment's modules of one
   category from the bow in the order given, and alternates weapons between the bow and midships compartments by it, so that
   much of the designer's arrangement carries over. The order is part of the model, so 0.6.0 blobs are dropped once (health kept).
-* Zone solids (contract 1.6.0, `ModuleVolume3D.Solid`: each zone's form, Column, Cylinder, Sphere or Bell, its height from
-  Pulsar's fit rule, never taller than the hull's diameter): not used. DamageSim3D packs its own module boxes and takes no caller shapes; only the blocks' bounding
-  boxes go into the slot boxes hits are aimed through (their height now follows the form). Using them needs the engine items
-  in Pulsar's docs/plans/damagesim3d-full-integration.md §9 (placed modules, cylinder and sphere module solids).
+  Since 0.8.0 this order is used only for a ship that is not placed (below); a placed ship's components go in slot id order.
+* **Placed ship (0.8.0; DamageSim3D's docs/placed-ship.md, Pulsar's plan §9.5).** When the scene has a hull body
+  (`ShipScene.Hull`, for its diameter D) and at least one component has zone solids, DamageSim3D's ship is Pulsar's ship, in
+  Pulsar's frame (+X nose, +Y port, +Z up, the layout's origin):
+  * Hull (`ShipSpec.Stations`, `SceneTranslator.StationsOf`): one station per distinct X of the plan's armour outline (X within
+    1 mm merged), Y from the outline's starboard edge to its port edge there (apart, so a lopsided outline such as a shuttlebay on
+    one side stays lopsided), Z ± the larger |Y| up to D/2 (the hull body's rule). An end narrower than 1 cm
+    (`HullStationSpec.PointTolerance`) is passed as it is with Z half 0, and DamageSim3D makes it an exact point (0.9.0; the
+    wrapper rounded it to a point itself before); a flat end is a cap. Inner stations are at least 5 mm across. `HeightM` = D.
+  * Bulkheads (`ShipSpec.BulkheadX`, `BulkheadsOf`): Pulsar's designs have no transverse bulkheads, so DamageSim3D's four
+    (5, 32, 64, 84% of the hull from aft) are each moved to the nearest stretch of X that no placed component covers (0.1 m
+    clear), if one is within a tenth of the length; otherwise it stays. Closer than 0.5 m to an end or another: dropped.
+  * Solids (`ComponentSpec.Solids`, `SolidsOf`): each slot block's zone solid (`ModuleVolume3D.Solid`, contract 1.6.0) copied
+    field for field (Column → Box, elliptic when round; Cylinder; Sphere; Bell with its profile; hollows), its material key, and
+    for stored fuel or cargo `IsContents` with the block's own span: a bipropellant tank is its wall, the fuel aft and the
+    oxidiser fore, each with its own material. A contents block carries Pulsar's stored mass as `SolidSpec.ContentsMassKg`
+    (0.9.0), so a hold with 2 t of tungsten is 2 t in DamageSim3D, not a full hold (DamageSim3D clamps a mass over the full block,
+    with a warning). An empty contents block is left out; a block without a solid is its bounding box.
+    A slot with no solid at all is packed by DamageSim3D round the placed ones.
+  * Phase 7 fields: `ContentsKey` = the tank's fuel's own key (the oxidiser is its own block and, with `OxidiserFraction`, feeds
+    the air when it leaks), `SelfOxidisedFraction` = the goods' mass-weighted `MaterialProfile.SelfOxidisedFraction` (null
+    when none gives one, as for every Pulsar tank today), `BurnableMassKg` / `BurnableMaterialKey` = the slot's non-goods
+    blocks whose material burns to an oxide (a heat of combustion and a `CombustionProductKey`: aluminium, magnesium, titanium,
+    lithium), the heaviest one's key.
+  * Metal fire (0.9.0, DamageSim3D 6e75361): a hit only lights it (DamageSim3D's ignition record, block -1 and 0 kg, which the
+    wrapper never reads a mass from). The structure (`ShipDamageState.BurnableKg`) burns over game time: in the gas simulation's
+    air, or with `ds3d.gas` off at the normal-air rate (`GasFireSim.BurnMetalWithoutGas`, no fire damage) until it is gone. While
+    one burns the captured state says `ChangesOverTime`, and what burned since the last resolve is `StructureLost` (below).
+  * Not placed (no hull body, too few outline points, no component with solids, or DamageSim3D's `ValidatePlaced` refuses it):
+    the old path above, and the reason is logged once per scene ("design ... is not placed (...)").
 
 ## Hits: Pulsar events → ShotRequest
 
@@ -97,7 +123,8 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
 
 Direction: the shot keeps the hit's direction (azimuth and elevation of where it comes from). Aim: DamageSim3D lays modules out
 itself, so the hit's line is cast through Pulsar's slot boxes; the first slot it crosses is found and the shot is aimed at the same
-relative point of that slot's DamageSim3D module. A line that crosses no slot is aimed at its closest point to the ship's centre.
+relative point of that slot's DamageSim3D module. A placed module stands where Pulsar laid it out, so a shot into it is aimed at the
+middle of the line's run through the slot, unchanged. A line that crosses no slot is aimed at its closest point to the origin.
 Each hit's seed is SplitMix64(batch seed, hit index).
 
 ## Results: HitReplay3D + ShipDamageState → DamageResult
@@ -113,8 +140,22 @@ Each hit's seed is SplitMix64(batch seed, hit index).
   hull, layer and bulkhead plate as a triangle over shared corners, with zone, material key, mm, RHA mm and hits so far; every
   module's box, name, category and max HP), one record per shot (verdict, first impact, fragment counts, typed events with
   the module they happened in, solve time) and every module's HP before and after the batch with its fire, leak and
-  detonation flags. Pulsar's Hit Replay window draws the 3D X-ray from them.
-* `ContentsLost` (0.6.0, contract 1.6.0; with the gas simulation on): for each fuel tank module whose fuel in the gas
+  detonation flags (fire includes a metal fire, leaking a breached contents block). Pulsar's Hit Replay window draws the 3D X-ray
+  from them. A placed module also carries its solids (`ReplayModule3D.Solids`, contract 1.7.0: each a `ZoneSolid3D` with its
+  span, material key and contents flag), and each shot's contents lost at the hit is a `ContentsLost` event (and a moment) at the
+  module's middle, noted "lox: 105.6 t vented" (Pulsar's kg from 0.9.0). A metal fire's ignition is the shot's `MetalFire` event
+  only: no tonnage at the hit.
+* `ContentsLost` of a placed module with contents blocks (0.8.0; gas on or off): DamageSim3D's phase 7 takes each hit's loss
+  out of the block it holed (the hit's HP share, plus 5% on the block's first breach, all of it if the module is destroyed;
+  vented below 100 kg/m³ or a boiling point below 250 K, else spilled; DamageSim3D's provisional constants). Per material, the
+  share of the kg left that went since the last resolve is that share of the slot's Pulsar blocks of that material, so a holed
+  LOX half loses LOX and the methane half keeps its methane. From 0.9.0 a block holds Pulsar's mass (each `PrepareScene` sets
+  the session's blocks to what Pulsar stores now: fuel burned, cargo moved), so the share is DamageSim3D's own kg; it stays a
+  share for a block DamageSim3D clamped to full, as the contract asks.
+* `StructureLost` (0.9.0, contract 1.8.0): each module's burnable structure that burned since the last resolve (slot, the
+  structure's material key, kg). It is mostly found by the empty batch Pulsar sends when it brings the ship up to date. Pulsar
+  takes it off the ship's dry mass.
+* `ContentsLost` of any other fuel tank (0.6.0, contract 1.6.0; with the gas simulation on): for each fuel tank module whose fuel in the gas
   simulation (`CoarseBlock.TotalFuel`: liquid and vapour in the module's block) went down since the last resolve (it leaked into
   the hull or to space, or burned), that share of each of the slot's fuel blocks in Pulsar's scene. DamageSim3D fills a tank from
   its own rule (`GasFireConfig.FuelMassFraction` × module mass, capped by the volume), not from what Pulsar stores, so only the
@@ -126,14 +167,17 @@ Each hit's seed is SplitMix64(batch seed, hit index).
 ## State between hits
 
 One DamageSim3D `DamageSession` per ship: module hit points, holes, the air and fuel in every compartment, fires. It runs on
-Pulsar's game clock (seconds) and persists through the engine blob (`DamageCaps.StateBlob`, schema 3) as a DamageSim3D snapshot
+Pulsar's game clock (seconds) and persists through the engine blob (`DamageCaps.StateBlob`, schema 4) as a DamageSim3D snapshot
 (`SaveSnapshot`, DamageSim3D's docs/snapshots.md): the whole state and clock, exact, its size bounded by how much is damaged, not by
-the number of hits. The blob also holds the ship's material table and the content hash of each materials-file entry it used.
+the number of hits. The blob also holds the ship's material table, the content hash of each materials-file entry it used, and (schema 4) the
+contents mass each contents block was built with: DamageSim3D's fingerprint holds it, so a load rebuilds the model with those
+masses and then sets the blocks to Pulsar's stores; a tank being drawn down does not drop the session.
 A load rebuilds the model from the scene and the materials database and loads the snapshot with the same gas config; a snapshot
 of another model or config is refused (DamageSim3D's model fingerprint covers the material table and the entries in use, so a
 changed Pulsar profile or a changed materials-file entry refuses it), logged with the materials that changed, and the ship starts
 from Pulsar's health alone. A live session is kept in a process-wide cache under its blob's SHA-256, so the next batch normally
-loads nothing. Blobs of plugin 0.1.0 (schemas 1 and 2) are of another engine version and are dropped by Pulsar; health is kept.
+loads nothing. Blobs of plugin 0.1.0 (schemas 1 and 2) and of 0.2.0 to 0.8.0 (schema 3) are of another engine version and are
+dropped by Pulsar once; health is kept.
 
 Game time: fire and gas go on over elapsed game time, not on a tick. `PrepareScene` brings the session up to
 `ShipDamageState.AsOf` (`AdvanceTo`), `Resolve` up to the batch's `GameTime`, and each hit is fired at that time. While a fire
@@ -151,6 +195,13 @@ closed, air back). A slot less healthy (another engine's damage) has its hit poi
 | `ds3d.gas` | `true` | adaptive gas and fire simulation |
 | `ds3d.armourScale` | 1 | Pulsar armour mm multiplier (DamageSim3D's presets use 15) |
 | `ds3d.hpScale` | 1 | module hit point multiplier |
+| `ds3d.fire.oxygenExponent` | 1 | burn rate ∝ (O₂ share / air's)^n (`GasFireConfig.OxygenBurnRateExponent`, Marie's docs/fire.md) |
+| `ds3d.fire.enrichedFlameGainK` | 800 | flame temperature cap gain, K, from air to pure O₂ (`EnrichedFlameTemperatureGain`) |
+| `ds3d.fire.enrichedIgnitionDrop` | 0.25 | ignition temperature drop from air to pure O₂ (`EnrichedIgnitionDrop`) |
+
+All three at 0 give the fire model from before oxygen counted (DamageSim3D c993db1). Materials: a scene profile's
+`OxidiserFraction` (contract 1.7.0; Pulsar's LOX gives 1) becomes `MaterialSpec.OxidiserFraction`, so leaked LOX enters the
+compartment's air (vented if the space is under 5 kPa, at most 3 atm) and feeds fires there.
 
 ## Cost
 

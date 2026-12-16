@@ -221,14 +221,11 @@ Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³;
 
 ### Hit Replay play test: what is still wrong
 
-2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Still open:
+2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Fixed on `replay-camera`: the plan arrows stopping short of the hull, a 3-hit combined replay in 3 parts, the export pacing (now seconds per hit). Still open:
 - **Cease fire on one fire control stands the whole ship down.** `SetOpenFireControlOrder` (CeaseFire) removes the ship's `GenericFiringWeaponsDB`, so the other fire controls stop too though they still say engaging. `GenericFiringWeaponsDB.RemoveWeapons` could drop just that fire control's weapons. Behaviour change: ask Jon.
-- **Plan view hit arrows stop short of the hull.** `DamageReplayWindow.HullPoint` aims at the scene's box (`ShipW` x `ShipH`), not the armour outline, so each arrow ends about 40 px outside the drawn hull.
 - **Plan view: DamageSim3D's rays and Pulsar's arrows do not line up along the ship.** The test hit's third shell is aimed at x = -0.3 L; its engine rays enter near -0.1 L. DamageSim3D uses its own hull and packs its own modules (§9.5 of the full-integration plan), so its frame is not the plan's. Not looked into further.
 - **DamageSim3D destroys modules after its last frame.** In the test hit, Crew Quarters r1.1 is 94.1 HP in the last frame (t = 0.074 s) and destroyed in the module status and the result. The viewer now shows the final status from the last frame on; the frames themselves are the engine's (for Marie).
 - **One 0.5 kg slug at 15 km/s destroys five modules on the Donnager** (both 3000 m³ fuel tanks and three crew quarters, by fire and leaks). Engine balance; for Marie and Jon to judge.
-- **Combined replay of 3 hits on one ship is 3 parts.** Each hit changes the scene hash (destroyed modules), so `DamageReplayMerge` starts a new segment each time; the hits play one after another instead of in one picture.
-- **Export pacing.** A 2 s, 6-hit combined fight replay exports as a 49.6 s video (0.6 s per engine frame step). See open question 5 of the replay-export report.
 - **System map at Ceres:** thick, jagged vertical blue bars under ship stacks at close zoom (an orbit line at extreme zoom?). Not looked into.
 
 
@@ -263,3 +260,19 @@ Lesson for steering a missile onto the ground: resolve the strike from a predict
 ### The Dart's booster sits at its nose
 
 2026-12-16, job missile-damage. `MissileBody.Compute` and `MissileSceneBuilder` lay a missile's parts nose first in component order, and the Expanse Flashpoint Dart lists its SRB before its warhead (`ExpanseFlashpointStart`, `new OrdnanceDesign(info, "Dart", …, (dartSrb, 1), (frag, 1))`), so the Dart is drawn and hit with its motor at the nose and its warhead behind. Either order the parts payload first in those two, or have the body put the engine aft whatever the order. Not changed: it moves the Dart's picture and its damage scenes.
+
+### Saves from before 2026-12-12 no longer load
+
+2026-12-16, job ds3d-placed-hulls. `PhasePoint` moved from `GameEngine.Damage` to `Pulsar4X.Blueprints` (`e5700c83e`), and a save keeps the old `$type` (`FactionInfoDB` ... `LockedArmor.<armour>.TriplePoint`). Loading any save in Jon's Saves folder from 2026-12-05 or 2026-12-11 (`GameSetup.LoadSave`) throws `Could not find type 'GameEngine.Damage.PhasePoint'`. A type-name map in the save's serialisation binder would let them load. Not changed.
+
+### A destroyed component drops the DamageSim3D session, and a wreck's metal fire with it
+
+2026-12-16, job ds3d-feedback. `ShipSceneBuilder.Build` leaves out a slot whose component is gone, so the scene hash changes after any component is destroyed and `ShipDamageState.BlobMatches` fails at the next batch: the DamageSim3D wrapper starts a fresh session from Pulsar's health. Holes, air, fires and a destroyed magazine's metal fire (which DamageSim3D 0.9.0 burns over game time) end there; `BringUpToDate` resolves at most once after the hit that destroyed it. Seen in the autotest's logs: the Truman's destroyed magazine would burn 20 t over five days if the ship were left alone. Carrying the session across a lost slot (the wrapper keeping its model when the new scene is the old one less some slots) is a wrapper and contract change: ask first.
+
+### Stock tanks hold more than their DamageSim3D contents solids
+
+2026-12-16, job ds3d-feedback. With DamageSim3D 0.9.0 taking Pulsar's stored mass (`SolidSpec.ContentsMassKg`), the engine clamps a full stock methalox tank to about 84.6 % of what Pulsar stores (Tanker 1500 m³: 800.3 of 945.5 t LOX, 240.1 of 283.7 t methane), because the contents solid is the hollow inside the tank's wall, smaller than the store's volume. A full `ntp` tank is clamped to a sixth (60 of 360 t), because `ntp` is 360 kg/m³ against `lh2`'s 70.85 (see "Fuel resource densities that do not match their PartMats"). Pulsar's stores still lose the right share (the wrapper reports shares), but the engine's own spill and burn use the clamped mass. Either the contents hollow should hold the store's volume (`ZoneSolids`) or the store's volume should be what the hollow holds: a layout or data choice, ask first.
+
+### A mod's partial edit resets the entry's number and bool fields
+
+2026-12-14. Seen on `mod-data-cleanup` while splitting iodine from hydrogen sulphide. `ModLoader.ApplyModGeneric` copies every non-null property of an edit onto the existing entry. A `double`, `int` or `bool` is never null, so an edit that names only `Weight` of a gas also sets its `BoilingPoint`, `MeltingPoint`, `MinGravity` and the rest to 0 or false. `GasIdMigrationTests.AModThatEditsAnOldId_EditsTheRenamedGas` only checks a string field is kept. The new gas fields `MinTemperature` and `TraceOnly` are nullable to avoid it. Fix would be to apply only the fields present in the JSON payload. Not fixed.

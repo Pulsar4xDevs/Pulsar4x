@@ -44,6 +44,10 @@ namespace Pulsar4X.Client
         /// <summary>With <see cref="Flag"/>: a point defence round on a bare Dart and on an armoured one, through DamageSim3D (<see cref="PointDefenceScript"/>).</summary>
         public const string PointDefenceFlag = "--dev-autotest-missile-pd";
         const string StrikeScenario = "Pulsar4x.Scenario.OrbitalStrikeQA";
+        /// <summary>With <see cref="Flag"/>: the DamageSim3D X-ray of the Truman, the Tachi and the Tanker, a hit on the Tanker's tank (<see cref="PlacedHullsScript"/>).</summary>
+        public const string PlacedHullsFlag = "--dev-autotest-placed-hulls";
+        /// <summary>With <see cref="Flag"/>: the Hit Replay camera across the hits of a combined replay and its three modes instead (<see cref="CameraScript"/>).</summary>
+        public const string CameraFlag = "--dev-autotest-replay-camera";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -83,15 +87,19 @@ namespace Pulsar4X.Client
 
         public static bool PointDefenceFrom(string[] args) => args.Any(a => string.Equals(a, PointDefenceFlag, StringComparison.OrdinalIgnoreCase));
 
+        public static bool PlacedHullsFrom(string[] args) => args.Any(a => string.Equals(a, PlacedHullsFlag, StringComparison.OrdinalIgnoreCase));
+
+        public static bool CameraFrom(string[] args) => args.Any(a => string.Equals(a, CameraFlag, StringComparison.OrdinalIgnoreCase));
+
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false)
+            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -703,6 +711,199 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
+        /// The placed hulls play test (<see cref="PlacedHullsFlag"/>): in the MCRN Flashpoint start the Truman and the Tachi, in the
+        /// Warp Tech start the Tanker (the scenario's own ship of the design, fuelled, else one built new beside a colony), each given
+        /// the DamageSim3D test hit and one shot into each half of a bipropellant fuel tank, then the Hit Replay's Plan tab, its 3D
+        /// X-ray from four sides, and the Events and Modules tabs. Logs each batch's wall time and each shot's solve time. Nothing is applied.
+        /// </summary>
+        IEnumerable<int> PlacedHullsScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            foreach (var (scenario, designs) in new[]
+                     {
+                         (Scenario, new[] { "Truman-class Dreadnought", "Tachi-class Corvette" }),
+                         (ColonyScenario, new[] { "Tanker", "Sanctum Adroit Gunship", "Freighter" }),
+                     })
+            {
+                Log($"Starting {scenario}");
+                var activation = lifecycle.QuickstartScenario(scenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+                var game = lifecycle.Game!;
+                game.Settings.EnforceSingleThread = true;
+                _state.ActivateGameUI(activation);
+                MainMenuItems.GetInstance().SetActive(false);
+                Log("Damage engines: " + string.Join(", ", game.Damage.Registry.Engines.Select(e => $"{e.Id} {e.Version}")));
+                foreach (var m in game.Damage.PluginMessages)
+                    Log("plugin: " + m);
+                yield return 30;
+                var viewer = DamageReplayWindow.GetInstance();
+                viewer.SetActive();
+                yield return SettleFrames;
+                foreach (string name in designs)
+                {
+                    var owner = game.Factions.Values.FirstOrDefault(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.Any(d => d.Name == name));
+                    if (owner == null)
+                    {
+                        Log($"No faction has the design {name}");
+                        continue;
+                    }
+                    var design = owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.First(d => d.Name == name);
+                    var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+                        .First().GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+                    // A ship of the design the scenario starts with (the Tanker I is full of methalox), else a new one. The Gunship is
+                    // always new, beside the colony as in DamageSim3DPluginTests, so its raking shot is the same line.
+                    var ship = (name == "Sanctum Adroit Gunship" ? null : game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+                                   .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault())
+                               ?? ShipFactory.CreateShip(design, owner, planet, name + " (X-ray)");
+                    // The Freighter's hold gets a little of the densest good it takes (a nearly empty hold).
+                    if (name == "Freighter")
+                        Log(FillHoldNearlyEmpty(game, ship, 2000));
+                    var scene = ShipSceneBuilder.Build(ship);
+                    // The Gunship: the raking railgun round of DamageSim3DPluginTests (0.5 kg at 15 km/s from port). The Freighter: one
+                    // slug into its hold. The others: the test hit and one slug into each half of a bipropellant tank.
+                    var hits = name == "Sanctum Adroit Gunship"
+                        ? new List<Pulsar4X.Damage.Abstractions.DamageEvent> { new Pulsar4X.Damage.Abstractions.KineticHit(
+                            ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Pulsar4X.Orbital.Vector3(0, 1, 0)), 0.5,
+                            new Pulsar4X.Damage.Abstractions.Vec3d(0, -15000, 0), SourceId: "dev-test-railgun") }
+                        : name == "Freighter"
+                            ? (HoldHits(scene) ?? Array.Empty<Pulsar4X.Damage.Abstractions.DamageEvent>()).ToList()
+                            : DamageSim3DTestHit.Hits(DamageReplayRecord.SnapshotOf(scene).WidthM).Concat(TankHits(scene) ?? Array.Empty<Pulsar4X.Damage.Abstractions.DamageEvent>()).ToList();
+                    foreach (var b in scene.Slices[0].Blocks.Where(b => b.Bond == Pulsar4X.Damage.Abstractions.BondKind.Loose && b.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Cargo))
+                        Log(FormattableString.Invariant($"{name}: hold {b.SlotId} holds {b.MassKg:0} kg of {b.MaterialKey}"));
+                    string tag = FileSafe(name.Split(' ')[0].Split('-')[0]).ToLowerInvariant();
+                    string? problem = viewer.AutotestRunTestHit(ship, hits);
+                    var result = DamageSim3DTestHit.LastResult;
+                    Log(FormattableString.Invariant($"{name}: {hits.Count} hits, {problem ?? "ok"}, {result?.EngineId} {result?.Status}, {result?.Components.Count(c => c.Destroyed)} components destroyed, {result?.Components.Count(c => !c.Destroyed)} damaged, wall {DamageSim3DTestHit.LastWallTime.TotalMilliseconds:0.0} ms, solve µs per shot: ")
+                        + string.Join(", ", (result?.Replay?.Shots ?? Array.Empty<Pulsar4X.Damage.Abstractions.ReplayShot>()).Select(s => FormattableString.Invariant($"{s.SolveMicroseconds:0}"))));
+                    var model = result?.Replay?.Model;
+                    if (model != null)
+                        Log(FormattableString.Invariant($"{name}: model L {model.LengthM:0.00} beam {model.BeamM:0.00} H {model.HeightM:0.00}, {model.Plates.Count} plates ({model.Plates.Count(p => p.Bulkhead)} bulkhead), {model.Modules.Count} modules ({model.Modules.Count(m => m.Solids != null)} placed, {model.Modules.Sum(m => m.Solids?.Count ?? 0)} solids)"));
+                    foreach (var c in result?.ContentsLost ?? Array.Empty<Pulsar4X.Damage.Abstractions.ContentsLoss>())
+                        Log(FormattableString.Invariant($"{name}: contents lost {c.SlotId} {c.MaterialKey} {c.LostKg:0} kg"));
+                    foreach (var e in (result?.Replay?.Shots ?? Array.Empty<Pulsar4X.Damage.Abstractions.ReplayShot>()).SelectMany(s => s.Events)
+                                 .Where(e => e.Kind is "ContentsLost" or "MetalFire" or "FuelFire" or "FuelLeak"))
+                        Log($"{name}: event {e.Kind} {e.SlotId} {e.Note}");
+                    if (!viewer.AutotestMaximised)
+                        viewer.AutotestToggleMaximised();
+                    viewer.AutotestShowTab("Plan");
+                    yield return SettleFrames;
+                    Shot($"{tag}-plan");
+                    yield return 2;
+                    viewer.AutotestShowTab("3D X-ray");
+                    yield return SettleFrames;
+                    Shot($"{tag}-xray-iso");
+                    yield return 2;
+                    // The hull and the modules from above and from the side before the first shot (no rays), then low after it.
+                    foreach (var (view, yaw, pitch, step) in new[] { ("top", 90f, 89.5f, 0), ("side", 90f, 5f, 0), ("low", 210f, 18f, -1) })
+                    {
+                        viewer.AutotestSetStep(step);
+                        viewer.AutotestXRayView(yaw, pitch, view == "low" ? 0.8f : 1f);
+                        yield return SettleFrames;
+                        Shot($"{tag}-xray-{view}");
+                        yield return 2;
+                    }
+                    foreach (var tab in new[] { "Events", "Modules" })
+                    {
+                        viewer.AutotestShowTab(tab);
+                        yield return SettleFrames;
+                        Shot($"{tag}-{tab.ToLowerInvariant()}");
+                        yield return 2;
+                    }
+
+                    // A metal fire lit by the hits, followed over game time (the ship left alone, as Pulsar brings it up to date).
+                    if (!(result?.Replay?.Shots ?? Array.Empty<Pulsar4X.Damage.Abstractions.ReplayShot>()).SelectMany(s => s.Events).Any(e => e.Kind == "MetalFire"))
+                        continue;
+                    var afters = new[] { TimeSpan.FromSeconds(100), TimeSpan.FromHours(1), TimeSpan.FromDays(1), TimeSpan.FromDays(5) };
+                    foreach (bool gas in new[] { true, false })
+                    {
+                        var steps = DamageSim3DTestHit.RunOverTime(game, ship, hits, afters, -3, gas);
+                        var total = new Dictionary<string, double>(StringComparer.Ordinal);
+                        foreach (var (after, stepResult, record, changes) in steps)
+                        {
+                            foreach (var l in stepResult.StructureLost ?? Array.Empty<Pulsar4X.Damage.Abstractions.StructureLoss>())
+                                total[l.SlotId] = total.GetValueOrDefault(l.SlotId) + l.LostKg;
+                            var fires = record?.Replay.Modules?.Where(m => m.OnFire).Select(m => m.SlotId).ToList() ?? new List<string>();
+                            Log(FormattableString.Invariant($"{name}: burn gas={(gas ? "on" : "off")} +{after}: {stepResult.StructureLost?.Sum(l => l.LostKg) ?? 0:0.0} kg burned this step, ")
+                                + FormattableString.Invariant($"{total.Values.Sum():0.0} kg in all; on fire {fires.Count}; still changing {changes}; by slot: ")
+                                + string.Join(", ", total.OrderByDescending(kv => kv.Value).Take(6).Select(kv => FormattableString.Invariant($"{kv.Key} {kv.Value:0.0}"))));
+                            if (after == TimeSpan.FromDays(1) && !gas && record != null)
+                            {
+                                viewer.AutotestShowRecord(record);
+                                viewer.AutotestShowTab("Modules");
+                                yield return SettleFrames;
+                                Shot($"{tag}-burn-1d-gasoff-modules");
+                                yield return 2;
+                                viewer.AutotestShowTab("3D X-ray");
+                                viewer.AutotestSetStep(-1);
+                                viewer.AutotestXRayView(210f, 18f, 0.8f);
+                                yield return SettleFrames;
+                                Shot($"{tag}-burn-1d-gasoff-xray");
+                                yield return 2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Puts about <paramref name="kg"/> of the densest good its hold takes into <paramref name="ship"/>'s cargo store (through the
+        /// engine's internal CargoMath.AddCargoByUnit, by reflection: a dev tool), and says what it did.
+        /// </summary>
+        static string FillHoldNearlyEmpty(Game game, Entity ship, double kg)
+        {
+            if (!ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargo))
+                return "no cargo store";
+            var hold = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+                .Select(c => c.Design.TryGetAttribute<Pulsar4X.Storage.CargoStorageAtb>(out var atb) ? atb : null)
+                .FirstOrDefault(a => a != null && a.StoreTypeID != ShipDesignLayout.FuelStoreTypeId);
+            if (hold == null)
+                return "no cargo hold";
+            var good = game.Factions.Values.First(f => f.Id == ship.FactionOwnerID).GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.CargoGoods.GetAll().Values
+                .Where(g => g.CargoTypeID == hold.StoreTypeID && g.MassPerUnit > 0 && g.VolumePerUnit > 0)
+                .OrderByDescending(g => g.MassPerUnit / g.VolumePerUnit).FirstOrDefault();
+            if (good == null)
+                return $"no good for store {hold.StoreTypeID}";
+            long units = Math.Max(1, (long)Math.Round(kg / good.MassPerUnit));
+            var add = typeof(Pulsar4X.Storage.CargoStorageDB).Assembly.GetType("Pulsar4X.Storage.CargoMath")!
+                .GetMethod("AddCargoByUnit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            long added = (long)add.Invoke(null, new object[] { cargo, good, units })!;
+            return FormattableString.Invariant($"Freighter hold: added {added} units of {good.Name} ({added * good.MassPerUnit} kg, {good.MassPerUnit / good.VolumePerUnit:0} kg/m³)");
+        }
+
+        /// <summary>One 0.5 kg slug at 3 km/s from port into the middle of a cargo hold's contents block, or null when there is none.</summary>
+        static IReadOnlyList<Pulsar4X.Damage.Abstractions.DamageEvent>? HoldHits(Pulsar4X.Damage.Abstractions.ShipScene scene)
+        {
+            var hold = scene.Geometry3D?.Modules.FirstOrDefault(v => v.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Cargo && v.MassKg > 0);
+            if (hold == null)
+                return null;
+            var port = new Pulsar4X.Damage.Abstractions.Vec3d(0, -1, 0);
+            return new Pulsar4X.Damage.Abstractions.DamageEvent[]
+            {
+                new Pulsar4X.Damage.Abstractions.KineticHit(new Pulsar4X.Damage.Abstractions.ImpactGeometry(null,
+                    new Pulsar4X.Damage.Abstractions.Vec3d(hold.CenterM.X, hold.CenterM.Y, 0) - port * 1000, port), 0.5, port * 3000, SourceId: "dev-test-hold"),
+            };
+        }
+
+        /// <summary>
+        /// Two 0.5 kg slugs at 3 km/s from port into a bipropellant fuel tank (one into each half: the oxidiser block's middle and
+        /// the fuel block's), or null when the ship has no fuel tank with two fuel blocks.
+        /// </summary>
+        static IReadOnlyList<Pulsar4X.Damage.Abstractions.DamageEvent>? TankHits(Pulsar4X.Damage.Abstractions.ShipScene scene)
+        {
+            var tank = scene.Modules?.FirstOrDefault(m => m.Role == Pulsar4X.Damage.Abstractions.ModuleRole.FuelTank
+                && scene.Geometry3D!.Modules.Count(v => v.SlotId == m.SlotId && v.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Fuel) >= 2);
+            if (tank == null)
+                return null;
+            var port = new Pulsar4X.Damage.Abstractions.Vec3d(0, -1, 0);
+            return scene.Geometry3D!.Modules.Where(v => v.SlotId == tank.SlotId && v.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Fuel)
+                .Select(v => (Pulsar4X.Damage.Abstractions.DamageEvent)new Pulsar4X.Damage.Abstractions.KineticHit(
+                    new Pulsar4X.Damage.Abstractions.ImpactGeometry(null, new Pulsar4X.Damage.Abstractions.Vec3d(v.CenterM.X, v.CenterM.Y, 0) - port * 1000, port),
+                    0.5, port * 3000, SourceId: "dev-test-tank"))
+                .ToList();
+        }
+
+        /// <summary>
         /// The doom asteroid play test (<see cref="DoomFlag"/>): the Doom Asteroid Impact start, the clock run to Ellie's impact (the
         /// game's own processor strikes Earth's colonies and stores the Hit Replay with the cinematic), then the viewer's Impact tab at its
         /// key moments, a free-camera view, and an MP4 of the cinematic.
@@ -872,6 +1073,113 @@ namespace Pulsar4X.Client
             yield return 4;
             foreach (int w in Export(viewer, video))
                 yield return w;
+        }
+
+        /// <summary>
+        /// The replay camera play test (<see cref="CameraFlag"/>): five hits on one ship within the merge window (three DamageSim3D
+        /// hits, one by the simple engine, one more DamageSim3D hit: a combined replay of three segments, a 3D one, a plan, a 3D one),
+        /// the X-ray camera turned and zoomed by script, then Play all on screen with a screenshot as each hit starts and part way
+        /// through it, and an MP4 of it in each camera mode (Free, Follow target, Auto-frame each hit). The log gives the camera at
+        /// each hit and where each hit starts in the videos. The camera settings are put back at the end.
+        /// </summary>
+        IEnumerable<int> CameraScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {Scenario}");
+            var activation = lifecycle.QuickstartScenario(Scenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            var system = game.Systems.Single(s => s.ID == activation.SystemId);
+            // Every task force holds fire, so only the script's hits are recorded.
+            foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.IsValid && s.HasDataBlob<GenericFiringWeaponsDB>()))
+                foreach (var fc in ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()))
+                    SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.UniqueID, SetOpenFireControlOrder.FireModes.CeaseFire);
+            var target = DamageSim3DTestHit.PickShip(game) ?? throw new InvalidOperationException("no ship to hit");
+            var at = target.GetDataBlob<PositionDB>().AbsolutePosition;
+            _state.ActivateGameUI(activation with { CameraPositionM = new Vec3(at.X, at.Y, at.Z), CameraZoom = 5e9f });
+            _state.Camera.PinToEntity(target.Id, activation.SystemId, _state);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 30;
+
+            double length = DamageReplayRecord.SnapshotOf(ShipSceneBuilder.Build(target)).WidthM;
+            var hits = DamageSim3DTestHit.Hits(length);
+            string engine = game.Settings.DamageEngineId;
+            var start = game.TimePulse.GameGlobalDateTime;
+            var plan = new[] { (Hit: hits[0], Engine: engine), (Hit: hits[1], Engine: engine), (Hit: hits[2], Engine: engine), (Hit: hits[0], Engine: "simple"), (Hit: hits[1], Engine: engine) };
+            for (int i = 0; i < plan.Length; i++)
+            {
+                if (i > 0)
+                    StepTo(game, start.AddSeconds(i));
+                game.Settings.DamageEngineId = plan[i].Engine;
+                var applied = game.Damage.ResolveAndApply(target, new[] { plan[i].Hit }, null, "Autotest");
+                Log($"Hit {i + 1} on {NameOf(target)} at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}: {applied.Result.EngineId} {applied.Result.Status}; replays held {game.Damage.Replays.Count}");
+            }
+            game.Settings.DamageEngineId = engine;
+
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            viewer.AutotestToggleMaximised();
+            viewer.AutotestCamera(ReplayCameraMode.Free, 0.75f, 4f);
+            yield return SettleFrames;
+            if (!viewer.AutotestSelectNewestGroup(target.Id))
+            {
+                Log("No combined replay to select");
+                yield break;
+            }
+            viewer.AutotestShowTab("3D X-ray");
+            yield return SettleFrames;
+            foreach (var (hit, seconds, kind) in viewer.AutotestHitStarts())
+                Log(FormattableString.Invariant($"Hit {hit} starts {seconds:0.000} s into the video ({kind})"));
+            Log($"Camera framed: {viewer.AutotestXRayPose}");
+            Shot("cam-01-framed");
+            yield return 2;
+            // The player turns the ship round and zooms in.
+            viewer.AutotestXRayView(40f, 55f, 0.55f);
+            yield return SettleFrames;
+            Log($"Camera moved by the script: {viewer.AutotestXRayPose}");
+            Shot("cam-02-moved");
+            yield return 2;
+
+            // Play all on screen in Free mode: a screenshot as each hit starts and 1.5 s into it.
+            viewer.AutotestPlayAll();
+            var seen = (Segment: -1, Hit: -1);
+            var sw = Stopwatch.StartNew();
+            int frames = 0;
+            while (viewer.AutotestPlaying && sw.Elapsed.TotalSeconds < 120)
+            {
+                yield return 1;
+                frames++;
+                var now = viewer.AutotestShownHit;
+                if (now != seen)
+                {
+                    seen = now;
+                    frames = 0;
+                    Log($"Screen: segment {now.Segment + 1}, hit {now.Hit}: camera {viewer.AutotestXRayPose}");
+                    Shot($"cam-03-screen-hit{now.Hit}-start");
+                }
+                else if (frames == 90)
+                    Shot($"cam-03-screen-hit{now.Hit}-later");
+            }
+            yield return 2;
+            Log($"Played to the end in {sw.Elapsed.TotalSeconds:0.0} s; camera {viewer.AutotestXRayPose}");
+            Shot("cam-04-screen-end");
+            yield return 2;
+
+            foreach (int w in Export(viewer, "combined-camera"))
+                yield return w;
+            viewer.AutotestCamera(ReplayCameraMode.FollowTarget, 0.75f, 2.5f);
+            yield return 2;
+            foreach (var (hit, seconds, kind) in viewer.AutotestHitStarts())
+                Log(FormattableString.Invariant($"Follow / auto-frame videos: hit {hit} starts {seconds:0.000} s ({kind})"));
+            foreach (int w in Export(viewer, "combined-follow"))
+                yield return w;
+            viewer.AutotestCamera(ReplayCameraMode.AutoFrame, 0.75f, 2.5f);
+            yield return 2;
+            foreach (int w in Export(viewer, "combined-autoframe"))
+                yield return w;
+            viewer.AutotestCamera(ReplayCameraMode.Free, 0.75f, (float)ReplayPlayback.DefaultHitSeconds);
+            yield return 2;
         }
 
         /// <summary>Exports what the viewer shows to MP4, waits for it, and copies the video into the folder as <paramref name="name"/>.mp4.</summary>

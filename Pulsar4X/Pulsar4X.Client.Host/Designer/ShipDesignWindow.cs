@@ -16,6 +16,7 @@ using Pulsar4X.Damage;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Movement;
+using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using SDL3;
 
@@ -231,8 +232,8 @@ namespace Pulsar4X.Client
                 _armorNames[i]= armorMat?.Name ?? "Unknown";
                 i++;
             }
-            //TODO: bleed over from mod data to get a default armor...
-            _armor = factionData.Armor["plastic-armor"];
+            // The default armour, else the first one by id when a mod renamed or dropped it; null when the faction has none.
+            _armor = ModDataReferences.PreferredOrFirst(factionData.Armor, CoreIds.DefaultArmor);
             _armorThickness = 3;
         }
 

@@ -5,7 +5,8 @@
 // Pulsar4X and is distributed under Pulsar4X's licence, the GNU General Public License version 3 or later.
 // Changes from the original: it reads Pulsar's engine-neutral replay records (DamageReplay.Model, Shots, Modules, ray kinds)
 // instead of DamageSim3D's types; module health at the playhead comes from the replay's frames; the geometry is built into
-// lists first (Build) and drawn after (Draw), so it can be checked without ImGui; hull colouring by zone; no aim preview.
+// lists first (Build) and drawn after (Draw), so it can be checked without ImGui; hull colouring by zone; no aim preview; a placed
+// module is drawn as its own solids (contract 1.7.0, ReplayModule3D.Solids), not its box.
 
 using System;
 using System.Collections.Generic;
@@ -131,6 +132,15 @@ namespace Pulsar4X.Client
         readonly List<Vector2> _labels = new();
         ReplayModel3D? _edgeModel;
         readonly List<(Vector3, Vector3)> _featureEdges = new();
+
+        /// <summary>A triangle of a placed module's solid, world frame, with its outward normal and whether it is a contents block (and which).</summary>
+        public readonly record struct SolidTri(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, int Contents);
+
+        /// <summary>Segments round a round section, and rings along a sphere.</summary>
+        public const int RingSegments = 16, SphereRings = 8;
+
+        ReplayModel3D? _solidModel;
+        readonly List<(List<SolidTri> Tris, List<(Vector3, Vector3)> Rims)?> _solidMeshes = new();
 
         /// <summary>The last <see cref="Build"/>'s triangles, far to near.</summary>
         public IReadOnlyList<DrawTri> Triangles => _tris;
@@ -293,6 +303,145 @@ namespace Pulsar4X.Client
                     _featureEdges.Add((V(model.Vertices[key.Item1]), V(model.Vertices[key.Item2])));
         }
 
+        /// <summary>Each module's solids as triangles and end rims (null for a module drawn as its box), worked out once per model.</summary>
+        void EnsureSolids(ReplayModel3D model)
+        {
+            if (ReferenceEquals(_solidModel, model))
+                return;
+            _solidModel = model;
+            _solidMeshes.Clear();
+            foreach (var m in model.Modules)
+            {
+                if (m.Solids is not { Count: > 0 } solids)
+                {
+                    _solidMeshes.Add(null);
+                    continue;
+                }
+                var tris = new List<SolidTri>();
+                var rims = new List<(Vector3, Vector3)>();
+                int contents = 0;
+                foreach (var s in solids)
+                    Tessellate(s, s.IsContents ? ++contents : 0, tris, rims);
+                _solidMeshes.Add((tris, rims));
+            }
+        }
+
+        /// <summary>
+        /// One solid (<see cref="ZoneSolid3D"/>, the part between its span's cuts) as triangles with outward normals, and the rims
+        /// of its two ends as lines. A Column is a box (an elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>), a Cylinder a
+        /// prism of <see cref="RingSegments"/> sides, a Sphere <see cref="SphereRings"/> rings, a Bell a ring at each profile
+        /// station. A hollow is not drawn: the X-ray sees the outside, and a tank's contents are solids of their own.
+        /// </summary>
+        public static void Tessellate(ReplaySolid3D solid, int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims)
+        {
+            var z = solid.Solid;
+            var centre = V(z.CenterM);
+            var axis = new Vector3((float)z.AxisM.X, (float)z.AxisM.Y, 0);
+            axis = axis.LengthSquared() > 0 ? Vector3.Normalize(axis) : Vector3.UnitX;
+            var across = new Vector3(-axis.Y, axis.X, 0);
+            float length = (float)z.LengthM, halfW = (float)z.WidthM / 2, halfH = (float)z.HeightM / 2;
+            float from = (float)Math.Clamp(solid.SpanFrom, 0, 1), to = (float)Math.Clamp(solid.SpanTo, from, 1);
+
+            // Stations along the axis (0 aft end .. 1 fore end) and the section's scale there.
+            var stations = new List<(float S, float Scale)>();
+            if (z.Form == SolidForm.Sphere)
+            {
+                for (int k = 0; k <= SphereRings; k++)
+                {
+                    float s = from + (to - from) * k / SphereRings, u = 2 * s - 1;
+                    stations.Add((s, MathF.Sqrt(MathF.Max(0, 1 - u * u))));
+                }
+            }
+            else if (z.Form == SolidForm.Bell)
+            {
+                var profile = z.Profile is { Count: >= 2 } p
+                    ? p.Select(q => ((float)q.X, (float)q.Y)).ToList()
+                    : new List<(float, float)> { (0f, 1f), (1f, 0f) };
+                stations.Add((from, BellWidth(profile, from)));
+                foreach (var (t, w) in profile)
+                    if (t > from && t < to)
+                        stations.Add((t, w));
+                stations.Add((to, BellWidth(profile, to)));
+            }
+            else
+            {
+                stations.Add((from, 1f));
+                stations.Add((to, 1f));
+            }
+
+            bool box = z.Form == SolidForm.Column && !z.Elliptic;
+            int n = box ? 4 : RingSegments;
+            Vector3 Point(float s, float scale, int k)
+            {
+                float a, b;
+                if (box)
+                {
+                    a = k is 0 or 3 ? 1 : -1;
+                    b = k is 0 or 1 ? 1 : -1;
+                }
+                else
+                {
+                    float th = 2 * MathF.PI * k / n;
+                    a = MathF.Cos(th);
+                    b = MathF.Sin(th);
+                }
+                return centre + axis * ((s - 0.5f) * length) + across * (a * halfW * scale) + Vector3.UnitZ * (b * halfH * scale);
+            }
+            void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                var normal = Vector3.Cross(b - a, c - a);
+                if (normal.LengthSquared() < 1e-12f)
+                    return;
+                normal = Vector3.Normalize(normal);
+                tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, outward) < 0 ? -normal : normal, contents));
+            }
+
+            for (int i = 0; i + 1 < stations.Count; i++)
+            {
+                var (s0, k0) = stations[i];
+                var (s1, k1) = stations[i + 1];
+                var mid = centre + axis * (((s0 + s1) / 2 - 0.5f) * length);
+                for (int k = 0; k < n; k++)
+                {
+                    Vector3 p00 = Point(s0, k0, k), p01 = Point(s0, k0, (k + 1) % n), p10 = Point(s1, k1, k), p11 = Point(s1, k1, (k + 1) % n);
+                    var outward = (p00 + p01 + p10 + p11) / 4 - mid;
+                    Add(p00, p01, p11, outward);
+                    Add(p00, p11, p10, outward);
+                }
+            }
+            foreach (var (s, scale, sign) in new[] { (stations[0].S, stations[0].Scale, -1f), (stations[^1].S, stations[^1].Scale, 1f) })
+            {
+                if (scale <= 0)
+                    continue;
+                var hub = centre + axis * ((s - 0.5f) * length);
+                for (int k = 0; k < n; k++)
+                {
+                    Vector3 a = Point(s, scale, k), b = Point(s, scale, (k + 1) % n);
+                    Add(hub, a, b, axis * sign);
+                    rims.Add((a, b));
+                }
+            }
+        }
+
+        /// <summary>A bell's width share at <paramref name="t"/> (0 lip .. 1 inlet), straight between profile stations.</summary>
+        static float BellWidth(List<(float T, float W)> profile, float t)
+        {
+            if (t <= profile[0].T)
+                return profile[0].W;
+            for (int i = 1; i < profile.Count; i++)
+                if (t <= profile[i].T)
+                {
+                    var (t0, w0) = profile[i - 1];
+                    var (t1, w1) = profile[i];
+                    return t1 > t0 ? w0 + (w1 - w0) * (t - t0) / (t1 - t0) : w1;
+                }
+            return profile[^1].W;
+        }
+
+        /// <summary>A contents block's colour: the module's category colour, its first block paler, its second towards blue (a bipropellant tank's fuel and oxidiser).</summary>
+        public static Vector3 ContentsColour(Vector3 category, int contents) =>
+            contents % 2 == 1 ? Vector3.Lerp(category, Vector3.One, 0.35f) : Vector3.Lerp(category, new Vector3(0.3f, 0.6f, 1f), 0.65f);
+
         /// <summary>Feature edges of the hull (creases and open edges), worked out once per model.</summary>
         public IReadOnlyList<(Vector3 A, Vector3 B)> FeatureEdges(ReplayModel3D model)
         {
@@ -315,6 +464,7 @@ namespace Pulsar4X.Client
             if (model == null)
                 return;
             EnsureEdges(model);
+            EnsureSolids(model);
             var eye = cam.Eye;
             double end = EndTime(replay);
             var modules = ModuleStateAt(replay, t, Math.Max(end * 0.15, 1e-5));
@@ -362,13 +512,28 @@ namespace Pulsar4X.Client
                 edgeColours[i] = Rgba(col.X, col.Y, col.Z, 0.9f);
                 if (flash > 0f)
                     col = Vector3.Lerp(col, new Vector3(1f, 1f, 0.75f), flash);
+                float alpha = destroyed ? 0.8f : opt.ModuleAlpha + (health < 0.999f ? 0.15f : 0f);
+                if (_solidMeshes[i] is { } mesh)
+                {
+                    // A placed module: its own solids, camera-facing triangles only; contents blocks in their own colour.
+                    foreach (var tri in mesh.Tris)
+                    {
+                        if (Vector3.Dot(tri.Normal, eye - (tri.A + tri.B + tri.C) / 3f) <= 0f)
+                            continue;
+                        if (!cam.Project(tri.A, out var a, out float da) || !cam.Project(tri.B, out var b, out float db) || !cam.Project(tri.C, out var c, out float dc))
+                            continue;
+                        var tc = tri.Contents > 0 && !destroyed ? ContentsColour(health < 0.999f ? col : CategoryColour(m.Category), tri.Contents) : col;
+                        float sh = 0.6f + 0.4f * MathF.Abs(Vector3.Dot(tri.Normal, light));
+                        _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha)));
+                    }
+                    continue;
+                }
                 Corners(m, corners);
                 bool ok = true;
                 for (int k = 0; k < 8; k++)
                     ok &= cam.Project(corners[k], out sc[k], out sd[k]);
                 if (!ok)
                     continue;
-                float alpha = destroyed ? 0.8f : opt.ModuleAlpha + (health < 0.999f ? 0.15f : 0f);
                 AddFace(corners, sc, sd, 0, 2, 6, 4, -Vector3.UnitX, eye, col, alpha, light);
                 AddFace(corners, sc, sd, 1, 5, 7, 3, Vector3.UnitX, eye, col, alpha, light);
                 AddFace(corners, sc, sd, 0, 4, 5, 1, -Vector3.UnitY, eye, col, alpha, light);
@@ -392,6 +557,12 @@ namespace Pulsar4X.Client
             ReadOnlySpan<(int, int)> edges = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)];
             for (int i = 0; i < model.Modules.Count; i++)
             {
+                if (_solidMeshes[i] is { } mesh)
+                {
+                    foreach (var (a3, b3) in mesh.Rims)
+                        Line(cam, a3, b3, edgeColours[i], 1f);
+                    continue;
+                }
                 Corners(model.Modules[i], corners);
                 foreach (var (u, v) in edges)
                     Line(cam, corners[u], corners[v], edgeColours[i], 1f);
@@ -516,7 +687,8 @@ namespace Pulsar4X.Client
             "Ricochet" => Rgba(0.3f, 0.95f, 1f, 1f),
             "NonPenetration" or "Shatter" => Rgba(1f, 0.35f, 0.3f, 1f),
             "AmmoDetonation" or "ReactorBreach" => Rgba(1f, 0.2f, 0.1f, 1f),
-            "FuelFire" => Rgba(1f, 0.55f, 0.1f, 1f),
+            "FuelFire" or "MetalFire" => Rgba(1f, 0.55f, 0.1f, 1f),
+            "ContentsLost" => Rgba(0.55f, 0.8f, 1f, 1f),
             "DebrisCloud" => Rgba(0.85f, 0.5f, 1f, 1f),
             _ => Rgba(1f, 0.9f, 0.5f, 1f),
         };
@@ -536,6 +708,8 @@ namespace Pulsar4X.Client
             "AmmoDetonation" => "AMMO RACK DETONATION!",
             "FuelFire" => "FIRE",
             "FuelLeak" => "FUEL LEAK",
+            "MetalFire" => "METAL FIRE",
+            "ContentsLost" => e.Note != null ? "LOST " + e.Note : "CONTENTS LOST",
             "ReactorBreach" => "REACTOR BREACH",
             "ShellStopped" => "STOPPED",
             "DebrisCloud" => FormattableString.Invariant($"DEBRIS CLOUD {e.VelocityBeforeMs / 1000:F1} km/s"),

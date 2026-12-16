@@ -253,6 +253,12 @@ public sealed record MaterialProfile(
     public bool IsOxidiser { get; init; }
 
     /// <summary>
+    /// Contract 1.7.0. For an oxidiser: kg of O₂ it gives off per kg leaked (liquid oxygen 1, high-test peroxide about 0.47). Null
+    /// when Pulsar's data does not give it: an engine then does not feed this material's leaks into a compartment's air.
+    /// </summary>
+    public double? OxidiserFraction { get; init; }
+
+    /// <summary>
     /// Contract 1.4.0. The key of what burning this material makes (a metal's oxide: alumina, titania, ...), a material of the
     /// scene or of <see cref="ShipScene.MaterialLibrary"/>: all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it.
     /// Null: the engine's own rule (a hydrocarbon's water and carbon dioxide).

@@ -775,3 +775,45 @@ and `SpanTo` and its own `MaterialKey`. A bipropellant tank is two such blocks, 
 * §9.5 asks Marie for a placed ship (stations, bulkheads, module solids).
 * Not done: the engine side of §9.5; `HullOf` still gives a narrow section a half-height of its half-width (parts there can stand
   above it) and a lopsided outline a symmetric hull (open question 10).
+
+**Placed ships (16 Dec 2026, branch `placed-hulls`; wrapper branch `placed-hulls`; not played).**
+
+* Engine vendored at c993db1 (Marie's placed-ship API of §9.5, phase 7 contents and metal fire, oxygen-aware fire). Wrapper 0.8.0
+  (old blobs drop once, health kept; checked by saving a ship with a 0.7.0 blob, loading it and hitting it).
+* Contract 1.7.0 (init-only or new): `MaterialProfile.OxidiserFraction` (basemod lox 1, blended by mass, in the scene hash only when
+  set); `ReplayModule3D.Solids` (`ReplaySolid3D`).
+* Hull: stations from the slice's armour outline, port and starboard apart (open question 10's lopsided outline); Z half is the larger
+  |Y| at the station, at most D/2, at least 5 mm; ends narrower than 1 cm are points. Bulkheads: the old shares (0.05, 0.32, 0.64,
+  0.84 of the length) moved into the nearest gap between placed components, dropped if within 0.5 m of an end or another bulkhead.
+* Components: each block's `ZoneSolid3D` as a `SolidSpec`; a store's fuel and cargo blocks are contents blocks with their own
+  material (a biprop tank's fuel aft, its oxidiser fore); a block without a solid is a box of its bounding box. `ContentsKey` is
+  the fuel's own key; `SelfOxidisedFraction` from the blocks' `OxidiserFraction`; burnable mass is the non-goods blocks with a heat
+  of combustion and a combustion product. A ship the engine refuses (`ValidatePlaced`) or a scene without a hull keeps the octagon,
+  and the reason is logged once per scene.
+* Contents lost for a placed module: the engine's lost share per material key, applied to Pulsar's goods of that key (the engine
+  fills a block to its volume, so its kg are not the ship's). Fire options `ds3d.fire.oxygenExponent`, `.enrichedFlameGainK`,
+  `.enrichedIgnitionDrop` (Marie's defaults 1, 800 K, 0.25).
+* Hit Replay X-ray: a placed module is drawn as its solids (contents tinted), with METAL FIRE and LOST callouts. Dev autotest
+  `--dev-autotest-placed-hulls` (Truman, Tachi, Tanker; test hits plus two slugs into a biprop tank).
+* Not done: designer bulkheads (Pulsar has no bulkhead data); the engine taking Pulsar's contents mass (engine request).
+
+**Placed-ship feedback (16 Dec 2026, branch `ds3d-feedback`; wrapper branch `ds3d-feedback`; not played).**
+
+* Engine vendored at 6e75361 (Marie's answer to the placed-hulls requests). Wrapper 0.9.0, blob schema 4 (0.8.0 blobs drop once,
+  health kept).
+* Contents mass: each contents block carries Pulsar's stored kg (`SolidSpec.ContentsMassKg`; the engine clamps a mass over the
+  block full at the material's density). The blob keeps the masses the model was built with (the engine's fingerprint holds
+  them), and each `PrepareScene` sets the session's blocks to Pulsar's stores, so a tank being drawn down keeps its session.
+  Contents lost stays a share of Pulsar's blocks: a stock methalox tank is clamped to about 85 % of its store (agent note).
+* Metal fire: a hit only lights it (the engine's block −1, 0 kg record is never read as a mass). The structure burns over game time,
+  in the gas sim's air or, with `ds3d.gas` off, at the normal-air rate until it is gone; the captured state says
+  `ChangesOverTime` while it burns, so Pulsar's `BringUpToDate` keeps sending empty batches. Contract 1.8.0
+  `DamageResult.StructureLost` (slot, material, kg) reports what burned, and `DamageResultApplier` takes it off the ship's dry
+  mass (`DamageApplication.StructureLostKg`). The X-ray shows METAL FIRE at the hit and no tonnage.
+* Exact solids for blast and fragment reach: nothing to call; same shots, same outcomes (the Gunship raking round still destroys
+  19 components).
+* Hull: an end narrower than 1 cm is passed as it is with Z half 0 and the engine makes it a point (`HullStationSpec.PointTolerance`).
+* Dev autotest `--dev-autotest-placed-hulls` adds the Gunship's raking round, a Freighter hold with 2 t of tungsten, and follows a
+  lit metal fire over game time (+100 s, 1 h, 1 d, 5 d, gas on and off).
+* Not done: a destroyed component changes the scene hash, so the session (and a wreck's metal fire) is dropped at the next batch
+  (agent note).

@@ -1,4 +1,4 @@
 repo: (local) Pulsar4x-Damage-DamageSim3D
-commit: d09ab18c3dc71720354f17e5ef5b8d188ad0229a
-version: 0.7.0
-damagesim3d: 07025ed
+commit: 2ddea04dc0414947104ede218326dc6d07267661
+version: 0.9.0
+damagesim3d: 6e75361
