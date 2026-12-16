@@ -420,6 +420,7 @@ namespace Pulsar4X.Client
                 if (_entity != null)
                     MapZoomTo.ZoomAndPin(_uiState, new EntityState(_entity, SystemId));
             }
+            TutorialHighlight.Item("card-zoom", EntityId);
             ImGui.PopStyleColor(3);
             if (ImGui.IsItemHovered())
                 DisplayHelpers.SetTooltipUnformatted(GlobalUIState.NamesForMenus[typeof(ZoomToThisBlankMenuHelper)]);
@@ -434,6 +435,7 @@ namespace Pulsar4X.Client
             {
                 _uiState.Camera.PinToEntity(EntityId, SystemId, _uiState);
             }
+            TutorialHighlight.Item("card-pin", EntityId);
             ImGui.PopStyleColor(3);
             if (ImGui.IsItemHovered())
                 DisplayHelpers.SetTooltipUnformatted(GlobalUIState.NamesForMenus[typeof(PinCameraBlankMenuHelper)]);
@@ -594,6 +596,7 @@ namespace Pulsar4X.Client
                     window.SelectColony(_entity.Id, SystemId);
                     window.SetActive(true);
                 }
+                TutorialHighlight.Item("card-colony", _entity.Id);
                 return;
             }
 
@@ -612,6 +615,7 @@ namespace Pulsar4X.Client
                         window.SelectColony(colony.Id, SystemId);
                         window.SetActive(true);
                     }
+                    TutorialHighlight.Item("card-colony", colony.Id);
                 }
             }
 
@@ -992,6 +996,7 @@ namespace Pulsar4X.Client
                 ImGui.Spacing();
                 if (ImGui.Button("Fleet & Ship Management", new Vector2(ImGui.GetContentRegionAvail().X, 0)))
                     FleetWindow.GetInstance().OrderShip(EntityId);
+                TutorialHighlight.Item("card-fleet", EntityId);
             }
             else
             {

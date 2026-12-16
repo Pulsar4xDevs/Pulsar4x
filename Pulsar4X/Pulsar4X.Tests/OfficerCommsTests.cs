@@ -230,6 +230,31 @@ public class OfficerCommsTests
     }
 
     [Test]
+    public void TutorialTargets_NameRealEntities_AndFollowTheRunningStep()
+    {
+        TutorialDirector.Start(_player, Now);
+        var planet = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        foreach (var step in TutorialDirector.Steps)
+        {
+            string? targets = TutorialDirector.TargetsFor(_player, step);
+            if (step.Targets == null)
+            {
+                Assert.That(targets, Is.Null, step.Id);
+                continue;
+            }
+            Assert.That(targets, Does.Not.Contain("{").And.Not.Contain(":-1"), step.Id + ": every placeholder names an entity");
+        }
+
+        Assert.That(Projected().TutorialTargets, Is.Null, "the welcome outlines nothing");
+        TutorialDirector.Advance(_player, "welcome", Now);
+        Assert.That(Projected().TutorialTargets, Does.EndWith("selector-body:" + planet.Id));
+        TutorialDirector.Advance(_player, "find-home", Now);
+        Assert.That(Projected().TutorialTargets, Does.Contain("card-zoom:" + planet.Id).And.Contain("card-pin:" + planet.Id));
+        TutorialDirector.Advance(_player, "pin-zoom", Now);
+        Assert.That(Projected().TutorialTargets, Does.Contain("toolbar:colony").And.Contain("card-colony:" + HomeColony.Id));
+    }
+
+    [Test]
     public void Tutorial_TimeStep_FinishesOnceTheClockPassesIt()
     {
         TutorialDirector.Start(_player, Now);

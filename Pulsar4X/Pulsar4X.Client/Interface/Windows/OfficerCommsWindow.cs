@@ -88,6 +88,7 @@ namespace Pulsar4X.Client
                 Submit(new SkipTutorialCommand(_uiState.FactionId));
             }
 
+            TutorialHighlight.SetTargets(comms.TutorialStepId, comms.TutorialTargets);
             if (comms.TutorialStepId is not { } stepId || _advanceSent == stepId)
                 return;
             bool done = comms.TutorialStepTrigger switch
@@ -96,6 +97,7 @@ namespace Pulsar4X.Client
                 TutorialTrigger.FocusSelected => StepFocus(comms, stepId) is { } focusId && _uiState.LastClickedEntity?.Id == focusId,
                 TutorialTrigger.CameraPinned => StepFocus(comms, stepId) is { } pinId
                     && _uiState.Camera.IsPinnedToEntity && _uiState.Camera.PinnedEntityGuid == pinId,
+                TutorialTrigger.TargetClicked => TutorialHighlight.FinalClicked,
                 _ => false,
             };
             if (done)

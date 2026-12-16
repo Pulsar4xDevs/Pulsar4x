@@ -44,6 +44,8 @@ public enum TutorialTrigger
     TimeAdvanced,
     /// <summary>The map camera is pinned to the step's focus entity (Zoom to this or Pin).</summary>
     CameraPinned,
+    /// <summary>The player clicked one of the step's final highlighted targets (<see cref="CommsSnapshot.TutorialTargets"/>).</summary>
+    TargetClicked,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>
@@ -111,6 +113,12 @@ public sealed record CommsSnapshot(
 
     /// <summary>What finishes the running step besides its Next button.</summary>
     public TutorialTrigger TutorialStepTrigger { get; init; }
+
+    /// <summary>
+    /// The UI the client outlines for the running step, or null: levels split by <c>&gt;</c> (each opens the next),
+    /// alternatives split by <c>|</c>. The client outlines the deepest level it has drawn.
+    /// </summary>
+    public string? TutorialTargets { get; init; }
 
     /// <summary>1-based number of the running step, 0 when not running.</summary>
     public int TutorialStepNumber { get; init; }

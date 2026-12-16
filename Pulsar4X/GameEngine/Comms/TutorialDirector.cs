@@ -19,6 +19,9 @@ public enum TutorialFocus
 /// <summary>
 /// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
 /// colony's planet), <c>{ship}</c> and <c>{faction}</c>; they are filled in when the step is posted.
+/// <para><see cref="Targets"/> names the UI the client outlines for this step: levels split by <c>&gt;</c> (what opens the
+/// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{colony}</c> and
+/// <c>{ship}</c> in it become entity ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -27,7 +30,8 @@ public sealed record TutorialStep(
     string Body,
     TutorialFocus Focus,
     TutorialTrigger Trigger,
-    string? ActionHint = null);
+    string? ActionHint = null,
+    string? Targets = null);
 
 /// <summary>
 /// The first-steps tutorial: a short run of officer messages, one at a time. Each step finishes on its Next button
@@ -51,26 +55,30 @@ public static class TutorialDirector
             + "Click {planet} under Celestial Bodies: the map centres on it and its card opens at the bottom of the screen. "
             + "You can also click a name on the map itself.",
             TutorialFocus.HomeColony, TutorialTrigger.FocusSelected,
-            "Click {planet} in the Celestial Bodies list."),
+            "Click {planet} in the Celestial Bodies list.",
+            "selector-section:Celestial Bodies > selector-body:{planet}"),
         new TutorialStep("pin-zoom", CommsSpeakerRole.Administrator,
             "Pin and zoom",
             "Planets move, so the map can follow one for you. At the top right of {planet}'s card, "
             + "Zoom to this frames {planet} and keeps the camera on it; Pin keeps the camera on it at the zoom you have. "
             + "The mouse wheel zooms in and out, and dragging the map lets go of the pin.",
             TutorialFocus.HomeColony, TutorialTrigger.CameraPinned,
-            "Press Zoom to this or Pin on {planet}'s card."),
+            "Press Zoom to this or Pin on {planet}'s card.",
+            "selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"),
         new TutorialStep("colony", CommsSpeakerRole.Administrator,
             "Our colony and its industry",
             "{colony} is our base: population, stockpiles, mines and factories. "
             + "The Colony Management window lists what we hold, what we make and what the industry queue is building.",
             TutorialFocus.HomeColony, TutorialTrigger.ColonyWindowOpened,
-            "Open Colony Management from the toolbar, or from {planet}'s card."),
+            "Open Colony Management: the toolbar, {planet}'s card and {colony} in the Colonies list all lead there.",
+            "toolbar:colony | card-colony:{colony} | selector-colony:{colony}"),
         new TutorialStep("ship", CommsSpeakerRole.Captain,
             "Reporting for duty",
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
-            + "Select us on the map to see our status card; the Fleet window gives us orders.",
+            + "Select us to see our status card; the Fleet window gives us orders.",
             TutorialFocus.CaptainedShip, TutorialTrigger.FocusSelected,
-            "Press Focus, or click the {ship} on the map."),
+            "Click the {ship} under Fleets in the list on the right, or on the map.",
+            "selector-section:Fleets > selector-ship:{ship}"),
         new TutorialStep("time", CommsSpeakerRole.Administrator,
             "Set the clock running",
             "Nothing moves while the clock is stopped. Use the time controls at the top of the screen "
@@ -183,6 +191,19 @@ public static class TutorialDirector
             Fill(step.Body, faction, colony, planet, ship), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
             actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction, colony, planet, ship));
+    }
+
+    /// <summary>The running step's <see cref="TutorialStep.Targets"/> with its entity ids filled in, or null when it has none.</summary>
+    public static string? TargetsFor(Entity faction, TutorialStep step)
+    {
+        if (step.Targets == null)
+            return null;
+        Entity? colony = HomeColony(faction);
+        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? ship = CommsSpeakerResolver.CaptainedShip(faction);
+        return step.Targets.Replace("{colony}", (colony?.Id ?? -1).ToString())
+            .Replace("{planet}", (planet?.Id ?? -1).ToString())
+            .Replace("{ship}", (ship?.Id ?? -1).ToString());
     }
 
     static Entity? HomeColony(Entity faction)

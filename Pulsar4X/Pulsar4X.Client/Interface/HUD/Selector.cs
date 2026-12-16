@@ -134,6 +134,8 @@ namespace Pulsar4X.Client
         {
             if(drawGear) ImGui.SetNextItemAllowOverlap();
             bool open = ImGui.CollapsingHeader($"{headerLabel}###section-{sectionId}", ImGuiTreeNodeFlags.DefaultOpen);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("selector-section:" + sectionId);
             if(drawGear) DrawGearButton(sameLine: true);
             if(open) content();
         }
@@ -399,6 +401,7 @@ namespace Pulsar4X.Client
                     if (body.GetView<PositionView>() is { } pos)
                         _uiState.Camera.CenterOnPosition(pos.AbsolutePosition.X, pos.AbsolutePosition.Y, pos.AbsolutePosition.Z);
                 }
+                TutorialHighlight.Item("selector-body", body.Id);
 
                 if (ImGui.IsItemHovered())
                 {
@@ -443,6 +446,7 @@ namespace Pulsar4X.Client
                     window.SelectColony(colony.Id, system.SystemId);
                     window.SetActive(true);
                 }
+                TutorialHighlight.Item("selector-colony", colony.Id);
             }
         }
 
@@ -520,6 +524,7 @@ namespace Pulsar4X.Client
             {
                 ShipClicked(ship);
             }
+            TutorialHighlight.Item("selector-ship", ship.Id);
 
             if (!inViewedSystem)
                 ImGui.PopStyleColor();

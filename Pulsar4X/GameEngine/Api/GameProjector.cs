@@ -3359,6 +3359,7 @@ namespace Pulsar4X.Engine.Api
             {
                 TutorialStepId = step?.Id,
                 TutorialStepTrigger = step?.Trigger ?? TutorialTrigger.Acknowledge,
+                TutorialTargets = step == null ? null : Pulsar4X.Comms.TutorialDirector.TargetsFor(faction, step),
                 TutorialStepNumber = step == null ? 0 : db.TutorialStepIndex + 1,
                 TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count,
                 TutorialOffered = db.TutorialState == TutorialState.NotStarted && early,
