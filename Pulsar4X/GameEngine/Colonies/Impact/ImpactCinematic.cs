@@ -87,6 +87,11 @@ public sealed class ImpactCinematic
     public const double EjectaLaunchDeg = 45;
     /// <summary>The isometric follow camera's tilt above the horizontal from the flash on, degrees (Pulsar's choice).</summary>
     public const double IsometricPitchDeg = 40;
+    /// <summary>
+    /// The isometric camera's tilt once it is fully pulled back to the whole planet (Pulsar's choice): from there, 40° would put the
+    /// impact site and the spreading veil on the planet's upper limb, so it eases this far towards top-down past 1.2 radii out.
+    /// </summary>
+    public const double IsometricPlanetPitchDeg = 65;
     /// <summary>A cell takes damage from a mechanism whose exposure is at least these (Pulsar's choice, for the timing only).</summary>
     public const double DamagingEjectaM = 0.01, DamagingMercalli = 6;
 
@@ -513,12 +518,12 @@ public sealed class ImpactCinematic
         return -3 * rim * q * q * q / distanceM;
     }
 
-    /// <summary>The top of the rising plume of vapour and dust over the crater at <paramref name="realS"/> (cosmetic: it climbs to three fireball radii, slowing, over the crater's forming time).</summary>
+    /// <summary>The top of the rising plume of vapour and dust over the crater at <paramref name="realS"/> (cosmetic: it climbs to one and a half fireball radii, slowing, over the crater's forming time).</summary>
     public double PlumeHeightAt(double realS)
     {
         if (realS <= 0)
             return 0;
-        double top = Math.Max(3 * FireballRadiusM, 4 * TransientRadiusM);
+        double top = Math.Max(1.5 * FireballRadiusM, 3 * TransientRadiusM);
         double tau = Math.Max(2 * ThermalPulseS, 0.3 * CraterFormS);
         return top * (1 - Math.Exp(-realS / tau));
     }
@@ -660,7 +665,8 @@ public sealed class ImpactCinematic
     /// three times the spreading front's radius in view; a planet-scale cinematic ends looking at the whole planet while the veil spreads.
     /// <see cref="CinematicCameraStyle.Isometric"/> (the default) eases from the approach's tilt to <see cref="IsometricPitchDeg"/> as it
     /// comes in and keeps that tilt from the impact to the end, the planet included (from 3.5 radii it frames the whole planet at any
-    /// tilt, so it needs no top-down view there); <see cref="CinematicCameraStyle.TopDown"/> swings up to look straight down as it pulls
+    /// tilt, but the impact site would sit on the upper limb, so past 1.2 radii out it eases to <see cref="IsometricPlanetPitchDeg"/>);
+    /// <see cref="CinematicCameraStyle.TopDown"/> swings up to look straight down as it pulls
     /// back, as the first version did.
     /// </summary>
     public CinematicCamera CameraAt(double playS, CinematicCameraStyle style = CinematicCameraStyle.Isometric)
@@ -692,6 +698,8 @@ public sealed class ImpactCinematic
         double w = Scale == CinematicScale.Planet && top > 1.2 * BodyRadiusM
             ? Smooth(Math.Clamp((Math.Log(d) - Math.Log(1.2 * BodyRadiusM)) / (Math.Log(top) - Math.Log(1.2 * BodyRadiusM)), 0, 1)) : 0;
         var target = focus * (1 - w) + new Vec3d(0, 0, -BodyRadiusM) * w;
+        if (style == CinematicCameraStyle.Isometric && t >= 0)
+            pitch += w * (IsometricPlanetPitchDeg - IsometricPitchDeg);
         return new CinematicCamera(target, d, yaw, pitch);
     }
 

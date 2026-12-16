@@ -215,14 +215,23 @@ public class ImpactCinematicTests
                 var top = c.CameraAt(play, CinematicCameraStyle.TopDown);
                 Assert.That(iso.DistanceM, Is.EqualTo(top.DistanceM));
                 Assert.That(iso.Target, Is.EqualTo(top.Target));
-                if (c.RealAt(play) >= 0)
+                // From the flash on it keeps the tilt, easing a little towards top-down only once it frames the whole planet.
+                bool planetScale = c.Scale == CinematicScale.Planet && iso.DistanceM > 1.2 * c.BodyRadiusM;
+                if (c.RealAt(play) >= 0 && !planetScale)
                     Assert.That(iso.PitchDeg, Is.InRange(35, 45), $"{c.Title}: {c.PhaseAt(play).Name} at {play:0.0} s");
+                else if (c.RealAt(play) >= 0)
+                    Assert.That(iso.PitchDeg, Is.InRange(35, ImpactCinematic.IsometricPlanetPitchDeg), $"{c.Title}: planet scale at {play:0.0} s");
                 else
                     Assert.That(iso.PitchDeg, Is.InRange(35, 70), $"{c.Title}: the approach at {play:0.0} s");
             }
             // Coming in, it eases down to the tilt it keeps after the impact.
             Assert.That(c.CameraAt(c.PlayAt(0) - 1e-6).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPitchDeg).Within(1));
         }
+        Assert.That(_ellie.CameraAt(_ellie.TotalS).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPlanetPitchDeg).Within(0.5), "the whole planet, the impact site well in view");
+        // The fronts phase is all below planet scale, so all of it at the isometric tilt.
+        var fronts = _ellie.Phases.First(p => p.Name.StartsWith("Blast"));
+        for (double play = fronts.PlayStartS; play < fronts.PlayEndS; play += 0.1)
+            Assert.That(_ellie.CameraAt(play).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPitchDeg).Within(1), $"fronts at {play:0.0} s");
         // The top-down camera keeps the first version's swing up to look straight down at planet scale.
         Assert.That(_ellie.CameraAt(_ellie.TotalS, CinematicCameraStyle.TopDown).PitchDeg, Is.GreaterThan(85));
     }
