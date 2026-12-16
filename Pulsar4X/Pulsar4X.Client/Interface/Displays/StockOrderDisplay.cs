@@ -36,6 +36,7 @@ public static class StockOrderDisplay
         ImGui.SameLine();
         ImGui.SetNextItemWidth(80f);
         ImGui.InputTextWithHint("##stockbelow", "X", ref text, 20);
+        TutorialHighlight.Item("production-stock-below");
         if (!StockOrderUi.TryParseLevel(text, out _, out var error) && error != null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);

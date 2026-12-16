@@ -166,7 +166,10 @@ namespace Pulsar4X.Client
                     }
                     if (ImGui.CollapsingHeader(headerTitle, ImGuiTreeNodeFlags.DefaultOpen))
                     {
-                        if (ImGui.Button("+ New Job"))
+                        bool newJob = ImGui.Button("+ New Job");
+                        if (TutorialHighlight.On)
+                            TutorialHighlight.Item("production-new-job:" + line.Id);
+                        if (newJob)
                         {
                             _selectedProdLine = line.Id;
                             _rightPaneIsRefit = false;
@@ -538,7 +541,11 @@ namespace Pulsar4X.Client
             filter.Draw("##jobfilter-" + line.Id, line.Constructibles, DesignFilterWidget.DescribeConstructible, out var filtered);
 
             ImGui.Text("Select a design:");
-            if (ImGui.BeginCombo("###newjobselection", selectedDesign?.Name ?? "Select a design"))
+            bool designsOpen = ImGui.BeginCombo("###newjobselection", selectedDesign?.Name ?? "Select a design");
+            // An open combo has begun its popup, so the combo's own rect is gone: it reports itself only when shut.
+            if (!designsOpen)
+                TutorialHighlight.Item("production-design-combo");
+            if (designsOpen)
             {
                 if (filtered.Count == 0)
                 {
@@ -556,6 +563,8 @@ namespace Pulsar4X.Client
                             ImGui.BeginDisabled();
                         if (ImGui.Selectable(ObsoleteDesignUi.Label(item.Name, item.IsObsolete) + "##" + item.DesignId, item.DesignId == _newJobDesignId))
                             _newJobDesignId = item.DesignId;
+                        if (TutorialHighlight.On)
+                            TutorialHighlight.Item("production-design:" + item.DesignId);
                         if (item.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                             ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
                         else if (item.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && item.SlipReason.Length > 0)
@@ -608,6 +617,8 @@ namespace Pulsar4X.Client
             ImGui.Columns(1);
             ImGui.NewLine();
             ImGui.Checkbox("##repeat", ref _newJobRepeat);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("production-repeat:" + selectedDesign.DesignId);
             ImGui.SameLine();
             ImGui.Text("Repeat this job?");
             if (ImGui.IsItemHovered())
@@ -636,7 +647,10 @@ namespace Pulsar4X.Client
             bool queueBlocked = selectedDesign.OverSlip || selectedDesign.IsObsolete;
             if (queueBlocked)
                 ImGui.BeginDisabled();
-            if (ImGui.Button("Queue the job to " + line.Name))
+            bool queue = ImGui.Button("Queue the job to " + line.Name);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("production-queue:" + selectedDesign.DesignId);
+            if (queue)
             {
                 if (!StockOrderUi.TryQueueStockBelow(
                         industry.IndustryHeadId, _newJobRepeat, selectedDesign.IsShipDesign,

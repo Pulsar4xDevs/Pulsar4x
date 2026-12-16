@@ -1,4 +1,5 @@
 using System.Linq;
+using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -9,6 +10,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.People;
 
 namespace Pulsar4X.Tests;
 
@@ -63,6 +65,38 @@ public class TutorialEarlyTechTests
         while (Projected().TutorialStepId is { } current && current != stepId)
             Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, current)).Accepted, Is.True, current);
         Assert.That(Projected().TutorialStepId, Is.EqualTo(stepId));
+    }
+
+    Entity HomeColony => _player.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid);
+
+    [Test]
+    public void FactorySteps_AJobWithoutAHead_ThenAHead_ThenAStockOrder()
+    {
+        var earth = HomeColony;
+        Assert.That(IndustrySeat.HasHead(earth), Is.False, "the start has no industry head");
+        var line = TutorialDirector.TutorialLine(_player, out var lineId);
+        Assert.That(line, Is.Not.Null, "Earth has a line that makes the tutorial item");
+        Assert.That(line!.Name, Is.EqualTo("Refinery"));
+
+        RunTo("first-job");
+        var comms = Projected();
+        var firstJob = comms.Messages.Single(m => m.TutorialStepId == "first-job");
+        Assert.That(firstJob.SpeakerEntityId, Is.EqualTo(earth.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
+        Assert.That(firstJob.Body, Does.Contain("Plastic").And.Contain("Refinery").And.Not.Contain("{"));
+        Assert.That(comms.TutorialTargets, Does.Contain("production-new-job:" + lineId).And.EndWith("production-queue:plastic"));
+
+        Assert.That(Submit(new QueueIndustryJobCommand(earth.Id, lineId, TutorialDirector.TutorialItemId, 10, false, false)).Accepted, Is.True,
+            "Earth can make plastic on day one, without a head");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("industry-head"), "the queued job finishes the step");
+
+        var spare = _player.GetDataBlob<FactionInfoDB>().Commanders
+            .First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        Assert.That(Submit(new SeatIndustryHeadCommand(earth.Id, spare.Id)).Accepted, Is.True, "a starting civilian can be appointed");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("head-job"));
+
+        Assert.That(Submit(new QueueIndustryJobCommand(earth.Id, lineId, TutorialDirector.TutorialItemId, 10, true, false, 5000)).Accepted, Is.True,
+            "a stock order needs the head");
+        Assert.That(Projected().TutorialStepId, Is.Not.EqualTo("head-job"));
     }
 
     [Test]

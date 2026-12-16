@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
+using GameEngine.People;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -10,6 +11,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Industry;
 using Pulsar4X.Movement;
 
 namespace Pulsar4X.Comms;
@@ -24,11 +26,12 @@ public enum TutorialFocus
 
 /// <summary>
 /// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
-/// colony's planet), <c>{moon}</c> (that planet's moon), <c>{ship}</c> (<see cref="TutorialDirector.TutorialShip"/>) and
+/// colony's planet), <c>{moon}</c> (that planet's moon), <c>{item}</c> and <c>{line}</c> (<see cref="TutorialDirector.TutorialItemId"/>
+/// and the line that makes it), <c>{ship}</c> (<see cref="TutorialDirector.TutorialShip"/>) and
 /// <c>{faction}</c>; they are filled in when the step is posted.
 /// <para><see cref="Targets"/> names the UI the client outlines for this step: levels split by <c>&gt;</c> (what opens the
 /// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{moon}</c>, <c>{colony}</c>
-/// and <c>{ship}</c> in it become entity ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
+/// and <c>{ship}</c> in it become entity ids, <c>{line}</c> the production line id and <c>{item}</c> the design id (see <see cref="TutorialDirector.TargetsFor"/>).</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -47,6 +50,15 @@ public sealed record TutorialStep(
 /// </summary>
 public static class TutorialDirector
 {
+    /// <summary>
+    /// The item the factory steps queue: Plastic, made on the refinery line from hydrocarbons. It is cheap (5 points a
+    /// batch), Earth starts with plenty of hydrocarbons and no plastic, and many early designs need it.
+    /// </summary>
+    public const string TutorialItemId = "plastic";
+
+    // Every way to open Colony Management on the home colony: the toolbar, the planet's card, the Colonies list.
+    const string OpenColony = "toolbar:colony | card-colony:{colony} | selector-colony:{colony}";
+
     public static readonly IReadOnlyList<TutorialStep> Steps = new[]
     {
         new TutorialStep("welcome", CommsSpeakerRole.Administrator,
@@ -86,7 +98,33 @@ public static class TutorialDirector
             + "and Staffing who runs what. Let us start with Production.",
             TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
             "Open the Production tab.",
-            "toolbar:colony | card-colony:{colony} | selector-colony:{colony} > colony-tab:Production"),
+            OpenColony + " > colony-tab:Production"),
+        new TutorialStep("first-job", CommsSpeakerRole.Administrator,
+            "Our first job",
+            "Each line in Production works through its own queue. Plastic is cheap to make from our hydrocarbons, and many "
+            + "of our designs need it: consumer goods, solar panels, batteries, crew bunks. We have none. "
+            + "On the {line} line press + New Job, choose {item}, and queue it.",
+            TutorialFocus.HomeColony, TutorialTrigger.JobQueued,
+            "Queue a {item} job on the {line} line.",
+            OpenColony + " > colony-tab:Production > production-new-job:{line} > production-design-combo"
+            + " > production-design:{item} > production-queue:{item}"),
+        new TutorialStep("industry-head", CommsSpeakerRole.Administrator,
+            "Appoint an industry head",
+            "I can mind one queue, not the whole of our industry. An industry head can: they queue the parts a job is short of, "
+            + "keep standing orders topped up, and work the warehouse targets I will show you. Two of our civilians are free. "
+            + "Press Seat beside Industry head, pick one, and Assign.",
+            TutorialFocus.HomeColony, TutorialTrigger.IndustryHeadSeated,
+            "Seat an industry head.",
+            OpenColony + " > colony-tab:Production | colony-tab:Staffing > industry-seat:{colony} > assign-person | assign-confirm"),
+        new TutorialStep("head-job", CommsSpeakerRole.Administrator,
+            "A standing order",
+            "With a head seated, a repeat job can wait on our stock. Make a new {item} job, tick Repeat this job, and fill in "
+            + "\"when stock drops below\" (5000 will do). The head runs the line whenever our {item} falls under that, "
+            + "and lets it idle once we are stocked.",
+            TutorialFocus.HomeColony, TutorialTrigger.StockOrderQueued,
+            "Queue a repeat {item} job with a stock level.",
+            OpenColony + " > colony-tab:Production > production-new-job:{line} > production-design-combo > production-design:{item}"
+            + " > production-repeat:{item} | production-stock-below | production-queue:{item}"),
         new TutorialStep("ship", CommsSpeakerRole.Captain,
             "Reporting for duty",
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
@@ -196,6 +234,9 @@ public static class TutorialDirector
             TutorialTrigger.TimeAdvanced => now > db.TutorialStepPostedOn,
             TutorialTrigger.SurveyOrdered => TutorialShip(faction) is { } ship && HomeMoon(faction) is { } moon
                 && (OrderedToSurvey(ship, moon) || (FleetOf(ship) is { } fleet && OrderedToSurvey(fleet, moon))),
+            TutorialTrigger.JobQueued => ItemJobs(HomeColony(faction)).Any(),
+            TutorialTrigger.IndustryHeadSeated => HomeColony(faction) is { } colony && IndustrySeat.HasHead(colony),
+            TutorialTrigger.StockOrderQueued => ItemJobs(HomeColony(faction)).Any(job => job.StockThreshold != null),
             _ => false,
         };
         return done && Advance(faction, step.Id, now) == null;
@@ -218,6 +259,38 @@ public static class TutorialDirector
                 return body;
         }
         return null;
+    }
+
+    /// <summary>The home colony's production line that makes <see cref="TutorialItemId"/> (the refinery), or null.</summary>
+    public static IndustryAbilityDB.ProductionLine? TutorialLine(Entity faction, out string lineId)
+    {
+        lineId = "";
+        if (HomeColony(faction) is not { } colony || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
+            || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.IndustryDesigns.TryGetValue(TutorialItemId, out var design))
+            return null;
+        foreach (var (id, line) in industry.ProductionLines)
+        {
+            if (IndustryTools.LineAccepts(line, design))
+            {
+                lineId = id;
+                return line;
+            }
+        }
+        return null;
+    }
+
+    static IEnumerable<IndustryJob> ItemJobs(Entity? colony)
+    {
+        if (colony == null || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            yield break;
+        foreach (var line in industry.ProductionLines.Values)
+        {
+            foreach (var job in line.Jobs)
+            {
+                if (job.ItemGuid == TutorialItemId)
+                    yield return job;
+            }
+        }
     }
 
     static bool OrderedToSurvey(Entity unit, Entity body)
@@ -245,7 +318,6 @@ public static class TutorialDirector
         Entity? colony = HomeColony(faction);
         Entity? ship = TutorialShip(faction);
         Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        Entity? moon = HomeMoon(faction);
         Entity? focus = step.Focus switch
         {
             TutorialFocus.HomeColony => planet,
@@ -254,10 +326,10 @@ public static class TutorialDirector
         };
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
 
-        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction, colony, planet, moon, ship),
-            Fill(step.Body, faction, colony, planet, moon, ship), now, about, focus,
+        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction),
+            Fill(step.Body, faction), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
-            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction, colony, planet, moon, ship));
+            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction));
     }
 
     /// <summary>The running step's <see cref="TutorialStep.Targets"/> with its entity ids filled in, or null when it has none.</summary>
@@ -268,10 +340,13 @@ public static class TutorialDirector
         Entity? colony = HomeColony(faction);
         Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
         Entity? ship = TutorialShip(faction);
+        TutorialLine(faction, out var lineId);
         return step.Targets.Replace("{colony}", (colony?.Id ?? -1).ToString())
             .Replace("{planet}", (planet?.Id ?? -1).ToString())
             .Replace("{moon}", (HomeMoon(faction)?.Id ?? -1).ToString())
-            .Replace("{ship}", (ship?.Id ?? -1).ToString());
+            .Replace("{ship}", (ship?.Id ?? -1).ToString())
+            .Replace("{line}", lineId)
+            .Replace("{item}", TutorialItemId);
     }
 
     static Entity? HomeColony(Entity faction)
@@ -286,10 +361,18 @@ public static class TutorialDirector
         return null;
     }
 
-    static string Fill(string text, Entity faction, Entity? colony, Entity? planet, Entity? moon, Entity? ship)
-        => text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
+    static string Fill(string text, Entity faction)
+    {
+        Entity? colony = HomeColony(faction);
+        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        string item = faction.TryGetDataBlob<FactionInfoDB>(out var info) && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design)
+            ? design.Name : "Plastic";
+        return text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
             .Replace("{planet}", planet?.GetName(faction.Id) ?? "our home world")
-            .Replace("{moon}", moon?.GetName(faction.Id) ?? "the nearest moon")
-            .Replace("{ship}", ship?.GetName(faction.Id) ?? "our first ship")
+            .Replace("{moon}", HomeMoon(faction)?.GetName(faction.Id) ?? "the nearest moon")
+            .Replace("{ship}", TutorialShip(faction)?.GetName(faction.Id) ?? "our first ship")
+            .Replace("{line}", TutorialLine(faction, out _)?.Name ?? "refinery")
+            .Replace("{item}", item)
             .Replace("{faction}", faction.GetName(faction.Id));
+    }
 }

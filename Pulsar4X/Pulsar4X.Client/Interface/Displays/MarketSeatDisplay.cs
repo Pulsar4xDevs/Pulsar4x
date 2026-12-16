@@ -116,7 +116,9 @@ public static class MarketSeatDisplay
 
         if (!canSeat)
             ImGui.BeginDisabled();
-        if (ImGui.Button("Seat###market-seat-" + colonyId) && canSeat)
+        bool seat = ImGui.Button("Seat###market-seat-" + colonyId);
+        TutorialHighlight.Item("market-seat", colonyId);
+        if (seat && canSeat)
             _chooserColonyId = colonyId;
         if (!canSeat)
             ImGui.EndDisabled();

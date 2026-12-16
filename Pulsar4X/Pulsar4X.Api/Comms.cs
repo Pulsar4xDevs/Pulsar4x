@@ -48,6 +48,12 @@ public enum TutorialTrigger
     TargetClicked,
     /// <summary>The tutorial ship (or its fleet) has a geo-survey order on the home planet's moon. Checked by the engine.</summary>
     SurveyOrdered,
+    /// <summary>The home colony has a job for the tutorial item (Plastic). Checked by the engine.</summary>
+    JobQueued,
+    /// <summary>The home colony's industry seat is filled. Checked by the engine.</summary>
+    IndustryHeadSeated,
+    /// <summary>The home colony has a repeat tutorial-item job with a stock level (a stock order). Checked by the engine.</summary>
+    StockOrderQueued,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>
