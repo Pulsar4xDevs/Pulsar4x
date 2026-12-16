@@ -131,6 +131,13 @@ public sealed record LayoutSettings
     public double StraddleInsideFraction { get; init; } = 0.5;
     /// <summary>Default engine plume half angle.</summary>
     public double DefaultPlumeHalfAngleDeg { get; init; } = 15;
+    /// <summary>
+    /// A weapon whose volume is at least this share of all the slots' volume is large (job designer-3d item 11): it goes in the fore
+    /// or aft row instead of on a side, and a ship with exactly one carries it on the centreline at the bow as a spinal mount, its
+    /// other weapons clustered toward the bow round it. Smaller weapons go in mirrored pairs on the sides, from amidships out.
+    /// 0.08 by default: a stock laser is about 1% of its gunship.
+    /// </summary>
+    public double LargeWeaponShare { get; init; } = 0.08;
     /// <summary>A clear arc with no range runs this many times the slot's extent along the arc direction.</summary>
     public double DefaultArcRangeFactor { get; init; } = 3;
     /// <summary>Overlaps smaller than this (square metres) count as touching.</summary>

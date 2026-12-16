@@ -123,6 +123,8 @@ public sealed class AutoLayoutSolver
         private readonly HullEnds _ends;
         // Where the nose and stern caps begin (infinity outward for a 45-degree end), once the fore and aft rows are placed.
         private double _sternBase = double.NegativeInfinity, _noseBase = double.PositiveInfinity;
+        // One large weapon on the bow centreline (AssignFaces): the side weapons then cluster toward the bow round it, not amidships.
+        private bool _spinal;
 
         // Everything placed so far: footprints and clear-arc regions.
         private readonly List<RectM> _rects = new();
@@ -475,7 +477,17 @@ public sealed class AutoLayoutSolver
             {
                 [LayoutFace.Port] = 0, [LayoutFace.Starboard] = 0, [LayoutFace.Fore] = 0, [LayoutFace.Aft] = 0,
             };
+            // Weapons (item 11): a large one goes in the fore or aft row, pairs of one design together, alternating fore and aft;
+            // exactly one large weapon is a spinal mount, alone in the fore row on the centreline. Small ones stay on the sides.
+            double total = _items.Sum(i => i.Input.VolumeM3);
+            var large = exposed.Where(i => i.Input.Category == CoreCategory.Weapons && i.Kind == LayoutMountKind.Straddle
+                                           && (i.Faces & LayoutFace.Fore) != 0 && i.Input.VolumeM3 >= _s.LargeWeaponShare * total && total > 0)
+                .OrderBy(i => i.Input.ComponentDesignId, StringComparer.Ordinal).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
+            _spinal = large.Count == 1;
+            for (int k = 0; k < large.Count; k++)
+                large[k].Face = k / 2 % 2 == 1 && (large[k].Faces & LayoutFace.Aft) != 0 ? LayoutFace.Aft : LayoutFace.Fore;
             var groups = exposed
+                .Where(i => !large.Contains(i))
                 .OrderBy(i => i.Input.ComponentDesignId, StringComparer.Ordinal)
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
                 .GroupBy(i => (i.Input.ComponentDesignId, i.Kind, i.Faces, i.Length, i.Width));
@@ -819,7 +831,8 @@ public sealed class AutoLayoutSolver
             for (int guard = 0; guard <= _rects.Count; guard++)
             {
                 double y = centreY;
-                var found = Scan(v => new RectM(v, y, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null, slotsOnly: true);
+                var found = Scan(v => new RectM(v, y, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null, slotsOnly: true,
+                    nearStart: Amidships(item));
                 if (found != null)
                     return found.Value;
                 var band = RectM.FromMinMax(lo - item.Length / 2, y - item.Width / 2, hi + item.Length / 2, y + item.Width / 2);
@@ -855,7 +868,8 @@ public sealed class AutoLayoutSolver
         private RectM? TryAlongSide(Item item, double centreY)
         {
             var (lo, hi, start) = SideRange(item);
-            return Scan(v => new RectM(v, centreY, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null);
+            return Scan(v => new RectM(v, centreY, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null,
+                nearStart: Amidships(item));
         }
 
         /// <summary>
@@ -890,8 +904,16 @@ public sealed class AutoLayoutSolver
             }
             if (lo > hi)
                 lo = hi = (_aftX + _foreX) / 2;
+            // A side weapon aims amidships (item 11): its scan starts at the middle of the hull, unless a spinal mount draws the
+            // weapons to the bow.
+            if (Amidships(item))
+                return (lo, hi, Math.Clamp((_aftX + _foreX) / 2, lo, hi));
             return (lo, hi, hi);
         }
+
+        /// <summary>A small weapon on a side, placed from amidships out (nearest the middle first) instead of from the bow.</summary>
+        private bool Amidships(Item item)
+            => item.Input.Category == CoreCategory.Weapons && !_spinal && item.Face is LayoutFace.Port or LayoutFace.Starboard;
 
         private void Commit(Item item, RectM rect)
         {
@@ -1019,15 +1041,16 @@ public sealed class AutoLayoutSolver
         /// positions just past either end of it. Along X the fore-most candidate is tried first; along Y the one nearest the centreline
         /// (port before starboard). With <paramref name="mirrored"/> the mirror image across the centreline must be free too.
         /// </summary>
+        /// <param name="nearStart">Along X, try the candidate nearest <paramref name="start"/> first (fore of two as far), not the fore-most.</param>
         private RectM? Scan(Func<double, RectM> rectAt, double start, double lo, double hi, bool alongX, Item item, LayoutFace face, bool mirrored,
-            bool slotsOnly = false)
+            bool slotsOnly = false, bool nearStart = false)
         {
             var candidates = new List<double> { Math.Clamp(start, lo, hi) };
             var seen = new List<double>(candidates);
             for (int iteration = 0; iteration < _s.MaxScanCandidates && candidates.Count > 0; iteration++)
             {
                 double v = alongX
-                    ? candidates.Max()
+                    ? nearStart ? candidates.OrderBy(c => Math.Abs(c - start)).ThenByDescending(c => c).First() : candidates.Max()
                     : candidates.OrderBy(Math.Abs).ThenByDescending(c => c).First();
                 candidates.Remove(v);
                 var rect = rectAt(v);

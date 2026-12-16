@@ -41,7 +41,7 @@ public static class LayoutRules
 
     /// <summary>
     /// Faces the slot may be exposed on. Engines default to aft, solar to the style's SolarFace, sensors to its SensorFace,
-    /// and the rest to port, starboard or fore. A slot's own faces are narrowed by the style face for solar and sensors,
+    /// weapons to any face, and the rest to port, starboard or fore. A slot's own faces are narrowed by the style face for solar and sensors,
     /// unless that leaves nothing, in which case the slot's own faces stand.
     /// </summary>
     public static LayoutFace AllowedFaces(LayoutSlotInput slot, ResolvedLayoutStyle style)
@@ -56,7 +56,13 @@ public static class LayoutRules
         {
             if (styleFace != LayoutFace.None)
                 return styleFace;
-            return slot.Category == CoreCategory.Engines ? LayoutFace.Aft : LayoutFace.Both | LayoutFace.Fore;
+            // Weapons may face aft too (a large one goes in the aft row, job designer-3d item 11).
+            return slot.Category switch
+            {
+                CoreCategory.Engines => LayoutFace.Aft,
+                CoreCategory.Weapons => LayoutFace.Both | LayoutFace.Fore | LayoutFace.Aft,
+                _ => LayoutFace.Both | LayoutFace.Fore,
+            };
         }
         var narrowed = slot.AllowedFaces & styleFace;
         return narrowed != LayoutFace.None ? narrowed : slot.AllowedFaces;

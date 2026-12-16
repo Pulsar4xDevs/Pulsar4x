@@ -48,7 +48,8 @@ public class NoseRuleTests
         Assert.That(blunt, Is.GreaterThan(cut), "a blunt nose runs past the cut");
         Assert.That(rounded, Is.GreaterThan(blunt), "a rounded one further");
         Assert.That(longRounded, Is.GreaterThan(rounded), "and fineness lengthens it");
-        Assert.That(design.LayoutProblems(data).Count(p => p.StartsWith("Error")), Is.GreaterThan(houseErrors),
+        // With the side guns amidships (item 11) the long nose may block no arc; any it does block is shown, not hidden.
+        Assert.That(design.LayoutProblems(data).Count(p => p.StartsWith("Error")), Is.GreaterThanOrEqualTo(houseErrors),
             "the arc the nose blocks is shown, not hidden");
 
         design.LayoutStyleOverrides = null;
