@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Engine;
+using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 
@@ -22,8 +24,8 @@ namespace Pulsar4X.Weapons;
 /// magnifies small errors: its path into the air is shallow). What is left at the top of the air brakes in the air
 /// (<see cref="EntryThrust.Retro"/>).</item>
 /// <item><b>Entry</b>: at the top of the air (the ground on an airless body; taken from the prediction in the second before it gets
-/// there, so the tick does not decide where it lands) its path is carried on straight down to the ground, as
-/// <see cref="AtmosphericEntry"/> flies it. Within <see cref="HitRadiusM"/> of the colony it strikes it; else it comes down on
+/// there, so the tick does not decide where it lands) its path is carried on down to the ground on the curved fall
+/// <see cref="AtmosphericEntry"/> flies (<see cref="AirPath"/>). Within <see cref="HitRadiusM"/> of the colony it strikes it; else it comes down on
 /// open ground.</item>
 /// </list>
 /// The missile needs an engine it can shut off and relight (<see cref="Movement.NewtonionThrustAtb.CanThrottle"/>): a solid booster
@@ -65,10 +67,75 @@ public static class GroundAttackGuidance
     /// <summary>Longest flight a prediction follows, s.</summary>
     public const double MaxFlightS = 3 * 3600;
 
-    /// <summary>The body: gravity μ, radius, the top of its air above it (0: none), and the colony's site (body-centred, on the surface).</summary>
+    /// <summary>
+    /// The body: gravity μ, radius, the top of its air above it (0: none), and the colony's site (body-centred, on the surface).
+    /// <see cref="Air"/>: the missile's curved fall through the air (null: a straight line from the top of the air to the ground).
+    /// </summary>
     public readonly record struct Ground(double Mu, double RadiusM, double TopM, Vector3 Site)
     {
         public double TopR => RadiusM + TopM;
+        public AirPath? Air { get; init; }
+    }
+
+    /// <summary>
+    /// How far over the ground a missile's fall through the air carries it from where it comes into the air
+    /// (<see cref="AtmosphericEntry.DownrangeM"/>: the air slows it and its path turns down, so it lands well short of its straight entry
+    /// line), by its speed and angle at the top of the air. A fall costs a fraction of a millisecond and a launch plan predicts a few
+    /// hundred, so falls are flown once on a grid (<see cref="SpeedStepMs"/>, <see cref="AngleStepDeg"/>) as they are asked for and
+    /// read between its nodes. One per design and body (<see cref="For"/>).
+    /// </summary>
+    public sealed class AirPath
+    {
+        public const double SpeedStepMs = 250, AngleStepDeg = 2.5;
+        readonly EntryAir _air;
+        readonly EntryRock _body;
+        readonly double _massKg;
+        readonly Dictionary<(int, int), double> _nodes = new();
+
+        public AirPath(EntryAir air, EntryRock body, double massKg)
+        {
+            _air = air;
+            _body = body;
+            _massKg = massKg;
+        }
+
+        double Node(int speed, int angle)
+        {
+            lock (_nodes)
+            {
+                if (!_nodes.TryGetValue((speed, angle), out double d))
+                {
+                    d = AtmosphericEntry.Run(_air, _body, Math.Max(speed * SpeedStepMs, 10), Math.Min(5 + angle * AngleStepDeg, 90), _massKg, null).DownrangeM;
+                    _nodes[(speed, angle)] = d;
+                }
+                return d;
+            }
+        }
+
+        /// <summary>The distance over the ground (at the surface) from under the top of the air to where it comes down, m.</summary>
+        public double DownrangeM(double speedMs, double angleDeg)
+        {
+            double s = Math.Max(0, speedMs) / SpeedStepMs, a = (Math.Clamp(angleDeg, 5, 90) - 5) / AngleStepDeg;
+            int s0 = (int)Math.Floor(s), a0 = Math.Min((int)Math.Floor(a), (int)((90 - 5) / AngleStepDeg) - 1);
+            double u = s - s0, w = a - a0;
+            return (1 - u) * ((1 - w) * Node(s0, a0) + w * Node(s0, a0 + 1)) + u * ((1 - w) * Node(s0 + 1, a0) + w * Node(s0 + 1, a0 + 1));
+        }
+
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), AirPath?> Cache = new();
+
+        /// <summary>
+        /// The fall of a missile of <paramref name="design"/> through <paramref name="body"/>'s air (its casing and size from the mod data,
+        /// <see cref="MissileEntry.BodyOf"/>; its dry mass: it comes into the air with little fuel); null with no air.
+        /// </summary>
+        public static AirPath? For(OrdnanceDesign design, Entity body, ModDataStore? data)
+            => Cache.GetOrAdd((design.UniqueID, body.Id), _ =>
+            {
+                var air = EntryAir.Of(body);
+                if (air == null)
+                    return null;
+                double d = Math.Max(design.BodyDiameter_m, 0.01);
+                return new AirPath(air, MissileEntry.BodyOf(MissileEntry.CasingOf(design, data), data, d, design.DryMass), design.DryMass);
+            });
     }
 
     /// <summary>The missile's engine: full thrust and exhaust speed.</summary>
@@ -119,6 +186,19 @@ public static class GroundAttackGuidance
         return p + d * (-b - Math.Sqrt(disc));
     }
 
+    /// <summary>Where the curved fall through the air (<see cref="Ground.Air"/>) from <paramref name="top"/> at <paramref name="v"/> comes down: that far round the body along its heading.</summary>
+    static Vector3 AirDown(Vector3 top, Vector3 v, Ground g)
+    {
+        var up = Vector3.Normalise(top);
+        var flat = v - up * Vector3.Dot(v, up);
+        double speed = v.Length();
+        if (!(flat.Length() > 1e-9) || !(speed > 0))
+            return up * g.RadiusM;
+        double angle = Math.Asin(Math.Clamp(-Vector3.Dot(up, v) / speed, -1, 1)) * 180 / Math.PI;
+        double phi = g.Air!.DownrangeM(speed, angle) / g.RadiusM;
+        return (up * Math.Cos(phi) + Vector3.Normalise(flat) * Math.Sin(phi)) * g.RadiusM;
+    }
+
     /// <summary>
     /// The fall from <paramref name="p"/>, <paramref name="v"/> (RK4 in the body's point-mass gravity), braking by the rule of
     /// <see cref="BrakeNow"/> (or already, <paramref name="braking"/>) with <paramref name="brakeDvMs"/>, until it reaches the top of
@@ -131,7 +211,7 @@ public static class GroundAttackGuidance
         double dvLeft = Math.Max(0, brakeDvMs), mass = massKg, t = 0;
         Fall Down(Vector3 top, Vector3 vel, double time)
         {
-            var ground = StraightDown(top, vel, g.RadiusM);
+            var ground = g.Air != null && g.TopM > 0 ? AirDown(top, vel, g) : StraightDown(top, vel, g.RadiusM);
             return new Fall(true, ground, top, vel, time, (ground - g.Site).Length(), dvLeft);
         }
         if (r0 <= g.TopR)
@@ -366,9 +446,9 @@ public static class GroundAttackGuidance
         return new LaunchPlan(dv, fall, BrakeOf(dv.Length()));
     }
 
-    /// <summary>The body and site of <paramref name="colony"/> as <see cref="Ground"/> (from a strike's geometry).</summary>
-    public static Ground GroundOf(GroundStrike.StrikeGeometry g)
-        => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM);
+    /// <summary>The body and site of <paramref name="colony"/> as <see cref="Ground"/> (from a strike's geometry), with the fall of <paramref name="design"/> through its air.</summary>
+    public static Ground GroundOf(GroundStrike.StrikeGeometry g, OrdnanceDesign design, ModDataStore? data)
+        => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM) { Air = AirPath.For(design, g.Body, data) };
 
     /// <summary>
     /// The launch plan for a missile of <paramref name="design"/> from <paramref name="launcher"/> at <paramref name="colony"/> with a
@@ -383,7 +463,7 @@ public static class GroundAttackGuidance
         if (block is GroundStrike.StrikeBlock.NotInOrbit or GroundStrike.StrikeBlock.TooHigh)
             return null;
         var motor = new Motor(design.ExaustVelocity * design.BurnRate, design.ExaustVelocity);
-        return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, GroundOf(geometry), motor, design.WetMass, design.DeltaV_ms, kickMs);
+        return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, GroundOf(geometry, design, launcher.Manager?.Game.StartingGameData), motor, design.WetMass, design.DeltaV_ms, kickMs);
     }
 
     /// <summary>The design has ground attack guidance and an engine it can shut off and relight.</summary>

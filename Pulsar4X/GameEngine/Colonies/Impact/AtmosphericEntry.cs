@@ -22,8 +22,13 @@ public sealed record EntryAir(double SurfaceDensityKgM3, double ScaleHeightM)
     public const double MolarMassKgMol = 0.02897;
     public const double GasConstant = 8.314462618;
 
-    /// <summary>The surface gravity the air was built with, m/s² (0: not given). The fall uses it along the path.</summary>
+    /// <summary>The surface gravity the air was built with, m/s² (0: not given). The fall pulls the path down with it.</summary>
     public double GravityMs2 { get; init; }
+    /// <summary>
+    /// The body's radius, m (0: not given, a flat ground). With it the fall is flown round the curved body: gravity weakens with height
+    /// and a fast path's own curvature (v²/r) holds it up.
+    /// </summary>
+    public double BodyRadiusM { get; init; }
 
     public double TopM => SurfaceDensityKgM3 > TopDensityKgM3 ? ScaleHeightM * Math.Log(SurfaceDensityKgM3 / TopDensityKgM3) : 0;
 
@@ -45,7 +50,8 @@ public sealed record EntryAir(double SurfaceDensityKgM3, double ScaleHeightM)
         if (body == null || !body.TryGetDataBlob<AtmosphereDB>(out var atm) || !(atm.Pressure > 0))
             return null;
         double g = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && info.Gravity > 0 && double.IsFinite(info.Gravity) ? info.Gravity : ColonySceneBuilder.DefaultGravityMs2;
-        return Of(atm.Pressure * ColonySceneBuilder.PaPerAtm, atm.SurfaceTemperature + 273.15, g);
+        var air = Of(atm.Pressure * ColonySceneBuilder.PaPerAtm, atm.SurfaceTemperature + 273.15, g);
+        return air != null && body.TryGetDataBlob<MassVolumeDB>(out var mv) && mv.RadiusInM > 0 ? air with { BodyRadiusM = mv.RadiusInM } : air;
     }
 }
 
@@ -115,16 +121,21 @@ public sealed record EntryThrust(double ThrustN, double FuelKg, double ExhaustMs
 /// <param name="DiameterM">The rock's, or once broken, the spreading swarm's.</param>
 /// <param name="HeatFluxWm2">Heat into its front, ½ Λ ρ v³ (drives the drawn glow).</param>
 /// <param name="AblatedKg">Mass lost to ablation so far.</param>
+/// <param name="DownrangeM">Distance over the ground (at the surface) still to go to the point under where the fall ends.</param>
 public readonly record struct EntrySample(double TimeS, double PathM, double AltitudeM, double SpeedMs, double MassKg, double DiameterM, double RamPressurePa,
-    double HeatFluxWm2, bool Broken, double AblatedKg = 0);
+    double HeatFluxWm2, bool Broken, double AblatedKg = 0, double DownrangeM = 0);
 
 /// <summary>
-/// A rock's fall through the air (docs/plans/colony-impact.md §4.2), stepped along its straight path from the top of the air:
+/// A rock's fall through the air (docs/plans/colony-impact.md §4.2), stepped along its path from the top of the air:
 /// <list type="bullet">
 /// <item>Drag: dv/dt = -C_D ρ A v² / (2 m) (C_D <see cref="DragCoefficient"/>, Collins et al. 2005; verify), taken exactly over each
 /// step (v / (1 + k v dt), k = C_D ρ A / (2 m)) so a body slowed to its terminal speed stays stable. Gravity (<see cref="EntryAir.GravityMs2"/>)
-/// pulls along the path, g sin θ: it adds well under 1 % to a fast rock, but holds a slowed missile or round at its terminal speed
-/// instead of letting the drag take it to nothing. The path stays straight (Pulsar's choice; a slow body would really turn down).</item>
+/// pulls it down: it adds well under 1 % to a fast rock, but holds a slowed missile or round at its terminal speed instead of letting
+/// the drag take it to nothing.</item>
+/// <item>The path is flown in its vertical plane (strike follow-ups 2, item 5): gravity bends it down, so a body the air has slowed turns
+/// towards the vertical and comes down short of where its straight entry line would meet the ground (<see cref="DownrangeM"/>,
+/// <see cref="EndAngleDeg"/>). Round a body of known radius (<see cref="EntryAir.BodyRadiusM"/>) gravity weakens with height and a fast
+/// path's own curvature holds it up. No lift: rocks, rounds and missiles fly ballistic.</item>
 /// <item>Ablation: dm/dt = -Λ ρ A v³ / (2 Q), Λ <see cref="HeatTransferCoefficient"/> (verify), Q the material's ablation heat.
 /// While whole, the rock shrinks with its mass.</item>
 /// <item>Breakup: once the ram pressure ρ v² passes the rock's strength. The pieces then spread sideways as a pancake,
@@ -142,6 +153,8 @@ public sealed class AtmosphericEntry
     public const double PancakeFactor = 7;
     /// <summary>Steps per scale height of altitude.</summary>
     const int StepsPerScaleHeight = 120;
+    /// <summary>Most steps a fall takes (a guard; a fall takes a few thousand).</summary>
+    const int MaxSteps = 200_000;
 
     public EntryAir Air { get; }
     public EntryRock Rock { get; }
@@ -165,6 +178,10 @@ public sealed class AtmosphericEntry
     public double AblatedMassKg { get; }
     /// <summary>Fuel left at the end of the fall (0 with no motor).</summary>
     public double FuelLeftKg { get; }
+    /// <summary>How steeply it comes down at the end of the fall, degrees below the horizontal: the path turns down as the air slows it.</summary>
+    public double EndAngleDeg { get; }
+    /// <summary>Distance over the ground (at the surface) from under where it came into the air to under where the fall ends, m.</summary>
+    public double DownrangeM { get; }
 
     public double EntryEnergyJ => 0.5 * EntryMassKg * EntrySpeedMs * EntrySpeedMs;
     public double EndEnergyJ => 0.5 * EndMassKg * EndSpeedMs * EndSpeedMs;
@@ -193,20 +210,24 @@ public sealed class AtmosphericEntry
         Rock = rock;
         EntrySpeedMs = speedMs;
         AngleDeg = Math.Clamp(angleDeg, 5, 90);
-        double sin = Math.Sin(AngleDeg * Math.PI / 180);
         double d0 = rock.DiameterM, rho = rock.DensityKgM3;
         double m0 = massKg is { } given && given > 0 ? given : Math.PI / 6 * d0 * d0 * d0 * rho;
         EntryMassKg = m0;
         double cd = rock.DragCoefficient;
         double fuel = thrust?.FuelKg ?? 0, ablated = 0;
-        double z = air.TopM, v = speedMs, m = m0, l = d0, dl = 0, t = 0;
+        double radius = air.BodyRadiusM;
+        double a0 = AngleDeg * Math.PI / 180;
+        // The path in its own vertical plane: speed along the ground (vx) and up (vz, negative going down), height z, and the distance
+        // flown over the ground at the surface (x).
+        double z = air.TopM, vx = speedMs * Math.Cos(a0), vz = -speedMs * Math.Sin(a0), x = 0, path = 0;
+        double v = speedMs, m = m0, l = d0, dl = 0, t = 0;
         double dz = air.ScaleHeightM / StepsPerScaleHeight;
         bool broken = false;
         double breakZ = double.NaN, breakV = double.NaN, breakM = double.NaN;
-        var raw = new List<(double T, double Z, double V, double M, double L, double Ram, double Q, bool Broken, double Ablated)>();
+        var raw = new List<(double T, double Z, double V, double M, double L, double Ram, double Q, bool Broken, double Ablated, double X, double Path)>();
         double maxQ = 0;
         bool burst = false;
-        while (true)
+        for (int n = 0; ; n++)
         {
             double rhoA = air.DensityAt(z);
             double ram = rhoA * v * v, q = 0.5 * HeatTransferCoefficient * rhoA * v * v * v;
@@ -218,7 +239,7 @@ public sealed class AtmosphericEntry
                 breakM = m;
             }
             maxQ = Math.Max(maxQ, q);
-            raw.Add((t, z, v, m, l, ram, q, broken, ablated));
+            raw.Add((t, z, v, m, l, ram, q, broken, ablated, x, path));
             if (z <= 0)
                 break;
             if (broken && l >= PancakeFactor * d0)
@@ -226,12 +247,19 @@ public sealed class AtmosphericEntry
                 burst = true;
                 break;
             }
-            double step = Math.Min(dz, z);
-            double dt = step / Math.Max(v * sin, 1e-3);
+            // Climbing out of the air again (a grazing path faster than the body's circular speed), or a runaway: it ends here.
+            if (z > air.TopM + dz || n > MaxSteps)
+                break;
+            // About one step of height per step; where the path runs flat (or climbs), as long as it takes to fly a step of height.
+            double sinNow = Math.Max(-vz / v, 0);
+            // The last one aims a metre below the ground, so it ends there and does not creep up on it.
+            double dt = Math.Min(dz, z + 1) / Math.Max(v * Math.Max(sinNow, Math.Sin(5 * Math.PI / 180)), 1e-3);
             double area = Math.PI / 4 * l * l;
             double k = cd * rhoA * area / (2 * m);
-            double dv = v / (1 + k * v * dt) - v + air.GravityMs2 * sin * dt;
+            // Drag against the path, taken exactly over the step (speed v / (1 + k v dt)) so a body at its terminal speed stays stable.
+            double slow = 1 / (1 + k * v * dt);
             double dm = HeatTransferCoefficient * rhoA * area * v * v * v / (2 * rock.AblationHeatJPerKg) * dt;
+            double push = 0;
             // A motor still burning pushes along the path and uses its fuel; not once the body has broken up, nor on fuel the air has
             // already taken (the mass ablated comes off what is left).
             fuel = Math.Min(fuel, m);
@@ -240,14 +268,25 @@ public sealed class AtmosphericEntry
                 double rate = thrust.ThrustN / Math.Max(thrust.ExhaustMs, 1);
                 double burn = Math.Min(fuel, rate * dt);
                 // It burns for burn / rate seconds of the step.
-                dv += (thrust.Retro ? -1 : 1) * thrust.ThrustN / m * (burn / rate);
+                push = (thrust.Retro ? -1 : 1) * thrust.ThrustN / m * (burn / rate);
                 fuel -= burn;
                 m -= burn;
             }
+            double ux = vx / v, uz = vz / v;
+            double vNew = Math.Max(v * slow + push, 1);
+            vx = ux * vNew;
+            vz = uz * vNew;
+            // Gravity, weaker with height round a body of known radius, and the path's own curvature over it (v_x² / r holds a fast
+            // path up; the ground falls away under it).
+            double r = radius > 0 ? radius + z : 0;
+            double g = radius > 0 ? air.GravityMs2 * (radius / r) * (radius / r) : air.GravityMs2;
+            double ax = radius > 0 ? -vx * vz / r : 0, az = -g + (radius > 0 ? vx * vx / r : 0);
+            vx += ax * dt;
+            vz += az * dt;
+            v = Math.Max(Math.Sqrt(vx * vx + vz * vz), 1);
             dm = Math.Min(dm, Math.Max(0, m - 1e-6 * m0));
             ablated += dm;
             m = Math.Max(m - dm, 1e-6 * m0);
-            v = Math.Max(v + dv, 1);
             if (broken)
             {
                 dl += cd * rhoA * v * v / (rho * l) * dt;
@@ -255,15 +294,21 @@ public sealed class AtmosphericEntry
             }
             else
                 l = d0 * Math.Cbrt(Math.Max(1e-6, 1 - ablated / m0));
-            z -= step;
-            t += dt;
+            double zNew = z + vz * dt;
+            // The last step stops at the ground.
+            double u = zNew < 0 && z > zNew ? z / (z - zNew) : 1;
+            double flat = vx * dt * u;
+            x += radius > 0 ? flat * radius / r : flat;
+            path += Math.Sqrt(flat * flat + (vz * dt * u) * (vz * dt * u));
+            z = Math.Max(zNew, 0);
+            t += dt * u;
         }
         var end = raw[^1];
         var samples = new EntrySample[raw.Count];
         for (int i = 0; i < raw.Count; i++)
         {
             var r = raw[i];
-            samples[i] = new EntrySample(r.T - end.T, (r.Z - end.Z) / sin, r.Z, r.V, r.M, r.L, r.Ram, r.Q, r.Broken, r.Ablated);
+            samples[i] = new EntrySample(r.T - end.T, end.Path - r.Path, r.Z, r.V, r.M, r.L, r.Ram, r.Q, r.Broken, r.Ablated, end.X - r.X);
         }
         Samples = samples;
         BreakupAltitudeM = breakZ;
@@ -274,6 +319,8 @@ public sealed class AtmosphericEntry
         EndSpeedMs = end.V;
         EndMassKg = end.M;
         EndDiameterM = end.L;
+        EndAngleDeg = Math.Asin(Math.Clamp(-vz / v, -1, 1)) * 180 / Math.PI;
+        DownrangeM = end.X;
         MaxHeatFluxWm2 = maxQ;
         AblatedMassKg = ablated;
         FuelLeftKg = fuel;
@@ -311,7 +358,8 @@ public sealed class AtmosphericEntry
         double u = (realS - a.TimeS) / Math.Max(b.TimeS - a.TimeS, 1e-12);
         double L(double x, double y) => x + u * (y - x);
         return new EntrySample(realS, L(a.PathM, b.PathM), L(a.AltitudeM, b.AltitudeM), L(a.SpeedMs, b.SpeedMs), L(a.MassKg, b.MassKg),
-            L(a.DiameterM, b.DiameterM), L(a.RamPressurePa, b.RamPressurePa), L(a.HeatFluxWm2, b.HeatFluxWm2), u < 0.5 ? a.Broken : b.Broken, L(a.AblatedKg, b.AblatedKg));
+            L(a.DiameterM, b.DiameterM), L(a.RamPressurePa, b.RamPressurePa), L(a.HeatFluxWm2, b.HeatFluxWm2), u < 0.5 ? a.Broken : b.Broken, L(a.AblatedKg, b.AblatedKg),
+            L(a.DownrangeM, b.DownrangeM));
     }
 
     /// <summary>

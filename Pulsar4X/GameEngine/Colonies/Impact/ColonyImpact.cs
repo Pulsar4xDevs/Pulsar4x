@@ -259,7 +259,8 @@ public static class ColonyImpact
     /// ablation heat from the PartMat of <see cref="ColonyImpactSpec.Material"/>). What DamageSim3D's colony model is then given
     /// (it has no air-burst input; Pulsar's choices, docs/plans/colony-impact.md §4.2):
     /// <list type="bullet">
-    /// <item>It reaches the ground: the rock as it lands, slowed, with the mass it has left (the same density, so a smaller diameter).</item>
+    /// <item>It reaches the ground: the rock as it lands, slowed, with the mass it has left (the same density, so a smaller diameter),
+    /// at the angle its curved path comes down at.</item>
     /// <item>It bursts in the air: the rock as it broke up (all the energy the burst releases), and every site is placed at its slant
     /// distance from the burst point, √(d² + h²), so the air blast, heat and shaking are a surface burst's at that range; no crater is
     /// drawn. A burst lower than the crater's rim zone that rock would dig counts as reaching the ground (with that energy).</item>
@@ -276,7 +277,7 @@ public static class ColonyImpact
         var entry = AtmosphericEntry.Run(air, rock, spec.SpeedMs, spec.AngleDeg);
         double m0 = spec.MassKg;
         if (!entry.AirBurst)
-            return new ImpactEntryOutcome(entry, spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.EndMassKg / m0), SpeedMs = entry.EndSpeedMs }, 0);
+            return new ImpactEntryOutcome(entry, spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.EndMassKg / m0), SpeedMs = entry.EndSpeedMs, AngleDeg = entry.EndAngleDeg }, 0);
         var burst = spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.BreakupMassKg / m0), SpeedMs = entry.BreakupSpeedMs };
         var ctx = ContextOf(burst, radiusM, gravityMs2);
         double rimZone = DS.ImpactEffectConstants.RimZoneFactor * ctx.CraterRadiusM;

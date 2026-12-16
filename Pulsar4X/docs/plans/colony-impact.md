@@ -207,8 +207,24 @@ speed as the impact speed and its energy is ½mv² of it (checked against the ve
 8000 and `SurfaceAirDensity` 1 constants are not used by the colony closed form; the doom strike and the colony impact passed the
 rock's top-of-air speed and mass straight in; `GlobalImpactInputs` too.
 
-**Model** (`GameEngine/Colonies/Impact/AtmosphericEntry.cs`), stepped along the straight path from the top of the air (120 steps per
-scale height of altitude). Since 2026-12-16 (job impact-trajectory) gravity pulls along the path (g sin θ; it adds under 1 % to a fast
+**Model** (`GameEngine/Colonies/Impact/AtmosphericEntry.cs`), stepped along its path from the top of the air (about 120 steps per
+scale height of altitude). Since job strike-followups-2 (item 5) the path is flown in its vertical plane: gravity bends it down, so a
+body the air slows turns towards the vertical (`EndAngleDeg`) and comes down short of its straight entry line (`DownrangeM`); with
+the body's radius (`EntryAir.BodyRadiusM`, from `EntryAir.Of(body)`) gravity weakens with height and a fast path's curvature (v²/r)
+holds it up. No lift. What reaches the ground gives DamageSim3D the angle it comes down at. The cinematic draws the curve
+(`ImpactCinematic.RockAt`). Cost about 0.3 ms a fall (0.2 ms straight). Before and after (Earth, curved round its radius):
+
+| Body | In | Before: ground speed, path | After: ground speed, angle, downrange |
+|---|---|---|---|
+| Ellie 5.5 km | 17 km/s, 45° | 17.04 km/s, 167 km | 17.04 km/s, 44.2°, 119 km |
+| Tungsten rod 10 t, 0.3 m, C_D 0.3 | 10.35 km/s, 23.9° | 10.18 km/s, 80.6 % of its energy | 10.16 km/s, 22.9°, 79.8 %, 271 km |
+| Railgun slug 0.15 kg, C_D 0.3 | 10 km/s, 34° | 101 m/s | 136 m/s, 84.7°, 168 km |
+| Railgun slug | 10 km/s, 6° | 48 m/s, 2,601 s in the air | 137 m/s, 88.6°, 275 s |
+| QA ground attack missile (dry, 28 kg) | 4.1 km/s, 20° | 101 m/s, 306 s | 179 m/s, 78.4°, 258 km (straight line 325 km) |
+
+The ground attack guidance comes down on the curved fall too (`GroundAttackGuidance.AirPath`: falls flown on a grid of speed and
+angle per design and body, read between its nodes, within 1 % of a flown fall). Since 2026-12-16 (job impact-trajectory) gravity
+pulls along the path (it adds under 1 % to a fast
 rock, but holds a slowed missile or round at its terminal speed), the drag is taken exactly over each step (v / (1 + k v dt)), a body may
 have its own drag coefficient (a missile's), a motor may burn along the path (`EntryThrust`, not after breakup), and the mass ablated is
 kept apart from the fuel burned (`AblatedMassKg`):
@@ -356,8 +372,8 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
   250 m. The launch kick goes along the burn, and the engine burns the rest. The cheap bracket check costs a few predictions a
   second while the colony is out of the window. The QA frigate starts too close (the window opens from about 1,800 to 10,000 km ahead
   of it); it fires about 1.5 h in, when the colony comes round again.
-- **Prediction** (`Predict`): RK4 in point-mass gravity, with the brake by its own rule, down to the top of the air; then straight
-  down, as `AtmosphericEntry` flies it.
+- **Prediction** (`Predict`): RK4 in point-mass gravity, with the brake by its own rule, down to the top of the air; then down on
+  its curved fall through the air (`AirPath`, §4.2).
 - **Course.** Every 5 s it predicts where it comes down and corrects when that is over 150 m from the site.
 - **Brake** (item 4). It brakes once the time to the top of the air is no more than the burn time of its Δv left (Tsiolkovsky) plus
   5 s. It burns against its path, tilted each second by the correction the prediction asks for, and keeps
@@ -372,7 +388,7 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
 - **Result** (`GroundAttackMissileTests`, `--dev-autotest-missile-strike`). Launched 4,225 km from the colony with a 1.27 km/s burn,
   it coasts down and brakes from 6,875 to 4,116 m/s (2.7 km/s of brake). It comes into the air 2 m from the aim, and all 12 impacts
   land on the aimed warehouse. The 28 kg missile then falls through the air at its terminal speed: 80 m/s at the ground on its
-  11° straight path (a model limit: a real slow body turns down, about 160 m/s). With 2 mm of titanium (81 kg, 3.26 km/s) it brakes
+  11° straight path (the curved path since strike-followups-2: about 180 m/s, nearly straight down). With 2 mm of titanium (81 kg, 3.26 km/s) it brakes
   1.55 km/s and strikes the same way.
 
 ### 4.6 Missile armour, and missiles as damage bodies (since 2026-12-16, job missile-damage)

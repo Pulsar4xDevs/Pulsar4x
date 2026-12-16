@@ -178,7 +178,7 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// A ground attack missile at <paramref name="colony"/> (<see cref="GroundAttackGuidance"/>), each second:
         /// <list type="bullet">
-        /// <item>At the top of the air (the ground on an airless body) its path is carried on straight down: within
+        /// <item>At the top of the air (the ground on an airless body) its path is carried on down on its curved fall: within
         /// <see cref="GroundAttackGuidance.HitRadiusM"/> of the colony it strikes it on contact (the sink then flies it through the
         /// air, braking with any fuel left), else it comes down on open ground and reports how far off.</item>
         /// <item>Braking: it burns its Δv left but the terminal reserve against its path, tilted by the course correction it predicts each
@@ -210,8 +210,12 @@ namespace Pulsar4X.Weapons
             Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
             Vector3 p = missilePos - bodyPos, v = move.CurrentVector_ms;
             Vector3 up = Vector3.Normalise(colonyPos.AbsolutePosition - bodyPos);
+            var design = MissileDamage.DesignOf(missile);
             var ground = new GroundAttackGuidance.Ground(GeneralMath.StandardGravitationalParameter(bodyMv.MassDry), bodyMv.RadiusInM,
-                Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM);
+                Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM)
+            {
+                Air = design != null ? GroundAttackGuidance.AirPath.For(design, body, game.StartingGameData) : null,
+            };
 
             bool burningNow = move.ManuverDeltaV.Length() > 0;
             double dvNow = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tankNow) ? tankNow.DeltaV : 0;

@@ -757,8 +757,23 @@ public sealed class ImpactCinematic
     /// <summary>Where the fall ends: the impact point, or the burst point above it.</summary>
     public Vec3d EndPoint => new(0, 0, BurstAltitudeM);
 
-    /// <summary>The rock's centre at <paramref name="realS"/> (before the impact), impact frame: on a straight line at the impact angle.</summary>
-    public Vec3d RockAt(double realS) => EndPoint + PathDirection * (PathAt(realS) + (AirBurst ? 0 : RockDiameterM / 2));
+    /// <summary>
+    /// The rock's centre at <paramref name="realS"/> (before the impact), impact frame: in the air on its curved path (<see cref="Entry"/>'s
+    /// height and distance over the ground still to go), above it on a straight line at the entry angle; with no air, a straight line.
+    /// </summary>
+    public Vec3d RockAt(double realS)
+    {
+        var lift = PathDirection * (AirBurst ? 0 : RockDiameterM / 2);
+        if (Entry == null || realS >= 0)
+            return EndPoint + PathDirection * PathAt(realS) + lift;
+        var flat = new Vec3d(PathDirection.X, PathDirection.Y, 0);
+        flat = flat.Length > 1e-9 ? flat.Normalized() : Vec3d.Zero;
+        Vec3d InAir(EntrySample x) => new Vec3d(0, 0, x.AltitudeM) + flat * x.DownrangeM;
+        double top = Entry.Samples[0].TimeS;
+        if (realS <= top)
+            return InAir(Entry.Samples[0]) + PathDirection * (PathAt(realS) - Entry.PathM) + lift;
+        return InAir(Entry.At(realS)) + lift;
+    }
 
     /// <summary>The front the follow camera keeps in view at <paramref name="realS"/>: the fireball, the crater, the air blast and the ejecta landing, each while it is drawn.</summary>
     public double CameraFrontM(double realS)

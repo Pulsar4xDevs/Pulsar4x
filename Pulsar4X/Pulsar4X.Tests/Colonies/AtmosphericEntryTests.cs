@@ -148,4 +148,53 @@ public class AtmosphericEntryTests
         Assert.That(rod.EndEnergyJ, Is.GreaterThan(20 * sphere.EndEnergyJ), "a slim rod nose first loses far less to the air");
         Assert.That(rod.EndSpeedMs, Is.GreaterThan(5000));
     }
+
+    /// <summary>
+    /// Strike follow-ups 2, item 5: the fall is flown on a curved path. A slowed body (a 0.15 kg slug, a missile-sized steel body) turns
+    /// towards the vertical, and the missile comes down well short of its straight entry line; a 5.5 km rock keeps its line; a fall stays cheap.
+    /// </summary>
+    [Test]
+    public void TheFall_IsCurved_ASlowedBodyTurnsDown_AndARockKeepsItsLine()
+    {
+        var data = Data();
+        var round = Earth with { BodyRadiusM = 6_371_000 };
+        var slug = AtmosphericEntry.Run(round, EntryRock.Of(data, "tungsten", 0.015, 19_300) with { DragCoefficient = 0.3 }, 10_000, 34,
+            19_300 * Math.PI * 0.0075 * 0.0075 * 0.045, null);
+        var missile = AtmosphericEntry.Run(round, EntryRock.Of(data, "steel", 0.25, 2500) with { DragCoefficient = 0.5 }, 4_100, 20, 28, null);
+        var ellie = AtmosphericEntry.Run(round, EntryRock.Of(data, "rock", 5500, 2700), 17_000, 45);
+        foreach (var (what, e) in new[] { ("slug", slug), ("missile", missile), ("Ellie", ellie) })
+            TestContext.Out.WriteLine(FormattableString.Invariant(
+                $"{what}: in at {e.AngleDeg:0.#} deg, down at {e.EndAngleDeg:0.#} deg and {e.EndSpeedMs:0} m/s, {e.DownrangeM / 1000:0.#} km downrange (straight line {round.TopM / Math.Tan(e.AngleDeg * Math.PI / 180) / 1000:0.#} km), {e.DurationS:0} s"));
+        foreach (var e in new[] { slug, missile })
+            Assert.That(e.EndAngleDeg, Is.GreaterThan(70), "slowed to its terminal speed, it falls nearly straight down");
+        // The slug slows low in the air, so its path bends late; the missile slows high up and comes down far short.
+        Assert.That(missile.DownrangeM, Is.LessThan(0.85 * round.TopM / Math.Tan(missile.AngleDeg * Math.PI / 180)), "the missile comes down short of its straight entry line");
+        Assert.That(ellie.EndAngleDeg, Is.EqualTo(45).Within(1.5), "a big fast rock keeps its line");
+        Assert.That(ellie.DownrangeM, Is.EqualTo(round.TopM).Within(0.05 * round.TopM));
+        for (int i = 1; i < slug.Samples.Count; i++)
+            Assert.That(slug.Samples[i].DownrangeM, Is.LessThanOrEqualTo(slug.Samples[i - 1].DownrangeM));
+        Assert.That(slug.Samples[0].DownrangeM, Is.EqualTo(slug.DownrangeM).Within(1));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 50; i++)
+            AtmosphericEntry.Run(round, EntryRock.Of(data, "steel", 0.25, 2500) with { DragCoefficient = 0.5 }, 4_100, 20, 28, null);
+        double ms = clock.Elapsed.TotalMilliseconds / 50;
+        TestContext.Out.WriteLine(FormattableString.Invariant($"{ms:0.###} ms a fall"));
+        Assert.That(ms, Is.LessThan(5), "a fall stays cheap");
+    }
+
+    /// <summary>The ground attack guidance reads the curved fall off a grid (<c>GroundAttackGuidance.AirPath</c>): close to flying it.</summary>
+    [Test]
+    public void TheGuidancesAirPath_ReadsTheCurvedFall_OffItsGrid()
+    {
+        var round = Earth with { BodyRadiusM = 6_371_000 };
+        var body = EntryRock.Of(Data(), "steel", 0.25, 2500) with { DragCoefficient = 0.5 };
+        var path = new Pulsar4X.Weapons.GroundAttackGuidance.AirPath(round, body, 28);
+        foreach (var (v, a) in new[] { (4_130.0, 21.3), (6_610.0, 33.0), (2_020.0, 16.1) })
+        {
+            double flown = AtmosphericEntry.Run(round, body, v, a, 28, null).DownrangeM;
+            TestContext.Out.WriteLine(FormattableString.Invariant($"{v} m/s at {a} deg: grid {path.DownrangeM(v, a) / 1000:0.00} km, flown {flown / 1000:0.00} km"));
+            Assert.That(path.DownrangeM(v, a), Is.EqualTo(flown).Within(0.01 * flown));
+        }
+    }
 }
