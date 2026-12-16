@@ -381,8 +381,31 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
+        /// The stack slot <paramref name="slotId"/> is in: the copies of one component in one row at one station (same row, same
+        /// design, centres the same distance along the ship), which the 3D scene stands round the ship's axis as one unit; the slot
+        /// alone when it has no copies there.
+        /// </summary>
+        public static List<string> StackOf(ShipLayout layout, string slotId)
+        {
+            var slot = layout.Find(slotId);
+            if (slot == null)
+                return new List<string>();
+            static string RowOf(string id)
+            {
+                int dot = id.IndexOf('.');
+                return dot > 0 ? id[..dot] : id;
+            }
+            return layout.Slots
+                .Where(o => o.SlotId == slotId || RowOf(o.SlotId) == RowOf(slotId) && o.ComponentDesignId == slot.ComponentDesignId
+                            && Math.Abs(o.RectM.Centre.X - slot.RectM.Centre.X) <= MirrorToleranceM)
+                .Select(o => o.SlotId)
+                .ToList();
+        }
+
+        /// <summary>
         /// The obvious spots along the ship for slot <paramref name="slotId"/>'s centre X, sorted aft to fore (designer snap buttons):
-        /// against every other slot (its mirror twin and anything mounted on it left out) just in front of it, our front edge in line
+        /// against every other slot (its mirror twin, the rest of its stack (<see cref="StackOf"/>) and anything mounted on them left
+        /// out) just in front of it, our front edge in line
         /// with its front edge, our centre on its centre, our back edge in line with its back edge, and just behind it, the gap
         /// being the style's bulkhead gap; and the middle of the hull's length.
         /// </summary>
@@ -392,12 +415,14 @@ namespace Pulsar4X.Ships
             var stops = new List<double>();
             if (slot == null)
                 return stops;
-            string? twin = MirrorTwinOf(layout, slotId);
+            var together = StackOf(layout, slotId);
+            if (MirrorTwinOf(layout, slotId) is { } twin)
+                together.Add(twin);
             double gap = Math.Max(0, StyleFor(design).BulkheadGapM);
             double half = slot.RectM.Length / 2;
             foreach (var other in layout.Slots)
             {
-                if (other.SlotId == slotId || other.SlotId == twin || other.MountedOnSlotId == slotId)
+                if (together.Contains(other.SlotId) || other.MountedOnSlotId != null && together.Contains(other.MountedOnSlotId))
                     continue;
                 var r = other.RectM;
                 stops.Add(r.MaxX + gap + half);
@@ -493,7 +518,8 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// The designer's Fore/Aft snap buttons: slot <paramref name="slotId"/> jumps to the next of its <see cref="AlongStops"/> fore
-        /// (or aft), is pinned there, and the rest are laid out again; its mirror twin follows unless <paramref name="mirror"/> is false.
+        /// (or aft), is pinned there, and the rest are laid out again; its mirror twin and the rest of its stack (<see cref="StackOf"/>)
+        /// follow, each keeping its distance from the centreline, unless <paramref name="mirror"/> is false (Shift: it moves alone).
         /// False when there is no further stop that way (nothing moves).
         /// </summary>
         public static bool SnapAlong(ShipDesign design, string slotId, bool fore, ModDataStore? data, bool mirror = true)
@@ -509,6 +535,9 @@ namespace Pulsar4X.Ships
             if (next == null)
                 return false;
             MoveSlot(design, slotId, mirror ? MirrorTwinOf(layout!, slotId) : null, next.Value, slot.RectM.Centre.Y);
+            if (mirror)
+                foreach (var other in StackOf(layout!, slotId).Where(id => id != slotId).Select(id => layout!.Find(id)!))
+                    design.PinSlot(other.SlotId, next.Value, other.RectM.Centre.Y, other.RotationDeg);
             design.RefreshLayout(data);
             return true;
         }

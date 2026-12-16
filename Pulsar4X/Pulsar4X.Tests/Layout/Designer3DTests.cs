@@ -101,6 +101,41 @@ public class Designer3DTests
     }
 
     /// <summary>
+    /// designer-fixes item 7: a stacked part (copies of one component in one row at one station, which stand round the axis in 3D)
+    /// moves fore and aft with the Fore/Aft snap as one unit, each copy keeping its place across the ship; its stack-mates are no
+    /// stops for it. With Shift (mirror off) the part moves alone.
+    /// </summary>
+    [Test]
+    public void SnapAlong_MovesAStackAsOneUnit()
+    {
+        var design = Copy("Sanctum Adroit Gunship");
+        var layout = design.Layout!;
+        var part = layout.Slots.First(s => s.ComponentDesignId == "default-design-crew-quarters-1");
+        var stack = ShipDesignLayout.StackOf(layout, part.SlotId);
+        Assert.That(stack, Has.Count.EqualTo(3), "the Gunship's three one-man bunks at one station");
+        var before = stack.ToDictionary(id => id, id => layout.Find(id)!.RectM.Centre);
+        var stops = ShipDesignLayout.AlongStops(design, layout, part.SlotId);
+        double x0 = part.RectM.Centre.X;
+        double next = stops.First(s => s > x0 + ShipDesignLayout.SnapStepToleranceM);
+
+        Assert.That(ShipDesignLayout.SnapAlong(design, part.SlotId, fore: true, _store), Is.True);
+        foreach (var id in stack)
+        {
+            var moved = design.Layout!.Find(id)!;
+            Assert.That(moved.RectM.Centre.X, Is.EqualTo(next).Within(1e-9), id + " moves with the stack");
+            Assert.That(moved.RectM.Centre.Y, Is.EqualTo(before[id].Y).Within(1e-9), id + " keeps its place across the ship");
+            Assert.That(moved.Pinned, Is.True);
+        }
+        Assert.That(ShipDesignLayout.StackOf(design.Layout!, part.SlotId), Is.EquivalentTo(stack), "still one stack");
+
+        var alone = stack.First(id => id != part.SlotId);
+        double stackX = design.Layout!.Find(alone)!.RectM.Centre.X;
+        Assert.That(ShipDesignLayout.SnapAlong(design, part.SlotId, fore: true, _store, mirror: false), Is.True);
+        Assert.That(design.Layout!.Find(part.SlotId)!.RectM.Centre.X, Is.GreaterThan(stackX), "Shift: it moves");
+        Assert.That(design.Layout!.Find(alone)!.RectM.Centre.X, Is.EqualTo(stackX).Within(1e-9), "Shift: the rest stay");
+    }
+
+    /// <summary>
     /// Item 5: In/Out jump a part to the next obvious distance from the centreline: on it, touching it, outer edges in line with a
     /// part alongside, against a part alongside, the armour line the rest would give. A mirrored pair moves together.
     /// </summary>

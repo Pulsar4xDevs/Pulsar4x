@@ -421,14 +421,15 @@ namespace Pulsar4X.Client
         /// The selected part's snap buttons: Fore and Aft jump it to the next obvious spot along the ship (against the other parts:
         /// just in front, front edges in line, centres in line, back edges in line, just behind; the hull's middle), In and Out to the
         /// next obvious distance from the centreline (on it, touching it, outer edges in line with a part alongside, against a part
-        /// alongside, on the armour line the rest would have). Its mirror twin follows; Shift moves it alone. True when it moved.
+        /// alongside, on the armour line the rest would have). Its mirror twin follows, and Fore and Aft move a stack (copies at one
+        /// station) as one; Shift moves it alone. True when it moved.
         /// </summary>
         bool SnapPanel(ShipDesign design, ModDataStore? data)
         {
             var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
             if (slot == null)
                 return false;
-            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows; hold Shift to move it alone.");
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to move it alone.");
             bool mirror = !ImGui.GetIO().KeyShift;
             bool moved = false;
             if (ImGui.Button("< Fore##snap"))
