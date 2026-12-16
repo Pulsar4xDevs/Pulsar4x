@@ -187,7 +187,13 @@ namespace Pulsar4X.Client
         {
             if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time.GameDateTime is not { } now)
                 return 0;
-            double turns = (now - SpinEpoch).TotalSeconds / _daySeconds;
+            return SpinAt(now, _daySeconds);
+        }
+
+        /// <summary>A body's spin at <paramref name="now"/>, radians, for a day of <paramref name="daySeconds"/> (positive).</summary>
+        public static double SpinAt(DateTime now, double daySeconds)
+        {
+            double turns = (now - SpinEpoch).TotalSeconds / daySeconds;
             return 2 * Math.PI * (turns - Math.Floor(turns));
         }
 
