@@ -43,8 +43,11 @@ namespace Pulsar4X.Client
             ImGui.TextDisabled("DamageSim3D body scene 3 (closed form, Collins et al. 2005): a picture of the crater; the damage is the colony model's.");
             for (int i = 0; i < SectionKey.Length; i++)
             {
+                // On one line while it fits.
                 if (i > 0)
                     ImGui.SameLine();
+                if (i > 0 && ImGui.GetContentRegionAvail().X < 24 + ImGui.CalcTextSize(SectionKey[i].Name).X)
+                    ImGui.NewLine();
                 ImGui.ColorButton("##key" + i, SectionKey[i].Colour, ImGuiColorEditFlags.NoTooltip | ImGuiColorEditFlags.NoBorder, new Vector2(12, 12));
                 ImGui.SameLine();
                 ImGui.TextUnformatted(SectionKey[i].Name);
@@ -58,6 +61,13 @@ namespace Pulsar4X.Client
             _lastCanvasSize = size;
             var draw = ImGui.GetWindowDrawList();
             draw.AddRectFilled(origin, origin + size, ImGui.GetColorU32(new Vector4(0.04f, 0.04f, 0.05f, 1)));
+            draw.PushClipRect(origin, origin + size, true);
+            DrawCraterSection(draw, s, origin, size, hovered);
+            draw.PopClipRect();
+        }
+
+        void DrawCraterSection(ImDrawListPtr draw, CraterSection s, Vector2 origin, Vector2 size, bool hovered)
+        {
 
             // True scale: the cut fitted into the canvas.
             double spanX = s.XMaxM - s.XMinM, spanZ = s.ZMaxM - s.ZMinM;
@@ -68,6 +78,7 @@ namespace Pulsar4X.Client
             Vector2 P(double x, double z) => topLeft + new Vector2((float)((x - s.XMinM) * k), (float)((s.ZMaxM - z) * k));
             float cw = (float)(s.CellWidthM * k), ch = (float)(s.CellHeightM * k);
 
+            draw.PushClipRect(topLeft, topLeft + new Vector2((float)(spanX * k), (float)(spanZ * k)), true);
             // Each row in runs of one kind.
             var colours = new uint[SectionKey.Length];
             for (int i = 0; i < SectionKey.Length; i++)
@@ -97,6 +108,8 @@ namespace Pulsar4X.Client
                 if (double.IsFinite(x) && x >= s.XMinM && x <= s.XMaxM)
                     draw.AddLine(P(x, 0), P(x, 0.04 * spanZ), blast, 2);
             draw.AddLine(P(0, s.ZMaxM), P(0, s.ZMinM), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.12f)), 1);
+
+            draw.PopClipRect();
 
             // A scale bar of a round length about a fifth of the cut.
             double bar = Math.Pow(10, Math.Floor(Math.Log10(spanX / 5)));

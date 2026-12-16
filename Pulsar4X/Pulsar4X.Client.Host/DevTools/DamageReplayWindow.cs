@@ -418,7 +418,7 @@ namespace Pulsar4X.Client
             ImGui.Text($"Engine: {r.EngineId}   Status: {r.Status}   Scene: {r.Scene.SceneHash}");
             if (!string.IsNullOrEmpty(r.Message))
                 ImGui.TextWrapped(r.Message);
-            if (r.Replay == null)
+            if (r.Replay == null && r.Cinematic?.Section == null)
                 ImGui.TextDisabled("The engine recorded no replay frames: showing before and after only.");
 
             _cinematicTabShown = false;
