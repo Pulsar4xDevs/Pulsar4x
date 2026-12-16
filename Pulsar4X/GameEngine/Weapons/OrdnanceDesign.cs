@@ -72,13 +72,13 @@ namespace Pulsar4X.Weapons
         [JsonIgnore]
         public MissileBodyGeometry Body => _body ??= MissileBody.Compute(Components ?? new List<(ComponentDesign, int)>(), WetMass - DryMass, FuelDensity_kgm3);
 
-        /// <summary>Diameter of the body cylinder, m (<see cref="Body"/>): what a launcher's Max Calibre is checked against.</summary>
+        /// <summary>Diameter of the body cylinder with its armour skin, m (<see cref="Body"/> + 2 x armour): what a launcher's Max Calibre is checked against.</summary>
         [JsonIgnore]
-        public double BodyDiameter_m => Components == null ? 0 : Body.Diameter_m;
+        public double BodyDiameter_m => Components == null ? 0 : Body.Diameter_m + 2 * ArmorThickness_m;
 
-        /// <summary>Length of the body, m (<see cref="Body"/>): what a launcher's Max Length is checked against.</summary>
+        /// <summary>Length of the body with its nose armour, m (<see cref="Body"/> + armour): what a launcher's Max Length is checked against.</summary>
         [JsonIgnore]
-        public double BodyLength_m => Components == null ? 0 : Body.Length_m;
+        public double BodyLength_m => Components == null ? 0 : Body.Length_m + ArmorThickness_m;
 
         /// <summary>What the missile locks onto, from its first electronics suite. Ship with no suite.</summary>
         [JsonIgnore]
@@ -115,7 +115,20 @@ namespace Pulsar4X.Weapons
 
         public double Volume;
         public List<(ComponentDesign design, int count)> Components;
+
+        /// <summary>
+        /// The missile's armour: an armor.json type and its thickness in mm, as a ship's (<see cref="Ships.ShipDesign.Armor"/>). A skin
+        /// over the body's sides and nose (<see cref="MissileArmor"/>); the tail is left open for the nozzle. No type, or 0 mm, is no armour.
+        /// </summary>
         public (ArmorBlueprint type, float thickness) Armor;
+
+        /// <summary>Mass of the armour skin, kg (<see cref="MissileArmor.Mass_kg"/>); part of <see cref="DryMass"/> and <see cref="WetMass"/>. 0 without armour.</summary>
+        [JsonProperty]
+        public double ArmorMass_kg { get; private set; }
+
+        /// <summary>Armour thickness, m; 0 without armour.</summary>
+        [JsonIgnore]
+        public double ArmorThickness_m => Armor.type != null ? Math.Max(0, Armor.thickness) / 1000.0 : 0;
         public Dictionary<string, long> ResourceCosts { get; internal set; } = new Dictionary<string, long>();
         public Dictionary<string, long> MineralCosts = new Dictionary<string, long>();
         public Dictionary<string, long> MaterialCosts = new Dictionary<string, long>();
@@ -153,7 +166,9 @@ namespace Pulsar4X.Weapons
         {
         }
 
-        public OrdnanceDesign(FactionInfoDB faction, string name, double fuelAmountKG,  List<(ComponentDesign design, int count)> components, string? id = null, bool startResearched = false)
+        /// <param name="armor">The armour skin (<see cref="Armor"/>); null or 0 mm for none, as every design before missile armour.</param>
+        public OrdnanceDesign(FactionInfoDB faction, string name, double fuelAmountKG,  List<(ComponentDesign design, int count)> components, string? id = null, bool startResearched = false,
+            (ArmorBlueprint type, float thickness)? armor = null)
         {
             if(id != null)
                 UniqueID = id;
@@ -224,6 +239,18 @@ namespace Pulsar4X.Weapons
 
             FuelType = fuelType;
             FuelDensity_kgm3 = MissileBody.FuelDensity_kgm3(faction.Data, fuelType);
+
+            // The armour skin over the body the parts and fuel make (the body does not depend on the armour).
+            if (armor is { type: not null } a && a.thickness > 0)
+            {
+                Armor = a;
+                var inner = MissileBody.Compute(components, fuelMass, FuelDensity_kgm3);
+                ArmorMass_kg = MissileArmor.Mass_kg(inner.Diameter_m, inner.Length_m, ArmorThickness_m, MissileArmor.Density_kgm3(a.type, faction.Data));
+                mass += ArmorMass_kg;
+                if (!string.IsNullOrEmpty(a.type.ResourceID))
+                    MaterialCosts[a.type.ResourceID] = MaterialCosts.GetValueOrDefault(a.type.ResourceID) + (long)Math.Ceiling(ArmorMass_kg);
+            }
+
             WetMass = mass + SubmunitionMass + fuelMass;
             DryMass = mass + SubmunitionMass;
             Density = WetMass / 1000;

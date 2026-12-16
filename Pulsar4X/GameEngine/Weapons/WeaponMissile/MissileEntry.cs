@@ -11,7 +11,8 @@ using Pulsar4X.Ships.Shapes;
 namespace Pulsar4X.Weapons;
 
 /// <summary>
-/// A missile's casing as the air sees it, read from the mod data: the shell zones of its components' shapes (<see cref="ZoneOp.Shell"/>).
+/// A missile's casing as the air sees it, read from the mod data: the shell zones of its components' shapes (<see cref="ZoneOp.Shell"/>),
+/// under its armour skin when it has one.
 /// </summary>
 /// <param name="PartMat">The casing's material, a PartMat id (the resource with most mass in the shell zones; null: none found).</param>
 /// <param name="WallToDiameter">The thickest shell's wall over its component's smaller size (<see cref="ShapeZone.Thickness"/>).</param>
@@ -93,6 +94,28 @@ public static class MissileEntry
     }
 
     /// <summary>
+    /// The casing of a missile of <paramref name="design"/>: its parts' shells (<see cref="CasingOf(IEnumerable{ValueTuple{ComponentDesign,int}},ModDataStore)"/>)
+    /// under its armour skin (<see cref="OrdnanceDesign.Armor"/>), when it has one. The skin is the outside, so it is what the air
+    /// meets: its PartMat is the casing's material (its strength and its ablation heat), its thickness over the body's diameter is
+    /// added to the shells' wall, and its mass to the casing's (the air must ablate the skin and the shells to burn through).
+    /// </summary>
+    public static MissileCasing CasingOf(OrdnanceDesign design, ModDataStore? data)
+    {
+        var casing = CasingOf(design.Components, data);
+        if (!(design.ArmorThickness_m > 0) || data == null)
+            return casing;
+        string resource = design.Armor.type.ResourceID;
+        string? partMat = data.ParticleMaterials.ContainsKey(resource) ? resource : MaterialTable.PartMatIdOf(data, resource);
+        double inner = Math.Max(design.Body.Diameter_m, 1e-3);
+        return casing with
+        {
+            PartMat = partMat ?? casing.PartMat,
+            WallToDiameter = casing.WallToDiameter + design.ArmorThickness_m / inner,
+            CasingKg = casing.CasingKg + design.ArmorMass_kg,
+        };
+    }
+
+    /// <summary>
     /// The missile as an <see cref="EntryRock"/>: its diameter, a density that gives a sphere of that diameter its mass (so drag and the
     /// pancake see its real ballistic coefficient), the casing's end-on strength 4·σ·t/d, and the casing's ablation heat.
     /// </summary>
@@ -111,10 +134,11 @@ public static class MissileEntry
     /// <paramref name="fuelKg"/> left for a motor of <paramref name="thrustN"/> and <paramref name="exhaustMs"/>) entering
     /// <paramref name="air"/> at <paramref name="speedMs"/>, <paramref name="angleDeg"/> above the horizontal.
     /// </summary>
+    /// <param name="casing">The casing, when the caller has it (an armoured design's, <see cref="CasingOf(OrdnanceDesign,ModDataStore)"/>); null: from the components.</param>
     public static MissileEntryOutcome Run(EntryAir air, IEnumerable<(ComponentDesign design, int count)> components, ModDataStore? data, double diameterM,
-        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg)
+        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg, MissileCasing? casing = null)
     {
-        var casing = CasingOf(components, data);
+        casing ??= CasingOf(components, data);
         var body = BodyOf(casing, data, diameterM, massKg);
         var thrust = fuelKg > 0 && thrustN > 0 && exhaustMs > 0 ? new EntryThrust(thrustN, fuelKg, exhaustMs) : null;
         var fall = AtmosphericEntry.Run(air, body, speedMs, angleDeg, massKg, thrust);
@@ -134,6 +158,6 @@ public static class MissileEntry
     {
         double fuel = Math.Max(0, design.WetMass - design.DryMass - fuelUsedKg);
         return Run(air, design.Components, data, design.BodyDiameter_m, design.DryMass + fuel, fuel, design.ExaustVelocity * design.BurnRate,
-            design.ExaustVelocity, speedMs, angleDeg);
+            design.ExaustVelocity, speedMs, angleDeg, CasingOf(design, data));
     }
 }
