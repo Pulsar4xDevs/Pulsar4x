@@ -48,6 +48,9 @@ public class StockRuleClearAndPartStockTests
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        // A player start has no heads: these tests run with an industry head.
+        var ines = CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Ines", 1, CommanderTypes.Civilian));
+        Assert.That(IndustrySeat.Seat(_earth, ines, _earth.StarSysDateTime), Is.Null);
     }
 
     FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();

@@ -208,10 +208,10 @@ namespace Pulsar4X.Colonies
             var scientistEntity = CommanderFactory.CreateScientist(faction, colonyEntity);
             colonyEntity.GetDataBlob<TeamsHousedDB>().AddTeam(scientistEntity);
 
-            // Start colonies come fully seated: every empty city-hall chair, the industry seat, and the
-            // market seat. Already-filled posts are left alone. Colonies founded later in play go through
-            // CreateColony and are not filled here.
-            SeatStartingPosts(game, faction, startingSystem, colonyEntity);
+            // Start colonies fill every empty city-hall chair. An NPC colony also gets its industry and market heads;
+            // a player colony gets two unassigned civilians to appoint instead. Already-filled posts are left alone.
+            // Colonies founded later in play go through CreateColony and are not filled here.
+            SeatStartingPosts(game, faction, startingSystem, colonyEntity, colonyBlueprint.ShouldSeatHeads());
 
             // Add starting fleets
             foreach(var fleet in colonyBlueprint.Fleets ?? new List<ColonyBlueprint.FleetBlueprint>())
@@ -473,11 +473,13 @@ namespace Pulsar4X.Colonies
         };
 
         /// <summary>
-        /// Fills every empty start post on a blueprint colony: city-hall chairs, the industry seat, and the
-        /// market seat. One distinct generated civilian per post, same creation path as the old starting admin
-        /// (portrait included). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
+        /// Fills every empty start post on a blueprint colony: city-hall chairs, and with <paramref name="seatHeads"/> the
+        /// industry seat and the market seat. One distinct generated civilian per post, same creation path as the old
+        /// starting admin (portrait included). Without <paramref name="seatHeads"/> the two civilians are made but left
+        /// unassigned, so the player has someone to appoint on day one (the recruit pool is empty until the first
+        /// population pass). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
         /// </summary>
-        static void SeatStartingPosts(Game game, Entity faction, StarSystem system, Entity colony)
+        static void SeatStartingPosts(Game game, Entity faction, StarSystem system, Entity colony, bool seatHeads)
         {
             if (colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpace))
             {
@@ -493,6 +495,12 @@ namespace Pulsar4X.Colonies
                 }
             }
 
+            if (!seatHeads)
+            {
+                CreateStartingCivilian(game, faction, system);
+                CreateStartingCivilian(game, faction, system);
+                return;
+            }
             DateTime now = game.TimePulse.GameGlobalDateTime;
             if (!IndustrySeat.HasHead(colony))
                 IndustrySeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);

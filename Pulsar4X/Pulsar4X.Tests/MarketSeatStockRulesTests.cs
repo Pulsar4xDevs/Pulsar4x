@@ -50,10 +50,12 @@ public class MarketSeatStockRulesTests
             .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
         Assert.That(_game.LocalHumanFactionId, Is.EqualTo(_player.Id), "Earth is the human player's colony");
         Assert.That(_earth.HasDataBlob<LogiBaseDB>(), Is.True, "Earth has a logistics office");
-        // Start colonies now fill the market seat. These tests exercise the empty-seat gate, so begin with it empty.
+        // A player start has no heads. These tests exercise the empty market seat with an industry head seated.
         if (MarketSeat.HasHead(_earth))
             Assert.That(MarketSeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
         Assert.That(MarketSeat.HasHead(_earth), Is.False);
+        var ines = CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Ines", 1, CommanderTypes.Civilian));
+        Assert.That(IndustrySeat.Seat(_earth, ines, _earth.StarSysDateTime), Is.Null);
     }
 
     FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
@@ -174,7 +176,7 @@ public class MarketSeatStockRulesTests
     [Test]
     public void Min_QueuesProductionOnce_WithAnIndustryHead()
     {
-        Assert.That(IndustrySeat.HasHead(_earth), Is.True, "Warp Tech Earth starts with an industry head");
+        Assert.That(IndustrySeat.HasHead(_earth), Is.True, "seated in SetUp");
         var (id, design) = BuildableGood();
         var storage = _earth.GetDataBlob<CargoStorageDB>();
         long stock = storage.GetUnitsStoredByDesign(Good(id), false);
@@ -192,7 +194,7 @@ public class MarketSeatStockRulesTests
     [Test]
     public void Min_AFurtherGap_AddsToTheExistingJob()
     {
-        Assert.That(IndustrySeat.HasHead(_earth), Is.True, "Warp Tech Earth starts with an industry head");
+        Assert.That(IndustrySeat.HasHead(_earth), Is.True, "seated in SetUp");
         var (id, design) = BuildableGood();
         var storage = _earth.GetDataBlob<CargoStorageDB>();
         long stock = storage.GetUnitsStoredByDesign(Good(id), false);
