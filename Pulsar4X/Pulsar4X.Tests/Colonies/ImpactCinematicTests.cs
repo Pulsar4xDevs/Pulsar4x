@@ -160,7 +160,7 @@ public class ImpactCinematicTests
         Assert.That(c.CameraAt(0).DistanceM, Is.EqualTo(c.StartM).Within(0.01 * c.StartM), "starts at planet scale");
         Assert.That(c.CameraAt(c.PlayAt(0)).DistanceM, Is.EqualTo(c.CloseM).Within(0.05 * c.CloseM), "down at the impact point");
         Assert.That(c.CameraAt(c.TotalS).DistanceM, Is.EqualTo(c.FarM).Within(1e-6 * c.FarM), "ends at planet scale");
-        Assert.That(c.CameraAt(c.TotalS).PitchDeg, Is.GreaterThan(85), "looking straight down at the end");
+        Assert.That(c.CameraAt(c.TotalS, CinematicCameraStyle.TopDown).PitchDeg, Is.GreaterThan(85), "the top-down camera looks straight down at the end");
         foreach (var p in c.Phases.Where(p => p.RealStartS >= 0 && p.RealEndS > p.RealStartS))
             for (double play = p.PlayStartS; play < p.PlayEndS; play += 0.1)
             {
@@ -181,8 +181,12 @@ public class ImpactCinematicTests
         var b = Hit(50);
         Assert.That(b.Sites, Is.EqualTo(a.Sites));
         Assert.That(b.Phases, Is.EqualTo(a.Phases));
-        for (double p = 0; p <= a.TotalS; p += 0.5)
-            Assert.That(b.CameraAt(p), Is.EqualTo(a.CameraAt(p)));
+        foreach (var style in new[] { CinematicCameraStyle.Isometric, CinematicCameraStyle.TopDown })
+            for (double p = 0; p <= a.TotalS; p += 0.5)
+                Assert.That(b.CameraAt(p, style), Is.EqualTo(a.CameraAt(p, style)));
+        var other0 = Ellie();
+        for (double p = 0; p <= _ellie.TotalS; p += 0.5)
+            Assert.That(other0.CameraAt(p), Is.EqualTo(_ellie.CameraAt(p)));
         var other = Ellie();
         Assert.That(other.Sites, Is.EqualTo(_ellie.Sites));
         Assert.That(other.Phases, Is.EqualTo(_ellie.Phases));
@@ -193,6 +197,61 @@ public class ImpactCinematicTests
         var without = ColonyImpact.Run(_colony, spec, new ColonyImpactOptions { Apply = false, CaptureReplay = false });
         Assert.That(with.Killed, Is.EqualTo(without.Killed));
         Assert.That(with.Fates.Select(f => (f.Destroyed, f.HealthAfter, f.Cause)), Is.EqualTo(without.Fates.Select(f => (f.Destroyed, f.HealthAfter, f.Cause))));
+    }
+
+    [Test]
+    public void TheCameraStyle_IsIsometricByDefault_TiltedFrom35To45Degrees_FromTheFlashToTheEnd()
+    {
+        Assert.That(default(CinematicCameraStyle), Is.EqualTo(CinematicCameraStyle.Isometric));
+        Assert.That(ImpactCinematic.IsometricPitchDeg, Is.InRange(35, 45));
+        foreach (var c in new[] { _ellie, Hit(50) })
+        {
+            Assert.That(c.TotalS, Is.LessThanOrEqualTo(ImpactCinematic.MaxTotalS), c.Title);
+            for (double play = 0; play <= c.TotalS; play += c.TotalS / 400)
+            {
+                var iso = c.CameraAt(play);
+                Assert.That(iso, Is.EqualTo(c.CameraAt(play, CinematicCameraStyle.Isometric)), "isometric when no style is given");
+                // The style changes only the tilt: where the camera looks and how far away it is are the same.
+                var top = c.CameraAt(play, CinematicCameraStyle.TopDown);
+                Assert.That(iso.DistanceM, Is.EqualTo(top.DistanceM));
+                Assert.That(iso.Target, Is.EqualTo(top.Target));
+                if (c.RealAt(play) >= 0)
+                    Assert.That(iso.PitchDeg, Is.InRange(35, 45), $"{c.Title}: {c.PhaseAt(play).Name} at {play:0.0} s");
+                else
+                    Assert.That(iso.PitchDeg, Is.InRange(35, 70), $"{c.Title}: the approach at {play:0.0} s");
+            }
+            // Coming in, it eases down to the tilt it keeps after the impact.
+            Assert.That(c.CameraAt(c.PlayAt(0) - 1e-6).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPitchDeg).Within(1));
+        }
+        // The top-down camera keeps the first version's swing up to look straight down at planet scale.
+        Assert.That(_ellie.CameraAt(_ellie.TotalS, CinematicCameraStyle.TopDown).PitchDeg, Is.GreaterThan(85));
+    }
+
+    [Test]
+    public void TheCrater_HasABowlAndARim_AndTheFireballFadesBeforeTheCraterPhase()
+    {
+        foreach (var c in new[] { _ellie, Hit(50) })
+        {
+            Assert.That(c.FinalDepthM, Is.GreaterThan(0).And.LessThanOrEqualTo(c.TransientDepthM), c.Title);
+            Assert.That(c.FinalRimM, Is.GreaterThan(0).And.LessThanOrEqualTo(c.TransientRimM), c.Title);
+            double end = c.CraterFormS + c.CraterCollapseS;
+            Assert.That(c.CraterDepthAt(end), Is.EqualTo(c.FinalDepthM).Within(1e-6 * c.FinalDepthM));
+            Assert.That(c.GroundHeightAt(end, 0), Is.EqualTo(-c.FinalDepthM).Within(1e-6 * c.FinalDepthM), "the bowl's floor");
+            double r = c.CraterRadiusAt(end);
+            Assert.That(c.GroundHeightAt(end, r * (1 - 1e-9)), Is.EqualTo(c.GroundHeightAt(end, r * (1 + 1e-9))).Within(1e-3 * c.FinalRimM), "the rim joins up");
+            Assert.That(c.GroundHeightAt(end, r), Is.EqualTo(c.FinalRimM).Within(1e-6 * c.FinalRimM), "the rim's lip");
+            Assert.That(c.GroundHeightAt(end, 10 * r), Is.LessThan(0.01 * c.FinalRimM), "flat far off");
+            Assert.That(c.GroundHeightAt(-1, 0), Is.EqualTo(0), "no crater before the impact");
+            // The fireball is drawn dimmed to a few percent by the end of the flash, and never wider than half the view while it shines.
+            var flash = c.Phases.First(p => p.Name == "Impact flash");
+            Assert.That(c.FireballGlowAt(flash.RealEndS), Is.LessThan(0.05), c.Title);
+            double half = Math.Tan(ImpactCinematic.FovDeg / 2 * Math.PI / 180);
+            for (double play = flash.PlayStartS; play < flash.PlayEndS; play += 0.05)
+            {
+                double t = c.RealAt(play);
+                Assert.That(c.FireballRadiusAt(t) * c.FireballGlowAt(t), Is.LessThan(0.75 * c.CameraAt(play).DistanceM * half), $"{c.Title} at {play:0.00} s");
+            }
+        }
     }
 
     [Test]

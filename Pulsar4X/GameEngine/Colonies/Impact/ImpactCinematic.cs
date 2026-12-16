@@ -11,6 +11,14 @@ public enum CinematicScale { Regional, Planet }
 
 public enum CinematicSiteState { Intact, Damaged, Destroyed }
 
+/// <summary>
+/// How the follow camera looks at the impact: <see cref="Isometric"/> (the default) keeps a tilt of
+/// <see cref="ImpactCinematic.IsometricPitchDeg"/> from the horizontal once the rock has landed, so the crater rim, the ejecta curtain,
+/// the plume and the colonies' buildings stand up; <see cref="TopDown"/> is the first version's camera, swinging up to look straight
+/// down as it pulls back.
+/// </summary>
+public enum CinematicCameraStyle { Isometric, TopDown }
+
 /// <summary>A layout cell going into <see cref="ImpactCinematic.Build"/>: its fate, which colony it belongs to, and where it stands from the impact point.</summary>
 /// <param name="BearingDeg">From the impact point to the cell, degrees clockwise from north.</param>
 public sealed record CinematicCell(string Colony, InstallationFate Fate, double BearingDeg, double HalfEastM, double HalfNorthM, double HeightM);
@@ -77,11 +85,13 @@ public sealed class ImpactCinematic
     public const double RegionalStartHeightM = 120_000;
     /// <summary>The ejecta curtain's launch angle above the horizontal (Collins et al. 2005 use 45°; verify).</summary>
     public const double EjectaLaunchDeg = 45;
+    /// <summary>The isometric follow camera's tilt above the horizontal from the flash on, degrees (Pulsar's choice).</summary>
+    public const double IsometricPitchDeg = 40;
     /// <summary>A cell takes damage from a mechanism whose exposure is at least these (Pulsar's choice, for the timing only).</summary>
     public const double DamagingEjectaM = 0.01, DamagingMercalli = 6;
 
     /// <summary>Playback seconds per phase: approach, flash, crater, fronts, veil, the held end.</summary>
-    static readonly double[] PlanetBudget = { 12, 3, 6, 17, 12, 3 };
+    static readonly double[] PlanetBudget = { 12, 2, 7, 17, 12, 3 };
     static readonly double[] RegionalBudget = { 3.5, 1.5, 2.5, 6, 0, 2 };
     static readonly string[] PhaseNames = { "Approach", "Impact flash", "Crater opening", "Blast, heat and ejecta spreading", "Dust and soot veil", "Aftermath" };
 
@@ -107,6 +117,14 @@ public sealed class ImpactCinematic
     public double CraterRadiusM { get; }
     public double RimZoneRadiusM { get; }
     public double CraterFormS { get; }
+    /// <summary>
+    /// The crater's shape for drawing: the transient bowl's depth (Collins et al. 2005: D_tc / 2√2) and rim height (D_tc / 14.1, verify);
+    /// the final crater's depth (simple: 0.2 D_fr; complex: 0.4 D_fr^0.3 km, verify) and rim height (0.07 D_tc⁴ / D_fr³, verify).
+    /// </summary>
+    public double TransientDepthM { get; }
+    public double TransientRimM { get; }
+    public double FinalDepthM { get; }
+    public double FinalRimM { get; }
     public double CraterCollapseS { get; }
     public double FireballRadiusM { get; }
     /// <summary>DamageSim3D's time of greatest thermal radiation (Collins: the fireball radius over the impact speed).</summary>
@@ -165,6 +183,11 @@ public sealed class ImpactCinematic
         RimZoneRadiusM = crater.RimZoneRadiusM;
         CraterFormS = Math.Sqrt(2 * TransientRadiusM / GravityMs2);
         CraterCollapseS = (2 * FinalRadiusM >= DS.ImpactEffectConstants.ComplexCraterDiameterM ? 1.0 : 0.5) * CraterFormS;
+        double dtc = 2 * TransientRadiusM, dfr = 2 * FinalRadiusM;
+        TransientDepthM = dtc / (2 * Math.Sqrt(2));
+        TransientRimM = dtc / 14.1;
+        FinalDepthM = Math.Min(TransientDepthM, dfr >= DS.ImpactEffectConstants.ComplexCraterDiameterM ? 400 * Math.Pow(dfr / 1000, 0.3) : 0.2 * dfr);
+        FinalRimM = Math.Min(TransientRimM, 0.07 * Math.Pow(dtc, 4) / Math.Pow(dfr, 3));
         FireballRadiusM = Math.Max(fx.FireballRadiusM, rockDiameterM / 2);
         ThermalPulseS = fx.MaxRadiationTimeS > 0 && double.IsFinite(fx.MaxRadiationTimeS) ? fx.MaxRadiationTimeS : FireballRadiusM / Math.Max(speedMs, 1);
         BurnRadiusM = Math.Max(Finite(radii.SecondDegreeBurnsM), FireballRadiusM);
@@ -433,6 +456,73 @@ public sealed class ImpactCinematic
     /// <summary>How strongly the heat pulse shines at <paramref name="realS"/>, 0..1: full until the time of greatest radiation, then fading (cosmetic).</summary>
     public double ThermalGlowAt(double realS) => realS <= 0 ? 0 : realS <= ThermalPulseS ? 1 : Math.Exp(-(realS - ThermalPulseS) / (2 * ThermalPulseS));
 
+    /// <summary>
+    /// How bright the fireball itself is drawn at <paramref name="realS"/>, 0..1: full while it grows to the time of greatest radiation,
+    /// then fading over half that time again (cosmetic; the heat on the ground fades more slowly, <see cref="ThermalGlowAt"/>).
+    /// </summary>
+    public double FireballGlowAt(double realS) => realS <= 0 ? 0 : realS <= ThermalPulseS ? 1 : Math.Exp(-(realS - ThermalPulseS) / (0.5 * ThermalPulseS));
+
+    /// <summary>The crater's depth below the ground at <paramref name="realS"/>: the transient bowl's shape while it opens, then easing to the final depth as it collapses.</summary>
+    public double CraterDepthAt(double realS)
+    {
+        if (realS <= 0)
+            return 0;
+        if (realS < CraterFormS)
+            return TransientDepthM * Math.Pow(realS / CraterFormS, 0.4);
+        double u = CraterCollapseS > 0 ? Math.Clamp((realS - CraterFormS) / CraterCollapseS, 0, 1) : 1;
+        return TransientDepthM + (FinalDepthM - TransientDepthM) * Smooth(u);
+    }
+
+    /// <summary>The rim's height above the ground at <paramref name="realS"/>, like <see cref="CraterDepthAt"/>.</summary>
+    public double RimHeightAt(double realS)
+    {
+        if (realS <= 0)
+            return 0;
+        if (realS < CraterFormS)
+            return TransientRimM * Math.Pow(realS / CraterFormS, 0.4);
+        double u = CraterCollapseS > 0 ? Math.Clamp((realS - CraterFormS) / CraterCollapseS, 0, 1) : 1;
+        return TransientRimM + (FinalRimM - TransientRimM) * Smooth(u);
+    }
+
+    /// <summary>
+    /// The ground's height at <paramref name="distanceM"/> from the impact point at <paramref name="realS"/> (for drawing): a parabolic bowl
+    /// inside the crater rising to the rim, and the rim falling off outside it as (r / d)³, like the ejecta blanket (verify).
+    /// </summary>
+    public double GroundHeightAt(double realS, double distanceM)
+    {
+        double r = CraterRadiusAt(realS);
+        if (!(r > 0))
+            return 0;
+        double depth = CraterDepthAt(realS), rim = RimHeightAt(realS);
+        if (distanceM <= r)
+            return -depth + (depth + rim) * (distanceM / r) * (distanceM / r);
+        double q = r / distanceM;
+        return rim * q * q * q;
+    }
+
+    /// <summary>The slope d(height)/d(distance) of <see cref="GroundHeightAt"/>, for shading.</summary>
+    public double GroundSlopeAt(double realS, double distanceM)
+    {
+        double r = CraterRadiusAt(realS);
+        if (!(r > 0))
+            return 0;
+        double depth = CraterDepthAt(realS), rim = RimHeightAt(realS);
+        if (distanceM <= r)
+            return 2 * (depth + rim) * distanceM / (r * r);
+        double q = r / distanceM;
+        return -3 * rim * q * q * q / distanceM;
+    }
+
+    /// <summary>The top of the rising plume of vapour and dust over the crater at <paramref name="realS"/> (cosmetic: it climbs to three fireball radii, slowing, over the crater's forming time).</summary>
+    public double PlumeHeightAt(double realS)
+    {
+        if (realS <= 0)
+            return 0;
+        double top = Math.Max(3 * FireballRadiusM, 4 * TransientRadiusM);
+        double tau = Math.Max(2 * ThermalPulseS, 0.3 * CraterFormS);
+        return top * (1 - Math.Exp(-realS / tau));
+    }
+
     /// <summary>The crater's radius at <paramref name="realS"/>: opening as t^0.4 to the transient crater, then widening to the final one.</summary>
     public double CraterRadiusAt(double realS)
     {
@@ -553,7 +643,8 @@ public sealed class ImpactCinematic
     {
         if (realS <= 0)
             return 0;
-        double r = Math.Max(CraterRadiusAt(realS), FireballRadiusAt(realS));
+        // The fireball counts half again its radius while it shines, so it never fills the view; once it fades the camera comes back in.
+        double r = Math.Max(CraterRadiusAt(realS), 1.5 * FireballRadiusAt(realS) * FireballGlowAt(realS));
         if (HasAir)
             r = Math.Max(r, Math.Min(BlastFrontAt(realS), 1.1 * BlastFadeRadiusM));
         return Math.Max(r, Math.Min(EjectaFrontAt(realS), EjectaFadeRadiusM));
@@ -566,10 +657,13 @@ public sealed class ImpactCinematic
     /// <summary>
     /// The follow camera at <paramref name="playS"/>: before the impact it rides behind and above the rock, its distance shrinking with
     /// the rock's, Google Earth style on a log scale, from the planet (or the region) to <see cref="CloseM"/>; after it, it pulls back to keep
-    /// three times the spreading front's radius in view, swinging up to look straight down; a planet-scale cinematic ends looking at the
-    /// whole planet while the veil spreads.
+    /// three times the spreading front's radius in view; a planet-scale cinematic ends looking at the whole planet while the veil spreads.
+    /// <see cref="CinematicCameraStyle.Isometric"/> (the default) eases from the approach's tilt to <see cref="IsometricPitchDeg"/> as it
+    /// comes in and keeps that tilt from the impact to the end, the planet included (from 3.5 radii it frames the whole planet at any
+    /// tilt, so it needs no top-down view there); <see cref="CinematicCameraStyle.TopDown"/> swings up to look straight down as it pulls
+    /// back, as the first version did.
     /// </summary>
-    public CinematicCamera CameraAt(double playS)
+    public CinematicCamera CameraAt(double playS, CinematicCameraStyle style = CinematicCameraStyle.Isometric)
     {
         double t = RealAt(playS);
         var veil = Phases.FirstOrDefault(p => p.Name == PhaseNames[4]);
@@ -587,7 +681,9 @@ public sealed class ImpactCinematic
 
         double top = Math.Max(FarM, StartM);
         double s = Smooth(Math.Clamp((Math.Log(d) - Math.Log(CloseM)) / (Math.Log(top) - Math.Log(CloseM)), 0, 1));
-        double pitch = PitchCloseDeg + s * ((t < 0 ? PitchStartDeg : PitchFarDeg) - PitchCloseDeg);
+        double pitch = style == CinematicCameraStyle.TopDown
+            ? PitchCloseDeg + s * ((t < 0 ? PitchStartDeg : PitchFarDeg) - PitchCloseDeg)
+            : t < 0 ? IsometricPitchDeg + s * (PitchStartDeg - IsometricPitchDeg) : IsometricPitchDeg;
         double after = Math.Clamp((playS - PlayAt(0)) / Math.Max(TotalS - PlayAt(0), 1e-9), 0, 1);
         double yaw = FromBearingDeg + 20 * after;
         // Close in, the camera looks between the rock and the impact point; pulled back past 1.2 radii (so the eye stays well above the
