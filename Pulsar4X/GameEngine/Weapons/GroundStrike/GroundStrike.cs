@@ -259,8 +259,15 @@ public static class GroundStrike
             string? engineId = events.Sum(e => e.IncomingEnergyJ) > MaxEngineEnergyJ ? SimpleDamageEngine.EngineId : null;
             var before = instances.BySlot.ToDictionary(kv => kv.Key, kv => (kv.Value, kv.Value.HealthPercent), StringComparer.Ordinal);
             string names = string.Join(", ", struck.Select(site.SlotName).Distinct());
+            // The Hit Replay gets the impact cinematic of the heaviest kinetic round on an installation (docs/plans/colony-impact.md §4.3).
+            var main = onInstallations.Where(i => i.Hit is KineticHit).OrderByDescending(i => i.Hit.IncomingEnergyJ).FirstOrDefault();
+            string title = $"{headline}: {names}";
             var outcome = game.Damage.ResolveBody(new BodyDamageRequest(site.Scene, site.Health, null, events,
-                unchecked((ulong)rng.NextInt64()), at, colony.Id, colonyName, colony.FactionOwnerID, capture, $"{headline}: {names}", site.SlotName, engineId));
+                unchecked((ulong)rng.NextInt64()), at, colony.Id, colonyName, colony.FactionOwnerID, capture, title, site.SlotName, engineId)
+            {
+                DecorateReplay = main == null ? null
+                    : record => record with { Cinematic = Pulsar4X.Colonies.Impact.ColonyImpact.StrikeCinematic(colony, (KineticHit)main.Hit, main.SlotId!, main.LateralM, record.Slots, title) },
+            });
             // Only installations are kept: the ground's health is not.
             var own = outcome.Result with { Components = outcome.Result.Components.Where(c => instances.BySlot.ContainsKey(c.SlotId)).ToList() };
             var applied = DamageResultApplier.Apply(colony, own);

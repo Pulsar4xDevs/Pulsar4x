@@ -18,6 +18,14 @@ public class ColonyBlueprint : Blueprint
     public string? Body { get; set; }
     /// <summary>System UniqueID to search, e.g. "system-sol". Omitted searches every loaded system for <see cref="Body"/>.</summary>
     public string? System { get; set; }
+    /// <summary>
+    /// Where the colony stands on its body, degrees (star system frame: latitude from the system's XY plane, longitude from its +X
+    /// axis). Both must be set to take effect; otherwise the game picks a place from its seed and the colony's id, away from the
+    /// body's other colonies (<see cref="Pulsar4X.Colonies.ColonySites"/>).
+    /// </summary>
+    public double? LatitudeDeg { get; set; }
+    /// <inheritdoc cref="LatitudeDeg"/>
+    public double? LongitudeDeg { get; set; }
     /// <summary>Name of the faction that owns the placed colony. Presence of this field keeps the colony out of the player start list and creates that faction.</summary>
     public string? OwnerFaction { get; set; }
     public string? OwnerAbbreviation { get; set; }

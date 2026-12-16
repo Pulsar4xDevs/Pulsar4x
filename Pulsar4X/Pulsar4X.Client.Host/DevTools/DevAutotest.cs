@@ -30,6 +30,11 @@ namespace Pulsar4X.Client
         /// <summary>With <see cref="Flag"/>: play the colony impact scenario instead (<see cref="ColonyScript"/>).</summary>
         public const string ColonyFlag = "--dev-autotest-colony-impact";
         const string ColonyScenario = "Pulsar4x.Scenario.WarpTechStart";
+        /// <summary>With <see cref="Flag"/>: play the doom asteroid scenario to Ellie's impact and its cinematic instead (<see cref="DoomScript"/>).</summary>
+        public const string DoomFlag = "--dev-autotest-doom-impact";
+        const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
+        /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
+        public const string BombardFlag = "--dev-autotest-bombard";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -57,14 +62,18 @@ namespace Pulsar4X.Client
 
         public static bool ColonyFrom(string[] args) => args.Any(a => string.Equals(a, ColonyFlag, StringComparison.OrdinalIgnoreCase));
 
-        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false)
+        public static bool DoomFrom(string[] args) => args.Any(a => string.Equals(a, DoomFlag, StringComparison.OrdinalIgnoreCase));
+
+        public static bool BombardFrom(string[] args) => args.Any(a => string.Equals(a, BombardFlag, StringComparison.OrdinalIgnoreCase));
+
+        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -398,8 +407,223 @@ namespace Pulsar4X.Client
                     foreach (int w in Export(viewer, $"colony-impact-{tag}-xray"))
                         yield return w;
                 }
+                if (tag == "50m")
+                    foreach (int w in Cinematic(viewer, "c07-50m-cinematic", "colony-impact-50m-cinematic"))
+                        yield return w;
             }
             Log($"Installations left: {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}");
+        }
+
+        /// <summary>
+        /// The bombardment play test (<see cref="BombardFlag"/>): the quickstart Earth colony struck from orbit by one heavy kinetic
+        /// round (a 10 t tungsten rod at 10 km/s, aimed at the City Hall) through the game's own ground strike, which keeps a Hit Replay
+        /// with the impact cinematic; then the Impact tab at its key moments and an MP4.
+        /// </summary>
+        IEnumerable<int> BombardScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {ColonyScenario}");
+            var activation = lifecycle.QuickstartScenario(ColonyScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            var colony = game.Systems.Single(s => s.ID == activation.SystemId).GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()
+                .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            int installations = colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count;
+            yield return 30;
+            var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
+            var hall = site.Cells.FirstOrDefault(c => c.Kind == "admin") ?? site.Cells[0];
+            const double mass = 10_000, down = 10_000, along = 2_000, tungsten = 19_300;
+            double radius = Math.Cbrt(3 * mass / (4 * Math.PI * tungsten));
+            var round = Pulsar4X.Weapons.GroundStrike.KineticRound(mass, down, along, "tungsten", radius, "a kinetic rod from orbit");
+            var outcome = Pulsar4X.Weapons.GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, null,
+                "a kinetic rod from orbit", game.TimePulse.GameGlobalDateTime);
+            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten (r {radius:0.00} m) at {Math.Sqrt(down * down + along * along):0} m/s aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            yield return SettleFrames;
+            viewer.AutotestToggleMaximised();
+            if (!viewer.AutotestSelectNewestCinematic())
+            {
+                Log("No replay with a cinematic was stored");
+                yield break;
+            }
+            foreach (int w in Cinematic(viewer, "b01-bombard", "bombardment-cinematic"))
+                yield return w;
+        }
+
+        /// <summary>
+        /// The doom asteroid play test (<see cref="DoomFlag"/>): the Doom Asteroid Impact start, the clock run to Ellie's impact (the
+        /// game's own processor strikes Earth's colonies and stores the Hit Replay with the cinematic), then the viewer's Impact tab at its
+        /// key moments, a free-camera view, and an MP4 of the cinematic.
+        /// </summary>
+        IEnumerable<int> DoomScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {DoomScenario}");
+            var activation = lifecycle.QuickstartScenario(DoomScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            var doom = game.Systems.SelectMany(s => s.GetAllDataBlobsOfType<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>()).Single();
+            Log(FormattableString.Invariant($"Ellie: {2 * doom.RadiusM:0} m, {doom.ImpactSpeedMs:0} m/s, {doom.ImpactAngleDeg:0} deg, at {doom.ImpactLatitudeDeg} N {doom.ImpactLongitudeDeg} E; due {doom.PredictedImpactDate:yyyy-MM-dd HH:mm}, now {game.TimePulse.GameGlobalDateTime:yyyy-MM-dd HH:mm}"));
+            yield return 30;
+            Shot("d01-map-start");
+            yield return 2;
+
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < 20 && doom.State != Pulsar4X.DoomAsteroid.DoomAsteroidState.Impacted; i++)
+            {
+                var now = game.TimePulse.GameGlobalDateTime;
+                StepTo(game, now.AddDays(1) < doom.PredictedImpactDate.AddHours(2) ? now.AddDays(1) : doom.PredictedImpactDate.AddHours(2));
+                yield return 1;
+            }
+            Log($"Clock at {game.TimePulse.GameGlobalDateTime:yyyy-MM-dd HH:mm} after {sw.Elapsed.TotalSeconds:0.0} s: Ellie {doom.State}; replays held {game.Damage.Replays.Count}");
+            foreach (var colony in game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+                         .Where(c => c.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity?.Id == doom.TargetBodyId))
+            {
+                var strike = colony.TryGetDataBlob<Pulsar4X.Weapons.ColonyStrikeDB>(out var st) ? st : null;
+                Log($"   {NameOf(colony)}: {colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().Population.Values.Sum():N0} people left; "
+                    + $"{colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} installations left; struck {strike?.Impacts ?? 0}, killed directly {strike?.Casualties ?? 0:N0}, destroyed {strike?.InstallationsDestroyed ?? 0}");
+            }
+            yield return 10;
+            Shot("d02-map-after");
+            yield return 2;
+
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            yield return SettleFrames;
+            viewer.AutotestToggleMaximised();
+            if (!viewer.AutotestSelectNewestCinematic())
+            {
+                Log("No replay with a cinematic was stored");
+                yield break;
+            }
+            foreach (int w in Cinematic(viewer, "d03-ellie", "ellie-cinematic"))
+                yield return w;
+            viewer.AutotestShowTab("Section");
+            yield return SettleFrames;
+            Shot("d04-ellie-section");
+            yield return 2;
+        }
+
+        /// <summary>
+        /// The Impact tab at its key moments (start, the rock on its way, entering the air, the flash, the crater, the ejecta curtain, the
+        /// fronts reaching the colonies, the last building destroyed, the pull-back, the veil, the end), one shot each; a free-camera
+        /// view; then an MP4 of the cinematic with the follow camera.
+        /// </summary>
+        IEnumerable<int> Cinematic(DamageReplayWindow viewer, string prefix, string video)
+        {
+            viewer.AutotestShowTab("Impact");
+            yield return SettleFrames;
+            var c = viewer.AutotestCinematic;
+            if (c == null)
+            {
+                Log($"{prefix}: no cinematic shown");
+                yield break;
+            }
+            Log(FormattableString.Invariant($"Cinematic {c.Title}: {c.Scale}, {c.TotalS:0.0} s for {c.EndRealS - c.StartRealS:0} s of real time; crater {2 * c.FinalRadiusM:0} m; camera {c.StartM / 1000:0.#} -> {c.CloseM / 1000:0.#} -> {c.FarM / 1000:0.#} km"));
+            foreach (var p in c.Phases)
+                Log(FormattableString.Invariant($"   {p.Name}: {Pulsar4X.Colonies.Impact.ImpactCinematic.ClockText(p.RealStartS)} .. {Pulsar4X.Colonies.Impact.ImpactCinematic.ClockText(p.RealEndS)} in {p.PlayStartS:0.0} .. {p.PlayEndS:0.0} s"));
+            foreach (var g in c.Sites.Where(s => s.Damaged).GroupBy(s => s.Colony))
+                Log(FormattableString.Invariant($"   {g.Key}: damaged from {Pulsar4X.Colonies.Impact.ImpactCinematic.ClockText(g.Min(s => s.DamagedAtS))} (playback {c.PlayAt(g.Min(s => s.DamagedAtS)):0.0} s), {g.Sum(s => s.Destroyed)} destroyed by {Pulsar4X.Colonies.Impact.ImpactCinematic.ClockText(g.Where(s => s.Destroyed > 0).Select(s => s.DestroyedAtS).DefaultIfEmpty(0).Max())}"));
+            double EjectaAt(double share)
+            {
+                // When the ejecta lands at this share of the distance it is drawn to.
+                double lo = 0, hi = c.EndRealS;
+                for (int i = 0; i < 60; i++)
+                {
+                    double mid = 0.5 * (lo + hi);
+                    if (c.EjectaFrontAt(mid) < share * c.EjectaFadeRadiusM)
+                        lo = mid;
+                    else
+                        hi = mid;
+                }
+                return hi;
+            }
+            var damaged = c.Sites.Where(s => s.Damaged).ToList();
+            if (c.Entry is { } fall)
+            {
+                // The fall through the air: in its upper air, the breakup, the spreading pieces just before the end.
+                Log(FormattableString.Invariant($"   Entry: top {fall.Air.TopM / 1000:0} km, strength {fall.Rock.StrengthPa / 1e6:0.###} MPa, ")
+                    + (fall.BrokeUp ? FormattableString.Invariant($"breaks up {fall.BreakupAltitudeM / 1000:0.0} km up, ") : "whole, ")
+                    + (fall.AirBurst ? FormattableString.Invariant($"bursts {fall.EndAltitudeM / 1000:0.0} km up") : FormattableString.Invariant($"lands at {fall.EndSpeedMs / 1000:0.00} km/s"))
+                    + FormattableString.Invariant($" with {fall.EndMassKg / fall.EntryMassKg:P1} of its mass; burst at {c.BurstAltitudeM / 1000:0.0} km"));
+            }
+            var entryMoments = new List<(string Name, double PlayS)>();
+            if (c.Entry is { } en)
+            {
+                entryMoments.Add(("03a-upper-air", c.PlayAt(en.Samples[0].TimeS * 0.7)));
+                if (en.BrokeUp)
+                    entryMoments.Add(("03b-breakup", c.PlayAt(en.BreakupTimeS) + 0.12));
+                entryMoments.Add(("03c-last-moment", c.PlayAt(-0.12 * en.DurationS)));
+            }
+            var moments = new List<(string Name, double PlayS)>
+            {
+                ("01-start", 0),
+                ("02-following-the-rock", c.PlayAt(c.StartRealS * (c.Scale == Pulsar4X.Colonies.Impact.CinematicScale.Planet ? 0.08 : 0.5))),
+                ("03-entry", c.PlayAt(-Math.Min(60_000 / c.SpeedMs, -c.StartRealS / 8))),
+                // Just before it lands (or bursts): the camera at its closest and flattest.
+                ("03d-close-in-low", c.PlayAt(0) - 0.04),
+                ("04-flash", c.PlayAt(0.25 * c.ThermalPulseS)),
+                ("05-fireball", c.PlayAt(1.5 * c.ThermalPulseS)),
+                ("06-crater", c.PlayAt(0.7 * c.CraterFormS)),
+                ("07-ejecta-curtain", c.PlayAt(EjectaAt(0.45))),
+            };
+            if (damaged.Count > 0)
+            {
+                double first = damaged.Min(s => s.DamagedAtS);
+                moments.Add(("08-front-reaches-colony", c.PlayAt(first) + 0.15));
+                double lastDestroyed = damaged.Where(s => s.Destroyed > 0).Select(s => s.DestroyedAtS).DefaultIfEmpty(first).Max();
+                moments.Add(("09-colony-destroyed", Math.Min(c.PlayAt(lastDestroyed) + 0.3, c.TotalS)));
+                double lastDamaged = damaged.Max(s => s.DamagedAtS);
+                if (c.PlayAt(lastDamaged) > c.PlayAt(lastDestroyed) + 0.5)
+                    moments.Add(("10-front-reaches-far-colony", c.PlayAt(lastDamaged) + 0.3));
+            }
+            var fronts = c.Phases.First(p => p.Name.StartsWith("Blast"));
+            moments.Add(("11-pull-back", fronts.PlayEndS - 0.5));
+            var veil = c.Phases.FirstOrDefault(p => p.Name.StartsWith("Dust"));
+            if (veil != null)
+            {
+                moments.Add(("12-veil-spreading", 0.5 * (veil.PlayStartS + veil.PlayEndS)));
+                moments.Add(("13-veil", veil.PlayEndS - 0.1));
+            }
+            moments.Add(("14-end", c.TotalS));
+            moments.AddRange(entryMoments);
+            moments.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+            foreach (var (name, play) in moments)
+            {
+                viewer.AutotestCinematicAt(play);
+                yield return 4;
+                Log(FormattableString.Invariant($"{prefix}-{name}: playback {play:0.00} s = {Pulsar4X.Colonies.Impact.ImpactCinematic.ClockText(c.RealAt(play))}"));
+                Shot($"{prefix}-{name}");
+                yield return 2;
+            }
+            // Free orbit and zoom: the crater moment from lower and nearer.
+            viewer.AutotestCinematicAt(c.PlayAt(EjectaAt(0.45)));
+            yield return 3;
+            viewer.AutotestCinematicOrbit(70, -15, 0.6);
+            yield return 4;
+            Shot($"{prefix}-15-free-camera");
+            yield return 2;
+            // The same key moments with the first version's top-down camera, to compare; then back to the isometric default for the video.
+            viewer.AutotestCinematicStyle(Pulsar4X.Colonies.Impact.CinematicCameraStyle.TopDown);
+            foreach (var (name, play) in moments.Where(m => m.Name is "05-fireball" or "07-ejecta-curtain" or "08-front-reaches-colony" or "11-pull-back" or "14-end"))
+            {
+                viewer.AutotestCinematicAt(play);
+                yield return 4;
+                Shot($"{prefix}-topdown-{name}");
+                yield return 2;
+            }
+            viewer.AutotestCinematicStyle(Pulsar4X.Colonies.Impact.CinematicCameraStyle.Isometric);
+            viewer.AutotestCinematicAt(0);
+            yield return 4;
+            foreach (int w in Export(viewer, video))
+                yield return w;
         }
 
         /// <summary>Exports what the viewer shows to MP4, waits for it, and copies the video into the folder as <paramref name="name"/>.mp4.</summary>

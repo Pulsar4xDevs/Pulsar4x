@@ -13,14 +13,13 @@ using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
-using Pulsar4X.DoomAsteroid.PlanetImpact;
 using Pulsar4X.Engine;
 using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Tests.Colonies;
 
-/// <summary>A rock thrown at a colony (docs/plans/colony-impact.md): the 3D site, its place on the body, the planet model's surface loads, the scaled section and the result written back.</summary>
+/// <summary>A rock thrown at a colony (docs/plans/colony-impact.md): the 3D site, its place on the body, the scaled section and the result written back.</summary>
 [TestFixture]
 [NonParallelizable]
 public class ColonyImpactTests
@@ -99,32 +98,6 @@ public class ColonyImpactTests
         var (r, z) = patch.OnImpactAxis(new Vec3d(0, 3000, 0), Vec3d.Zero);
         Assert.That(r, Is.EqualTo(3000).Within(0.1));
         Assert.That(z, Is.EqualTo(patch.BodyRadiusM).Within(1));
-    }
-
-    /// <summary>A land planet of Earth's proportions (iron core, mantle, 30 km crust, 200 m regolith; verify), for the planet model's own tests.</summary>
-    static PlanetModel LandPlanet(double r) => new(new[]
-    {
-        new PlanetLayer(PlanetModel.Iron, 3480.0 / 6371 * r),
-        new PlanetLayer(PlanetModel.Mantle, (1 - 30.0 / 6371) * r),
-        new PlanetLayer(PlanetModel.Crust, r - 200),
-        new PlanetLayer(PlanetModel.Sediment, r),
-    });
-
-    /// <summary>Our planet model copy's optional surface loads (from the first colony impact; the colony impact no longer uses them).</summary>
-    [Test]
-    public void SurfaceLoads_JoinTheUndisturbedPlanet_AndItStaysAtRest()
-    {
-        var config = new PlanetImpactConfig { MaxLevel = 6, ImpactorMassKg = 0, RefineRadiusM = 20_000, Threads = 2,
-            SurfaceLoads = new[] { new SurfaceLoad(500, 3e9), new SurfaceLoad(4000, 2e9) } };
-        var bare = new PlanetImpactSim(config with { SurfaceLoads = null }, LandPlanet(6.371e6));
-        var loaded = new PlanetImpactSim(config, LandPlanet(6.371e6));
-        Assert.That(loaded.LoadMassUnits, Is.EqualTo(5000));
-        Assert.That(loaded.MassIn - bare.MassIn, Is.EqualTo((Int128)5000));
-        for (int i = 0; i < 20; i++)
-            loaded.Step();
-        Assert.That(loaded.Grid.Leaves.Max(b => b.Level), Is.EqualTo(6), "the kept fine zone splits at the first regrid");
-        Assert.That(loaded.Grid.Leaves.All(b => b.MomR == 0 && b.MomZ == 0), Is.True, "loads on the reference do not move");
-        Assert.That(loaded.TotalMassNow(), Is.EqualTo(loaded.MassIn));
     }
 
     [Test]
@@ -234,17 +207,43 @@ public class ColonyImpactTests
     {
         var (_, a) = Quickstart();
         var (_, b) = Quickstart();
-        var on = ColonyImpact.Run(a, new ColonyImpactSpec("on", 10, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
-        var far = ColonyImpact.Run(b, new ColonyImpactSpec("far", 10, 17000, 20_000, 0), new ColonyImpactOptions { CaptureReplay = false });
+        // DamageSim3D's fall-off with distance: without the air (through it, a 10 m rock bursts 34 km up and hurts nothing, below).
+        var dry = new ColonyImpactOptions { CaptureReplay = false, AtmosphericEntry = false };
+        var on = ColonyImpact.Run(a, new ColonyImpactSpec("on", 10, 17000, 0, 0), dry);
+        var far = ColonyImpact.Run(b, new ColonyImpactSpec("far", 10, 17000, 20_000, 0), dry);
         TestContext.Out.WriteLine($"on: {on.InstallationsDestroyed} destroyed, {on.Killed} killed; 20 km: {far.InstallationsDestroyed} destroyed, {far.Killed} killed");
         Assert.That(far.Killed, Is.LessThan(on.Killed));
         Assert.That(far.InstallationsDestroyed, Is.LessThanOrEqualTo(on.InstallationsDestroyed));
         Assert.That(far.Fates.All(f => f.DistanceM > 15_000), Is.True);
         // Deterministic.
         var (_, c) = Quickstart();
-        var again = ColonyImpact.Run(c, new ColonyImpactSpec("on", 10, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
+        var again = ColonyImpact.Run(c, new ColonyImpactSpec("on", 10, 17000, 0, 0), dry);
         Assert.That(again.Killed, Is.EqualTo(on.Killed));
         Assert.That(again.Fates.Select(f => f.HealthAfter), Is.EqualTo(on.Fates.Select(f => f.HealthAfter)));
+    }
+
+    [Test]
+    public void TheAir_BreaksUpSmallRocks_SoTheyBurstAboveTheColony_AndDigNoCrater()
+    {
+        var (_, a) = Quickstart();
+        var (_, b) = Quickstart();
+        var (_, c) = Quickstart();
+        var ten = ColonyImpact.Run(a, new ColonyImpactSpec("10 m", 10, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
+        var fifty = ColonyImpact.Run(b, new ColonyImpactSpec("50 m", 50, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
+        var big = ColonyImpact.Run(c, new ColonyImpactSpec("200 m", 200, 17000, 0, 0), new ColonyImpactOptions { CaptureReplay = false });
+        foreach (var o in new[] { ten, fifty, big })
+            TestContext.Out.WriteLine(FormattableString.Invariant(
+                $"{o.Spec.Name}: burst {o.Entry!.BurstAltitudeM / 1000:0.0} km, DamageSim3D given {o.Entry.Effective.RockDiameterM:0.#} m at {o.Entry.Effective.SpeedMs / 1000:0.00} km/s ({o.Entry.Effective.EnergyJ / ColonyImpact.JPerMt:0.###} Mt, was {o.Spec.EnergyJ / ColonyImpact.JPerMt:0.###}); crater {o.Crater.RadiusM:0} m; {o.InstallationsDestroyed} destroyed, {o.Killed} killed"));
+        Assert.That(ten.Entry!.AirBurst && ten.Entry.BurstAltitudeM > 25_000, Is.True, "a 10 m stony rock bursts high");
+        Assert.That(ten.InstallationsDestroyed, Is.EqualTo(0));
+        Assert.That(fifty.Entry!.AirBurst, Is.True, "a 50 m stony rock bursts too, lower");
+        Assert.That(fifty.Crater.RadiusM, Is.EqualTo(0), "an air burst digs no crater");
+        Assert.That(fifty.InstallationsDestroyed, Is.GreaterThan(0), "but its blast still flattens much of the colony under it");
+        // The fates keep the distance along the ground (DamageSim3D was given the slant distance from the burst).
+        Assert.That(fifty.Fates.Max(f => f.DistanceM), Is.LessThan(fifty.Entry.BurstAltitudeM));
+        Assert.That(big.Entry!.AirBurst, Is.False, "a 200 m rock reaches the ground");
+        Assert.That(big.Entry.Effective.SpeedMs, Is.LessThan(17000));
+        Assert.That(big.Crater.RadiusM, Is.GreaterThan(0));
     }
 }
 

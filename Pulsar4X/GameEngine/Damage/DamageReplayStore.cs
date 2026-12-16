@@ -158,6 +158,12 @@ public sealed record DamageReplayRecord(
     public IReadOnlyList<DamageReplayPart>? Parts { get; init; }
 
     /// <summary>
+    /// A planetary impact's cinematic (the rock coming in, the crater, the fronts reaching the colonies), shown in the viewer's Impact
+    /// tab; null for every other hit. It only shows the damage the record holds (docs/plans/colony-impact.md §4.1).
+    /// </summary>
+    public Pulsar4X.Colonies.Impact.ImpactCinematic? Cinematic { get; init; }
+
+    /// <summary>
     /// The top-down plan of <paramref name="scene"/>: outline, blocks and the scene's material keys in order (so a keyframe's
     /// cell material index can be named), each with the contents of the first plan block made of it.
     /// </summary>

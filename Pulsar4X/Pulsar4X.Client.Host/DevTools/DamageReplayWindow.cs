@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using ImGuiNET;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using SDL3;
@@ -108,6 +109,17 @@ namespace Pulsar4X.Client
 
         /// <summary>The 3D X-ray tab was the one shown on the last draw, and the size of the last canvas drawn (for the export).</summary>
         bool _xrayTabShown;
+
+        /// <summary>
+        /// The Impact tab (a planetary impact's <see cref="ImpactCinematic"/>): its renderer and camera, the record it was set up for,
+        /// its own playhead (playback seconds) and whether it plays, and whether it was the tab shown on the last draw (for the export).
+        /// </summary>
+        readonly ImpactCinematicRenderer _cinematic = new();
+        readonly CinematicView _cinematicView = new();
+        DamageReplayRecord? _cinematicRecord;
+        double _cinematicPlayS;
+        bool _cinematicPlaying;
+        bool _cinematicTabShown;
         Vector2 _lastCanvasSize = new(1280, 720);
 
         private DamageReplayWindow()
@@ -381,6 +393,34 @@ namespace Pulsar4X.Client
             if (r.Replay == null)
                 ImGui.TextDisabled("The engine recorded no replay frames: showing before and after only.");
 
+            _cinematicTabShown = false;
+            if (r.Cinematic != null && r.Replay?.Model == null)
+            {
+                // A planetary impact with no 3D site (the doom asteroid): its cinematic, and the engine's own replay under a tab of its own.
+                _xrayTabShown = false;
+                if (!ImGui.BeginTabBar("CinematicTabs"))
+                    return;
+                if (TabItem.Begin("Impact", TabFlags("Impact")))
+                {
+                    _cinematicTabShown = true;
+                    DisplayCinematic(r, r.Cinematic);
+                    ImGui.EndTabItem();
+                }
+                if (TabItem.Begin("Section", TabFlags("Section")))
+                {
+                    DisplayRecordBody(r);
+                    ImGui.EndTabItem();
+                }
+                ImGui.EndTabBar();
+                _autotestTab = null;
+                return;
+            }
+            DisplayRecordBody(r);
+        }
+
+        /// <summary>The record's replay: the keyframe grid, the plan, or a 3D engine's tabs (with the Impact tab first when it has a cinematic).</summary>
+        void DisplayRecordBody(DamageReplayRecord r)
+        {
             if (_keyframes.Count > 0 && r.Replay?.Model == null)
             {
                 DisplayKeyframeControls(r);
@@ -435,6 +475,12 @@ namespace Pulsar4X.Client
             if (!ImGui.BeginTabBar("ReplayTabs"))
                 return;
             _xrayTabShown = false;
+            if (r.Cinematic != null && TabItem.Begin("Impact", TabFlags("Impact")))
+            {
+                _cinematicTabShown = true;
+                DisplayCinematic(r, r.Cinematic);
+                ImGui.EndTabItem();
+            }
             if (TabItem.Begin("Plan", TabFlags("Plan")))
             {
                 if (_keyframes.Count > 0)
@@ -864,8 +910,10 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(hoverText);
         }
 
+        /// <summary>The canvas of <paramref name="r"/>: upright for a colony's side cut (it has ground), else the ship plan's half turn.</summary>
         static ReplayCanvas CanvasOf(DamageReplayRecord r, Vector2 size) =>
-            new(size.X, size.Y, Math.Max(r.Scene.WidthM, 1e-3), Math.Max(r.Scene.HeightM, 1e-3));
+            new(size.X, size.Y, Math.Max(r.Scene.WidthM, 1e-3), Math.Max(r.Scene.HeightM, 1e-3),
+                r.Scene.Zones.Any(z => z.SlotId is ColonySceneBuilder.RegolithSlot or ColonySceneBuilder.RockSlot));
 
         /// <summary>
         /// Draws the top-down view of <see cref="DrawCanvas"/> into <paramref name="draw"/> at <paramref name="origin"/> in
@@ -882,6 +930,7 @@ namespace Pulsar4X.Client
 
             // At zoom 1 the ship takes the middle 70% of the canvas; the arrows come in from the margin.
             // Half a turn, like the Ship Designer's PlanTransform: +X (the nose) goes left and +Y (port) goes down the screen.
+            // A colony's side cut stands upright: +X (east) right, +Y up.
             Vector2 toScreen(double x, double y)
             {
                 var (px, py) = view.ToScreen(canvas, x, y);
@@ -903,7 +952,7 @@ namespace Pulsar4X.Client
                 }
                 // Pixel row 0 is the BoundsM.Y (starboard) row and the top of the texture, column 0 the aft (BoundsM.X) column.
                 // With the half turn, starboard is up and the nose (MaxX) is on the left, so the screen's top-left corner is
-                // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1.
+                // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1. Upright it is the other way round.
                 void drawGrid(int at, float alpha)
                 {
                     var texture = GridTexture(r, at);
@@ -911,7 +960,7 @@ namespace Pulsar4X.Client
                         return;
                     var g = view.GridScreenRect(canvas, _keyframes[at].BoundsM);
                     draw.AddImage(texture.ToTextureRef(), origin + new Vector2((float)g.X0, (float)g.Y0), origin + new Vector2((float)g.X1, (float)g.Y1),
-                        new Vector2(1, 0), new Vector2(0, 1), Colour(1, 1, 1, alpha));
+                        canvas.Upright ? new Vector2(0, 1) : new Vector2(1, 0), canvas.Upright ? new Vector2(1, 0) : new Vector2(0, 1), Colour(1, 1, 1, alpha));
                 }
                 drawGrid(step, 1);
                 float blend = (float)Math.Clamp(playStep - step, 0, 1);
@@ -1042,9 +1091,10 @@ namespace Pulsar4X.Client
             }
 
             draw.PopClipRect();
+            string axes = canvas.Upright ? "east ->   up ^" : "<- nose   port v";
             string legend = keyframe == null
-                ? "<- nose   port v   (arrows: hits, magenta: engine rays)"
-                : $"<- nose   port v   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
+                ? $"{axes}   (arrows: hits, magenta: engine rays)"
+                : $"{axes}   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1), legend);
             var moment = keyframe == null ? null : r.Replay?.Moments.LastOrDefault(m => m.TimeS <= timeS);
             if (moment != null)
@@ -1240,6 +1290,103 @@ namespace Pulsar4X.Client
 
             _lastCanvasSize = size;
             PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS);
+        }
+
+        /// <summary>
+        /// The Impact tab: a planetary impact's cinematic (<see cref="ImpactCinematic"/>, docs/plans/colony-impact.md §4.1) with its own
+        /// playhead: play and pause, a scrubber in playback seconds with the real time it shows, and the follow camera (on by default;
+        /// a drag or the wheel turns it off, a double-click or the box turns it back on). It plays by itself when first shown.
+        /// </summary>
+        void DisplayCinematic(DamageReplayRecord r, ImpactCinematic c)
+        {
+            if (!ReferenceEquals(_cinematicRecord, r))
+            {
+                _cinematicRecord = r;
+                _cinematicPlayS = 0;
+                _cinematicPlaying = _export == null;
+                _cinematicView.Follow = true;
+            }
+            if (ImGui.Button(_cinematicPlaying ? "Pause##cine" : "Play##cine"))
+            {
+                _cinematicPlaying = !_cinematicPlaying;
+                if (_cinematicPlaying && _cinematicPlayS >= c.TotalS)
+                    _cinematicPlayS = 0;
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("Restart##cine"))
+            {
+                _cinematicPlayS = 0;
+                _cinematicPlaying = true;
+            }
+            if (_cinematicPlaying)
+            {
+                _cinematicPlayS += ImGui.GetIO().DeltaTime;
+                if (_cinematicPlayS >= c.TotalS)
+                {
+                    _cinematicPlayS = c.TotalS;
+                    _cinematicPlaying = false;
+                }
+            }
+            ImGui.SameLine();
+            float play = (float)_cinematicPlayS;
+            ImGui.SetNextItemWidth(Math.Max(120, ImGui.GetContentRegionAvail().X - 520));
+            if (ImGui.SliderFloat("##cineScrub", ref play, 0, (float)c.TotalS, FormattableString.Invariant($"%.1f s   {ImpactCinematic.ClockText(c.RealAt(play))}")))
+            {
+                _cinematicPlayS = play;
+                _cinematicPlaying = false;
+            }
+            ImGui.SameLine();
+            ImGui.Checkbox("Follow camera", ref _cinematicView.Follow);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The camera follows the rock in and pulls back with the spreading front. Dragging or zooming the view turns this off.");
+            ImGui.SameLine();
+            CinematicStyleCombo("Camera##cineStyle");
+            ImGui.SameLine();
+            ImGui.TextDisabled(FormattableString.Invariant($"{c.TotalS:0} s for {ImpactCinematic.ClockText(c.EndRealS - c.StartRealS)[2..]} of real time"));
+
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, Math.Max(240, ImGui.GetContentRegionAvail().Y - 4));
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##cineCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
+            bool hovered = ImGui.IsItemHovered();
+            var io = ImGui.GetIO();
+            if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
+            {
+                _cinematicView.Follow = false;
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    _cinematicView.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                    _cinematicView.Pan(io.MouseDelta.X, io.MouseDelta.Y);
+            }
+            if (hovered && io.MouseWheel != 0)
+            {
+                ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                _cinematicView.Follow = false;
+                _cinematicView.Zoom(io.MouseWheel, c.BodyRadiusM);
+            }
+            if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                _cinematicView.Follow = true;
+            if (_cinematicView.Follow)
+                _cinematicView.Set(c.CameraAt(_cinematicPlayS, _cinematicView.Style));
+            _lastCanvasSize = size;
+            _cinematic.Paint(ImGui.GetWindowDrawList(), origin, size, c, _cinematicView, _cinematicPlayS, help: true);
+        }
+
+        /// <summary>
+        /// The follow camera's style (isometric, the default, or the first version's top-down), as a combo; choosing one turns the follow
+        /// camera back on. Shared by the Impact tab and the export popup, and kept by the export.
+        /// </summary>
+        void CinematicStyleCombo(string label)
+        {
+            int style = (int)_cinematicView.Style;
+            ImGui.SetNextItemWidth(110);
+            if (ImGui.Combo(label, ref style, "Isometric\0Top-down\0"))
+            {
+                _cinematicView.Style = (CinematicCameraStyle)style;
+                _cinematicView.Follow = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Isometric: the follow camera keeps a 40 degree tilt, so the crater rim, ejecta curtain, plume and buildings stand up.\n"
+                                 + "Top-down: the first version's camera, swinging up to look straight down as it pulls back.");
         }
 
         /// <summary>The keyframe step of <see cref="DisplayKeyframeTab"/>, kept apart from the frame step the other tabs share.</summary>

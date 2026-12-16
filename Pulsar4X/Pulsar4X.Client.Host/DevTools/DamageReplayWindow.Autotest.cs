@@ -87,6 +87,39 @@ namespace Pulsar4X.Client
             _xrayCamera.Distance *= zoom;
         }
 
+        /// <summary>Selects the newest held record with an impact cinematic; false when none is held.</summary>
+        internal bool AutotestSelectNewestCinematic()
+        {
+            var r = _records.LastOrDefault(x => x.Cinematic != null);
+            if (r == null)
+                return false;
+            Select(r);
+            return true;
+        }
+
+        /// <summary>The cinematic of the record shown in the Impact tab on the last draw, or null.</summary>
+        internal Pulsar4X.Colonies.Impact.ImpactCinematic? AutotestCinematic => _cinematicTabShown ? _cinematicRecord?.Cinematic : null;
+
+        /// <summary>Puts the Impact tab's playhead at <paramref name="playS"/>, paused, with the follow camera on.</summary>
+        internal void AutotestCinematicAt(double playS)
+        {
+            _cinematicPlayS = playS;
+            _cinematicPlaying = false;
+            _cinematicView.Follow = true;
+        }
+
+        /// <summary>Sets the Impact tab's follow camera style (and the export's, which copies it).</summary>
+        internal void AutotestCinematicStyle(Pulsar4X.Colonies.Impact.CinematicCameraStyle style) => _cinematicView.Style = style;
+
+        /// <summary>Turns the follow camera off and moves the free camera from where it is: yaw and pitch by these degrees, distance times <paramref name="zoom"/>.</summary>
+        internal void AutotestCinematicOrbit(double yawDeg, double pitchDeg, double zoom)
+        {
+            _cinematicView.Follow = false;
+            _cinematicView.YawDeg += yawDeg;
+            _cinematicView.PitchDeg = System.Math.Clamp(_cinematicView.PitchDeg + pitchDeg, 3, 89.95);
+            _cinematicView.DistanceM *= zoom;
+        }
+
         /// <summary>The last export's file, or why it stopped.</summary>
         internal (string? SavedPath, string? Message) AutotestExportResult => (_exportSavedPath, _exportMessage);
     }

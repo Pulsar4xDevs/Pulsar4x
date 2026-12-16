@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Damage;
+using Pulsar4X.DoomAsteroid;
+using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Each colony has its own place on its body (<see cref="ColonySites"/>, docs/plans/colony-impact.md §2): from the scenario data,
+/// or picked from the game's seed and the colony's id away from the body's other colonies; kept through a save; and the doom
+/// asteroid strikes each at its own distance.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class ColonySiteTests
+{
+    static NewGameResult DoomScenario(int seed = 12345)
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", seed);
+        created.Game.Settings.EnforceSingleThread = true;
+        created.Game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
+        created.Game.Damage.ResetEngines();
+        return created;
+    }
+
+    static double SurfaceDistanceM(double lat1, double lon1, double lat2, double lon2, double radiusM)
+    {
+        var a = ColonySites.Up(lat1, lon1);
+        var b = ColonySites.Up(lat2, lon2);
+        return Math.Acos(Math.Clamp(Vector3.Dot(a, b), -1, 1)) * radiusM;
+    }
+
+    static List<Entity> ColoniesOn(StarSystem system, Entity body) => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+        .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id).OrderBy(c => c.Id).ToList();
+
+    [Test]
+    public void EarthsColonies_StandWhereTheDataPutsThem()
+    {
+        var created = DoomScenario();
+        double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        var expected = new Dictionary<string, (double Lat, double Lon)>
+        {
+            ["Earth HQ"] = (43.6, 1.4),
+            ["Americas Compact"] = (39.0, -77.0),
+            ["Sino-Pacific Coalition"] = (31.2, 121.5),
+            ["Euro Consortium"] = (50.1, 8.7),
+        };
+        var onEarth = ColoniesOn(created.System, created.Body);
+        Assert.That(onEarth.Select(c => c.GetOwnersName()), Is.EquivalentTo(expected.Keys));
+        foreach (var colony in onEarth)
+        {
+            var (lat, lon) = expected[colony.GetOwnersName()];
+            var info = colony.GetDataBlob<ColonyInfoDB>();
+            Assert.That(info.SiteLatitudeDeg, Is.EqualTo(lat));
+            Assert.That(info.SiteLongitudeDeg, Is.EqualTo(lon));
+            var rel = colony.GetDataBlob<PositionDB>().RelativePosition;
+            Assert.That(rel.Length(), Is.EqualTo(radius).Within(1e-6 * radius), "on the surface");
+            var patch = ColonySurfacePatch.Of(colony);
+            Assert.That(patch.LatitudeDeg, Is.EqualTo(lat).Within(1e-9));
+            Assert.That(patch.LongitudeDeg, Is.EqualTo(lon).Within(1e-9));
+        }
+        var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
+        Assert.That(doom.ImpactLatitudeDeg, Is.EqualTo(45.0));
+        Assert.That(doom.ImpactLongitudeDeg, Is.EqualTo(-5.0));
+    }
+
+    /// <summary>Three new colonies on Mars: the same places in the same game, each at least the spacing from the others.</summary>
+    [Test]
+    public void APickedSite_ComesFromTheSeedAndId_AwayFromTheOtherColonies()
+    {
+        (double, double)[] Found(int seed)
+        {
+            var created = DoomScenario(seed);
+            var mars = created.System.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Single(b => b.GetDefaultName() == "Mars");
+            var species = created.Faction.GetDataBlob<FactionInfoDB>().Species[0];
+            for (int i = 0; i < 3; i++)
+                ColonyFactory.CreateColony(created.Faction, species, mars, 1000);
+            double radius = mars.GetDataBlob<MassVolumeDB>().RadiusInM;
+            var onMars = ColoniesOn(created.System, mars);
+            Assert.That(onMars.Count, Is.GreaterThanOrEqualTo(3));
+            foreach (var a in onMars)
+            {
+                var ia = a.GetDataBlob<ColonyInfoDB>();
+                Assert.That(ia.SiteLatitudeDeg, Is.Not.Null);
+                var rel = a.GetDataBlob<PositionDB>().RelativePosition;
+                var up = ColonySites.Up(ia.SiteLatitudeDeg!.Value, ia.SiteLongitudeDeg!.Value) * radius;
+                Assert.That((rel - up).Length(), Is.LessThan(1e-3), $"{a.GetOwnersName()}: the position is the site");
+                foreach (var b in onMars.Where(b => b.Id > a.Id))
+                {
+                    var ib = b.GetDataBlob<ColonyInfoDB>();
+                    Assert.That(SurfaceDistanceM(ia.SiteLatitudeDeg.Value, ia.SiteLongitudeDeg.Value, ib.SiteLatitudeDeg!.Value, ib.SiteLongitudeDeg!.Value, radius),
+                        Is.GreaterThanOrEqualTo(ColonySites.MinSpacingM));
+                }
+            }
+            return onMars.Select(c => (c.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg!.Value, c.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg!.Value)).ToArray();
+        }
+
+        var first = Found(12345);
+        Assert.That(Found(12345), Is.EqualTo(first), "the same seed gives the same places");
+        Assert.That(Found(54321), Is.Not.EqualTo(first), "another seed, other places");
+    }
+
+    [Test]
+    public void TheSite_SurvivesASave_AndAnOldColonyWithoutOneLoadsWhereItWas()
+    {
+        var created = DoomScenario();
+        var onEarth = ColoniesOn(created.System, created.Body);
+        var euro = onEarth.Single(c => c.GetOwnersName() == "Euro Consortium");
+        // An old save: no site, the shared point along +X.
+        var old = onEarth.Single(c => c.GetOwnersName() == "Americas Compact");
+        double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        old.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg = null;
+        old.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg = null;
+        old.GetDataBlob<PositionDB>().RelativePosition = new Vector3(radius, 0, 0);
+        var euroRel = euro.GetDataBlob<PositionDB>().RelativePosition;
+
+        var loaded = Game.Load(Game.Save(created.Game));
+
+        var system = loaded.Systems.First(s => s.ID == created.System.ID);
+        Assert.That(system.TryGetEntityById(euro.Id, out var euroAgain), Is.True);
+        Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(50.1));
+        Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg, Is.EqualTo(8.7));
+        Assert.That((euroAgain.GetDataBlob<PositionDB>().RelativePosition - euroRel).Length(), Is.LessThan(1e-3));
+        Assert.That(system.TryGetEntityById(old.Id, out var oldAgain), Is.True);
+        Assert.That(oldAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.Null);
+        Assert.That((oldAgain.GetDataBlob<PositionDB>().RelativePosition - new Vector3(radius, 0, 0)).Length(), Is.LessThan(1e-3));
+        var patch = ColonySurfacePatch.Of(oldAgain);
+        Assert.That(patch.LatitudeDeg, Is.EqualTo(0).Within(1e-9));
+        Assert.That(patch.LongitudeDeg, Is.EqualTo(0).Within(1e-9));
+        var doom = system.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
+        Assert.That(doom.ImpactLatitudeDeg, Is.EqualTo(45.0));
+        Assert.That(doom.ImpactLongitudeDeg, Is.EqualTo(-5.0));
+    }
+
+    /// <summary>
+    /// Ellie lands where the scenario says: each colony's distance is the great circle from there to its own site; the close ones
+    /// take direct losses, the far ones none, and the famine takes a share of who is left (no one counted twice).
+    /// </summary>
+    [Test]
+    public void Ellie_StrikesEachColonyAtItsOwnDistance()
+    {
+        var created = DoomScenario();
+        double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
+        var onEarth = ColoniesOn(created.System, created.Body);
+
+        var o = DoomAsteroidStrike.Run(rock)!;
+
+        var impact = ColonySites.Up(45.0, -5.0);
+        Assert.That(o.ImpactUp.X, Is.EqualTo(impact.X).Within(1e-12));
+        Assert.That(o.ImpactUp.Z, Is.EqualTo(impact.Z).Within(1e-12));
+        foreach (var c in o.Colonies)
+        {
+            var info = onEarth.Single(x => x.Id == c.ColonyId).GetDataBlob<ColonyInfoDB>();
+            double expected = SurfaceDistanceM(45.0, -5.0, info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value, radius);
+            Assert.That(c.DistanceM, Is.EqualTo(expected).Within(1), c.Name);
+            Assert.That(c.KilledFamine, Is.EqualTo((long)Math.Round((c.PeopleBefore - c.KilledDirect) * o.Aftermath.FamineDeathShare)).Within(1), c.Name);
+        }
+        var hq = o.Colonies.Single(c => c.Name == "Earth HQ");
+        var far = o.Colonies.Single(c => c.Name == "Sino-Pacific Coalition");
+        Assert.That(hq.DistanceM, Is.EqualTo(532e3).Within(2e3));
+        Assert.That(hq.KilledDirect, Is.GreaterThan(0), "the HQ, 530 km out, takes direct losses");
+        Assert.That(hq.InstallationsDestroyed, Is.GreaterThan(0));
+        Assert.That(far.KilledDirect, Is.EqualTo(0), "the far side takes none");
+        Assert.That(far.InstallationsDestroyed, Is.EqualTo(0));
+        Assert.That(o.SurvivorShare, Is.InRange(0.01, 0.10), "Ellie leaves 1-10 % of Earth's people");
+
+        foreach (var c in o.Colonies)
+            TestContext.Out.WriteLine(FormattableString.Invariant(
+                $"| {c.Name} | {c.DistanceM / 1000:N0} km | {c.InstallationsDestroyed} of {c.Installations} ({c.InstallationsDamaged} damaged) | {c.PeopleBefore:N0} | {c.KilledDirect:N0} | {c.KilledFamine:N0} | {c.PeopleAfter:N0} |"));
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"| Earth | | {o.Colonies.Sum(c => c.InstallationsDestroyed)} of {o.Colonies.Sum(c => c.Installations)} | {o.PeopleBefore:N0} | {o.KilledDirect:N0} | {o.KilledFamine:N0} | {o.PeopleAfter:N0} ({o.SurvivorShare:P2}) |"));
+    }
+}
