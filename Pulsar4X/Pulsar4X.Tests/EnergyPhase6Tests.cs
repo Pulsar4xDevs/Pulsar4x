@@ -376,7 +376,10 @@ public class EnergyPhase6Tests
             {
                 Assert.That(WarpMath.WarpRefusal(warp.MaxSpeed, sustain, power.TotalOutputMax - lifeSupport, lifeSupport), Is.Empty, name + " can warp");
                 Assert.That(power.MaxOutputFromReactor, Is.GreaterThanOrEqualTo(1.1 * (sustain + lifeSupport)), name + " has 10% headroom over warp plus life support on its reactors alone");
-                Assert.That(power.AuxDemand, Is.LessThan(power.TotalOutputMax), name);
+                // Lasers draw more than a small plant gives and recharge slower for it (the four-slider EMaser): the plant covers the rest.
+                double lasers = design.Components.Where(c => c.design.HasAttribute<Pulsar4X.Weapons.GenericBeamWeaponAtb>() && c.design.HasAttribute<PowerConsumerAtb>())
+                    .Sum(c => c.design.GetAttribute<PowerConsumerAtb>().Draw_kW * c.count);
+                Assert.That(power.AuxDemand - lasers, Is.LessThan(power.TotalOutputMax), name);
             }
         }
         Assert.That(ships.Any(s => s.GetDataBlob<NameDB>().GetName(player.Id) == "Tanker I"), Is.True);

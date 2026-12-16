@@ -29,6 +29,10 @@ namespace Pulsar4X.Weapons
         [JsonProperty]
         public int InternalMagCurAmount = 0;
 
+        /// <summary>The fraction of a reload point a power-starved weapon has charged but not yet banked (see GenericFiringWeaponsProcessor).</summary>
+        [JsonProperty]
+        public double ReloadCarry;
+
         /// <summary>
         /// The missile this launcher is loaded with; null when none is (or the weapon takes no ordnance). Held per
         /// launcher: two launchers of one design can carry different missiles. Set by <see cref="AssignOrdnance"/>.
@@ -56,6 +60,7 @@ namespace Pulsar4X.Weapons
             WeaponStats = db.WeaponStats;
             AssignedOrdnance = db.AssignedOrdnance;
             InternalMagCurAmount = db.InternalMagCurAmount;
+            ReloadCarry = db.ReloadCarry;
 
         }
         

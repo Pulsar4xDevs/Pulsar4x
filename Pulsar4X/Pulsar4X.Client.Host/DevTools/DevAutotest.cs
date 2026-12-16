@@ -53,6 +53,8 @@ namespace Pulsar4X.Client
         public const string TutorialFlag = "--dev-autotest-tutorial";
         /// <summary>With <see cref="Flag"/>: the designer-3d job's 3D views, from above, the side and at an angle (<see cref="Designer3DScript"/>).</summary>
         public const string Designer3DFlag = "--dev-autotest-designer-3d";
+        /// <summary>With <see cref="Flag"/>: the Component Designer on the EMaser, its four sliders and read-outs (<see cref="EMaserScript"/>).</summary>
+        public const string EMaserFlag = "--dev-autotest-emaser";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -98,16 +100,17 @@ namespace Pulsar4X.Client
 
         public static bool TutorialFrom(string[] args) => args.Any(a => string.Equals(a, TutorialFlag, StringComparison.OrdinalIgnoreCase));
         public static bool Designer3DFrom(string[] args) => args.Any(a => string.Equals(a, Designer3DFlag, StringComparison.OrdinalIgnoreCase));
+        public static bool EMaserFrom(string[] args) => args.Any(a => string.Equals(a, EMaserFlag, StringComparison.OrdinalIgnoreCase));
 
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false)
+            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false, bool emaser = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (emaser ? EMaserScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -519,6 +522,27 @@ namespace Pulsar4X.Client
         /// Gunship, the Tanker and the Freighter (supports, warp rings, radial stacks, the one shuttlebay, the EMaser balls), a part
         /// before and after a Fore snap, the Component Designer's 3D view of the EMaser and the warp drive, and the colony's 3D site.
         /// </summary>
+        /// <summary>The Warp Tech quickstart, the Component Designer opened on the EMaser template: a shot of its sliders and read-outs.</summary>
+        IEnumerable<int> EMaserScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {ColonyScenario}");
+            var activation = lifecycle.QuickstartScenario(ColonyScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            lifecycle.Game!.Settings.EnforceSingleThread = true;
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            ComponentDesignWindow.GetInstance().SetActive();
+            yield return SettleFrames;
+            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+                comms.SetActive(false); // the tutorial's first briefing would cover the designer
+            if (!ComponentDesignWindow.SelectTemplate("laser-weapon"))
+                throw new InvalidOperationException("the EMaser template is not in the Component Designer");
+            yield return SettleFrames;
+            Shot("emaser-component-designer");
+            yield return 2;
+        }
+
         IEnumerable<int> Designer3DScript()
         {
             yield return 30;

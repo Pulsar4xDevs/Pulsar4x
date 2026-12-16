@@ -132,7 +132,7 @@ public class ApiCrewSnapshotTests
         var snapshot = _projector.ProjectComponentDesigns(_player.Id)!;
         var info = _player.GetDataBlob<FactionInfoDB>();
         var laser = snapshot.Designs.Single(d => d.Id == "default-design-laser-weapon");
-        Assert.That(laser.CrewRequired, Is.EqualTo(info.InternalComponentDesigns["default-design-laser-weapon"].CrewReq).And.EqualTo(5));
+        Assert.That(laser.CrewRequired, Is.EqualTo(info.InternalComponentDesigns["default-design-laser-weapon"].CrewReq).And.EqualTo(2));
         Assert.That(laser.Berths, Is.EqualTo(0));
         Assert.That(snapshot.Designs.Single(d => d.Id == "default-design-crew-quarters-10").Berths, Is.EqualTo(10));
         var cockpit = snapshot.Designs.Single(d => d.Id == "default-design-Cockpit");

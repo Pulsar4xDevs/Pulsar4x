@@ -292,6 +292,6 @@ public class BeamOpticsGameTests
         Assert.That(laser.TryGetAttribute<GenericBeamWeaponAtb>(out var atb), Is.True);
         Assert.That(atb.ApertureM, Is.EqualTo(0.5));
         Assert.That(atb.BeamQualityM2, Is.EqualTo(1.5));
-        Assert.That(atb.WaveLength, Is.EqualTo(10000));
+        Assert.That(atb.WaveLength, Is.EqualTo(1064));
     }
 }

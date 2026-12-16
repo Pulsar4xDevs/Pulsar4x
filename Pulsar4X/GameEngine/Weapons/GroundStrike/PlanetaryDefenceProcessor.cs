@@ -82,6 +82,9 @@ public class PlanetaryDefenceProcessor : IHotloopProcessor
         {
             var guns = fc.ChildrenStates.OfType<WeaponState>().Where(w => w.ComponentInstance.IsWorking).ToList();
             double reach = guns.Count > 0 ? guns.Max(ReachM) : 0;
+            // No further than the fire control locks (its Range is in thousands of km).
+            if (fc.ComponentInstance.Design.TryGetAttribute<BeamFireControlAtbDB>(out var director) && director.Range > 0)
+                reach = Math.Min(reach, director.Range * 1e6);
             var target = fc.Target;
             bool keep = target != null && target.IsValid && MissileTargeting.IsHostileShip(colony.Manager.Game, colony.FactionOwnerID, target)
                         && InReach(colony, here, target, reach);

@@ -309,20 +309,20 @@
       "TemplateId": "laser-weapon",
       "Properties": [
         {
-          "Key": "Lens Diameter",
+          "Key": "Aperture",
           "Value": 1.0
         },
         {
-          "Key": "Target Wavelength",
+          "Key": "Wavelength",
           "Value": 10000
         },
         {
-          "Key": "Chamber Volume",
-          "Value": 200
+          "Key": "Pulse Energy",
+          "Value": 0.5
         },
         {
-          "Key": "Radiator Volume",
-          "Value": 200
+          "Key": "Recharge",
+          "Value": 3
         }
       ]
     }
@@ -335,20 +335,20 @@
       "TemplateId": "laser-weapon",
       "Properties": [
         {
-          "Key": "Lens Diameter",
+          "Key": "Aperture",
           "Value": 2.0
         },
         {
-          "Key": "Target Wavelength",
+          "Key": "Wavelength",
           "Value": 1000
         },
         {
-          "Key": "Chamber Volume",
-          "Value": 200
+          "Key": "Pulse Energy",
+          "Value": 0.06
         },
         {
-          "Key": "Radiator Volume",
-          "Value": 200
+          "Key": "Recharge",
+          "Value": 3
         }
       ]
     }
