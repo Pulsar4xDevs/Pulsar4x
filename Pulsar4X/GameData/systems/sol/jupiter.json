@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "jupiter",
       "Name": "Jupiter",
+      "Surface": { "Texture": "surfaces/jupiter-2048.png" },
       "Colonizable": false,
       "GeoSurveyPointsRequired": 2500,
       "Info": {

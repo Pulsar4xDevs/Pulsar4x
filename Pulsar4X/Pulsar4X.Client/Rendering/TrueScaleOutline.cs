@@ -135,9 +135,9 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Body-frame outline (flat x,y metres, +X nose, +Y port) to screen points. <paramref name="headingRad"/> is the
         /// nose direction in the world frame (counter-clockwise from +X, Y up), and the screen's Y runs down, so the
-        /// rotated Y is negated. The result is closed (the first point is appended when the outline is not already closed).
+        /// rotated Y is negated, and shortened by <paramref name="yScale"/> (the camera tilt's <c>Camera.TiltScaleY</c>). The result is closed (the first point is appended when the outline is not already closed).
         /// </summary>
-        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY)
+        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1)
         {
             int n = flatOutline.Length / 2;
             if (n == 0)
@@ -151,7 +151,7 @@ namespace Pulsar4X.Client.Rendering
                 points[i] = new Vector2
                 {
                     X = centerX + (x * c - y * s) * pixelsPerMetre,
-                    Y = centerY - (x * s + y * c) * pixelsPerMetre,
+                    Y = centerY - (x * s + y * c) * pixelsPerMetre * yScale,
                 };
             }
             if (!closed)
@@ -162,7 +162,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Like <see cref="ToScreen"/> but for an open run of points (a stretch of trim): the points are only transformed, never closed.
         /// </summary>
-        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY)
+        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1)
         {
             int n = flatPoints.Length / 2;
             var points = new Vector2[n];
@@ -173,7 +173,7 @@ namespace Pulsar4X.Client.Rendering
                 points[i] = new Vector2
                 {
                     X = centerX + (x * c - y * s) * pixelsPerMetre,
-                    Y = centerY - (x * s + y * c) * pixelsPerMetre,
+                    Y = centerY - (x * s + y * c) * pixelsPerMetre * yScale,
                 };
             }
             return points;

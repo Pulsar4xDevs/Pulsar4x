@@ -432,11 +432,11 @@ public class Designer3DTests
         Assert.That(torus.WidthM / 2 - torus.LengthM / 2, Is.EqualTo(radius).Within(1e-6), "the torus runs through the beads' centres");
         Assert.That(drawn.Count(x => x.Solid.Form == SolidForm.Sphere), Is.EqualTo(solids.Count(v => v.ZoneId != "warp-ring" && v.Solid!.Form == SolidForm.Sphere)),
             "no bead drawn");
-        var tris = new System.Collections.Generic.List<XRayRenderer.SolidTri>();
-        XRayRenderer.Tessellate(drawn.Single(x => x.Solid.Form == SolidForm.Torus), 0, tris, new());
-        Assert.That(tris, Has.Count.EqualTo(2 * XRayRenderer.TorusSegments * XRayRenderer.TorusTubeSegments));
+        var tris = new System.Collections.Generic.List<SolidMeshes.SolidTri>();
+        SolidMeshes.Tessellate(drawn.Single(x => x.Solid.Form == SolidForm.Torus), 0, tris, new());
+        Assert.That(tris, Has.Count.EqualTo(2 * SolidMeshes.TorusSegments * SolidMeshes.TorusTubeSegments));
         // Every face looks out of the tube: away from the nearest point of the tube's middle circle.
-        bool Outward(XRayRenderer.SolidTri t)
+        bool Outward(SolidMeshes.SolidTri t)
         {
             var p = (t.A + t.B + t.C) / 3;
             var radial = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0, p.Y, p.Z));
@@ -660,8 +660,8 @@ public class Designer3DTests
         foreach (bool domed in new[] { true, false })
         {
             var solid = new ZoneSolid3D(SolidForm.Cylinder, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 10, 4, 4, 100) { Domed = domed };
-            var tris = new System.Collections.Generic.List<XRayRenderer.SolidTri>();
-            XRayRenderer.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, new());
+            var tris = new System.Collections.Generic.List<SolidMeshes.SolidTri>();
+            SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, new());
             var ends = tris.SelectMany(t => new[] { t.A, t.B, t.C }).Where(p => Math.Abs(Math.Abs(p.X) - 5) < 1e-4).ToList();
             double widest = ends.Max(p => Math.Sqrt(p.Y * p.Y + p.Z * p.Z));
             if (domed)

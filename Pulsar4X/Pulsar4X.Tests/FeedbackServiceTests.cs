@@ -692,6 +692,7 @@ public class FeedbackServiceTests
         public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
         public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
+        public ShipMapModel? GetShipModel(int shipId) => null;
         public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Update() { }
         public event Action<GameEventEnvelope>? EventReceived { add { } remove { } }

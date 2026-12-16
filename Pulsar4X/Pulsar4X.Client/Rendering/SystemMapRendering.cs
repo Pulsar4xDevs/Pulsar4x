@@ -38,6 +38,7 @@ namespace Pulsar4X.Client.Rendering
     internal class SystemMapRendering : UpdateWindowState
     {
         static readonly ProfileMarker s_DrawUpdatePerfMark = new("DrawUpdate");
+        static readonly ProfileMarker s_MapUpdatePerfMark = new("MapUpdate");
 
         GlobalUIState _state;
         string? _systemId;
@@ -46,6 +47,8 @@ namespace Pulsar4X.Client.Rendering
         SystemLabelDistributor _distributor;
 
         internal Dictionary<string, IDrawData> UIWidgets = new ();
+        /// <summary>The system's stars, which light the bodies and ships.</summary>
+        readonly MapLight _light = new ();
 
         ConcurrentDictionary<int, Icon> _testIcons = new ();
         ConcurrentDictionary<int, Icon> _orbitRings = new ();
@@ -306,6 +309,7 @@ namespace Pulsar4X.Client.Rendering
 
             if (entity.GetView<StarView>() is { } star && massVolume != null)
             {
+                _light.AddStar(entity.Id, position);
                 var starIcon = new StarIcon(star, massVolume, position);
                 starIcon.AttachState(_state);
                 AddEntityIcon(entity, starIcon);
@@ -313,7 +317,7 @@ namespace Pulsar4X.Client.Rendering
 
             if (entity.HasView<BodyView>() && entity.Kind != BodyKind.Star && massVolume != null)
             {
-                var i = new SysBodyIcon(entity, _systemId, position, Distance.MToAU(massVolume.RadiusMetres));
+                var i = new SysBodyIcon(entity, _systemId, position, Distance.MToAU(massVolume.RadiusMetres), _light);
                 i.AttachState(_state);
 
                 var l = new EntityLabelExtCombo(_state, entity, _systemId);
@@ -329,8 +333,11 @@ namespace Pulsar4X.Client.Rendering
             if (entity.HasView<ShipView>() && entity.HasView<PositionView>())
             {
                 var shipView = entity.GetView<ShipView>()!;
-                AddEntityIcon(entity, new ShipIcon(position, shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray(),
-                    TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity), shipView.ExternalParts, shipView.ArmorBreaches));
+                var outline = shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray();
+                int shipId = entity.Id;
+                AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
+                    shipView.ExternalParts, shipView.ArmorBreaches,
+                    outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
@@ -370,6 +377,7 @@ namespace Pulsar4X.Client.Rendering
             _moveIcons.TryRemove(entityGuid, out _);
             _interactable.TryRemove(entityGuid, out _);
             _bodyIcons.TryRemove(entityGuid, out _);
+            _light.Remove(entityGuid);
             _allLabels.RemoveWhere(x => x.EntityId == entityGuid);
         }
 
@@ -463,6 +471,8 @@ namespace Pulsar4X.Client.Rendering
             if (!frameUpdate)
                 return;
 
+            s_MapUpdatePerfMark.Begin();
+            _camera.AutoTilt = _state.GameSettings.MapAutoTilt;
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
                 item.OnFrameUpdate(matrix, _camera);
@@ -524,6 +534,7 @@ namespace Pulsar4X.Client.Rendering
                     .GroupBy(x => x.Item.Priority)
                     .OrderByDescending(x => x.Key);
             }
+            s_MapUpdatePerfMark.End();
         }
 
         void RunPhysicsUpdate()

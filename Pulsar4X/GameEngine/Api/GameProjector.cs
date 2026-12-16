@@ -346,6 +346,8 @@ namespace Pulsar4X.Engine.Api
                 }
                 : null,
             (e, _) => e.TryGetDataBlob<SystemBodyInfoDB>(out var b) ? ToBodyView(b) : null,
+            (e, _) => e.TryGetDataBlob<SystemBodyInfoDB>(out var sb) && e.HasDataBlob<MassVolumeDB>()
+                ? new BodySurfaceView(BodySurfaces.ParamsFor(e)) { TexturePath = sb.SurfaceTexture, MaskPath = sb.SurfaceMask } : null,
             (e, _) => e.TryGetDataBlob<StarInfoDB>(out var s) ? ToStarView(s) : null,
             (e, f) => e.TryGetDataBlob<ColonyInfoDB>(out var c) ? ToColonyView(c, e, f) : null,
             (e, _) => e.TryGetDataBlob<AtmosphereDB>(out var a) ? ToAtmosphereView(a, a.OwningEntity?.Manager?.Game) : null,
@@ -805,7 +807,7 @@ namespace Pulsar4X.Engine.Api
         private static BodyView ToBodyView(SystemBodyInfoDB b)
             => new(b.BodyType.ToDescription(), b.Gravity, b.BaseTemperature, b.LengthOfDay,
                    b.AxialTilt, b.Tectonics.ToDescription(), b.MagneticField, b.SupportsPopulations,
-                   b.RadiationLevel, b.AtmosphericDust);
+                   b.RadiationLevel, b.AtmosphericDust) { Albedo = b.Albedo.Percent };
 
         private static AtmosphereView ToAtmosphereView(AtmosphereDB a, Game? game)
         {

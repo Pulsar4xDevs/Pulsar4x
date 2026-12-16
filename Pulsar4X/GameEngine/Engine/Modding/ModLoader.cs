@@ -693,6 +693,9 @@ namespace Pulsar4X.Modding
             foreach (var mod in modInstructions)
             {
                 mod.Data.JsonFileName =  modDataFile;
+                // A body's premade look is given relative to its data file's folder (the system's folder).
+                if (mod.Data is SystemBodyBlueprint { Surface: { } surface } body)
+                    body.Surface = surface.ResolvedAgainst(Path.GetDirectoryName(Path.GetFullPath(modDataFilePath))!);
                 // A CollectionOperation entry edits a list or dictionary of an entry on purpose, so it is no second definition.
                 var key = (mod.Type, mod.Data.UniqueID);
                 if (mod.Operation == ModInstruction.OperationType.Remove)

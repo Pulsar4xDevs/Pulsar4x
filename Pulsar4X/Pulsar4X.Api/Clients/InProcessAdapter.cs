@@ -102,6 +102,9 @@ public sealed class InProcessAdapter : IGameClient
         return _server.PreviewTransferWindows(Session, systemId, originBodyId);
     }
 
+    public ShipMapModel? GetShipModel(int shipId)
+        => IsConnected ? _server.GetShipModel(Session, shipId) : null;
+
     public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "uranus",
       "Name": "Uranus",
+      "Surface": { "Texture": "surfaces/uranus-2048.png" },
       "Colonizable": true,
       "GeoSurveyPointsRequired": 2500,
       "GenerateMinerals": "random",

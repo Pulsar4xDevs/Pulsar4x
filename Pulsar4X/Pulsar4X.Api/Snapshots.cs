@@ -417,7 +417,24 @@ public sealed record BodyView(
     double MagneticFieldMicroTesla,
     bool SupportsPopulations,
     double RadiationLevel = 0,
-    double AtmosphericDust = 0) : IComponentView;
+    double AtmosphericDust = 0) : IComponentView
+{
+    /// <summary>Bond albedo, 0 to 1 (the share of starlight the body reflects); drives how bright the map draws it.</summary>
+    public double Albedo { get; init; }
+}
+
+/// <summary>
+/// The inputs of a body's generated surface (<see cref="Surfaces.BodySurface"/>), so the client draws the same surface the
+/// engine's impact scenes read. Pure data: the client builds the surface itself.
+/// </summary>
+public sealed record BodySurfaceView(Surfaces.BodySurfaceParams Params) : IComponentView
+{
+    /// <summary>A premade colour map for the body (absolute path), drawn in place of the generated look while the "photo textures"
+    /// setting is on; null when the body has none.</summary>
+    public string? TexturePath { get; init; }
+    /// <summary>A land/sea mask the generated surface follows (absolute path); null when the body has none.</summary>
+    public string? MaskPath { get; init; }
+}
 
 /// <summary>A body's atmosphere; gas names are pre-resolved from game static data.</summary>
 public sealed record AtmosphereView(

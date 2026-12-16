@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "saturn",
       "Name": "Saturn",
+      "Surface": { "Texture": "surfaces/saturn-2048.png" },
       "Colonizable": false,
       "GeoSurveyPointsRequired": 2500,
       "Info": {

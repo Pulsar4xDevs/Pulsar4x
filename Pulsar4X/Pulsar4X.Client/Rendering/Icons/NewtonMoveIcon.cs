@@ -331,7 +331,7 @@ namespace Pulsar4X.Client
                 FrameUpdateEllipse(camera);
 
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
-            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel);
+            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel * camera.TiltScaleY);
             var foo2 = camera.ViewCoordinate_m(_myPosDB.AbsolutePosition);
             var trns2 = Matrix.IDTranslate(foo2.X, foo2.Y);
             var mtrx2 = scAU * scZm *  trns2;
@@ -350,7 +350,7 @@ namespace Pulsar4X.Client
             var foo = camera.ViewCoordinate_m(WorldPosition_m);
             var trns = Matrix.IDTranslate(foo.X, foo.Y);
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
-            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel);
+            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel * camera.TiltScaleY);
             var mtrx = scAU * scZm *  trns;
 
             int index = _taIndex;
@@ -687,7 +687,7 @@ namespace Pulsar4X.Client
             ViewScreenPos = camera.ViewCoordinate_m(WorldPosition_m);
             var mir = Matrix.IDMirror(true, false);
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
-            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel);
+            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel * camera.TiltScaleY);
             var trns = Matrix.IDTranslate(ViewScreenPos.X, ViewScreenPos.Y);
 
             var mtrx = mir * scAU * scZm *  trns;

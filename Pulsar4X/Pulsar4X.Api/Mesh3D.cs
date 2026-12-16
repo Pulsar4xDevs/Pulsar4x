@@ -1,0 +1,23 @@
+namespace Pulsar4X.Api;
+
+/// <summary>
+/// A triangle mesh in a model's own frame, metres. <see cref="Points"/> are the corners as flat x, y, z;
+/// <see cref="Triangles"/> three corner indices each, counter-clockwise seen from outside; <see cref="Normals"/> each
+/// triangle's outward unit normal as flat x, y, z; <see cref="Parts"/> what each triangle belongs to (the model says).
+/// </summary>
+public sealed record Mesh3D(float[] Points, int[] Triangles, float[] Normals, byte[] Parts)
+{
+    public int TriangleCount => Triangles.Length / 3;
+}
+
+/// <summary>
+/// A ship design as a 3D model for the system map, ship frame (+X nose, +Y port, +Z out of the plan), the same frame and
+/// origin as <see cref="ShipView.HullOutlineM"/>. <see cref="Coarse"/> for a ship a few dozen pixels long, <see cref="Fine"/>
+/// closer in. A triangle's part is <see cref="Hull"/> or an <see cref="ExternalPartKind"/> (a part that shows outside the
+/// hull). <see cref="HullColour"/> is the armour's colour on the map (its <c>MapColour</c> in mod data), before any tint.
+/// </summary>
+public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte HullG, byte HullB)
+{
+    /// <summary>The part of a hull triangle.</summary>
+    public const byte Hull = 255;
+}

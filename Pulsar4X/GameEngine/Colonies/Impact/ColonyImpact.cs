@@ -171,6 +171,10 @@ public static class ColonyImpact
     public const double ReplayFromBearingDeg = 236.3;
 
     /// <summary>Share of <paramref name="body"/>'s surface under water, 0..1 (its hydrosphere extent); 0 when unknown.</summary>
+    /// <summary>The body's generated surface (<see cref="BodySurfaces"/>), or null for no body.</summary>
+    public static Pulsar4X.Api.Surfaces.BodySurface? SurfaceOf(Entity? body)
+        => body != null && body.HasDataBlob<SystemBodyInfoDB>() ? BodySurfaces.SurfaceFor(body) : null;
+
     public static double WaterShareOf(Entity? body)
         => body != null && body.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Hydrosphere ? Math.Clamp((double)atm.HydrosphereExtent / 100, 0, 1) : 0;
 
@@ -323,7 +327,7 @@ public static class ColonyImpact
         var data = game.StartingGameData;
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo);
+        var site = ColonySite3DBuilder.Build(layout, data, cargo, ColonySceneBuilder.RegolithAt(colony));
         var patch = ColonySurfacePatch.Of(colony);
         var impact = new Vec3d(spec.EastM, spec.NorthM, 0);
         bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
@@ -428,13 +432,13 @@ public static class ColonyImpact
                 Math.Max(c.Max.Z, 2))).ToList();
             cinematic = ImpactCinematic.Build(summary, CinematicScale.Regional, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
                 WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, ReplayFromBearingDeg, cells, entry: entry.Entry, burstAltitudeM: burstM,
-                groundSpeedMs: landed.SpeedMs);
+                groundSpeedMs: landed.SpeedMs, surface: SurfaceOf(info?.PlanetEntity), patch: patch);
         }
         if (options.Section)
         {
             var env = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout));
             var section = ColonyImpactSection.Build(layout, data, cargo, spec.EastM, spec.NorthM, spec.RockDiameterM,
-                ColonyImpactSection.SceneIdPrefix + colony.Id, env);
+                ColonyImpactSection.SceneIdPrefix + colony.Id, env, ColonySceneBuilder.RegolithAt(colony));
             scale = section.Scale;
             double rr = spec.RockDiameterM / 2 * scale;
             var hit = new KineticHit(new ImpactGeometry(ColonySceneBuilder.SideSliceId, section.ToModel(0, section.Cut.TopM + 20), new Vec3d(0, -1, 0)),
@@ -585,7 +589,7 @@ public static class ColonyImpact
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         colony.TryGetDataBlob<ColonyInfoDB>(out var info);
         var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo);
+        var site = ColonySite3DBuilder.Build(layout, data, cargo, ColonySceneBuilder.RegolithAt(colony));
         var patch = ColonySurfacePatch.Of(colony);
         var struck = main.SlotId == null ? null : site.Cells.FirstOrDefault(c => c.SlotIds.Contains(main.SlotId));
         var impact = struck == null ? new Vec3d(0, 0, 0) : new Vec3d(struck.Centre.X + main.LateralM, struck.Centre.Y, 0);
@@ -661,7 +665,7 @@ public static class ColonyImpact
         }
         return ImpactCinematic.Build(what, CinematicScale.Local, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
             WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, from, cells, entry: entry.Entry, burstAltitudeM: entry.BurstAltitudeM,
-            noun: noun, beam: beam, groundSpeedMs: beam ? double.NaN : landed.SpeedMs);
+            noun: noun, beam: beam, groundSpeedMs: beam ? double.NaN : landed.SpeedMs, surface: SurfaceOf(info?.PlanetEntity), patch: patch);
     }
 
     /// <summary>Every installation's health before and after, for the replay record.</summary>

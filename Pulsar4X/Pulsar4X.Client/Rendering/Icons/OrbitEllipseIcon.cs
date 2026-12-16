@@ -164,7 +164,8 @@ namespace Pulsar4X.Client
             double pixelsPerMetre = Math.Sqrt((unit.X - focus.X) * (unit.X - focus.X) + (unit.Y - focus.Y) * (unit.Y - focus.Y));
             double e = Math.Abs(_eccentricity);
             _screenRadius = SemiMaj * (1.0 + e) * pixelsPerMetre;
-            double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre;
+            // Under a camera tilt the ring is squashed in Y, so its inner edge can come as close as cos(tilt) of that.
+            double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre * camera.TiltScaleY;
             var view = camera.ViewPortSize;
             _onScreen = double.IsFinite(_screenRadius)
                 && _screenRadius >= 1.0

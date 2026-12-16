@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "neptune",
       "Name": "Neptune",
+      "Surface": { "Texture": "surfaces/neptune-2048.png" },
       "Colonizable": true,
       "GeoSurveyPointsRequired": 2500,
       "GenerateMinerals": "random",

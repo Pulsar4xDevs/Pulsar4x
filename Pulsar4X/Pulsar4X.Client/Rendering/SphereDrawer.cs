@@ -1,0 +1,207 @@
+using System;
+using SDL3;
+
+namespace Pulsar4X.Client.Rendering
+{
+    /// <summary>
+    /// The frames a body on the map is drawn through. Body frame: +Z the spin axis (north), longitude 0 on +X. World frame: the
+    /// map's X right, Y up the screen, Z out of the map toward a top-down viewer. The spin axis leans from world +Z by the axial
+    /// tilt, toward world -Y. View frame: X right, Y up the screen, Z toward the viewer; the camera tilt turns world into view
+    /// about the X axis, so with a tilt the viewer looks from the south (screen bottom) and a point higher in Z rises on screen.
+    /// </summary>
+    public static class MapFrames
+    {
+        /// <summary>A body-frame direction in the world: spun by <paramref name="spin"/> about +Z, then leant by
+        /// <paramref name="axialTilt"/> about +X.</summary>
+        public static (double x, double y, double z) BodyToWorld(double x, double y, double z, double spin, double axialTilt)
+        {
+            double cs = Math.Cos(spin), ss = Math.Sin(spin);
+            double sx = x * cs - y * ss, sy = x * ss + y * cs;
+            double ca = Math.Cos(axialTilt), sa = Math.Sin(axialTilt);
+            return (sx, sy * ca - z * sa, sy * sa + z * ca);
+        }
+
+        /// <summary>The inverse of <see cref="BodyToWorld"/>.</summary>
+        public static (double x, double y, double z) WorldToBody(double x, double y, double z, double spin, double axialTilt)
+        {
+            double ca = Math.Cos(axialTilt), sa = Math.Sin(axialTilt);
+            double ty = y * ca + z * sa, tz = -y * sa + z * ca;
+            double cs = Math.Cos(spin), ss = Math.Sin(spin);
+            return (x * cs + ty * ss, -x * ss + ty * cs, tz);
+        }
+
+        /// <summary>A world direction in the view, under a camera tilt of <paramref name="tilt"/> radians from straight down.</summary>
+        public static (double x, double y, double z) WorldToView(double x, double y, double z, double tilt)
+        {
+            double c = Math.Cos(tilt), s = Math.Sin(tilt);
+            return (x, y * c + z * s, -y * s + z * c);
+        }
+
+        /// <summary>The inverse of <see cref="WorldToView"/>.</summary>
+        public static (double x, double y, double z) ViewToWorld(double x, double y, double z, double tilt)
+        {
+            double c = Math.Cos(tilt), s = Math.Sin(tilt);
+            return (x, y * c - z * s, y * s + z * c);
+        }
+    }
+
+    /// <summary>
+    /// Draws a <see cref="SphereMesh"/> on the map: each vertex turned by the body's spin and axial tilt and the camera tilt on
+    /// the CPU, lit per vertex from the star (Lambert plus <see cref="LitDisc.Ambient"/>), back faces dropped, and the rest
+    /// handed to SDL in one <c>RenderGeometry</c> call with the texture (vertex colour × texture). A lumpy body's faces are also
+    /// sorted far to near, since its back faces alone do not hide everything they should. Scratch buffers are kept per
+    /// instance, so a frame allocates nothing. UI thread only.
+    /// </summary>
+    public sealed class SphereDrawer
+    {
+        SDL.Vertex[] _verts = Array.Empty<SDL.Vertex>();
+        float[] _vz = Array.Empty<float>();
+        int[] _visible = Array.Empty<int>();
+        float[] _keys = Array.Empty<float>();
+        int[] _order = Array.Empty<int>();
+        int[] _sorted = Array.Empty<int>();
+
+        /// <summary>Triangles drawn in the last <see cref="Draw"/>.</summary>
+        public int LastTriangles { get; private set; }
+
+        /// <summary>
+        /// Draws the sphere centred at (cx, cy) with radius <paramref name="radiusPx"/>. <paramref name="radii"/> (per vertex,
+        /// optional) makes it lumpy. <paramref name="light"/> is the unit world direction toward the star ((0, 0, 0) lights it
+        /// fully). With no <paramref name="texture"/> the sphere takes <paramref name="colour"/>; with one, the texture's colours.
+        /// </summary>
+        public void Draw(IntPtr renderer, IntPtr texture, SphereMesh mesh, float[]? radii, double cx, double cy, double radiusPx,
+            double spin, double axialTilt, double viewTilt, (double x, double y, double z) light, (byte r, byte g, byte b) colour,
+            float alpha = 1)
+        {
+            int n = mesh.VertexCount;
+            if (_verts.Length < n)
+            {
+                _verts = new SDL.Vertex[n];
+                _vz = new float[n];
+            }
+            bool lit = light.x != 0 || light.y != 0 || light.z != 0;
+            float cr = texture != IntPtr.Zero ? 1 : colour.r / 255f;
+            float cg = texture != IntPtr.Zero ? 1 : colour.g / 255f;
+            float cb = texture != IntPtr.Zero ? 1 : colour.b / 255f;
+            var unit = mesh.Unit;
+            var uv = mesh.Uv;
+            for (int v = 0; v < n; v++)
+            {
+                var (wx, wy, wz) = MapFrames.BodyToWorld(unit[3 * v], unit[3 * v + 1], unit[3 * v + 2], spin, axialTilt);
+                float k = lit ? LitDisc.Ambient + (1 - LitDisc.Ambient) * (float)Math.Max(0, wx * light.x + wy * light.y + wz * light.z) : 1;
+                var (vx, vy, vz) = MapFrames.WorldToView(wx, wy, wz, viewTilt);
+                double r = radiusPx * (radii?[v] ?? 1);
+                _verts[v] = new SDL.Vertex
+                {
+                    Position = new SDL.FPoint { X = (float)(cx + vx * r), Y = (float)(cy - vy * r) },
+                    Color = new SDL.FColor { R = cr * k, G = cg * k, B = cb * k, A = alpha },
+                    TexCoord = new SDL.FPoint { X = uv[2 * v], Y = uv[2 * v + 1] },
+                };
+                _vz[v] = (float)(vz * r);
+            }
+
+            // Front faces only: on screen (Y down) an outward-wound face toward the viewer runs clockwise.
+            var indices = mesh.Indices;
+            if (_visible.Length < indices.Length)
+                _visible = new int[indices.Length];
+            int count = 0;
+            int triangles = indices.Length / 3;
+            if (radii != null && _keys.Length < triangles)
+            {
+                _keys = new float[triangles];
+                _order = new int[triangles];
+                _sorted = new int[indices.Length];
+            }
+            for (int t = 0; t < triangles; t++)
+            {
+                int a = indices[3 * t], b = indices[3 * t + 1], c = indices[3 * t + 2];
+                var pa = _verts[a].Position;
+                var pb = _verts[b].Position;
+                var pc = _verts[c].Position;
+                double cross = (double)(pb.X - pa.X) * (pc.Y - pa.Y) - (double)(pb.Y - pa.Y) * (pc.X - pa.X);
+                if (cross >= 0)
+                    continue;
+                if (radii != null)
+                {
+                    _keys[count / 3] = _vz[a] + _vz[b] + _vz[c];
+                    _order[count / 3] = count;
+                }
+                _visible[count++] = a;
+                _visible[count++] = b;
+                _visible[count++] = c;
+            }
+            if (count == 0)
+            {
+                LastTriangles = 0;
+                return;
+            }
+            var draw = _visible;
+            if (radii != null)
+            {
+                // Far (most negative view Z) first.
+                Array.Sort(_keys, _order, 0, count / 3);
+                for (int i = 0; i < count / 3; i++)
+                {
+                    int src = _order[i];
+                    _sorted[3 * i] = _visible[src];
+                    _sorted[3 * i + 1] = _visible[src + 1];
+                    _sorted[3 * i + 2] = _visible[src + 2];
+                }
+                draw = _sorted;
+            }
+            LastTriangles = count / 3;
+            SDL.RenderGeometry(renderer, texture, _verts, n, draw, count);
+        }
+
+        // ----- the atmosphere rim -----
+
+        const int RimSegments = 64;
+        static readonly int[] s_rimIndices = BuildRimIndices();
+        readonly SDL.Vertex[] _rim = new SDL.Vertex[RimSegments * 2];
+
+        static int[] BuildRimIndices()
+        {
+            var idx = new int[RimSegments * 6];
+            for (int i = 0; i < RimSegments; i++)
+            {
+                int a = 2 * i, b = 2 * i + 1, c = 2 * ((i + 1) % RimSegments), d = c + 1;
+                idx[6 * i] = a;
+                idx[6 * i + 1] = b;
+                idx[6 * i + 2] = c;
+                idx[6 * i + 3] = c;
+                idx[6 * i + 4] = b;
+                idx[6 * i + 5] = d;
+            }
+            return idx;
+        }
+
+        /// <summary>
+        /// A ring of see-through triangles just outside the limb: the air, densest at the limb and fading outward, brighter on
+        /// the day side.
+        /// </summary>
+        public void DrawRim(IntPtr renderer, double cx, double cy, double radiusPx, double widthPx, (byte r, byte g, byte b) colour,
+            float maxAlpha, double viewTilt, (double x, double y, double z) light)
+        {
+            bool lit = light.x != 0 || light.y != 0 || light.z != 0;
+            float r = colour.r / 255f, g = colour.g / 255f, b = colour.b / 255f;
+            for (int i = 0; i < RimSegments; i++)
+            {
+                double a = 2 * Math.PI * i / RimSegments;
+                double ox = Math.Cos(a), oy = Math.Sin(a);
+                var (wx, wy, wz) = MapFrames.ViewToWorld(ox, -oy, 0, viewTilt);
+                float k = lit ? 0.15f + 0.85f * (float)Math.Max(0, wx * light.x + wy * light.y + wz * light.z) : 1;
+                _rim[2 * i] = new SDL.Vertex
+                {
+                    Position = new SDL.FPoint { X = (float)(cx + ox * radiusPx), Y = (float)(cy + oy * radiusPx) },
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = maxAlpha * k },
+                };
+                _rim[2 * i + 1] = new SDL.Vertex
+                {
+                    Position = new SDL.FPoint { X = (float)(cx + ox * (radiusPx + widthPx)), Y = (float)(cy + oy * (radiusPx + widthPx)) },
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = 0 },
+                };
+            }
+            SDL.RenderGeometry(renderer, IntPtr.Zero, _rim, _rim.Length, s_rimIndices, s_rimIndices.Length);
+        }
+    }
+}

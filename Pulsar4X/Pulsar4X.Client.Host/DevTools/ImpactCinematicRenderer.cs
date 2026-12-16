@@ -153,6 +153,8 @@ namespace Pulsar4X.Client
             var centre = new Vec3d(0, 0, -r);
             var noise = new Noise(c.BodyName);
             double threshold = noise.Quantile(c.WaterShare);
+            var surface = c.Surface;
+            var patch = c.Patch;
             for (int i = 0; i < n; i++)
             {
                 var (s, b) = RingPoint(i, rings);
@@ -160,12 +162,26 @@ namespace Pulsar4X.Client
                 _pos[i] = p;
                 var up = (p - centre).Normalized();
                 _nrm[i] = up;
-                // Continents from the noise, and finer ground detail where the camera comes close.
-                double h = noise.At(up);
+                // Finer ground detail where the camera comes close.
+                double detail = 0;
                 foreach (double l in new[] { c.CloseM / 14, c.CloseM / 4, c.CloseM * 1.5 })
-                    h += 0.035 * Math.Sin(p.X / l + 1.3) * Math.Sin(p.Y / (1.37 * l) + 0.4) + 0.02 * Math.Sin((p.X + p.Y) / (0.71 * l));
-                double land = h - threshold;
+                    detail += 0.035 * Math.Sin(p.X / l + 1.3) * Math.Sin(p.Y / (1.37 * l) + 0.4) + 0.02 * Math.Sin((p.X + p.Y) / (0.71 * l));
                 Vector3 a;
+                if (surface != null && patch != null)
+                {
+                    // The body's own surface, the one the map draws: the cinematic's east, north, up at the impact point turned
+                    // into the body's frame.
+                    var u = patch.East * up.X + patch.North * up.Y + patch.Up * up.Z;
+                    var sample = surface.SampleAt(u.X, u.Y, u.Z);
+                    var (r8, g8, b8) = surface.Colour(sample);
+                    float k = sample.Kind == Pulsar4X.Api.Surfaces.SurfaceKind.Ocean ? 1 : (float)Math.Clamp(1 + 2.5 * detail, 0.75, 1.25);
+                    _albedo[i] = new Vector3(r8, g8, b8) * (k / 255f);
+                    _shade[i] = (float)(0.42 + 0.58 * Math.Max(0, up.Dot(_sun)));
+                    continue;
+                }
+                // Continents from the noise.
+                double h = noise.At(up) + detail;
+                double land = h - threshold;
                 if (c.WaterShare > 0 && land < 0)
                     a = Vector3.Lerp(Ocean, Shallow, (float)Math.Clamp(1 + land / 0.15, 0, 1));
                 else if (c.WaterShare > 0)

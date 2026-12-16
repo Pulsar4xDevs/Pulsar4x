@@ -50,6 +50,9 @@ namespace Pulsar4X.Galaxy
                 AtmosphericDust = systemBodyBlueprint.Info.AtmosphericDust ?? 0,
                 LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero,
                 Ocean = systemBodyBlueprint.Ocean == true,
+                FromBlueprint = true,
+                SurfaceTexture = systemBodyBlueprint.Surface?.Texture,
+                SurfaceMask = systemBodyBlueprint.Surface?.Mask,
             };
             blobsToAdd.Add(systemBodyInfoDB);
 

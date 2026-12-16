@@ -94,6 +94,44 @@ namespace Pulsar4X.Client
         /// <summary>Pixels per AU at maximum zoom-out. Prevents coordinates overflowing.</summary>
         public const double MinZoomLevel = 1e-2;
 
+        // ----- tilt (docs/plans/map-3d.md §2.7) -----
+
+        /// <summary>Zoom (pixels per AU) at which the camera starts to tilt: about where Earth turns from a disc into a sphere
+        /// (MapLod.BodySphereMinPx). First guess, tuned by eye.</summary>
+        public const double TiltStartZoom = 1e6;
+        /// <summary>Zoom at which the tilt is full: Earth is several screens across, and a ship is still an icon.</summary>
+        public const double TiltFullZoom = 1e8;
+        /// <summary>The full tilt, degrees from straight down.</summary>
+        public const double MaxTiltDegrees = 55;
+
+        /// <summary>When false the map stays straight top-down at every zoom (the "Tilt the map when zoomed in" setting).</summary>
+        public bool AutoTilt { get; set; } = true;
+
+        /// <summary>
+        /// The camera's tilt from straight down at a zoom: 0 up to <see cref="TiltStartZoom"/>, rising smoothly (a smoothstep in
+        /// log zoom) to <see cref="MaxTiltDegrees"/> at <see cref="TiltFullZoom"/>, radians. A view effect only: the world stays
+        /// on the z = 0 plane and nothing in the game changes.
+        /// </summary>
+        public static double TiltForZoom(double zoom)
+        {
+            if (!(zoom > TiltStartZoom))
+                return 0;
+            double t = Math.Clamp(Math.Log(zoom / TiltStartZoom) / Math.Log(TiltFullZoom / TiltStartZoom), 0, 1);
+            return t * t * (3 - 2 * t) * MaxTiltDegrees * Math.PI / 180;
+        }
+
+        /// <summary>The tilt now, radians (0 when <see cref="AutoTilt"/> is off).</summary>
+        public double TiltRad => AutoTilt ? TiltForZoom(ZoomLevel) : 0;
+
+        public double TiltDegrees => TiltRad * 180 / Math.PI;
+
+        /// <summary>
+        /// How much the tilt shortens the map's Y on screen: cos of the tilt. The camera looks down on the z = 0 plane at an angle
+        /// with no perspective, so the plane's Y shrinks by this about the window's middle and X is unchanged; a sphere stays a
+        /// circle of its full radius, and an orbit ring becomes an ellipse.
+        /// </summary>
+        public double TiltScaleY => Math.Cos(TiltRad);
+
         /// <summary>
         /// Construct a new Camera class within the Graphic Control Viewport.
         /// </summary>
@@ -215,7 +253,7 @@ namespace Pulsar4X.Client
         {
             //we're converting to AU here because zoom works best at AU...
             double x = (Distance.MToAU( worldCoord_m.X - CameraWorldPosition.X) * ZoomLevel + ViewPortCenter.X);
-            double y = -(Distance.MToAU(worldCoord_m.Y - CameraWorldPosition.Y) * ZoomLevel - ViewPortCenter.Y);
+            double y = -(Distance.MToAU(worldCoord_m.Y - CameraWorldPosition.Y) * ZoomLevel * TiltScaleY - ViewPortCenter.Y);
             Orbital.Vector2 viewCoord = new Orbital.Vector2( x, y );
 
             return viewCoord;
@@ -284,14 +322,15 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// returns the worldCoordinate of a given View Coordinate
+        /// returns the worldCoordinate of a given View Coordinate: the point on the map's z = 0 plane under that pixel, with the
+        /// camera tilt undone.
         /// </summary>
         /// <param name="viewCoordinate"></param>
         /// <returns></returns>
         public Orbital.Vector3 WorldCoordinate_m(double viewCoordinateX, double viewCoordinateY)
         {
             double x = (Distance.AuToMt(viewCoordinateX - ViewPortCenter.X) / ZoomLevel) + CameraWorldPosition.X;
-            double y = -((Distance.AuToMt(viewCoordinateY - ViewPortCenter.Y) / ZoomLevel) - CameraWorldPosition.Y);
+            double y = -((Distance.AuToMt(viewCoordinateY - ViewPortCenter.Y) / (ZoomLevel * TiltScaleY)) - CameraWorldPosition.Y);
             return new Orbital.Vector3(x, y, 0);
         }
 
@@ -357,7 +396,7 @@ namespace Pulsar4X.Client
         public void WorldOffset_m(double xOffset, double yOffset)
         {
             _camWorldPos_m.X += (float)(xOffset * UniversalConstants.Units.MetersPerAu / ZoomLevel);
-            _camWorldPos_m.Y += (float)(-yOffset * UniversalConstants.Units.MetersPerAu / ZoomLevel);
+            _camWorldPos_m.Y += (float)(-yOffset * UniversalConstants.Units.MetersPerAu / (ZoomLevel * TiltScaleY));
             PanOccured?.Invoke(this, _camWorldPos_m);
         }
 
@@ -368,15 +407,23 @@ namespace Pulsar4X.Client
         /// <param name="zoomCoords">The coordinates of the panel to zoom in</param>
         public void ZoomIn(int mouseX, int mouseY)
         {
-            var worldCoord = WorldCoordinate_m(mouseX, mouseY);
             if (ZoomLevel < MaxZoomLevel)
             {
-                ZoomLevel *= zoomSpeed;
-                double xOffset = mouseX - ViewPortCenter.X - (mouseX - ViewPortCenter.X) * zoomSpeed;
-                double yOffset = mouseY - ViewPortCenter.Y - (mouseY - ViewPortCenter.Y) * zoomSpeed;
-                WorldOffset_m(-xOffset, -yOffset);
+                ZoomKeepingPixel(ZoomLevel * zoomSpeed, mouseX, mouseY);
                 ZoomOccured?.Invoke(this, ZoomLevel);
             }
+        }
+
+        /// <summary>Sets the zoom and pans so the map point under (x, y) stays under it. The tilt changes with the zoom, so the
+        /// pan is worked out from the point itself rather than from the zoom ratio.</summary>
+        void ZoomKeepingPixel(float zoom, double x, double y)
+        {
+            var before = WorldCoordinate_m(x, y);
+            ZoomLevel = zoom;
+            var after = WorldCoordinate_m(x, y);
+            _camWorldPos_m.X += before.X - after.X;
+            _camWorldPos_m.Y += before.Y - after.Y;
+            PanOccured?.Invoke(this, _camWorldPos_m);
         }
 
 
@@ -386,14 +433,9 @@ namespace Pulsar4X.Client
         /// <param name="zoomCoords">The coordinates of the panel to soom out from</param>
         public void ZoomOut(int mouseX, int mouseY)
         {
-            var worldCoord = WorldCoordinate_m(mouseX, mouseY);
-
             if (ZoomLevel > MinZoomLevel)
             {
-                ZoomLevel /= zoomSpeed;
-                double xOffset = mouseX - ViewPortCenter.X - (mouseX - ViewPortCenter.X) / zoomSpeed;
-                double yOffset = mouseY - ViewPortCenter.Y - (mouseY - ViewPortCenter.Y) / zoomSpeed;
-                WorldOffset_m(-xOffset, -yOffset);
+                ZoomKeepingPixel(ZoomLevel / zoomSpeed, mouseX, mouseY);
                 ZoomOccured?.Invoke(this, ZoomLevel);
             }
         }
@@ -405,14 +447,14 @@ namespace Pulsar4X.Client
         public Matrix GetZoomMatrix()
         {
             var mirrorMatrix = Matrix.IDMirror(true, false);
-            var scaleMtx = Matrix.IDScale(ZoomLevel, ZoomLevel);
+            var scaleMtx = Matrix.IDScale(ZoomLevel, ZoomLevel * TiltScaleY);
             return mirrorMatrix * scaleMtx;
         }
 
         public Matrix GetPanMatrix()
         {
             double x = (0 - CameraWorldPosition_AU.X) * ZoomLevel + ViewPortCenter.X;
-            double y = -((0 - CameraWorldPosition_AU.Y) * ZoomLevel - ViewPortCenter.Y);
+            double y = -((0 - CameraWorldPosition_AU.Y) * ZoomLevel * TiltScaleY - ViewPortCenter.Y);
             return Matrix.IDTranslate(x, y);
         }
 
@@ -429,6 +471,7 @@ namespace Pulsar4X.Client
                 hash = hash * 23 + _camWorldPos_m.Y.GetHashCode();
                 //hash = hash * 23 + _camWorldPos_m.Z.GetHashCode();
                 hash = hash * 23 + ZoomLevel.GetHashCode();
+                hash = hash * 23 + AutoTilt.GetHashCode();
                 return hash;
             }
         }
