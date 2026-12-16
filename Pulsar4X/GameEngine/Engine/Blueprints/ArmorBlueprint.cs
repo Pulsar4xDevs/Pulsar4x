@@ -5,6 +5,14 @@ namespace Pulsar4X.Blueprints
     public class ArmorBlueprint : Blueprint
     {
         public string ResourceID { get; set; } = "";
+        /// <summary>The name the designer lists; empty: the resource's name.</summary>
+        public string Name { get; set; } = "";
+        /// <summary>
+        /// The PartMat (particleMaterials.json) the armour is made of when it is not its resource's own PartMat: the HDPE armour is
+        /// made from the plastic resource (Delrin) but is HDPE. Empty: the resource's PartMat. Its density is the armour's density
+        /// for the 3D model and for the design's armour mass alike (<see cref="Pulsar4X.Ships.ShipDesign.ArmorDensity"/>).
+        /// </summary>
+        public string PartMatUniqueID { get; set; } = "";
         public float Density { get; set; } = 8000;
         public float Elasticity = 0.5f; //0 to 1 this is how elastic collisions will be
         public float TensileStrength = 110; //"ultimate" material tensile strenghth here is probibly fine.  

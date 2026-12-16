@@ -15,6 +15,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
 using Pulsar4X.Api;
 
@@ -385,7 +386,7 @@ namespace Pulsar4X.Ships
 
             }
             DamageProfileDB = new EntityDamageProfileDB(Components, Armor);
-            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods);
+            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, ShipDesignLayout.DataFor(faction));
             MassPerUnit += (long)Math.Round(armorMass);
             MineralCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             MaterialCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
@@ -409,10 +410,27 @@ namespace Pulsar4X.Ships
 
         /// <summary>The armour mass of a design with these components and armour, as <see cref="Recalculate"/> works it out.</summary>
         public static double ArmorMass(List<(ComponentDesign design, int count)> components, (ArmorBlueprint type, float thickness) armor,
-            CargoDefinitionsLibrary cargoLibrary)
-            => GetArmorMass(new EntityDamageProfileDB(components, armor), cargoLibrary);
+            CargoDefinitionsLibrary cargoLibrary, ModDataStore? data = null)
+            => GetArmorMass(new EntityDamageProfileDB(components, armor), cargoLibrary, data);
 
-        public static double GetArmorMass(EntityDamageProfileDB damageProfile, CargoDefinitionsLibrary cargoLibrary)
+        /// <summary>
+        /// The density armour mass is charged at, kg/m³: the density of the armour's PartMat (its own <see cref="ArmorBlueprint.PartMatUniqueID"/>,
+        /// else its resource's), which is the 3D model's armour density too; without the mod data (<paramref name="data"/> null, a remote
+        /// client) or a PartMat, the resource's bulk density (mass per unit over volume per unit).
+        /// </summary>
+        public static double ArmorDensity(ArmorBlueprint armor, CargoDefinitionsLibrary cargoLibrary, ModDataStore? data)
+        {
+            if (data != null)
+            {
+                string? partMatId = !string.IsNullOrEmpty(armor.PartMatUniqueID) ? armor.PartMatUniqueID : MaterialTable.PartMatIdOf(data, armor.ResourceID);
+                if (partMatId != null && data.ParticleMaterials.TryGetValue(partMatId, out var partMat) && partMat.Density > 0)
+                    return partMat.Density;
+            }
+            var resource = cargoLibrary.GetAny(armor.ResourceID);
+            return resource.MassPerUnit / resource.VolumePerUnit;
+        }
+
+        public static double GetArmorMass(EntityDamageProfileDB damageProfile, CargoDefinitionsLibrary cargoLibrary, ModDataStore? data = null)
         {
             if (damageProfile.ArmorVertex.Count == 0)
                 return 0;
@@ -435,10 +453,7 @@ namespace Pulsar4X.Ships
                 v1 = v2;
             }
 
-            var aresource = cargoLibrary.GetAny(armor.armorType.ResourceID);
-            var amass = aresource.MassPerUnit;
-            var avol = aresource.VolumePerUnit;
-            var aden = amass / avol;
+            var aden = ArmorDensity(armor.armorType, cargoLibrary, data);
             var armorVolume = surfaceArea * armor.thickness * 0.001;
             var armorMass = armorVolume * aden;
             return armorMass;

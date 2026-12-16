@@ -439,7 +439,7 @@
       "HeatOfCombustion": 43300000,
       "IgnitionTemperature": 623,
       "StoichO2PerKg": 3.43,
-      "Source": "HDPE (used by no basemod resource: the plastic resource is Delrin). Values from SandSim's plastic entry: density, cp, conductivity, melting point and heat of fusion: Polymer Handbook / MatWeb HDPE; 'boiling' is pyrolysis near 700 K with a heat of gasification of about 1.5 MJ/kg (Tewarson, SFPE Handbook ch. 3-4); yield 26, UTS 32, compressive 30 MPa, E about 1 GPa, strain at break 0.8 (high-rate, reduced from the quasi-static > 1); sound speed 2400 m/s (Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed), polythene). Net heat of combustion 43.3 MJ/kg (Tewarson); O2 for CH2 = 48/14 = 3.43; autoignition about 623 K. Melt density 780, cp 2300, conductivity 0.25; vapour as ethylene, 28 g/mol, cv 1.2 kJ/(kg K) (NIST Chemistry WebBook)."
+      "Source": "HDPE (the hdpe-armor's material, made from the plastic resource, which is Delrin). Values from SandSim's plastic entry: density, cp, conductivity, melting point and heat of fusion: Polymer Handbook / MatWeb HDPE; 'boiling' is pyrolysis near 700 K with a heat of gasification of about 1.5 MJ/kg (Tewarson, SFPE Handbook ch. 3-4); yield 26, UTS 32, compressive 30 MPa, E about 1 GPa, strain at break 0.8 (high-rate, reduced from the quasi-static > 1); sound speed 2400 m/s (Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed), polythene). Net heat of combustion 43.3 MJ/kg (Tewarson); O2 for CH2 = 48/14 = 3.43; autoignition about 623 K. Melt density 780, cp 2300, conductivity 0.25; vapour as ethylene, 28 g/mol, cv 1.2 kJ/(kg K) (NIST Chemistry WebBook)."
     }
   },
   {

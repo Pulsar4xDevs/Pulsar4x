@@ -236,17 +236,43 @@ public class MaterialDataTests
     /// differ for plastic and titanium: an open question for Jon.)
     /// </summary>
     [Test]
-    public void EveryArmour_IsItsResourcesPartMat_InDensityToo()
+    public void EveryArmour_IsItsPartMat_InDensityToo_AndItsMassIsChargedAtIt()
     {
         var store = Basemod();
         var table = new MaterialTable(store);
         Assert.That(store.Armor, Is.Not.Empty);
         foreach (var armor in store.Armor.Values)
         {
-            var partMat = MaterialTable.PartMatIdOf(store, armor.ResourceID);
+            var partMat = !string.IsNullOrEmpty(armor.PartMatUniqueID) ? armor.PartMatUniqueID : MaterialTable.PartMatIdOf(store, armor.ResourceID);
             Assert.That(partMat, Is.Not.Null, armor.UniqueID);
             Assert.That(DamageMaterials.ForArmor(armor, table).DensityKgM3, Is.EqualTo(store.ParticleMaterials[partMat!].Density), armor.UniqueID);
         }
+    }
+
+    /// <summary>Designer-3d item 2: both plastics are armour, Delrin (1410) and HDPE (950), each its own 3D material, and the armour
+    /// mass is charged at that density; both start unlocked in the Warp Tech start.</summary>
+    [Test]
+    public void DelrinAndHdpe_AreBothArmour_AtTheirOwnDensities()
+    {
+        var store = Basemod();
+        var table = new MaterialTable(store);
+        var delrin = DamageMaterials.ForArmor(store.Armor["plastic-armor"], table);
+        var hdpe = DamageMaterials.ForArmor(store.Armor["hdpe-armor"], table);
+        Assert.That(delrin.DensityKgM3, Is.EqualTo(1410));
+        Assert.That(hdpe.DensityKgM3, Is.EqualTo(950));
+        Assert.That(hdpe.Key, Is.Not.EqualTo(delrin.Key), "two materials, two keys in the scene's library");
+        Assert.That(hdpe.YieldStrengthPa, Is.LessThan(delrin.YieldStrengthPa));
+        Assert.That(store.Armor["plastic-armor"].Name, Does.Contain("Delrin"));
+        Assert.That(store.Armor["hdpe-armor"].Name, Does.Contain("HDPE"));
+        Assert.That(store.Armor["hdpe-armor"].ResourceID, Is.EqualTo("plastic"), "made from the plastic resource");
+
+        var cargo = new Pulsar4X.Storage.CargoDefinitionsLibrary(store.Minerals.Values.ToList(), store.ProcessedMaterials.Values.ToList(), new List<Pulsar4X.Storage.ICargoable>());
+        Assert.That(Pulsar4X.Ships.ShipDesign.ArmorDensity(store.Armor["plastic-armor"], cargo, store), Is.EqualTo(1410));
+        Assert.That(Pulsar4X.Ships.ShipDesign.ArmorDensity(store.Armor["hdpe-armor"], cargo, store), Is.EqualTo(950));
+        Assert.That(Pulsar4X.Ships.ShipDesign.ArmorDensity(store.Armor["hdpe-armor"], cargo, null), Is.EqualTo(940).Within(0.5), "no mod data: the resource's bulk density");
+
+        string colonies = System.IO.File.ReadAllText("Data/scenarios/warp-tech-start/colonies.json");
+        Assert.That(colonies, Does.Contain("\"hdpe-armor\""), "unlocked from the start, beside the Delrin armour");
     }
 
     [Test]

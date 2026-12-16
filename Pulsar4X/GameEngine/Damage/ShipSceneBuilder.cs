@@ -629,19 +629,22 @@ public static class DamageMaterials
     public const string ArmorKeyPrefix = "armor:";
 
     /// <summary>
-    /// The armour's profile: its resource's PartMat profile, density and all (all-in-3d phase E: one source of truth), or the default
-    /// material with the armour's own density when the resource has no PartMat; and the armour's own reflectivity: <see cref="ArmorBlueprint.PhotonReflectivityPeak"/> with the edge
+    /// The armour's profile: its own PartMat (<see cref="ArmorBlueprint.PartMatUniqueID"/>, keyed by the armour's id, as the HDPE
+    /// armour made from the plastic resource) or else its resource's PartMat profile, density and all (all-in-3d phase E: one source
+    /// of truth), or the default material with the armour's own density when there is no PartMat; and the armour's own reflectivity: <see cref="ArmorBlueprint.PhotonReflectivityPeak"/> with the edge
     /// from the <see cref="ArmorBlueprint.PhotonReflectivity"/> band, nothing reflected at and below WavelengthMin_nm, the full
     /// reflectivity from WavelengthAverage_nm up (<see cref="MaterialProfile.ReflectivityAt"/>; WavelengthMax_nm is not used).
     /// </summary>
     public static MaterialProfile ForArmor(ArmorBlueprint armor, MaterialTable table)
     {
-        bool hasPartMat = MaterialTable.PartMatIdOf(table.Data, armor.ResourceID) != null;
-        var plain = hasPartMat ? table.ProfileOf(armor.ResourceID) : table.PartMatProfile(MaterialKeys.DefaultMaterialId);
+        bool ownPartMat = !string.IsNullOrEmpty(armor.PartMatUniqueID) && table.Data.ParticleMaterials.ContainsKey(armor.PartMatUniqueID);
+        bool hasPartMat = ownPartMat || MaterialTable.PartMatIdOf(table.Data, armor.ResourceID) != null;
+        var plain = ownPartMat ? table.PartMatProfile(armor.PartMatUniqueID)
+            : hasPartMat ? table.ProfileOf(armor.ResourceID) : table.PartMatProfile(MaterialKeys.DefaultMaterialId);
         var profile = FromShape(plain);
         return profile with
         {
-            Key = ArmorKeyPrefix + (string.IsNullOrEmpty(armor.ResourceID) ? armor.UniqueID : armor.ResourceID),
+            Key = ArmorKeyPrefix + (ownPartMat || string.IsNullOrEmpty(armor.ResourceID) ? armor.UniqueID : armor.ResourceID),
             DensityKgM3 = !hasPartMat && armor.Density > 0 ? armor.Density : profile.DensityKgM3,
             Reflectivity = (double)(decimal)armor.PhotonReflectivityPeak, // through decimal: the data's 0.6, not the float's 0.60000002
             ReflectivityOnsetNm = armor.PhotonReflectivity?.WavelengthMin_nm ?? 0,
