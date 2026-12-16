@@ -265,6 +265,7 @@ namespace Pulsar4X.Client
                     edited |= _rules.Display(design, data, faction, factionId, submit);
                     ImGui.Spacing();
                 }
+                edited |= SnapPanel(design, data);
                 CheckPanel();
             }
             ImGui.EndChild();
@@ -409,6 +410,45 @@ namespace Pulsar4X.Client
             _checkLines = ShipDesignLayout.Describe(_check, _names);
             _errorSlots = _check.Errors.Select(e => e.SlotId).ToHashSet(StringComparer.Ordinal);
             _checkedLayout = design.Layout;
+        }
+
+        /// <summary>
+        /// The selected part's snap buttons: Fore and Aft jump it to the next obvious spot along the ship (against the other parts:
+        /// just in front, front edges in line, centres in line, back edges in line, just behind; the hull's middle), In and Out to the
+        /// next obvious distance from the centreline (on it, touching it, outer edges in line with a part alongside, against a part
+        /// alongside, on the armour line the rest would have). Its mirror twin follows; Shift moves it alone. True when it moved.
+        /// </summary>
+        bool SnapPanel(ShipDesign design, ModDataStore? data)
+        {
+            var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
+            if (slot == null)
+                return false;
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows; hold Shift to move it alone.");
+            bool mirror = !ImGui.GetIO().KeyShift;
+            bool moved = false;
+            if (ImGui.Button("< Fore##snap"))
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump toward the nose, to the next spot against a part: just behind it, back edges in line,\n" +
+                                 "centres in line, front edges in line, just in front of it; or the middle of the hull.");
+            ImGui.SameLine();
+            if (ImGui.Button("Aft >##snap"))
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump toward the stern, to the next spot against a part (the same spots as Fore).");
+            ImGui.SameLine();
+            if (ImGui.Button("In##snap"))
+                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, false, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump toward the centreline: our inner edge on a part's outer edge, our outer edge in line with\n" +
+                                 "a part's outer edge, the armour line the other parts give, touching the centreline, on it.");
+            ImGui.SameLine();
+            if (ImGui.Button("Out##snap"))
+                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+            ImGui.Spacing();
+            return moved;
         }
 
         void CheckPanel()
