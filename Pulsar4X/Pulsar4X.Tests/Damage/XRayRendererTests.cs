@@ -119,6 +119,29 @@ public class XRayRendererTests
     }
 
     [Test]
+    public void APlacedModule_IsDrawnAsItsSolids_WithOutwardNormals()
+    {
+        // Sides of 2 triangles each and two end fans round a hub: a box column has 4 sides, a cylinder 16.
+        foreach (var (form, count) in new[] { (SolidForm.Column, 16), (SolidForm.Cylinder, 4 * XRayRenderer.RingSegments) })
+        {
+            var solid = new ReplaySolid3D(new ZoneSolid3D(form, new Vec3d(1, 0, 0), new Vec3d(1, 0, 0), 2, 1, 1, 1), 0, 1, "steel", false);
+            var tris = new List<XRayRenderer.SolidTri>();
+            XRayRenderer.Tessellate(solid, 0, tris, new List<(Vector3, Vector3)>());
+            Assert.That(tris.Count, Is.EqualTo(count), form.ToString());
+            Assert.That(tris.All(t => Vector3.Dot(t.Normal, (t.A + t.B + t.C) / 3 - new Vector3(1, 0, 0)) > 0), form.ToString());
+        }
+
+        // The module's box is not drawn once it has solids: a thin cylinder seen down X shows its one end fan.
+        var replay = Replay();
+        var cylinder = new ReplaySolid3D(new ZoneSolid3D(SolidForm.Cylinder, Vec3d.Zero, new Vec3d(1, 0, 0), 2, 1, 1, 1), 0, 1, "steel", false);
+        var model = replay.Model! with { Modules = new[] { replay.Model!.Modules[0] with { Solids = new[] { cylinder } } } };
+        replay = replay with { Model = model };
+        var renderer = new XRayRenderer();
+        renderer.Build(Camera(replay, 0, 0), replay, 1, new XRayOptions { ShowBulkheads = false });
+        Assert.That(renderer.Triangles.Count, Is.EqualTo(12 + XRayRenderer.RingSegments));
+    }
+
+    [Test]
     public void TheHullsFeatureEdges_AreTheBoxEdges_NotTheFaceDiagonals()
     {
         var replay = Replay();
