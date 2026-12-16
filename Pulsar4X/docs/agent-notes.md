@@ -254,9 +254,11 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 
 2026-12-16, job impact-trajectory. `OrbitDB.FromPosition(parent, Vector3, mass, date)` (`GameEngine/Orbits/OrbitDB.cs`, around line 313) keeps the radius and longitude of the position but sets the inclination to atan2(z, r) with the node at 0, so the orbit does not pass through a point off the XY plane: a ship made "over" a colony at 43° N ended up over the equator. Ground strike tests and the Orbital Strike QA start now use `OrbitDB.FromVector`. Also `MoveMath.GetAbsoluteFutureVelocity` gives the parent-relative velocity for an entity on an `OrbitDB` (not the absolute one), so taking the parent's velocity off it is wrong; `GroundStrike.TryGetGeometry` now uses `GetRelativeFutureVelocity`.
 
-### Missiles at a colony fly past it
+### Missiles at a colony fly past it (fixed)
 
-2026-12-16, job impact-trajectory. A missile launched at a colony from orbit goes along the arc `MissileProcessor.GroundArc` solves in the body's gravity, but missiles move in straight lines with no gravity (`NewtonMoveDB`), so it passes over the site (the Orbital Strike QA frigate's: about 23 km off, 130 km up, at 9 km/s) and self-destructs as a miss. The missile flight needs the body's gravity, or a guided path to the ground (plans/colony-impact.md §4.5). Its detonation would also need to count reaching the ground near the site as a hit: the fuze only fires within 100 m of the site's point.
+2026-12-16, job impact-trajectory, corrected in job strike-followups. Missiles do feel the planet's gravity: `NewtonionMovementProcessor` steps them with `OrbitalMath.IntegrateOneStep` about their SOI parent (`NewtonMoveDB.ParentMass`). The old `MissileProcessor.GroundArc` launch missed for other reasons. It aimed at the top of the air above the site, nothing steered the missile onto the ground, and the QA missile's solid booster was spent in 15 s. They passed about 130 km up at 9 km/s and self-destructed. Since strike-followups a missile at a colony needs ground attack guidance (`GroundAttackGuidance`, plans/colony-impact.md §4.5).
+
+Lesson for steering a missile onto the ground: resolve the strike from a prediction of where it crosses the top of the air, not from the first 1 s tick below it. On a shallow path the straight line to the ground sweeps kilometres per second.
 
 ### The Dart's booster sits at its nose
 

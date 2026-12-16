@@ -53,6 +53,12 @@ point. Now:
   Ceres and the other scenarios' colonies are picked.
 - **Old saves:** a colony saved before this has no site and keeps its saved `PositionDB` (the old shared point, read as 0 N 0 E).
   Nothing moves it.
+- **Latitude band** (since 2026-12-16, job strike-followups): every site lies within `ColonySites.MaxLatitudeDeg` = 20° of the
+  equator (a default; an equatorial ship 400 km up sees 20.3°, from 637 km 24.6°), so a ship in a low-inclination orbit can see and
+  strike every colony. Picked sites are spread evenly over the band (`asin` of a uniform draw in ±sin 20°); given sites are clamped
+  into it (`ColonySites.InBand`), so the Warp Tech Start's Earth colonies now sit at 20° (their longitudes unchanged), and the doom
+  asteroid's impact point is clamped too (Ellie now 20 N 5 W, 669 km from Earth HQ). On load (`Game.Rehydrate`,
+  `ColonySites.ClampToBand`) a saved site outside the band is moved into it, with its position.
 - **Readers:** most use the planet (moves resolve a colony to its planet; cargo-transfer range compares only orbit radii) and are
   unchanged. Those that read the colony's own position now see real surface distances: the ground strike's up and the kinetic
   salvo's up (now the colony's own; before always +X); fire-control range and sensor signal to a colony (a ship over the far side is
@@ -272,9 +278,16 @@ the capture rule passes. Now that replay gets an impact cinematic for the heavie
   bodies are unchanged. The cinematic is built from the round as fired (`GroundImpact.Fired`) and its fall (`GroundImpact.Entry`).
 - Missiles and beams have cinematics too (§4.5). The layout is built once per captured strike (about 50 ms for the 272-installation
   colony).
-- Dev autotest `--dev-autotest-bombard`: a 10 t tungsten rod fired at 5 km/s from a ship 637 km up, 12° of longitude west of the
-  quickstart colony, on the arc to its City Hall: it reaches the top of the air at 10.35 km/s, 24° from the west, and lands at
-  1.13 km/s with 60.5 % of its mass (simple engine: 1 damaged, 5 killed); its cinematic shot and exported.
+- **Shape drag** (since 2026-12-16, job strike-followups): a round's drag coefficient is in its component data (kinetics.json
+  `Drag Coefficient`, 0.3 nose first for the railgun and autocannon; verify) and goes through `KineticWeaponAtb`, the salvo and
+  `KineticHit.DragCoefficient` into `ColonyImpactSpec` and the fall (`EntryRock.DragCoefficient`; a rock keeps 2). Its front is its
+  calibre. A 10 t tungsten rod 0.3 m across (7.3 m long) at 10.35 km/s and 23.9° now lands at 10.18 km/s with 83.4 % of its mass,
+  80.6 % of its energy (431.7 GJ, 103 t TNT); as a C_D 2 sphere it kept 0.7 %. A stock 15 mm railgun slug still stops in the air
+  (lands at 48 to 101 m/s, 4 % of its mass): against Earth's ground it is harmless, by design of its size.
+- Dev autotest `--dev-autotest-bombard`: a 10 t tungsten rod 0.3 m across, C_D from kinetics.json, fired at 5 km/s from a ship 637 km
+  up, 12° of longitude west of the quickstart colony, on the arc to its City Hall: it reaches the top of the air at 10.8 km/s, 19°
+  from the west, and lands at 10.53 km/s with 78.3 % of its mass (crater 86 m, City Hall destroyed, 124 killed); its cinematic shot
+  and exported. (Before shape drag, as a sphere: 1.13 km/s with 60.5 % of its mass, 5 killed.)
 - Test: `ImpactCinematicTests.AKineticRoundFromOrbit_GetsAShortCinematic_OfTheStrikesOwnDamage`; `GroundStrikeTests.OpenGroundImpact_…`
   (a tonne of tungsten kills by what reaches the ground).
 
@@ -300,8 +313,8 @@ the capture rule passes. Now that replay gets an impact cinematic for the heavie
   go to the salvo (`KineticSalvoDB.ImpactVelocity`), the air (`ThroughTheAir`) and the cinematic (`GroundApproach`). A gun holds
   fire when no arc comes down within `AimToleranceM` 1 km. From 637 km a railgun (5 km/s) reaches the site from about 30° to 6°
   of longitude before it is overhead, arriving at 6° to 34°; an autocannon (1.1 km/s) cannot reach it at all (best miss 87 km).
-- **Missiles** use the arc to launch (`MissileProcessor.GroundArc`, also their launch range rule for a colony), and their
-  detonation's relative velocity gives the angle and side.
+- **Missiles** with ground attack guidance fly a planned, guided path in the body's gravity (§4.5); their velocity against the
+  turning ground at the top of the air gives the angle and side. (`MissileProcessor.GroundArc` is gone.)
 - **Beams** come from the ship: the elevation and bearing of the slant line.
 - **Line of sight** (plans/space-to-ground-combat.md, Geometry).
 
@@ -313,7 +326,8 @@ thickness over its size; the payload mass from `OrdnancePayloadAtb`. The fall is
 - the missile's diameter and real mass (density so a sphere of that diameter has it), C_D 0.5 nose first (verify);
 - breakup when ρv² passes the casing's end-on strength 4σt/d (thin-walled tube; verify);
 - ablation with the casing PartMat's heat; burn-through when the mass ablated reaches the casing's mass;
-- the motor burning the fuel left along the path (a terminal burn; Pulsar's choice).
+- the motor burning the fuel left along the path: against it for a missile at the ground (`EntryThrust.Retro`, a brake; strike
+  follow-ups item 4), with it otherwise (a terminal burn; Pulsar's choice).
 
 If the casing fails, the warhead goes off at that height (its blasts as air bursts, nothing else reaches the ground); if it
 holds, the body and penetrators land slowed. `MissileEntryTests` prints the table for the stock missiles. At Earth, with the
@@ -328,10 +342,38 @@ where the casing failed.
 wavelength (Pulsar's choice; verify). The cinematic draws a light column from the ship's elevation and bearing, the pulse running
 down it, and the spot. The damage still comes in straight down.
 
-**What does not work yet.** The game's missiles fly in straight lines without the planet's gravity (`NewtonMoveDB`), so on the
-arc they are launched along they pass about 23 km from the site, 130 km up, at 9 km/s, and self-destruct as missed. The
-missile-strike video therefore sets the frigate's own missile off by hand (`--dev-autotest-missile-strike`), at 3 km/s along
-its own path, on the aimed warehouse.
+**Ground attack guidance** (`GroundAttackGuidance`, since 2026-12-16, job strike-followups). The job before said missiles fly
+without the planet's gravity; that was wrong. `NewtonionMovementProcessor` integrates them in their SOI parent's gravity
+(`OrbitalMath.IntegrateOneStep`). They missed because the arc aimed at the top of the air above the site, they could not
+steer onto the ground, and the QA missile's solid booster was empty after 15 s. Now:
+- **Data.** The missile electronics suite has a `Ground Attack` checkbox (ordnance.json; +2 kg, verify), carried as
+  `ElectronicsSuite.GroundAttack`; the component designer shows it with no client change. Only a missile with it and an engine it
+  can relight (`CanThrottle`) gets a ground plan; any other missile is not launched at a colony.
+- **Launch** (`Plan`, also the launch range rule and the over-the-horizon rule). A retro burn along the path brings it down; more
+  burn comes down shorter, and what the engine does not burn is the brake. The largest burn allowed (all but `ReserveShare` 10 %)
+  and the smallest that comes into the air at `MinEntryAngleDeg` 15° (bisected) must come down either side of the site. Between them
+  the burn is bisected on where it comes down along the path, then refined by Newton steps along and across the path, to within
+  250 m. The launch kick goes along the burn, and the engine burns the rest. The cheap bracket check costs a few predictions a
+  second while the colony is out of the window. The QA frigate starts too close (the window opens from about 1,800 to 10,000 km ahead
+  of it); it fires about 1.5 h in, when the colony comes round again.
+- **Prediction** (`Predict`): RK4 in point-mass gravity, with the brake by its own rule, down to the top of the air; then straight
+  down, as `AtmosphericEntry` flies it.
+- **Course.** Every 5 s it predicts where it comes down and corrects when that is over 150 m from the site.
+- **Brake** (item 4). It brakes once the time to the top of the air is no more than the burn time of its Δv left (Tsiolkovsky) plus
+  5 s. It burns against its path, tilted each second by the correction the prediction asks for, and keeps
+  `TerminalReserveMs` 150 m/s back. The reserve then corrects to `TerminalAimM` 3 m, each second, down to the top of the air. What is
+  left there brakes in the air (`EntryThrust.Retro`).
+- **Strike.** When the prediction reaches the top of the air within the next second, the strike is resolved there (not at the tick
+  after, which on a 15° path moves the ground point by kilometres). Within 1 km of the site it strikes on contact, with its velocity
+  against the turning ground; otherwise it reports where it came down. The fire control's aim slot is carried
+  (`MissileGuidanceDB.AimSlotId`), and the landing spread is the final miss.
+- **QA start.** A "QA Ground Attack Missile" (liquid engine, the frag warhead, the suite with Ground Attack; 40 kg fuel, 68 kg,
+  4.26 km/s) is stowed four times aboard, and the tube is 2.5 m long to take it.
+- **Result** (`GroundAttackMissileTests`, `--dev-autotest-missile-strike`). Launched 4,225 km from the colony with a 1.27 km/s burn,
+  it coasts down and brakes from 6,875 to 4,116 m/s (2.7 km/s of brake). It comes into the air 2 m from the aim, and all 12 impacts
+  land on the aimed warehouse. The 28 kg missile then falls through the air at its terminal speed: 80 m/s at the ground on its
+  11° straight path (a model limit: a real slow body turns down, about 160 m/s). With 2 mm of titanium (81 kg, 3.26 km/s) it brakes
+  1.55 km/s and strikes the same way.
 
 ### 4.6 Missile armour, and missiles as damage bodies (since 2026-12-16, job missile-damage)
 
