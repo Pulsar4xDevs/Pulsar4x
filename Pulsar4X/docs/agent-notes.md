@@ -300,3 +300,10 @@ agree for an inclined orbit. Ground attack missiles launched from it on successi
 coast times 86 to 89 min apart by more than their launch times. Seen with a throwaway probe; look at the inclined case of the
 OrbitDB position and velocity (OrbitalMath or `MoveMath`). Not changed.
 
+
+### MissileDamageBodyTests: 5 mm of steel no longer stops the 10 g fragment
+
+2026-12-17, job ds3d-bodies. `MissileDamageBodyTests.DamageSim3D_ResolvesAHitOnAMissile_AndASkinStopsALightFragment` fails: the
+armoured Dart (5 mm `stainless-steel-armor`) still loses `fuel`, `m00.0` and `m01.0` to a 10 g fragment at 1 km/s on the nose. It
+fails the same on the DamageSim3D plugin before this job (engine 6e75361) and after it (78123cd), so it is not the engine update.
+Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
