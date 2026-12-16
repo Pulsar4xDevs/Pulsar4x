@@ -1329,7 +1329,7 @@ namespace Pulsar4X.Client
             }
             ImGui.SameLine();
             float play = (float)_cinematicPlayS;
-            ImGui.SetNextItemWidth(Math.Max(120, ImGui.GetContentRegionAvail().X - 330));
+            ImGui.SetNextItemWidth(Math.Max(120, ImGui.GetContentRegionAvail().X - 520));
             if (ImGui.SliderFloat("##cineScrub", ref play, 0, (float)c.TotalS, FormattableString.Invariant($"%.1f s   {ImpactCinematic.ClockText(c.RealAt(play))}")))
             {
                 _cinematicPlayS = play;
@@ -1339,6 +1339,8 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("Follow camera", ref _cinematicView.Follow);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("The camera follows the rock in and pulls back with the spreading front. Dragging or zooming the view turns this off.");
+            ImGui.SameLine();
+            CinematicStyleCombo("Camera##cineStyle");
             ImGui.SameLine();
             ImGui.TextDisabled(FormattableString.Invariant($"{c.TotalS:0} s for {ImpactCinematic.ClockText(c.EndRealS - c.StartRealS)[2..]} of real time"));
 
@@ -1364,9 +1366,27 @@ namespace Pulsar4X.Client
             if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 _cinematicView.Follow = true;
             if (_cinematicView.Follow)
-                _cinematicView.Set(c.CameraAt(_cinematicPlayS));
+                _cinematicView.Set(c.CameraAt(_cinematicPlayS, _cinematicView.Style));
             _lastCanvasSize = size;
             _cinematic.Paint(ImGui.GetWindowDrawList(), origin, size, c, _cinematicView, _cinematicPlayS, help: true);
+        }
+
+        /// <summary>
+        /// The follow camera's style (isometric, the default, or the first version's top-down), as a combo; choosing one turns the follow
+        /// camera back on. Shared by the Impact tab and the export popup, and kept by the export.
+        /// </summary>
+        void CinematicStyleCombo(string label)
+        {
+            int style = (int)_cinematicView.Style;
+            ImGui.SetNextItemWidth(110);
+            if (ImGui.Combo(label, ref style, "Isometric\0Top-down\0"))
+            {
+                _cinematicView.Style = (CinematicCameraStyle)style;
+                _cinematicView.Follow = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Isometric: the follow camera keeps a 40 degree tilt, so the crater rim, ejecta curtain, plume and buildings stand up.\n"
+                                 + "Top-down: the first version's camera, swinging up to look straight down as it pulls back.");
         }
 
         /// <summary>The keyframe step of <see cref="DisplayKeyframeTab"/>, kept apart from the frame step the other tabs share.</summary>

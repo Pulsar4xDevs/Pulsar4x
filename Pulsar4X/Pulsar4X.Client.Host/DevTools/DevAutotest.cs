@@ -546,6 +546,16 @@ namespace Pulsar4X.Client
             yield return 4;
             Shot($"{prefix}-15-free-camera");
             yield return 2;
+            // The same key moments with the first version's top-down camera, to compare; then back to the isometric default for the video.
+            viewer.AutotestCinematicStyle(Pulsar4X.Colonies.Impact.CinematicCameraStyle.TopDown);
+            foreach (var (name, play) in moments.Where(m => m.Name is "05-fireball" or "07-ejecta-curtain" or "08-front-reaches-colony" or "11-pull-back" or "14-end"))
+            {
+                viewer.AutotestCinematicAt(play);
+                yield return 4;
+                Shot($"{prefix}-topdown-{name}");
+                yield return 2;
+            }
+            viewer.AutotestCinematicStyle(Pulsar4X.Colonies.Impact.CinematicCameraStyle.Isometric);
             viewer.AutotestCinematicAt(0);
             yield return 4;
             foreach (int w in Export(viewer, video))

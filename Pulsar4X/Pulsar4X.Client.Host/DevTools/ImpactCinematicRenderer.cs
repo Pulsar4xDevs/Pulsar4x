@@ -18,6 +18,8 @@ namespace Pulsar4X.Client
         public Vec3d Target;
         public double DistanceM = 1e7, YawDeg, PitchDeg = 60;
         public bool Follow = true;
+        /// <summary>How the follow camera looks at the impact (isometric by default; top-down is the first version's camera).</summary>
+        public CinematicCameraStyle Style = CinematicCameraStyle.Isometric;
 
         Vec3d _eye, _fwd, _right, _up;
         double _focal, _near;
@@ -35,7 +37,7 @@ namespace Pulsar4X.Client
             PitchDeg = c.PitchDeg;
         }
 
-        public CinematicView Copy() => new() { Target = Target, DistanceM = DistanceM, YawDeg = YawDeg, PitchDeg = PitchDeg, Follow = Follow };
+        public CinematicView Copy() => new() { Target = Target, DistanceM = DistanceM, YawDeg = YawDeg, PitchDeg = PitchDeg, Follow = Follow, Style = Style };
 
         public void Update(Vector2 origin, Vector2 size)
         {
@@ -96,11 +98,14 @@ namespace Pulsar4X.Client
     {
         const int Segments = 64;
         const double RingRatio = 1.17;
+        /// <summary>The crater's depth and rim height are drawn this many times their size, so the bowl and the lip read from the tilted camera (cosmetic).</summary>
+        public const double Relief = 2;
 
         ImpactCinematic? _for;
         double[] _ringS = Array.Empty<double>();
         Vec3d[] _pos = Array.Empty<Vec3d>();
         Vec3d[] _nrm = Array.Empty<Vec3d>();
+        Vec3d[] _cur = Array.Empty<Vec3d>();
         Vector3[] _albedo = Array.Empty<Vector3>();
         float[] _shade = Array.Empty<float>();
         Vector2[] _scr = Array.Empty<Vector2>();
@@ -108,7 +113,7 @@ namespace Pulsar4X.Client
         Vector3[] _col = Array.Empty<Vector3>();
         Vec3d _sun;
         List<(string Colony, double DistanceM, double BearingDeg, double SpanM, CinematicSite[] Cells)> _colonies = new();
-        readonly List<(Vector2 A, Vector2 B, Vector2 C, double Depth, uint Col)> _tris = new();
+        readonly List<(Vector2 A, Vector2 B, Vector2 C, double Depth, uint CA, uint CB, uint CC)> _tris = new();
 
         static readonly Vector3 Ocean = new(0.06f, 0.18f, 0.38f), Shallow = new(0.10f, 0.32f, 0.50f), Lowland = new(0.30f, 0.42f, 0.22f),
             Upland = new(0.48f, 0.42f, 0.30f), Bare = new(0.50f, 0.47f, 0.43f), CraterFloor = new(0.20f, 0.16f, 0.13f), Rim = new(0.62f, 0.55f, 0.46f),
@@ -136,6 +141,7 @@ namespace Pulsar4X.Client
             int n = 2 + rings * Segments;
             _pos = new Vec3d[n];
             _nrm = new Vec3d[n];
+            _cur = new Vec3d[n];
             _albedo = new Vector3[n];
             _shade = new float[n];
             _scr = new Vector2[n];
@@ -236,11 +242,22 @@ namespace Pulsar4X.Client
             double veilFront = c.VeilFrontAt(t);
             var dust = c.Phases.FirstOrDefault(p => p.Name.StartsWith("Dust"));
             float veilAmount = dust == null ? 0 : (float)(c.VeilOpacity * Math.Clamp((t - dust.RealStartS) / Math.Max(dust.RealEndS - dust.RealStartS, 1e-9) * 3, 0, 1));
+            // The crater's bowl and raised rim: the mesh is lifted by the ground's height there, and shaded by its slope.
+            double reliefOut = crater > 0 ? 6 * crater : 0;
             for (int i = 0; i < _pos.Length; i++)
             {
-                double s = RingPoint(i, rings).S;
+                var (s, bearing) = RingPoint(i, rings);
                 var a = _albedo[i];
                 float sh = _shade[i];
+                _cur[i] = _pos[i];
+                if (s < reliefOut)
+                {
+                    _cur[i] = _pos[i] + _nrm[i] * (Relief * c.GroundHeightAt(t, s));
+                    double b = bearing * Math.PI / 180, phi = s / c.BodyRadiusM, slope = Relief * c.GroundSlopeAt(t, s);
+                    var radial = new Vec3d(Math.Cos(phi) * Math.Sin(b), Math.Cos(phi) * Math.Cos(b), -Math.Sin(phi));
+                    var n = (_nrm[i] - radial * slope).Normalized();
+                    sh = (float)(0.3 + 0.7 * Math.Max(0, n.Dot(_sun)));
+                }
                 if (t > 0)
                 {
                     if (s > crater && s < landed && c.EjectaFadeRadiusM > 0)
@@ -251,32 +268,32 @@ namespace Pulsar4X.Client
                     if (s < c.FireRadiusM)
                         a = Vector3.Lerp(a, Char, charAmount * (float)Math.Clamp(1.3 - s / c.FireRadiusM, 0, 1));
                     if (s < crater)
-                    {
                         a = CraterFloor;
-                        // The bowl: the wall facing the sun is lit, the other in shade.
-                        double b = RingPoint(i, rings).BearingDeg * Math.PI / 180;
-                        double facing = -(Math.Sin(b) * _sun.X + Math.Cos(b) * _sun.Y);
-                        sh = (float)Math.Clamp(0.55 + 0.45 * facing * Math.Min(1, s / crater * 1.5), 0.15, 1);
-                    }
                     else if (s < rim)
                         a = Rim;
                 }
                 var col = a * sh;
                 if (glow > 0.01 && s < heatFront)
-                    col += Heat * (float)(glow * 0.4 * (1 - s / heatFront) * (1 - s / heatFront));
+                    col += Heat * (float)(glow * 0.22 * (1 - s / heatFront) * (1 - s / heatFront));
                 if (veilAmount > 0 && s < veilFront)
                     col = Vector3.Lerp(col, VeilCol * (0.55f + 0.45f * _shade[i]), veilAmount * (float)Math.Clamp((veilFront - s) / (0.08 * veilFront + 1), 0, 1));
                 _col[i] = col;
-                _ok[i] = cam.Project(_pos[i], out _scr[i], out _);
+                _ok[i] = cam.Project(_cur[i], out _scr[i], out _);
             }
             var white = ImGui.GetFontTexUvWhitePixel();
             void Tri(int i0, int i1, int i2)
             {
                 if (!_ok[i0] || !_ok[i1] || !_ok[i2])
                     return;
-                // Back faces (the far side and beyond the horizon) are dropped; on a convex body the rest never overlap.
-                var mid = (_pos[i0] + _pos[i1] + _pos[i2]) * (1.0 / 3);
-                if ((mid - centre).Dot(eye - mid) <= 0)
+                // Back faces (the far side, beyond the horizon, and the crater wall turned away) are dropped, by the triangle's own normal
+                // turned outwards. On a convex body the rest never overlap; in the crater, drawing the rings from the impact point out puts
+                // the near rim over the bowl behind it.
+                var p0 = _cur[i0];
+                var mid = (p0 + _cur[i1] + _cur[i2]) * (1.0 / 3);
+                var nrm = CinematicView.Cross(_cur[i1] - p0, _cur[i2] - p0);
+                if (nrm.Dot(mid - centre) < 0)
+                    nrm = nrm * -1;
+                if (nrm.Dot(eye - mid) <= 0)
                     return;
                 var s0 = _scr[i0];
                 var s1 = _scr[i1];
@@ -311,7 +328,7 @@ namespace Pulsar4X.Client
             if (t > 0)
             {
                 if (crater > 0)
-                    Ring(dl, cam, c, crater, Rgba(Rim * 1.15f, 0.9f), 2f, null);
+                    Ring(dl, cam, c, crater, Rgba(Rim * 1.15f, 0.9f), 2f, null, Relief * c.RimHeightAt(t));
                 if (glow > 0.03)
                     Ring(dl, cam, c, heatFront, Rgba(HeatCol, (float)glow), 2f, "heat");
                 double seismic = c.SeismicFrontAt(t);
@@ -328,6 +345,8 @@ namespace Pulsar4X.Client
                     float alpha = p >= w ? (float)Math.Clamp(0.35 + 0.65 * Math.Log10(p / w) / 2, 0.35, 1)
                         : (float)Math.Clamp(0.35 * (1 - (blast - c.BlastFadeRadiusM) / (0.3 * c.BlastFadeRadiusM + 1)), 0, 0.35);
                     if (alpha > 0.01 && blast > crater)
+                        BlastShell(dl, cam, c, blast, alpha);
+                    if (alpha > 0.01 && blast > crater)
                         Ring(dl, cam, c, blast, Rgba(BlastCol, alpha), 2.5f, p >= 1e6 ? FormattableString.Invariant($"air blast {p / 1e6:0.#} MPa") : FormattableString.Invariant($"air blast {p / 1000:0.#} kPa"));
                 }
                 if (veilAmount > 0 && veilFront < Math.PI * c.BodyRadiusM * 0.99)
@@ -342,26 +361,32 @@ namespace Pulsar4X.Client
             // ---- colonies.
             DrawColonies(dl, cam, c, t, playS, centre, eye);
 
-            // ---- the ejecta curtain, the fireball, the rock, the flash.
-            Curtain(dl, cam, c, t, centre);
-            if (t > 0 && glow > 0.02)
+            // ---- the plume, the ejecta curtain, the fireball, the rock, the flash.
+            _tris.Clear();
+            Plume(cam, c, t, playS);
+            Curtain(cam, c, t);
+            FlushTris(dl);
+            double fireball = c.FireballGlowAt(t);
+            if (t > 0 && fireball > 0.02)
             {
-                double rf = c.FireballRadiusAt(t);
-                if (cam.Project(c.SurfacePoint(0, 0, 0.6 * rf), out var fs, out double fd))
+                // A glowing ball over the impact point, dimmer than the heat it gives off; past its peak it fades, shrinks and rises into
+                // the plume.
+                double rf = c.FireballRadiusAt(t) * (0.55 + 0.45 * fireball);
+                if (cam.Project(c.SurfacePoint(0, 0, (1.5 - fireball) * rf), out var fs, out double fd))
                 {
-                    float pr = (float)Math.Max(2, cam.Focal * rf / fd);
-                    dl.AddCircleFilled(fs, pr * 1.8f, Rgba(Heat, (float)(0.18 * glow)), 48);
-                    dl.AddCircleFilled(fs, pr, Rgba(new Vector3(1f, 0.85f, 0.45f), (float)(0.75 * glow)), 48);
-                    dl.AddCircleFilled(fs, pr * 0.55f, Rgba(new Vector3(1f, 1f, 0.92f), (float)glow), 32);
+                    float pr = (float)Math.Max(2, cam.Focal * rf / fd), f = (float)(fireball * fireball);
+                    dl.AddCircleFilled(fs, pr * 1.3f, Rgba(Heat, 0.12f * f), 48);
+                    dl.AddCircleFilled(fs, pr, Rgba(new Vector3(1f, 0.78f, 0.40f), 0.5f * f), 48);
+                    dl.AddCircleFilled(fs, pr * 0.5f, Rgba(new Vector3(1f, 0.96f, 0.85f), 0.75f * f), 32);
                 }
             }
             if (t < 0)
                 Rock(dl, cam, c, t);
             if (t >= 0)
             {
-                double flash = Math.Exp(-t / (0.25 * c.ThermalPulseS));
+                double flash = Math.Exp(-t / (0.12 * c.ThermalPulseS));
                 if (flash > 0.01)
-                    dl.AddRectFilled(origin, origin + size, Rgba(new Vector3(1f, 0.97f, 0.9f), (float)(0.8 * flash)));
+                    dl.AddRectFilled(origin, origin + size, Rgba(new Vector3(1f, 0.97f, 0.9f), (float)(0.55 * flash)));
             }
 
             Hud(dl, origin, size, c, cam, t, playS, help);
@@ -395,7 +420,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>A circle on the ground <paramref name="radiusM"/> from the impact point, the part facing the camera, with an optional label.</summary>
-        static void Ring(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double radiusM, uint col, float width, string? label)
+        static void Ring(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double radiusM, uint col, float width, string? label, double heightM = 0)
         {
             if (!(radiusM > 0))
                 return;
@@ -403,7 +428,7 @@ namespace Pulsar4X.Client
             const int n = 128;
             Vector2 prev = default, best = default;
             bool prevOk = false, any = false;
-            double lift = Math.Min(radiusM * 0.002, 2000);
+            double lift = Math.Min(radiusM * 0.002, 2000) + heightM;
             for (int i = 0; i <= n; i++)
             {
                 var p = c.SurfacePoint(radiusM, 360.0 * i / n, lift);
@@ -427,44 +452,139 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>The ejecta curtain: a cone from the crater rim up to the apex of the ballistic arc and down to where ejecta land now; it thins out once the landing ejecta is under 10 cm (falls back).</summary>
-        void Curtain(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t, Vec3d centre)
+        /// <summary>
+        /// The ejecta curtain: an inverted cone standing on the ring where ejecta lands now and leaning outwards at the 45° launch angle, up
+        /// to a quarter of that ring's radius, fading towards its top; it thins out once the landing ejecta is under 10 cm (falls back).
+        /// </summary>
+        void Curtain(CinematicView cam, ImpactCinematic c, double t)
         {
             if (t <= 0)
                 return;
             double inner = c.CraterRadiusAt(t), outer = Math.Max(c.EjectaFrontAt(t), inner * 1.05);
             double fade = outer <= c.EjectaFadeRadiusM ? 1 : Math.Clamp(1 - (outer - c.EjectaFadeRadiusM) / c.EjectaFadeRadiusM, 0, 1);
-            float alpha = (float)(0.5 * fade * Math.Clamp(t / (0.2 * c.CraterFormS), 0, 1));
+            float alpha = (float)(0.7 * fade * Math.Clamp(t / (0.2 * c.CraterFormS), 0, 1));
             if (alpha < 0.02 || inner <= 0)
                 return;
-            double mid = 0.5 * (inner + outer), apex = 0.25 * outer;
-            _tris.Clear();
+            double baseH = Relief * c.GroundHeightAt(t, outer), top = 0.25 * outer;
+            double lean = Math.Tan((90 - ImpactCinematic.EjectaLaunchDeg) * Math.PI / 180);
             const int n = 48;
-            void Band(double r0, double h0, double r1, double h1, float lightBias)
+            void Band(double h0, double h1, float a0, float a1)
             {
                 for (int i = 0; i < n; i++)
                 {
                     double b0 = 360.0 * i / n, b1 = 360.0 * (i + 1) / n;
-                    var p00 = c.SurfacePoint(r0, b0, h0);
-                    var p01 = c.SurfacePoint(r0, b1, h0);
-                    var p10 = c.SurfacePoint(r1, b0, h1);
-                    var p11 = c.SurfacePoint(r1, b1, h1);
-                    if (!cam.Project(p00, out var s00, out double d00) || !cam.Project(p01, out var s01, out double d01)
-                        || !cam.Project(p10, out var s10, out double d10) || !cam.Project(p11, out var s11, out double d11))
+                    double r0 = outer + h0 * lean, r1 = outer + h1 * lean;
+                    if (!cam.Project(c.SurfacePoint(r0, b0, baseH + h0), out var s00, out double d00) || !cam.Project(c.SurfacePoint(r0, b1, baseH + h0), out var s01, out double d01)
+                        || !cam.Project(c.SurfacePoint(r1, b0, baseH + h1), out var s10, out double d10) || !cam.Project(c.SurfacePoint(r1, b1, baseH + h1), out var s11, out double d11))
                         continue;
                     double bm = (b0 + b1) / 2 * Math.PI / 180;
-                    double lit = 0.55 + 0.45 * (Math.Sin(bm) * _sun.X + Math.Cos(bm) * _sun.Y) * lightBias;
-                    uint col = Rgba(Ejecta * (float)Math.Clamp(lit, 0.3, 1.1), alpha);
+                    double lit = 0.6 + 0.45 * (Math.Sin(bm) * _sun.X + Math.Cos(bm) * _sun.Y);
+                    var tone = Ejecta * 1.1f * (float)Math.Clamp(lit, 0.45, 1.1);
+                    uint c0 = Rgba(tone, a0), c1 = Rgba(tone, a1);
                     double depth = (d00 + d01 + d10 + d11) / 4;
-                    _tris.Add((s00, s10, s11, depth, col));
-                    _tris.Add((s00, s11, s01, depth, col));
+                    _tris.Add((s00, s10, s11, depth, c0, c1, c1));
+                    _tris.Add((s00, s11, s01, depth, c0, c1, c0));
                 }
             }
-            Band(inner, 0, mid, apex, 1);
-            Band(mid, apex, outer, 0, -1);
-            foreach (var tri in _tris.OrderByDescending(x => x.Depth))
-                dl.AddTriangleFilled(tri.A, tri.B, tri.C, tri.Col);
+            Band(0, 0.35 * top, alpha, 0.7f * alpha);
+            Band(0.35 * top, top, 0.7f * alpha, 0);
         }
+
+        /// <summary>The triangles gathered in <see cref="_tris"/>, far to near, each corner its own colour.</summary>
+        void FlushTris(ImDrawListPtr dl)
+        {
+            var white = ImGui.GetFontTexUvWhitePixel();
+            foreach (var tri in _tris.OrderByDescending(x => x.Depth))
+            {
+                dl.PrimReserve(3, 3);
+                dl.PrimVtx(tri.A, white, tri.CA);
+                dl.PrimVtx(tri.B, white, tri.CB);
+                dl.PrimVtx(tri.C, white, tri.CC);
+            }
+        }
+
+        /// <summary>
+        /// The air blast's shock in the air: a hemisphere round the impact point while it is small, then a wall standing on the blast ring,
+        /// translucent and fading upwards. The wall is as high as two fireball radii or 4% of its radius, whichever is more, but never over
+        /// 10 km plus 6% of its radius (the lower air; cosmetic height).
+        /// </summary>
+        void BlastShell(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double radiusM, float alpha)
+        {
+            var centre = new Vec3d(0, 0, -c.BodyRadiusM);
+            double cap = Math.Min(radiusM, Math.Min(0.06 * radiusM + 10_000, Math.Max(2 * c.FireballRadiusM, 0.04 * radiusM))), top = Math.Asin(Math.Clamp(cap / radiusM, 0, 1));
+            const int n = 64, levels = 4;
+            var white = ImGui.GetFontTexUvWhitePixel();
+            for (int k = 0; k < levels; k++)
+            {
+                double e0 = top * k / levels, e1 = top * (k + 1) / levels;
+                float a0 = 0.28f * alpha * (1 - (float)k / levels), a1 = 0.28f * alpha * (1 - (float)(k + 1) / levels);
+                uint c0 = Rgba(BlastCol, a0 / BlastCol.W), c1 = Rgba(BlastCol, a1 / BlastCol.W);
+                for (int i = 0; i < n; i++)
+                {
+                    double b0 = 360.0 * i / n, b1 = 360.0 * (i + 1) / n;
+                    var g = c.SurfacePoint(radiusM, (b0 + b1) / 2);
+                    if ((g - centre).Dot(cam.Eye - g) <= 0)
+                        continue;
+                    if (!cam.Project(c.SurfacePoint(radiusM * Math.Cos(e0), b0, radiusM * Math.Sin(e0)), out var s00, out _)
+                        || !cam.Project(c.SurfacePoint(radiusM * Math.Cos(e0), b1, radiusM * Math.Sin(e0)), out var s01, out _)
+                        || !cam.Project(c.SurfacePoint(radiusM * Math.Cos(e1), b0, radiusM * Math.Sin(e1)), out var s10, out _)
+                        || !cam.Project(c.SurfacePoint(radiusM * Math.Cos(e1), b1, radiusM * Math.Sin(e1)), out var s11, out _))
+                        continue;
+                    dl.PrimReserve(6, 6);
+                    dl.PrimVtx(s00, white, c0);
+                    dl.PrimVtx(s10, white, c1);
+                    dl.PrimVtx(s11, white, c1);
+                    dl.PrimVtx(s00, white, c0);
+                    dl.PrimVtx(s11, white, c1);
+                    dl.PrimVtx(s01, white, c0);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The plume of vapour and dust rising over the crater to <see cref="ImpactCinematic.PlumeHeightAt"/>: a funnel widening as it
+        /// rises, glowing at its foot while the fireball shines, fading towards its top, and thinning out through the crater's opening
+        /// (cosmetic). Its triangles go into <see cref="_tris"/> with the curtain's, so the two are sorted together.
+        /// </summary>
+        void Plume(CinematicView cam, ImpactCinematic c, double t, double playS)
+        {
+            if (t <= 0)
+                return;
+            var crater = c.Phases.First(p => p.Name.StartsWith("Crater"));
+            var fronts = c.Phases.First(p => p.Name.StartsWith("Blast"));
+            double span = crater.PlayEndS - crater.PlayStartS + 0.25 * (fronts.PlayEndS - fronts.PlayStartS);
+            double thin = 1 - Smooth(Math.Clamp((playS - crater.PlayStartS) / Math.Max(span, 1e-9), 0, 1));
+            float alpha = (float)(0.6 * thin * Math.Clamp(t / c.ThermalPulseS - 0.3, 0, 1));
+            if (alpha < 0.02)
+                return;
+            double h = c.PlumeHeightAt(t), foot = Math.Max(0.6 * c.CraterRadiusAt(t), 0.2 * c.FireballRadiusM);
+            double hot = Math.Max(c.FireballGlowAt(t), 0.5 * c.ThermalGlowAt(t));
+            var dust = Vector3.Lerp(new Vector3(0.36f, 0.32f, 0.28f), new Vector3(1f, 0.55f, 0.22f), (float)(0.8 * hot));
+            var high = new Vector3(0.42f, 0.38f, 0.34f);
+            double[] at = { 0, 0.3, 0.65, 1 };
+            float[] a = { alpha, 0.85f * alpha, 0.5f * alpha, 0 };
+            Vector3[] tone = { dust, Vector3.Lerp(dust, high, 0.5f), high, high };
+            const int n = 32;
+            for (int k = 0; k + 1 < at.Length; k++)
+            {
+                double h0 = at[k] * h, h1 = at[k + 1] * h, r0 = foot + 0.5 * h0, r1 = foot + 0.5 * h1;
+                for (int i = 0; i < n; i++)
+                {
+                    double b0 = 360.0 * i / n, b1 = 360.0 * (i + 1) / n;
+                    if (!cam.Project(c.SurfacePoint(r0, b0, h0), out var s00, out double d00) || !cam.Project(c.SurfacePoint(r0, b1, h0), out var s01, out double d01)
+                        || !cam.Project(c.SurfacePoint(r1, b0, h1), out var s10, out double d10) || !cam.Project(c.SurfacePoint(r1, b1, h1), out var s11, out double d11))
+                        continue;
+                    double bm = (b0 + b1) / 2 * Math.PI / 180;
+                    float lit = (float)Math.Clamp(0.7 + 0.45 * (Math.Sin(bm) * _sun.X + Math.Cos(bm) * _sun.Y), 0.35, 1.15);
+                    uint c0 = Rgba(tone[k] * lit, a[k]), c1 = Rgba(tone[k + 1] * lit, a[k + 1]);
+                    double depth = (d00 + d01 + d10 + d11) / 4;
+                    _tris.Add((s00, s10, s11, depth, c0, c1, c1));
+                    _tris.Add((s00, s11, s01, depth, c0, c1, c0));
+                }
+            }
+        }
+
+        static double Smooth(double u) => u * u * (3 - 2 * u);
 
         static void Rock(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t)
         {
@@ -546,7 +666,7 @@ namespace Pulsar4X.Client
                 var col = StateCol(state);
                 var tone = state == CinematicSiteState.Intact ? new Vector3(0.70f, 0.74f, 0.78f) : new Vector3(col.X, col.Y, col.Z) * 0.8f;
                 double h = s.HeightM * (state == CinematicSiteState.Destroyed ? 0.3 : 1);
-                var foot = c.SurfacePoint(s.DistanceM, s.BearingDeg);
+                var foot = c.SurfacePoint(s.DistanceM, s.BearingDeg, Relief * c.GroundHeightAt(t, s.DistanceM));
                 bool all = true;
                 for (int k = 0; k < 8; k++)
                 {
@@ -563,8 +683,8 @@ namespace Pulsar4X.Client
                     float lit = (float)(0.55 + 0.45 * Math.Max(0, n.Dot(_sun)));
                     uint u = Rgba(tone * lit, 1f);
                     double d = (d2[i0] + d2[i1] + d2[i2] + d2[i3]) / 4;
-                    _tris.Add((s2[i0], s2[i1], s2[i2], d, u));
-                    _tris.Add((s2[i0], s2[i2], s2[i3], d, u));
+                    _tris.Add((s2[i0], s2[i1], s2[i2], d, u, u, u));
+                    _tris.Add((s2[i0], s2[i2], s2[i3], d, u, u, u));
                 }
                 Face(4, 5, 7, 6, new Vec3d(0, 0, 1), corner, sc, sd);
                 Face(0, 1, 5, 4, new Vec3d(0, -1, 0), corner, sc, sd);
@@ -572,8 +692,7 @@ namespace Pulsar4X.Client
                 Face(0, 4, 6, 2, new Vec3d(-1, 0, 0), corner, sc, sd);
                 Face(1, 3, 7, 5, new Vec3d(1, 0, 0), corner, sc, sd);
             }
-            foreach (var tri in _tris.OrderByDescending(x => x.Depth))
-                dl.AddTriangleFilled(tri.A, tri.B, tri.C, tri.Col);
+            FlushTris(dl);
         }
 
         static void Hud(ImDrawListPtr dl, Vector2 origin, Vector2 size, ImpactCinematic c, CinematicView cam, double t, double playS, bool help)
@@ -589,7 +708,7 @@ namespace Pulsar4X.Client
             }
             var p = origin + new Vector2(8, 6);
             Text(p, text, c.Title);
-            Text(p + new Vector2(0, fs + 4), dim, phase.Name);
+            Text(p + new Vector2(0, fs + 4), dim, cam.Follow ? $"{phase.Name}   |   {(cam.Style == CinematicCameraStyle.Isometric ? "isometric" : "top-down")} camera" : phase.Name);
             // The clock: real time from the impact, large, and the playback beside it.
             string clock = ImpactCinematic.ClockText(t);
             Text(p + new Vector2(0, 2 * fs + 12), Rgba(new Vector3(1f, 0.95f, 0.8f), 1), clock, 2f);

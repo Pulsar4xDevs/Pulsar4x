@@ -94,6 +94,8 @@ namespace Pulsar4X.Client
             ImGui.Text(cinematic ? "View: the Impact cinematic, start to end" : xray ? "View: 3D X-ray (the plan or grid for a hit without a 3D model)" : "View: plan or grid");
             ImGui.TextDisabled("The Impact tab exports the cinematic (with the follow camera, or the camera where you left it); the 3D X-ray tab "
                                + "the X-ray, with its camera as it is now; any other tab the plan or grid view.");
+            if (cinematic)
+                CinematicStyleCombo("Cinematic camera##exportStyle");
             ImGui.RadioButton($"{ReplayVideoEncoder.DefaultWidth} x {ReplayVideoEncoder.DefaultHeight}", ref _exportSizeChoice, 0);
             ImGui.SameLine();
             var (vw, vh) = ReplayVideoEncoder.EvenSize(_lastCanvasSize.X, _lastCanvasSize.Y);
@@ -291,7 +293,7 @@ namespace Pulsar4X.Client
                 if (job.Cinematic && r.Cinematic != null)
                 {
                     if (job.CinematicView.Follow)
-                        job.CinematicView.Set(r.Cinematic.CameraAt(local));
+                        job.CinematicView.Set(r.Cinematic.CameraAt(local, job.CinematicView.Style));
                     job.CinematicRenderer.Paint(list, Vector2.Zero, size, r.Cinematic, job.CinematicView, local, help: false);
                 }
                 else if (job.XRay && replay?.Model != null)

@@ -108,6 +108,9 @@ namespace Pulsar4X.Client
             _cinematicView.Follow = true;
         }
 
+        /// <summary>Sets the Impact tab's follow camera style (and the export's, which copies it).</summary>
+        internal void AutotestCinematicStyle(Pulsar4X.Colonies.Impact.CinematicCameraStyle style) => _cinematicView.Style = style;
+
         /// <summary>Turns the follow camera off and moves the free camera from where it is: yaw and pitch by these degrees, distance times <paramref name="zoom"/>.</summary>
         internal void AutotestCinematicOrbit(double yawDeg, double pitchDeg, double zoom)
         {
