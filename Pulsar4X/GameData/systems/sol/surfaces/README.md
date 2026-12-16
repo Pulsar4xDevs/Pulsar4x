@@ -1,7 +1,7 @@
 # Sol body surface maps
 
-Premade looks for the system map (docs/plans/map-3d.md §2.5), named by the `Surface` blocks in `../*.json`. None are in the
-repository yet: until a file is here the map draws the generated surface and logs one line saying so.
+Premade looks for the system map (docs/plans/map-3d.md §2.5), named by the `Surface` blocks in `../*.json`. Earth, its land mask, Mercury, Venus, Luna, Mars and Jupiter are in; Saturn, Uranus and Neptune are not yet, so the map
+draws their generated surface and logs one line saying so. Sources and credits are in LICENSES.md.
 
 Every file: equirectangular, 2048 × 1024 PNG, longitude -180° at the left edge and 0° in the middle, north up. Many source maps
 put longitude 0 at the left edge (0–360° east); roll those by half the width. The land mask is white for land and black for
