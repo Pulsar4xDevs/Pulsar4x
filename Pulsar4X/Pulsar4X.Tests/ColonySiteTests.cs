@@ -43,8 +43,12 @@ public class ColonySiteTests
     static List<Entity> ColoniesOn(StarSystem system, Entity body) => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
         .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id).OrderBy(c => c.Id).ToList();
 
+    /// <summary>
+    /// The data's latitudes (43.6 to 50.1 N, Ellie's impact at 45 N) are outside the band (±<see cref="ColonySites.MaxLatitudeDeg"/>), so
+    /// the colonies and Ellie's impact point stand on its edge at the data's longitudes.
+    /// </summary>
     [Test]
-    public void EarthsColonies_StandWhereTheDataPutsThem()
+    public void EarthsColonies_StandWhereTheDataPutsThem_InTheLatitudeBand()
     {
         var created = DoomScenario();
         double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
@@ -59,7 +63,9 @@ public class ColonySiteTests
         Assert.That(onEarth.Select(c => c.GetOwnersName()), Is.EquivalentTo(expected.Keys));
         foreach (var colony in onEarth)
         {
-            var (lat, lon) = expected[colony.GetOwnersName()];
+            var (dataLat, lon) = expected[colony.GetOwnersName()];
+            double lat = ColonySites.InBand(dataLat);
+            Assert.That(lat, Is.EqualTo(ColonySites.MaxLatitudeDeg));
             var info = colony.GetDataBlob<ColonyInfoDB>();
             Assert.That(info.SiteLatitudeDeg, Is.EqualTo(lat));
             Assert.That(info.SiteLongitudeDeg, Is.EqualTo(lon));
@@ -70,7 +76,7 @@ public class ColonySiteTests
             Assert.That(patch.LongitudeDeg, Is.EqualTo(lon).Within(1e-9));
         }
         var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
-        Assert.That(doom.ImpactLatitudeDeg, Is.EqualTo(45.0));
+        Assert.That(doom.ImpactLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg));
         Assert.That(doom.ImpactLongitudeDeg, Is.EqualTo(-5.0));
     }
 
@@ -92,6 +98,7 @@ public class ColonySiteTests
             {
                 var ia = a.GetDataBlob<ColonyInfoDB>();
                 Assert.That(ia.SiteLatitudeDeg, Is.Not.Null);
+                Assert.That(Math.Abs(ia.SiteLatitudeDeg!.Value), Is.LessThanOrEqualTo(ColonySites.MaxLatitudeDeg), "in the band");
                 var rel = a.GetDataBlob<PositionDB>().RelativePosition;
                 var up = ColonySites.Up(ia.SiteLatitudeDeg!.Value, ia.SiteLongitudeDeg!.Value) * radius;
                 Assert.That((rel - up).Length(), Is.LessThan(1e-3), $"{a.GetOwnersName()}: the position is the site");
@@ -111,7 +118,7 @@ public class ColonySiteTests
     }
 
     [Test]
-    public void TheSite_SurvivesASave_AndAnOldColonyWithoutOneLoadsWhereItWas()
+    public void TheSite_SurvivesASave_AnOldColonyWithoutOneLoadsWhereItWas_AndOneOutsideTheBandComesIntoIt()
     {
         var created = DoomScenario();
         var onEarth = ColoniesOn(created.System, created.Body);
@@ -123,14 +130,22 @@ public class ColonySiteTests
         old.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg = null;
         old.GetDataBlob<PositionDB>().RelativePosition = new Vector3(radius, 0, 0);
         var euroRel = euro.GetDataBlob<PositionDB>().RelativePosition;
+        // A save from before the band: Earth HQ at its data's 43.6 N.
+        var hq = onEarth.Single(c => c.GetOwnersName() == "Earth HQ");
+        hq.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg = 43.6;
+        hq.GetDataBlob<PositionDB>().RelativePosition = ColonySites.Up(43.6, 1.4) * radius;
 
         var loaded = Game.Load(Game.Save(created.Game));
 
         var system = loaded.Systems.First(s => s.ID == created.System.ID);
         Assert.That(system.TryGetEntityById(euro.Id, out var euroAgain), Is.True);
-        Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(50.1));
+        Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg));
         Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg, Is.EqualTo(8.7));
         Assert.That((euroAgain.GetDataBlob<PositionDB>().RelativePosition - euroRel).Length(), Is.LessThan(1e-3));
+        Assert.That(system.TryGetEntityById(hq.Id, out var hqAgain), Is.True);
+        Assert.That(hqAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg), "brought into the band on load");
+        Assert.That(hqAgain.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg, Is.EqualTo(1.4));
+        Assert.That((hqAgain.GetDataBlob<PositionDB>().RelativePosition - ColonySites.Up(ColonySites.MaxLatitudeDeg, 1.4) * radius).Length(), Is.LessThan(1e-3), "and its position with it");
         Assert.That(system.TryGetEntityById(old.Id, out var oldAgain), Is.True);
         Assert.That(oldAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.Null);
         Assert.That((oldAgain.GetDataBlob<PositionDB>().RelativePosition - new Vector3(radius, 0, 0)).Length(), Is.LessThan(1e-3));
@@ -138,7 +153,7 @@ public class ColonySiteTests
         Assert.That(patch.LatitudeDeg, Is.EqualTo(0).Within(1e-9));
         Assert.That(patch.LongitudeDeg, Is.EqualTo(0).Within(1e-9));
         var doom = system.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
-        Assert.That(doom.ImpactLatitudeDeg, Is.EqualTo(45.0));
+        Assert.That(doom.ImpactLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg));
         Assert.That(doom.ImpactLongitudeDeg, Is.EqualTo(-5.0));
     }
 
@@ -156,20 +171,20 @@ public class ColonySiteTests
 
         var o = DoomAsteroidStrike.Run(rock)!;
 
-        var impact = ColonySites.Up(45.0, -5.0);
+        var impact = ColonySites.Up(ColonySites.MaxLatitudeDeg, -5.0);
         Assert.That(o.ImpactUp.X, Is.EqualTo(impact.X).Within(1e-12));
         Assert.That(o.ImpactUp.Z, Is.EqualTo(impact.Z).Within(1e-12));
         foreach (var c in o.Colonies)
         {
             var info = onEarth.Single(x => x.Id == c.ColonyId).GetDataBlob<ColonyInfoDB>();
-            double expected = SurfaceDistanceM(45.0, -5.0, info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value, radius);
+            double expected = SurfaceDistanceM(ColonySites.MaxLatitudeDeg, -5.0, info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value, radius);
             Assert.That(c.DistanceM, Is.EqualTo(expected).Within(1), c.Name);
             Assert.That(c.KilledFamine, Is.EqualTo((long)Math.Round((c.PeopleBefore - c.KilledDirect) * o.Aftermath.FamineDeathShare)).Within(1), c.Name);
         }
         var hq = o.Colonies.Single(c => c.Name == "Earth HQ");
         var far = o.Colonies.Single(c => c.Name == "Sino-Pacific Coalition");
-        Assert.That(hq.DistanceM, Is.EqualTo(532e3).Within(2e3));
-        Assert.That(hq.KilledDirect, Is.GreaterThan(0), "the HQ, 530 km out, takes direct losses");
+        Assert.That(hq.DistanceM, Is.EqualTo(669e3).Within(2e3), "532 km before the latitude band");
+        Assert.That(hq.KilledDirect, Is.GreaterThan(0), "the HQ, 670 km out, takes direct losses");
         Assert.That(hq.InstallationsDestroyed, Is.GreaterThan(0));
         Assert.That(far.KilledDirect, Is.EqualTo(0), "the far side takes none");
         Assert.That(far.InstallationsDestroyed, Is.EqualTo(0));
