@@ -320,4 +320,22 @@ public class Designer3DTests
         var (min, max) = XRayRenderer.Bounds(model);
         Assert.That(max.X - min.X, Is.GreaterThan(0), "framed by its solids though it has no hull");
     }
+
+    /// <summary>
+    /// Item 10: the colony window's Layout tab has a 3D view (the host's lifecycle draws it): the colony's site as the damage scene
+    /// builds it, every installation piece a box on the ground.
+    /// </summary>
+    [Test]
+    public void AColonysLayout_BecomesA3DModel_EveryPieceOnTheGround()
+    {
+        Assert.That(typeof(IColonySite3DView).IsAssignableFrom(typeof(GameLifecycle)), Is.True, "the host offers the 3D view");
+        var colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == _faction.Id);
+        var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
+        var model = ColonySite3DView.From(site);
+        Assert.That(model.Modules, Has.Count.EqualTo(site.Cells.Sum(c => c.Pieces.Count)).And.Count.GreaterThan(0));
+        Assert.That(model.Plates, Has.Count.EqualTo(2), "a square of ground");
+        Assert.That(model.Modules.All(m => m.Max.Z > m.Min.Z), Is.True);
+        var (min, max) = XRayRenderer.Bounds(model);
+        Assert.That(max.X - min.X, Is.GreaterThanOrEqualTo((float)site.LengthM - 1e-3f), "the ground spans the site");
+    }
 }

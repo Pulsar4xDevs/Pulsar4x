@@ -342,7 +342,7 @@ namespace Pulsar4X.Client
                 if (selectedColony.GetView<ColonyLayoutView>() is { } layout && ImGui.BeginTabItem("Layout"))
                 {
                     _layoutDisplay ??= new ColonyLayoutDisplay();
-                    _layoutDisplay.Display(selectedColony.Id, layout);
+                    _layoutDisplay.Display(selectedColony.Id, layout, _uiState.Lifecycle as IColonySite3DView);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))
