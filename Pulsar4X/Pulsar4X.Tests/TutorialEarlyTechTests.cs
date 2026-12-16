@@ -96,7 +96,32 @@ public class TutorialEarlyTechTests
 
         Assert.That(Submit(new QueueIndustryJobCommand(earth.Id, lineId, TutorialDirector.TutorialItemId, 10, true, false, 5000)).Accepted, Is.True,
             "a stock order needs the head");
-        Assert.That(Projected().TutorialStepId, Is.Not.EqualTo("head-job"));
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("warehouse"));
+    }
+
+    [Test]
+    public void WarehouseSteps_ShowTheIndustrySliders_ThenAMarketHead_ThenTheMarketSliders_ThenTheCaptain()
+    {
+        var earth = HomeColony;
+        RunTo("warehouse-industry");
+        var comms = Projected();
+        Assert.That(comms.Messages.Single(m => m.TutorialStepId == "warehouse-industry").Body, Does.Contain("Make").And.Contain("Recycle"));
+        Assert.That(comms.TutorialTargets, Does.Contain("colony-tab:Warehouse").And.EndWith("warehouse-slider:plastic"));
+        Assert.That(MarketSeat.HasHead(earth), Is.False, "the start has no market head");
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "warehouse-industry")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("market-head"));
+        var spare = _player.GetDataBlob<FactionInfoDB>().Commanders
+            .First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        Assert.That(Submit(new SeatMarketHeadCommand(earth.Id, spare.Id)).Accepted, Is.True);
+        comms = Projected();
+        Assert.That(comms.TutorialStepId, Is.EqualTo("warehouse-market"), "seating the market head finishes the step");
+        Assert.That(comms.Messages.Single(m => m.TutorialStepId == "warehouse-market").Body, Does.Contain("Buy").And.Contain("Sell"));
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "warehouse-market")).Accepted, Is.True);
+        var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
+        Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain), "the captain takes over only now, for the ship");
+        Assert.That(ship.SpeakerTitle, Does.Contain("Starship I"));
     }
 
     [Test]

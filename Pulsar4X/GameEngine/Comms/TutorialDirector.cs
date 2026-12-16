@@ -125,6 +125,40 @@ public static class TutorialDirector
             "Queue a repeat {item} job with a stock level.",
             OpenColony + " > colony-tab:Production > production-new-job:{line} > production-design-combo > production-design:{item}"
             + " > production-repeat:{item} | production-stock-below | production-queue:{item}"),
+        new TutorialStep("warehouse", CommsSpeakerRole.Administrator,
+            "The warehouse",
+            "The Warehouse tab has a row for each good we hold or have a rule for: stock, what is queued, and one slider. "
+            + "The yellow mark on the slider is what we hold now. The slider's handles are orders to the heads, "
+            + "so a handle only shows while its head is seated.",
+            TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
+            "Open the Warehouse tab.",
+            OpenColony + " > colony-tab:Warehouse"),
+        new TutorialStep("warehouse-industry", CommsSpeakerRole.Administrator,
+            "The industry head's handles",
+            "Our industry head works two handles. Make is a production target: while stock and what is queued are below it, "
+            + "the head queues jobs to reach it. It never buys; that is the market's work. Recycle, on components and "
+            + "installations only, is a ceiling: the head breaks down anything above it into materials. Your standing order does "
+            + "the same as Make for one job. Drag a handle and let go to set it; the Clear buttons remove it.",
+            TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
+            "Look over the sliders, then press Next.",
+            OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
+        new TutorialStep("market-head", CommsSpeakerRole.Administrator,
+            "Appoint a market head",
+            "Trade is the other half. A market head lists our goods on the market, bids for what we are short of and sells "
+            + "what we hold too much of. Seat our other free civilian: Seat on the Market tab (or under Market on Staffing), "
+            + "pick them, and Assign.",
+            TutorialFocus.HomeColony, TutorialTrigger.MarketHeadSeated,
+            "Seat a market head.",
+            OpenColony + " > colony-tab:Market | colony-tab:Staffing > market-seat:{colony} > assign-person | assign-confirm"),
+        new TutorialStep("warehouse-market", CommsSpeakerRole.Administrator,
+            "The market head's handles",
+            "Back on the Warehouse tab, each slider now has two more handles, for the market head. Buy: while stock is below it, "
+            + "the head bids for the good. Sell: the head offers whatever we hold above it; it is a threshold, not a cap on stock. "
+            + "Buy what we cannot make and let Make cover what we can. The market slots line shows how many goods the head "
+            + "can list at once. That is the colony; your captain is waiting.",
+            TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
+            "Look over the Buy and Sell handles, then press Next.",
+            OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
         new TutorialStep("ship", CommsSpeakerRole.Captain,
             "Reporting for duty",
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
@@ -237,6 +271,7 @@ public static class TutorialDirector
             TutorialTrigger.JobQueued => ItemJobs(HomeColony(faction)).Any(),
             TutorialTrigger.IndustryHeadSeated => HomeColony(faction) is { } colony && IndustrySeat.HasHead(colony),
             TutorialTrigger.StockOrderQueued => ItemJobs(HomeColony(faction)).Any(job => job.StockThreshold != null),
+            TutorialTrigger.MarketHeadSeated => HomeColony(faction) is { } market && MarketSeat.HasHead(market),
             _ => false,
         };
         return done && Advance(faction, step.Id, now) == null;

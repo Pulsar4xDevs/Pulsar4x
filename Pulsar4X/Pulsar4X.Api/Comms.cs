@@ -54,6 +54,8 @@ public enum TutorialTrigger
     IndustryHeadSeated,
     /// <summary>The home colony has a repeat tutorial-item job with a stock level (a stock order). Checked by the engine.</summary>
     StockOrderQueued,
+    /// <summary>The home colony's market seat is filled. Checked by the engine.</summary>
+    MarketHeadSeated,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>
