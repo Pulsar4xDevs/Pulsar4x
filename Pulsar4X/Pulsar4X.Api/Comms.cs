@@ -32,15 +32,18 @@ public enum TutorialState
 
 /// <summary>
 /// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> is checked by the engine;
-/// <see cref="ColonyWindowOpened"/> and <see cref="FocusSelected"/> are seen by the client, which then sends
-/// <see cref="AdvanceTutorialCommand"/> for that step.
+/// <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the client,
+/// which then sends <see cref="AdvanceTutorialCommand"/> for that step.
 /// </summary>
 public enum TutorialTrigger
 {
     Acknowledge,
     ColonyWindowOpened,
+    /// <summary>The step's focus entity is the selected one (its card is open).</summary>
     FocusSelected,
     TimeAdvanced,
+    /// <summary>The map camera is pinned to the step's focus entity (Zoom to this or Pin).</summary>
+    CameraPinned,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>

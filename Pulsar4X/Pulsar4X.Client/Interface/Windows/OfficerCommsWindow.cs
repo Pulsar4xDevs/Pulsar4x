@@ -94,6 +94,8 @@ namespace Pulsar4X.Client
             {
                 TutorialTrigger.ColonyWindowOpened => ColonyManagementWindow.GetInstance().GetActive(),
                 TutorialTrigger.FocusSelected => StepFocus(comms, stepId) is { } focusId && _uiState.LastClickedEntity?.Id == focusId,
+                TutorialTrigger.CameraPinned => StepFocus(comms, stepId) is { } pinId
+                    && _uiState.Camera.IsPinnedToEntity && _uiState.Camera.PinnedEntityGuid == pinId,
                 _ => false,
             };
             if (done)
@@ -232,7 +234,8 @@ namespace Pulsar4X.Client
                 }
             }
 
-            if (message.FocusEntityId is { } focusId)
+            // A briefing teaches the player to find things with the normal controls, so it has no Focus button.
+            if (message.FocusEntityId is { } focusId && message.Category != CommsCategory.Tutorial)
             {
                 if (currentStep || !message.Dismissed)
                     ImGui.SameLine();

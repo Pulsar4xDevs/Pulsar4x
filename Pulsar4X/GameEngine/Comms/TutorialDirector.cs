@@ -8,7 +8,7 @@ using Pulsar4X.Factions;
 
 namespace Pulsar4X.Comms;
 
-/// <summary>What a tutorial step's Focus button jumps to.</summary>
+/// <summary>What a tutorial step is about: the entity its FocusSelected and CameraPinned triggers look for.</summary>
 public enum TutorialFocus
 {
     None,
@@ -17,8 +17,8 @@ public enum TutorialFocus
 }
 
 /// <summary>
-/// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{ship}</c> and
-/// <c>{faction}</c>; they are filled in when the step is posted.
+/// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
+/// colony's planet), <c>{ship}</c> and <c>{faction}</c>; they are filled in when the step is posted.
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -43,14 +43,28 @@ public static class TutorialDirector
             "Welcome aboard. I run {colony} for {faction}, and I will brief you as we go. "
             + "Everything here waits on your word: our people, our yards and our ships. "
             + "I will keep these notes short. You can skip them at any time.",
-            TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
-            "Press Focus to look at {colony}, then Next."),
+            TutorialFocus.None, TutorialTrigger.Acknowledge,
+            "Press Next when you are ready."),
+        new TutorialStep("find-home", CommsSpeakerRole.Administrator,
+            "Find {planet}",
+            "First, find home. The list on the right of the screen holds every star, planet, colony and fleet you know of. "
+            + "Click {planet} under Celestial Bodies: the map centres on it and its card opens at the bottom of the screen. "
+            + "You can also click a name on the map itself.",
+            TutorialFocus.HomeColony, TutorialTrigger.FocusSelected,
+            "Click {planet} in the Celestial Bodies list."),
+        new TutorialStep("pin-zoom", CommsSpeakerRole.Administrator,
+            "Pin and zoom",
+            "Planets move, so the map can follow one for you. At the top right of {planet}'s card, "
+            + "Zoom to this frames {planet} and keeps the camera on it; Pin keeps the camera on it at the zoom you have. "
+            + "The mouse wheel zooms in and out, and dragging the map lets go of the pin.",
+            TutorialFocus.HomeColony, TutorialTrigger.CameraPinned,
+            "Press Zoom to this or Pin on {planet}'s card."),
         new TutorialStep("colony", CommsSpeakerRole.Administrator,
             "Our colony and its industry",
             "{colony} is our base: population, stockpiles, mines and factories. "
             + "The Colony Management window lists what we hold, what we make and what the industry queue is building.",
             TutorialFocus.HomeColony, TutorialTrigger.ColonyWindowOpened,
-            "Open Colony Management from the toolbar."),
+            "Open Colony Management from the toolbar, or from {planet}'s card."),
         new TutorialStep("ship", CommsSpeakerRole.Captain,
             "Reporting for duty",
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
@@ -156,18 +170,19 @@ public static class TutorialDirector
 
         Entity? colony = HomeColony(faction);
         Entity? ship = CommsSpeakerResolver.CaptainedShip(faction);
+        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
         Entity? focus = step.Focus switch
         {
-            TutorialFocus.HomeColony => colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity,
+            TutorialFocus.HomeColony => planet,
             TutorialFocus.CaptainedShip => ship,
             _ => null,
         };
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
 
-        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction, colony, ship),
-            Fill(step.Body, faction, colony, ship), now, about, focus,
+        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction, colony, planet, ship),
+            Fill(step.Body, faction, colony, planet, ship), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
-            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction, colony, ship));
+            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction, colony, planet, ship));
     }
 
     static Entity? HomeColony(Entity faction)
@@ -182,8 +197,9 @@ public static class TutorialDirector
         return null;
     }
 
-    static string Fill(string text, Entity faction, Entity? colony, Entity? ship)
+    static string Fill(string text, Entity faction, Entity? colony, Entity? planet, Entity? ship)
         => text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
+            .Replace("{planet}", planet?.GetName(faction.Id) ?? "our home world")
             .Replace("{ship}", ship?.GetName(faction.Id) ?? "our first ship")
             .Replace("{faction}", faction.GetName(faction.Id));
 }

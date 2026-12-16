@@ -10,6 +10,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Comms;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Ships;
 
@@ -190,24 +191,36 @@ public class OfficerCommsTests
         Assert.That(comms.TutorialStepNumber, Is.EqualTo(1));
         var welcome = comms.Messages.Single();
         Assert.That(welcome.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)));
-        Assert.That(welcome.FocusEntityId, Is.EqualTo(HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id));
+        Assert.That(welcome.FocusEntityId, Is.Null, "the welcome names nothing to find");
         Assert.That(welcome.Body, Does.Not.Contain("{"), "placeholders are filled");
 
-        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "colony")).Accepted, Is.False, "not the current step");
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "find-home")).Accepted, Is.False, "not the current step");
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "welcome")).Accepted, Is.True);
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "welcome")).Accepted, Is.False, "a second click does not skip a step");
         comms = Projected();
-        Assert.That(comms.TutorialStepId, Is.EqualTo("colony"));
-        Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.ColonyWindowOpened));
+        Assert.That(comms.TutorialStepId, Is.EqualTo("find-home"));
+        Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.FocusSelected));
         Assert.That(comms.Messages.Single(m => m.TutorialStepId == "welcome").Dismissed, Is.True);
+        var planet = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var findHome = comms.Messages.Single(m => m.TutorialStepId == "find-home");
+        Assert.That(findHome.FocusEntityId, Is.EqualTo(planet.Id), "the player is asked to select the home planet");
+        Assert.That(findHome.Title, Does.Contain(planet.GetName(_player.Id)));
 
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "find-home")).Accepted, Is.True);
+        comms = Projected();
+        Assert.That(comms.TutorialStepId, Is.EqualTo("pin-zoom"));
+        Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.CameraPinned));
+        Assert.That(comms.Messages.Single(m => m.TutorialStepId == "pin-zoom").FocusEntityId, Is.EqualTo(planet.Id));
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "pin-zoom")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepTrigger, Is.EqualTo(TutorialTrigger.ColonyWindowOpened));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "colony")).Accepted, Is.True);
         var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
         Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(ship.SpeakerEntityId, Is.GreaterThanOrEqualTo(0), "a real captain");
         Assert.That(ship.FocusEntityId, Is.EqualTo(CommsSpeakerResolver.CaptainedShip(_player)!.Id));
 
-        foreach (var step in TutorialDirector.Steps.Skip(2))
+        foreach (var step in TutorialDirector.Steps.SkipWhile(s => s.Id != "ship"))
             Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, step.Id)).Accepted, Is.True, step.Id);
         comms = Projected();
         Assert.That(comms.TutorialState, Is.EqualTo(TutorialState.Completed));
