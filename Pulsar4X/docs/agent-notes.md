@@ -257,3 +257,7 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 ### Missiles at a colony fly past it
 
 2026-12-16, job impact-trajectory. A missile launched at a colony from orbit goes along the arc `MissileProcessor.GroundArc` solves in the body's gravity, but missiles move in straight lines with no gravity (`NewtonMoveDB`), so it passes over the site (the Orbital Strike QA frigate's: about 23 km off, 130 km up, at 9 km/s) and self-destructs as a miss. The missile flight needs the body's gravity, or a guided path to the ground (plans/colony-impact.md §4.5). Its detonation would also need to count reaching the ground near the site as a hit: the fuze only fires within 100 m of the site's point.
+
+### The Dart's booster sits at its nose
+
+2026-12-16, job missile-damage. `MissileBody.Compute` and `MissileSceneBuilder` lay a missile's parts nose first in component order, and the Expanse Flashpoint Dart lists its SRB before its warhead (`ExpanseFlashpointStart`, `new OrdnanceDesign(info, "Dart", …, (dartSrb, 1), (frag, 1))`), so the Dart is drawn and hit with its motor at the nose and its warhead behind. Either order the parts payload first in those two, or have the body put the engine aft whatever the order. Not changed: it moves the Dart's picture and its damage scenes.

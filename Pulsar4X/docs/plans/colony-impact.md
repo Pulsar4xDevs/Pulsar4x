@@ -333,12 +333,45 @@ arc they are launched along they pass about 23 km from the site, 130 km up, at 9
 missile-strike video therefore sets the frigate's own missile off by hand (`--dev-autotest-missile-strike`), at 3 km/s along
 its own path, on the aimed warehouse.
 
+### 4.6 Missile armour, and missiles as damage bodies (since 2026-12-16, job missile-damage)
+
+**Armour.** `OrdnanceDesign.Armor` (an armor.json type and a thickness in mm; none or 0 mm is no armour, as before) is a skin over
+the body's sides and nose; the tail is open for the nozzle. `MissileArmor.Mass_kg` = ρ·t·(π(D+t)L + π(D/2+t)²), with ρ the armour
+resource's density, as for ships. The skin's mass goes into dry and wet mass, delta-v, cost (the resource's mass in
+`MaterialCosts`) and industry points, and 2t goes onto the calibre a launcher sees (`BodyDiameter_m`). The Missile Designer has an
+Armour section (preview only, as the designer is). For the fall, `MissileEntry.CasingOf` gives the casing the armour's PartMat, its
+wall added to the shell's, and its mass. At Earth, 45°: 2 mm of titanium or aluminium carries a Dart's warhead to the ground at
+9.1 km/s (the bare Dart burns through 26 km up); steel needs 5 mm; plastic is worse than none. The QA missile with 2 mm of
+titanium survives its real 9.1 km/s, 19° fall and lands at 79 m/s with 11.9 of its 12.6 kg skin ablated
+(`--dev-autotest-missile-strike --dev-autotest-armoured`).
+
+**Missiles as damage bodies.** `MissileSceneBuilder` builds a ship-shaped plan scene from the design: each part in its 3D form along
+the body, nose first in component order; the fuel tank at full size, filled from the aft end (a bipropellant's oxidiser fore); the
+armour as three plates (both sides, nose). `MissileDamage.Resolve` sends a hit on one missile through the engine the fight uses
+(`EngineIdFor`, `UseSimpleForOutOfViewNpcCombat` and `GasAndFireInNpcOnlyCombat` honoured) and reads the outcome: destroyed (every
+warhead gone, the tank burst with fuel in it, or the parts' mass-weighted health under 0.5), mission kill (guidance or engine
+lost: ballistic), warhead damaged (yield scaled by the warheads' health), fuel leak (fuel lost), or no effect. Point defence
+strikes (the round from the PD template: material, calibre, mass, muzzle velocity), interceptor bursts and beam or gun hits on
+missiles use it. Only DamageSim3D is used in detail (about 4 to 20 ms a hit, as a ship's); SandSim takes 0.8 to 1.3 s on a missile,
+so it gives the simple rule (a strike is a kill). At most 6 detailed strikes per point defence pass
+(`MissileDamage.DetailedHitsPerPass`); the rest by the simple rule. The Hit Replay keeps each detailed hit, X-ray included
+(`--dev-autotest-missile-pd`).
+
+What armour does in a fight: it stops slow light fragments (10 g at 1 km/s: 5 mm of steel on the nose, 20 mm on the side), but a
+point defence round at combat closing speeds (0.13 to 0.8 kg at 3 km/s and more) goes through any skin a missile can carry. Its
+real use is getting through a planet's air.
+
 ## 5. Requests to the DamageSim3D team (Marie) — superseded
 
 The old request (an open ground site for the ship engine) is superseded by her colony model (DamageSim3D main 204923a and later, used
 here from 07025ed). Still open, nice to have: a per-time picture or section for the replay, the body's own gravity and air in the
 formulas (they use the Earth's), atmospheric break-up of small rocks (Pulsar now does it before the call, §4.2; an air-burst input would
 be better than the slant-distance stand-in), and global effects (see section 7).
+
+For missiles (§4.6, job missile-damage): DamageSim3D takes the missile scene but builds its own hull of at least 6 × 2.5 × 2.5 m,
+packs its own module boxes by category (the design's order is not used), clamps HP by the cube root of the volume (0.6 to 2.2),
+gives an unarmoured scene a 3 mm skin and does not use zone solids. A small-body hull, the caller's placement and zone solids,
+and no lower HP clamp would let a 20 cm missile be hit as one.
 
 ## 6. Limits and open questions
 
