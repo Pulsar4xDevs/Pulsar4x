@@ -668,4 +668,42 @@ public class Designer3DTests
                 Assert.That(widest, Is.EqualTo(2).Within(1e-4), "a plain cylinder's end is flat");
         }
     }
+
+    /// <summary>
+    /// Jon's answer: a shuttlebay's doors cut through the armour. Over each door's span on its side there is no armour, in the plan
+    /// or in 3D (the edge stands in pieces either side), and in 3D the door reaches out to the armour's outer face.
+    /// </summary>
+    [TestCase("Freighter")]
+    [TestCase("Tanker")]
+    public void ShuttlebayDoors_CutThroughTheArmour(string name)
+    {
+        var design = Stock(name);
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        var bay = design.Layout!.Slots.Single(s => s.ComponentDesignId.Contains("Shuttlebay", StringComparison.OrdinalIgnoreCase));
+        var doors = scene.Geometry3D!.Modules.Where(v => v.SlotId == bay.SlotId && v.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
+        Assert.That(doors.Select(v => v.ZoneId).Distinct().Count(), Is.EqualTo(2), "a door each side");
+        var outline = design.Layout.ArmorOutlineM.Vertices;
+        foreach (var door in doors)
+        {
+            int side = door.CenterM.Y > 0 ? 1 : -1;
+            double x0 = door.CenterM.X - door.HalfExtentsM.X, x1 = door.CenterM.X + door.HalfExtentsM.X;
+            // The armour's outer face beside it: the straight edge on its side over its span.
+            double outerY = outline.Select((p, i) => (p, q: outline[(i + 1) % outline.Count]))
+                .Where(e => e.p.Y == e.q.Y && e.p.Y * side > 0 && Math.Min(e.p.X, e.q.X) <= x0 && Math.Max(e.p.X, e.q.X) >= x1)
+                .Select(e => Math.Abs(e.p.Y)).Single();
+            Assert.That(side * door.CenterM.Y + door.HalfExtentsM.Y, Is.EqualTo(outerY).Within(1e-9), door.ZoneId + " reaches the hull's outer face");
+            foreach (var plate in scene.Geometry3D.Plates)
+            {
+                bool besideIt = plate.VerticesM.All(v => v.Y * side > 0 && Math.Abs(Math.Abs(v.Y) - outerY) < 1e-9);
+                if (besideIt)
+                    Assert.That(plate.VerticesM.Max(v => v.X) <= x0 + 1e-9 || plate.VerticesM.Min(v => v.X) >= x1 - 1e-9, Is.True, plate.SlotId + " over the door");
+            }
+            foreach (var block in scene.Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor))
+            {
+                bool besideIt = side > 0 ? Math.Abs(block.BoundsM.MaxY - outerY) < 1e-9 : Math.Abs(block.BoundsM.Y + outerY) < 1e-9;
+                if (besideIt)
+                    Assert.That(block.BoundsM.MaxX <= x0 + 1e-9 || block.BoundsM.X >= x1 - 1e-9, Is.True, block.SlotId + " over the door in the plan");
+            }
+        }
+    }
 }

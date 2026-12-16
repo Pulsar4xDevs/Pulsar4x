@@ -334,8 +334,13 @@ public class ShipSceneBuilderLayoutTests
         double perimeter = 0;
         for (int i = 0; i < outline.Vertices.Count; i++)
             perimeter += (outline.Vertices[(i + 1) % outline.Vertices.Count] - outline.Vertices[i]).Length;
-        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo(perimeter * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
-        Assert.That(scene.Geometry3D!.Plates, Has.Count.EqualTo(outline.Vertices.Count), "one 3D plate per outline edge");
+        // A shuttlebay's doors cut through the armour: no armour over them.
+        var v = outline.Vertices;
+        var doors = scene.Geometry3D!.Modules.Where(m => m.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
+        double doorsM = doors.Where(d => Enumerable.Range(0, v.Count).Any(i => v[i].Y == v[(i + 1) % v.Count].Y
+            && Math.Abs(Math.Abs(v[i].Y) - (Math.Abs(d.CenterM.Y) + d.HalfExtentsM.Y)) < 1e-9)).Sum(d => 2 * d.HalfExtentsM.X);
+        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo((perimeter - doorsM) * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
+        Assert.That(scene.Geometry3D!.Plates, Has.Count.GreaterThanOrEqualTo(outline.Vertices.Count), "a 3D plate per outline edge (an edge beside a door in pieces)");
     }
 
     [Test]

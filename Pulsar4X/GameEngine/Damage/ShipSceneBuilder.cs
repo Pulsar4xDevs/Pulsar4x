@@ -132,6 +132,7 @@ public static class ShipSceneBuilder
         }
 
         var outline = layout.ArmorOutlineM;
+        var doors = BayDoors(layout, live, data);
         var (armorType, thicknessMm) = design.Armor;
         double t = armorType != null ? Math.Max(0, thicknessMm) / 1000.0 : 0;
         MaterialProfile? armor = null;
@@ -139,7 +140,7 @@ public static class ShipSceneBuilder
         {
             armor = DamageMaterials.ForArmor(armorType!, table);
             materials[armor.Key] = armor;
-            AddArmor(blocks, outline, t, depth, armor);
+            AddArmor(blocks, outline, t, depth, armor, doors);
         }
 
         // The structural supports (ShipSupports): in the plan, a strip along each side of the gap a support spans (two of its four
@@ -193,10 +194,11 @@ public static class ShipSceneBuilder
         var stacked = StackRadially(volumes, storedVolumes, layout, liveParts, hull);
         Proportion(volumes, storedVolumes, layout, hull, stacked, liveParts);
         RoundBalls(volumes, storedVolumes, liveParts, data);
+        DoorsToTheHull(volumes, doors);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
-        var geometry = Geometry3D(slice, volumes, armor, t);
+        var geometry = Geometry3D(slice, volumes, armor, t, doors);
         string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
             Math.Max(MinSideM, depth / 8), geometry)
@@ -296,10 +298,117 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>
-    /// The armour plates: each edge of the (counter-clockwise) outline lined with a plate <paramref name="t"/> thick on its inside.
-    /// A slanted edge is cut into pieces; each piece is the box round its stretch of plate.
+    /// A shuttlebay's door through the armour: a Port or Starboard zone of a part laid across the ship (<see cref="ShapePlacement.SpansBeam"/>)
+    /// where the armour beside it runs straight along the ship. <see cref="Side"/> is +1 port, -1 starboard; <see cref="OuterY"/> the
+    /// armour's outer face there (|Y|); the door's zone is <see cref="ZoneId"/> of slot <see cref="SlotId"/>.
     /// </summary>
-    static void AddArmor(List<SceneBlock> blocks, Polygon2 outline, double t, double depth, MaterialProfile armor)
+    sealed record BayDoor(string SlotId, string ZoneId, double MinX, double MaxX, int Side, double OuterY);
+
+    /// <summary>
+    /// The bay doors that cut through the armour (designer-fixes, Jon's answer): each side zone of a part laid across the ship, where
+    /// one straight fore-aft edge of the armour outline covers the door's whole span on its side. Over that span the armour is left
+    /// out (<see cref="ArmorPieces"/>) and in 3D the door reaches out to the armour's outer face (<see cref="DoorsToTheHull"/>). A door
+    /// beside a slanted or broken stretch of armour stays inside it.
+    /// </summary>
+    static List<BayDoor> BayDoors(ShipLayout layout, List<(string SlotId, ComponentDesign Design)> live, ModDataStore data)
+    {
+        var doors = new List<BayDoor>();
+        var v = layout.ArmorOutlineM.Vertices;
+        foreach (var (slotId, part) in live)
+        {
+            var shape = ShipDesignLayout.ShapeOf(part, data);
+            var placement = layout.Find(slotId);
+            if (placement == null || !shape.Placement.SpansBeam)
+                continue;
+            foreach (var zone in shape.Zones.Where(z => z.Side is ShapeSide.Port or ShapeSide.Starboard))
+            {
+                var b = ZoneBounds(placement, zone);
+                int side = b.Center.Y > 0 ? 1 : -1;
+                for (int i = 0; i < v.Count; i++)
+                {
+                    var p = v[i];
+                    var q = v[(i + 1) % v.Count];
+                    if (p.Y != q.Y || p.Y * side <= 0 || Math.Min(p.X, q.X) > b.X || Math.Max(p.X, q.X) < b.MaxX)
+                        continue;
+                    doors.Add(new BayDoor(slotId, zone.Id, b.X, b.MaxX, side, Math.Abs(p.Y)));
+                    break;
+                }
+            }
+        }
+        return doors;
+    }
+
+    /// <summary>
+    /// The stretches of a straight fore-aft armour edge from <paramref name="x0"/> to <paramref name="x1"/> at <paramref name="y"/>
+    /// that stand (in the edge's direction): all of it but the spans of <paramref name="doors"/> on its side. A slanted edge (or one
+    /// with no door) comes back whole.
+    /// </summary>
+    static List<(double From, double To)> ArmorPieces(double x0, double y0, double x1, double y1, List<BayDoor> doors)
+    {
+        var whole = new List<(double, double)> { (x0, x1) };
+        if (y0 != y1 || y0 == 0)
+            return whole;
+        var cuts = doors.Where(d => d.Side * y0 > 0 && Math.Abs(Math.Abs(y0) - d.OuterY) < 1e-9 && d.MaxX > Math.Min(x0, x1) && d.MinX < Math.Max(x0, x1))
+            .OrderBy(d => d.MinX).ToList();
+        if (cuts.Count == 0)
+            return whole;
+        var pieces = new List<(double, double)>();
+        double at = Math.Min(x0, x1);
+        foreach (var d in cuts)
+        {
+            if (d.MinX > at + 1e-9)
+                pieces.Add((at, d.MinX));
+            at = Math.Max(at, d.MaxX);
+        }
+        if (Math.Max(x0, x1) > at + 1e-9)
+            pieces.Add((at, Math.Max(x0, x1)));
+        if (x1 < x0)
+        {
+            pieces.Reverse();
+            pieces = pieces.Select(r => (r.Item2, r.Item1)).ToList();
+        }
+        return pieces;
+    }
+
+    /// <summary>
+    /// In 3D, each door that cuts through the armour reaches from where it stands out to the armour's outer face, so it closes
+    /// the hole as the hull there (its mass unchanged).
+    /// </summary>
+    static void DoorsToTheHull(List<ModuleVolume3D> volumes, List<BayDoor> doors)
+    {
+        for (int i = 0; i < volumes.Count; i++)
+        {
+            var v = volumes[i];
+            var door = doors.FirstOrDefault(d => d.SlotId == v.SlotId && d.ZoneId == v.ZoneId);
+            if (door == null)
+                continue;
+            double inner = door.Side > 0 ? v.CenterM.Y - v.HalfExtentsM.Y : -(v.CenterM.Y + v.HalfExtentsM.Y);
+            double outer = door.Side > 0 ? v.CenterM.Y + v.HalfExtentsM.Y : -(v.CenterM.Y - v.HalfExtentsM.Y);
+            if (door.OuterY <= outer)
+                continue;
+            double grow = (door.OuterY - inner) / (outer - inner);
+            double y = door.Side * (inner + door.OuterY) / 2;
+            volumes[i] = v with
+            {
+                CenterM = new Vec3d(v.CenterM.X, y, v.CenterM.Z),
+                HalfExtentsM = new Vec3d(v.HalfExtentsM.X, (door.OuterY - inner) / 2, v.HalfExtentsM.Z),
+                VolumeM3 = v.VolumeM3 * grow,
+                Solid = v.Solid == null ? null : v.Solid with
+                {
+                    CenterM = new Vec3d(v.Solid.CenterM.X, y, v.Solid.CenterM.Z),
+                    WidthM = v.Solid.WidthM * grow,
+                    VolumeM3 = v.Solid.VolumeM3 * grow,
+                },
+            };
+        }
+    }
+
+    /// <summary>
+    /// The armour plates: each edge of the (counter-clockwise) outline lined with a plate <paramref name="t"/> thick on its inside.
+    /// A slanted edge is cut into pieces; each piece is the box round its stretch of plate. A straight edge beside a bay door that cuts
+    /// through the armour (<paramref name="doors"/>) is left out over the door; the stretches either side are its pieces.
+    /// </summary>
+    static void AddArmor(List<SceneBlock> blocks, Polygon2 outline, double t, double depth, MaterialProfile armor, List<BayDoor> doors)
     {
         var v = outline.Vertices;
         for (int i = 0; i < v.Count; i++)
@@ -313,17 +422,20 @@ public static class ShipSceneBuilder
             // Inward is to the left of a counter-clockwise edge.
             var inward = new Vec2(-edge.Y / length, edge.X / length);
             bool slanted = edge.X != 0 && edge.Y != 0;
-            int pieces = slanted ? Math.Clamp((int)Math.Ceiling(length / SlantPieceM), 1, MaxSlantPieces) : 1;
+            // A fore-aft edge beside a bay door stands in the stretches either side of it.
+            bool alongX = edge.Y == 0;
+            var stretches = ArmorPieces(p.X, p.Y, q.X, q.Y, doors);
+            int pieces = slanted ? Math.Clamp((int)Math.Ceiling(length / SlantPieceM), 1, MaxSlantPieces) : alongX ? stretches.Count : 1;
             for (int k = 0; k < pieces; k++)
             {
-                var a = p + edge * ((double)k / pieces);
-                var b = p + edge * ((double)(k + 1) / pieces);
+                var a = alongX ? new Vec2(stretches[k].From, p.Y) : p + edge * ((double)k / pieces);
+                var b = alongX ? new Vec2(stretches[k].To, p.Y) : p + edge * ((double)(k + 1) / pieces);
                 var corners = new[] { a, b, a + inward * t, b + inward * t };
                 double minX = corners.Min(c => c.X), minY = corners.Min(c => c.Y);
                 var bounds = new Rect2d(minX, minY, corners.Max(c => c.X) - minX, corners.Max(c => c.Y) - minY);
                 string id = pieces > 1 ? $"{ArmorPrefix}{i}.{k}" : $"{ArmorPrefix}{i}";
                 blocks.Add(new SceneBlock(id, BlockShape.Rectangle, bounds, armor.Key, BondKind.Welded, BlockContents.Armor,
-                    length / pieces * t * depth * armor.DensityKgM3, t));
+                    (b - a).Length * t * depth * armor.DensityKgM3, t));
             }
         }
     }
@@ -1148,7 +1260,7 @@ public static class ShipSceneBuilder
     /// armour as one plate per outline edge, DepthM tall about Z = 0, with its edge's armour id ("armor.&lt;edge&gt;"; a slanted edge's
     /// blocks are its pieces "armor.&lt;edge&gt;.&lt;k&gt;"), its zone (<see cref="ZoneOf"/>) and layer 0 (Pulsar has one armour layer).
     /// </summary>
-    static Scene3D Geometry3D(SceneSlice slice, List<ModuleVolume3D> modules, MaterialProfile? armor, double thicknessM)
+    static Scene3D Geometry3D(SceneSlice slice, List<ModuleVolume3D> modules, MaterialProfile? armor, double thicknessM, List<BayDoor> doors)
     {
         double hz = slice.DepthM / 2;
         var plates = new List<ArmorPlate3D>();
@@ -1160,12 +1272,20 @@ public static class ShipSceneBuilder
             {
                 var p = o[i];
                 var q = o[(i + 1) % o.Count];
-                plates.Add(new ArmorPlate3D(new[] { new Vec3d(p.X, p.Y, -hz), new Vec3d(q.X, q.Y, -hz), new Vec3d(q.X, q.Y, hz), new Vec3d(p.X, p.Y, hz) },
-                    thicknessM, armor.Key)
+                // A straight edge beside a bay door through the armour stands in pieces either side of it, as in the plan.
+                var stretches = ArmorPieces(p.X, p.Y, q.X, q.Y, doors);
+                for (int k = 0; k < stretches.Count; k++)
                 {
-                    SlotId = ArmorPrefix + i.ToString(CultureInfo.InvariantCulture),
-                    Zone = ZoneOf(p, q, minX, lengthM),
-                });
+                    var a = stretches.Count > 1 || stretches[0].From != p.X ? new Vec2d(stretches[k].From, p.Y) : p;
+                    var b = stretches.Count > 1 || stretches[0].To != q.X ? new Vec2d(stretches[k].To, q.Y) : q;
+                    string id = ArmorPrefix + i.ToString(CultureInfo.InvariantCulture) + (stretches.Count > 1 ? "." + k.ToString(CultureInfo.InvariantCulture) : "");
+                    plates.Add(new ArmorPlate3D(new[] { new Vec3d(a.X, a.Y, -hz), new Vec3d(b.X, b.Y, -hz), new Vec3d(b.X, b.Y, hz), new Vec3d(a.X, a.Y, hz) },
+                        thicknessM, armor.Key)
+                    {
+                        SlotId = id,
+                        Zone = ZoneOf(a, b, minX, lengthM),
+                    });
+                }
             }
         }
         return new Scene3D(plates, modules);
