@@ -796,3 +796,24 @@ and `SpanTo` and its own `MaterialKey`. A bipropellant tank is two such blocks, 
 * Hit Replay X-ray: a placed module is drawn as its solids (contents tinted), with METAL FIRE and LOST callouts. Dev autotest
   `--dev-autotest-placed-hulls` (Truman, Tachi, Tanker; test hits plus two slugs into a biprop tank).
 * Not done: designer bulkheads (Pulsar has no bulkhead data); the engine taking Pulsar's contents mass (engine request).
+
+**Placed-ship feedback (16 Dec 2026, branch `ds3d-feedback`; wrapper branch `ds3d-feedback`; not played).**
+
+* Engine vendored at 6e75361 (Marie's answer to the placed-hulls requests). Wrapper 0.9.0, blob schema 4 (0.8.0 blobs drop once,
+  health kept).
+* Contents mass: each contents block carries Pulsar's stored kg (`SolidSpec.ContentsMassKg`; the engine clamps a mass over the
+  block full at the material's density). The blob keeps the masses the model was built with (the engine's fingerprint holds
+  them), and each `PrepareScene` sets the session's blocks to Pulsar's stores, so a tank being drawn down keeps its session.
+  Contents lost stays a share of Pulsar's blocks: a stock methalox tank is clamped to about 85 % of its store (agent note).
+* Metal fire: a hit only lights it (the engine's block −1, 0 kg record is never read as a mass). The structure burns over game time,
+  in the gas sim's air or, with `ds3d.gas` off, at the normal-air rate until it is gone; the captured state says
+  `ChangesOverTime` while it burns, so Pulsar's `BringUpToDate` keeps sending empty batches. Contract 1.8.0
+  `DamageResult.StructureLost` (slot, material, kg) reports what burned, and `DamageResultApplier` takes it off the ship's dry
+  mass (`DamageApplication.StructureLostKg`). The X-ray shows METAL FIRE at the hit and no tonnage.
+* Exact solids for blast and fragment reach: nothing to call; same shots, same outcomes (the Gunship raking round still destroys
+  19 components).
+* Hull: an end narrower than 1 cm is passed as it is with Z half 0 and the engine makes it a point (`HullStationSpec.PointTolerance`).
+* Dev autotest `--dev-autotest-placed-hulls` adds the Gunship's raking round, a Freighter hold with 2 t of tungsten, and follows a
+  lit metal fire over game time (+100 s, 1 h, 1 d, 5 d, gas on and off).
+* Not done: a destroyed component changes the scene hash, so the session (and a wreck's metal fire) is dropped at the next batch
+  (agent note).

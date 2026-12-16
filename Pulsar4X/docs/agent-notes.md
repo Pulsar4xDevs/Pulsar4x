@@ -249,3 +249,11 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 ### Saves from before 2026-12-12 no longer load
 
 2026-12-16, job ds3d-placed-hulls. `PhasePoint` moved from `GameEngine.Damage` to `Pulsar4X.Blueprints` (`e5700c83e`), and a save keeps the old `$type` (`FactionInfoDB` ... `LockedArmor.<armour>.TriplePoint`). Loading any save in Jon's Saves folder from 2026-12-05 or 2026-12-11 (`GameSetup.LoadSave`) throws `Could not find type 'GameEngine.Damage.PhasePoint'`. A type-name map in the save's serialisation binder would let them load. Not changed.
+
+### A destroyed component drops the DamageSim3D session, and a wreck's metal fire with it
+
+2026-12-16, job ds3d-feedback. `ShipSceneBuilder.Build` leaves out a slot whose component is gone, so the scene hash changes after any component is destroyed and `ShipDamageState.BlobMatches` fails at the next batch: the DamageSim3D wrapper starts a fresh session from Pulsar's health. Holes, air, fires and a destroyed magazine's metal fire (which DamageSim3D 0.9.0 burns over game time) end there; `BringUpToDate` resolves at most once after the hit that destroyed it. Seen in the autotest's logs: the Truman's destroyed magazine would burn 20 t over five days if the ship were left alone. Carrying the session across a lost slot (the wrapper keeping its model when the new scene is the old one less some slots) is a wrapper and contract change: ask first.
+
+### Stock tanks hold more than their DamageSim3D contents solids
+
+2026-12-16, job ds3d-feedback. With DamageSim3D 0.9.0 taking Pulsar's stored mass (`SolidSpec.ContentsMassKg`), the engine clamps a full stock methalox tank to about 84.6 % of what Pulsar stores (Tanker 1500 m³: 800.3 of 945.5 t LOX, 240.1 of 283.7 t methane), because the contents solid is the hollow inside the tank's wall, smaller than the store's volume. A full `ntp` tank is clamped to a sixth (60 of 360 t), because `ntp` is 360 kg/m³ against `lh2`'s 70.85 (see "Fuel resource densities that do not match their PartMats"). Pulsar's stores still lose the right share (the wrapper reports shares), but the engine's own spill and burn use the clamped mass. Either the contents hollow should hold the store's volume (`ZoneSolids`) or the store's volume should be what the hollow holds: a layout or data choice, ask first.
