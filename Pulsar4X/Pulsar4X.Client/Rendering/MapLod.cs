@@ -9,9 +9,10 @@ namespace Pulsar4X.Client.Rendering
         Dot,
         /// <summary>A disc in the mean colour with a lit and a dark half (<see cref="LitDisc"/>).</summary>
         Disc,
-        /// <summary>A textured, lit, turning sphere at <see cref="MapLod.SphereSegments"/> and a 512 × 256 texture.</summary>
+        /// <summary>A textured, lit, turning sphere with a 512 × 256 texture (geometry by <see cref="MapLod.MeshSegments"/>, or a
+        /// <see cref="SpherePatch"/> from <see cref="MapLod.PatchMinPx"/>).</summary>
         Sphere,
-        /// <summary>The same at <see cref="MapLod.FineSphereSegments"/> and a 2048 × 1024 texture.</summary>
+        /// <summary>The same with a 2048 × 1024 texture.</summary>
         FineSphere,
     }
 
@@ -27,8 +28,11 @@ namespace Pulsar4X.Client.Rendering
         public const double BodySphereMinPx = 48;
         public const double BodyFineMinPx = 400;
 
+        /// <summary>Segments round a lumpy small body's mesh.</summary>
         public const int SphereSegments = 32;
-        public const int FineSphereSegments = 64;
+        /// <summary>Radius on screen from which a round body is drawn as a <see cref="SpherePatch"/> (a grid of small cells over
+        /// the window) instead of a <see cref="SphereMesh"/>, whose triangles would show as facets.</summary>
+        public const double PatchMinPx = 200;
         public const int SphereTextureWidth = 512;
         public const int FineTextureWidth = 2048;
 
@@ -38,8 +42,9 @@ namespace Pulsar4X.Client.Rendering
              : radiusPx < BodyFineMinPx ? BodyLod.Sphere
              : BodyLod.FineSphere;
 
-        /// <summary>Segments round the equator for a sphere LOD (half as many pole to pole).</summary>
-        public static int Segments(BodyLod lod) => lod == BodyLod.FineSphere ? FineSphereSegments : SphereSegments;
+        /// <summary>Segments round the equator of a round body's mesh at this radius on screen (half as many pole to pole):
+        /// edges of 10 px at most below <see cref="PatchMinPx"/>.</summary>
+        public static int MeshSegments(double radiusPx) => radiusPx < 50 ? 32 : radiusPx < 100 ? 64 : 128;
 
         /// <summary>Texture width for a sphere LOD (the height is half).</summary>
         public static int TextureWidth(BodyLod lod) => lod == BodyLod.FineSphere ? FineTextureWidth : SphereTextureWidth;

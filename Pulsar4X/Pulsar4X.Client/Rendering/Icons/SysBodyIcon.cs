@@ -30,6 +30,7 @@ namespace Pulsar4X.Client
         readonly double _pressureAtm;
         readonly (byte r, byte g, byte b) _rimColour;
         SphereDrawer? _drawer;
+        SpherePatch? _patch;
         float[]? _lumps;
         static readonly DateTime SpinEpoch = new(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
@@ -230,7 +231,7 @@ namespace Pulsar4X.Client
                 return;
             }
 
-            if (lod >= BodyLod.Sphere && _surface != null && DrawSphere(rendererPtr, lod, cx, cy, radius, (lwx, lwy), viewTilt))
+            if (lod >= BodyLod.Sphere && _surface != null && DrawSphere(rendererPtr, lod, cx, cy, radius, viewW, viewH, (lwx, lwy), viewTilt))
                 return;
 
             if (_bodyType == BodyKind.Asteroid)
@@ -255,7 +256,8 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
-        bool DrawSphere(IntPtr renderer, BodyLod lod, double cx, double cy, double radius, (double x, double y) light, double viewTilt)
+        bool DrawSphere(IntPtr renderer, BodyLod lod, double cx, double cy, double radius, int viewW, int viewH, (double x, double y) light,
+            double viewTilt)
         {
             var cache = BodySurfaceCache.Shared;
             // The premade picture when the setting allows and the file loads; until it does, or without one, the generated look.
@@ -270,18 +272,26 @@ namespace Pulsar4X.Client
                 return false;
 
             bool small = _surface!.Style == SurfaceStyle.Small;
-            var mesh = SphereMesh.For(MapLod.Segments(lod));
-            float[]? radii = null;
-            if (small)
-            {
-                // Lumps for the coarse mesh only: a small body never fills the screen enough to need the fine one's.
-                mesh = SphereMesh.For(MapLod.SphereSegments);
-                if (_lumps == null && cache.TrySurface(_surface, _maskPath) is { } surface)
-                    _lumps = mesh.LumpyRadii(surface);
-                radii = _lumps;
-            }
             _drawer ??= new SphereDrawer();
-            _drawer.Draw(renderer, texture, mesh, radii, cx, cy, radius, Spin(), _axialTiltRad, viewTilt, (light.x, light.y, 0), (255, 255, 255));
+            if (!small && radius >= MapLod.PatchMinPx)
+            {
+                _patch ??= new SpherePatch();
+                _patch.Draw(renderer, texture, cx, cy, radius, viewW, viewH, Spin(), _axialTiltRad, viewTilt, (light.x, light.y, 0), (255, 255, 255));
+            }
+            else
+            {
+                var mesh = SphereMesh.For(MapLod.MeshSegments(radius));
+                float[]? radii = null;
+                if (small)
+                {
+                    // Lumps on the coarse mesh only: a small body's shape does not need the finer ones.
+                    mesh = SphereMesh.For(MapLod.SphereSegments);
+                    if (_lumps == null && cache.TrySurface(_surface, _maskPath) is { } surface)
+                        _lumps = mesh.LumpyRadii(surface);
+                    radii = _lumps;
+                }
+                _drawer.Draw(renderer, texture, mesh, radii, cx, cy, radius, Spin(), _axialTiltRad, viewTilt, (light.x, light.y, 0), (255, 255, 255));
+            }
             if (!small && _pressureAtm > RimMinPressureAtm || _surface.Style is SurfaceStyle.GasGiant or SurfaceStyle.IceGiant)
             {
                 double width = Math.Max(1.5, radius * (0.02 + 0.01 * Math.Log10(1 + _pressureAtm)));

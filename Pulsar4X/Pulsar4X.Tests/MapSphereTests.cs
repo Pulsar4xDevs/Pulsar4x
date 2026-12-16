@@ -27,11 +27,13 @@ public class MapSphereTests
     }
 
     [Test]
-    public void Lod_FineHasMoreSegmentsAndTexture()
+    public void Lod_FineHasMoreTexture_MeshEdgesStaySmall()
     {
-        Assert.That(MapLod.Segments(BodyLod.FineSphere), Is.GreaterThan(MapLod.Segments(BodyLod.Sphere)));
         Assert.That(MapLod.TextureWidth(BodyLod.FineSphere), Is.EqualTo(2048));
         Assert.That(MapLod.TextureWidth(BodyLod.Sphere), Is.EqualTo(512));
+        // Below the patch, a mesh's equator edges are 10 px or less on screen (no facets to see).
+        for (double r = MapLod.BodySphereMinPx; r < MapLod.PatchMinPx; r += 1)
+            Assert.That(2 * Math.PI * r / MapLod.MeshSegments(r), Is.LessThanOrEqualTo(10), $"radius {r} px");
     }
 
     static BodySurfaceParams Body(int seed) => new(seed, SurfaceStyle.Rocky, 1e6, 0.3, -20, 0, 0, 0, 0, 0);
@@ -123,6 +125,44 @@ public class MapSphereTests
             Assert.That(Math.Sqrt(nx * nx + ny * ny + nz * nz), Is.GreaterThan(0), "no degenerate pole triangles");
             Assert.That(nx * ax + ny * ay + nz * az, Is.GreaterThan(0));
         }
+    }
+
+    /// <summary>The big-sphere patch takes a screen point back to the same place on the body, and the same texture coordinate,
+    /// as the mesh drawer puts there: a mesh vertex drawn by the mesh's frames lands under the patch's sample of that pixel.</summary>
+    [TestCase(0.0, 0.0, 0.0)]
+    [TestCase(1.1, 0.41, 0.96)]
+    [TestCase(4.0, -0.3, 0.5)]
+    public void Patch_SamplesTheMeshesPlaceAndTexture(double spin, double axialTilt, double viewTilt)
+    {
+        var mesh = SphereMesh.For(32);
+        var axes = MapFrames.BodyAxesInView(spin, axialTilt, viewTilt);
+        const double Cx = 640, Cy = 360, R = 5000;
+        int checkedVerts = 0;
+        for (int v = 0; v < mesh.VertexCount; v++)
+        {
+            double ux = mesh.Unit[3 * v], uy = mesh.Unit[3 * v + 1], uz = mesh.Unit[3 * v + 2];
+            // Where SphereDrawer puts the vertex: world, then view (same as BodyToWorld then WorldToView).
+            var w = MapFrames.BodyToWorld(ux, uy, uz, spin, axialTilt);
+            var (vx, vy, vz) = MapFrames.WorldToView(w.x, w.y, w.z, viewTilt);
+            var (ax, ay, az) = axes.ToView(ux, uy, uz);
+            Assert.That(ax, Is.EqualTo(vx).Within(1e-9));
+            Assert.That(ay, Is.EqualTo(vy).Within(1e-9));
+            Assert.That(az, Is.EqualTo(vz).Within(1e-9));
+            if (vz < 0.05)
+                continue; // far side or on the limb
+            double sx = Cx + vx * R, sy = Cy - vy * R;
+            var (bx, by, bz) = SpherePatch.ScreenToBody(sx, sy, Cx, Cy, R, axes);
+            Assert.That(bx, Is.EqualTo(ux).Within(1e-6));
+            Assert.That(by, Is.EqualTo(uy).Within(1e-6));
+            Assert.That(bz, Is.EqualTo(uz).Within(1e-6));
+            var (u, tv) = SpherePatch.Uv(bx, by, bz);
+            Assert.That(tv, Is.EqualTo(mesh.Uv[2 * v + 1]).Within(1e-5));
+            bool pole = Math.Abs(uz) > 0.9999, seam = mesh.Uv[2 * v] is 0f or 1f;
+            if (!pole && !seam)
+                Assert.That(u, Is.EqualTo(mesh.Uv[2 * v]).Within(1e-5));
+            checkedVerts++;
+        }
+        Assert.That(checkedVerts, Is.GreaterThan(100));
     }
 
     [Test]

@@ -43,11 +43,35 @@ namespace Pulsar4X.Client.Rendering
             double c = Math.Cos(tilt), s = Math.Sin(tilt);
             return (x, y * c - z * s, y * s + z * c);
         }
+
+        /// <summary>The body frame's axes seen in the view (<see cref="BodyToWorld"/> then <see cref="WorldToView"/>), worked
+        /// out once for a frame so each vertex costs no sines.</summary>
+        public static BodyAxes BodyAxesInView(double spin, double axialTilt, double viewTilt)
+        {
+            (double x, double y, double z) Axis(double x, double y, double z)
+            {
+                var (wx, wy, wz) = BodyToWorld(x, y, z, spin, axialTilt);
+                return WorldToView(wx, wy, wz, viewTilt);
+            }
+            return new BodyAxes(Axis(1, 0, 0), Axis(0, 1, 0), Axis(0, 0, 1));
+        }
+    }
+
+    /// <summary>The body frame's X, Y and Z axes as view-frame directions (orthonormal), from <see cref="MapFrames.BodyAxesInView"/>.</summary>
+    public readonly record struct BodyAxes((double x, double y, double z) X, (double x, double y, double z) Y, (double x, double y, double z) Z)
+    {
+        /// <summary>A body-frame direction in the view.</summary>
+        public (double x, double y, double z) ToView(double x, double y, double z)
+            => (X.x * x + Y.x * y + Z.x * z, X.y * x + Y.y * y + Z.y * z, X.z * x + Y.z * y + Z.z * z);
+
+        /// <summary>A view direction in the body frame.</summary>
+        public (double x, double y, double z) ToBody(double x, double y, double z)
+            => (X.x * x + X.y * y + X.z * z, Y.x * x + Y.y * y + Y.z * z, Z.x * x + Z.y * y + Z.z * z);
     }
 
     /// <summary>
     /// Draws a <see cref="SphereMesh"/> on the map: each vertex turned by the body's spin and axial tilt and the camera tilt on
-    /// the CPU, lit per vertex from the star (Lambert plus <see cref="LitDisc.Ambient"/>), back faces dropped, and the rest
+    /// the CPU, lit per vertex from the star (<see cref="Shade"/>), back faces dropped, and the rest
     /// handed to SDL in one <c>RenderGeometry</c> call with the texture (vertex colour × texture). A lumpy body's faces are also
     /// sorted far to near, since its back faces alone do not hide everything they should. Scratch buffers are kept per
     /// instance, so a frame allocates nothing. UI thread only.
@@ -63,6 +87,11 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>Triangles drawn in the last <see cref="Draw"/>.</summary>
         public int LastTriangles { get; private set; }
+
+        /// <summary>A sphere's brightness where the cosine between its surface normal and the direction to the star is
+        /// <paramref name="cosToStar"/>: Lambert plus <see cref="LitDisc.Ambient"/>. Shared by the mesh and the patch.</summary>
+        public static float Shade(double cosToStar)
+            => LitDisc.Ambient + (1 - LitDisc.Ambient) * (float)Math.Max(0, cosToStar);
 
         /// <summary>
         /// Draws the sphere centred at (cx, cy) with radius <paramref name="radiusPx"/>. <paramref name="radii"/> (per vertex,
@@ -85,11 +114,12 @@ namespace Pulsar4X.Client.Rendering
             float cb = texture != IntPtr.Zero ? 1 : colour.b / 255f;
             var unit = mesh.Unit;
             var uv = mesh.Uv;
+            var axes = MapFrames.BodyAxesInView(spin, axialTilt, viewTilt);
+            var (lx, ly, lz) = MapFrames.WorldToView(light.x, light.y, light.z, viewTilt);
             for (int v = 0; v < n; v++)
             {
-                var (wx, wy, wz) = MapFrames.BodyToWorld(unit[3 * v], unit[3 * v + 1], unit[3 * v + 2], spin, axialTilt);
-                float k = lit ? LitDisc.Ambient + (1 - LitDisc.Ambient) * (float)Math.Max(0, wx * light.x + wy * light.y + wz * light.z) : 1;
-                var (vx, vy, vz) = MapFrames.WorldToView(wx, wy, wz, viewTilt);
+                var (vx, vy, vz) = axes.ToView(unit[3 * v], unit[3 * v + 1], unit[3 * v + 2]);
+                float k = lit ? Shade(vx * lx + vy * ly + vz * lz) : 1;
                 double r = radiusPx * (radii?[v] ?? 1);
                 _verts[v] = new SDL.Vertex
                 {
