@@ -93,6 +93,7 @@
               "aluminium": 0.6
             },
             "Form": "Sphere",
+            "Round": true,
             "ArmorLineX": 0.7,
             "Bond": "Bolted"
           }

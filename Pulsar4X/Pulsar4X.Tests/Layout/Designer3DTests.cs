@@ -338,4 +338,36 @@ public class Designer3DTests
         var (min, max) = XRayRenderer.Bounds(model);
         Assert.That(max.X - min.X, Is.GreaterThanOrEqualTo((float)site.LengthM - 1e-3f), "the ground spans the site");
     }
+
+    /// <summary>
+    /// Item 12: the EMaser's turret is a true sphere: its zone is Round, so the resolved shape makes its box square (a circle in the
+    /// plan) whatever the lens diameter, and in 3D it is a ball, not a stretched ellipsoid.
+    /// </summary>
+    [Test]
+    public void TheEMaserTurret_IsATrueSphere()
+    {
+        var laser = _info.ComponentDesigns["default-design-laser-weapon"];
+        var shape = ShipDesignLayout.ShapeOf(laser, _store);
+        var turret = shape.Zones.Single(z => z.Id == "turret");
+        Assert.That(turret.Round, Is.True);
+        Assert.That(turret.W * shape.Envelope.Aspect, Is.EqualTo(turret.H).Within(1e-9), "square in the plan");
+
+        var design = Stock("Sanctum Adroit Gunship");
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        var balls = scene.Geometry3D!.Modules.Where(v => v.SlotId.EndsWith(":default-design-laser-weapon", StringComparison.Ordinal) && v.ZoneId == "turret")
+            .Select(v => v.Solid!).ToList();
+        Assert.That(balls, Is.Not.Empty);
+        foreach (var ball in balls)
+        {
+            Assert.That(ball.Form, Is.EqualTo(SolidForm.Sphere));
+            Assert.That(ball.WidthM, Is.EqualTo(ball.LengthM).Within(1e-6 * ball.LengthM));
+            Assert.That(ball.HeightM, Is.EqualTo(ball.LengthM).Within(1e-6 * ball.LengthM), "a ball, not an ellipsoid");
+        }
+
+        // A bigger lens: a bigger ball, still round.
+        var template = _info.Data.ComponentTemplates[laser.TemplateID!];
+        var designer = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>());
+        var preview = ComponentDetailPreviewMath.ShapeFor(template, designer, out _).Zones.Single(z => z.Id == "turret");
+        Assert.That(preview.W * template.Shape!.Envelope.Aspect, Is.EqualTo(preview.H).Within(1e-9), "round in the Component Designer too");
+    }
 }

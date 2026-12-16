@@ -187,6 +187,12 @@ namespace Pulsar4X.Ships.Shapes
         /// <summary>The zone's 3D form. Null: the shape's <see cref="ComponentShapeSpec.Form"/> (see <see cref="ComponentShapes.FormOf"/>).</summary>
         public ZoneForm? Form { get; set; }
 
+        /// <summary>
+        /// The zone stays round: when the shape is resolved (<see cref="ShapeDrives.Resolve"/>) its box is made square about its
+        /// armour line (its centre without one), as long as its shorter side, so a disc is a circle in the plan and a Sphere a true ball in 3D (the EMaser's turret).
+        /// </summary>
+        public bool Round { get; set; }
+
         /// <summary>For an External component, the X fraction where the hull armour line crosses this zone. Null if it does not.</summary>
         public double? ArmorLineX { get; set; }
 

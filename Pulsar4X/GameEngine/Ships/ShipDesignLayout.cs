@@ -104,7 +104,7 @@ namespace Pulsar4X.Ships
             if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
                 return null;
             var shape = template.Shape;
-            if (shape == null || !ShapeDrives.HasDrives(shape))
+            if (shape == null || !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
                 return shape;
             if (ResolvedShapes.TryGetValue(design, out var cached) && ReferenceEquals(cached.Source, shape))
                 return cached.Resolved;
