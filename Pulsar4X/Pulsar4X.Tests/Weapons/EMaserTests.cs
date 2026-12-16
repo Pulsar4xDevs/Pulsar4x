@@ -17,7 +17,7 @@ using Pulsar4X.Weapons;
 namespace Pulsar4X.Tests.Weapons;
 
 /// <summary>
-/// The EMaser on four sliders (Wavelength, Aperture, Pulse Energy, Recharge; docs/plans/emaser-simplify.md): the fire rate
+/// The EMaser on four sliders (Wavelength, Aperture, Pulse Energy, Recharge; the emaser-simplify plan): the fire rate
 /// follows Recharge, the mirror weighs with its area, the laser draws ship power (and a ship short of it recharges slower),
 /// its efficiency stays under 1 at every wavelength, and the stock laser designs build.
 /// </summary>
