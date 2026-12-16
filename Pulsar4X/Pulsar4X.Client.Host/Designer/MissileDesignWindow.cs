@@ -40,6 +40,7 @@ namespace Pulsar4X.Client
         FactionInfoDB? _info;
 
         double _delayInput = MissileFuzeSettings.Default.Delay_s;
+        double _armorMass_kg;
         bool _hideObsoleteLaunchers = true;
 
         private MissileDesignWindow() { }
@@ -70,10 +71,15 @@ namespace Pulsar4X.Client
                 _draft.Clamp();
 
                 var components = _draft.Components();
-                var performance = MissilePerformance.From(components, _draft.Fuel_kg);
                 string? fuelType = _draft.Engine != null && _draft.Engine.TryGetAttribute<NewtonionThrustAtb>(out var thrust) ? thrust.FuelType : null;
                 double fuelDensity = MissileBody.FuelDensity_kgm3(info.Data, fuelType);
                 var body = MissileBody.Compute(components, _draft.Fuel_kg, fuelDensity);
+                // The armour skin over that body (MissileArmor), as OrdnanceDesign adds it.
+                double armorMass = _draft.Armor != null
+                    ? MissileArmor.Mass_kg(body.Diameter_m, body.Length_m, _draft.ArmorThickness_m, MissileArmor.Density_kgm3(_draft.Armor, info.Data))
+                    : 0;
+                var performance = MissilePerformance.From(components, _draft.Fuel_kg, armorMass);
+                _armorMass_kg = armorMass;
                 var stack = MissileStackView.Build(_draft.Name, components, _draft.Fuel_kg, FindOrdnance, 0, fuelDensity, ShapeOf);
                 var geometry = MissileStackView.Layout(stack);
                 var fuze = MissileFuzeCheck.Validate(_draft.Fuze, PayloadTriggers(components));
@@ -202,6 +208,8 @@ namespace Pulsar4X.Client
             GuidanceSection();
             ImGui.Separator();
             EngineSection();
+            ImGui.Separator();
+            ArmorSection();
             if (_draft.Others.Count > 0)
             {
                 ImGui.Separator();
@@ -394,6 +402,38 @@ namespace Pulsar4X.Client
                 _draft.Clamp();
         }
 
+        /// <summary>The armour skin: an armour the faction has (armor.json) and its thickness. It costs mass, so delta-v; it stops light fragments and carries the warhead through a planet's air.</summary>
+        void ArmorSection()
+        {
+            DisplayHelpers.Header("Armour", "A skin of ship armour over the missile's sides and nose (the tail is open for the nozzle).\n" +
+                                            "It adds its mass, so the missile has less delta-v, and twice its thickness to the calibre.\n" +
+                                            "It stops light fragments, and it is what a planet's air burns away on the way down:\n" +
+                                            "2 mm of titanium carries a Dart's warhead to the ground from low orbit.");
+            var armours = _info?.Data.Armor.Values.OrderBy(a => a.UniqueID, StringComparer.Ordinal).ToList() ?? new();
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.BeginCombo("##missile-armour", _draft.Armor?.UniqueID ?? "(none)"))
+            {
+                if (ImGui.Selectable("(none)", _draft.Armor == null))
+                    _draft.Armor = null;
+                foreach (var armour in armours)
+                {
+                    if (ImGui.Selectable(armour.UniqueID, ReferenceEquals(armour, _draft.Armor)) && !ReferenceEquals(armour, _draft.Armor))
+                    {
+                        _draft.Armor = armour;
+                        if (_draft.ArmorThickness_mm <= 0)
+                            _draft.ArmorThickness_mm = 2;
+                    }
+                }
+                ImGui.EndCombo();
+            }
+            if (_draft.Armor == null)
+                return;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.InputFloat("Thickness (mm)##armour-mm", ref _draft.ArmorThickness_mm, 0.5f, 5f, "%.1f"))
+                _draft.Clamp();
+            ImGui.TextColored(Styles.DescriptiveColor, $"Skin {_armorMass_kg:0.0} kg");
+        }
+
         void Readouts(MissilePerformance p, MissileBodyGeometry body, List<(ComponentDesign design, int count)> components, double fuelDensity)
         {
             foreach (var error in MissileBody.Validate(components))
@@ -419,7 +459,7 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             ImGui.TextColored(Styles.DescriptiveColor, "Diameter");
             ImGui.TableNextColumn();
-            ImGui.Text($"{body.Diameter_m * 1000:0} mm");
+            ImGui.Text(_draft.ArmorThickness_m > 0 ? $"{(body.Diameter_m + 2 * _draft.ArmorThickness_m) * 1000:0} mm (with armour)" : $"{body.Diameter_m * 1000:0} mm");
 
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
@@ -485,7 +525,8 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-launchers", ref _hideObsoleteLaunchers);
             var launchers = _launchers.Where(l => !_hideObsoleteLaunchers || !l.IsObsolete);
-            var results = MissileLauncherFit.CheckAll(launchers, body.Diameter_m, body.Length_m);
+            // The armour skin is outside the body: a launcher sees it (OrdnanceDesign.BodyDiameter_m).
+            var results = MissileLauncherFit.CheckAll(launchers, body.Diameter_m + 2 * _draft.ArmorThickness_m, body.Length_m + _draft.ArmorThickness_m);
             if (results.Count == 0)
             {
                 ImGui.TextDisabled("The faction has no missile launcher designs.");
