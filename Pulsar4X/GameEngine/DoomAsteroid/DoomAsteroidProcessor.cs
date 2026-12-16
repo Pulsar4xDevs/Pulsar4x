@@ -65,8 +65,12 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         var at = asteroid.StarSysDateTime;
         // The strike first, so the slice's Hit Replay carries its cinematic; neither depends on the other.
         var strike = DoomAsteroidStrike.Run(asteroid);
+        // The slice's sea is the target's generated surface at the impact point (the strike's), when there is one.
+        double ocean = strike != null && asteroid.Manager.TryGetEntityById(doom.TargetBodyId, out var target)
+            ? EarthImpactSlice.OceanAt(Pulsar4X.Colonies.Impact.ColonyImpact.SurfaceOf(target), strike.ImpactUp)
+            : EarthImpactSlice.OceanRealM;
         var outcome = EarthImpactSlice.Resolve(game.Damage, game.StartingGameData, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
-            unchecked((ulong)asteroid.Manager.RNG.NextInt64()), cinematic: strike?.Cinematic);
+            unchecked((ulong)asteroid.Manager.RNG.NextInt64()), cinematic: strike?.Cinematic, oceanRealM: ocean);
         double energyMt = 0.5 * doom.MassKg * doom.ImpactSpeedMs * doom.ImpactSpeedMs / 4.184e15;
         // The briefed factions get the event too, so a faction log that halts on it (the player's, in the client) stops the clock.
         var briefed = DoomAsteroidComms.Outcome(asteroid, null, at);
