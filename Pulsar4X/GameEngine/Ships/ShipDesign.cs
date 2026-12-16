@@ -244,6 +244,16 @@ namespace Pulsar4X.Ships
         [JsonIgnore]
         internal FactionInfoDB? LayoutFaction { get; set; }
 
+        /// <summary>
+        /// The armour material the structural supports are made of (an id in the faction's armour list). Null (as in saves from before
+        /// supports): <see cref="ShipSupports.DefaultMaterialId"/>. See <see cref="ShipSupports"/>.
+        /// </summary>
+        public string? SupportMaterialId { get; set; }
+
+        /// <summary>The structural supports' mass, kg, as <see cref="Recalculate"/> last worked it out (part of <see cref="MassPerUnit"/>).</summary>
+        [JsonIgnore]
+        public double SupportMassKg { get; private set; }
+
         /// <summary>Hull diameter in metres. Null works it out from the volume and the style's aspect (see <see cref="ShipDesignLayout.HullFor"/>).</summary>
         public double? HullDiameterM { get; set; }
 
@@ -386,15 +396,23 @@ namespace Pulsar4X.Ships
 
             }
             DamageProfileDB = new EntityDamageProfileDB(Components, Armor);
-            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, ShipDesignLayout.DataFor(faction));
+            var data = ShipDesignLayout.DataFor(faction);
+            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
             MassPerUnit += (long)Math.Round(armorMass);
+            LayoutFaction = faction;
+            RefreshLayout(data);
+            // The structural supports follow the layout: their mass, and their material as a resource cost.
+            SupportMassKg = ShipSupports.Of(this, Layout, faction.Data, data).Sum(s => s.MassKg);
+            MassPerUnit += (long)Math.Round(SupportMassKg);
+            var supportMaterial = ShipSupports.MaterialOf(this, faction.Data);
+            if (supportMaterial != null && SupportMassKg > 0 && faction.Data.CargoGoods.GetAny(supportMaterial.ResourceID) is { MassPerUnit: > 0 } supportResource)
+                MaterialCosts[supportMaterial.ResourceID] = MaterialCosts.GetValueOrDefault(supportMaterial.ResourceID)
+                                                            + (long)Math.Ceiling(SupportMassKg / supportResource.MassPerUnit);
             MineralCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             MaterialCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             ComponentCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             IndustryPointCosts = (long)(MassPerUnit * 0.1);
             EnergyCost = IndustryPointCosts * faction.Data.EnergyPerPoint(IndustryTypeID);
-            LayoutFaction = faction;
-            RefreshLayout(ShipDesignLayout.DataFor(faction));
         }
 
         /// <summary>
@@ -529,6 +547,7 @@ namespace Pulsar4X.Ships
                 LayoutStyleId = LayoutStyleId,
                 LayoutStyleOverrides = LayoutStyleOverrides,
                 HullDiameterM = HullDiameterM,
+                SupportMaterialId = SupportMaterialId,
             };
 
             return newDesign;

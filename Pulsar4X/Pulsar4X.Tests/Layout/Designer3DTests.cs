@@ -177,4 +177,77 @@ public class Designer3DTests
             Assert.That(held, Is.LessThanOrEqualTo(volume * (1 + 1e-6)).And.GreaterThan(0.5 * volume));
         }
     }
+
+    /// <summary>
+    /// Item 7: every part inside the hull rests on a support of four struts across the gap to the part aft of it; the struts are light
+    /// (a few per cent of the ship at most), part of the design's mass, and in the damage scene as structure: plan strips, a module
+    /// and four cylinders along the ship.
+    /// </summary>
+    [TestCase("Sanctum Adroit Gunship")]
+    [TestCase("Freighter")]
+    public void Supports_HoldTheParts_AreLight_AndAreInTheMassAndTheScene(string name)
+    {
+        var design = Stock(name);
+        var layout = design.GetOrCreateLayout(_store)!;
+        var supports = ShipSupports.Of(design, layout, _info.Data, _store);
+        Assert.That(supports, Is.Not.Empty);
+        Assert.That(design.SupportMassKg, Is.EqualTo(supports.Sum(s => s.MassKg)).Within(1e-6));
+        Assert.That(design.SupportMassKg / design.MassPerUnit, Is.GreaterThan(0.0005).And.LessThan(0.05), "light but not nothing");
+        var slots = layout.Slots.ToDictionary(s => s.SlotId);
+        foreach (var s in supports)
+        {
+            Assert.That(slots[s.ForeSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
+            Assert.That(slots[s.AftSlotId].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
+            Assert.That(s.StrutDiameterM, Is.GreaterThanOrEqualTo(ShipSupports.MinStrutDiameterM - 1e-9));
+            Assert.That(s.LoadKg, Is.GreaterThanOrEqualTo(design.Components.Min(c => c.design.MassPerUnit)));
+        }
+
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        foreach (var s in supports)
+        {
+            Assert.That(scene.Slices[0].Blocks.Where(b => b.SlotId == s.Id).Select(b => b.Contents), Is.EqualTo(new[] { BlockContents.Structure, BlockContents.Structure }));
+            Assert.That(scene.Slices[0].Blocks.Where(b => b.SlotId == s.Id).Sum(b => b.MassKg), Is.EqualTo(s.MassKg).Within(1e-6));
+            Assert.That(scene.Modules!.Single(m => m.SlotId == s.Id).Role, Is.EqualTo(ModuleRole.Structure));
+            var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == s.Id).ToList();
+            Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
+            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder && v.Solid.AxisM.X == 1), Is.True, "struts run along the ship");
+        }
+    }
+
+    /// <summary>Item 7: the support material is chosen like armour: it sets their mass, and its resource is in the design's cost.</summary>
+    [Test]
+    public void SupportMaterial_SetsTheirMass_AndIsInTheCost()
+    {
+        var design = Copy("Sanctum Adroit Gunship");
+        design.Recalculate(_info);
+        double aluminium = design.SupportMassKg;
+        long massWithAluminium = design.MassPerUnit;
+        Assert.That(design.MaterialCosts.ContainsKey("aluminium"), Is.True);
+
+        design.SupportMaterialId = "stainless-steel-armor";
+        design.Recalculate(_info);
+        Assert.That(design.SupportMassKg, Is.GreaterThan(aluminium), "steel struts are heavier than aluminium ones");
+        Assert.That(design.MassPerUnit - massWithAluminium, Is.EqualTo((long)Math.Round(design.SupportMassKg) - (long)Math.Round(aluminium)).Within(1));
+        Assert.That(design.MaterialCosts.ContainsKey("stainless-steel"), Is.True);
+        Assert.That(design.Clone(_info).SupportMaterialId, Is.EqualTo("stainless-steel-armor"));
+    }
+
+    /// <summary>Item 7: a hit on a support is kept on the ship with the armour plates' damage; no part is lost by it.</summary>
+    [Test]
+    public void ASupportsDamage_IsKeptWithTheArmourPlates()
+    {
+        var planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var ship = ShipFactory.CreateShip(Stock("Sanctum Adroit Gunship"), _faction, planet, "Support Damage Test");
+        int parts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        var scene = ShipSceneBuilder.Build(ship);
+        string support = scene.Modules!.First(m => ShipSupports.IsSupportSlot(m.SlotId)).SlotId;
+
+        DamageResultApplier.Apply(ship, new DamageResult(DamageStatus.Completed, "test",
+            new[] { new ComponentDamage(support, 1f, 0.4f, false) }, Array.Empty<Breach>(), Array.Empty<DebrisBody>()));
+
+        Assert.That(ShipArmor.GetArmorPlateHealth(ship, support), Is.EqualTo(0.4f));
+        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents, Has.Count.EqualTo(parts));
+        ShipFactory.DestroyShip(ship);
+    }
 }

@@ -60,6 +60,9 @@ namespace Pulsar4X.Client
         private float _armorThickness = 10;
         private ArmorBlueprint? _armor;
         private double _armorMass = 0;
+        // The structural supports' material (an index into the armour list) and their mass (ShipSupports).
+        private int _supportIndex = 0;
+        private double _supportMass = 0;
 
 
 
@@ -252,6 +255,7 @@ namespace Pulsar4X.Client
             _armor = _workingDesign.Armor.type;
             _armorIndex = _armorSelection.IndexOf(_armor);
             _armorThickness = _workingDesign.Armor.thickness;
+            _supportIndex = Math.Max(0, _armorSelection.IndexOf(ShipSupports.MaterialOf(_workingDesign, _factionInfoDB.Data)!));
             DesignChanged = true;
             _dirty = false;
             _pendingDiscard = null;
@@ -424,7 +428,8 @@ namespace Pulsar4X.Client
                         SelectedDesignTanker,
                         layoutStyleId,
                         pins,
-                        layoutRules),
+                        layoutRules,
+                        _workingDesign?.SupportMaterialId),
                         result =>
                         {
                             if (!result.Accepted)
@@ -571,6 +576,7 @@ namespace Pulsar4X.Client
             {
                 IsValid = false
             };
+            _supportIndex = Math.Max(0, _armorSelection.IndexOf(ShipSupports.MaterialOf(_workingDesign, _factionInfoDB.Data)!));
             SelectedDesignObsolete = false;
             SelectedDesignTanker = false;
             SelectedExistingDesignID = String.Empty;
@@ -604,6 +610,7 @@ namespace Pulsar4X.Client
                 LayoutStyleId = source?.LayoutStyleId,
                 LayoutStyleOverrides = source?.LayoutStyleOverrides,
                 HullDiameterM = source?.HullDiameterM,
+                SupportMaterialId = source?.SupportMaterialId,
             };
             SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
             SelectedDesignObsolete = false;
@@ -686,6 +693,23 @@ namespace Pulsar4X.Client
                 ImGui.Text("Mass");
                 ImGui.TableNextColumn();
                 ImGui.Text(Stringify.Mass(_armorMass));
+
+                // The structural supports between the parts: their material (any armour material) and mass.
+                ImGui.TableNextColumn();
+                ImGui.Text("Supports");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Struts between the parts, sized to hold them at 3 g. Made of an armour material; they take damage like armour.");
+                ImGui.TableNextColumn();
+                if (ImGui.Combo("##Support Selection", ref _supportIndex, _armorNames, _armorNames.Length) && _workingDesign != null)
+                {
+                    _workingDesign.SupportMaterialId = _armorSelection[_supportIndex].UniqueID;
+                    MarkEdited();
+                }
+
+                ImGui.TableNextColumn();
+                ImGui.Text("Support mass");
+                ImGui.TableNextColumn();
+                ImGui.Text(Stringify.Mass(_supportMass));
 
                 ImGui.SameLine();
                 ImGui.EndTable();
@@ -1402,6 +1426,10 @@ namespace Pulsar4X.Client
 
             _armorMass = ShipDesign.ArmorMass(SelectedComponents, (_armor, _armorThickness), _factionInfoDB.Data.CargoGoods, ShipDesignLayout.DataFor(_factionInfoDB));
             mass += (long)Math.Round(_armorMass);
+            _supportMass = _workingDesign != null
+                ? ShipSupports.Of(_workingDesign, _workingDesign.Layout, _factionInfoDB.Data, ShipDesignLayout.DataFor(_factionInfoDB)).Sum(st => st.MassKg)
+                : 0;
+            mass += (long)Math.Round(_supportMass);
 
             _volume = volume;
             _massDry = mass;

@@ -46,6 +46,9 @@ public static class ShipSceneBuilder
     /// <summary>Slot id prefix of the armour plates: "armor.&lt;edge&gt;" or "armor.&lt;edge&gt;.&lt;piece&gt;". Pulsar does not map them to components.</summary>
     public const string ArmorPrefix = "armor.";
 
+    /// <summary>The design id of the structural supports' modules (<see cref="ShipSupports"/>): they are no component.</summary>
+    public const string SupportDesignId = "structural-support";
+
     /// <summary>A slanted outline edge is cut into pieces no longer than this, metres...</summary>
     public const double SlantPieceM = 0.5;
 
@@ -123,6 +126,45 @@ public static class ShipSceneBuilder
             AddArmor(blocks, outline, t, depth, armor);
         }
 
+        // The structural supports (ShipSupports): in the plan, a strip along each side of the gap a support spans (two of its four
+        // struts seen from above); in 3D, its four struts as cylinders along the ship.
+        var supports = ShipSupports.Of(design, layout, design.LayoutFaction?.Data, data);
+        var supportVolumes = new List<ModuleVolume3D>();
+        if (supports.Count > 0)
+        {
+            // The material's resource, as a component of it would be (armour keys are the plates'); the default material without a PartMat.
+            var supportMaterial = ShipSupports.MaterialOf(design, design.LayoutFaction?.Data)!;
+            var support = DamageMaterials.FromShape(MaterialTable.PartMatIdOf(data, supportMaterial.ResourceID) != null
+                ? table.ProfileOf(supportMaterial.ResourceID)
+                : table.PartMatProfile(MaterialKeys.DefaultMaterialId));
+            materials[support.Key] = support;
+            foreach (var s in supports)
+            {
+                var r = s.PlanRect;
+                double d = Math.Min(s.StrutDiameterM, r.Width / 2);
+                double offset = Math.Max(0, r.Width / 2 - d / 2);
+                double z = Math.Min(offset, depth / 2 - d / 2);
+                double volume = s.StrutAreaM2 * r.Length;
+                foreach (int side in new[] { 1, -1 })
+                {
+                    double y = r.Centre.Y + side * offset;
+                    blocks.Add(new SceneBlock(s.Id, BlockShape.Rectangle, new Rect2d(r.MinX, y - d / 2, r.Length, d), support.Key,
+                        BondKind.Welded, BlockContents.Structure, s.MassKg / 2));
+                    foreach (int up in new[] { 1, -1 })
+                    {
+                        var centre = new Vec3d(r.Centre.X, y, up * z);
+                        supportVolumes.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(r.Length / 2, d / 2, d / 2), support.Key,
+                            s.MassKg / ShipSupports.StrutsPerSupport, BlockContents.Structure)
+                        {
+                            ZoneId = "strut",
+                            VolumeM3 = volume,
+                            Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(1, 0, 0), r.Length, d, d, volume),
+                        });
+                    }
+                }
+            }
+        }
+
         var outlineM = outline.Vertices.Select(v => new Vec2d(v.X, v.Y)).ToList();
         double hx = outlineM.Max(v => Math.Abs(v.X)), hy = outlineM.Max(v => Math.Abs(v.Y));
         // The slice size comes from structure only (a contents block lies inside its component's placement), so the
@@ -140,8 +182,12 @@ public static class ShipSceneBuilder
         var slice = new SceneSlice(PlanSliceId, 2 * hx, 2 * hy, depth, outlineM, blocks);
         var materialList = materials.Values.ToList();
         var modules = Modules(live, data);
+        foreach (var s in supports.OrderBy(s => s.Id, StringComparer.Ordinal))
+            modules.Add(new SceneModule(s.Id, SupportDesignId, "Support " + s.Id.Substring(ShipSupports.SlotPrefix.Length), ModuleRole.Structure,
+                s.MassKg, s.StrutAreaM2 * s.PlanRect.Length * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
         var hull = HullOf(outlineM, depth);
         StackRadially(volumes, storedVolumes, layout, live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal));
+        volumes.AddRange(supportVolumes);
         var geometry = Geometry3D(slice, volumes, armor, t);
         string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },

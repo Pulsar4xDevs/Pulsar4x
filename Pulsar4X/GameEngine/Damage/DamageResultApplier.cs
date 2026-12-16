@@ -30,7 +30,7 @@ public sealed record DamageApplication(DamageResult Result, int ComponentsDamage
 public static class DamageResultApplier
 {
     /// <summary>
-    /// Sets each reported slot's health (slots the ship does not have are ignored, except armour plates, "armor.*", which go to <see cref="ShipArmorDamageDB"/>), removes components at 0 health,
+    /// Sets each reported slot's health (slots the ship does not have are ignored, except armour plates, "armor.*", and structural supports, "support.*", which go to <see cref="ShipArmorDamageDB"/>), removes components at 0 health,
     /// destroys the ship when none are left, else recalculates it. A cancelled or failed result changes nothing.
     /// First, while every tank is still aboard, the contents the engine reports lost come off the ship's stores (<see cref="TakeContentsLost"/>).
     /// The structure it reports burned is counted (<see cref="DamageApplication.StructureLostKg"/>) but not taken off the ship: a fire
@@ -54,8 +54,8 @@ public static class DamageResultApplier
         {
             if (!instances.BySlot.TryGetValue(change.SlotId, out var component))
             {
-                // An armour plate: kept on the ship below, never counted as a component.
-                if (ShipArmor.IsArmorSlot(change.SlotId))
+                // An armour plate or a structural support: kept on the ship below, never counted as a component.
+                if (ShipArmor.IsArmorSlot(change.SlotId) || ShipSupports.IsSupportSlot(change.SlotId))
                     (plates ??= new List<ComponentDamage>()).Add(change);
                 continue;
             }

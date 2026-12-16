@@ -270,7 +270,8 @@ public class DamageGameTests
         var scene = ShipSceneBuilder.Build(ship);
         var blocks = scene.Slices.Single().Blocks;
         // A component cut into zones has several blocks: compare the slots, not the blocks.
-        Assert.That(blocks.Where(b => b.Contents != BlockContents.Armor).Select(b => b.SlotId).Distinct(), Is.EquivalentTo(Parts(ship).BySlot.Keys));
+        // The structural supports (ShipSupports) are no component.
+        Assert.That(blocks.Where(b => b.Contents != BlockContents.Armor && !ShipSupports.IsSupportSlot(b.SlotId)).Select(b => b.SlotId).Distinct(), Is.EquivalentTo(Parts(ship).BySlot.Keys));
         Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
         if (_design.Armor.type != null && _design.Armor.thickness > 0)
             Assert.That(blocks.Count(b => b.Contents == BlockContents.Armor), Is.GreaterThanOrEqualTo(scene.Slices.Single().ArmorOutlineM.Count),
@@ -331,8 +332,8 @@ public class DamageGameTests
             Assert.That(record.Scene.ArmorOutlineM, Is.Not.Empty);
             Assert.That(record.Replay!.Frames.Single().Rays, Is.Not.Empty, "the simple engine records its path when a replay is wanted");
             Assert.That(record.ComponentsDamaged, Is.EqualTo(applied.ComponentsDamaged).And.GreaterThan(0));
-            // Armour plates (armor.*) are in the result too, but a replay's slots are components.
-            foreach (var change in applied.Result.Components.Where(c => !ShipArmor.IsArmorSlot(c.SlotId)))
+            // Armour plates (armor.*) and structural supports (support.*) are in the result too, but a replay's slots are components.
+            foreach (var change in applied.Result.Components.Where(c => !ShipArmor.IsArmorSlot(c.SlotId) && !ShipSupports.IsSupportSlot(c.SlotId)))
             {
                 var slot = record.Slots.Single(s => s.SlotId == change.SlotId);
                 Assert.That(slot.HealthBefore, Is.EqualTo(change.PriorHealth), slot.SlotId);

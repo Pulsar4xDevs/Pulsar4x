@@ -181,7 +181,8 @@ public class DamageSim3DPluginTests
         var replay = record!.Replay!;
         Assert.That(record.EngineId, Is.EqualTo(EngineId));
         Assert.That(replay.Model, Is.Not.Null, "contract 1.5.0 records cross the plugin boundary");
-        Assert.That(replay.Model!.Modules.Select(m => m.SlotId), Is.SubsetOf(ship.GetDataBlob<ComponentInstancesDB>().BySlot.Keys));
+        // Its modules are the ship's parts and its structural supports.
+        Assert.That(replay.Model!.Modules.Select(m => m.SlotId).Where(id => !ShipSupports.IsSupportSlot(id)), Is.SubsetOf(ship.GetDataBlob<ComponentInstancesDB>().BySlot.Keys));
         Assert.That(replay.Shots!.Count, Is.EqualTo(3));
         Assert.That(replay.Shots.Count(s => s.FirstImpact != null), Is.GreaterThan(0), string.Join(", ", replay.Shots.Select(s => s.Verdict)));
         Assert.That(replay.Modules!.Count, Is.EqualTo(replay.Model.Modules.Count));
