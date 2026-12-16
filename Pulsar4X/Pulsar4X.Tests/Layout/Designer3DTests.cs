@@ -295,6 +295,23 @@ public class Designer3DTests
     }
 
     /// <summary>
+    /// designer-fixes: the Ob'enn Dropship's four warp drives once hung the scene build (a ring placed aft of another was, by
+    /// rounding, still "touching" it, for ever). It builds, each drive's ring in its own place.
+    /// </summary>
+    [Test]
+    public void FourWarpDrives_BuildWithoutHanging_EachRingInItsOwnPlace()
+    {
+        var design = Stock("Ob'enn Dropship");
+        var build = System.Threading.Tasks.Task.Run(() => ShipSceneBuilder.BuildForDesign(design, _store));
+        Assert.That(build.Wait(TimeSpan.FromSeconds(60)), Is.True, "the scene build finishes");
+        var scene = build.Result!;
+        var drives = scene.Modules!.Where(m => m.Role == ModuleRole.WarpDrive).ToList();
+        Assert.That(drives, Has.Count.EqualTo(4));
+        var ringXs = drives.Select(d => scene.Geometry3D!.Modules.First(v => v.SlotId == d.SlotId && v.ZoneId == "warp-ring").CenterM.X).ToList();
+        Assert.That(ringXs, Is.Unique, "the rings stand in a row");
+    }
+
+    /// <summary>
     /// Item 9: the Component Designer's 3D view: a part alone, from the designer's live draft, becomes a model of its zones' solids
     /// at its own footprint, holding its volume (nothing caps it), framed by its solids.
     /// </summary>

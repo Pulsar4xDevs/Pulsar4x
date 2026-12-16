@@ -669,8 +669,10 @@ public static class ShipSceneBuilder
             // Beads 4/3 of a tube radius apart hold a torus's volume between them.
             int beads = Math.Clamp((int)Math.Ceiling(1.5 * Math.PI * radius / guess), 12, 120);
             double r = Math.Cbrt(3 * ringVolume / (4 * Math.PI * beads));
+            // A ring moved aft of another sits exactly its spacing away; rounding could make that "touching" again and loop for ever
+            // (four drives on the Ob'enn Dropship did), so a ring only moves when it is clearly too close.
             for (int k = 0; k < placed.Count; k++)
-                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].TubeRadius + r))
+                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].TubeRadius + r) - 1e-9)
                 {
                     x = placed[k].X - 1.2 * (placed[k].TubeRadius + r);
                     k = -1;
