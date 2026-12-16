@@ -1434,9 +1434,13 @@ namespace Pulsar4X.Client
                     ? "drag: orbit   right drag: pan   wheel: zoom. Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model)."
                     : "Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model).");
             else
-            draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
-                ? "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. The engine places modules itself: not the designer's layout."
-                : "The engine places modules itself: not the designer's layout.");
+            {
+                string layout = model.Modules.Any(m => m.Solids != null)
+                    ? "Hull and modules as the designer laid them out."
+                    : "The engine places modules itself: not the designer's layout.";
+                draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1),
+                    help ? "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. " + layout : layout);
+            }
             draw.PopClipRect();
         }
 

@@ -71,6 +71,8 @@ public class ParticleMaterialBlueprint : Blueprint
     public double StoichO2PerKg;
     /// <summary>The material is an oxidiser (oxygen).</summary>
     public bool Oxidiser;
+    /// <summary>For an oxidiser: kg of O2 it gives off per kg leaked (liquid oxygen 1, high-test peroxide about 0.47). 0: not given.</summary>
+    public double OxidiserFraction;
     /// <summary>PartMat id of what burning this material makes (a metal's oxide: ceramic for aluminium's alumina, titania, ...);
     /// all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it. Empty: a hydrocarbon (the engine splits it into water and
     /// carbon dioxide).</summary>

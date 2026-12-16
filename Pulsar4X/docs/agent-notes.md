@@ -245,3 +245,7 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 ### Ground strikes ignore the air
 
 2026-12-16, job impact-entry. `GroundStrike.ImpactSpeeds` (`GameEngine/Weapons/GroundStrike/GroundStrike.cs`) gives a kinetic round its fired speed plus the fall, with no drag. `AtmosphericEntry` (plans/colony-impact.md §4.2) says Earth's air slows a 10 t tungsten sphere from 10.2 to 4.2 km/s and stops small slugs. The bombardment cinematic draws the slowing but the damage uses the fired speed (§4.3). Whether strikes should take the air is a design question. Not changed.
+
+### Saves from before 2026-12-12 no longer load
+
+2026-12-16, job ds3d-placed-hulls. `PhasePoint` moved from `GameEngine.Damage` to `Pulsar4X.Blueprints` (`e5700c83e`), and a save keeps the old `$type` (`FactionInfoDB` ... `LockedArmor.<armour>.TriplePoint`). Loading any save in Jon's Saves folder from 2026-12-05 or 2026-12-11 (`GameSetup.LoadSave`) throws `Could not find type 'GameEngine.Damage.PhasePoint'`. A type-name map in the save's serialisation binder would let them load. Not changed.

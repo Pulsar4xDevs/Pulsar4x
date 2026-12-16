@@ -552,6 +552,7 @@
       "LiquidSoundSpeed": 900,
       "VapourHeatCapacity": 650,
       "Oxidiser": true,
+      "OxidiserFraction": 1,
       "Source": "Liquid oxygen. NIST Chemistry WebBook: boiling 90.19 K, heat of vaporisation 213 kJ/kg, liquid density 1141, liquid cp 1.70 kJ/(kg K), triple point 54.36 K, heat of fusion 13.9 kJ/kg, liquid sound speed about 900 m/s. Vapour cv = 2.5 R/M (diatomic). Oxidiser."
     }
   },

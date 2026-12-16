@@ -72,6 +72,8 @@ namespace Pulsar4X.Ships.Shapes
         public double? StoichO2PerKg { get; init; }
         /// <summary>The material is an oxidiser (oxygen).</summary>
         public bool Oxidiser { get; init; }
+        /// <summary>For an oxidiser: kg of O2 per kg leaked. Null: not given.</summary>
+        public double? OxidiserFraction { get; init; }
         /// <summary>PartMat id of what burning it makes (a metal's oxide). Null: a hydrocarbon, or it does not burn.</summary>
         public string? CombustionProduct { get; init; }
 
@@ -110,6 +112,7 @@ namespace Pulsar4X.Ships.Shapes
                 IgnitionTemperature = Given(blueprint.IgnitionTemperature),
                 StoichO2PerKg = Given(blueprint.StoichO2PerKg),
                 Oxidiser = blueprint.Oxidiser,
+                OxidiserFraction = Given(blueprint.OxidiserFraction),
                 CombustionProduct = string.IsNullOrEmpty(blueprint.CombustionProduct) ? null : blueprint.CombustionProduct,
             };
         }
@@ -266,6 +269,9 @@ namespace Pulsar4X.Ships.Shapes
                 IgnitionTemperature = ignition,
                 StoichO2PerKg = o2,
                 Oxidiser = dominant.Profile.Oxidiser,
+                // An oxidiser blend gives off its oxidiser parts' O2 per kg of blend.
+                OxidiserFraction = dominant.Profile.Oxidiser && parts.Any(p => p.Profile.OxidiserFraction != null)
+                    ? parts.Sum(p => p.Fraction * (p.Profile.OxidiserFraction ?? 0)) : null,
                 CombustionProduct = product,
             };
         }

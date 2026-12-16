@@ -23,6 +23,20 @@ namespace Pulsar4X.Client
             return _testHit == null ? _testHitProblem ?? "no test hit" : _testHitProblem;
         }
 
+        /// <summary>The DamageSim3D test hit with <paramref name="hits"/> on <paramref name="ship"/>, shown; the reason it gave nothing, or null.</summary>
+        internal string? AutotestRunTestHit(Pulsar4X.Engine.Entity ship, System.Collections.Generic.IReadOnlyList<Pulsar4X.Damage.Abstractions.DamageEvent> hits)
+        {
+            var game = Pulsar4X.Client.Host.GameLifecycle.Instance?.Game;
+            if (game == null)
+                return "no game";
+            _testHit = DamageSim3DTestHit.Run(game, ship, TestHitSequence, out _testHitProblem, hits);
+            if (_testHit == null)
+                return _testHitProblem ?? "no test hit";
+            Select(_testHit);
+            _missing = null;
+            return _testHitProblem;
+        }
+
         /// <summary>Set to press "Maximise" or "Restore size" on the next draw (it must happen inside the window).</summary>
         bool _autotestToggleMaximised;
 
@@ -75,7 +89,7 @@ namespace Pulsar4X.Client
         /// <summary>Moves the step slider: 0 is before the hit, a negative step the last one.</summary>
         internal void AutotestSetStep(int step)
         {
-            var r = _records.FirstOrDefault(x => x.Sequence == _selectedSequence);
+            var r = _selectedSequence == TestHitSequence ? _testHit : _records.FirstOrDefault(x => x.Sequence == _selectedSequence);
             _step = step < 0 && r != null ? StepCount(r) : System.Math.Max(0, step);
             _playing = false;
         }

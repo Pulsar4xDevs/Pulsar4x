@@ -775,3 +775,24 @@ and `SpanTo` and its own `MaterialKey`. A bipropellant tank is two such blocks, 
 * §9.5 asks Marie for a placed ship (stations, bulkheads, module solids).
 * Not done: the engine side of §9.5; `HullOf` still gives a narrow section a half-height of its half-width (parts there can stand
   above it) and a lopsided outline a symmetric hull (open question 10).
+
+**Placed ships (16 Dec 2026, branch `placed-hulls`; wrapper branch `placed-hulls`; not played).**
+
+* Engine vendored at c993db1 (Marie's placed-ship API of §9.5, phase 7 contents and metal fire, oxygen-aware fire). Wrapper 0.8.0
+  (old blobs drop once, health kept; checked by saving a ship with a 0.7.0 blob, loading it and hitting it).
+* Contract 1.7.0 (init-only or new): `MaterialProfile.OxidiserFraction` (basemod lox 1, blended by mass, in the scene hash only when
+  set); `ReplayModule3D.Solids` (`ReplaySolid3D`).
+* Hull: stations from the slice's armour outline, port and starboard apart (open question 10's lopsided outline); Z half is the larger
+  |Y| at the station, at most D/2, at least 5 mm; ends narrower than 1 cm are points. Bulkheads: the old shares (0.05, 0.32, 0.64,
+  0.84 of the length) moved into the nearest gap between placed components, dropped if within 0.5 m of an end or another bulkhead.
+* Components: each block's `ZoneSolid3D` as a `SolidSpec`; a store's fuel and cargo blocks are contents blocks with their own
+  material (a biprop tank's fuel aft, its oxidiser fore); a block without a solid is a box of its bounding box. `ContentsKey` is
+  the fuel's own key; `SelfOxidisedFraction` from the blocks' `OxidiserFraction`; burnable mass is the non-goods blocks with a heat
+  of combustion and a combustion product. A ship the engine refuses (`ValidatePlaced`) or a scene without a hull keeps the octagon,
+  and the reason is logged once per scene.
+* Contents lost for a placed module: the engine's lost share per material key, applied to Pulsar's goods of that key (the engine
+  fills a block to its volume, so its kg are not the ship's). Fire options `ds3d.fire.oxygenExponent`, `.enrichedFlameGainK`,
+  `.enrichedIgnitionDrop` (Marie's defaults 1, 800 K, 0.25).
+* Hit Replay X-ray: a placed module is drawn as its solids (contents tinted), with METAL FIRE and LOST callouts. Dev autotest
+  `--dev-autotest-placed-hulls` (Truman, Tachi, Tanker; test hits plus two slugs into a biprop tank).
+* Not done: designer bulkheads (Pulsar has no bulkhead data); the engine taking Pulsar's contents mass (engine request).

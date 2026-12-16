@@ -19,6 +19,11 @@ namespace Pulsar4X.Client
     {
         public const string EngineId = "damagesim3d";
 
+        /// <summary>The last <see cref="Run"/>'s result and its wall time (scene preparation and resolve), for the dev autotest's log.</summary>
+        public static DamageResult? LastResult { get; private set; }
+
+        public static TimeSpan LastWallTime { get; private set; }
+
         /// <summary>
         /// The ship it shoots at: the local player's ship with the most component slots, else any ship's; null when there is none.
         /// </summary>
@@ -56,7 +61,8 @@ namespace Pulsar4X.Client
         /// Resolves <see cref="Hits"/> on <paramref name="ship"/> with the DamageSim3D engine and returns the replay record, or
         /// null and why not (the plugin is missing, the engine declined the scene).
         /// </summary>
-        public static DamageReplayRecord? Run(Game game, Entity ship, long sequence, out string? problem)
+        /// <param name="hits">The hits, ship frame; null for <see cref="Hits"/>.</param>
+        public static DamageReplayRecord? Run(Game game, Entity ship, long sequence, out string? problem, IReadOnlyList<DamageEvent>? hits = null)
         {
             problem = null;
             if (!game.Damage.Registry.TryGet(EngineId, out _))
@@ -66,12 +72,15 @@ namespace Pulsar4X.Client
             }
             var scene = ShipSceneBuilder.Build(ship);
             var plan = DamageReplayRecord.SnapshotOf(scene);
-            var hits = Hits(plan.WidthM);
+            hits ??= Hits(plan.WidthM);
             var engine = game.Damage.Registry.Create(EngineId, new DamageEngineContext(new Dictionary<string, string>(), 1, null));
             DamageResult result;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             using (var prepared = engine.PrepareScene(scene, null))
                 result = engine.Resolve(prepared, new DamageBatch(ship.Id.ToString(), 1, hits, ship.StarSysDateTime),
                     new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)));
+            LastWallTime = watch.Elapsed;
+            LastResult = result;
             if (result.Status == DamageStatus.Failed || result.Replay == null)
             {
                 problem = $"DamageSim3D gave no replay: {result.Status} {result.Message}";

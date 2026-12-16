@@ -35,6 +35,8 @@ namespace Pulsar4X.Client
         const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
         /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
         public const string BombardFlag = "--dev-autotest-bombard";
+        /// <summary>With <see cref="Flag"/>: the DamageSim3D X-ray of the Truman, the Tachi and the Tanker, a hit on the Tanker's tank (<see cref="PlacedHullsScript"/>).</summary>
+        public const string PlacedHullsFlag = "--dev-autotest-placed-hulls";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -66,14 +68,17 @@ namespace Pulsar4X.Client
 
         public static bool BombardFrom(string[] args) => args.Any(a => string.Equals(a, BombardFlag, StringComparison.OrdinalIgnoreCase));
 
-        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false)
+        public static bool PlacedHullsFrom(string[] args) => args.Any(a => string.Equals(a, PlacedHullsFlag, StringComparison.OrdinalIgnoreCase));
+
+        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
+            bool placedHulls = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (placedHulls ? PlacedHullsScript() : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -452,6 +457,113 @@ namespace Pulsar4X.Client
             }
             foreach (int w in Cinematic(viewer, "b01-bombard", "bombardment-cinematic"))
                 yield return w;
+        }
+
+        /// <summary>
+        /// The placed hulls play test (<see cref="PlacedHullsFlag"/>): in the MCRN Flashpoint start the Truman and the Tachi, in the
+        /// Warp Tech start the Tanker (the scenario's own ship of the design, fuelled, else one built new beside a colony), each given
+        /// the DamageSim3D test hit and one shot into each half of a bipropellant fuel tank, then the Hit Replay's Plan tab, its 3D
+        /// X-ray from four sides, and the Events and Modules tabs. Logs each batch's wall time and each shot's solve time. Nothing is applied.
+        /// </summary>
+        IEnumerable<int> PlacedHullsScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            foreach (var (scenario, designs) in new[]
+                     {
+                         (Scenario, new[] { "Truman-class Dreadnought", "Tachi-class Corvette" }),
+                         (ColonyScenario, new[] { "Tanker" }),
+                     })
+            {
+                Log($"Starting {scenario}");
+                var activation = lifecycle.QuickstartScenario(scenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+                var game = lifecycle.Game!;
+                game.Settings.EnforceSingleThread = true;
+                _state.ActivateGameUI(activation);
+                MainMenuItems.GetInstance().SetActive(false);
+                Log("Damage engines: " + string.Join(", ", game.Damage.Registry.Engines.Select(e => $"{e.Id} {e.Version}")));
+                foreach (var m in game.Damage.PluginMessages)
+                    Log("plugin: " + m);
+                yield return 30;
+                var viewer = DamageReplayWindow.GetInstance();
+                viewer.SetActive();
+                yield return SettleFrames;
+                foreach (string name in designs)
+                {
+                    var owner = game.Factions.Values.FirstOrDefault(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.Any(d => d.Name == name));
+                    if (owner == null)
+                    {
+                        Log($"No faction has the design {name}");
+                        continue;
+                    }
+                    var design = owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.First(d => d.Name == name);
+                    var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+                        .First().GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+                    // A ship of the design the scenario starts with (the Tanker I is full of methalox), else a new one.
+                    var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+                                   .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault()
+                               ?? ShipFactory.CreateShip(design, owner, planet, name + " (X-ray)");
+                    var scene = ShipSceneBuilder.Build(ship);
+                    var hits = DamageSim3DTestHit.Hits(DamageReplayRecord.SnapshotOf(scene).WidthM).Concat(TankHits(scene) ?? Array.Empty<Pulsar4X.Damage.Abstractions.DamageEvent>()).ToList();
+                    string tag = FileSafe(name.Split(' ')[0].Split('-')[0]).ToLowerInvariant();
+                    string? problem = viewer.AutotestRunTestHit(ship, hits);
+                    var result = DamageSim3DTestHit.LastResult;
+                    Log(FormattableString.Invariant($"{name}: {hits.Count} hits, {problem ?? "ok"}, {result?.EngineId} {result?.Status}, wall {DamageSim3DTestHit.LastWallTime.TotalMilliseconds:0.0} ms, solve µs per shot: ")
+                        + string.Join(", ", (result?.Replay?.Shots ?? Array.Empty<Pulsar4X.Damage.Abstractions.ReplayShot>()).Select(s => FormattableString.Invariant($"{s.SolveMicroseconds:0}"))));
+                    var model = result?.Replay?.Model;
+                    if (model != null)
+                        Log(FormattableString.Invariant($"{name}: model L {model.LengthM:0.00} beam {model.BeamM:0.00} H {model.HeightM:0.00}, {model.Plates.Count} plates ({model.Plates.Count(p => p.Bulkhead)} bulkhead), {model.Modules.Count} modules ({model.Modules.Count(m => m.Solids != null)} placed, {model.Modules.Sum(m => m.Solids?.Count ?? 0)} solids)"));
+                    foreach (var c in result?.ContentsLost ?? Array.Empty<Pulsar4X.Damage.Abstractions.ContentsLoss>())
+                        Log(FormattableString.Invariant($"{name}: contents lost {c.SlotId} {c.MaterialKey} {c.LostKg:0} kg"));
+                    foreach (var e in (result?.Replay?.Shots ?? Array.Empty<Pulsar4X.Damage.Abstractions.ReplayShot>()).SelectMany(s => s.Events)
+                                 .Where(e => e.Kind is "ContentsLost" or "MetalFire" or "FuelFire" or "FuelLeak"))
+                        Log($"{name}: event {e.Kind} {e.SlotId} {e.Note}");
+                    if (!viewer.AutotestMaximised)
+                        viewer.AutotestToggleMaximised();
+                    viewer.AutotestShowTab("Plan");
+                    yield return SettleFrames;
+                    Shot($"{tag}-plan");
+                    yield return 2;
+                    viewer.AutotestShowTab("3D X-ray");
+                    yield return SettleFrames;
+                    Shot($"{tag}-xray-iso");
+                    yield return 2;
+                    // The hull and the modules from above and from the side before the first shot (no rays), then low after it.
+                    foreach (var (view, yaw, pitch, step) in new[] { ("top", 90f, 89.5f, 0), ("side", 90f, 5f, 0), ("low", 210f, 18f, -1) })
+                    {
+                        viewer.AutotestSetStep(step);
+                        viewer.AutotestXRayView(yaw, pitch, view == "low" ? 0.8f : 1f);
+                        yield return SettleFrames;
+                        Shot($"{tag}-xray-{view}");
+                        yield return 2;
+                    }
+                    foreach (var tab in new[] { "Events", "Modules" })
+                    {
+                        viewer.AutotestShowTab(tab);
+                        yield return SettleFrames;
+                        Shot($"{tag}-{tab.ToLowerInvariant()}");
+                        yield return 2;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Two 0.5 kg slugs at 3 km/s from port into a bipropellant fuel tank (one into each half: the oxidiser block's middle and
+        /// the fuel block's), or null when the ship has no fuel tank with two fuel blocks.
+        /// </summary>
+        static IReadOnlyList<Pulsar4X.Damage.Abstractions.DamageEvent>? TankHits(Pulsar4X.Damage.Abstractions.ShipScene scene)
+        {
+            var tank = scene.Modules?.FirstOrDefault(m => m.Role == Pulsar4X.Damage.Abstractions.ModuleRole.FuelTank
+                && scene.Geometry3D!.Modules.Count(v => v.SlotId == m.SlotId && v.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Fuel) >= 2);
+            if (tank == null)
+                return null;
+            var port = new Pulsar4X.Damage.Abstractions.Vec3d(0, -1, 0);
+            return scene.Geometry3D!.Modules.Where(v => v.SlotId == tank.SlotId && v.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Fuel)
+                .Select(v => (Pulsar4X.Damage.Abstractions.DamageEvent)new Pulsar4X.Damage.Abstractions.KineticHit(
+                    new Pulsar4X.Damage.Abstractions.ImpactGeometry(null, new Pulsar4X.Damage.Abstractions.Vec3d(v.CenterM.X, v.CenterM.Y, 0) - port * 1000, port),
+                    0.5, port * 3000, SourceId: "dev-test-tank"))
+                .ToList();
         }
 
         /// <summary>
