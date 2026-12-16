@@ -199,7 +199,8 @@ public class LayoutSnapTests
     [Test]
     public void SnapSlot_OnALayout_KeepsTheBulkheadGapFromInternals_AndIgnoresItsMount()
     {
-        var slots = Warship();
+        // No turrets: amidships (item 11) they would be what the reactor snaps against.
+        var slots = Warship().Where(s => s.Category != CoreCategory.Weapons).ToList();
         var layout = new AutoLayoutSolver().Solve(slots, Hull, Balanced);
         var reactor = layout.Find("s5")!;
         // Drag the reactor 25 m out to port, clear of everything, as the designer would, then snap.

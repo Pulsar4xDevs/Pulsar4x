@@ -28,8 +28,13 @@ namespace Pulsar4X.Client.Host;
 /// in the composition root. After bringing a game up it hands the UI an engine-free
 /// <see cref="GameActivation"/>.
 /// </summary>
-public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
+public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColonySite3DView
 {
+    private readonly ColonySite3DView _colonySite3D = new();
+
+    /// <summary>The colony window's 3D layout view, from the running game.</summary>
+    public void DisplayColonySite3D(int colonyId, System.Numerics.Vector2 size) => _colonySite3D.Display(Game, colonyId, size);
+
     private readonly GlobalUIState _state;
     private readonly UserScenarioStore _userScenarios;
     private ModDataStore _modDataStore = new ();
@@ -387,7 +392,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 
     /// <summary>
     /// The ship damage engines the settings window offers: the registered ones a player may choose
-    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not SandSim, not the hidden simple fast path), or the simple engine
+    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not a retired engine, not the hidden simple fast path), or the simple engine
     /// alone when no other is registered.
     /// </summary>
     IReadOnlyList<DamageEngineInfo> ShipEngineChoices()

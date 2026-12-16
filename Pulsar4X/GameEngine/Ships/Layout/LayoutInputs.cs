@@ -94,6 +94,11 @@ public sealed record LayoutSlotInput
     public int ProtectPriority { get; init; }
     /// <summary>The slot this one is mounted on (a dish on a mast, a turret on a barbette), or null.</summary>
     public string? MountedOnSlotId { get; init; }
+    /// <summary>
+    /// An internal slot laid across the ship: on the centreline, as wide as the internal spine (its length follows from its area),
+    /// never turned. A shuttlebay with a door on each side.
+    /// </summary>
+    public bool SpansBeam { get; init; }
     /// <summary>A pinned slot keeps its placement across re-layouts; everything else flows around it.</summary>
     public bool Pinned { get; init; }
     /// <summary>The placement to keep when <see cref="Pinned"/>. When null the previous layout's placement is kept.</summary>
@@ -126,6 +131,13 @@ public sealed record LayoutSettings
     public double StraddleInsideFraction { get; init; } = 0.5;
     /// <summary>Default engine plume half angle.</summary>
     public double DefaultPlumeHalfAngleDeg { get; init; } = 15;
+    /// <summary>
+    /// A weapon whose volume is at least this share of all the slots' volume is large (job designer-3d item 11): it goes in the fore
+    /// or aft row instead of on a side, and a ship with exactly one carries it on the centreline at the bow as a spinal mount, its
+    /// other weapons clustered toward the bow round it. Smaller weapons go in mirrored pairs on the sides, from amidships out.
+    /// 0.08 by default: a stock laser is about 1% of its gunship.
+    /// </summary>
+    public double LargeWeaponShare { get; init; } = 0.08;
     /// <summary>A clear arc with no range runs this many times the slot's extent along the arc direction.</summary>
     public double DefaultArcRangeFactor { get; init; } = 3;
     /// <summary>Overlaps smaller than this (square metres) count as touching.</summary>

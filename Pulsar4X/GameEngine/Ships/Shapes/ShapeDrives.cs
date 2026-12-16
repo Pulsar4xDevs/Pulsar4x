@@ -96,13 +96,42 @@ namespace Pulsar4X.Ships.Shapes
         /// <paramref name="spec"/> with its drives applied for the property values in <paramref name="lookup"/>. The result has no
         /// drives left, so resolving it again changes nothing. Widths and rim thicknesses are set first, then each driven length:
         /// a zone given a new length stretches its own span and the rest of the envelope shrinks or grows evenly to make room, so
-        /// zones keep their order and nested zones stay inside the one holding them.
+        /// zones keep their order and nested zones stay inside the one holding them. Last, each <see cref="ShapeZone.Round"/> zone is
+        /// made square (as long as its shorter side, in the envelope's aspect) about its armour line, or its centre without one.
+        /// A spec with neither comes back as is.
         /// </summary>
         public static ComponentShapeSpec Resolve(ComponentShapeSpec spec, Func<string, double?>? lookup)
         {
-            if (lookup == null || !HasDrives(spec))
+            bool round = spec.Zones.Any(z => z.Round);
+            if ((lookup == null || !HasDrives(spec)) && !round)
                 return spec;
             var copy = ComponentShapeEditorLogic.DeepCopy(spec);
+            if (lookup != null)
+                ApplyDrives(copy, lookup);
+            foreach (var zone in copy.Zones)
+            {
+                zone.DriveW = null;
+                zone.DriveH = null;
+                zone.DriveThickness = null;
+            }
+            double aspect = copy.Envelope.Aspect > 0 ? copy.Envelope.Aspect : 1;
+            foreach (var zone in copy.Zones.Where(z => z.Round))
+            {
+                // In envelope widths: the zone is W × aspect long and H wide.
+                double side = Math.Min(zone.W * aspect, zone.H);
+                double w = side / aspect;
+                // About its armour line when it has one (the same share of it stays inside the armour), else about its centre.
+                double anchor = zone.ArmorLineX is double line && zone.W > 0 ? Math.Clamp((line - zone.X) / zone.W, 0, 1) : 0.5;
+                zone.X += anchor * (zone.W - w);
+                zone.W = w;
+                // A side zone keeps its edge on the side; a centred one stays centred.
+                zone.H = side;
+            }
+            return copy;
+        }
+
+        static void ApplyDrives(ComponentShapeSpec copy, Func<string, double?> lookup)
+        {
             foreach (var zone in copy.Zones)
             {
                 if (zone.DriveH is { } dh && lookup(dh.Property) is double h)
@@ -118,13 +147,6 @@ namespace Pulsar4X.Ships.Shapes
                     Stretch(copy, zone, Apply(dw, zone.W, w, MinZone, Math.Max(MinZone, maxW)));
                 }
             }
-            foreach (var zone in copy.Zones)
-            {
-                zone.DriveW = null;
-                zone.DriveH = null;
-                zone.DriveThickness = null;
-            }
-            return copy;
         }
 
         /// <summary>Gives <paramref name="zone"/> the length <paramref name="newW"/> and moves every X of the spec to match.</summary>

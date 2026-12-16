@@ -1,9 +1,0 @@
-{
-  "_comment": "Component health formula weights. health = massFrac^massExponent * bondFrac^bondExponent * contentsFrac^contentsExponent * (1 - heatWeight * heatFrac) * (1 - damageWeight * damageFrac), clamped to [0,1], never rising. See NOTES.md (Health).",
-  "massExponent": 1.0,
-  "bondExponent": 1.0,
-  "contentsExponent": 1.0,
-  "heatWeight": 0.5,
-  "damageWeight": 0.5,
-  "heatDamageFromSoftening": true
-}

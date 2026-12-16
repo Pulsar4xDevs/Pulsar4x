@@ -1,0 +1,116 @@
+using System;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// A view-only 3D view of a model (the X-ray renderer of the Hit Replay, <see cref="XRayRenderer"/>): left drag orbits, right or
+    /// middle drag pans, the wheel zooms, a double-click frames the model again. Nothing in it can be moved. Used by the ship
+    /// designer, the component designer and the colony layout screen, each with its own instance (its own camera).
+    /// </summary>
+    public sealed class Model3DView
+    {
+        readonly XRayRenderer _xray = new();
+        readonly XRayCamera _camera = new();
+        readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, HullAlpha = 0.18f, ModuleAlpha = 0.85f, ShowCallouts = false };
+        ReplayModel3D? _framed;
+        DamageReplay? _replay;
+        ReplayModel3D? _replayModel;
+        // What the last frame's triangles were built for: the same model, camera, canvas and options draw the same triangles again.
+        BuildKey? _built;
+
+        readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
+            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire);
+
+        /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
+        public XRayCamera Camera => _camera;
+
+        /// <summary>Hull transparency, 0..1.</summary>
+        public float HullAlpha
+        {
+            get => _options.HullAlpha;
+            set => _options.HullAlpha = value;
+        }
+
+        /// <summary>
+        /// Draws the toolbar (views and hull transparency) and the canvas, <paramref name="size"/> pixels in all. A new model keeps the
+        /// camera's angle and distance unless <paramref name="reframe"/> (a different thing is shown).
+        /// </summary>
+        public void Display(string id, ReplayModel3D model, Vector2 size, string caption, bool reframe = false)
+        {
+            if (_framed == null || reframe)
+            {
+                _camera.Frame(model);
+                _framed = model;
+            }
+            if (!ReferenceEquals(_replayModel, model))
+            {
+                _replayModel = model;
+                _replay = DesignModel3D.ReplayOf(model);
+            }
+
+            if (ImGui.SmallButton("Front##" + id))
+                _camera.SetView(0f, 8f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Side##" + id))
+                _camera.SetView(90f, 5f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Top##" + id))
+                _camera.SetView(90f, 89.5f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Reset##" + id))
+                _camera.Frame(model);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(100);
+            ImGui.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, "hull %.2f");
+            ImGui.SameLine();
+            ImGui.Checkbox("Wire##" + id, ref _options.ShowHullWire);
+
+            float top = ImGui.GetFrameHeightWithSpacing();
+            var canvas = new Vector2(Math.Max(40f, size.X), Math.Max(40f, size.Y - top));
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##model3d-" + id, canvas, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
+            bool hovered = ImGui.IsItemHovered();
+            var io = ImGui.GetIO();
+            if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
+            {
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    _camera.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                    _camera.Pan(io.MouseDelta.X, io.MouseDelta.Y);
+            }
+            if (hovered && io.MouseWheel != 0)
+            {
+                ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                _camera.Zoom(io.MouseWheel);
+            }
+            if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                _camera.Frame(model);
+
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(origin, origin + canvas, XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1));
+            draw.PushClipRect(origin, origin + canvas, true);
+            // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
+            // draws last frame's triangles.
+            var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire);
+            if (_built != key)
+            {
+                _camera.Update(origin, canvas);
+                _xray.Build(_camera, _replay!, 0, _options);
+                _built = key;
+            }
+            // Thousands of see-through triangles: ImGui's anti-aliased fill doubles their vertices and draws a seam where two meet.
+            var flags = draw.Flags;
+            draw.Flags &= ~ImDrawListFlags.AntiAliasedFill;
+            _xray.Draw(draw);
+            draw.Flags = flags;
+            draw.AddText(origin + new Vector2(6, 4), XRayRenderer.Rgba(0.8f, 0.8f, 0.8f, 1), caption);
+            draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1),
+                "View only. drag: orbit   right drag: pan   wheel: zoom   double-click: frame");
+            draw.PopClipRect();
+        }
+    }
+}

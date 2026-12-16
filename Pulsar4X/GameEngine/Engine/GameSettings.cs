@@ -199,7 +199,7 @@ namespace Pulsar4X.Engine
         /// <summary>
         /// The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".
         /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "damagesim3d" when that plugin is present, else "simple".
-        /// "sandsim" (a game saved before SandSim left the ship chain) is read as the default (<see cref="Pulsar4X.Damage.DamageEngineRegistry.ShipEngineId"/>).
+        /// "sandsim" (a game saved while SandSim was offered; it is removed) is read as the default (<see cref="Pulsar4X.Damage.DamageEngineRegistry.ShipEngineId"/>).
         /// </summary>
         public string DamageEngineId { get; set; } = Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId;
 

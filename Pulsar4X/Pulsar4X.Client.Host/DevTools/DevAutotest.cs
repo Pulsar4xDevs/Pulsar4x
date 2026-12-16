@@ -51,6 +51,8 @@ namespace Pulsar4X.Client
         public const string CameraFlag = "--dev-autotest-replay-camera";
         /// <summary>With <see cref="Flag"/>: play the first-steps tutorial on Early Tech by clicking its outlined targets (<see cref="TutorialScript"/>).</summary>
         public const string TutorialFlag = "--dev-autotest-tutorial";
+        /// <summary>With <see cref="Flag"/>: the designer-3d job's 3D views, from above, the side and at an angle (<see cref="Designer3DScript"/>).</summary>
+        public const string Designer3DFlag = "--dev-autotest-designer-3d";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -95,16 +97,17 @@ namespace Pulsar4X.Client
         public static bool CameraFrom(string[] args) => args.Any(a => string.Equals(a, CameraFlag, StringComparison.OrdinalIgnoreCase));
 
         public static bool TutorialFrom(string[] args) => args.Any(a => string.Equals(a, TutorialFlag, StringComparison.OrdinalIgnoreCase));
+        public static bool Designer3DFrom(string[] args) => args.Any(a => string.Equals(a, Designer3DFlag, StringComparison.OrdinalIgnoreCase));
 
         public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false,
-            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false)
+            bool missile = false, bool beam = false, bool armoured = false, bool pointDefence = false, bool placedHulls = false, bool replayCamera = false, bool tutorial = false, bool designer3D = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -511,6 +514,231 @@ namespace Pulsar4X.Client
         /// with the optional SandSim section for the Plan tab), then the Hit Replay viewer: the 3D X-ray before and after from three
         /// angles, the plan, the modules table, an MP4 of the X-ray; then a 50 m rock on the colony's centre, the same way (no section).
         /// </summary>
+        /// <summary>
+        /// The designer-3d play test (<see cref="Designer3DFlag"/>): in the Warp Tech start, the ship designer's 3D model of the
+        /// Gunship, the Tanker and the Freighter (supports, warp rings, radial stacks, the one shuttlebay, the EMaser balls), a part
+        /// before and after a Fore snap, the Component Designer's 3D view of the EMaser and the warp drive, and the colony's 3D site.
+        /// </summary>
+        IEnumerable<int> Designer3DScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {ColonyScenario}");
+            var activation = lifecycle.QuickstartScenario(ColonyScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            var data = game.StartingGameData;
+            var faction = game.Factions.Values.First(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.Any(d => d.Name == "Sanctum Adroit Gunship"));
+            var info = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            var window = Designer3DAutotestWindow.GetInstance();
+            window.SetActive();
+            yield return SettleFrames;
+
+            IEnumerable<int> Views(string tag, float hullAlpha)
+            {
+                window.View.HullAlpha = hullAlpha;
+                foreach (var (view, yaw, pitch) in new[] { ("iso", 215f, 25f), ("side", 90f, 5f), ("top", 90f, 89.5f) })
+                {
+                    window.View.Camera.SetView(yaw, pitch);
+                    yield return SettleFrames;
+                    Shot($"{tag}-{view}");
+                    yield return 2;
+                }
+            }
+
+            // Frame time of the ship designer's 3D view: the Cargo Courier, orbited a little each frame (item 1 of designer-fixes).
+            var courier = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Cargo Courier");
+            if (courier != null)
+            {
+                window.Show(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(courier, data)!), "Cargo Courier (frame time)");
+                window.View.HullAlpha = 0.5f;
+                yield return SettleFrames;
+                foreach (var (label, orbit) in new[] { ("still", 0f), ("orbiting", 4f) })
+                {
+                    window.DisplayMs = 0;
+                    window.DisplayFrames = 0;
+                    var frames = Stopwatch.StartNew();
+                    const int Frames = 120;
+                    for (int f = 0; f < Frames; f++)
+                    {
+                        window.View.Camera.Orbit(orbit, 0);
+                        yield return 0;
+                    }
+                    Log(FormattableString.Invariant($"Frame time, Cargo Courier 3D, {label}: {frames.Elapsed.TotalMilliseconds / Frames:0.00} ms a frame, the view's Display {window.DisplayMs / System.Math.Max(1, window.DisplayFrames):0.00} ms ({window.DisplayFrames} frames)"));
+                }
+            }
+
+            foreach (var name in new[] { "Cargo Courier", "Sanctum Adroit Gunship", "Tanker", "Freighter", "Colony Ship", "Ob'enn Dropship" })
+            {
+                var design = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == name);
+                if (design == null)
+                {
+                    Log($"No design {name}");
+                    continue;
+                }
+                var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
+                var model = DesignModel3D.From(scene);
+                int supports = scene.Modules!.Count(m => ShipSupports.IsSupportSlot(m.SlotId));
+                int rings = scene.Geometry3D!.Modules.Count(v => v.ZoneId == "warp-ring");
+                Log(FormattableString.Invariant($"{name}: {model.LengthM:0.0} x {model.BeamM:0.0} m, {model.Modules.Count} modules, {supports} supports ({design.SupportMassKg:0} kg), {rings} warp-ring beads"));
+                window.Show(model, $"{name} (ship designer 3D)");
+                string tag = "ship-" + FileSafe(name.Split(' ')[0]).ToLowerInvariant();
+                foreach (var wait in Views(tag, 0.5f))
+                    yield return wait;
+                // Nearly clear hull: the supports, the rings and the stacked parts inside.
+                window.View.Camera.SetView(215f, 25f);
+                window.View.HullAlpha = 0.08f;
+                yield return SettleFrames;
+                Shot($"{tag}-xray");
+                yield return 2;
+            }
+
+            // Close-ups (designer-fixes): the camera on one part of a ship, the hull nearly clear.
+            IEnumerable<int> Close(string shot, ShipDesign design, string caption, System.Numerics.Vector3 target, float distance, float yaw, float pitch, float hullAlpha = 0.08f)
+            {
+                window.Show(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, data)!), caption);
+                window.View.HullAlpha = hullAlpha;
+                yield return 2; // framed afresh on its first frame; the close-up comes after
+                window.View.Camera.SetView(yaw, pitch);
+                window.View.Camera.Target = target;
+                window.View.Camera.Distance = distance;
+                yield return SettleFrames;
+                Shot(shot);
+                yield return 2;
+            }
+            System.Numerics.Vector3 At(Pulsar4X.Damage.Abstractions.Vec3d c) => new((float)c.X, (float)c.Y, (float)c.Z);
+            if (courier != null)
+            {
+                var geometry = ShipSceneBuilder.BuildForDesign(courier, data)!.Geometry3D!.Modules;
+                // The warp ring, a torus, with its four spokes in through the armour.
+                var ring = geometry.Where(v => v.ZoneId is "warp-ring" or "warp-spoke").ToList();
+                if (ring.Count > 0)
+                {
+                    float radius = (float)ring.Max(v => Math.Abs(v.CenterM.Y) + v.HalfExtentsM.Y);
+                    var centre = new System.Numerics.Vector3((float)ring.Average(v => v.CenterM.X), 0, 0);
+                    foreach (var wait in Close("close-warp-ring-iso", courier, "Cargo Courier: the warp ring and its spokes", centre, 3.2f * radius, 215f, 25f))
+                        yield return wait;
+                    foreach (var wait in Close("close-warp-ring-end", courier, "Cargo Courier: the warp ring from astern", centre, 3.2f * radius, 180f, 5f))
+                        yield return wait;
+                }
+                // A support's four struts between two parts.
+                var strut = geometry.FirstOrDefault(v => ShipSupports.IsSupportSlot(v.SlotId));
+                if (strut != null)
+                    foreach (var wait in Close("close-supports-3d", courier, "Cargo Courier: supports (amber struts)", At(strut.CenterM) with { Y = 0, Z = 0 }, 16f, 230f, 30f))
+                        yield return wait;
+                // The fuel tank's rounded ends.
+                var tank = geometry.Where(v => v.SlotId.Contains("fuel-tank") && v.ZoneId == "wall").ToList();
+                if (tank.Count > 0)
+                {
+                    float length = (float)(tank.Max(v => v.CenterM.X + v.HalfExtentsM.X) - tank.Min(v => v.CenterM.X - v.HalfExtentsM.X));
+                    var centre = new System.Numerics.Vector3((float)tank.Average(v => v.CenterM.X), (float)tank.Average(v => v.CenterM.Y), 0);
+                    foreach (var wait in Close("close-tank-rounded", courier, "Cargo Courier: the fuel tank's rounded ends", centre, 1.5f * length, 200f, 20f, 0.04f))
+                        yield return wait;
+                }
+                // The passive sensor's ball, at the nose.
+                var sensor = geometry.FirstOrDefault(v => v.SlotId.Contains("sensor") && v.ZoneId == "aperture");
+                if (sensor != null)
+                    foreach (var wait in Close("close-sensor-ball", courier, "Cargo Courier: the passive sensor's ball", At(sensor.CenterM), 5f, 215f, 20f, 0.3f))
+                        yield return wait;
+                // Supports in the 2D plan.
+                window.ShowPlan(courier, data, info);
+                yield return SettleFrames;
+                Shot("plan-supports-courier");
+                yield return 2;
+            }
+            var freighter = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Freighter");
+            if (freighter != null)
+            {
+                window.ShowPlan(freighter, data, info);
+                yield return SettleFrames;
+                Shot("plan-supports-freighter");
+                yield return 2;
+                // The shuttlebay's doors through the armour.
+                var doors = ShipSceneBuilder.BuildForDesign(freighter, data)!.Geometry3D!.Modules.Where(v => v.ZoneId == "bay-doors-port").ToList();
+                if (doors.Count > 0)
+                    foreach (var wait in Close("close-bay-door", freighter, "Freighter: the shuttlebay's port door through the armour",
+                                 new System.Numerics.Vector3((float)doors.Average(v => v.CenterM.X), 0, 0), 28f, 90f, 15f, 0.6f))
+                        yield return wait;
+            }
+
+            // A stacked part (the Gunship's three one-man bunks, round the axis in 3D) before and after one Fore snap: it moves as one.
+            var stackShip = info.ShipDesigns.Values.First(d => d.Name == "Sanctum Adroit Gunship").Clone(info);
+            stackShip.Recalculate(info);
+            var bunk = stackShip.Layout!.Slots.First(s => s.ComponentDesignId == "default-design-crew-quarters-1");
+            var stack = ShipDesignLayout.StackOf(stackShip.Layout, bunk.SlotId);
+            foreach (var wait in Close("stack-snap-before-3d", stackShip, "Gunship: its three one-man bunks before a Fore snap",
+                         new System.Numerics.Vector3((float)bunk.RectM.Centre.X, 0, 0), 30f, 215f, 25f))
+                yield return wait;
+            window.ShowPlan(stackShip, data, info);
+            yield return SettleFrames;
+            Shot("stack-snap-before-plan");
+            yield return 2;
+            ShipDesignLayout.SnapAlong(stackShip, bunk.SlotId, fore: true, data);
+            Log(FormattableString.Invariant($"Stack snap: {stack.Count} bunks from x {bunk.RectM.Centre.X:0.00} to ") + string.Join(", ",
+                stack.Select(id => stackShip.Layout!.Find(id)!.RectM.Centre.X.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
+            window.ShowPlan(stackShip, data, info);
+            yield return SettleFrames;
+            Shot("stack-snap-after-plan");
+            yield return 2;
+            foreach (var wait in Close("stack-snap-after-3d", stackShip, "Gunship: the bunks after one Fore snap, still one stack",
+                         new System.Numerics.Vector3((float)stackShip.Layout!.Find(bunk.SlotId)!.RectM.Centre.X, 0, 0), 30f, 215f, 25f))
+                yield return wait;
+
+            // A Fore snap: the Gunship's bridge, before and after (its layout is laid out again round it).
+            var gunship = info.ShipDesigns.Values.First(d => d.Name == "Sanctum Adroit Gunship").Clone(info);
+            gunship.Recalculate(info);
+            var bridge = gunship.Layout!.Slots.First(s => s.ComponentDesignId.Contains("bridge"));
+            window.Show(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(gunship, data)!), "Gunship before a Fore snap of its bridge");
+            window.View.HullAlpha = 0.08f;
+            window.View.Camera.SetView(90f, 89.5f);
+            yield return SettleFrames;
+            Shot("snap-before-top");
+            yield return 2;
+            for (int k = 0; k < 2; k++)
+                ShipDesignLayout.SnapAlong(gunship, bridge.SlotId, fore: true, data);
+            Log(FormattableString.Invariant($"Snap: bridge from x {bridge.RectM.Centre.X:0.00} to {gunship.Layout!.Find(bridge.SlotId)!.RectM.Centre.X:0.00}"));
+            window.Show(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(gunship, data)!), "Gunship after two Fore snaps of its bridge");
+            window.View.Camera.SetView(90f, 89.5f);
+            yield return SettleFrames;
+            Shot("snap-after-top");
+            yield return 2;
+
+            // The Component Designer's 3D view: the EMaser (its turret a ball), the warp drive, the passive sensor and the CIWS (their balls).
+            foreach (var templateId in new[] { "laser-weapon", "alcubierre-warp-drive", "passive-sensor", "ciws-turret" })
+            {
+                // A template the faction has not researched yet comes from the game's data.
+                var template = info.Data.ComponentTemplates.TryGetValue(templateId, out var known) ? known : data.ComponentTemplates[templateId];
+                var designer = new ComponentDesigner(template, info.Data, faction.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
+                var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out _);
+                var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
+                var volumes = ShipSceneBuilder.BuildForComponent(designer.Draft, spec, footprint.LengthM, footprint.WidthM, data);
+                var module = new Pulsar4X.Damage.Abstractions.SceneModule("preview", designer.Draft.UniqueID, template.Name, DamageRoles.Of(designer.Draft),
+                    designer.Draft.MassPerUnit, designer.Draft.VolumePerUnit, designer.Draft.CrewReq, Pulsar4X.Damage.Abstractions.ModuleMount.Internal,
+                    Array.Empty<Pulsar4X.Damage.Abstractions.ModuleRole>());
+                window.Show(DesignModel3D.FromPart(volumes, module), $"{template.Name} (component designer 3D)");
+                foreach (var wait in Views("component-" + FileSafe(templateId), 1f))
+                    yield return wait;
+            }
+
+            // The colony window's 3D layout.
+            var colony = game.Systems.Single(s => s.ID == activation.SystemId).GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()
+                .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
+            var site = ColonySite3DView.From(Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony));
+            Log($"Colony {NameOf(colony)}: {site.Modules.Count} pieces");
+            window.Show(site, $"{NameOf(colony)} (colony layout 3D)");
+            window.View.HullAlpha = 1f;
+            window.View.Camera.SetView(215f, 35f);
+            yield return SettleFrames;
+            Shot("colony-iso");
+            yield return 2;
+            window.View.Camera.SetView(90f, 89.5f);
+            yield return SettleFrames;
+            Shot("colony-top");
+            yield return 2;
+        }
+
         IEnumerable<int> ColonyScript()
         {
             yield return 30;

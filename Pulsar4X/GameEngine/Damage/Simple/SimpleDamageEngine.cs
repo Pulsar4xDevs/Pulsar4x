@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Pulsar4X.Ships;
 using System.Threading.Tasks;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
@@ -340,10 +341,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
         // Ties (blocks entered at the same distance) keep scene order, so the order never depends on the sort.
         plan.Path = hits.Select((h, i) => (h, i)).OrderBy(x => x.h.t).ThenBy(x => x.i).Select(x => x.h.slot).ToList();
 
-        // The line passed between components: the hit lands on one, picked by mass.
-        if (plan.Path.Count == 0 && s.Slots.Count > 0)
+        // The line passed between components (through no more than the thin struts of the structural supports, which the plan
+        // draws in the gaps): the hit lands on one, picked by mass, after the struts.
+        var parts = s.Slots.Where(slot => !ShipSupports.IsSupportSlot(slot.Id)).ToList();
+        if (plan.Path.All(slot => ShipSupports.IsSupportSlot(slot.Id)) && parts.Count > 0)
         {
-            var picked = PickByMass(s.Slots, rng);
+            var picked = PickByMass(parts, rng);
             plan.Path.Add(picked);
             var from = plan.ArmorSpan?.To ?? origin;
             plan.Spans[picked] = (from, picked.Center);
@@ -412,7 +415,10 @@ public sealed class SimpleDamageEngine : IDamageEngine
             var (from, to) = plan.Spans[slot];
             if (rays != null)
                 rays.Add(Ray(from, to, remaining));
-            remaining -= Wreck(s, slot, remaining, wreckJPerKg);
+            // A structural support's strut is cut by what passes through it, but too thin to slow it.
+            double spent = Wreck(s, slot, remaining, wreckJPerKg);
+            if (!ShipSupports.IsSupportSlot(slot.Id))
+                remaining -= spent;
             if (remaining <= 0)
             {
                 if (plan.InternalBurst != null)

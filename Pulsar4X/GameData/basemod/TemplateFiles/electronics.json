@@ -63,12 +63,15 @@
             "Op": "disc",
             "X": 0.5,
             "W": 0.45,
-            "H": 0.7,
+            "H": 0.45,
+            "DriveW": { "Property": "Antenna Size", "Ref": 5.5, "Exponent": 0.1, "Min": 0.6, "Max": 1.35 },
             "DriveH": { "Property": "Antenna Size", "Ref": 5.5, "Exponent": 0.1, "Min": 0.6, "Max": 1.35, "Ceiling": 0.95 },
             "Resources": {
               "aluminium": 1.0,
               "plastic": 0.5
             },
+            "Form": "Sphere",
+            "Round": true,
             "ArmorLineX": 0.6,
             "Bond": "Bolted"
           }
@@ -297,7 +300,8 @@
             "Op": "disc",
             "X": 0.5,
             "W": 0.45,
-            "H": 0.7,
+            "H": 0.45,
+            "DriveW": { "Property": "Antenna Size", "Ref": 5.5, "Exponent": 0.1, "Min": 0.6, "Max": 1.35 },
             "DriveH": {
               "Property": "Antenna Size",
               "Ref": 5.5,
@@ -311,6 +315,7 @@
               "plastic": 0.5
             },
             "Form": "Sphere",
+            "Round": true,
             "ArmorLineX": 0.6,
             "Bond": "Bolted"
           }
@@ -1124,7 +1129,8 @@
               "stainless-steel": 0.5,
               "copper": 0.3
             },
-            "Form": "Sphere"
+            "Form": "Sphere",
+            "Round": true
           },
           {
             "Id": "cryocooler",

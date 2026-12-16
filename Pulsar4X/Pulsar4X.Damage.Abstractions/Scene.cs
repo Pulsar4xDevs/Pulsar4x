@@ -439,6 +439,12 @@ public enum SolidForm
     /// <summary>A nozzle turned about <see cref="ZoneSolid3D.AxisM"/>: at each station of <see cref="ZoneSolid3D.Profile"/> an
     /// elliptic section of width × WidthM by width × HeightM. The exhaust lip is the aft end (along 0).</summary>
     Bell,
+    /// <summary>
+    /// A ring round <see cref="ZoneSolid3D.AxisM"/> through <see cref="ZoneSolid3D.CenterM"/>: its tube <see cref="ZoneSolid3D.LengthM"/>
+    /// across, its outside <see cref="ZoneSolid3D.WidthM"/> across. Drawn by Pulsar's own 3D views only (a warp drive's ring); a scene
+    /// gives an engine that ring as a loop of <see cref="Sphere"/>s, so no engine meets this form.
+    /// </summary>
+    Torus,
 }
 
 /// <summary>
@@ -472,4 +478,11 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// with the width there as a share of the full size (Y 0..1), straight between stations. Null for the other forms. Init-only.
     /// </summary>
     public IReadOnlyList<Vec2d>? Profile { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Cylinder"/> with rounded ends (a tank): views draw each end as a 2:1 elliptical head (as deep as a
+    /// quarter of the smaller of its width and height, at most a quarter of its length). A view hint: <see cref="VolumeM3"/> is the
+    /// plain cylinder's, and an engine that does not read it sees flat ends. Init-only.
+    /// </summary>
+    public bool Domed { get; init; }
 }

@@ -2766,6 +2766,9 @@ namespace Pulsar4X.Engine.Api
             if (save.ArmorThickness < 0)
                 return CommandResult.Reject("Armor thickness cannot be negative.");
 
+            if (save.SupportMaterialId != null && !factionInfo.Data.Armor.ContainsKey(save.SupportMaterialId))
+                return CommandResult.Reject($"Support material {save.SupportMaterialId} not found.");
+
             // Resolve the component stacks against the faction's own designs — referencing another
             // faction's (or an unknown) component rejects here at the boundary.
             var components = new List<(ComponentDesign design, int count)>(save.Components?.Count ?? 0);
@@ -2850,6 +2853,8 @@ namespace Pulsar4X.Engine.Api
                     design.LayoutStyleId = save.LayoutStyleId;
                 if (overrides != null)
                     design.LayoutStyleOverrides = overrides.IsEmpty ? null : overrides;
+                if (save.SupportMaterialId != null)
+                    design.SupportMaterialId = save.SupportMaterialId;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
                 if (save.LayoutPins != null)
@@ -2857,7 +2862,8 @@ namespace Pulsar4X.Engine.Api
                     design.UnpinAllSlots();
                     foreach (var pin in save.LayoutPins)
                         design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg);
-                    design.RefreshLayout(Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    // Lays it out again round the pins, and the supports (and so the mass) follow the new layout.
+                    design.Recalculate(factionInfo);
                 }
                 // Obsolete is its own flag now (production refuses it); IsValid is the build rule only.
                 design.IsValid = IsShipDesignValid(design);

@@ -17,8 +17,25 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "plastic-armor",
+      "Name": "Delrin (plastic)",
       "ResourceID": "plastic",
       "Albedo": 0.3,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
+    }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "hdpe-armor",
+      "Name": "HDPE (plastic)",
+      "ResourceID": "plastic",
+      "PartMatUniqueID": "hdpe",
+      "Albedo": 0.35,
       "PhotonReflectivity": {
         "WavelengthMin_nm": 100,
         "WavelengthAverage_nm": 300,

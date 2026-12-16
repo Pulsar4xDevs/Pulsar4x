@@ -178,7 +178,7 @@ public class MissileDamageBodyTests
         var ship = _created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == _created.Faction.Id);
         var shipScene = ShipSceneBuilder.Build(ship);
         var armoured = Armoured("stainless-steel-armor", 5);
-        foreach (string engine in new[] { DamageEngineRegistry.DamageSim3DEngineId, DamageEngineRegistry.SandSimEngineId, SimpleDamageEngine.EngineId })
+        foreach (string engine in new[] { DamageEngineRegistry.DamageSim3DEngineId, SimpleDamageEngine.EngineId })
             foreach (bool gas in new[] { false, true })
             {
                 if (engine != DamageEngineRegistry.DamageSim3DEngineId && gas)

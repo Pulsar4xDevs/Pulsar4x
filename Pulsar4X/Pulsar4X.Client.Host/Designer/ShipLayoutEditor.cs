@@ -5,6 +5,8 @@ using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
@@ -194,6 +196,14 @@ namespace Pulsar4X.Client
         readonly LayoutStylePanel _rules = new();
         bool _showRules;
 
+        // The 3D view (view only): the design's damage scene as a model, made again when the layout or the armour changes.
+        bool _show3D;
+        readonly Model3DView _view3D = new();
+        ReplayModel3D? _model3D;
+        ShipLayout? _model3DLayout;
+        (string? ArmorId, float Thickness) _model3DArmor;
+        string? _model3DDesignId;
+
         // Zoom and pan of the plan on top of the fit; panning is under way from a drag of empty space or the middle button.
         PlanViewport _view = PlanViewport.Fit;
         bool _panning;
@@ -210,6 +220,9 @@ namespace Pulsar4X.Client
         List<string> _checkLines = new();
         Dictionary<string, string> _names = new();
         HashSet<string> _errorSlots = new();
+        // The structural supports (ShipSupports), drawn over the parts; recomputed with the check, or when the support material changes.
+        List<SupportStrut> _supports = new();
+        string? _supportsMaterial;
 
         /// <summary>
         /// Draws the editor in <paramref name="size"/> pixels. True when the layout was edited (the design is unsaved).
@@ -229,7 +242,7 @@ namespace Pulsar4X.Client
 
             edited |= Toolbar(design, data, faction);
             layout = design.Layout!;
-            Refresh(design, data, layout);
+            Refresh(design, data, layout, faction);
 
             var style = ImGui.GetStyle();
             float top = ImGui.GetFrameHeightWithSpacing();
@@ -237,7 +250,16 @@ namespace Pulsar4X.Client
             float checkWidth = _showRules ? Math.Clamp(avail.X * 0.4f, 260f, 440f) : Math.Clamp(avail.X * 0.3f, 160f, 360f);
             var canvasSize = new Vector2(Math.Max(80f, avail.X - checkWidth - style.ItemSpacing.X), avail.Y);
 
-            edited |= Canvas(design, data, layout, canvasSize);
+            if (_show3D)
+            {
+                if (ImGui.BeginChild("##ship-layout-3d", canvasSize))
+                    Canvas3D(design, data, layout, canvasSize);
+                ImGui.EndChild();
+            }
+            else
+            {
+                edited |= Canvas(design, data, layout, canvasSize);
+            }
             ImGui.SameLine();
             if (ImGui.BeginChild("##ship-layout-check", new Vector2(checkWidth, avail.Y), ImGuiChildFlags.Borders))
             {
@@ -246,6 +268,7 @@ namespace Pulsar4X.Client
                     edited |= _rules.Display(design, data, faction, factionId, submit);
                     ImGui.Spacing();
                 }
+                edited |= SnapPanel(design, data);
                 CheckPanel();
             }
             ImGui.EndChild();
@@ -255,6 +278,12 @@ namespace Pulsar4X.Client
         bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction)
         {
             bool edited = false;
+            if (ImGui.Button(_show3D ? "3D##layout-view" : "2D##layout-view"))
+                _show3D = !_show3D;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(_show3D ? "Showing the ship in 3D (view only). Click for the 2D plan, where parts can be moved."
+                                         : "Showing the 2D plan. Click for the ship in 3D (view only: hull, armour and every part's solids).");
+            ImGui.SameLine();
             var choices = ShipDesignLayout.StyleChoices(faction?.LayoutStyles);
             string current = ShipDesignLayout.StyleFor(design.LayoutStyleId, faction?.LayoutStyles).Id;
             int index = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
@@ -347,15 +376,85 @@ namespace Pulsar4X.Client
             return edited;
         }
 
-        void Refresh(ShipDesign design, ModDataStore? data, ShipLayout layout)
+        /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
+        void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)
         {
-            if (ReferenceEquals(layout, _checkedLayout))
+            if (data == null)
+            {
+                ImGui.TextDisabled("No game data: the 3D view needs the component shapes.");
                 return;
+            }
+            var armor = (design.Armor.type?.UniqueID, design.Armor.thickness);
+            bool otherDesign = _model3DDesignId != design.UniqueID;
+            if (_model3D == null || !ReferenceEquals(_model3DLayout, layout) || armor != _model3DArmor || otherDesign)
+            {
+                var scene = ShipSceneBuilder.BuildForDesign(design, data);
+                _model3D = scene != null ? DesignModel3D.From(scene) : null;
+                _model3DLayout = layout;
+                _model3DArmor = armor;
+                _model3DDesignId = design.UniqueID;
+            }
+            if (_model3D == null)
+            {
+                ImGui.TextDisabled("Add components to lay the ship out.");
+                return;
+            }
+            _view3D.Display("ship-design", _model3D, size,
+                FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, hull diameter {_model3D.HeightM:0.#} m, {_model3D.Modules.Count} parts"),
+                otherDesign);
+        }
+
+        void Refresh(ShipDesign design, ModDataStore? data, ShipLayout layout, FactionInfoDB? faction)
+        {
+            if (ReferenceEquals(layout, _checkedLayout) && design.SupportMaterialId == _supportsMaterial)
+                return;
+            _supports = ShipSupports.Of(design, layout, faction?.Data, data);
+            _supportsMaterial = design.SupportMaterialId;
             _check = design.ValidateLayout(data);
             _names = ShipDesignLayout.SlotNames(design);
             _checkLines = ShipDesignLayout.Describe(_check, _names);
             _errorSlots = _check.Errors.Select(e => e.SlotId).ToHashSet(StringComparer.Ordinal);
             _checkedLayout = design.Layout;
+        }
+
+        /// <summary>
+        /// The selected part's snap buttons: Fore and Aft jump it to the next obvious spot along the ship (against the other parts:
+        /// just in front, front edges in line, centres in line, back edges in line, just behind; the hull's middle), In and Out to the
+        /// next obvious distance from the centreline (on it, touching it, outer edges in line with a part alongside, against a part
+        /// alongside, on the armour line the rest would have). Its mirror twin follows, and Fore and Aft move a stack (copies at one
+        /// station) as one; Shift moves it alone. True when it moved.
+        /// </summary>
+        bool SnapPanel(ShipDesign design, ModDataStore? data)
+        {
+            var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
+            if (slot == null)
+                return false;
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to move it alone.");
+            bool mirror = !ImGui.GetIO().KeyShift;
+            bool moved = false;
+            if (ImGui.Button("< Fore##snap"))
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump toward the nose, to the next spot against a part: just behind it, back edges in line,\n" +
+                                 "centres in line, front edges in line, just in front of it; or the middle of the hull.");
+            ImGui.SameLine();
+            if (ImGui.Button("Aft >##snap"))
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump toward the stern, to the next spot against a part (the same spots as Fore).");
+            ImGui.SameLine();
+            if (ImGui.Button("In##snap"))
+                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, false, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump toward the centreline: our inner edge on a part's outer edge, our outer edge in line with\n" +
+                                 "a part's outer edge, the armour line the other parts give, touching the centreline, on it.");
+            ImGui.SameLine();
+            if (ImGui.Button("Out##snap"))
+                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+            ImGui.Spacing();
+            return moved;
         }
 
         void CheckPanel()
@@ -460,9 +559,13 @@ namespace Pulsar4X.Client
                 }
                 else if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
                 {
+                    // A click only selects: nothing moves until the mouse has moved past ImGui's drag threshold. (The grid snap
+                    // below would otherwise move a part whose centre is off the grid on the press itself, and the release would
+                    // then lay the ship out again round it.)
+                    bool dragging = _dragMoved || ImGui.IsMouseDragging(ImGuiMouseButton.Left);
                     double x = ShipLayoutView.Snap(plan.X + _dragOffset.X);
                     double y = ShipLayoutView.Snap(plan.Y + _dragOffset.Y);
-                    if (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y || free != _dragFree)
+                    if (dragging && (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y || free != _dragFree))
                     {
                         // The twin follows at the mirror image; with Shift held it goes back to where it was and stays.
                         if (free)
@@ -595,6 +698,23 @@ namespace Pulsar4X.Client
                     {
                         draw.AddText((a + b) / 2 - textSize / 2, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), label);
                     }
+                }
+            }
+
+            // The structural supports over the parts: each a strip along both sides of the gap it spans (two of its four struts
+            // seen from above), at least 2 px wide so a strut of a few centimetres shows.
+            uint supportColour = ImGui.GetColorU32(SupportColour);
+            foreach (var support in _supports)
+            {
+                var r = support.PlanRect;
+                double d = Math.Min(support.StrutDiameterM, r.Width / 2);
+                double offset = Math.Max(0, r.Width / 2 - d / 2);
+                foreach (int side in new[] { 1, -1 })
+                {
+                    var (a, b) = t.ToScreen(new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
+                    var centre = (a + b) / 2;
+                    var half = Vector2.Max((b - a) / 2, new Vector2(1f, 1f));
+                    draw.AddRectFilled(centre - half, centre + half, supportColour);
                 }
             }
 
@@ -812,12 +932,15 @@ namespace Pulsar4X.Client
             draw.AddText(a + new Vector2(px + 4f, -8f), colour, $"{m:0.###} m");
         }
 
+        /// <summary>The supports' colour in the plan: the 3D views' Structure colour.</summary>
+        static readonly Vector4 SupportColour = new(1.00f, 0.62f, 0.15f, 0.95f);
+
         static void Legend(ImDrawListPtr draw, Vector2 origin, Vector2 size)
         {
             float lineHeight = ImGui.GetTextLineHeight();
             var groups = Enum.GetValues<LayoutColourGroup>();
             var at = origin + new Vector2(size.X - 112f, 4f);
-            if (size.Y < groups.Length * (lineHeight + 1f) + 30f || size.X < 320f)
+            if (size.Y < (groups.Length + 1) * (lineHeight + 1f) + 30f || size.X < 320f)
                 return;
             foreach (var group in groups)
             {
@@ -825,6 +948,8 @@ namespace Pulsar4X.Client
                 draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(Styles.NeutralColor), ShipLayoutView.LabelOf(group));
                 at.Y += lineHeight + 1f;
             }
+            draw.AddRectFilled(at + new Vector2(0, 3f), at + new Vector2(9f, lineHeight - 2f), ImGui.GetColorU32(SupportColour));
+            draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(Styles.NeutralColor), "Supports");
         }
     }
 }

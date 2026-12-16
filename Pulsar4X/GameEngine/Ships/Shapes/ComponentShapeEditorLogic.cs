@@ -210,6 +210,7 @@ namespace Pulsar4X.Ships.Shapes
                     Exposure = spec.Placement.Exposure,
                     Faces = spec.Placement.Faces,
                     ClearArcDeg = spec.Placement.ClearArcDeg,
+                    SpansBeam = spec.Placement.SpansBeam,
                 },
                 Form = spec.Form,
                 Zones = spec.Zones.Select(CopyZone).ToList(),
@@ -234,6 +235,8 @@ namespace Pulsar4X.Ships.Shapes
                 Stretch = zone.Stretch,
                 Contents = zone.Contents,
                 Form = zone.Form,
+                Round = zone.Round,
+                Domed = zone.Domed,
                 ArmorLineX = zone.ArmorLineX,
                 DriveW = CopyDrive(zone.DriveW),
                 DriveH = CopyDrive(zone.DriveH),
@@ -399,6 +402,10 @@ namespace Pulsar4X.Ships.Shapes
                     z["Contents"] = zone.Contents;
                 if (zone.Form is ZoneForm form)
                     z["Form"] = form.ToString();
+                if (zone.Round)
+                    z["Round"] = true;
+                if (zone.Domed)
+                    z["Domed"] = true;
                 if (zone.ArmorLineX is double line)
                     z["ArmorLineX"] = Number(line);
                 if (zone.Bond != ZoneBond.Welded)
@@ -447,6 +454,8 @@ namespace Pulsar4X.Ships.Shapes
                     ["ClearArcDeg"] = WholeOrNumber(spec.Placement.ClearArcDeg),
                 },
             };
+            if (spec.Placement.SpansBeam)
+                ((JObject)result["Placement"]!)["SpansBeam"] = true;
             if (spec.Form is ZoneForm shapeForm)
                 result["Form"] = shapeForm.ToString();
             if (spec.Site != null)

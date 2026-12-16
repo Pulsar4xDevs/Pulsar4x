@@ -104,7 +104,7 @@ public class ComponentShapeTests
     {
         string[] expected =
         {
-            "steel", "aluminum", "titanium", "copper", "tungsten", "plastic", "ceramic", "rock",
+            "steel", "aluminum", "titanium", "copper", "tungsten", "hdpe", "ceramic", "rock",
             "water", "lh2", "lox", "methane", "kerosene", "air",
         };
         foreach (var id in expected)

@@ -120,12 +120,12 @@ public sealed record ImpactEntryOutcome(AtmosphericEntry? Entry, ColonyImpactSpe
 public sealed record ColonyImpactOptions
 {
     /// <summary>
-    /// Also run a grid engine (SandSim, or <see cref="SectionEngineId"/>) on a vertical section through the impact point, scaled so
+    /// Also run an engine (DamageSim3D, or <see cref="SectionEngineId"/>) on a vertical section through the impact point, scaled so
     /// the rock is 2 m (<see cref="ColonyImpactSection"/>), for the Hit Replay's Plan tab only: its keyframes show the crater
     /// opening. Its damage is not used. Off by default: it costs seconds, and DamageSim3D's colony model does the damage.
     /// </summary>
     public bool Section { get; init; }
-    public string? SectionEngineId { get; init; } = DamageEngineRegistry.SandSimEngineId;
+    public string? SectionEngineId { get; init; } = DamageEngineRegistry.DamageSim3DEngineId;
     /// <summary>Write the result onto the colony: installations damaged and destroyed, casualties, the colony's log and strike record.</summary>
     public bool Apply { get; init; } = true;
     /// <summary>Keep a Hit Replay of the impact (the colony's 3D site on the cratered ground, before and after).</summary>

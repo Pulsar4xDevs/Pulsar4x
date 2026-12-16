@@ -263,21 +263,33 @@ public class ComponentTemplateShapesTests
     }
 
     /// <summary>
-    /// All-in-3d phase F: the Tanker and Freighter carry a mirrored pair of 2500 m³ shuttlebays instead of one 5000 m³ bay on one
-    /// side, so their armour is the same to port and starboard; the Miner's design sets a 30-degree side slope (its JSON Layout).
+    /// Designer-3d item 3: the Tanker, Freighter and Colony Ship carry one shuttlebay across the ship (SpansBeam): on the centreline,
+    /// as wide as the spine, a door each side, so their armour is the same to port and starboard; the Miner's design keeps its
+    /// 30-degree side slope (its JSON Layout).
     /// </summary>
     [Test]
-    public void TankerAndFreighter_AreMirrored_AndTheMinerKeepsItsSideSlope()
+    public void TankerFreighterAndColonyShip_HaveOneCentrelineBay_AndAreMirrored_AndTheMinerKeepsItsSideSlope()
     {
-        foreach (string name in new[] { "Tanker", "Freighter" })
+        foreach (string name in new[] { "Tanker", "Freighter", "Colony Ship" })
         {
             var design = _info.ShipDesigns.Values.Single(d => d.Name == name);
-            Assert.That(design.Components.Where(c => c.design.UniqueID.StartsWith("default-design-shuttlebay", StringComparison.Ordinal)).Sum(c => c.count),
-                Is.EqualTo(2), name);
-            var outline = design.GetOrCreateLayout(_store)!.ArmorOutlineM;
+            var bays = design.Components.Where(c => c.design.UniqueID.StartsWith("default-design-shuttlebay", StringComparison.Ordinal)).ToList();
+            Assert.That(bays.Sum(c => c.count), Is.EqualTo(1), name);
+            var layout = design.GetOrCreateLayout(_store)!;
+            var bay = layout.Slots.Single(s => s.ComponentDesignId == bays[0].design.UniqueID);
+            Assert.That(bay.RectM.Centre.Y, Is.EqualTo(0).Within(1e-6), $"{name}: the bay is on the centreline");
+            Assert.That(bay.Side, Is.EqualTo(SlotSide.Inside), name);
+            double widestOther = layout.Slots.Where(s => s != bay && s.Side == SlotSide.Inside).Max(s => s.RectM.Width);
+            Assert.That(bay.RectM.Width, Is.GreaterThanOrEqualTo(widestOther - 1e-6), $"{name}: the bay spans the spine");
+            Assert.That(bay.RotationDeg, Is.EqualTo(0), name);
+            var outline = layout.ArmorOutlineM;
             foreach (var v in outline.Vertices)
                 Assert.That(outline.SignedDistanceInside(new Vec2(v.X, -v.Y)), Is.GreaterThanOrEqualTo(-1e-6), $"{name}: port mirrors starboard");
+            TestContext.Out.WriteLine($"{name}: hull {outline.Bounds.Length:0.0} x {outline.Bounds.Width:0.0} m, bay {bay.RectM.Length:0.0} x {bay.RectM.Width:0.0} m");
         }
+        var shape = ShipDesignLayout.ShapeOf(_info.ShipDesigns.Values.Single(d => d.Name == "Tanker").Components
+            .Single(c => c.design.UniqueID == "default-design-shuttlebay").design, _store);
+        Assert.That(shape.Zones.Select(z => z.Id), Does.Contain("bay-doors-port").And.Contain("bay-doors-starboard"), "a door each side");
         var miner = _info.ShipDesigns.Values.Single(d => d.Name == "Miner");
         Assert.That(miner.LayoutStyleOverrides?.SideSlopeDeg, Is.EqualTo(30));
         Assert.That(miner.GetOrCreateLayout(_store)!.Ends.SideSlopeDeg, Is.EqualTo(30));

@@ -359,6 +359,9 @@ namespace Pulsar4X.Components
             _design.Density = _design.MassPerUnit / _design.VolumePerUnit;
         }
 
+        /// <summary>The design as the sliders have it now, not yet created: for read-only previews. Do not change or keep it.</summary>
+        public ComponentDesign Draft => _design;
+
         public double VolumeM3Value { get { return _design.VolumePerUnit; } }//TODO: check units are @SI UNITS kg/m^3
         internal ChainedExpression VolumeFormula { get; set; }
         public void SetVolume()

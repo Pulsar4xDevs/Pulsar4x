@@ -96,6 +96,12 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>Arc, degrees, that must be clear of other parts of the ship (weapon and sensor fields of view).</summary>
         public double ClearArcDeg { get; set; } = 0;
+
+        /// <summary>
+        /// An internal component laid across the ship: it sits on the centreline as wide as the internal spine, so it reaches the
+        /// hull on both sides (a shuttlebay with a door each side). Its length follows from its volume.
+        /// </summary>
+        public bool SpansBeam { get; set; }
     }
 
     /// <summary>Envelope side a zone is anchored to. Center zones sit on the centreline.</summary>
@@ -186,6 +192,19 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>The zone's 3D form. Null: the shape's <see cref="ComponentShapeSpec.Form"/> (see <see cref="ComponentShapes.FormOf"/>).</summary>
         public ZoneForm? Form { get; set; }
+
+        /// <summary>
+        /// The zone stays round: when the shape is resolved (<see cref="ShapeDrives.Resolve"/>) its box is made square about its
+        /// armour line (its centre without one), as long as its shorter side, so a disc is a circle in the plan and a Sphere a true ball in 3D (the EMaser's turret).
+        /// </summary>
+        public bool Round { get; set; }
+
+        /// <summary>
+        /// A <see cref="ZoneForm.Cylinder"/> zone with rounded ends (a tank): the 3D views draw each end as a 2:1 elliptical head.
+        /// A view hint only (<see cref="Pulsar4X.Damage.Abstractions.ZoneSolid3D.Domed"/>); its volume and the damage engines'
+        /// shape stay the plain cylinder's.
+        /// </summary>
+        public bool Domed { get; set; }
 
         /// <summary>For an External component, the X fraction where the hull armour line crosses this zone. Null if it does not.</summary>
         public double? ArmorLineX { get; set; }

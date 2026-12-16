@@ -211,7 +211,9 @@ public class AutoLayoutSolverTests
         });
         var layout = Solve(slots, previous: first);
         Assert.That(layout.Find("s40")!.RectM, Is.EqualTo(pinnedRect));
-        Assert.That(layout.Find("s12")!.RectM.MaxX, Is.LessThan(turret.MinX), "port turret moved aft of the pinned slot's shadow");
+        // The turrets sit amidships (item 11); the port one moves fore or aft clear of the pinned slot's shadow.
+        var moved = layout.Find("s12")!.RectM;
+        Assert.That(moved.MaxX < pinnedRect.MinX || moved.MinX > pinnedRect.MaxX, Is.True, "port turret moved clear of the pinned slot's shadow");
         Assert.That(layout.Find("s13")!.RectM, Is.EqualTo(layout.Find("s12")!.RectM.MirroredY));
         var result = Validate(layout, slots);
         Assert.That(result.Errors, Is.Empty, Describe(result));
@@ -227,8 +229,12 @@ public class AutoLayoutSolverTests
             var s = layout.Find(starboard)!.RectM;
             Assert.That(p.Centre.Y, Is.GreaterThan(0), port + " on port");
             Assert.That(s, Is.EqualTo(p.MirroredY), $"{starboard} mirrors {port}");
-            Assert.That(LayoutRules.FaceOf(p, layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Port));
-            Assert.That(LayoutRules.FaceOf(s, layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Starboard));
+            // The turrets on the straight sides; the solar wings (with the turrets amidships, item 11) may sit beside the nose's curve.
+            if (port == "s12")
+            {
+                Assert.That(LayoutRules.FaceOf(p, layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Port));
+                Assert.That(LayoutRules.FaceOf(s, layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Starboard));
+            }
         }
         Assert.That(layout.Find("s10")!.Side, Is.EqualTo(SlotSide.Outside));
         // Solar stands off the spaced-armor skin.

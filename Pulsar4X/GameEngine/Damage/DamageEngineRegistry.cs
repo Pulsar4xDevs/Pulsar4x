@@ -21,28 +21,30 @@ public sealed class DamageEngineRegistry
 
     /// <summary>
     /// The engine new games start with: "damagesim3d" when that plugin was loaded (<see cref="DamageEnginePluginLoader.Shared"/>),
-    /// otherwise "simple". SandSim is no longer a ship engine (docs/plans/all-in-3d.md, phase A): it is still loaded for the colony
-    /// impact sections that ask for it by id, but never chosen for a ship (<see cref="ShipEngineId"/>).
+    /// otherwise "simple". DamageSim3D is the only player damage engine (SandSim was removed, job designer-3d).
     /// </summary>
     public static string DefaultEngineId =>
         DamageEnginePluginLoader.Shared.Plugins.Any(p => p.EngineId == DamageSim3DEngineId) ? DamageSim3DEngineId
         : SimpleDamageEngine.EngineId;
 
     /// <summary>
-    /// The ship engine for a configured id: empty or "sandsim" (a game saved before SandSim left the ship chain) is
-    /// <see cref="DefaultEngineId"/>; any other id is itself.
+    /// The engine for a configured id, for ships and bodies alike: empty or a retired engine's id (<see cref="RetiredEngineId"/>,
+    /// from a game or settings saved while SandSim was offered) is <see cref="DefaultEngineId"/>; any other id is itself.
     /// </summary>
     public static string ShipEngineId(string? configured) =>
-        string.IsNullOrEmpty(configured) || configured == SandSimEngineId ? DefaultEngineId : configured;
+        string.IsNullOrEmpty(configured) || configured == RetiredEngineId ? DefaultEngineId : configured;
 
-    /// <summary>True for an engine the settings window offers as the ship damage engine: not SandSim, and not "simple" (the hidden fast path).</summary>
-    public static bool IsPlayerChoice(string id) => id != SandSimEngineId && id != SimpleDamageEngine.EngineId;
+    /// <summary>True for an engine the settings window offers as the damage engine: not a retired one, and not "simple" (the hidden fast path).</summary>
+    public static bool IsPlayerChoice(string id) => id != RetiredEngineId && id != SimpleDamageEngine.EngineId;
 
     /// <summary>The id of the DamageSim3D damage engine plugin.</summary>
     public const string DamageSim3DEngineId = "damagesim3d";
 
-    /// <summary>The id of the SandSim damage engine plugin.</summary>
-    public const string SandSimEngineId = "sandsim";
+    /// <summary>
+    /// The id of the SandSim engine, removed from the game. Old saves and settings may still name it; they are read as
+    /// <see cref="DefaultEngineId"/>, and a stray plugin of that id left in an old output folder is never offered.
+    /// </summary>
+    public const string RetiredEngineId = "sandsim";
 
     /// <summary>Adds a factory, replacing one already registered under the same id.</summary>
     public void Register(IDamageEngineFactory factory)

@@ -242,8 +242,7 @@ public sealed class DamageService
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var settings = _game.Settings;
-        string id = request.EngineId
-                    ?? (string.IsNullOrEmpty(settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : settings.DamageEngineId);
+        string id = DamageEngineRegistry.ShipEngineId(request.EngineId ?? settings.DamageEngineId);
         var engine = EngineFor(id, request.GasOff);
         var batch = new DamageBatch(request.TargetId.ToString(), request.Seed, request.Events, request.GameTime);
         var budget = request.CaptureReplay ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
@@ -264,6 +263,9 @@ public sealed class DamageService
         if ((outcome?.Result == null || outcome.Result.Status is DamageStatus.Failed or DamageStatus.Cancelled)
             && engine.Info.Id != SimpleDamageEngine.EngineId)
         {
+            // DamageSim3D resolves ships only: a body's scene (an asteroid site, a ground cut) comes back Failed with its reason.
+            if (outcome?.Result != null)
+                Log?.Invoke($"Damage engine '{engine.Info.Id}' {outcome.Result.Status}: {outcome.Result.Message} Using simple.");
             engine = EngineFor(SimpleDamageEngine.EngineId);
             outcome = ResolveOn(engine, scene, BodyPrior(request, engine.Info), batch, budget, timeout);
         }
@@ -856,9 +858,10 @@ public sealed class DamageService
         var health = ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)
             ? parts.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent)
             : new Dictionary<string, float>();
-        // The armour plates too, whole unless the ship holds damage for them, so engines report plate damage and a hole stays open.
+        // The armour plates and structural supports too, whole unless the ship holds damage for them (kept with the plates'), so
+        // engines report their damage and a hole stays open.
         foreach (var block in scene.Slices.SelectMany(sl => sl.Blocks))
-            if (block.Contents == BlockContents.Armor && !health.ContainsKey(block.SlotId))
+            if ((block.Contents == BlockContents.Armor || ShipSupports.IsSupportSlot(block.SlotId)) && !health.ContainsKey(block.SlotId))
                 health[block.SlotId] = ShipArmor.GetArmorPlateHealth(ship, block.SlotId);
         var now = ship.StarSysDateTime;
         if (ship.TryGetDataBlob<ShipDamageStateDB>(out var saved))

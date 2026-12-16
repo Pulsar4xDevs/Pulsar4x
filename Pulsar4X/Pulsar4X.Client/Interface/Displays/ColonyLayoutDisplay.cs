@@ -7,7 +7,17 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The colony window's Layout tab, two views. Plan: the colony's installations on their surface strip, top-down with north
+    /// Draws a colony's site in 3D, view only, in the Layout tab. The host implements it on its lifecycle (it has the engine and the
+    /// 3D renderer); without it the tab has no 3D view.
+    /// </summary>
+    public interface IColonySite3DView
+    {
+        /// <summary>The colony's installations in 3D, <paramref name="size"/> pixels, with the view's own buttons above it.</summary>
+        void DisplayColonySite3D(int colonyId, Vector2 size);
+    }
+
+    /// <summary>
+    /// The colony window's Layout tab, two views (three with a host's <see cref="IColonySite3DView"/>). Plan: the colony's installations on their surface strip, top-down with north
     /// up; each lot is a grid of copies of its facility drawn with the facility's shape zones in its kind's colour. Far out,
     /// cells and then whole lots are drawn as plain rectangles, so a colony with many installations stays cheap. Side: the
     /// colony side-on, looking north, every lot's columns in one street on regolith and bedrock, each drawn with its facility's
@@ -25,10 +35,12 @@ namespace Pulsar4X.Client
         bool _fit = true;
         bool _side;
         bool _fitSide = true;
+        bool _show3D;
         ColonyLayoutCamera _camera;
         ColonyLayoutCamera _sideCamera;
 
-        public void Display(int colonyId, ColonyLayoutView view)
+        /// <param name="view3D">The host's 3D view of the site; null: no 3D button.</param>
+        public void Display(int colonyId, ColonyLayoutView view, IColonySite3DView? view3D)
         {
             if (colonyId != _colonyId)
             {
@@ -42,14 +54,29 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.DescriptiveColor, "No installations.");
                 return;
             }
-            if (ImGui.RadioButton("Plan", !_side))
-                _side = false;
+            if (ImGui.RadioButton("Plan", !_side && !_show3D))
+                (_side, _show3D) = (false, false);
             ImGui.SameLine();
-            if (view.Side != null && ImGui.RadioButton("Side", _side))
-                _side = true;
+            if (view.Side != null && ImGui.RadioButton("Side", _side && !_show3D))
+                (_side, _show3D) = (true, false);
             if (view.Side == null)
                 _side = false;
+            if (view3D != null)
+            {
+                ImGui.SameLine();
+                if (ImGui.RadioButton("3D", _show3D))
+                    _show3D = true;
+            }
+            else
+                _show3D = false;
             ImGui.SameLine();
+            if (_show3D)
+            {
+                ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs");
+                var room = ImGui.GetContentRegionAvail();
+                view3D!.DisplayColonySite3D(colonyId, new Vector2(Math.Max(100f, room.X), Math.Max(120f, room.Y - ImGui.GetFrameHeightWithSpacing() - 2f)));
+                return;
+            }
             if (_side)
                 ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs in a street {ColonyLayoutMath.Metres(view.Side!.LengthM)} long, looking north");
             else

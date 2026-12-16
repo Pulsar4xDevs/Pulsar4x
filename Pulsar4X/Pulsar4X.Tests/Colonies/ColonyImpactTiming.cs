@@ -58,7 +58,7 @@ public class ColonyImpactTiming
             for (int i = 0; i <= runs; i++)
             {
                 var (game, colony) = ColonyImpactTests.Quickstart();
-                game.Settings.DamageEngineId = DamageEngineRegistry.SandSimEngineId;
+                game.Settings.DamageEngineId = DamageEngineRegistry.DamageSim3DEngineId;
                 game.Damage.ResetEngines();
                 installations = colony.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().BySlot.Count;
                 people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();

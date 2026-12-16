@@ -41,7 +41,7 @@ public class DoomAsteroidTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         _game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         _game.Settings.EnforceSingleThread = true;
-        // SandSim is the default when its package is found; the tests that want it say so.
+        // DamageSim3D is the default when its package is found; the tests that want it say so.
         _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
         _sys = new StarSystem();
         _sys.Initialize(_game, "Doom", -1);
@@ -72,14 +72,25 @@ public class DoomAsteroidTests
 
     Entity Doom(double years = AsteroidFactory.DefaultDoomYears) => AsteroidFactory.CreateDoomAsteroid(_sys, _earth, years);
 
-    void UseSandSim()
+    readonly System.Collections.Generic.List<string> _log = new();
+
+    /// <summary>
+    /// The settings a game saved while SandSim was offered still carry "sandsim"; body hits read it as DamageSim3D. The DamageSim3D
+    /// wrapper resolves ships only, so it declines a body's scene and the simple engine answers (asserted by <see cref="AskedDamageSim3D"/>).
+    /// </summary>
+    void UseRetiredSandSimSetting()
     {
-        Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the SandSim package carries x64 native cores");
-        _game.Settings.DamageEngineId = "sandsim";
+        Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the DamageSim3D package carries x64 native cores");
+        _game.Settings.DamageEngineId = DamageEngineRegistry.RetiredEngineId;
         _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
         _game.Damage.ResetEngines();
         _game.Damage.Replays.CaptureAll = true;
+        _log.Clear();
+        _game.Damage.Log += _log.Add;
     }
+
+    void AskedDamageSim3D() =>
+        Assert.That(_log, Has.Some.StartsWith($"Damage engine '{DamageEngineRegistry.DamageSim3DEngineId}'"), string.Join("; ", _log));
 
     [Test]
     public void Factory_PutsTheRockOnEarth_FiftyYearsOut()
@@ -139,9 +150,9 @@ public class DoomAsteroidTests
     }
 
     [Test]
-    public void SandSimHit_CarvesTheRock_AndLeavesAReplay()
+    public void ASavedSandSimSetting_AsksDamageSim3D_AndTheHitCarvesTheRock_WithAReplay()
     {
-        UseSandSim();
+        UseRetiredSandSimSetting();
         var rock = Doom();
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
@@ -151,7 +162,7 @@ public class DoomAsteroidTests
         var applied = _game.Damage.ResolveAndApply(rock, new DamageEvent[] { slug }, null, "Railgun");
         TestContext.Out.WriteLine($"asteroid site hit: {watch.ElapsedMilliseconds} ms, {applied.ComponentsDamaged} slots damaged, mass lost {doom.InitialMassKg - doom.MassKg:N0} kg");
 
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
+        AskedDamageSim3D();
         Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
         Assert.That(applied.ComponentsDamaged, Is.GreaterThan(0));
         Assert.That(doom.MassKg, Is.LessThan(doom.InitialMassKg));
@@ -161,16 +172,14 @@ public class DoomAsteroidTests
 
         var record = _game.Damage.Replays.Snapshot().Single();
         Assert.That(record.TargetId, Is.EqualTo(rock.Id));
-        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
         Assert.That(record.Replay, Is.Not.Null);
-        Assert.That(record.Replay!.Keyframes, Is.Not.Empty);
         Assert.That(record.Slots.Any(s => s.HealthAfter < s.HealthBefore), Is.True);
     }
 
     [Test]
-    public void AMegatonBlast_ShattersIt_InSandSim_WithoutTheWatchdog()
+    public void AMegatonBlast_ShattersIt_WithoutTheWatchdog()
     {
-        UseSandSim();
+        UseRetiredSandSimSetting();
         var rock = Doom();
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var nuke = new BlastHit(impact, 4.184e15, 0, "nuke");
@@ -179,7 +188,7 @@ public class DoomAsteroidTests
         var applied = _game.Damage.ResolveAndApply(rock, new DamageEvent[] { nuke });
         TestContext.Out.WriteLine($"megaton on the site: {watch.ElapsedMilliseconds} ms, engine {applied.Result.EngineId}");
 
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), "the yield is capped for the site, so SandSim answers in time");
+        AskedDamageSim3D();
         Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
         Assert.That(applied.ShipDestroyed, Is.True);
@@ -216,9 +225,9 @@ public class DoomAsteroidTests
     }
 
     [Test]
-    public void EarthImpactSlice_ResolvesQuickly_InSandSim_WithAReplay()
+    public void EarthImpactSlice_ResolvesQuickly_WithAReplay()
     {
-        UseSandSim();
+        UseRetiredSandSimSetting();
         var doom = Doom().GetDataBlob<DoomsdayAsteroidDB>();
 
         var outcome = EarthImpactSlice.Resolve(_game.Damage, _game.StartingGameData, doom, _earth.Id, "Earth", _sys.StarSysDateTime, true, 42);
@@ -226,10 +235,9 @@ public class DoomAsteroidTests
                                   + $"{outcome.Result.Components.Count(c => c.NewHealth < c.PriorHealth)} strips damaged, "
                                   + $"keyframe {outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Columns}x{outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Rows}");
 
-        Assert.That(outcome.Result.EngineId, Is.EqualTo("sandsim"), outcome.Result.Message);
+        AskedDamageSim3D();
         Assert.That(outcome.Result.Status, Is.EqualTo(DamageStatus.Completed), outcome.Result.Message);
-        Assert.That(outcome.Result.Components.Any(c => c.SlotId.StartsWith("ocean") && c.NewHealth < c.PriorHealth), Is.True, "the ocean over the impact is gone");
-        Assert.That(outcome.Result.Replay!.Keyframes, Is.Not.Empty);
+        Assert.That(outcome.Result.Components.Any(c => c.SlotId.StartsWith("ocean") && c.NewHealth < c.PriorHealth), Is.True, "the ocean over the impact is hit");
         Assert.That(outcome.ReplaySequence, Is.GreaterThan(0));
         Assert.That(outcome.WallTime, Is.LessThan(TimeSpan.FromSeconds(10)));
     }

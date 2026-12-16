@@ -168,6 +168,12 @@ public class MixedSalvoDamageTests
         var end = Health(ship);
         foreach (var change in applied.Result.Components)
         {
+            // A structural support's health is kept with the armour plates', not on a component.
+            if (ShipSupports.IsSupportSlot(change.SlotId))
+            {
+                Assert.That(change.NewHealth, Is.EqualTo(ShipArmor.GetArmorPlateHealth(ship, change.SlotId)).Within(1e-5f), change.SlotId + " new is after the batch");
+                continue;
+            }
             Assert.That(change.PriorHealth, Is.EqualTo(start.GetValueOrDefault(change.SlotId, 1f)).Within(1e-5f), change.SlotId + " prior is from before the batch");
             Assert.That(change.NewHealth, Is.EqualTo(end.GetValueOrDefault(change.SlotId, 0f)).Within(1e-5f), change.SlotId + " new is after the batch");
         }

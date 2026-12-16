@@ -726,7 +726,8 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para>Layout: <see cref="LayoutStyleId"/> null keeps the design's style, else sets it (an unknown id is the default style).
 /// <see cref="LayoutPins"/> null keeps the design's pinned slots, else replaces them (empty unpins every slot); the server then
 /// lays the design out again around the pins. <see cref="LayoutOverrides"/> null keeps the design's own layout rules, else
-/// replaces them (rules with nothing set clear them). A layout-only change is applied in place.</para></summary>
+/// replaces them (rules with nothing set clear them). A layout-only change is applied in place.</para>
+/// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -738,7 +739,8 @@ public sealed record SaveShipDesignCommand(
     bool Tanker = false,
     string? LayoutStyleId = null,
     IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
-    ShipLayoutRules? LayoutOverrides = null) : GameCommand(TargetEntityId);
+    ShipLayoutRules? LayoutOverrides = null,
+    string? SupportMaterialId = null) : GameCommand(TargetEntityId);
 
 /// <summary>
 /// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from

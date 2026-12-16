@@ -104,7 +104,7 @@ namespace Pulsar4X.Ships
             if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
                 return null;
             var shape = template.Shape;
-            if (shape == null || !ShapeDrives.HasDrives(shape))
+            if (shape == null || !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
                 return shape;
             if (ResolvedShapes.TryGetValue(design, out var cached) && ReferenceEquals(cached.Source, shape))
                 return cached.Resolved;
@@ -200,6 +200,7 @@ namespace Pulsar4X.Ships
                 PreferredLengthM = null,
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
+                SpansBeam = own?.Placement.SpansBeam ?? false,
             };
         }
 
@@ -375,6 +376,195 @@ namespace Pulsar4X.Ships
                 return false;
             string? twin = mirror ? MirrorTwinOf(design.Layout!, slotId) : null;
             MoveSlot(design, slotId, twin, slot.RectM.Centre.X + dx, slot.RectM.Centre.Y + dy);
+            design.RefreshLayout(data);
+            return true;
+        }
+
+        /// <summary>
+        /// The stack slot <paramref name="slotId"/> is in: the copies of one component in one row at one station (same row, same
+        /// design, centres the same distance along the ship), which the 3D scene stands round the ship's axis as one unit; the slot
+        /// alone when it has no copies there.
+        /// </summary>
+        public static List<string> StackOf(ShipLayout layout, string slotId)
+        {
+            var slot = layout.Find(slotId);
+            if (slot == null)
+                return new List<string>();
+            static string RowOf(string id)
+            {
+                int dot = id.IndexOf('.');
+                return dot > 0 ? id[..dot] : id;
+            }
+            return layout.Slots
+                .Where(o => o.SlotId == slotId || RowOf(o.SlotId) == RowOf(slotId) && o.ComponentDesignId == slot.ComponentDesignId
+                            && Math.Abs(o.RectM.Centre.X - slot.RectM.Centre.X) <= MirrorToleranceM)
+                .Select(o => o.SlotId)
+                .ToList();
+        }
+
+        /// <summary>
+        /// The obvious spots along the ship for slot <paramref name="slotId"/>'s centre X, sorted aft to fore (designer snap buttons):
+        /// against every other slot (its mirror twin, the rest of its stack (<see cref="StackOf"/>) and anything mounted on them left
+        /// out) just in front of it, our front edge in line
+        /// with its front edge, our centre on its centre, our back edge in line with its back edge, and just behind it, the gap
+        /// being the style's bulkhead gap; and the middle of the hull's length.
+        /// </summary>
+        public static List<double> AlongStops(ShipDesign design, ShipLayout layout, string slotId)
+        {
+            var slot = layout.Find(slotId);
+            var stops = new List<double>();
+            if (slot == null)
+                return stops;
+            var together = StackOf(layout, slotId);
+            if (MirrorTwinOf(layout, slotId) is { } twin)
+                together.Add(twin);
+            double gap = Math.Max(0, StyleFor(design).BulkheadGapM);
+            double half = slot.RectM.Length / 2;
+            foreach (var other in layout.Slots)
+            {
+                if (together.Contains(other.SlotId) || other.MountedOnSlotId != null && together.Contains(other.MountedOnSlotId))
+                    continue;
+                var r = other.RectM;
+                stops.Add(r.MaxX + gap + half);
+                stops.Add(r.MaxX - half);
+                stops.Add(r.Centre.X);
+                stops.Add(r.MinX + half);
+                stops.Add(r.MinX - gap - half);
+            }
+            var bounds = layout.ArmorOutlineM.Bounds;
+            stops.Add((bounds.MinX + bounds.MaxX) / 2);
+            return Distinct(stops);
+        }
+
+        /// <summary>
+        /// The obvious distances from the centreline for slot <paramref name="slotId"/>'s centre (|Y|, sorted inward to outward;
+        /// designer snap buttons). Close to the centreline: on it, and its inner edge on it. Against each slot alongside it (one
+        /// whose fore-aft span meets ours, its mirror twin left out; every slot when none is): our outer edge in line with its outer
+        /// edge, and our inner edge on its outer edge. And where the armour line would be if this slot (and its twin) were not pushing
+        /// it out (the outline wrapped round the rest, <see cref="Recontour"/>, at its widest over our span): an internal slot just
+        /// inside it (the armour and the bulkhead gap kept), any other with its centre on it (half in, half out).
+        /// </summary>
+        public static List<double> AcrossStops(ShipDesign design, ShipLayout layout, string slotId, ModDataStore? data)
+        {
+            var slot = layout.Find(slotId);
+            var stops = new List<double>();
+            if (slot == null)
+                return stops;
+            string? twin = MirrorTwinOf(layout, slotId);
+            double half = slot.RectM.Width / 2;
+            stops.Add(0);
+            stops.Add(half);
+            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twin && o.MountedOnSlotId != slotId).ToList();
+            var alongside = others.Where(o => o.RectM.MinX < slot.RectM.MaxX && o.RectM.MaxX > slot.RectM.MinX).ToList();
+            foreach (var other in alongside.Count > 0 ? alongside : others)
+            {
+                double outer = Math.Max(Math.Abs(other.RectM.MinY), Math.Abs(other.RectM.MaxY));
+                stops.Add(outer - half);
+                stops.Add(outer + half);
+            }
+
+            var rest = layout with { Slots = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twin).ToList() };
+            if (rest.Slots.Count > 0)
+            {
+                var outline = Recontour(design, rest, data).ArmorOutlineM;
+                double side = slot.RectM.Centre.Y < 0 ? -1 : 1;
+                double edge = HalfWidthOver(outline, slot.RectM.MinX, slot.RectM.MaxX, side);
+                if (edge > 0)
+                {
+                    var style = StyleFor(design);
+                    var kind = SlotInputs(design, data).FirstOrDefault(i => i.SlotId == slotId) is { } input ? LayoutRules.ClassifyKind(input) : LayoutMountKind.Internal;
+                    stops.Add(kind == LayoutMountKind.Internal
+                        ? edge - HullFor(design, style).ArmorThicknessM - Math.Max(0, style.BulkheadGapM) - half
+                        : edge);
+                }
+            }
+            return Distinct(stops.Where(y => y >= 0));
+        }
+
+        /// <summary>The outline's widest |Y| on one side (<paramref name="side"/> +1 port, -1 starboard) between two X, sampled; 0 when it misses.</summary>
+        static double HalfWidthOver(Polygon2 outline, double minX, double maxX, double side)
+        {
+            var v = outline.Vertices;
+            double widest = 0;
+            const int Samples = 9;
+            for (int k = 0; k < Samples; k++)
+            {
+                double x = minX + (maxX - minX) * k / (Samples - 1);
+                for (int i = 0; i < v.Count; i++)
+                {
+                    var p = v[i];
+                    var q = v[(i + 1) % v.Count];
+                    if (x < Math.Min(p.X, q.X) || x > Math.Max(p.X, q.X))
+                        continue;
+                    double y = p.X == q.X ? (side > 0 ? Math.Max(p.Y, q.Y) : Math.Min(p.Y, q.Y)) : p.Y + (q.Y - p.Y) * (x - p.X) / (q.X - p.X);
+                    if (y * side > widest)
+                        widest = y * side;
+                }
+            }
+            return widest;
+        }
+
+        static List<double> Distinct(IEnumerable<double> values)
+        {
+            var sorted = new List<double>();
+            foreach (double value in values.OrderBy(x => x))
+                if (sorted.Count == 0 || value - sorted[^1] > SnapStepToleranceM)
+                    sorted.Add(value);
+            return sorted;
+        }
+
+        /// <summary>Stops closer than this count as one, and a snap moves at least this far.</summary>
+        public const double SnapStepToleranceM = 0.01;
+
+        /// <summary>
+        /// The designer's Fore/Aft snap buttons: slot <paramref name="slotId"/> jumps to the next of its <see cref="AlongStops"/> fore
+        /// (or aft), is pinned there, and the rest are laid out again; its mirror twin and the rest of its stack (<see cref="StackOf"/>)
+        /// follow, each keeping its distance from the centreline, unless <paramref name="mirror"/> is false (Shift: it moves alone).
+        /// False when there is no further stop that way (nothing moves).
+        /// </summary>
+        public static bool SnapAlong(ShipDesign design, string slotId, bool fore, ModDataStore? data, bool mirror = true)
+        {
+            var layout = design.Layout;
+            var slot = layout?.Find(slotId);
+            if (slot == null)
+                return false;
+            double x = slot.RectM.Centre.X;
+            var stops = AlongStops(design, layout!, slotId);
+            double? next = fore ? stops.Where(s => s > x + SnapStepToleranceM).Cast<double?>().FirstOrDefault()
+                : stops.Where(s => s < x - SnapStepToleranceM).Cast<double?>().LastOrDefault();
+            if (next == null)
+                return false;
+            MoveSlot(design, slotId, mirror ? MirrorTwinOf(layout!, slotId) : null, next.Value, slot.RectM.Centre.Y);
+            if (mirror)
+                foreach (var other in StackOf(layout!, slotId).Where(id => id != slotId).Select(id => layout!.Find(id)!))
+                    design.PinSlot(other.SlotId, next.Value, other.RectM.Centre.Y, other.RotationDeg);
+            design.RefreshLayout(data);
+            return true;
+        }
+
+        /// <summary>
+        /// The designer's In/Out snap buttons: slot <paramref name="slotId"/> jumps to the next of its <see cref="AcrossStops"/> out
+        /// from the centreline (or in), on the side it is on (port when on the centreline), is pinned there, and the rest are laid
+        /// out again; its mirror twin takes the mirror spot unless <paramref name="mirror"/> is false. False when there is no further
+        /// stop that way.
+        /// </summary>
+        public static bool SnapAcross(ShipDesign design, string slotId, bool outward, ModDataStore? data, bool mirror = true)
+        {
+            var layout = design.Layout;
+            var slot = layout?.Find(slotId);
+            if (slot == null)
+                return false;
+            double y = Math.Abs(slot.RectM.Centre.Y);
+            double side = slot.RectM.Centre.Y < -MirrorToleranceM ? -1 : 1;
+            string? twin = mirror ? MirrorTwinOf(layout!, slotId) : null;
+            // A pair cannot meet closer than half a width off the centreline (MoveSlot), so those stops are skipped.
+            double least = twin != null ? slot.RectM.Width / 2 - SnapStepToleranceM : 0;
+            var stops = AcrossStops(design, layout!, slotId, data).Where(s => s >= least).ToList();
+            double? next = outward ? stops.Where(s => s > y + SnapStepToleranceM).Cast<double?>().FirstOrDefault()
+                : stops.Where(s => s < y - SnapStepToleranceM).Cast<double?>().LastOrDefault();
+            if (next == null)
+                return false;
+            MoveSlot(design, slotId, twin, slot.RectM.Centre.X, side * next.Value);
             design.RefreshLayout(data);
             return true;
         }

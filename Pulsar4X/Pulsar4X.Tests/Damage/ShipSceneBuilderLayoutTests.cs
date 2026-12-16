@@ -101,7 +101,8 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(layout.Slots.Select(s => s.SlotId), Is.EquivalentTo(expected));
         Assert.That(layout.Slots.Select(s => s.SlotId), Is.EquivalentTo(Blob<ComponentInstancesDB>(ship).BySlot.Keys));
 
-        foreach (var block in scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor))
+        // A structural support's struts stand in the gap between two placements, not in one.
+        foreach (var block in scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor && !ShipSupports.IsSupportSlot(b.SlotId)))
         {
             var r = layout.Find(block.SlotId)!.RectM;
             Assert.That(block.BoundsM.X, Is.GreaterThanOrEqualTo(r.MinX - 1e-9), block.SlotId);
@@ -121,7 +122,12 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(slice.DepthM, Is.EqualTo(Math.PI * hull.DiameterM / 4).Within(1e-12));
         Assert.That(slice.ArmorOutlineM, Has.Count.GreaterThanOrEqualTo(4));
         Assert.That(scene.Geometry3D, Is.Not.Null);
-        Assert.That(scene.Geometry3D!.Modules, Has.Count.EqualTo(slice.Blocks.Count(b => b.Contents != BlockContents.Armor)));
+        // A part's blocks are one solid each (and a warp drive has its ring's beads and spokes too); a structural support's two plan strips
+        // are its four struts.
+        Assert.That(scene.Geometry3D!.Modules.Count(m => !ShipSupports.IsSupportSlot(m.SlotId) && m.ZoneId is not ("warp-ring" or "warp-spoke")),
+            Is.EqualTo(slice.Blocks.Count(b => b.Contents != BlockContents.Armor && !ShipSupports.IsSupportSlot(b.SlotId))));
+        Assert.That(scene.Geometry3D.Modules.Count(m => ShipSupports.IsSupportSlot(m.SlotId)),
+            Is.EqualTo(2 * slice.Blocks.Count(b => ShipSupports.IsSupportSlot(b.SlotId))));
         Assert.That(scene.Geometry3D.Modules.All(m => m.Solid != null && m.VolumeM3 > 0 && m.ZoneId != null), Is.True, "every block is its zone's solid");
     }
 
@@ -143,7 +149,7 @@ public class ShipSceneBuilderLayoutTests
         var layout = design.GetOrCreateLayout(_game.StartingGameData)!;
         var bySlot = Blob<ComponentInstancesDB>(ship).BySlot;
         int whole = 0, kept = 0;
-        foreach (var slot in scene.Geometry3D!.Modules.GroupBy(m => m.SlotId))
+        foreach (var slot in scene.Geometry3D!.Modules.Where(m => !ShipSupports.IsSupportSlot(m.SlotId)).GroupBy(m => m.SlotId))
         {
             var component = bySlot[slot.Key].Design;
             var shape = ShipDesignLayout.ShapeOf(component, _game.StartingGameData);
@@ -186,6 +192,12 @@ public class ShipSceneBuilderLayoutTests
                     double held = component.GetAttribute<CargoStorageAtb>().MaxVolume;
                     Assert.That(solids[contentsZone!.Id].VolumeM3, Is.EqualTo(held).Within(1e-5 * held), $"{component.Name}: its contents solid holds its store");
                     Assert.That(sum, Is.GreaterThan(held), $"{component.Name}: its walls stand round its contents");
+                }
+                else if (solids.Values.Any(v => Math.Abs(v.CenterM.Z) > 1e-6))
+                {
+                    // Designer-3d item 6: a copy stacked round the axis is made square in section, back toward its design volume
+                    // as far as the hull's diameter lets it.
+                    Assert.That(sum, Is.LessThanOrEqualTo(component.VolumePerUnit * (1 + 1e-6)), $"{component.Name}: stacked, at most its volume");
                 }
                 else
                 {
@@ -322,8 +334,13 @@ public class ShipSceneBuilderLayoutTests
         double perimeter = 0;
         for (int i = 0; i < outline.Vertices.Count; i++)
             perimeter += (outline.Vertices[(i + 1) % outline.Vertices.Count] - outline.Vertices[i]).Length;
-        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo(perimeter * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
-        Assert.That(scene.Geometry3D!.Plates, Has.Count.EqualTo(outline.Vertices.Count), "one 3D plate per outline edge");
+        // A shuttlebay's doors cut through the armour: no armour over them.
+        var v = outline.Vertices;
+        var doors = scene.Geometry3D!.Modules.Where(m => m.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
+        double doorsM = doors.Where(d => Enumerable.Range(0, v.Count).Any(i => v[i].Y == v[(i + 1) % v.Count].Y
+            && Math.Abs(Math.Abs(v[i].Y) - (Math.Abs(d.CenterM.Y) + d.HalfExtentsM.Y)) < 1e-9)).Sum(d => 2 * d.HalfExtentsM.X);
+        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo((perimeter - doorsM) * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
+        Assert.That(scene.Geometry3D!.Plates, Has.Count.GreaterThanOrEqualTo(outline.Vertices.Count), "a 3D plate per outline edge (an edge beside a door in pieces)");
     }
 
     [Test]
@@ -358,7 +375,7 @@ public class ShipSceneBuilderLayoutTests
         var keys = scene.Materials.Select(m => m.Key).ToList();
         Assert.That(keys, Is.Unique);
         Assert.That(scene.Slices[0].Blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(keys));
-        var structure = scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor
+        var structure = scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor && !ShipSupports.IsSupportSlot(b.SlotId)
             && !(b.Bond == BondKind.Loose && b.Contents is BlockContents.Fuel or BlockContents.Cargo)).ToList();
         Assert.That(structure.Select(b => b.MaterialKey).Where(k => k.StartsWith("composite:", StringComparison.Ordinal)), Is.Empty,
             "zones mixing resources are one block per material, not a blend");
@@ -614,8 +631,8 @@ public class ShipSceneBuilderLayoutTests
         var modules = scene.Modules!;
 
         var slots = scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor).Select(b => b.SlotId).Distinct().OrderBy(s => s, StringComparer.Ordinal);
-        Assert.That(modules.Select(m => m.SlotId), Is.EqualTo(slots), "one module per placed slot, slot id order");
-        foreach (var m in modules)
+        Assert.That(modules.Select(m => m.SlotId), Is.EqualTo(slots), "one module per placed slot and per structural support, slot id order");
+        foreach (var m in modules.Where(m => !ShipSupports.IsSupportSlot(m.SlotId)))
         {
             var part = instances[m.SlotId].Design;
             Assert.That(m.DesignId, Is.EqualTo(part.UniqueID));
@@ -627,7 +644,7 @@ public class ShipSceneBuilderLayoutTests
             Assert.That(m.Name, repeated ? Does.StartWith(part.Name + " #") : Is.EqualTo(part.Name));
         }
         Assert.That(modules.Select(m => m.Name), Is.Unique, "a repeated design is numbered");
-        Assert.That(modules.Where(m => IsFuelTank(Blob<ComponentInstancesDB>(ship).BySlot[m.SlotId].Design)).Select(m => m.Role),
+        Assert.That(modules.Where(m => !ShipSupports.IsSupportSlot(m.SlotId) && IsFuelTank(Blob<ComponentInstancesDB>(ship).BySlot[m.SlotId].Design)).Select(m => m.Role),
             Is.All.EqualTo(ModuleRole.FuelTank));
         Assert.That(modules.Any(m => m.Role is ModuleRole.Weapon or ModuleRole.PointDefence or ModuleRole.Launcher), Is.True,
             $"the biggest quickstart design ({design.Name}) is armed: " + string.Join(", ", modules.Select(m => $"{m.Name}={m.Role}")));
