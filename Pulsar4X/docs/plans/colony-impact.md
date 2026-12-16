@@ -59,6 +59,13 @@ point. Now:
   into it (`ColonySites.InBand`), so the Warp Tech Start's Earth colonies now sit at 20° (their longitudes unchanged), and the doom
   asteroid's impact point is clamped too (Ellie now 20 N 5 W, 669 km from Earth HQ). On load (`Game.Rehydrate`,
   `ColonySites.ClampToBand`) a saved site outside the band is moved into it, with its position.
+  Checked in strike follow-ups 2 (item 6, `InclinedOrbitStrikeTests`): the engine flies ships in inclined orbits (`OrbitDB` keeps
+  the inclination, Newtonian motion is 3D), and no strike rule looks at latitude or inclination (the horizon test is
+  (observer − site) · up > 0, plus the altitude ceiling). A ship on a 45° orbit over a colony at 45° N sees it, may strike it and has
+  a ground attack plan; from the equator it is below the horizon. The horizon's reach from an equatorial orbit (Earth, R 6,378 km):
+  19.8° at 400 km, 30.2° at 1,000 km, 40.4° at 2,000 km (above the 1,595 km strike ceiling). But a player cannot put a ship in an
+  inclined orbit: warp arrivals park in the system plane, the Newtonian order window has prograde and radial only, and the map draws
+  orbits flattened. The band stays, as the default.
 - **Readers:** most use the planet (moves resolve a colony to its planet; cargo-transfer range compares only orbit radii) and are
   unchanged. Those that read the colony's own position now see real surface distances: the ground strike's up and the kinetic
   salvo's up (now the colony's own; before always +X); fire-control range and sensor signal to a colony (a ship over the far side is
