@@ -82,7 +82,7 @@ public sealed record GameRules(
     int EffectiveThreadsPerHit = 1,
     int EffectiveConcurrentShips = 1,
     string? DamageTuningSummary = null,
-    bool GasAndFireInNpcOnlyCombat = false);
+    bool GasAndFireInNpcOnlyCombat = true);
 
 /// <summary>A damage engine registered with the running game.</summary>
 /// <param name="Details">Version, capabilities and cost as text, for the picker's tooltip; empty when unknown.</param>

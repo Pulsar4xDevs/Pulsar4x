@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -373,9 +374,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.EnforceSingleThread,
                 _game.Settings.UseRelativeVelocity,
                 _game.Settings.StrictNewtonion,
-                _game.Settings.DamageEngineId,
+                DamageEngineRegistry.ShipEngineId(_game.Settings.DamageEngineId),
                 _game.Settings.UseSimpleForOutOfViewNpcCombat,
-                _game.Damage.Registry.Engines.Select(e => new DamageEngineOption(e.Id, e.DisplayName,
+                ShipEngineChoices().Select(e => new DamageEngineOption(e.Id, e.DisplayName,
                     $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList(),
                 _game.Settings.DamageEngineThreads,
                 _game.Settings.MaxConcurrentShipResolves,
@@ -383,6 +384,18 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 DamageService.ResolveConcurrentShips(_game.Settings.MaxConcurrentShipResolves, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
                 DamageService.MachineProfile is { } profile && profile.MatchesThisMachine() ? profile.Summary : null,
                 _game.Settings.GasAndFireInNpcOnlyCombat);
+
+    /// <summary>
+    /// The ship damage engines the settings window offers: the registered ones a player may choose
+    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not SandSim, not the hidden simple fast path), or the simple engine
+    /// alone when no other is registered.
+    /// </summary>
+    IReadOnlyList<DamageEngineInfo> ShipEngineChoices()
+    {
+        var engines = _game!.Damage.Registry.Engines;
+        var choices = engines.Where(e => DamageEngineRegistry.IsPlayerChoice(e.Id)).ToList();
+        return choices.Count > 0 ? choices : engines.Where(e => e.Id == SimpleDamageEngine.EngineId).ToList();
+    }
 
     public void ApplyGameRules(GameRules rules)
     {
@@ -416,7 +429,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     {
         if (_game == null) return null;
         var registry = _game.Damage.Registry;
-        string engineId = string.IsNullOrEmpty(_game.Settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : _game.Settings.DamageEngineId;
+        string engineId = DamageEngineRegistry.ShipEngineId(_game.Settings.DamageEngineId);
         string? path = DamageTuningPath();
         var library = DamageMaterials.Library(_game.StartingGameData);
         return Task.Run(() =>

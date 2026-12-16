@@ -119,16 +119,17 @@ public class DamageParallelResolveTests
         return outcome;
     }
 
+    /// <summary>SandSim left the ship chain (all-in-3d phase A); DamageSim3D, the ship engine, gives the same damage at any concurrency.</summary>
     [Test]
-    public void SandSim_ResolvingShipsAtOnce_GivesTheSameDamageAsOneAtATime()
+    public void DamageSim3D_ResolvingShipsAtOnce_GivesTheSameDamageAsOneAtATime()
     {
         Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the package carries x64 native cores");
-        Assume.That(_game.Damage.Registry.Engines.Any(e => e.Id == "sandsim"), "the SandSim plugin is present");
+        Assume.That(_game.Damage.Registry.Engines.Any(e => e.Id == DamageEngineRegistry.DamageSim3DEngineId), "the DamageSim3D plugin is present");
 
-        var one = Run("sandsim", ships: 3, concurrency: 1);
-        var several = Run("sandsim", ships: 3, concurrency: 3);
+        var one = Run(DamageEngineRegistry.DamageSim3DEngineId, ships: 3, concurrency: 1);
+        var several = Run(DamageEngineRegistry.DamageSim3DEngineId, ships: 3, concurrency: 3);
         TestContext.Out.WriteLine(string.Join("\n", one.Take(6)));
-        Assert.That(one.Count(l => l.Contains(": sandsim Completed")), Is.EqualTo(6), "every hit resolved by SandSim:\n" + string.Join("\n", one.Take(6)));
+        Assert.That(one.Count(l => l.Contains(": damagesim3d Completed")), Is.EqualTo(6), "every hit resolved by DamageSim3D:\n" + string.Join("\n", one.Take(6)));
         Assert.That(one.Any(l => l.Contains("damaged ") && !l.Contains("damaged 0")), Is.True, "the hits did damage");
         Assert.That(several, Is.EqualTo(one));
     }

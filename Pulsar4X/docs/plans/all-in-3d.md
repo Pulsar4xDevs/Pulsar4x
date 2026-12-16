@@ -69,4 +69,4 @@ Tests: timing test kept only as a log (`DamageSim3DPluginTests`).
 
 ## Progress
 
-- Phase A: in progress.
+- Phase A: done. Ship hits never go to SandSim (`DamageEngineRegistry.ShipEngineId`), the Settings window offers DamageSim3D only, the out-of-view checkbox is gone, `DetailedDamageHitsPerStep` (48) sends the rest of a step's hits to simple, gas and fire are on by default, burned structure is counted and logged but the ship keeps its dry mass, and each zone's structure is a block per material. The SandSim ship tests now resolve through the plugin directly (`SandSimPluginTests.ResolveWithSandSim`); the parallel-resolve determinism test runs on DamageSim3D. Gunship per hit (single thread, this laptop, the plugin test): kinetic 38.8 ms gas on, 17.4 ms gas off.

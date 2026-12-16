@@ -21,12 +21,22 @@ public sealed class DamageEngineRegistry
 
     /// <summary>
     /// The engine new games start with: "damagesim3d" when that plugin was loaded (<see cref="DamageEnginePluginLoader.Shared"/>),
-    /// else "sandsim" when that one was, otherwise "simple". A game that saved its own choice keeps it.
+    /// otherwise "simple". SandSim is no longer a ship engine (docs/plans/all-in-3d.md, phase A): it is still loaded for the colony
+    /// impact sections that ask for it by id, but never chosen for a ship (<see cref="ShipEngineId"/>).
     /// </summary>
     public static string DefaultEngineId =>
         DamageEnginePluginLoader.Shared.Plugins.Any(p => p.EngineId == DamageSim3DEngineId) ? DamageSim3DEngineId
-        : DamageEnginePluginLoader.Shared.Plugins.Any(p => p.EngineId == SandSimEngineId) ? SandSimEngineId
         : SimpleDamageEngine.EngineId;
+
+    /// <summary>
+    /// The ship engine for a configured id: empty or "sandsim" (a game saved before SandSim left the ship chain) is
+    /// <see cref="DefaultEngineId"/>; any other id is itself.
+    /// </summary>
+    public static string ShipEngineId(string? configured) =>
+        string.IsNullOrEmpty(configured) || configured == SandSimEngineId ? DefaultEngineId : configured;
+
+    /// <summary>True for an engine the settings window offers as the ship damage engine: not SandSim, and not "simple" (the hidden fast path).</summary>
+    public static bool IsPlayerChoice(string id) => id != SandSimEngineId && id != SimpleDamageEngine.EngineId;
 
     /// <summary>The id of the DamageSim3D damage engine plugin.</summary>
     public const string DamageSim3DEngineId = "damagesim3d";

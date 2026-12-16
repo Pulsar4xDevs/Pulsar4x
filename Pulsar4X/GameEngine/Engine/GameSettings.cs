@@ -198,7 +198,8 @@ namespace Pulsar4X.Engine
 
         /// <summary>
         /// The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".
-        /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "damagesim3d" when that plugin is present, else "sandsim", else "simple".
+        /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "damagesim3d" when that plugin is present, else "simple".
+        /// "sandsim" (a game saved before SandSim left the ship chain) is read as the default (<see cref="Pulsar4X.Damage.DamageEngineRegistry.ShipEngineId"/>).
         /// </summary>
         public string DamageEngineId { get; set; } = Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId;
 
@@ -224,17 +225,30 @@ namespace Pulsar4X.Engine
         /// <summary>
         /// When true, a fight no player faction can see (no player owns either side and no player has a sensor contact
         /// on either) uses the "simple" engine whatever <see cref="DamageEngineId"/> is. Judged by game state, never by
-        /// the UI camera.
+        /// the UI camera. Hidden: not in the settings window (the simple engine is a fast path, not a player choice).
         /// </summary>
         public bool UseSimpleForOutOfViewNpcCombat { get; set; } = false;
 
         /// <summary>
-        /// When false (the default), a fight in which no player faction owns either ship runs the damage engine with its
-        /// gas and fire simulation off (DamageSim3D's "ds3d.gas"), whatever <see cref="DamageEngineOptions"/> says. A fight
-        /// with a player's ship on either side uses <see cref="DamageEngineOptions"/> as configured.
-        /// See <see cref="Pulsar4X.Damage.DamageService.GasOffFor"/>.
+        /// The detailed engine's budget for one step: at most this many queued hits (one weapon's hits on one ship) go to
+        /// <see cref="DamageEngineId"/> in one <see cref="Pulsar4X.Damage.DamageQueue.ResolveAll"/>; the rest use the "simple" engine.
+        /// Hits with a player's ship on either side are served first, then those a player sees, then the rest, each in queue
+        /// order (<see cref="Pulsar4X.Damage.DamageService.ResolveQueued"/>). 0 or less is no budget. Counted in hits, not wall
+        /// time, so the outcome does not depend on the machine. Hidden: not in the settings window.
         /// </summary>
-        public bool GasAndFireInNpcOnlyCombat { get; set; } = false;
+        public int DetailedDamageHitsPerStep { get; set; } = DefaultDetailedDamageHitsPerStep;
+
+        /// <summary>
+        /// About 3 s of DamageSim3D with gas and fire on a warship (about 60 ms a hit, docs/plans/all-in-3d.md phase G), on one thread.
+        /// </summary>
+        public const int DefaultDetailedDamageHitsPerStep = 48;
+
+        /// <summary>
+        /// When true (the default), every fight runs the damage engine with its gas and fire simulation as
+        /// <see cref="DamageEngineOptions"/> configure it (DamageSim3D's "ds3d.gas" is on unless set). When false, a fight in
+        /// which no player faction owns either ship runs it with gas and fire off. See <see cref="Pulsar4X.Damage.DamageService.GasOffFor"/>.
+        /// </summary>
+        public bool GasAndFireInNpcOnlyCombat { get; set; } = true;
 
         #endregion
 

@@ -152,8 +152,8 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   ships from the scene's hull outline and solids; Simple and SandSim ignore both.
 * Structure lost (contract 1.8.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) progress, "Placed-ship
   feedback"): an engine may report `DamageResult.StructureLost` (slot, material key, kg), structure that is gone without the
-  component being destroyed by the resolve, such as metal burned in a fire over game time. Pulsar takes it off the ship's dry mass
-  (`DamageResultApplier.TakeStructureLost`). DamageSim3D 0.9.0 fills it, mostly in the empty batches of `BringUpToDate`; Simple and
+  component being destroyed by the resolve, such as metal burned in a fire over game time. Pulsar counts it
+  (`DamageApplication.StructureLostKg`) and logs it, but since all-in-3d phase A it no longer takes it off the ship's dry mass. DamageSim3D 0.9.0 fills it, mostly in the empty batches of `BringUpToDate`; Simple and
   SandSim leave it null.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.

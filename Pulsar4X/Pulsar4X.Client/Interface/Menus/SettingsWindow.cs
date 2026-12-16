@@ -437,7 +437,7 @@ namespace Pulsar4X.Client
                 ImGui.EndCombo();
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("The engine that works out what a hit on a ship destroys.\nAn engine that fails or cannot handle a hit falls back to Simple.");
+                SetTooltipUnformatted("The engine that works out what a hit on a ship destroys.\nA hit it fails or cannot handle, and hits past its budget in a very large fight, use a fast simple model.");
 
             int maxThreads = Math.Max(1, Environment.ProcessorCount);
             int chosenThreads = Math.Clamp(rules.DamageEngineThreads, 0, maxThreads);
@@ -528,21 +528,13 @@ namespace Pulsar4X.Client
                 }
             }
 
-            bool useSimpleOutOfView = rules.UseSimpleForOutOfViewNpcCombat;
-            if (ImGui.Checkbox("Use Simple for out-of-view NPC combat", ref useSimpleOutOfView))
-            {
-                _uiState.Lifecycle.ApplyGameRules(rules with { UseSimpleForOutOfViewNpcCombat = useSimpleOutOfView });
-            }
-            if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("A fight no player faction can see (no player owns either side and no player has a sensor contact on either) uses Simple whatever engine is chosen above.");
-
             bool gasInNpcOnly = rules.GasAndFireInNpcOnlyCombat;
             if (ImGui.Checkbox("Gas and fire in NPC-only combat", ref gasInNpcOnly))
             {
                 _uiState.Lifecycle.ApplyGameRules(rules with { GasAndFireInNpcOnlyCombat = gasInNpcOnly });
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("Off: a fight in which no player faction owns either ship runs the damage engine without its gas and fire simulation (DamageSim3D's ds3d.gas). Fights with a player's ship use the engine options as configured.");
+                SetTooltipUnformatted("On (the default): every fight runs the damage engine's gas and fire simulation (DamageSim3D's ds3d.gas).\nOff: a fight in which no player faction owns either ship runs without it, which is faster.");
         }
 
         private void DisplayMapSettings()

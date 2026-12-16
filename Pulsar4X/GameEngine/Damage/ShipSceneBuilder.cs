@@ -283,11 +283,26 @@ public static class ShipSceneBuilder
                 : i == fallbackZone ? (double)component.MassPerUnit : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
             {
-                var material = StructureMaterial(table, data, zoneMass, component);
-                materials[material.Key] = material;
-                var block = Block(placement, zone, bounds, material.Key, ContentsOf(zone), mass);
-                blocks.Add(block);
-                volumes.Add(ZoneSolids.Module(block, zone.Id, solid));
+                // One block per material, so each burns (or not) as itself: laid one after the other along the zone by volume
+                // share, as a bipropellant's contents are, in the plan by length and in 3D cut where the solid's volume matches.
+                var parts = StructureParts(table, data, zoneMass, component);
+                double from = 0, cut = 0;
+                foreach (var (material, massShare, volumeShare) in parts)
+                {
+                    var piece = new ShapeZone
+                    {
+                        Id = zone.Id, Side = zone.Side, Op = zone.Op, X = zone.X + zone.W * from, W = zone.W * volumeShare, H = zone.H,
+                        Thickness = zone.Thickness, Bond = zone.Bond, Stretch = zone.Stretch, Contents = zone.Contents, Form = zone.Form,
+                    };
+                    from += volumeShare;
+                    materials[material.Key] = material;
+                    var block = Block(placement, parts.Count > 1 ? piece : zone, parts.Count > 1 ? ZoneBounds(placement, piece) : bounds,
+                        material.Key, ContentsOf(zone), mass * massShare);
+                    blocks.Add(block);
+                    double next = parts.Count > 1 && from < 1 - 1e-12 ? ZoneSolids.CutAt(solid, from) : 1;
+                    volumes.Add(ZoneSolids.Module(block, zone.Id, solid, cut, next));
+                    cut = next;
+                }
             }
             if (zone.Contents != null && goods != null)
             {
@@ -380,6 +395,29 @@ public static class ShipSceneBuilder
         if (blocks.Count == 0 || !(volume > 0))
             return null;
         return blocks.Select(b => b with { VolumeShare = b.VolumeShare / volume }).ToList();
+    }
+
+    /// <summary>
+    /// The structure of a ship component's zone, one plain material at a time (all-in-3d phase A): each of its resources with a
+    /// physics profile (PartMat), in ordinal id order, with its share of the zone's mass and of its volume (mass over density), from
+    /// the rounded mass fractions (<see cref="CompositeMaterialBuilder.RoundedFractions"/>, so a trace is folded into the rest).
+    /// The generic component material alone when none has a profile. Resources without a profile are left out, as in the blend.
+    /// </summary>
+    internal static List<(MaterialProfile Material, double MassShare, double VolumeShare)> StructureParts(MaterialTable table, ModDataStore data,
+        ZoneMass zoneMass, ComponentDesign component)
+    {
+        var known = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (id, mass) in zoneMass.Masses)
+            if (mass > 0 && MaterialTable.PartMatIdOf(data, id) != null)
+                known[id] = mass;
+        if (known.Count == 0)
+            return new() { (DamageMaterials.ForComponent(component, table), 1, 1) };
+        var parts = CompositeMaterialBuilder.RoundedFractions(known)
+            .OrderBy(f => f.Id, StringComparer.Ordinal)
+            .Select(f => (Material: DamageMaterials.FromShape(table.ProfileOf(f.Id)), MassShare: f.Fraction))
+            .ToList();
+        double volume = parts.Sum(p => p.MassShare / p.Material.DensityKgM3);
+        return parts.Select(p => (p.Material, p.MassShare, p.MassShare / p.Material.DensityKgM3 / volume)).ToList();
     }
 
     /// <summary>The structure of a zone: its resources with a physics profile, blended; the generic component blend when none has one.</summary>

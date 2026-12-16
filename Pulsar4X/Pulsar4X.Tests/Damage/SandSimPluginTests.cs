@@ -100,66 +100,68 @@ public class SandSimPluginTests
         }
     }
 
+    /// <summary>
+    /// SandSim left the ship chain (all-in-3d phase A): a game set to "sandsim" (saved before) resolves ship hits with the default
+    /// engine. The plugin itself still resolves a ship scene with a replay when asked directly (the colony impact sections use it).
+    /// </summary>
     [Test]
-    public void ARealHit_IsResolvedBySandSim_WithAReplay_AndTheHostGoesBackToSimple()
+    public void ARealHit_IsResolvedBySandSimWhenAskedDirectly_ButAShipHitInTheGameIsNot()
     {
         Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the package carries x64 native cores");
         _game.Settings.DamageEngineId = "sandsim";
-        _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
         _game.Damage.ResetEngines();
-        _game.Damage.Replays.Clear();
-
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Test");
         var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var hit = new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
-        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { hit });
+        var inGame = _game.Damage.ResolveAndApply(ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Test 2"), new DamageEvent[] { hit });
+        Assert.That(inGame.Result.EngineId, Is.Not.EqualTo("sandsim"));
 
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
-        Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
-        Assert.That(applied.ComponentsDamaged, Is.GreaterThan(0));
-        Assert.That(applied.Result.Components, Is.Not.Empty);
-        Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.All(c => c.HealthPercent is >= 0f and <= 1f), Is.True);
+        var (result, scene) = ResolveWithSandSim(ship, hit);
+        Assert.That(result.EngineId, Is.EqualTo("sandsim"), result.Message);
+        Assert.That(result.Status, Is.EqualTo(DamageStatus.Completed), result.Message);
+        Assert.That(result.Components, Is.Not.Empty);
+        Assert.That(result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
+        Assert.That(result.Replay, Is.Not.Null);
+        Assert.That(result.Replay!.Frames, Is.Not.Empty);
+        Assert.That(result.Replay.Frames.All(f => f.HealthBySlot.Values.All(h => h is >= 0f and <= 1f)), Is.True);
+        Assert.That(result.Replay.Frames.Select(f => f.TimeS), Is.Ordered);
 
-        // A player's ship: the hit is in the Hit Replay viewer's store with SandSim's replay.
-        var record = _game.Damage.Replays.Snapshot().Single();
-        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
-        Assert.That(record.Replay, Is.Not.Null);
-        Assert.That(record.Replay!.Frames, Is.Not.Empty);
-        Assert.That(record.Replay.Frames.All(f => f.HealthBySlot.Values.All(h => h is >= 0f and <= 1f)), Is.True);
-        Assert.That(record.Replay.Frames.Select(f => f.TimeS), Is.Ordered);
-        Assert.That(record.Replay.Moments.Count + record.Replay.Keyframes.Count + record.Replay.Tracks.Count, Is.GreaterThan(0));
-
-        // What the Hit Replay viewer draws from: keyframe cell grids it can rasterize, and a path of the projectile.
-        var keyframes = DamageReplayGridRaster.Ordered(record.Replay.Keyframes);
+        // What the Hit Replay viewer draws from: keyframe cell grids it can rasterize.
+        var keyframes = DamageReplayGridRaster.Ordered(result.Replay.Keyframes);
         Assert.That(keyframes, Is.Not.Empty, "SandSim records cell grids at Full detail");
         foreach (var keyframe in keyframes)
         {
-            var pixels = DamageReplayGridRaster.Rasterize(keyframe, record.Scene.Materials);
+            var pixels = DamageReplayGridRaster.Rasterize(keyframe, DamageReplayRecord.SnapshotOf(scene).Materials);
             Assert.That(pixels.Length, Is.EqualTo(keyframe.Columns * keyframe.Rows).And.GreaterThan(0));
             Assert.That(pixels.Any(p => p != 0u), Is.True, "some cell is drawn");
         }
-
-        // Switching back drops the SandSim engine instance; the next hit is the simple engine's.
-        _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
-        _game.Damage.ResetEngines();
-        var next = _game.Damage.ResolveAndApply(ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Test 2"), new DamageEvent[] { hit });
-        Assert.That(next.Result.EngineId, Is.EqualTo(SimpleDamageEngine.EngineId));
     }
 
-    void UseSandSim()
+    /// <summary>Resolves <paramref name="events"/> on the ship's scene with a SandSim engine of its own, Full replay; the ship is not changed.</summary>
+    (DamageResult Result, ShipScene Scene) ResolveWithSandSim(Entity ship, params DamageEvent[] events)
     {
         Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the package carries x64 native cores");
-        _game.Settings.DamageEngineId = "sandsim";
-        _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
-        _game.Damage.ResetEngines();
-        _game.Damage.Replays.Clear();
+        var scene = ShipSceneBuilder.Build(ship);
+        var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
+        try
+        {
+            using var prepared = engine.PrepareScene(scene, null);
+            var batch = new DamageBatch(ship.Id.ToString(), 7, events, ship.StarSysDateTime);
+            var budget = new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full));
+            var result = engine.Info.Has(DamageCaps.Deferred)
+                ? engine.ResolveAsync(prepared, batch, budget).GetAwaiter().GetResult()
+                : engine.Resolve(prepared, batch, budget);
+            return (result, scene);
+        }
+        finally
+        {
+            (engine as IDisposable)?.Dispose();
+        }
     }
 
     [Test]
     public void SandSim_DeclaresBeam_AndResolvesABeamHitItself_NotSimple()
     {
-        UseSandSim();
         Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.9.0"));
 
         var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
@@ -175,15 +177,12 @@ public class SandSimPluginTests
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Beam Test");
         var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var beam = new BeamHit(impact, 5e8, 1.0, 700, 0.05, SourceId: "test-laser");
-        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { beam });
+        var (result, _) = ResolveWithSandSim(ship, beam);
 
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
-        Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
-        Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
-
-        var record = _game.Damage.Replays.Snapshot().Single();
-        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
-        Assert.That(record.Replay, Is.Not.Null, "the beam hit was captured with SandSim's replay");
+        Assert.That(result.EngineId, Is.EqualTo("sandsim"), result.Message);
+        Assert.That(result.Status, Is.EqualTo(DamageStatus.Completed), result.Message);
+        Assert.That(result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
+        Assert.That(result.Replay, Is.Not.Null, "the beam hit has SandSim's replay");
     }
 
     /// <summary>
@@ -193,7 +192,6 @@ public class SandSimPluginTests
     [Test]
     public void SandSim040_DeclaresBlast_AndResolvesApheAndHeshItself_NotSimple()
     {
-        UseSandSim();
         var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
         try
         {
@@ -208,31 +206,23 @@ public class SandSimPluginTests
         var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var aphe = new KineticHit(impact, 20, new Vec3d(-3000, 0, 0), SourceId: "test-aphe") { InternalBurst = new InternalBurstSpec(2e7, 0.001, 100, 0.05, 1200) };
         var hesh = new BlastHit(impact, 3e7, 0, "test-hesh") { IsContact = true, PadRadiusM = 0.15 };
-        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { aphe, hesh });
+        var (result, _) = ResolveWithSandSim(ship, aphe, hesh);
 
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
-        Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
-        Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
-
-        var record = _game.Damage.Replays.Snapshot().Single();
-        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
-        Assert.That(record.Replay, Is.Not.Null, "the APHE+HESH batch was captured with SandSim's replay");
+        Assert.That(result.EngineId, Is.EqualTo("sandsim"), result.Message);
+        Assert.That(result.Status, Is.EqualTo(DamageStatus.Completed), result.Message);
+        Assert.That(result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
+        Assert.That(result.Replay, Is.Not.Null, "the APHE+HESH batch has SandSim's replay");
     }
 
     [Test]
     public void SandSim_FullReplay_HasKeyframesWithPhaseGasAndColourLayers()
     {
-        UseSandSim();
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Layers Test");
-        Assert.That(_game.Damage.ShouldCaptureReplay(ship), Is.True, "a player's ship asks for ReplayDetail.Full");
         var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var hit = new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
-        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { hit });
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message);
-
-        var record = _game.Damage.Replays.Snapshot().Single();
-        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
-        var keyframes = record.Replay!.Keyframes;
+        var (result, _) = ResolveWithSandSim(ship, hit);
+        Assert.That(result.EngineId, Is.EqualTo("sandsim"), result.Message);
+        var keyframes = result.Replay!.Keyframes;
         Assert.That(keyframes, Is.Not.Empty);
         foreach (var k in keyframes)
         {
@@ -258,12 +248,11 @@ public class SandSimPluginTests
     [Test]
     public void ARealSandSimReplay_DrawsItsGridOnTheCanvas_InEveryView_WithATextureThatReadsBack()
     {
-        UseSandSim();
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Replay Canvas Test");
         var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
-        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun") });
-        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message);
-        var record = _game.Damage.Replays.Snapshot().Single();
+        var (result, scene) = ResolveWithSandSim(ship, new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun"));
+        Assert.That(result.EngineId, Is.EqualTo("sandsim"), result.Message);
+        var record = (Scene: DamageReplayRecord.SnapshotOf(scene), result.Replay);
         var keyframes = DamageReplayGridRaster.Ordered(record.Replay!.Keyframes);
         Assert.That(keyframes.Count, Is.GreaterThan(1), "a grid to play and follow");
         Assert.That(record.Replay.Tracks.Any(t => t.TimesS.Count > 1), Is.True, "the projectile's track, drawn as a trail");

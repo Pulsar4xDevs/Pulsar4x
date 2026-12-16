@@ -138,7 +138,7 @@ public sealed class DamageService
     public string EngineIdFor(Entity target, Entity? attacker)
     {
         var settings = _game.Settings;
-        string id = string.IsNullOrEmpty(settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : settings.DamageEngineId;
+        string id = DamageEngineRegistry.ShipEngineId(settings.DamageEngineId);
         if (id != SimpleDamageEngine.EngineId && settings.UseSimpleForOutOfViewNpcCombat && IsOutOfPlayerView(target, attacker))
             return SimpleDamageEngine.EngineId;
         return id;
@@ -354,6 +354,9 @@ public sealed class DamageService
         public required Action<DamageApplication>? OnApplied;
         public required ulong Seed;
 
+        /// <summary>Past the step's detailed budget (<see cref="GameSettings.DetailedDamageHitsPerStep"/>): resolved by the simple engine.</summary>
+        public bool OverBudget;
+
         // Set by Prepare, on the calling thread.
         public bool Gone;
         public ShipScene Scene = null!;
@@ -386,6 +389,7 @@ public sealed class DamageService
     /// </summary>
     internal void ResolveQueued(List<QueuedHit> hits)
     {
+        MarkOverBudget(hits);
         var ships = hits.GroupBy(h => h.Ship.Id).OrderBy(g => g.Key).Select(g => new Queue<QueuedHit>(g)).ToList();
         while (ships.Count > 0)
         {
@@ -398,6 +402,30 @@ public sealed class DamageService
             foreach (var hit in round)
                 Finish(hit);
         }
+    }
+
+    /// <summary>
+    /// Marks the hits past <see cref="GameSettings.DetailedDamageHitsPerStep"/> <see cref="QueuedHit.OverBudget"/> (they use the
+    /// simple engine). The budget goes first to hits with a player's ship on either side, then to hits a player sees
+    /// (<see cref="IsOutOfPlayerView"/>), then to the rest, each group in queue order. Nothing is marked when the budget is 0 or
+    /// less, or the hits fit it.
+    /// </summary>
+    void MarkOverBudget(List<QueuedHit> hits)
+    {
+        int budget = _game.Settings.DetailedDamageHitsPerStep;
+        if (budget <= 0 || hits.Count <= budget)
+            return;
+        var players = PlayerFactionIds();
+        int Rank(QueuedHit h)
+        {
+            if (players.Contains(h.Ship.FactionOwnerID) || (h.Attacker is { IsValid: true } a && players.Contains(a.FactionOwnerID)))
+                return 0;
+            return h.Ship.IsValid && !IsOutOfPlayerView(h.Ship, h.Attacker) ? 1 : 2;
+        }
+        // OrderBy is stable: queue order within a rank.
+        foreach (var hit in hits.OrderBy(Rank).Skip(budget))
+            hit.OverBudget = true;
+        Log?.Invoke($"Damage: {hits.Count} hits this step, {hits.Count - budget} past the detailed budget of {budget} use simple.");
     }
 
     /// <summary>Builds the hit's scene, batch, budget and prior state from the ship as it is now. A ship destroyed since the hit was queued is <see cref="QueuedHit.Gone"/>.</summary>
@@ -422,7 +450,7 @@ public sealed class DamageService
         hit.TargetFaction = ship.FactionOwnerID;
 
         hit.GasOff = GasOffFor(ship, hit.Attacker);
-        hit.Engine = EngineFor(EngineIdFor(ship, hit.Attacker), hit.GasOff);
+        hit.Engine = EngineFor(hit.OverBudget ? SimpleDamageEngine.EngineId : EngineIdFor(ship, hit.Attacker), hit.GasOff);
         var needed = hit.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
         hit.Whole = hit.Engine.Info.Has(needed);
         if (hit.Whole)

@@ -306,14 +306,28 @@ public class ShipSceneBuilderLayoutTests
                 Is.True, $"edge {i} of the nose has its plate");
     }
 
+    /// <summary>
+    /// All-in-3d phase A: a zone's structure is one block per material, each its own plain profile (no "composite:" blend), so
+    /// a metal burns as a metal and a plastic as a plastic; the component's mass is kept.
+    /// </summary>
     [Test]
-    public void Materials_ComeFromTheParticleMaterials_AndBlends()
+    public void Materials_ComeFromTheParticleMaterials_OneBlockPerMaterial()
     {
-        var scene = ShipSceneBuilder.Build(NewShip(BiggestDesign()));
+        var ship = NewShip(BiggestDesign());
+        var scene = ShipSceneBuilder.Build(ship);
         var keys = scene.Materials.Select(m => m.Key).ToList();
         Assert.That(keys, Is.Unique);
         Assert.That(scene.Slices[0].Blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(keys));
-        Assert.That(keys.Any(k => k.StartsWith("composite:", StringComparison.Ordinal)), Is.True, "zones mixing resources are blended");
+        var structure = scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor
+            && !(b.Bond == BondKind.Loose && b.Contents is BlockContents.Fuel or BlockContents.Cargo)).ToList();
+        Assert.That(structure.Select(b => b.MaterialKey).Where(k => k.StartsWith("composite:", StringComparison.Ordinal)), Is.Empty,
+            "zones mixing resources are one block per material, not a blend");
+        var instances = Blob<ComponentInstancesDB>(ship);
+        foreach (var slot in structure.GroupBy(b => b.SlotId))
+            Assert.That(slot.Sum(b => b.MassKg), Is.EqualTo(instances.BySlot[slot.Key].Design.MassPerUnit).Within(1e-6 * instances.BySlot[slot.Key].Design.MassPerUnit + 1e-6),
+                $"{slot.Key}: the parts weigh what the component does");
+        Assert.That(structure.GroupBy(b => (b.SlotId, b.BoundsM.Y, b.BoundsM.Height)).Any(g => g.Select(b => b.MaterialKey).Distinct().Count() > 1), Is.True,
+            "some zone mixes materials and is cut into a block per material");
         Assert.That(keys.Any(k => _game.StartingGameData.ParticleMaterials.ContainsKey(
             MaterialTable.PartMatIdOf(_game.StartingGameData, k) ?? "")), Is.True, "plain resources keep their own profile");
         Assert.That(scene.Materials.All(m => m.DensityKgM3 > 0), Is.True);

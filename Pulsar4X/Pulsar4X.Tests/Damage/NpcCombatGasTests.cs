@@ -75,10 +75,11 @@ public class NpcCombatGasTests
         }
     }
 
+    /// <summary>All-in-3d phase A: gas and fire are on in every fight by default.</summary>
     [Test]
-    public void Default_IsOffForNpcOnlyCombat()
+    public void Default_IsOnForNpcOnlyCombat()
     {
-        Assert.That(new Pulsar4X.Engine.GameSettings().GasAndFireInNpcOnlyCombat, Is.False);
+        Assert.That(new Pulsar4X.Engine.GameSettings().GasAndFireInNpcOnlyCombat, Is.True);
     }
 
     [TestCase(null)]

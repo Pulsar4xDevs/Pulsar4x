@@ -56,8 +56,51 @@ public class DamageSim3DPluginTests
     {
         _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
         _game.Settings.DamageEngineOptions.Clear();
+        _game.Settings.DetailedDamageHitsPerStep = Pulsar4X.Engine.GameSettings.DefaultDetailedDamageHitsPerStep;
         _game.Damage.ResetEngines();
         _game.Damage.Replays.Clear();
+    }
+
+    /// <summary>All-in-3d phase A: DamageSim3D is the ship engine; SandSim is not (a saved "sandsim" reads as the default), and the
+    /// player picks neither it nor simple; gas and fire are on in every fight by default.</summary>
+    [Test]
+    public void DamageSim3D_IsTheShipEngine_SandSimIsNot_AndGasIsOn()
+    {
+        Assert.That(DamageEngineRegistry.DefaultEngineId, Is.EqualTo(EngineId));
+        Assert.That(DamageEngineRegistry.ShipEngineId(DamageEngineRegistry.SandSimEngineId), Is.EqualTo(EngineId));
+        Assert.That(DamageEngineRegistry.ShipEngineId(""), Is.EqualTo(EngineId));
+        Assert.That(DamageEngineRegistry.ShipEngineId(SimpleDamageEngine.EngineId), Is.EqualTo(SimpleDamageEngine.EngineId));
+        Assert.That(DamageEngineRegistry.IsPlayerChoice(EngineId), Is.True);
+        Assert.That(DamageEngineRegistry.IsPlayerChoice(DamageEngineRegistry.SandSimEngineId), Is.False);
+        Assert.That(DamageEngineRegistry.IsPlayerChoice(SimpleDamageEngine.EngineId), Is.False);
+        Assert.That(new Pulsar4X.Engine.GameSettings().GasAndFireInNpcOnlyCombat, Is.True);
+
+        _game.Settings.DamageEngineId = DamageEngineRegistry.SandSimEngineId;
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Chain");
+        Assert.That(_game.Damage.EngineIdFor(ship, null), Is.EqualTo(EngineId));
+        Assert.That(_game.Damage.GasOffFor(ship, null), Is.False);
+    }
+
+    /// <summary>All-in-3d phase A: past the step's detailed budget, the rest of the queued hits use the simple fast path, in queue order.</summary>
+    [Test]
+    public void HitsPastTheStepsBudget_UseSimple()
+    {
+        _game.Settings.DamageEngineId = EngineId;
+        _game.Settings.DamageEngineOptions["ds3d.gas"] = "false";
+        _game.Settings.DetailedDamageHitsPerStep = 1;
+        _game.Damage.ResetEngines();
+        var ships = Enumerable.Range(0, 3).Select(i => ShipFactory.CreateShip(_design, _faction, _planet, $"Budget {i}")).ToList();
+        var engines = new string[3];
+        var queue = _game.Damage.BeginQueue();
+        for (int i = 0; i < ships.Count; i++)
+        {
+            int n = i;
+            var facing = ShipFacing.GetFacing(ships[i], ships[i].StarSysDateTime);
+            queue.Add(ships[i], new DamageEvent[] { new KineticHit(facing.ImpactFrom(new Vector3(0, 1, 0)), 0.05, new Vec3d(0, -3000, 0)) },
+                null, "budget", a => engines[n] = a.Result.EngineId);
+        }
+        queue.ResolveAll();
+        Assert.That(engines, Is.EqualTo(new[] { EngineId, SimpleDamageEngine.EngineId, SimpleDamageEngine.EngineId }));
     }
 
     [Test]
@@ -188,11 +231,11 @@ public class DamageSim3DPluginTests
 
     /// <summary>
     /// Contract 1.8.0 with DamageSim3D 6e75361: a hit only lights a metal fire, and the structure burns over game time (with the gas
-    /// simulation off, at the normal-air rate). The empty batch Pulsar sends later reports what burned, and Pulsar takes it off
-    /// the ship's dry mass.
+    /// simulation off, at the normal-air rate). The empty batch Pulsar sends later reports what burned; Pulsar counts it and
+    /// leaves the ship's mass alone (all-in-3d phase A: fire does not remove mass).
     /// </summary>
     [Test]
-    public void AMetalFire_BurnsOverGameTime_AndTheBurnedStructureLeavesTheShipsDryMass()
+    public void AMetalFire_BurnsOverGameTime_AndTheShipKeepsItsDryMass()
     {
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Metal Fire");
         var scene = ShipSceneBuilder.Build(ship);
@@ -234,7 +277,7 @@ public class DamageSim3DPluginTests
 
         var applied = DamageResultApplier.Apply(ship, later);
         Assert.That(applied.StructureLostKg, Is.EqualTo(burned).Within(1e-6));
-        Assert.That(mass.MassDry, Is.EqualTo(dry - burned).Within(1e-6));
-        Assert.That(mass.MassTotal, Is.EqualTo(total - burned).Within(1e-3));
+        Assert.That(mass.MassDry, Is.EqualTo(dry), "fire does not take mass off the ship");
+        Assert.That(mass.MassTotal, Is.EqualTo(total).Within(1e-3));
     }
 }
