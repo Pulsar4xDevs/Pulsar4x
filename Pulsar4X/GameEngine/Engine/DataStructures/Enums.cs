@@ -141,6 +141,17 @@ namespace Pulsar4X.DataStructures
         Missile             = 1 << 5,
     }
 
+    /// <summary>
+    /// Which way a template property's value is an improvement, for the designer's upgrade colours
+    /// (<c>"Better": "Lower"</c> or <c>"Higher"</c> on the property). Unset falls back to the designer's name table.
+    /// </summary>
+    public enum BetterWhen
+    {
+        Unset,
+        Lower,
+        Higher,
+    }
+
     [Flags]
     public enum GuiHint
     {

@@ -363,6 +363,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "water",
+      "Roles": ["water"],
       "PartMatUniqueID": "water",
       "Name": "Water",
       "Description": "Essential for life, found in various forms across celestial bodies.",
@@ -475,6 +476,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "spice",
+      "Roles": ["spice"],
       "Name": "Spice",
       "Description": "A rare luxury found only on Arrakis, in the Canopus system. Only a spice harvester gathers it. A colony that gets its spice is a little happier; one without it does not mind.",
       "CargoTypeID": "general-storage",

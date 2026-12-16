@@ -287,7 +287,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                 ImGui.TableNextColumn();
                 ImGui.Text(Stringify.Quantity(atmosphere.PressureAtm));
                 ImGui.TableNextColumn();
-                var oxygen = atmosphere.Composition.FirstOrDefault(g => g.Id == "oxygen");
+                var oxygen = atmosphere.Composition.FirstOrDefault(g => g.Id == CoreIds.Oxygen);
                 if(oxygen != null)
                 {
                     ImGui.Text(oxygen.PartialPressureAtm > 0.001 ? oxygen.PartialPressureAtm.ToString("0.0#") : "trace");

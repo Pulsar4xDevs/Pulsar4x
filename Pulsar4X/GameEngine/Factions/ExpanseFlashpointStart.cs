@@ -357,7 +357,7 @@ public static class ExpanseFlashpointStart
             var captain = CommanderFactory.Create(system, faction.Id, captainDB);
             ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
 
-            CargoTransferProcessor.AddRemoveCargoVolume(ship, info.Data.CargoGoods["methalox"], FuelVolume);
+            CargoTransferProcessor.AddRemoveCargoVolume(ship, info.Data.CargoGoods[CoreIds.Methalox], FuelVolume);
             CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[side.AmmoId], AmmoMass_kg);
             ships.Add(ship);
         }

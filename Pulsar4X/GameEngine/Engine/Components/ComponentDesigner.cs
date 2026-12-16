@@ -10,6 +10,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Technology;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Components
 {
@@ -30,15 +31,15 @@ namespace Pulsar4X.Components
                 _design.ComponentType = componentSD.ComponentType;
             _design.UniqueID = uniqueId ?? Guid.NewGuid().ToString();
 
-            if(componentSD.Formulas.ContainsKey("Description")
-                && componentSD.Formulas["Description"].IsNotNullOrEmpty()
-                && componentSD.Formulas["Description"][0] == '\'')
+            // Description is optional: a template without one gets an empty description.
+            componentSD.Formulas.TryGetValue("Description", out var descriptionFormula);
+            if(!string.IsNullOrEmpty(descriptionFormula) && descriptionFormula[0] == '\'')
             {
-                _design.Description = EvaluateDescription(new ChainedExpression(componentSD.Formulas["Description"], this, factionDataStore, factionTech));
+                _design.Description = EvaluateDescription(new ChainedExpression(descriptionFormula, this, factionDataStore, factionTech));
             }
             else
             {
-                _design.Description = componentSD.Formulas["Description"];
+                _design.Description = descriptionFormula ?? "";
             }
             MassFormula = new ChainedExpression(componentSD.Formulas["Mass"], this, factionDataStore, factionTech);
             VolumeFormula = new ChainedExpression(componentSD.Formulas["Volume"], this, factionDataStore, factionTech);
@@ -57,8 +58,8 @@ namespace Pulsar4X.Components
             _design.CargoTypeID = componentSD.CargoTypeID;
             if (componentSD.MountType.HasFlag(ComponentMountType.PlanetInstallation))
                 _design.GuiHints = ConstructableGuiHints.CanBeInstalled;
-            if(!string.IsNullOrEmpty(componentSD.Formulas["Description"]))
-                DescriptionFormula = new ChainedExpression(componentSD.Formulas["Description"], this, factionDataStore, factionTech);
+            if(!string.IsNullOrEmpty(descriptionFormula))
+                DescriptionFormula = new ChainedExpression(descriptionFormula, this, factionDataStore, factionTech);
 
             var resourceCostForulas = new Dictionary<string, ChainedExpression>();
 
@@ -143,7 +144,7 @@ namespace Pulsar4X.Components
                 UniqueID = "tech-" + _design.UniqueID,
                 Name = _design.Name + " Design Research",
                 Description = "Research into building " + _design.Name,
-                Category = "tech-category-designs",
+                Category = CoreIds.DesignsTechCategory,
                 MaxLevel = 1,
                 CostFormula = _design.ResearchCostValue.ToString(),
                 Faction = factionEntity,

@@ -108,6 +108,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research'",
           "GuiHint": "GuiTextDisplay",
@@ -115,6 +116,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -131,6 +133,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -284,6 +287,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research'",
           "GuiHint": "GuiTextDisplay",
@@ -291,6 +295,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -298,6 +303,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -443,6 +449,7 @@
         },
         {
           "Name": "Engine Power",
+          "Better": "Higher",
           "Units": "EP",
           "DescriptionFormula": "'Move Power for ship'",
           "GuiHint": "GuiTextDisplay",
@@ -450,6 +457,7 @@
         },
         {
           "Name": "Bubble Creation Energy Cost",
+          "Better": "Lower",
           "Units": "KJ",
           "DescriptionFormula": "'Kilojoules to raise the bubble. At level 0 a 2 tonne drive takes two thirds of the freighter batteries.'",
           "GuiHint": "GuiTextDisplay",
@@ -457,6 +465,7 @@
         },
         {
           "Name": "Bubble Sustain Energy Cost",
+          "Better": "Lower",
           "Units": "KW",
           "DescriptionFormula": "'Kilowatts to hold the bubble. A 2 tonne drive at level 0 is 15 kW, the same as the stock reactor.'",
           "GuiHint": "GuiTextDisplay",
@@ -464,6 +473,7 @@
         },
         {
           "Name": "Bubble Collapse Energy Returned",
+          "Better": "Higher",
           "Units": "KJ",
           "DescriptionFormula": "'How much energy we get back from collapsing the warp bubble'",
           "GuiHint": "GuiTextDisplay",
@@ -471,6 +481,7 @@
         },
         {
           "Name": "Gravitational Coupling",
+          "Better": "Lower",
           "Units": "",
           "DescriptionFormula": "'How hard an uphill warp draws on the reactor. Level 0 is 0.0025. Zero means no climb.'",
           "GuiHint": "GuiTextDisplay",
@@ -478,6 +489,7 @@
         },
         {
           "Name": "Bleed Fraction",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Fraction of drive speed kept on a downhill warp.'",
           "GuiHint": "GuiTextDisplay",
@@ -741,6 +753,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s. Set by the propellant; typical xenon is 40 km/s.'",
           "GuiHint": "GuiTextDisplay",
@@ -748,6 +761,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -764,6 +778,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -771,6 +786,7 @@
         },
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 70% thruster efficiency: P = F ve / (2 eta). Passed to NewtonionThrustAtb so the planner can derate thrust when the plant is short.'",
           "GuiHint": "GuiTextDisplay",
@@ -924,6 +940,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s. Set by the propellant; typical argon is 50 km/s.'",
           "GuiHint": "GuiTextDisplay",
@@ -931,6 +948,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -947,6 +965,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -954,6 +973,7 @@
         },
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 60% thruster efficiency: P = F ve / (2 eta). Passed to NewtonionThrustAtb so the planner can derate thrust when the plant is short.'",
           "GuiHint": "GuiTextDisplay",

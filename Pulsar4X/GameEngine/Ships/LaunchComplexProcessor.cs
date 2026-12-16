@@ -13,6 +13,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -230,7 +231,7 @@ namespace Pulsar4X.Ships
         /// </summary>
         static (ICargoable? Fuel, double Mass) LaunchFuelAvailable(Entity colony, CargoStorageDB storage, string fuelId)
         {
-            if (!storage.TypeStores.TryGetValue("fuel-storage", out var fuelStore))
+            if (!storage.TypeStores.TryGetValue(CoreIds.FuelStorage, out var fuelStore))
                 return (null, 0);
             var fuel = fuelStore.Cargoables.Values.FirstOrDefault(c => c.UniqueID == fuelId);
             if (fuel == null)
@@ -252,7 +253,7 @@ namespace Pulsar4X.Ships
             var waiting = new List<(IndustryAbilityDB.ProductionLine Line, IndustryAbilityDB.YardHull Hull)>();
             foreach (var line in industry.ProductionLines.Values)
             {
-                if (!line.IndustryTypeRates.ContainsKey("ship-assembly"))
+                if (!line.IndustryTypeRates.ContainsKey(CoreIds.ShipAssembly))
                     continue;
                 foreach (var hull in line.Hulls)
                     waiting.Add((line, hull));

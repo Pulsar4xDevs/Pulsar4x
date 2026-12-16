@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.JumpPoints;
 
@@ -17,7 +18,7 @@ public class JumpDriveAbilityDB : BaseDataBlob, IAbilityDescription
 
     /// <summary>Energy type the jump draws from the ship's store.</summary>
     [JsonProperty]
-    public string EnergyType { get; internal set; } = "electricity";
+    public string EnergyType { get; internal set; } = CoreIds.Electricity;
 
     /// <summary>kJ a jump takes per tonne of the ship's dry mass.</summary>
     [JsonProperty]
