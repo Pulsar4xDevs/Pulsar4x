@@ -34,8 +34,12 @@ public static class MissileSceneBuilder
     /// <summary>The fuel tank's slot id.</summary>
     public const string FuelSlotId = "fuel";
 
-    /// <summary>Smallest cell hint, metres (a ship's is 0.1 m, too coarse for a body a few centimetres across).</summary>
-    public const double MinCellM = 0.005;
+    /// <summary>
+    /// Smallest cell hint, metres (a ship's is 0.1 m, too coarse for a body a few centimetres across). The hint is a quarter of the
+    /// diameter, no less than this: finer cells make a grid engine (SandSim) take a step per cell crossing, and a hit on a 15 cm missile
+    /// then cost it over a second.
+    /// </summary>
+    public const double MinCellM = 0.02;
 
     /// <summary>The slot id of part <paramref name="copy"/> (0-based) of part row <paramref name="row"/> (0-based, in the design's component order).</summary>
     public static string SlotIdOf(int row, int copy) => "m" + row.ToString("00", CultureInfo.InvariantCulture) + "." + copy.ToString(CultureInfo.InvariantCulture);
@@ -110,7 +114,7 @@ public static class MissileSceneBuilder
         var hull = ShipSceneBuilder.HullOf(outline, depth);
         var geometry = new Scene3D(plates, volumes);
         string hash = Hash(design, slice, materialList, stored, modules, hull, geometry, storedVolumes);
-        return new ShipScene(design.UniqueID, 1, hash, materialList, new[] { slice }, Math.Max(MinCellM, diameter / 10), geometry)
+        return new ShipScene(design.UniqueID, 1, hash, materialList, new[] { slice }, Math.Max(MinCellM, diameter / 4), geometry)
         {
             Modules = modules,
             Hull = hull,

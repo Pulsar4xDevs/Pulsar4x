@@ -68,7 +68,8 @@ namespace Pulsar4X.Weapons
     /// (<see cref="MissileSceneBuilder"/>: its parts in their 3D forms, its fuel, its armour), resolved by the engine the settings pick
     /// for the fight (<see cref="DamageService.EngineIdFor"/>, so <see cref="GameSettings.UseSimpleForOutOfViewNpcCombat"/> holds), with the
     /// gas and fire simulation as <see cref="DamageService.GasOffFor"/> says (<see cref="GameSettings.GasAndFireInNpcOnlyCombat"/>).
-    /// <para>The simple model stays the fast path: a hit is a kill. It is used when the engine is "simple", when a pass has
+    /// <para>The simple model stays the fast path: a hit is a kill. It is used when the engine is not one a missile hit can afford
+    /// (<see cref="AffordableEngines"/>: DamageSim3D; "simple" and SandSim are not), when a pass has
     /// spent its budget of detailed hits (<see cref="DetailedHitsPerPass"/>), when the missile's design cannot be found, and when the
     /// engine fails and the service fell back to simple.</para>
     /// <para>What the result means (<see cref="Classify"/>, Pulsar's rules): the missile is destroyed when its warhead is destroyed,
@@ -88,6 +89,13 @@ namespace Pulsar4X.Weapons
         /// to about 0.1 s of a guidance tick.
         /// </summary>
         public const int DetailedHitsPerPass = 6;
+
+        /// <summary>
+        /// The engines a missile hit is resolved by; with any other the simple model is used. DamageSim3D takes 4 to 14 ms a hit
+        /// with the gas off, 6 to 19 ms with it on; SandSim 50 to 800 ms (it steps the round through every cell it crosses), which a
+        /// point defence pass cannot afford.
+        /// </summary>
+        public static readonly IReadOnlySet<string> AffordableEngines = new HashSet<string> { DamageEngineRegistry.DamageSim3DEngineId };
 
         /// <summary>The parts' mass-weighted health below which the missile is wrecked.</summary>
         public const double WreckedBelowHealth = 0.5;
@@ -169,8 +177,8 @@ namespace Pulsar4X.Weapons
             var game = missile.Manager.Game;
             var design = DesignOf(missile);
             string engineId = game.Damage.EngineIdFor(missile, attacker);
-            if (design == null || engineId == SimpleDamageEngine.EngineId || events.Count == 0 || game.StartingGameData == null)
-                return MissileHitResult.Simple();
+            if (design == null || !AffordableEngines.Contains(engineId) || events.Count == 0 || game.StartingGameData == null)
+                return MissileHitResult.Simple(engineId == SimpleDamageEngine.EngineId ? engineId : SimpleDamageEngine.EngineId);
 
             double fuel = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var motor) ? motor.TotalFuel_kg : design.WetMass - design.DryMass;
             var scene = MissileSceneBuilder.Build(design, game.StartingGameData, fuel);
