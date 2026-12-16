@@ -499,6 +499,66 @@ public static class ColonyImpact
         return FormattableString.Invariant($"{slowed}({mt:0.###} Mt): crater {2 * crater.RadiusM:0} m across");
     }
 
+    /// <summary>
+    /// The impact cinematic of a weapon's kinetic round on <paramref name="colony"/> (a bombardment from orbit, <c>GroundStrike</c>),
+    /// <see cref="CinematicScale.Local"/>: the round coming down (drawn through the air by <see cref="AtmosphericEntry"/>, its strength
+    /// and ablation heat from its PartMat), the hit on the installation in <paramref name="struckSlot"/>, and the strike's damage
+    /// (<paramref name="slots"/>, the damage engine's result, unchanged) reaching each layout cell: the struck cell when the crater
+    /// opens, any other cell it hurt when the air blast gets there. The fronts are timed from DamageSim3D's closed form for the round
+    /// as fired. The strike's damage does not include the air (docs/plans/colony-impact.md §4.3); the title says so when the air
+    /// would have slowed the round. Null when the colony has no installations. Call it before the result is applied (the layout must
+    /// still hold the struck installations).
+    /// </summary>
+    public static ImpactCinematic? StrikeCinematic(Entity colony, KineticHit hit, string struckSlot, double lateralM, IReadOnlyList<DamageReplaySlot> slots, string title)
+    {
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.BySlot.Count == 0)
+            return null;
+        var data = colony.Manager.Game.StartingGameData;
+        colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
+        colony.TryGetDataBlob<ColonyInfoDB>(out var info);
+        var layout = ColonyLayoutBuilder.Build(instances, data);
+        var site = ColonySite3DBuilder.Build(layout, data, cargo);
+        var patch = ColonySurfacePatch.Of(colony);
+        var struck = site.Cells.FirstOrDefault(c => c.SlotIds.Contains(struckSlot));
+        var impact = struck == null ? new Vec3d(0, 0, 0) : new Vec3d(struck.Centre.X + lateralM, struck.Centre.Y, 0);
+        double speed = hit.RelativeVelocityMs.Length;
+        double angle = speed > 0 ? Math.Asin(Math.Clamp(Math.Abs(hit.RelativeVelocityMs.Y) / speed, 0, 1)) * 180 / Math.PI : 90;
+        const double steel = 7850;
+        double radius = hit.ProjectileRadiusM > 0 ? hit.ProjectileRadiusM : Math.Cbrt(3 * hit.MassKg / (4 * Math.PI * steel));
+        double density = hit.MassKg / (4.0 / 3.0 * Math.PI * radius * radius * radius);
+        string material = string.IsNullOrEmpty(hit.ProjectileMaterialKey) ? "steel" : hit.ProjectileMaterialKey;
+        var spec = new ColonyImpactSpec(title, 2 * radius, speed, impact.X, impact.Y, angle, density, material);
+        bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
+        var entry = AfterEntry(spec, info?.PlanetEntity, data, patch.BodyRadiusM, patch.SurfaceGravityMs2).Entry;
+        // The strike's engine had the round reach the ground whole, so a burst in the air is not drawn.
+        if (entry?.AirBurst == true)
+            entry = null;
+        var ctx = ContextOf(spec, patch.BodyRadiusM, patch.SurfaceGravityMs2);
+        var crater = CraterOf(ctx);
+        var bySlot = slots.GroupBy(x => x.SlotId).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        string colonyName = colony.GetOwnersName();
+        var cells = new List<CinematicCell>(site.Cells.Count);
+        foreach (var cell in site.Cells)
+        {
+            var before = cell.SlotIds.Select(x => bySlot.TryGetValue(x, out var r) ? r.HealthBefore : instances.BySlot.TryGetValue(x, out var ci) ? ci.HealthPercent : 1f).ToList();
+            var after = cell.SlotIds.Select((x, j) => bySlot.TryGetValue(x, out var r) ? (r.Destroyed ? 0f : r.HealthAfter) : before[j]).ToList();
+            int destroyed = cell.SlotIds.Count(x => bySlot.TryGetValue(x, out var r) && r.Destroyed);
+            bool hurt = after.Zip(before).Any(x => x.First < x.Second);
+            string cause = cell == struck ? "crater" : hurt ? "airblast" : "";
+            double d = patch.SurfaceDistanceM(cell.Centre, impact);
+            double bearing = Math.Atan2(cell.Centre.X - impact.X, cell.Centre.Y - impact.Y) * 180 / Math.PI;
+            double share = cell.SlotIds.Count > 0 ? (double)destroyed / cell.SlotIds.Count : 0;
+            var fate = new InstallationFate(cell.SlotIds, cell.Name, cell.Kind, d, before.DefaultIfEmpty(1f).Min(), after.DefaultIfEmpty(1f).Average(), after, cause,
+                HardnessOf(site, cell) ?? "", BurialOf(cell), destroyed, share, hurt ? Math.Max(share, 1e-3) : 0, 0, 0, 0, 0, 0, 0);
+            cells.Add(new CinematicCell(colonyName, fate, bearing, (cell.Max.X - cell.Min.X) / 2, (cell.Max.Y - cell.Min.Y) / 2, Math.Max(cell.Max.Z, 2)));
+        }
+        string note = entry != null && entry.EndSpeedMs < 0.95 * speed
+            ? FormattableString.Invariant($" (the air would slow it to {entry.EndSpeedMs / 1000:0.##} km/s: drawn, not yet in the strike's damage)") : "";
+        string what = FormattableString.Invariant($"{title}: {hit.MassKg:N0} kg {material} round at {speed / 1000:0.#} km/s{note}");
+        return ImpactCinematic.Build(what, CinematicScale.Local, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
+            WaterShareOf(info?.PlanetEntity), 2 * radius, speed, angle, ReplayFromBearingDeg, cells, entry: entry);
+    }
+
     /// <summary>Every installation's health before and after, for the replay record.</summary>
     static List<DamageReplaySlot> SlotsOf(IReadOnlyList<InstallationFate> fates, IReadOnlyDictionary<string, string> names)
     {

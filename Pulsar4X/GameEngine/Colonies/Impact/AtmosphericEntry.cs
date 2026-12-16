@@ -140,6 +140,17 @@ public sealed class AtmosphericEntry
     public double EntryEnergyJ => 0.5 * EntryMassKg * EntrySpeedMs * EntrySpeedMs;
     public double EndEnergyJ => 0.5 * EndMassKg * EndSpeedMs * EndSpeedMs;
     public bool BrokeUp => !double.IsNaN(BreakupAltitudeM);
+    /// <summary>When it broke up, seconds from the end of the fall (NaN: it never did).</summary>
+    public double BreakupTimeS
+    {
+        get
+        {
+            foreach (var x in Samples)
+                if (x.Broken)
+                    return x.TimeS;
+            return double.NaN;
+        }
+    }
     /// <summary>The kinetic energy at the breakup (NaN without one): what a burst dumps into the air.</summary>
     public double BreakupEnergyJ => BrokeUp ? 0.5 * BreakupMassKg * BreakupSpeedMs * BreakupSpeedMs : double.NaN;
     /// <summary>Seconds from the top of the air to the end of the fall.</summary>

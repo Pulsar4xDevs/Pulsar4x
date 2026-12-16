@@ -6,8 +6,11 @@ using DS = DamageSim3D.Core.Planet;
 
 namespace Pulsar4X.Colonies.Impact;
 
-/// <summary>Where the cinematic starts and ends: a colony hit's region, or the whole planet (the doom asteroid).</summary>
-public enum CinematicScale { Regional, Planet }
+/// <summary>
+/// Where the cinematic starts and ends: a colony hit's region, the whole planet (the doom asteroid), or a weapon's hit on a colony
+/// (<see cref="Local"/>: a bombardment round; a shorter timeline, the camera close on the struck buildings).
+/// </summary>
+public enum CinematicScale { Regional, Planet, Local }
 
 public enum CinematicSiteState { Intact, Damaged, Destroyed }
 
@@ -104,6 +107,7 @@ public sealed class ImpactCinematic
     /// <summary>Playback seconds per phase: approach, flash, crater, fronts, veil, the held end.</summary>
     static readonly double[] PlanetBudget = { 12, 2, 7, 17, 12, 3 };
     static readonly double[] RegionalBudget = { 4.5, 1.5, 2.5, 6, 0, 2 };
+    static readonly double[] LocalBudget = { 3.5, 1, 1.5, 3, 0, 1.5 };
     static readonly string[] PhaseNames = { "Approach", "Impact flash", "Crater opening", "Blast, heat and ejecta spreading", "Dust and soot veil", "Aftermath" };
     /// <summary>The third and fourth phases' names for an air burst.</summary>
     const string BurstPhase = "Air burst", BurstFronts = "Blast and heat spreading";
@@ -306,7 +310,7 @@ public sealed class ImpactCinematic
 
         _epsBefore = Math.Max(1e-3, flashEnd / 4);
         _eps = Math.Max(1e-4, ThermalPulseS);
-        var budget = scale == CinematicScale.Planet ? PlanetBudget : RegionalBudget;
+        var budget = scale == CinematicScale.Planet ? PlanetBudget : scale == CinematicScale.Local ? LocalBudget : RegionalBudget;
         var bounds = new[] { StartRealS, 0, flashEnd, craterEnd, frontsEnd, veilEnd };
         var phases = new List<CinematicPhase>();
         double play = 0;
@@ -343,7 +347,8 @@ public sealed class ImpactCinematic
         }
         else
         {
-            CloseM = Math.Max(Math.Max(4 * FinalRadiusM, 1.3 * Math.Min(siteSpan, 20 * FinalRadiusM)), 1500);
+            CloseM = scale == CinematicScale.Local ? Math.Max(8 * FinalRadiusM, 150)
+                : Math.Max(Math.Max(4 * FinalRadiusM, 1.3 * Math.Min(siteSpan, 20 * FinalRadiusM)), 1500);
             // Over an air burst the camera stands back far enough to see the burst over the ground.
             if (burst)
                 CloseM = Math.Max(CloseM, 2.5 * BurstAltitudeM);
@@ -776,7 +781,8 @@ public sealed class ImpactCinematic
         var veil = Phases.FirstOrDefault(p => p.Name == PhaseNames[4]);
         double d;
         if (t < 0)
-            d = SoftMax(CloseM, StartM * t / StartRealS);
+            // Riding in with the rock, far enough back to keep it in the middle of the view even while the air slows it.
+            d = SoftMax(CloseM, Math.Max(StartM * t / StartRealS, 3 * (RockAt(t) * 0.5).Length));
         else if (veil != null && playS > veil.PlayStartS)
         {
             double d0 = SoftMin(SoftMax(CloseM, 3 * CameraFrontM(veil.RealStartS)), FarM);
@@ -798,8 +804,8 @@ public sealed class ImpactCinematic
         double yaw = FromBearingDeg + 20 * after;
         // Close in, the camera looks between the rock and the impact point; pulled back past 1.2 radii (so the eye stays well above the
         // ground), at the planet's centre (planet scale).
-        // Over an air burst it looks a little up towards the burst.
-        var focus = t < 0 ? (RockAt(t) + new Vec3d(0, 0, 0)) * 0.5 : new Vec3d(0, 0, 0.3 * BurstAltitudeM);
+        // Over an air burst it looks halfway up to the burst (where it looked as the rock got there).
+        var focus = t < 0 ? RockAt(t) * 0.5 : new Vec3d(0, 0, 0.5 * BurstAltitudeM);
         double w = Scale == CinematicScale.Planet && top > 1.2 * BodyRadiusM
             ? Smooth(Math.Clamp((Math.Log(d) - Math.Log(1.2 * BodyRadiusM)) / (Math.Log(top) - Math.Log(1.2 * BodyRadiusM)), 0, 1)) : 0;
         var target = focus * (1 - w) + new Vec3d(0, 0, -BodyRadiusM) * w;

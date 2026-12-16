@@ -301,6 +301,29 @@ public class ImpactCinematicTests
     }
 
     [Test]
+    public void AKineticRoundFromOrbit_GetsAShortCinematic_OfTheStrikesOwnDamage()
+    {
+        var (game, colony) = ColonyImpactTests.Quickstart();
+        game.Damage.Replays.CaptureAll = true;
+        var hall = ColonySite3DBuilder.Build(colony).Cells.First(c => c.Kind == "admin");
+        var round = Pulsar4X.Weapons.GroundStrike.KineticRound(10_000, 10_000, 2_000, "tungsten", 0.5, "test rod");
+        var o = Pulsar4X.Weapons.GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, null, "test rod", colony.StarSysDateTime);
+        var record = game.Damage.Replays.Snapshot().Single(r => r.Sequence == o.Replays[0]);
+        var c = record.Cinematic!;
+        Describe(c);
+        Assert.That(c.Scale, Is.EqualTo(CinematicScale.Local));
+        Assert.That(c.TotalS, Is.InRange(8, 12), "a weapon's hit plays shorter than a rock's");
+        Assert.That(c.Entry, Is.Not.Null, "it comes down through Earth's air");
+        Assert.That(c.Entry!.Rock.Material, Is.EqualTo("tungsten"));
+        Assert.That(c.Entry.BrokeUp, Is.False, "a tungsten rod holds together");
+        // It shows the strike's own result: every installation the engine destroyed is destroyed by the end, and nothing else.
+        Assert.That(c.Sites.Sum(x => x.DestroyedBy(c.EndRealS)), Is.EqualTo(record.Slots.Count(x => x.Destroyed)));
+        var struck = c.Sites.Single(x => x.Cause == "crater");
+        Assert.That(struck.Name, Is.EqualTo(hall.Name));
+        Assert.That(struck.DamagedAtS, Is.LessThan(1));
+    }
+
+    [Test]
     public void TheClock_ReadsSecondsToHours()
     {
         Assert.That(ImpactCinematic.ClockText(-750), Is.EqualTo("T-12 min 30 s"));
