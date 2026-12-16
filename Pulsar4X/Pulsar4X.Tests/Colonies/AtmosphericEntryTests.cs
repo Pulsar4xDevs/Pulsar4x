@@ -1,0 +1,103 @@
+using System;
+using NUnit.Framework;
+using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Engine;
+using Pulsar4X.Modding;
+
+namespace Pulsar4X.Tests.Colonies;
+
+/// <summary>
+/// A rock's fall through the air (docs/plans/colony-impact.md §4.2): a 5.5 km rock barely notices it, a 10 to 50 m stony rock
+/// breaks up high and bursts in the air, the strength comes from the PartMat, and an airless body has no entry.
+/// </summary>
+[TestFixture]
+public class AtmosphericEntryTests
+{
+    static readonly EntryAir Earth = EntryAir.Of(101325, 288.15, 9.81)!;
+
+    static AtmosphericEntry Fall(double diameterM, double densityKgM3, double angleDeg, string material = "rock")
+    {
+        var data = Data();
+        var e = AtmosphericEntry.Run(Earth, EntryRock.Of(data, material, diameterM, densityKgM3), 17000, angleDeg);
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{diameterM} m {material} at {angleDeg} deg: strength {e.Rock.StrengthPa / 1e6:0.###} MPa, Q {e.Rock.AblationHeatJPerKg / 1e6:0.#} MJ/kg; top {Earth.TopM / 1000:0} km, {e.DurationS:0.0} s; ")
+            + (e.BrokeUp ? FormattableString.Invariant($"breaks up at {e.BreakupAltitudeM / 1000:0.0} km ({e.BreakupSpeedMs / 1000:0.00} km/s); ") : "whole; ")
+            + (e.AirBurst ? FormattableString.Invariant($"bursts at {e.EndAltitudeM / 1000:0.0} km") : "reaches the ground")
+            + FormattableString.Invariant($" at {e.EndSpeedMs / 1000:0.000} km/s with {e.EndMassKg / e.EntryMassKg:P2} of its mass, {e.EndEnergyJ / e.EntryEnergyJ:P2} of its energy; swarm {e.EndDiameterM:0} m; peak heat {e.MaxHeatFluxWm2:0.#e0} W/m2"));
+        return e;
+    }
+
+    static ModDataStore? _data;
+
+    static ModDataStore Data()
+    {
+        if (_data != null)
+            return _data;
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        return _data = store;
+    }
+
+    [Test]
+    public void TheAir_IsEarthLike_FromPressureTemperatureAndGravity()
+    {
+        Assert.That(Earth.SurfaceDensityKgM3, Is.EqualTo(1.225).Within(0.01));
+        Assert.That(Earth.ScaleHeightM, Is.EqualTo(8430).Within(50));
+        Assert.That(Earth.TopM, Is.InRange(110_000, 125_000));
+        Assert.That(EntryAir.Of(0, 288, 9.81), Is.Null, "no air, no entry");
+    }
+
+    [Test]
+    public void Strength_ComesFromThePartMat_AndFallsWithSize()
+    {
+        var data = Data();
+        var mat = data.ParticleMaterials["rock"];
+        var small = EntryRock.Of(data, "rock", 10, 2700);
+        var big = EntryRock.Of(data, "rock", 5500, 2700);
+        Assert.That(small.StrengthPa, Is.EqualTo(mat.TensileStrength * 1e6 * Math.Sqrt(0.1 / 10)).Within(1));
+        Assert.That(big.StrengthPa, Is.LessThan(small.StrengthPa));
+        Assert.That(EntryRock.Of(data, "iron", 10, 7874).StrengthPa, Is.GreaterThan(10 * small.StrengthPa), "iron is far stronger than stone");
+        Assert.That(small.AblationHeatJPerKg, Is.InRange(5e6, 2e7));
+    }
+
+    [Test]
+    public void Ellie_BarelyNoticesTheAir()
+    {
+        var e = Fall(5500, 2700, 45);
+        Assert.That(e.AirBurst, Is.False);
+        Assert.That(e.EndAltitudeM, Is.EqualTo(0));
+        Assert.That(e.EndSpeedMs / e.EntrySpeedMs, Is.GreaterThan(0.995));
+        Assert.That(e.EndMassKg / e.EntryMassKg, Is.GreaterThan(0.995));
+    }
+
+    [Test]
+    public void SmallStonyRocks_BreakUpHigh_AndBurstInTheAir()
+    {
+        var ten = Fall(10, 2865, 45);
+        var fifty = Fall(50, 2865, 45);
+        var fiftyDown = Fall(50, 2865, 90);
+        Fall(200, 2865, 90);
+        Fall(10, 7874, 45, "iron");
+        Assert.That(ten.BrokeUp && ten.AirBurst, Is.True);
+        Assert.That(ten.EndAltitudeM, Is.GreaterThan(fifty.EndAltitudeM), "the smaller rock bursts higher");
+        Assert.That(fifty.BrokeUp, Is.True);
+        Assert.That(fifty.BreakupAltitudeM, Is.InRange(30_000, 80_000));
+        Assert.That(fiftyDown.BrokeUp, Is.True);
+        // Most of a 10 m rock's energy is gone before it nears the ground.
+        Assert.That(ten.EndEnergyJ / ten.EntryEnergyJ, Is.LessThan(0.8));
+    }
+
+    [Test]
+    public void TheSamples_RunFromTheTopToTheEnd_AndGlowWithTheHeat()
+    {
+        var e = Fall(50, 2865, 45);
+        Assert.That(e.Samples[0].AltitudeM, Is.EqualTo(Earth.TopM).Within(1));
+        Assert.That(e.Samples[^1].TimeS, Is.EqualTo(0));
+        Assert.That(e.Samples[^1].PathM, Is.EqualTo(0));
+        Assert.That(e.At(-1e9).AltitudeM, Is.EqualTo(e.Samples[0].AltitudeM));
+        Assert.That(AtmosphericEntry.GlowOf(e.Samples[0].HeatFluxWm2), Is.LessThan(0.2), "faint at the top of the air");
+        Assert.That(AtmosphericEntry.GlowOf(e.MaxHeatFluxWm2), Is.GreaterThan(0.7));
+        for (int i = 1; i < e.Samples.Count; i++)
+            Assert.That(e.Samples[i].TimeS, Is.GreaterThan(e.Samples[i - 1].TimeS));
+    }
+}

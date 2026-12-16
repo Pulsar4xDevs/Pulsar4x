@@ -550,7 +550,7 @@ namespace Pulsar4X.Client
         {
             if (t <= 0)
                 return;
-            var crater = c.Phases.First(p => p.Name.StartsWith("Crater"));
+            var crater = c.Phases[2];
             var fronts = c.Phases.First(p => p.Name.StartsWith("Blast"));
             double span = crater.PlayEndS - crater.PlayStartS + 0.25 * (fronts.PlayEndS - fronts.PlayStartS);
             double thin = 1 - Smooth(Math.Clamp((playS - crater.PlayStartS) / Math.Max(span, 1e-9), 0, 1));

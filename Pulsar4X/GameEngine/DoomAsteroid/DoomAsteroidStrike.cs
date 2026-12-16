@@ -73,9 +73,13 @@ public static class DoomAsteroidStrike
         }
         double density = doom.MassKg / (4.0 / 3.0 * Math.PI * doom.RadiusM * doom.RadiusM * doom.RadiusM);
         string name = asteroid.GetDefaultName();
+        // Through the air first (each colony's ColonyImpact.Run does the same): the global effects and the cinematic take what lands.
+        var rock = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, doom.ImpactAngleDeg, density);
+        var entry = ColonyImpact.AfterEntry(rock, target, asteroid.Manager.Game.StartingGameData, radius, gravity);
+        var landed = entry.Effective;
 
         var global = (globalEffects ?? new PulsarGlobalImpactEstimate()).Estimate(
-            new GlobalImpactInputs(doom.MassKg, doom.RadiusM, doom.ImpactSpeedMs, doom.ImpactAngleDeg, radius, gravity));
+            new GlobalImpactInputs(landed.MassKg, landed.RockDiameterM / 2, landed.SpeedMs, doom.ImpactAngleDeg, radius, gravity));
         var aftermath = ImpactAftermath.From(global, radius);
 
         var colonies = asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
@@ -110,7 +114,7 @@ public static class DoomAsteroidStrike
             if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) && instances.BySlot.Count > 0)
             {
                 installations = instances.BySlot.Count;
-                var spec = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, east, north, doom.ImpactAngleDeg, density);
+                var spec = rock with { EastM = east, NorthM = north };
                 var hit = ColonyImpact.Run(colony, spec, new ColonyImpactOptions { CaptureReplay = false });
                 direct = hit.Killed;
                 for (int i = 0; i < hit.Fates.Count; i++)
@@ -153,12 +157,13 @@ public static class DoomAsteroidStrike
             if (flat.Length > 1e-9 * from.Length)
                 fromBearing = Math.Atan2(flat.Dot(impactPatch.East), flat.Dot(impactPatch.North)) * 180 / Math.PI;
         }
-        var ctx = ColonyImpact.ContextOf(new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, doom.ImpactAngleDeg, density), radius, gravity);
+        var ctx = ColonyImpact.ContextOf(landed, radius, gravity);
         bool air = target.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Pressure > 0;
         var cinematic = ImpactCinematic.Build(
             FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {doom.ImpactAngleDeg:0} degrees"),
-            CinematicScale.Planet, ctx, ColonyImpact.CraterOf(ctx), doom.TargetName, radius, gravity, air, ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM,
-            doom.ImpactSpeedMs, doom.ImpactAngleDeg, fromBearing, cells, new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg));
+            CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx), doom.TargetName, radius, gravity, air,
+            ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM, doom.ImpactSpeedMs, doom.ImpactAngleDeg, fromBearing, cells,
+            new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM);
         return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic };
     }
 

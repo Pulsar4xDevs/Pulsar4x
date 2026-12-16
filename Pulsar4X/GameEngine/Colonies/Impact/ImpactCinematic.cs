@@ -92,13 +92,21 @@ public sealed class ImpactCinematic
     /// impact site and the spreading veil on the planet's upper limb, so it eases this far towards top-down past 1.2 radii out.
     /// </summary>
     public const double IsometricPlanetPitchDeg = 65;
+    /// <summary>
+    /// The isometric camera's tilt at its closest (<see cref="CloseM"/>), degrees (Pulsar's choice): an oblique, Google Earth style
+    /// view. It flattens from <see cref="IsometricPitchDeg"/> over the last <see cref="FlattenSpan"/> times of distance.
+    /// </summary>
+    public const double IsometricLowPitchDeg = 22;
+    public const double FlattenSpan = 10;
     /// <summary>A cell takes damage from a mechanism whose exposure is at least these (Pulsar's choice, for the timing only).</summary>
     public const double DamagingEjectaM = 0.01, DamagingMercalli = 6;
 
     /// <summary>Playback seconds per phase: approach, flash, crater, fronts, veil, the held end.</summary>
     static readonly double[] PlanetBudget = { 12, 2, 7, 17, 12, 3 };
-    static readonly double[] RegionalBudget = { 3.5, 1.5, 2.5, 6, 0, 2 };
+    static readonly double[] RegionalBudget = { 4.5, 1.5, 2.5, 6, 0, 2 };
     static readonly string[] PhaseNames = { "Approach", "Impact flash", "Crater opening", "Blast, heat and ejecta spreading", "Dust and soot veil", "Aftermath" };
+    /// <summary>The third and fourth phases' names for an air burst.</summary>
+    const string BurstPhase = "Air burst", BurstFronts = "Blast and heat spreading";
 
     public string Title { get; }
     public CinematicScale Scale { get; }
@@ -145,6 +153,15 @@ public sealed class ImpactCinematic
     public CinematicVeil? Veil { get; }
     public double VeilCoverS { get; }
 
+    /// <summary>The rock's fall through the air (null on an airless body): it drives the drawn heating, slowing and breakup.</summary>
+    public AtmosphericEntry? Entry { get; }
+    /// <summary>
+    /// Height of an air burst (0: the rock reaches the ground). Then the time 0 is the burst, the fireball and the blast start there,
+    /// no crater opens and no ejecta flies; every distance given and returned is along the ground from the point under the burst.
+    /// </summary>
+    public double BurstAltitudeM { get; }
+    public bool AirBurst => BurstAltitudeM > 0;
+
     public IReadOnlyList<CinematicSite> Sites { get; }
     public IReadOnlyList<CinematicPhase> Phases { get; }
     /// <summary>Playback seconds, the held end included.</summary>
@@ -165,9 +182,12 @@ public sealed class ImpactCinematic
 
     ImpactCinematic(string title, CinematicScale scale, DS.ColonyImpactContext ctx, ColonyCrater crater, string bodyName, double radiusM, double gravity,
         bool air, double waterShare, double rockDiameterM, double speedMs, double angleDeg, double fromBearingDeg, IReadOnlyList<CinematicCell> cells,
-        CinematicVeil? veil)
+        CinematicVeil? veil, AtmosphericEntry? entry, double burstAltitudeM)
     {
         var fx = ctx.Effects;
+        Entry = entry;
+        BurstAltitudeM = Math.Max(0, burstAltitudeM);
+        bool burst = BurstAltitudeM > 0;
         var radii = fx.Radii();
         Title = title;
         Scale = scale;
@@ -182,7 +202,8 @@ public sealed class ImpactCinematic
         FromBearingDeg = ((fromBearingDeg % 360) + 360) % 360;
         EnergyMt = fx.EnergyMt;
 
-        TransientRadiusM = Math.Max(crater.TransientDiameterM / 2, rockDiameterM / 2);
+        // An air burst opens no crater: a millimetre stands in, so the timing below stays finite.
+        TransientRadiusM = burst ? 1e-3 : Math.Max(crater.TransientDiameterM / 2, rockDiameterM / 2);
         FinalRadiusM = Math.Max(crater.FinalDiameterM / 2, TransientRadiusM);
         CraterRadiusM = crater.RadiusM;
         RimZoneRadiusM = crater.RimZoneRadiusM;
@@ -199,7 +220,7 @@ public sealed class ImpactCinematic
         FireRadiusM = Math.Min(Finite(radii.PlywoodIgnitesM), BurnRadiusM);
         double half = Math.PI * radiusM;
         BlastFadeRadiusM = air ? Math.Min(Math.Max(Finite(radii.WindowsShatterM), FinalRadiusM), half) : 0;
-        EjectaFadeRadiusM = Math.Min(Math.Max(Finite(radii.EjectaTenCentimetresM), 1.5 * FinalRadiusM), 0.9 * half);
+        EjectaFadeRadiusM = burst ? 0 : Math.Min(Math.Max(Finite(radii.EjectaTenCentimetresM), 1.5 * FinalRadiusM), 0.9 * half);
         SeismicFadeRadiusM = Math.Min(Finite(radii.Mercalli7M), half);
         Veil = scale == CinematicScale.Planet ? veil : null;
 
@@ -213,6 +234,7 @@ public sealed class ImpactCinematic
             _blastP = new double[n];
             for (int k = 0; k < n; k++)
             {
+                // Slant distances from the burst point (from the impact point on the ground: the same).
                 _blastR[k] = r0 * Math.Pow(half / r0, (double)k / (n - 1));
                 _blastP[k] = Finite(fx.OverpressurePa(_blastR[k]));
                 if (k > 0)
@@ -260,8 +282,10 @@ public sealed class ImpactCinematic
 
         // ---- the phases in real time.
         // A planet-scale rock starts 1.5 radii out, so the opening view (the whole planet from the rock's side) has it in front of the planet.
-        double startS = scale == CinematicScale.Planet ? 1.5 * radiusM : RegionalStartHeightM / Math.Sin(AngleDeg * Math.PI / 180);
-        StartRealS = -startS / Math.Max(speedMs, 1);
+        // A regional cinematic starts above the air, so the rock is seen to enter it.
+        double startHeight = Math.Max(RegionalStartHeightM, 1.15 * (entry?.Air.TopM ?? 0));
+        double startS = scale == CinematicScale.Planet ? 1.5 * radiusM : Math.Max(startHeight - BurstAltitudeM, 0) / Math.Sin(AngleDeg * Math.PI / 180);
+        StartRealS = RealAtPath(startS);
         double flashEnd = Math.Max(4 * ThermalPulseS, 1e-3);
         double craterEnd = Math.Max(CraterFormS + CraterCollapseS, 2 * flashEnd);
         double latestSite = sites.SelectMany(s => new[] { s.DamagedAtS, s.DestroyedAtS }).Where(double.IsFinite).DefaultIfEmpty(0).Max();
@@ -269,7 +293,8 @@ public sealed class ImpactCinematic
         double frontsEnd = Math.Max(1.5 * craterEnd, 1.15 * latestSite);
         if (air)
             frontsEnd = Math.Max(frontsEnd, BlastArrivalS(Math.Min(BlastFadeRadiusM, cap)));
-        frontsEnd = Math.Max(frontsEnd, EjectaArrivalS(Math.Min(EjectaFadeRadiusM, cap)));
+        if (!burst)
+            frontsEnd = Math.Max(frontsEnd, EjectaArrivalS(Math.Min(EjectaFadeRadiusM, cap)));
         double veilEnd = frontsEnd;
         if (Veil != null)
         {
@@ -289,7 +314,8 @@ public sealed class ImpactCinematic
         {
             if (i == 4 && Veil == null)
                 continue;
-            phases.Add(new CinematicPhase(PhaseNames[i], bounds[i], bounds[i + 1], play, play + budget[i]));
+            string name = burst && i == 2 ? BurstPhase : burst && i == 3 ? BurstFronts : PhaseNames[i];
+            phases.Add(new CinematicPhase(name, bounds[i], bounds[i + 1], play, play + budget[i]));
             play += budget[i];
         }
         phases.Add(new CinematicPhase(PhaseNames[5], EndRealS, EndRealS, play, play + budget[5]));
@@ -318,6 +344,9 @@ public sealed class ImpactCinematic
         else
         {
             CloseM = Math.Max(Math.Max(4 * FinalRadiusM, 1.3 * Math.Min(siteSpan, 20 * FinalRadiusM)), 1500);
+            // Over an air burst the camera stands back far enough to see the burst over the ground.
+            if (burst)
+                CloseM = Math.Max(CloseM, 2.5 * BurstAltitudeM);
             FarM = Math.Max(Math.Max(3 * CameraFrontM(frontsEnd), 3 * farthestSite), 4 * CloseM);
             StartM = Math.Max(1.6 * startS, 3 * CloseM);
             PitchCloseDeg = Math.Clamp(AngleDeg + 10, 30, 55);
@@ -332,10 +361,16 @@ public sealed class ImpactCinematic
     /// The cinematic of an impact whose damage DamageSim3D's colony model has worked out (<paramref name="ctx"/>, <paramref name="crater"/>,
     /// each cell's <see cref="InstallationFate"/>). Nothing here changes those results.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="speedMs"/> and <paramref name="rockDiameterM"/> are the rock's as it comes in (at the top of the air);
+    /// <paramref name="entry"/> its fall through the air, <paramref name="burstAltitudeM"/> the height it burst at (0: it reached the
+    /// ground). <paramref name="ctx"/> is what DamageSim3D was given (the rock after the air).
+    /// </remarks>
     public static ImpactCinematic Build(string title, CinematicScale scale, DS.ColonyImpactContext ctx, ColonyCrater crater, string bodyName, double bodyRadiusM,
         double gravityMs2, bool air, double waterShare, double rockDiameterM, double speedMs, double angleDeg, double fromBearingDeg,
-        IReadOnlyList<CinematicCell> cells, CinematicVeil? veil = null)
-        => new(title, scale, ctx, crater, bodyName, bodyRadiusM, gravityMs2, air, waterShare, rockDiameterM, speedMs, angleDeg, fromBearingDeg, cells, veil);
+        IReadOnlyList<CinematicCell> cells, CinematicVeil? veil = null, AtmosphericEntry? entry = null, double burstAltitudeM = 0)
+        => new(title, scale, ctx, crater, bodyName, bodyRadiusM, gravityMs2, air, waterShare, rockDiameterM, speedMs, angleDeg, fromBearingDeg, cells, veil,
+            entry, burstAltitudeM);
 
     // ================================================================ physics timing
 
@@ -367,8 +402,13 @@ public sealed class ImpactCinematic
         return 2 * (delta + e * Math.Sin(delta)) / n;
     }
 
-    /// <summary>The air blast reaches <paramref name="distanceM"/> (infinite with no air).</summary>
-    public double BlastArrivalS(double distanceM)
+    /// <summary>From the point under an air burst along the ground to the burst point (the same distance for a ground impact).</summary>
+    double Slant(double distanceM) => BurstAltitudeM > 0 ? Math.Sqrt(distanceM * distanceM + BurstAltitudeM * BurstAltitudeM) : distanceM;
+
+    /// <summary>The air blast reaches <paramref name="distanceM"/> along the ground (infinite with no air).</summary>
+    public double BlastArrivalS(double distanceM) => SlantBlastArrivalS(Slant(distanceM));
+
+    double SlantBlastArrivalS(double distanceM)
     {
         if (_blastR.Length == 0)
             return double.PositiveInfinity;
@@ -384,8 +424,15 @@ public sealed class ImpactCinematic
         return _blastT[k - 1] + u * (_blastT[k] - _blastT[k - 1]);
     }
 
-    /// <summary>How far the air blast has gone at <paramref name="realS"/> after the impact (0 with no air).</summary>
+    /// <summary>How far along the ground the air blast has gone at <paramref name="realS"/> after the impact (0 with no air, or before it reaches the ground under a burst).</summary>
     public double BlastFrontAt(double realS)
+    {
+        double r = SlantBlastFrontAt(realS);
+        return BurstAltitudeM > 0 ? Math.Sqrt(Math.Max(0, r * r - BurstAltitudeM * BurstAltitudeM)) : r;
+    }
+
+    /// <summary>The air blast's radius from the burst point (or the impact point) at <paramref name="realS"/>.</summary>
+    public double SlantBlastFrontAt(double realS)
     {
         if (_blastR.Length == 0 || realS <= 0)
             return 0;
@@ -401,9 +448,10 @@ public sealed class ImpactCinematic
         return _blastR[k - 1] + u * (_blastR[k] - _blastR[k - 1]);
     }
 
-    /// <summary>DamageSim3D's overpressure at <paramref name="distanceM"/>, from the table (0 with no air).</summary>
+    /// <summary>DamageSim3D's overpressure at <paramref name="distanceM"/> along the ground, from the table (0 with no air).</summary>
     public double OverpressureAt(double distanceM)
     {
+        distanceM = Slant(distanceM);
         if (_blastR.Length == 0)
             return 0;
         if (distanceM <= _blastR[0])
@@ -417,12 +465,12 @@ public sealed class ImpactCinematic
 
     /// <summary>Ejecta land at <paramref name="distanceM"/>: inside the transient crater, when the crater opens there; outside, its flight time.</summary>
     public double EjectaArrivalS(double distanceM)
-        => distanceM <= TransientRadiusM ? CraterArrivalS(distanceM) : EjectaFlightS(distanceM, BodyRadiusM, GravityMs2);
+        => AirBurst ? double.PositiveInfinity : distanceM <= TransientRadiusM ? CraterArrivalS(distanceM) : EjectaFlightS(distanceM, BodyRadiusM, GravityMs2);
 
     /// <summary>The outermost ejecta landing at <paramref name="realS"/> after the impact.</summary>
     public double EjectaFrontAt(double realS)
     {
-        if (realS <= 0)
+        if (realS <= 0 || AirBurst)
             return 0;
         double lo = TransientRadiusM, hi = 0.999 * Math.PI * BodyRadiusM;
         if (EjectaArrivalS(lo) >= realS)
@@ -448,15 +496,23 @@ public sealed class ImpactCinematic
     /// <summary>The fireball's radius at <paramref name="realS"/>: grows evenly to its full radius by the time of greatest radiation (verify).</summary>
     public double FireballRadiusAt(double realS) => realS <= 0 ? 0 : FireballRadiusM * Math.Min(1, realS / ThermalPulseS);
 
-    /// <summary>The ground the fireball lights at <paramref name="realS"/>: out to its horizon (√(2 R r_f), Collins), at most the burn radius.</summary>
+    /// <summary>
+    /// The ground the fireball lights at <paramref name="realS"/>: out to its horizon (√(2 R r_f), Collins), at most the burn radius.
+    /// An air burst's fireball is up in the air and sees the ground round it at once; its heat ring grows as √t to the burn radius by
+    /// the time of greatest radiation (cosmetic; verify).
+    /// </summary>
     public double ThermalFrontAt(double realS)
     {
+        if (AirBurst)
+            return realS <= 0 ? 0 : BurnRadiusM * Math.Sqrt(Math.Min(1, realS / ThermalPulseS));
         double rf = FireballRadiusAt(realS);
         return Math.Min(BurnRadiusM, Math.Max(rf, Math.Sqrt(2 * BodyRadiusM * rf)));
     }
 
     /// <summary>The fireball first lights <paramref name="distanceM"/> (the inverse of <see cref="ThermalFrontAt"/>).</summary>
-    public double ThermalArrivalS(double distanceM) => ThermalPulseS * Math.Min(1, distanceM * distanceM / (2 * BodyRadiusM * FireballRadiusM));
+    public double ThermalArrivalS(double distanceM) => AirBurst
+        ? ThermalPulseS * Math.Min(1, distanceM * distanceM / (BurnRadiusM * BurnRadiusM))
+        : ThermalPulseS * Math.Min(1, distanceM * distanceM / (2 * BodyRadiusM * FireballRadiusM));
 
     /// <summary>How strongly the heat pulse shines at <paramref name="realS"/>, 0..1: full until the time of greatest radiation, then fading (cosmetic).</summary>
     public double ThermalGlowAt(double realS) => realS <= 0 ? 0 : realS <= ThermalPulseS ? 1 : Math.Exp(-(realS - ThermalPulseS) / (2 * ThermalPulseS));
@@ -635,13 +691,58 @@ public sealed class ImpactCinematic
         return Phases[^1];
     }
 
-    /// <summary>The rock's centre at <paramref name="realS"/> (before the impact), impact frame: on a straight line at the impact angle.</summary>
-    public Vec3d RockAt(double realS)
+    /// <summary>
+    /// How far along its path the rock still has to go at <paramref name="realS"/> (before the impact or burst): at its own speed above
+    /// the air, then as <see cref="Entry"/> slows it.
+    /// </summary>
+    public double PathAt(double realS)
     {
-        double s = Math.Max(0, -realS) * SpeedMs + RockDiameterM / 2;
-        double a = AngleDeg * Math.PI / 180, b = FromBearingDeg * Math.PI / 180;
-        return new Vec3d(s * Math.Cos(a) * Math.Sin(b), s * Math.Cos(a) * Math.Cos(b), s * Math.Sin(a));
+        if (realS >= 0)
+            return 0;
+        if (Entry == null)
+            return -realS * SpeedMs;
+        double top = Entry.Samples[0].TimeS;
+        return realS <= top ? Entry.PathM + (top - realS) * SpeedMs : Entry.At(realS).PathM;
     }
+
+    /// <summary>The time (≤ 0) at which the rock has <paramref name="pathM"/> of its path left (the inverse of <see cref="PathAt"/>).</summary>
+    public double RealAtPath(double pathM)
+    {
+        if (Entry == null)
+            return -pathM / Math.Max(SpeedMs, 1);
+        if (pathM >= Entry.PathM)
+            return Entry.Samples[0].TimeS - (pathM - Entry.PathM) / Math.Max(SpeedMs, 1);
+        var samples = Entry.Samples;
+        for (int i = 1; i < samples.Count; i++)
+            if (samples[i].PathM <= pathM)
+            {
+                var a = samples[i - 1];
+                var b = samples[i];
+                double u = (a.PathM - pathM) / Math.Max(a.PathM - b.PathM, 1e-9);
+                return a.TimeS + u * (b.TimeS - a.TimeS);
+            }
+        return 0;
+    }
+
+    /// <summary>The rock in the air at <paramref name="realS"/>: its speed, size, ram pressure, heating and whether it has broken up; null above the air or after the impact.</summary>
+    public EntrySample? EntryAt(double realS)
+        => Entry == null || realS < Entry.Samples[0].TimeS || realS > 0 ? null : Entry.At(realS);
+
+    /// <summary>The direction the rock comes from, a unit vector up along its path, impact frame.</summary>
+    public Vec3d PathDirection
+    {
+        get
+        {
+            double a = AngleDeg * Math.PI / 180, b = FromBearingDeg * Math.PI / 180;
+            return new Vec3d(Math.Cos(a) * Math.Sin(b), Math.Cos(a) * Math.Cos(b), Math.Sin(a));
+        }
+    }
+
+    /// <summary>Where the fall ends: the impact point, or the burst point above it.</summary>
+    public Vec3d EndPoint => new(0, 0, BurstAltitudeM);
+
+    /// <summary>The rock's centre at <paramref name="realS"/> (before the impact), impact frame: on a straight line at the impact angle.</summary>
+    public Vec3d RockAt(double realS) => EndPoint + PathDirection * (PathAt(realS) + (AirBurst ? 0 : RockDiameterM / 2));
 
     /// <summary>The front the follow camera keeps in view at <paramref name="realS"/>: the fireball, the crater, the air blast and the ejecta landing, each while it is drawn.</summary>
     public double CameraFrontM(double realS)
@@ -690,17 +791,46 @@ public sealed class ImpactCinematic
         double pitch = style == CinematicCameraStyle.TopDown
             ? PitchCloseDeg + s * ((t < 0 ? PitchStartDeg : PitchFarDeg) - PitchCloseDeg)
             : t < 0 ? IsometricPitchDeg + s * (PitchStartDeg - IsometricPitchDeg) : IsometricPitchDeg;
+        // Close in, the isometric camera flattens towards the horizon: from its usual tilt FlattenSpan times out, to the low tilt at CloseM.
+        if (style == CinematicCameraStyle.Isometric)
+            pitch -= FlattenAt(d) * (IsometricPitchDeg - IsometricLowPitchDeg);
         double after = Math.Clamp((playS - PlayAt(0)) / Math.Max(TotalS - PlayAt(0), 1e-9), 0, 1);
         double yaw = FromBearingDeg + 20 * after;
         // Close in, the camera looks between the rock and the impact point; pulled back past 1.2 radii (so the eye stays well above the
         // ground), at the planet's centre (planet scale).
-        var focus = t < 0 ? RockAt(t) * 0.5 : new Vec3d(0, 0, 0);
+        // Over an air burst it looks a little up towards the burst.
+        var focus = t < 0 ? (RockAt(t) + new Vec3d(0, 0, 0)) * 0.5 : new Vec3d(0, 0, 0.3 * BurstAltitudeM);
         double w = Scale == CinematicScale.Planet && top > 1.2 * BodyRadiusM
             ? Smooth(Math.Clamp((Math.Log(d) - Math.Log(1.2 * BodyRadiusM)) / (Math.Log(top) - Math.Log(1.2 * BodyRadiusM)), 0, 1)) : 0;
         var target = focus * (1 - w) + new Vec3d(0, 0, -BodyRadiusM) * w;
         if (style == CinematicCameraStyle.Isometric && t >= 0)
             pitch += w * (IsometricPlanetPitchDeg - IsometricPitchDeg);
+        // Never into the ground: the eye stays above the crater's rim (drawn at up to 2.5 times its height) and the buildings.
+        if (style == CinematicCameraStyle.Isometric)
+            pitch = ClearPitch(target, d, yaw, pitch, t);
         return new CinematicCamera(target, d, yaw, pitch);
+    }
+
+    /// <summary>How much of the isometric camera's flattening applies at <paramref name="distanceM"/>, 0..1: all at <see cref="CloseM"/>, none <see cref="FlattenSpan"/> times out.</summary>
+    public double FlattenAt(double distanceM)
+        => 1 - Smooth(Math.Clamp(Math.Log(Math.Max(distanceM, CloseM) / CloseM) / Math.Log(FlattenSpan), 0, 1));
+
+    /// <summary>The eye's height above the drawn ground (the crater lifted 2.5 times, buildings up to 60 m) for a camera at <paramref name="pitchDeg"/>.</summary>
+    public double EyeClearanceM(Vec3d target, double distanceM, double yawDeg, double pitchDeg, double realS)
+    {
+        double p = pitchDeg * Math.PI / 180, y = yawDeg * Math.PI / 180;
+        var eye = target + new Vec3d(Math.Cos(p) * Math.Sin(y), Math.Cos(p) * Math.Cos(y), Math.Sin(p)) * distanceM;
+        var up = eye - new Vec3d(0, 0, -BodyRadiusM);
+        double ground = Math.Acos(Math.Clamp(up.Z / up.Length, -1, 1)) * BodyRadiusM;
+        return up.Length - BodyRadiusM - Math.Max(2.5 * GroundHeightAt(realS, ground), 0) - 60;
+    }
+
+    /// <summary><paramref name="pitchDeg"/>, raised a degree at a time (up to <see cref="IsometricPitchDeg"/>) until the eye is clear of the ground by 5 % of the distance.</summary>
+    double ClearPitch(Vec3d target, double distanceM, double yawDeg, double pitchDeg, double realS)
+    {
+        while (pitchDeg < IsometricPitchDeg && EyeClearanceM(target, distanceM, yawDeg, pitchDeg, realS) < 0.05 * distanceM)
+            pitchDeg = Math.Min(pitchDeg + 1, IsometricPitchDeg);
+        return pitchDeg;
     }
 
     /// <summary>A surface point <paramref name="distanceM"/> along the surface from the impact point towards <paramref name="bearingDeg"/>, raised <paramref name="heightM"/>, impact frame.</summary>

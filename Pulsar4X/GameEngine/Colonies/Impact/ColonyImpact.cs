@@ -10,6 +10,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Modding;
 using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
@@ -18,12 +19,15 @@ using DS = DamageSim3D.Core.Planet;
 namespace Pulsar4X.Colonies.Impact;
 
 /// <summary>
-/// A rock thrown at a colony: its diameter, speed, impact angle from the horizontal (90: straight down) and density, landing
+/// A rock thrown at a colony: its diameter, speed (at the top of the air, if the body has any), impact angle from the horizontal
+/// (90: straight down), density and material (a PartMat id: its strength and ablation heat for the fall through the air), landing
 /// <see cref="EastM"/>/<see cref="NorthM"/> from the layout's centre.
 /// </summary>
 public sealed record ColonyImpactSpec(string Name, double RockDiameterM, double SpeedMs, double EastM, double NorthM, double AngleDeg = 90,
-    double DensityKgM3 = ColonyImpactSpec.RockDensityKgM3)
+    double DensityKgM3 = ColonyImpactSpec.RockDensityKgM3, string Material = ColonyImpactSpec.RockMaterial)
 {
+    /// <summary>The PartMat a rock is made of when the caller names none.</summary>
+    public const string RockMaterial = "rock";
     /// <summary>Stony asteroid density, kg/m³, when the caller gives none (DamageSim3D's reference asteroid, 2865; verify).</summary>
     public const double RockDensityKgM3 = 2865;
     public double MassKg => Math.PI / 6 * RockDiameterM * RockDiameterM * RockDiameterM * DensityKgM3;
@@ -84,6 +88,8 @@ public sealed record ColonyImpactOutcome(
 {
     /// <summary>Wall time by phase.</summary>
     public ColonyImpactTimings Timings { get; init; } = new(0, 0, 0);
+    /// <summary>The rock's fall through the air and what DamageSim3D was given.</summary>
+    public ImpactEntryOutcome? Entry { get; init; }
 
     /// <summary>Missing ground at <paramref name="distanceM"/> from the impact point, metres (positive a hole, negative an ejecta pile).</summary>
     public double ColumnAt(double distanceM)
@@ -93,6 +99,16 @@ public sealed record ColonyImpactOutcome(
         int k = (int)(distanceM / ColumnBinM);
         return k >= 0 && k < ColumnM.Length ? ColumnM[k] : 0;
     }
+}
+
+/// <summary>
+/// What is left of a rock when it has come through the air (<see cref="ColonyImpact.AfterEntry"/>): the fall (null on an airless body,
+/// or with the entry off), the rock DamageSim3D is given (<see cref="Effective"/>: slowed and ablated; for an air burst, the rock as it
+/// was when it broke up, whose energy the burst releases), and the height of the burst (0: it reaches the ground).
+/// </summary>
+public sealed record ImpactEntryOutcome(AtmosphericEntry? Entry, ColonyImpactSpec Effective, double BurstAltitudeM)
+{
+    public bool AirBurst => BurstAltitudeM > 0;
 }
 
 /// <summary>Settings of <see cref="ColonyImpact.Run"/>.</summary>
@@ -110,6 +126,8 @@ public sealed record ColonyImpactOptions
     /// <summary>Keep a Hit Replay of the impact (the colony's 3D site on the cratered ground, before and after).</summary>
     public bool CaptureReplay { get; init; } = true;
     public ulong Seed { get; init; } = 1;
+    /// <summary>Bring the rock through the body's air first (<see cref="ColonyImpact.AfterEntry"/>). On by default.</summary>
+    public bool AtmosphericEntry { get; init; } = true;
 }
 
 /// <summary>
@@ -231,6 +249,32 @@ public static class ColonyImpact
             DS.ImpactEffectConstants.RimZoneFactor * ctx.CraterRadiusM);
     }
 
+    /// <summary>
+    /// <paramref name="spec"/>'s rock brought through <paramref name="body"/>'s air (<see cref="AtmosphericEntry"/>, its strength and
+    /// ablation heat from the PartMat of <see cref="ColonyImpactSpec.Material"/>). What DamageSim3D's colony model is then given
+    /// (it has no air-burst input; Pulsar's choices, docs/plans/colony-impact.md §4.2):
+    /// <list type="bullet">
+    /// <item>It reaches the ground: the rock as it lands, slowed, with the mass it has left (the same density, so a smaller diameter).</item>
+    /// <item>It bursts in the air: the rock as it broke up (all the energy the burst releases), and every site is placed at its slant
+    /// distance from the burst point, √(d² + h²), so the air blast, heat and shaking are a surface burst's at that range; no crater is
+    /// drawn. A burst lower than the crater's rim zone that rock would dig counts as reaching the ground (with that energy).</item>
+    /// </list>
+    /// </summary>
+    public static ImpactEntryOutcome AfterEntry(ColonyImpactSpec spec, Entity? body, ModDataStore? data, double radiusM, double gravityMs2)
+    {
+        var air = EntryAir.Of(body);
+        if (air == null)
+            return new ImpactEntryOutcome(null, spec, 0);
+        var entry = AtmosphericEntry.Run(air, EntryRock.Of(data, spec.Material, spec.RockDiameterM, spec.DensityKgM3), spec.SpeedMs, spec.AngleDeg);
+        double m0 = spec.MassKg;
+        if (!entry.AirBurst)
+            return new ImpactEntryOutcome(entry, spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.EndMassKg / m0), SpeedMs = entry.EndSpeedMs }, 0);
+        var burst = spec with { RockDiameterM = spec.RockDiameterM * Math.Cbrt(entry.BreakupMassKg / m0), SpeedMs = entry.BreakupSpeedMs };
+        var ctx = ContextOf(burst, radiusM, gravityMs2);
+        double rimZone = DS.ImpactEffectConstants.RimZoneFactor * ctx.CraterRadiusM;
+        return new ImpactEntryOutcome(entry, burst, entry.EndAltitudeM > rimZone ? entry.EndAltitudeM : 0);
+    }
+
     public static ColonyImpactOutcome Run(Entity colony, ColonyImpactSpec spec, ColonyImpactOptions? options = null)
     {
         options ??= new ColonyImpactOptions();
@@ -244,20 +288,26 @@ public static class ColonyImpact
         var site = ColonySite3DBuilder.Build(layout, data, cargo);
         var patch = ColonySurfacePatch.Of(colony);
         var impact = new Vec3d(spec.EastM, spec.NorthM, 0);
-        double energy = spec.EnergyJ;
         bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
         long population = colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.Population.Values.Sum() : 0;
+        // ---- 0. Through the air: what DamageSim3D gets is what reaches the ground, or the burst above it.
+        var entry = options.AtmosphericEntry ? AfterEntry(spec, info?.PlanetEntity, data, patch.BodyRadiusM, patch.SurfaceGravityMs2) : new ImpactEntryOutcome(null, spec, 0);
+        var landed = entry.Effective;
+        double burstM = entry.BurstAltitudeM;
+        double energy = landed.EnergyJ;
         double setupS = clock.Elapsed.TotalSeconds;
 
         // ---- 1. DamageSim3D's colony model, one site per layout cell.
-        var ctx = ContextOf(spec, patch.BodyRadiusM, patch.SurfaceGravityMs2);
-        var crater = CraterOf(ctx);
+        var ctx = ContextOf(landed, patch.BodyRadiusM, patch.SurfaceGravityMs2);
+        // An air burst digs no crater.
+        var crater = burstM > 0 ? new ColonyCrater(0, 0, 0, 0, 0) : CraterOf(ctx);
         ComponentDesign? DesignOf(SiteCell c) => c.SlotIds.Select(s => instances.BySlot.TryGetValue(s, out var ci) ? ci.Design : null).FirstOrDefault(d => d != null);
         var capacity = site.Cells.Select(c => (double)c.SlotIds.Count * (DesignOf(c)?.TryGetAttribute<PopulationSupportAtbDB>(out var ps) == true ? ps.PopulationCapacity : 0)).ToArray();
         double capacitySum = capacity.Sum(), slotSum = site.Cells.Sum(c => c.SlotIds.Count);
         var sites = new List<DS.ColonySite>(site.Cells.Count);
         var people = new long[site.Cells.Count];
         var bearings = new double[site.Cells.Count];
+        var ground = new double[site.Cells.Count];
         long placed = 0;
         for (int i = 0; i < site.Cells.Count; i++)
         {
@@ -269,7 +319,9 @@ public static class ColonyImpact
             double d = patch.SurfaceDistanceM(cell.Centre, impact);
             double bearing = Math.Atan2(cell.Centre.X - impact.X, cell.Centre.Y - impact.Y) * 180 / Math.PI;
             bearings[i] = bearing;
-            var (lat, lon) = DS.ColonyGeometry.Destination(0, 0, d, bearing, patch.BodyRadiusM);
+            ground[i] = d;
+            // Under an air burst, DamageSim3D sees the cell at its slant distance from the burst point.
+            var (lat, lon) = DS.ColonyGeometry.Destination(0, 0, burstM > 0 ? Math.Sqrt(d * d + burstM * burstM) : d, bearing, patch.BodyRadiusM);
             sites.Add(new DS.ColonySite
             {
                 Name = cell.Name,
@@ -306,7 +358,7 @@ public static class ColonyImpact
             }
             killedSum += r.CasualtyFraction * people[i];
             var e = r.Exposure;
-            fates.Add(new InstallationFate(cell.SlotIds, cell.Name, cell.Kind, e.DistanceM, before.DefaultIfEmpty(1f).Min(), after.DefaultIfEmpty(1f).Average(),
+            fates.Add(new InstallationFate(cell.SlotIds, cell.Name, cell.Kind, burstM > 0 ? ground[i] : e.DistanceM, before.DefaultIfEmpty(1f).Min(), after.DefaultIfEmpty(1f).Average(),
                 after, cause, (st?.Hardness ?? DS.StructureHardness.Medium).ToString(), st?.BurialDepthM ?? 0, k, pd, pg,
                 e.EjectaThicknessM, e.OverpressurePa, e.ThermalJPerM2, e.Mercalli, people[i], r.Casualties));
         }
@@ -319,7 +371,7 @@ public static class ColonyImpact
         for (int b = 0; b < bins; b++)
         {
             double r = (b + 0.5) * bin;
-            column[b] = r < crater.RadiusM ? crater.DepthM * (1 - r * r / (crater.RadiusM * crater.RadiusM)) : -ctx.Effects.EjectaThicknessM(r);
+            column[b] = burstM > 0 ? 0 : r < crater.RadiusM ? crater.DepthM * (1 - r * r / (crater.RadiusM * crater.RadiusM)) : -ctx.Effects.EjectaThicknessM(r);
         }
 
         // ---- 2. The Hit Replay (optionally with a grid engine's section for the Plan tab).
@@ -337,7 +389,7 @@ public static class ColonyImpact
             var cells = site.Cells.Select((c, i) => new CinematicCell(colonyName, fates[i], bearings[i], (c.Max.X - c.Min.X) / 2, (c.Max.Y - c.Min.Y) / 2,
                 Math.Max(c.Max.Z, 2))).ToList();
             cinematic = ImpactCinematic.Build(summary, CinematicScale.Regional, ctx, crater, patch.BodyName, patch.BodyRadiusM, patch.SurfaceGravityMs2, air,
-                WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, ReplayFromBearingDeg, cells);
+                WaterShareOf(info?.PlanetEntity), spec.RockDiameterM, spec.SpeedMs, spec.AngleDeg, ReplayFromBearingDeg, cells, entry: entry.Entry, burstAltitudeM: burstM);
         }
         if (options.Section)
         {
@@ -363,7 +415,7 @@ public static class ColonyImpact
                     var slots = SlotsOf(fates, names);
                     return record with
                     {
-                        Replay = ReplayModel(record.Replay, site, patch, impact, crater, column, bin, fates, spec),
+                        Replay = ReplayModel(record.Replay, site, patch, impact, crater, column, bin, fates, spec, burstM),
                         Slots = slots,
                         ComponentsDamaged = slots.Count(s => s.HealthAfter < s.HealthBefore && !s.Destroyed),
                         ComponentsDestroyed = slots.Count(s => s.Destroyed),
@@ -384,7 +436,7 @@ public static class ColonyImpact
             var record = new DamageReplayRecord(0, colony.StarSysDateTime, colony.Id, colony.GetOwnersName(), colony.FactionOwnerID, EngineId,
                 DamageStatus.Completed, ctx.Source, DamageReplayRecord.SnapshotOf(ColonySceneBuilder.Build(colony)),
                 new[] { new DamageReplayImpact("Kinetic", impact, new Vec3d(0, 0, -1), energy, "rock:" + spec.Name) },
-                ReplayModel(null, site, patch, impact, crater, column, bin, fates, spec), slots,
+                ReplayModel(null, site, patch, impact, crater, column, bin, fates, spec, burstM), slots,
                 slots.Count(s => s.HealthAfter < s.HealthBefore && !s.Destroyed), slots.Count(s => s.Destroyed), false, summary)
             {
                 Cinematic = cinematic,
@@ -423,7 +475,7 @@ public static class ColonyImpact
                 Kind = Pulsar4X.Api.ShipLogKind.Own,
                 OtherEntityId = -1,
                 Text = FormattableString.Invariant(
-                    $"Struck by a {spec.RockDiameterM:0} m rock at {spec.SpeedMs / 1000:0.#} km/s ({energy / JPerMt:0.###} Mt): crater {2 * crater.RadiusM:0} m across; {damaged} installations damaged, {destroyed} destroyed, {killed} killed."),
+                    $"Struck by a {spec.RockDiameterM:0} m rock at {spec.SpeedMs / 1000:0.#} km/s: {EntryText(entry, crater)}; {damaged} installations damaged, {destroyed} destroyed, {killed} killed."),
                 ReplaySequence = sequence,
                 Category = Pulsar4X.Api.LogCategory.Incoming,
             });
@@ -433,7 +485,18 @@ public static class ColonyImpact
             sectionEngine, sectionStatus, sectionWall, scale)
         {
             Timings = new ColonyImpactTimings(setupS, damageS, writeS),
+            Entry = entry,
         };
+    }
+
+    /// <summary>"it burst in the air 12.5 km up (6.4 Mt)", "slowed to 15.8 km/s by the air (…): crater 1709 m across", for the colony's log.</summary>
+    static string EntryText(ImpactEntryOutcome entry, ColonyCrater crater)
+    {
+        double mt = entry.Effective.EnergyJ / JPerMt;
+        if (entry.AirBurst)
+            return FormattableString.Invariant($"it broke up and burst in the air {entry.BurstAltitudeM / 1000:0.#} km up ({mt:0.###} Mt)");
+        string slowed = entry.Entry != null ? FormattableString.Invariant($"slowed to {entry.Effective.SpeedMs / 1000:0.#} km/s by the air ") : "";
+        return FormattableString.Invariant($"{slowed}({mt:0.###} Mt): crater {2 * crater.RadiusM:0} m across");
     }
 
     /// <summary>Every installation's health before and after, for the replay record.</summary>
@@ -457,7 +520,7 @@ public static class ColonyImpact
     /// (<see cref="DamageReplay.Modules"/>) and a last frame with them. Metres, real size, +X east, +Y north, +Z up.
     /// </summary>
     public static DamageReplay ReplayModel(DamageReplay? engine, ColonySite3D site, ColonySurfacePatch patch, Vec3d impact, ColonyCrater crater, double[] column, double binM,
-        IReadOnlyList<InstallationFate> fates, ColonyImpactSpec spec)
+        IReadOnlyList<InstallationFate> fates, ColonyImpactSpec spec, double burstAltitudeM = 0)
     {
         double half = Math.Max(Math.Max(site.LengthM, site.WidthM) / 2, 1.3 * crater.RadiusM + Math.Max(Math.Abs(impact.X), Math.Abs(impact.Y)));
         var verts = new List<Vec3d>();
@@ -519,7 +582,8 @@ public static class ColonyImpact
             }
         frames.Insert(0, new ReplayFrame(0, before, new[] { ray }));
         frames.Add(new ReplayFrame(Math.Max(end, tHit) + 1e-3, after));
-        string note = FormattableString.Invariant($"CRATER {2 * crater.RadiusM:0} m x {crater.DepthM:0} m");
+        string note = burstAltitudeM > 0 ? FormattableString.Invariant($"AIR BURST {burstAltitudeM / 1000:0.#} km up")
+            : FormattableString.Invariant($"CRATER {2 * crater.RadiusM:0} m x {crater.DepthM:0} m");
         var ev = new ReplayShotEvent(tHit, "Impact", impact, null, 90, 0, 0, 0, true, spec.SpeedMs, 0, note, null);
         var shot = new ReplayShot(0, 0, Math.Max(end, tHit), FormattableString.Invariant($"{spec.RockDiameterM:0} m rock"), "kinetic", "Impact",
             null, 0, 0, 0, false, new[] { ev }, 0);

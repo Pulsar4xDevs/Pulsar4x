@@ -37,6 +37,7 @@ public class ImpactCinematicTests
     }
 
     /// <summary>The cinematic of a rock on the colony's centre, nothing written back to the colony.</summary>
+    /// <remarks>Through Earth's air a 50 m rock bursts about 7 km up; a 200 m one reaches the ground and digs a crater.</remarks>
     ImpactCinematic Hit(double diameterM, bool capture = true)
     {
         var o = ColonyImpact.Run(_colony, new ColonyImpactSpec($"{diameterM} m test rock", diameterM, 17000, 0, 0), new ColonyImpactOptions { Apply = false, CaptureReplay = capture });
@@ -75,7 +76,8 @@ public class ImpactCinematicTests
     [Test]
     public void TheBlast_ReachesAPlace_AtATimeThatFitsItsDistance()
     {
-        var c = Hit(50);
+        var c = Hit(200);
+        Assert.That(c.AirBurst, Is.False);
         Describe(c);
         double sound = DamageSim3D.Core.Planet.ImpactEffectConstants.SoundSpeedAir;
         foreach (double d in new[] { 500.0, 2_000, 10_000, 50_000 })
@@ -89,6 +91,36 @@ public class ImpactCinematicTests
         double far = (c.BlastArrivalS(400_000) - c.BlastArrivalS(300_000)) * sound / 100_000;
         Assert.That(far, Is.EqualTo(1).Within(0.03));
         Assert.That(c.SeismicArrivalS(5000), Is.EqualTo(1).Within(0.01), "DamageSim3D's 5 km/s seismic waves");
+
+        // Under an air burst the blast first has to come down: it reaches the point under the burst when its shell is the burst's height.
+        var burst = Hit(50);
+        Describe(burst);
+        Assert.That(burst.AirBurst, Is.True);
+        double h = burst.BurstAltitudeM;
+        Assert.That(burst.BlastArrivalS(0), Is.LessThan(h / sound).And.GreaterThan(0.2 * h / sound), "a shock coming down from the burst");
+        Assert.That(burst.BlastFrontAt(0.5 * burst.BlastArrivalS(0)), Is.EqualTo(0), "not on the ground yet");
+        Assert.That(burst.SlantBlastFrontAt(burst.BlastArrivalS(0)), Is.EqualTo(h).Within(1e-3 * h));
+        Assert.That(burst.CraterRadiusAt(10), Is.LessThan(0.01), "no crater");
+        Assert.That(burst.EjectaFrontAt(10), Is.EqualTo(0), "no ejecta");
+        Assert.That(burst.RockAt(-1e-6).Z, Is.EqualTo(h).Within(1), "the fall ends at the burst");
+    }
+
+    [Test]
+    public void TheRock_IsSlowedByTheAir_AndGlowsFromTheTopOfIt()
+    {
+        var c = Hit(50);
+        var e = c.Entry!;
+        Assert.That(c.EntryAt(e.Samples[0].TimeS - 1), Is.Null, "above the air");
+        Assert.That(c.EntryAt(1), Is.Null, "after the burst");
+        Assert.That(c.PathAt(c.StartRealS), Is.GreaterThan(e.PathM), "it starts above the air");
+        Assert.That(c.RealAtPath(c.PathAt(-0.5)), Is.EqualTo(-0.5).Within(1e-3));
+        Assert.That(c.PhaseAt(c.PlayAt(c.ThermalPulseS * 3)).Name, Is.EqualTo("Impact flash"));
+        Assert.That(c.Phases[2].Name, Is.EqualTo("Air burst"));
+        // Its speed falls through the air, and it breaks up before the end.
+        Assert.That(c.EntryAt(-0.05)!.Value.SpeedMs, Is.LessThan(0.6 * c.SpeedMs));
+        Assert.That(c.EntryAt(-0.05)!.Value.Broken, Is.True);
+        double top = AtmosphericEntry.GlowOf(c.EntryAt(e.Samples[0].TimeS)!.Value.HeatFluxWm2), low = AtmosphericEntry.GlowOf(c.EntryAt(-1)!.Value.HeatFluxWm2);
+        Assert.That(low, Is.GreaterThan(top + 0.3), "much hotter low in the air");
     }
 
     [Test]
@@ -200,7 +232,7 @@ public class ImpactCinematicTests
     }
 
     [Test]
-    public void TheCameraStyle_IsIsometricByDefault_TiltedFrom35To45Degrees_FromTheFlashToTheEnd()
+    public void TheCameraStyle_IsIsometricByDefault_Tilted40Degrees_FlatteningTo22CloseIn()
     {
         Assert.That(default(CinematicCameraStyle), Is.EqualTo(CinematicCameraStyle.Isometric));
         Assert.That(ImpactCinematic.IsometricPitchDeg, Is.InRange(35, 45));
@@ -217,21 +249,26 @@ public class ImpactCinematicTests
                 Assert.That(iso.Target, Is.EqualTo(top.Target));
                 // From the flash on it keeps the tilt, easing a little towards top-down only once it frames the whole planet.
                 bool planetScale = c.Scale == CinematicScale.Planet && iso.DistanceM > 1.2 * c.BodyRadiusM;
+                // Close in it flattens towards the low tilt; the eye stays clear of the ground.
+                double flat = ImpactCinematic.IsometricPitchDeg - c.FlattenAt(iso.DistanceM) * (ImpactCinematic.IsometricPitchDeg - ImpactCinematic.IsometricLowPitchDeg);
                 if (c.RealAt(play) >= 0 && !planetScale)
-                    Assert.That(iso.PitchDeg, Is.InRange(35, 45), $"{c.Title}: {c.PhaseAt(play).Name} at {play:0.0} s");
+                    Assert.That(iso.PitchDeg, Is.InRange(flat - 1e-9, ImpactCinematic.IsometricPitchDeg + 1e-9), $"{c.Title}: {c.PhaseAt(play).Name} at {play:0.0} s");
                 else if (c.RealAt(play) >= 0)
                     Assert.That(iso.PitchDeg, Is.InRange(35, ImpactCinematic.IsometricPlanetPitchDeg), $"{c.Title}: planet scale at {play:0.0} s");
                 else
-                    Assert.That(iso.PitchDeg, Is.InRange(35, 70), $"{c.Title}: the approach at {play:0.0} s");
+                    Assert.That(iso.PitchDeg, Is.InRange(ImpactCinematic.IsometricLowPitchDeg - 1e-9, 70), $"{c.Title}: the approach at {play:0.0} s");
+                Assert.That(c.EyeClearanceM(iso.Target, iso.DistanceM, iso.YawDeg, iso.PitchDeg, c.RealAt(play)), Is.GreaterThan(0), $"{c.Title}: above the ground at {play:0.0} s");
             }
-            // Coming in, it eases down to the tilt it keeps after the impact.
-            Assert.That(c.CameraAt(c.PlayAt(0) - 1e-6).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPitchDeg).Within(1));
+            // Coming in, it eases down to the low, oblique tilt at its closest, and far out keeps the old look.
+            Assert.That(c.CameraAt(c.PlayAt(0) - 1e-6).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricLowPitchDeg).Within(1.5), c.Title);
+            Assert.That(c.FlattenAt(ImpactCinematic.FlattenSpan * c.CloseM), Is.EqualTo(0));
         }
         Assert.That(_ellie.CameraAt(_ellie.TotalS).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPlanetPitchDeg).Within(0.5), "the whole planet, the impact site well in view");
-        // The fronts phase is all below planet scale, so all of it at the isometric tilt.
+        // The fronts phase is all below planet scale: as the camera pulls back it rises from the low tilt to the isometric tilt.
         var fronts = _ellie.Phases.First(p => p.Name.StartsWith("Blast"));
-        for (double play = fronts.PlayStartS; play < fronts.PlayEndS; play += 0.1)
-            Assert.That(_ellie.CameraAt(play).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPitchDeg).Within(1), $"fronts at {play:0.0} s");
+        Assert.That(_ellie.CameraAt(fronts.PlayEndS - 0.05).PitchDeg, Is.EqualTo(ImpactCinematic.IsometricPitchDeg).Within(1));
+        for (double play = fronts.PlayStartS + 0.1; play < fronts.PlayEndS; play += 0.1)
+            Assert.That(_ellie.CameraAt(play).PitchDeg, Is.GreaterThanOrEqualTo(_ellie.CameraAt(play - 0.1).PitchDeg - 0.5), $"fronts at {play:0.0} s: no lower as it pulls back");
         // The top-down camera keeps the first version's swing up to look straight down at planet scale.
         Assert.That(_ellie.CameraAt(_ellie.TotalS, CinematicCameraStyle.TopDown).PitchDeg, Is.GreaterThan(85));
     }
@@ -239,7 +276,7 @@ public class ImpactCinematicTests
     [Test]
     public void TheCrater_HasABowlAndARim_AndTheFireballFadesBeforeTheCraterPhase()
     {
-        foreach (var c in new[] { _ellie, Hit(50) })
+        foreach (var c in new[] { _ellie, Hit(200) })
         {
             Assert.That(c.FinalDepthM, Is.GreaterThan(0).And.LessThanOrEqualTo(c.TransientDepthM), c.Title);
             Assert.That(c.FinalRimM, Is.GreaterThan(0).And.LessThanOrEqualTo(c.TransientRimM), c.Title);
