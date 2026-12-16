@@ -120,6 +120,64 @@ namespace Pulsar4X.Client
             _cinematicView.DistanceM *= zoom;
         }
 
+        /// <summary>Presses "Play all" on the combined replay shown.</summary>
+        internal void AutotestPlayAll()
+        {
+            var g = _groups.FirstOrDefault(x => x.Key == _selectedGroup);
+            if (g == null)
+                return;
+            SelectGroup(g, 0);
+            _playing = true;
+            _playClock = 0;
+        }
+
+        internal bool AutotestPlaying => _playing;
+
+        /// <summary>The segment shown and the hit the playhead is in (as of the last draw).</summary>
+        internal (int Segment, int Hit) AutotestShownHit
+        {
+            get
+            {
+                var g = _groups.FirstOrDefault(x => x.Key == _selectedGroup);
+                if (g == null)
+                    return (0, 1);
+                var r = g.Segments[System.Math.Clamp(_segment, 0, g.Segments.Count - 1)];
+                return (_segment, CurrentPart(r)?.Hit ?? g.FirstHitOf(_segment));
+            }
+        }
+
+        /// <summary>The X-ray camera now.</summary>
+        internal XRayPose AutotestXRayPose => XRayPose.Of(_xrayCamera);
+
+        /// <summary>Sets the camera mode, the move seconds and the seconds per hit for this run only (not saved).</summary>
+        internal void AutotestCamera(ReplayCameraMode mode, float transitionS, float hitSeconds)
+        {
+            _uiState.GameSettings.ReplayCameraMode = mode;
+            _uiState.GameSettings.ReplayCameraTransitionS = transitionS;
+            _uiState.GameSettings.ReplayHitSeconds = hitSeconds;
+        }
+
+        /// <summary>Real seconds into a video of the combined replay shown at which each hit starts, and the kind of picture of its segment.</summary>
+        internal System.Collections.Generic.List<(int Hit, double Seconds, string Kind)> AutotestHitStarts()
+        {
+            var result = new System.Collections.Generic.List<(int, double, string)>();
+            var g = _groups.FirstOrDefault(x => x.Key == _selectedGroup);
+            if (g == null)
+                return result;
+            var timeline = ExportTimeline(g.Segments);
+            for (int i = 0; i < timeline.Count; i++)
+            {
+                var (r, start, _) = timeline[i];
+                var kind = Pulsar4X.Damage.DamageReplayMerge.KindOf(r).ToString();
+                if (r.Parts == null)
+                    result.Add((g.FirstHitOf(i), start, kind));
+                else
+                    foreach (var p in r.Parts)
+                        result.Add((p.Hit, start + PartSeconds(r, p), kind));
+            }
+            return result;
+        }
+
         /// <summary>The last export's file, or why it stopped.</summary>
         internal (string? SavedPath, string? Message) AutotestExportResult => (_exportSavedPath, _exportMessage);
     }

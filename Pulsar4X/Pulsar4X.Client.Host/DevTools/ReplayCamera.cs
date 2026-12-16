@@ -7,7 +7,7 @@ namespace Pulsar4X.Client
     /// <summary>
     /// One hit of a replay as the X-ray camera sees it, in the engine model's metres: <see cref="Hit"/> numbers it through a combined
     /// replay (1 for a single record), <see cref="Min"/> to <see cref="Max"/> holds its shots' events (the model's centre when it has
-    /// none), and <see cref="Direction"/> is its first shot's way through the ship (zero when unknown).
+    /// none), and <see cref="Direction"/> is the way its first round came in (zero when unknown).
     /// </summary>
     public readonly record struct XRayHitFocus(int Hit, Vector3 Min, Vector3 Max, Vector3 Direction)
     {
@@ -66,7 +66,8 @@ namespace Pulsar4X.Client
     /// model's centre scale with the model's size, so the picture is the same.</item>
     /// <item>Follow target: the camera's target moves to each new hit, keeping the player's angles, zoom and offset from the hit (a
     /// pan while a hit plays is kept for the next). Choosing the mode centres on the hit.</item>
-    /// <item>Auto-frame: each new hit is framed: looked at side-on to its first shot, close enough to fill the view.</item>
+    /// <item>Auto-frame: each new hit is framed from a quarter view (45 degrees off the ship's axis) as square to its first round's
+    /// line as can be, on the side it came from, close enough to fill the view.</item>
     /// </list>
     /// Pure (no ImGui), so the screen and the video export drive it alike, each with its own instance.
     /// </summary>
@@ -181,8 +182,10 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// The pose that frames <paramref name="hit"/>: its centre, side-on to its first shot (the side nearer the camera's yaw now),
-        /// at <see cref="FramePitchDeg"/>, far enough that its events (at least <see cref="MinFrameShare"/> of the model) fill the view.
+        /// The pose that frames <paramref name="hit"/>: its centre, at <see cref="FramePitchDeg"/>, far enough that its events (at
+        /// least <see cref="MinFrameShare"/> of the model) fill the view, from one of the four quarter views (yaw 45, 135, 225 or 315
+        /// degrees: never straight down the ship's length nor straight at its side): the one most square to the round's line, then on
+        /// the side it came from, then nearest the camera's yaw now. Without a direction the yaw stays.
         /// </summary>
         public static XRayPose Frame(XRayHitFocus hit, XRayModelFrame model, XRayPose now, float fovDeg)
         {
@@ -192,10 +195,23 @@ namespace Pulsar4X.Client
             var flat = new Vector2(hit.Direction.X, hit.Direction.Y);
             if (flat.Length() > 1e-6f)
             {
-                // The eye sits at (cos yaw, sin yaw) from the target: either side of the shot, square to it.
-                float a = MathF.Atan2(flat.X, -flat.Y), b = ReplayCameraMath.WrapPi(a + MathF.PI);
-                yaw = MathF.Abs(ReplayCameraMath.WrapPi(a - now.Yaw)) <= MathF.Abs(ReplayCameraMath.WrapPi(b - now.Yaw)) ? a : b;
-                yaw = now.Yaw + ReplayCameraMath.WrapPi(yaw - now.Yaw);
+                // The eye sits at (cos yaw, sin yaw) from the target.
+                flat = Vector2.Normalize(flat);
+                float best = float.MinValue;
+                for (int q = 0; q < 4; q++)
+                {
+                    float candidate = (45f + 90f * q) * MathF.PI / 180f;
+                    var eye = new Vector2(MathF.Cos(candidate), MathF.Sin(candidate));
+                    float square = MathF.Abs(eye.X * flat.Y - eye.Y * flat.X);
+                    float incoming = -Vector2.Dot(eye, flat);
+                    float turn = MathF.Abs(ReplayCameraMath.WrapPi(candidate - now.Yaw));
+                    float score = square + 0.25f * incoming - 0.01f * turn;
+                    if (score > best)
+                    {
+                        best = score;
+                        yaw = now.Yaw + ReplayCameraMath.WrapPi(candidate - now.Yaw);
+                    }
+                }
             }
             return new XRayPose(hit.Centre, yaw, FramePitchDeg * MathF.PI / 180f, distance);
         }

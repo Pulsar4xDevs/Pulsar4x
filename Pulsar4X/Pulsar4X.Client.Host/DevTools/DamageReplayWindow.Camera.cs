@@ -117,7 +117,8 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The X-ray's view of the hit <paramref name="part"/> of <paramref name="r"/> (all of it when null): the box round its shots'
-        /// events and its first shot's way through, numbered <paramref name="hit"/>.
+        /// events, and the way its first round came in (its impact's direction; the engine's events run from the hull to wherever the
+        /// last fragment stopped, which is no direction), numbered <paramref name="hit"/>.
         /// </summary>
         static XRayHitFocus XRayFocusOf(DamageReplayRecord r, DamageReplayPart? part, int hit)
         {
@@ -127,7 +128,9 @@ namespace Pulsar4X.Client
             int to = NextPart(r, part)?.ShotStart ?? shots.Count;
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);
-            var direction = Vector3.Zero;
+            int impact = part?.ImpactStart ?? 0;
+            var d = impact < r.Impacts.Count ? r.Impacts[impact].Direction : new Vec3d(0, 0, 0);
+            var direction = new Vector3((float)d.X, (float)d.Y, (float)d.Z);
             bool any = false;
             for (int i = Math.Max(0, from); i < Math.Min(to, shots.Count); i++)
             {
@@ -139,17 +142,11 @@ namespace Pulsar4X.Client
                     max = Vector3.Max(max, p);
                     any = true;
                 }
-                if (direction == Vector3.Zero && events.Count >= 2)
-                {
-                    var a = events[0].PositionM;
-                    var b = events[^1].PositionM;
-                    direction = new Vector3((float)(b.X - a.X), (float)(b.Y - a.Y), (float)(b.Z - a.Z));
-                }
             }
             if (!any)
             {
                 var centre = replay.Model != null ? ModelFrameOf(replay.Model).Centre : Vector3.Zero;
-                return new XRayHitFocus(hit, centre, centre, Vector3.Zero);
+                return new XRayHitFocus(hit, centre, centre, direction);
             }
             return new XRayHitFocus(hit, min, max, direction);
         }

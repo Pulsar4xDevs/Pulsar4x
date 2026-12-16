@@ -75,14 +75,15 @@ public class ReplayCameraTests
     }
 
     [Test]
-    public void AutoFrame_FramesEachHit_SideOnToItsShot()
+    public void AutoFrame_FramesEachHit_FromAQuarterView_OnTheSideItsShotCameFrom()
     {
         var director = new XRayCameraDirector();
         var camera = PlayerCamera();
         director.Update(camera, ReplayCameraMode.AutoFrame, 0, 0, Hit(1, 10, 0), Model);
         Assert.That(camera.Target.X, Is.EqualTo(10).Within(Tol));
-        // The shot goes +Y; side-on the eye is along ±X, and +X (yaw 0) is nearer the old yaw of 1 rad.
-        Assert.That(ReplayCameraMath.WrapPi(camera.Yaw), Is.EqualTo(0).Within(Tol));
+        // The shot goes +Y: every quarter view is as square to it; the two on -Y (where it came from) win, and of those -45 degrees
+        // is nearer the old yaw of 1 rad.
+        Assert.That(ReplayCameraMath.WrapPi(camera.Yaw), Is.EqualTo(-MathF.PI / 4).Within(Tol));
         Assert.That(camera.Pitch, Is.EqualTo(XRayCameraDirector.FramePitchDeg * MathF.PI / 180).Within(Tol));
         Assert.That(camera.Distance, Is.LessThan(80), "closer than the whole-ship view");
         float first = camera.Distance;
@@ -93,6 +94,11 @@ public class ReplayCameraTests
         director.Update(camera, ReplayCameraMode.AutoFrame, 0, 1 / 30.0, Hit(2, -30, 2), Model);
         Assert.That(camera.Target.X, Is.EqualTo(-30).Within(Tol));
         Assert.That(camera.Distance, Is.EqualTo(first).Within(Tol * first));
+
+        // A round from fore and port, going aft and to starboard: the quarter view square to its line, on the port side (135 degrees).
+        var oblique = new XRayHitFocus(3, new Vector3(-1), new Vector3(1), new Vector3(-0.6f, -0.75f, -0.3f));
+        director.Update(camera, ReplayCameraMode.AutoFrame, 0, 1 / 30.0, oblique, Model);
+        Assert.That(ReplayCameraMath.WrapPi(camera.Yaw), Is.EqualTo(3 * MathF.PI / 4).Within(Tol));
     }
 
     [Test]

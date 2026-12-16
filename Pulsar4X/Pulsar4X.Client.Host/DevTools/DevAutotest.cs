@@ -35,6 +35,8 @@ namespace Pulsar4X.Client
         const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
         /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
         public const string BombardFlag = "--dev-autotest-bombard";
+        /// <summary>With <see cref="Flag"/>: the Hit Replay camera across the hits of a combined replay and its three modes instead (<see cref="CameraScript"/>).</summary>
+        public const string CameraFlag = "--dev-autotest-replay-camera";
         const string Scenario = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
         const string OwnShip = "MCRN Tachi";
         const string EnemyShip = "Pella";
@@ -66,14 +68,16 @@ namespace Pulsar4X.Client
 
         public static bool BombardFrom(string[] args) => args.Any(a => string.Equals(a, BombardFlag, StringComparison.OrdinalIgnoreCase));
 
-        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false)
+        public static bool CameraFrom(string[] args) => args.Any(a => string.Equals(a, CameraFlag, StringComparison.OrdinalIgnoreCase));
+
+        public DevAutotest(PulsarMainWindow window, string folder, bool colonyImpact = false, bool doomImpact = false, bool bombard = false, bool replayCamera = false)
         {
             _window = window;
             _state = window.State;
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (replayCamera ? CameraScript() : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -624,6 +628,113 @@ namespace Pulsar4X.Client
             yield return 4;
             foreach (int w in Export(viewer, video))
                 yield return w;
+        }
+
+        /// <summary>
+        /// The replay camera play test (<see cref="CameraFlag"/>): five hits on one ship within the merge window (three DamageSim3D
+        /// hits, one by the simple engine, one more DamageSim3D hit: a combined replay of three segments, a 3D one, a plan, a 3D one),
+        /// the X-ray camera turned and zoomed by script, then Play all on screen with a screenshot as each hit starts and part way
+        /// through it, and an MP4 of it in each camera mode (Free, Follow target, Auto-frame each hit). The log gives the camera at
+        /// each hit and where each hit starts in the videos. The camera settings are put back at the end.
+        /// </summary>
+        IEnumerable<int> CameraScript()
+        {
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log($"Starting {Scenario}");
+            var activation = lifecycle.QuickstartScenario(Scenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            var system = game.Systems.Single(s => s.ID == activation.SystemId);
+            // Every task force holds fire, so only the script's hits are recorded.
+            foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.IsValid && s.HasDataBlob<GenericFiringWeaponsDB>()))
+                foreach (var fc in ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()))
+                    SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.UniqueID, SetOpenFireControlOrder.FireModes.CeaseFire);
+            var target = DamageSim3DTestHit.PickShip(game) ?? throw new InvalidOperationException("no ship to hit");
+            var at = target.GetDataBlob<PositionDB>().AbsolutePosition;
+            _state.ActivateGameUI(activation with { CameraPositionM = new Vec3(at.X, at.Y, at.Z), CameraZoom = 5e9f });
+            _state.Camera.PinToEntity(target.Id, activation.SystemId, _state);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 30;
+
+            double length = DamageReplayRecord.SnapshotOf(ShipSceneBuilder.Build(target)).WidthM;
+            var hits = DamageSim3DTestHit.Hits(length);
+            string engine = game.Settings.DamageEngineId;
+            var start = game.TimePulse.GameGlobalDateTime;
+            var plan = new[] { (Hit: hits[0], Engine: engine), (Hit: hits[1], Engine: engine), (Hit: hits[2], Engine: engine), (Hit: hits[0], Engine: "simple"), (Hit: hits[1], Engine: engine) };
+            for (int i = 0; i < plan.Length; i++)
+            {
+                if (i > 0)
+                    StepTo(game, start.AddSeconds(i));
+                game.Settings.DamageEngineId = plan[i].Engine;
+                var applied = game.Damage.ResolveAndApply(target, new[] { plan[i].Hit }, null, "Autotest");
+                Log($"Hit {i + 1} on {NameOf(target)} at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}: {applied.Result.EngineId} {applied.Result.Status}; replays held {game.Damage.Replays.Count}");
+            }
+            game.Settings.DamageEngineId = engine;
+
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            viewer.AutotestToggleMaximised();
+            viewer.AutotestCamera(ReplayCameraMode.Free, 0.75f, 4f);
+            yield return SettleFrames;
+            if (!viewer.AutotestSelectNewestGroup(target.Id))
+            {
+                Log("No combined replay to select");
+                yield break;
+            }
+            viewer.AutotestShowTab("3D X-ray");
+            yield return SettleFrames;
+            foreach (var (hit, seconds, kind) in viewer.AutotestHitStarts())
+                Log(FormattableString.Invariant($"Hit {hit} starts {seconds:0.000} s into the video ({kind})"));
+            Log($"Camera framed: {viewer.AutotestXRayPose}");
+            Shot("cam-01-framed");
+            yield return 2;
+            // The player turns the ship round and zooms in.
+            viewer.AutotestXRayView(40f, 55f, 0.55f);
+            yield return SettleFrames;
+            Log($"Camera moved by the script: {viewer.AutotestXRayPose}");
+            Shot("cam-02-moved");
+            yield return 2;
+
+            // Play all on screen in Free mode: a screenshot as each hit starts and 1.5 s into it.
+            viewer.AutotestPlayAll();
+            var seen = (Segment: -1, Hit: -1);
+            var sw = Stopwatch.StartNew();
+            int frames = 0;
+            while (viewer.AutotestPlaying && sw.Elapsed.TotalSeconds < 120)
+            {
+                yield return 1;
+                frames++;
+                var now = viewer.AutotestShownHit;
+                if (now != seen)
+                {
+                    seen = now;
+                    frames = 0;
+                    Log($"Screen: segment {now.Segment + 1}, hit {now.Hit}: camera {viewer.AutotestXRayPose}");
+                    Shot($"cam-03-screen-hit{now.Hit}-start");
+                }
+                else if (frames == 90)
+                    Shot($"cam-03-screen-hit{now.Hit}-later");
+            }
+            yield return 2;
+            Log($"Played to the end in {sw.Elapsed.TotalSeconds:0.0} s; camera {viewer.AutotestXRayPose}");
+            Shot("cam-04-screen-end");
+            yield return 2;
+
+            foreach (int w in Export(viewer, "combined-camera"))
+                yield return w;
+            viewer.AutotestCamera(ReplayCameraMode.FollowTarget, 0.75f, 2.5f);
+            yield return 2;
+            foreach (var (hit, seconds, kind) in viewer.AutotestHitStarts())
+                Log(FormattableString.Invariant($"Follow / auto-frame videos: hit {hit} starts {seconds:0.000} s ({kind})"));
+            foreach (int w in Export(viewer, "combined-follow"))
+                yield return w;
+            viewer.AutotestCamera(ReplayCameraMode.AutoFrame, 0.75f, 2.5f);
+            yield return 2;
+            foreach (int w in Export(viewer, "combined-autoframe"))
+                yield return w;
+            viewer.AutotestCamera(ReplayCameraMode.Free, 0.75f, (float)ReplayPlayback.DefaultHitSeconds);
+            yield return 2;
         }
 
         /// <summary>Exports what the viewer shows to MP4, waits for it, and copies the video into the folder as <paramref name="name"/>.mp4.</summary>
