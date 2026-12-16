@@ -263,7 +263,7 @@ public static class ComponentUpgradeHelper
         "CoreMass",
         "GennyMass",
         "FuelMass",
-        "Thermal Output",
+        "Waste Heat",
     };
 
     static readonly HashSet<string> HigherIsBetter = new(StringComparer.OrdinalIgnoreCase)
@@ -285,8 +285,6 @@ public static class ComponentUpgradeHelper
         "Best Efficiency",
         "Worst Efficiency",
         "Size Efficiency",
-        "Lense Emission",
-        "Conversion Efficency",
         "Exhaust Velocity",
         "Thrust",
         "Engine Power",
@@ -309,7 +307,6 @@ public static class ComponentUpgradeHelper
         "Stored Volume",
         "TNT Equivalent",
         "Pulse Energy",
-        "Input Light",
         "FuelDuration",
         "Half-life",
         "Tank Volume",

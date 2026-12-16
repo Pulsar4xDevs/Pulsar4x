@@ -6,7 +6,7 @@
       "Name": "EMaser Weapon",
       "Formulas": {
         "Description": "ElectroMagnetic Amplified by Stimulated Emission of Radiation Weapon",
-        "Mass": "PropertyValue('Power Input') / 1000 + PropertyValue('Chamber Volume') + PropertyValue('Radiator Volume')",
+        "Mass": "PropertyValue('Mount Factor') * (PropertyValue('Capacitor Mass') + PropertyValue('Gain Medium Mass') + PropertyValue('Radiator Mass') + PropertyValue('Optics Mass'))",
         "Volume": "[Mass] / 250",
         "HTK": "0.5",
         "CrewReq": "Max(2, 0.02 * Pow([Mass], 0.6))",
@@ -41,7 +41,7 @@
             "X": 0.0,
             "W": 0.2,
             "H": 0.9,
-            "DriveW": { "Property": "Power Input", "Ref": 100000, "Exponent": 0.2, "Min": 0.5, "Max": 1.6, "Ceiling": 0.4 },
+            "DriveW": { "Property": "Capacitor Mass", "Ref": 500, "Exponent": 0.2, "Min": 0.5, "Max": 1.6, "Ceiling": 0.4 },
             "Resources": {
               "copper": 0.3,
               "plastic": 1.0,
@@ -55,8 +55,8 @@
             "X": 0.2,
             "W": 0.4,
             "H": 0.9,
-            "DriveW": { "Property": "Radiator Volume", "Ref": 5000, "Exponent": 0.3, "Min": 0.6, "Max": 1.5 },
-            "DriveThickness": { "Property": "Radiator Volume", "Ref": 5000, "Exponent": 0.3, "Min": 0.4, "Max": 1.6 },
+            "DriveW": { "Property": "Radiator Mass", "Ref": 375, "Exponent": 0.3, "Min": 0.6, "Max": 1.5 },
+            "DriveThickness": { "Property": "Radiator Mass", "Ref": 375, "Exponent": 0.3, "Min": 0.4, "Max": 1.6 },
             "Thickness": 0.15,
             "Resources": {
               "graphite": 1.0,
@@ -71,7 +71,7 @@
             "X": 0.28,
             "W": 0.24,
             "H": 0.4,
-            "DriveH": { "Property": "Chamber Volume", "Ref": 5000, "Exponent": 0.25, "Min": 0.3, "Max": 1.8, "Ceiling": 0.8 },
+            "DriveH": { "Property": "Gain Medium Mass", "Ref": 200, "Exponent": 0.25, "Min": 0.3, "Max": 1.8, "Ceiling": 0.8 },
             "Resources": {
               "copper": 0.7,
               "stainless-steel": 0.5,
@@ -86,7 +86,7 @@
             "X": 0.6,
             "W": 0.4,
             "H": 0.6,
-            "DriveH": { "Property": "Lens Diameter", "Ref": 0.5, "Exponent": 0.3, "Min": 0.4, "Max": 1.6, "Ceiling": 0.95 },
+            "DriveH": { "Property": "Optics Mass", "Ref": 19.6, "Exponent": 0.15, "Min": 0.4, "Max": 1.6, "Ceiling": 0.95 },
             "Resources": {
               "tungsten": 0.6,
               "titanium": 1.0,
@@ -121,57 +121,48 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
-          "Name": "Range",
-          "Units": "m",
-          "DescriptionFormula": "'(Legacy) Maximum range at which the laser can fire at'",
+          "Name": "Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'Wavelength of the beam. Shorter focuses to a smaller spot at range (the spread grows with the wavelength) and reflects less off metal armour, but below 1 µm the laser turns less of its power into light, so it draws more and sheds more heat'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10000",
-          "MinFormula": "1000",
-          "StepFormula": "10",
-          "PropertyFormula": "5000"
-        },
-        {
-          "Name": "ReloadRate",
-          "Units": "s",
-          "DescriptionFormula": "'(Legacy) How much of a delay there is between laser pulses'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "100",
           "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "10"
-        },
-        {
-          "Name": "Power Input",
-          "Units": "W",
-          "DescriptionFormula": "'How much power the laser consumes'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "(PropertyValue('Chamber Volume') * PropertyValue('Target Wavelength') / PropertyValue('Conversion Efficency'))",
-          "MinFormula": "1",
-          "StepFormula": "10",
           "LogScale": true,
-          "PropertyFormula": "100000"
+          "PropertyFormula": "1064"
         },
         {
-          "Name": "Chamber Volume",
-          "Units": "L",
-          "DescriptionFormula": "'Volume of the chamber'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "10000",
-          "MinFormula": "1",
-          "StepFormula": "10",
-          "LogScale": true,
-          "PropertyFormula": "5000"
-        },
-        {
-          "Name": "Lens Diameter",
+          "Name": "Aperture",
           "Units": "m",
-          "DescriptionFormula": "'Diameter of the output lens or mirror. A wider aperture diverges less, so the spot stays small and the fluence high at range'",
+          "DescriptionFormula": "'Diameter of the output mirror. A wider aperture spreads the beam less, so the spot stays small and the fluence high at range; the mirror and its turret weigh in proportion to its area'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10",
           "MinFormula": "0.05",
           "StepFormula": "0.01",
           "LogScale": true,
           "PropertyFormula": "0.5"
+        },
+        {
+          "Name": "Pulse Energy",
+          "Better": "Higher",
+          "Units": "MJ",
+          "DescriptionFormula": "'Energy of one pulse on the target, the damage per hit. The capacitors that hold it weigh in proportion'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "100",
+          "MinFormula": "0.01",
+          "StepFormula": "0.01",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Recharge",
+          "Units": "s",
+          "DescriptionFormula": "'Seconds between pulses, the time the capacitors take to charge. A faster recharge draws more power from the ship and needs more gain medium and radiator. A ship that cannot spare the draw recharges slower'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "60",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
         },
         {
           "Name": "Beam Quality",
@@ -181,157 +172,166 @@
           "PropertyFormula": "1.5"
         },
         {
-          "Name": "Charge Period",
-          "Units": "s",
-          "DescriptionFormula": "'How much of a delay there is between laser pulses'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "100",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "PropertyFormula": "10"
-        },
-        {
-          "Name": "Duty Cycle",
+          "Name": "Peak Efficiency",
           "Units": "%",
-          "DescriptionFormula": "'What percentage of the lasers charge period is spent firing '",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "1",
-          "MinFormula": "0",
-          "StepFormula": "0.1",
-          "PropertyFormula": "0.1"
-        },
-        {
-          "Name": "Target Wavelength",
-          "Units": "nm",
-          "DescriptionFormula": "'What the wavelength of the output energy weapon is '",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "10000",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "10000"
-        },
-
-        {
-          "Name": "Focal Length",
-          "Units": "M",
-          "DescriptionFormula": "'Range at which Spot Radius is shown (debug)'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "100000000",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "1000000"
-        },
-        {
-          "Name": "Emissivity",
-          "Units": "%",
-          "DescriptionFormula": "'How emissive radiators are (tech)'",
+          "DescriptionFormula": "'Share of the drawn power that leaves as light at 1 µm and longer (tech; verify against diode-pumped solid-state and CO2 lasers)'",
           "GuiHint": "GuiTextDisplay",
-          "MaxFormula": "1",
-          "MinFormula": "0",
-          "StepFormula": "0.1",
-          "PropertyFormula": "0.5"
-        },
-
-        {
-          "Name": "Radiator Volume",
-          "Units": "L",
-          "DescriptionFormula": "'Volume of the chamber'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "PropertyValue('Chamber Volume')",
-          "MinFormula": "1",
-          "StepFormula": "10",
-          "LogScale": true,
-          "PropertyFormula": "5000"
-        },
-        {
-          "Name": "Radiator Thickness",
-          "Units": "m",
-          "DescriptionFormula": "'How thick radiators are (debug)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Pow(PropertyValue('Radiator Volume'), 1/4)"
-        },
-        {
-          "Name": "Radiator area",
-          "Units": "m^2",
-          "DescriptionFormula": "'How much area radiators have (debug)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Radiator Volume') / PropertyValue('Radiator Thickness')"
+          "PropertyFormula": "0.3"
         },
         {
           "Name": "Operating Temperature",
           "Units": "K",
-          "DescriptionFormula": "'What temp the laser operates at'",
+          "DescriptionFormula": "'Temperature the radiators run at (tech; verify)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Pow( PropertyValue('Thermal Output') / (PropertyValue('Emissivity') * PropertyValue('Radiator area') * 0.00000005670374419), 1/4 )"
+          "PropertyFormula": "600"
         },
         {
-          "Name": "Input Light",
-          "Better": "Higher",
-          "Units": "W",
-          "DescriptionFormula": "'Energy out put of a laser pulse'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Conversion Efficency') * PropertyValue('Power Input')"
-        },
-        {
-          "Name": "Chamber Absorption",
+          "Name": "Emissivity",
           "Units": "%",
-          "DescriptionFormula": "'What percentage of stored light in the chamber is lost as heat (tech)'",
+          "DescriptionFormula": "'How well the radiators radiate (tech; verify)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Input Light') / (PropertyValue('Chamber Volume') * PropertyValue('Target Wavelength')))"
+          "PropertyFormula": "0.85"
         },
         {
-          "Name": "Conversion Efficency",
+          "Name": "Radiator Areal Density",
+          "Units": "kg/m²",
+          "DescriptionFormula": "'Mass of a square metre of radiator (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Gain Medium Density",
+          "Units": "kg/kW",
+          "DescriptionFormula": "'Mass of gain medium and pump per kW of average light out (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Capacitor Energy Density",
+          "Units": "J/kg",
+          "DescriptionFormula": "'Energy a kilogram of capacitor bank holds (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Optics Areal Density",
+          "Units": "kg/m²",
+          "DescriptionFormula": "'Mass of a square metre of output mirror (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "Mount Factor",
+          "DescriptionFormula": "'The mount and turret, as a multiple of the mass of the working parts (tech; verify)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.2"
+        },
+        {
+          "Name": "Efficiency",
           "Better": "Higher",
           "Units": "%",
-          "DescriptionFormula": "'What percentage of input energy gets converted into light (tech)'",
+          "DescriptionFormula": "'Share of the drawn power that leaves as light: the peak at 1 µm and longer, falling as the square root of the wavelength below it (a third of the peak at 100 nm). Never 100 %'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Sqrt( PropertyValue('Target Wavelength') / 1000 )"
+          "PropertyFormula": "PropertyValue('Peak Efficiency') * Min(1, Sqrt(PropertyValue('Wavelength') / 1000))"
         },
         {
-          "Name": "Lense Emission",
-          "Better": "Higher",
-          "Units": "%",
-          "DescriptionFormula": "'What percentage of stored light is fired (tech)'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Sqrt( PropertyValue('Duty Cycle') )"
-        },
-        {
-          "Name": "Pulse Energy",
-          "Better": "Higher",
-          "Units": "J",
-          "DescriptionFormula": "'Energy output of a laser pulse'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Lense Emission') * (PropertyValue('Input Light') - PropertyValue('Input Light') * Exp(PropertyValue('Chamber Absorption') * -1 * PropertyValue('Charge Period'))) / PropertyValue('Chamber Absorption')"
-        },
-        {
-          "Name": "Thermal Output",
+          "Name": "Power Draw",
           "Better": "Lower",
-          "Units": "W",
-          "DescriptionFormula": "'Waste Thermal heat output by laser'",
+          "Units": "kW",
+          "DescriptionFormula": "'Average power drawn from the ship: Pulse Energy / (Efficiency x Recharge). It draws all the time the component is on; a ship that cannot spare it recharges slower'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Power Input') * PropertyValue('Charge Period') - PropertyValue('Pulse Energy')) / PropertyValue('Charge Period')"
+          "PropertyFormula": "PropertyValue('Pulse Energy') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Recharge'))"
         },
         {
-          "Name": "Spot Radius",
-          "Units": "m",
-          "DescriptionFormula": "'Diffraction-limited spot radius at the Focal Length range: Sqrt(w0^2 + (theta R)^2), theta = 1.22 M2 lambda / D, w0 = 1.22 M2 lambda (debug)'",
+          "Name": "Waste Heat",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'The drawn power that does not leave as light: the radiators shed it'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Target Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Target Wavelength') * 0.000000001 * PropertyValue('Focal Length') / PropertyValue('Lens Diameter'), 2) )"
+          "PropertyFormula": "PropertyValue('Power Draw') * (1 - PropertyValue('Efficiency'))"
+        },
+        {
+          "Name": "Radiator Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Radiator that sheds the waste heat at the operating temperature (Stefan-Boltzmann)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Waste Heat') * 1000 / (PropertyValue('Emissivity') * 0.00000005670374419 * Pow(PropertyValue('Operating Temperature'), 4))"
+        },
+        {
+          "Name": "Radiator Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Radiator Area x its areal density'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Radiator Area') * PropertyValue('Radiator Areal Density')"
+        },
+        {
+          "Name": "Gain Medium Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Gain medium and pump, in proportion to the average light out (Pulse Energy / Recharge)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Pulse Energy') * 1000 / PropertyValue('Recharge') * PropertyValue('Gain Medium Density')"
+        },
+        {
+          "Name": "Capacitor Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Capacitor bank that holds one pulse'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Pulse Energy') * 1000000 / PropertyValue('Capacitor Energy Density')"
+        },
+        {
+          "Name": "Optics Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Output mirror, in proportion to its area'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "3.14159265359 * PropertyValue('Aperture') * PropertyValue('Aperture') / 4 * PropertyValue('Optics Areal Density')"
+        },
+        {
+          "Name": "Spot at 10 km",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of the spot on a target 10 km away: Sqrt(w0^2 + (theta R)^2), theta = 1.22 M2 lambda / D, w0 = 1.22 M2 lambda'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 10000 / PropertyValue('Aperture'), 2) )"
+        },
+        {
+          "Name": "Spot at 100 km",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of the spot on a target 100 km away'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 100000 / PropertyValue('Aperture'), 2) )"
+        },
+        {
+          "Name": "Spot at 1000 km",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of the spot on a target 1,000 km away'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 * 1000000 / PropertyValue('Aperture'), 2) )"
+        },
+        {
+          "Name": "Range",
+          "Units": "m",
+          "DescriptionFormula": "'Range at which a pulse still melts through 1 cm of stainless steel armour (the simple damage engine: absorbed fluence against density x heat capacity x (melting point - 300 K) x thickness = 8000 x 500 x 1373 x 0.01 J/m², with the armour reflecting up to 60 % from 200 nm to 1 µm, and no spot under the engine 1 cm), never under 1 km. A colony laser engages out to this range, and no further than its fire control locks'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Pulse Energy') * 1000000 * (1 - 0.6 * Min(1, Max(0, (PropertyValue('Wavelength') - 200) / 800))) / (3.14159265359 * 8000 * 500 * 1373 * 0.01) < 0.0001, 1000, Max(1000, Sqrt(Max(0, PropertyValue('Pulse Energy') * 1000000 * (1 - 0.6 * Min(1, Max(0, (PropertyValue('Wavelength') - 200) / 800))) / (3.14159265359 * 8000 * 500 * 1373 * 0.01) - Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001, 2))) / (1.22 * PropertyValue('Beam Quality') * PropertyValue('Wavelength') * 0.000000001 / PropertyValue('Aperture'))))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
           "Name": "genericWpnAtbArgs",
-          "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire'",
+          "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire: one pulse held, one point a second, Recharge points a pulse'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(6, 2, 3, 2)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Recharge'), 1, PropertyValue('Recharge'), 1)",
           "AttributeType": "Pulsar4X.Weapons.GenericWeaponAtb"
         },
         {
           "Name": "genericBeamWpnAtbArgs",
           "DescriptionFormula": "'double range, double wavelength (nm), double pulse energy (J), double aperture diameter (m), double beam quality M2'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Target Wavelength'), PropertyValue('Pulse Energy'), PropertyValue('Lens Diameter'), PropertyValue('Beam Quality'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Wavelength'), PropertyValue('Pulse Energy') * 1000000, PropertyValue('Aperture'), PropertyValue('Beam Quality'))",
           "AttributeType": "Pulsar4X.Weapons.GenericBeamWeaponAtb"
         }
       ]

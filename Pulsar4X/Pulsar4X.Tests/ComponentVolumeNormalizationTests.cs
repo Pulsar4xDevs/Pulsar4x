@@ -126,7 +126,7 @@ public class ComponentVolumeNormalizationTests
 
         Assert.That(reactor.MassPerUnit, Is.EqualTo(raptor.MassPerUnit), "same mass, so the volumes compare directly");
         Assert.That(reactor.VolumePerUnit / raptor.VolumePerUnit, Is.InRange(0.2, 5), "a 2 t reactor beside a 2 t engine");
-        Assert.That(reactor.VolumePerUnit / laser.VolumePerUnit, Is.InRange(0.1, 1), "a 2 t reactor beside a 10 t laser");
+        Assert.That(reactor.VolumePerUnit / laser.VolumePerUnit, Is.InRange(0.1, 1), "a 2 t reactor beside a 1.3 t laser");
         Assert.That(solar.VolumePerUnit, Is.GreaterThan(sensor.VolumePerUnit), "a 100 m^2 array stows bigger than a 90 kg sensor");
         Assert.That(solar.VolumePerUnit, Is.LessThan(reactor.VolumePerUnit), "a 20 kg array is smaller than a 2 t reactor");
     }

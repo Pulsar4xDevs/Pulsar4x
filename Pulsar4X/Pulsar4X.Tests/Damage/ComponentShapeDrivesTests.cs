@@ -305,10 +305,11 @@ public class ComponentShapeDrivesTests
         Assert.That(Width("railgun", "magazine", "Magazine", 50, "W"), Is.GreaterThan(Width("railgun", "magazine", "Magazine", 5, "W")));
         Assert.That(Width("autocannon", "magazine", "Magazine", 1500, "W"), Is.GreaterThan(Width("autocannon", "magazine", "Magazine", 200, "W")));
         Assert.That(Width("autocannon", "magazine", "Magazine", 200, "W"), Is.GreaterThan(Width("autocannon", "magazine", "Magazine", 20, "W")));
-        // Others: lens, radiator, chamber, rate of fire, tracking, antenna, efficiency trade-off.
-        Assert.That(Width("laser-weapon", "turret", "Lens Diameter", 3), Is.GreaterThan(Width("laser-weapon", "turret", "Lens Diameter", 0.1)));
-        Assert.That(Width("laser-weapon", "heat-sink", "Radiator Volume", 5000, "W", ("Chamber Volume", 8000)), Is.GreaterThan(Width("laser-weapon", "heat-sink", "Radiator Volume", 100, "W", ("Chamber Volume", 8000))));
-        Assert.That(Width("laser-weapon", "cavity", "Chamber Volume", 9000), Is.GreaterThan(Width("laser-weapon", "cavity", "Chamber Volume", 100)));
+        // Others: aperture, recharge (radiator and gain medium), pulse energy (capacitors), rate of fire, tracking, antenna, efficiency trade-off.
+        Assert.That(Width("laser-weapon", "turret", "Aperture", 3), Is.GreaterThan(Width("laser-weapon", "turret", "Aperture", 0.1)));
+        Assert.That(Width("laser-weapon", "heat-sink", "Recharge", 1, "W"), Is.GreaterThan(Width("laser-weapon", "heat-sink", "Recharge", 30, "W")));
+        Assert.That(Width("laser-weapon", "cavity", "Recharge", 1), Is.GreaterThan(Width("laser-weapon", "cavity", "Recharge", 30)));
+        Assert.That(Width("laser-weapon", "capacitors", "Pulse Energy", 10, "W"), Is.GreaterThan(Width("laser-weapon", "capacitors", "Pulse Energy", 0.1, "W")));
         Assert.That(Width("ciws-turret", "barrels", "Rate of Fire", 100), Is.GreaterThan(Width("ciws-turret", "barrels", "Rate of Fire", 10)));
         Assert.That(Width("ciws-turret", "barrels", "Range", 10, "W"), Is.GreaterThan(Width("ciws-turret", "barrels", "Range", 1, "W")));
         Assert.That(Width("point-defence-mount", "barrel", "Rate of Fire", 20), Is.GreaterThan(Width("point-defence-mount", "barrel", "Rate of Fire", 1)));

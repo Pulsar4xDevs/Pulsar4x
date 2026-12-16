@@ -79,8 +79,8 @@ public class CrewFormulaTests
         // The stock designs (warp-tech componentDesigns.json): the laser takes the template defaults.
         var laser = Design("laser-weapon");
         var fireControl = Design("beam-fire-control", ("Range", 10), ("Tracking Speed", 5000), ("Size vs Range", 1));
-        Assert.That(laser.MassPerUnit, Is.EqualTo(10100), "the stock laser's mass is unchanged");
-        Assert.That(laser.CrewReq, Is.EqualTo(5), "Max(2, 0.02 x mass^0.6); was 10,100");
+        Assert.That(laser.MassPerUnit, Is.InRange(1300, 1325), "1 MJ every 5 s: capacitors, gain medium, radiator and mirror, x 1.2 for the mount");
+        Assert.That(laser.CrewReq, Is.EqualTo(2), "Max(2, 0.02 x mass^0.6): the floor at about 1.3 t");
         Assert.That(fireControl.MassPerUnit, Is.EqualTo(60), "director 60 kg; its 10 kkm torch (89 W) adds 0.09 kg");
         Assert.That(fireControl.CrewReq, Is.EqualTo(1), "Max(1, 0.05 x mass^0.6)");
         // The torch weighs 1 kg/kW: at 100 kkm it is about 0.89 MW at the start techs, so the director is about a tonne.
@@ -88,8 +88,8 @@ public class CrewFormulaTests
         Assert.That(longRange.MassPerUnit, Is.InRange(1000, 1100), "150 kg director + 0.89 MW torch at 1 kg/kW");
 
         // Bigger guns and directors need more crew, but less per kg.
-        var small = Design("laser-weapon", ("Power Input", 10000), ("Chamber Volume", 500), ("Radiator Volume", 500));
-        var big = Design("laser-weapon", ("Power Input", 1000000), ("Chamber Volume", 10000), ("Radiator Volume", 10000));
+        var small = Design("laser-weapon", ("Pulse Energy", 0.1), ("Recharge", 30));
+        var big = Design("laser-weapon", ("Pulse Energy", 20), ("Recharge", 10));
         Assert.That(small.CrewReq, Is.EqualTo(2), "the floor");
         Assert.That(big.CrewReq, Is.InRange(laser.CrewReq, 10));
         Assert.That(big.CrewReq / (double)big.MassPerUnit, Is.LessThan(laser.CrewReq / (double)laser.MassPerUnit));
@@ -205,8 +205,8 @@ public class CrewFormulaTests
         {
             // Lower again since the crew sanity pass (2026-12-12): warp drive, reactor, sensor and fire control
             // crew follow 0.01 x mass^0.7, 0.02 x mass^0.6 and 0.05 x mass^0.6 (docs/plans/damage-crew-requirements-notes.md).
-            Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(22), "was 20,365, then 28, then 21 before the Thermal Sensor T10");
-            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(45), "was 20,454, then 51, then 44 before the T10");
+            Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(16), "was 20,365, then 28, then 21 before the Thermal Sensor T10, then 22 before the four-slider EMaser (crew 5 to 2 a laser)");
+            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(39), "was 20,454, then 51, then 44 before the T10, then 45 before the four-slider EMaser");
             Assert.That(crew["Surveyor"], Is.EqualTo(33), "was 103, then 36, then 32 before the T10");
             Assert.That(crew["Colony Ship"], Is.EqualTo(37), "was 126, then 43");
         }
