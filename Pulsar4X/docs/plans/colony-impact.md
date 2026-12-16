@@ -319,7 +319,7 @@ If the casing fails, the warhead goes off at that height (its blasts as air burs
 holds, the body and penetrators land slowed. `MissileEntryTests` prints the table for the stock missiles. At Earth, with the
 booster spent: up to 5 km/s the Dart, Torpedo and Interceptor survive and land at their terminal speed (100 to 125 m/s, warhead
 whole); at 8 km/s their stainless casings burn through 19 to 24 km up. With fuel still burning they go faster and burn through
-earlier. The 222 kg Lance lands at 0.9 to 1.3 km/s from 3 km/s and burns through from 5 km/s.
+earlier. The 222 kg Lance lands at 0.4 (shallow) to 1.1 km/s (steep) from 3 km/s and burns through from 5 km/s.
 
 The cinematic (`ColonyImpact.StrikeCinematic`) draws the missile as the round with the equivalent speed √(2E/m) and an air burst
 where the casing failed.
