@@ -18,9 +18,10 @@ namespace Pulsar4X.Client
     {
         /// <summary>
         /// The system map's 3D look (<see cref="Map3DFlag"/>): the Sol Flashpoint (MCRN) map zoomed out on the Sun, then pinned to
-        /// Earth, Mars, Jupiter, Luna, an asteroid and the MCRN Tachi's task force at several zooms (the camera tilt comes in as
-        /// the zoom rises). Each view is shot, then timed over <c>Frames</c> frames: the wall clock and the map's own
-        /// <c>MapUpdate</c> and <c>DrawUpdate</c> profile markers, averaged.
+        /// Earth, Mars and Jupiter (the last two also closer, wider than the window), Saturn (a generated surface), Luna, an
+        /// asteroid and the MCRN Tachi's task force at several zooms (the camera tilt comes in as the zoom rises). Each view is
+        /// shot, then timed over <c>Frames</c> frames: the wall clock and the map's own <c>MapUpdate</c> and <c>DrawUpdate</c>
+        /// profile markers, averaged.
         /// </summary>
         IEnumerable<int> Map3DScript()
         {
@@ -53,6 +54,9 @@ namespace Pulsar4X.Client
                 ("earth-mid", Body("Earth"), ZoomFor(Body("Earth"), 40)),
                 ("mars", Body("Mars"), ZoomFor(Body("Mars"), 330)),
                 ("jupiter", Body("Jupiter"), ZoomFor(Body("Jupiter"), 330)),
+                ("jupiter-close", Body("Jupiter"), ZoomFor(Body("Jupiter"), 1500)),
+                ("mars-close", Body("Mars"), ZoomFor(Body("Mars"), 1500)),
+                ("saturn", Body("Saturn"), ZoomFor(Body("Saturn"), 330)),
                 ("luna", Body("Luna"), ZoomFor(Body("Luna"), 330)),
                 ("ceres", Body("Ceres"), ZoomFor(Body("Ceres"), 250)),
             };
