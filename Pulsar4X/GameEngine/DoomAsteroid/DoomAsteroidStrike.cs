@@ -157,9 +157,9 @@ public static class DoomAsteroidStrike
         bool air = target.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Pressure > 0;
         var cinematic = ImpactCinematic.Build(
             FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {approach.AngleDeg:0} degrees from {Compass(approach.FromBearingDeg)}"),
-            CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx), doom.TargetName, radius, gravity, air,
+            CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx, landed), doom.TargetName, radius, gravity, air,
             ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM, doom.ImpactSpeedMs, approach.AngleDeg, approach.FromBearingDeg, cells,
-            new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM);
+            new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM, groundSpeedMs: landed.SpeedMs);
         return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic, Approach = approach };
     }
 

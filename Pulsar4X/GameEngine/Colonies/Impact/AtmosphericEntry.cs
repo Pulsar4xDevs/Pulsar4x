@@ -115,6 +115,11 @@ public sealed record EntryThrust(double ThrustN, double FuelKg, double ExhaustMs
 {
     /// <summary>It burns against its path: a missile braking on its way to the ground (docs/plans/colony-impact.md §4.5).</summary>
     public bool Retro { get; init; }
+    /// <summary>
+    /// It holds this speed along its path (strike follow-ups 3, item 2): while the air has it slower, it pushes, throttled to make up no
+    /// more than the difference; at or above it, it coasts. NaN: full thrust all the way (<see cref="Retro"/> says which way).
+    /// </summary>
+    public double HoldMs { get; init; } = double.NaN;
 }
 
 /// <summary>The rock at one step of its fall: time from the end of the fall (≤ 0), distance along its path to where the fall ends.</summary>
@@ -268,7 +273,11 @@ public sealed class AtmosphericEntry
                 double rate = thrust.ThrustN / Math.Max(thrust.ExhaustMs, 1);
                 double burn = Math.Min(fuel, rate * dt);
                 // It burns for burn / rate seconds of the step.
-                push = (thrust.Retro ? -1 : 1) * thrust.ThrustN / m * (burn / rate);
+                double full = thrust.ThrustN / m * (burn / rate);
+                // Holding a speed: only what the drag took below it, and nothing while faster.
+                double want = double.IsNaN(thrust.HoldMs) ? full : Math.Clamp(thrust.HoldMs - v * slow, 0, full);
+                burn = full > 0 ? burn * want / full : 0;
+                push = (thrust.Retro ? -1 : 1) * want;
                 fuel -= burn;
                 m -= burn;
             }

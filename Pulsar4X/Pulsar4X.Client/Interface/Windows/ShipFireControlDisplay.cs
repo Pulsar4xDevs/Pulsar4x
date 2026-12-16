@@ -149,9 +149,12 @@ namespace Pulsar4X.Client
             if (fc.TargetId == null)
                 return (LockLevel.NoTarget, "");
             if (fc.Locked)
-                return (LockLevel.Locked, $"Locked, echo SNR {fc.SignalToNoise:0.#}");
+                return (LockLevel.Locked, fc.ClutterToNoise > 1 ? $"Locked, echo SNR {fc.SignalToNoise:0.#} over ground clutter" : $"Locked, echo SNR {fc.SignalToNoise:0.#}");
             if (fc.BelowHorizon)
                 return (LockLevel.NoTrack, "Blocked: below the horizon (no line of sight)");
+            // A colony in sight whose echo does not stand out of the ground round it: it knows where to point, but has no lock.
+            if (fc.ClutterToNoise > 1)
+                return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"No lock: lost in ground clutter (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "No lock: lost in ground clutter");
             if (fc.HasContact)
                 return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"Tracking, no echo (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, no echo");
             return (LockLevel.NoTrack, "No track");
@@ -171,6 +174,8 @@ namespace Pulsar4X.Client
             }, text);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Weapons fire only on the fire control's own torch lock: its echo over the receiver threshold (SNR 1 at the lock range).\n"
+                    + "A colony must also stand out of the bare ground its torch spot lights round it (ground clutter): SNR = echo / (ground echo + noise).\n"
+                    + "The spot widens with range, so a small outpost is lost in its ground until the ship is closer.\n"
                     + "Tracking: the faction has a contact, the torch does not yet get an echo. No track: no contact and no lock.");
             ImGui.SameLine();
             ImGui.TextColored(fc.TorchOn ? Styles.OkColor : Styles.DescriptiveColor, fc.TorchOn ? $"Torch on ({Stringify.Power(fc.TorchPower_W / 1000)})" : "Torch off");

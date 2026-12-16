@@ -1796,6 +1796,7 @@ namespace Pulsar4X.Engine.Api
                     ActiveLock = hasTarget && track.ActiveLock,
                     HasContact = hasTarget && track.HasContact,
                     SignalToNoise = hasTarget ? track.SignalToNoise : 0,
+                    ClutterToNoise = hasTarget ? track.ClutterToNoise : 0,
                     TorchOn = Pulsar4X.Sensors.SensorTools.TorchIsOn(entity, Pulsar4X.Weapons.FireControlTracking.TorchKey(fc)),
                     TorchPower_W = fcAtb?.Torch.Power_W ?? 0,
                     LockRange_m = hasTarget ? track.LockRange_m : 0,

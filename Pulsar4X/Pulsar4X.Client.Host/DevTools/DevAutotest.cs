@@ -715,6 +715,35 @@ namespace Pulsar4X.Client
                 Log(FormattableString.Invariant($"Loaded {design.Name}: {design.WetMass:0} kg, {design.DeltaV_ms:0} m/s of Δv"));
             }
             var now = game.TimePulse.GameGlobalDateTime;
+            if (missile && !armoured)
+            {
+                // The colony lock against ground clutter (strike-3, item 4): first a one-warehouse outpost of the same faction a degree east,
+                // lost in the bare ground its torch spot lights; then the QA colony, which fills the spot and locks.
+                var owner = game.Factions[colony.FactionOwnerID];
+                var info = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>();
+                var outpost = Pulsar4X.Colonies.ColonyFactory.CreateColony(owner, owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Species[0], info.PlanetEntity, 10);
+                Pulsar4X.Colonies.ColonySites.Place(outpost, info.SiteLatitudeDeg, info.SiteLongitudeDeg + 1);
+                foreach (var c in outpost.GetDataBlob<ComponentInstancesDB>().BySlot.Values.ToList())
+                    outpost.RemoveComponent(c);
+                outpost.AddComponent(warehouse.Design, 1);
+                var fleetWindow = Pulsar4X.Client.FleetWindow.GetInstance();
+                foreach (var (target, slot, name) in new[] { (outpost, (string?)null, "m00a-fire-control-outpost-ground-clutter"), (colony, warehouse.SlotId, "m00b-fire-control-colony-locked") })
+                {
+                    SetTargetFireControlOrder.CreateCommand(game, game.TimePulse.GameGlobalDateTime, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, target.Id, slot);
+                    StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+                    var t = FireControlTracking.Update(ship, fc, game.TimePulse.GameGlobalDateTime);
+                    // One more step, so the window's snapshot of the fire control has the track (the clock is paused).
+                    StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+                    Log(FormattableString.Invariant($"Fire control on {NameOf(target)}: locked {t.ActiveLock}, SNR {t.SignalToNoise:0.##}, C/N {t.ClutterToNoise:0.#}, lock range {t.LockRange_m / 1000:0} km, {(FireControlTracking.PositionOf(ship) - target.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km away"));
+                    fleetWindow.ShowFireControl(ship.Id);
+                    yield return SettleFrames;
+                    Shot(name);
+                    yield return 2;
+                }
+                fleetWindow.SetActive(false);
+                yield return 2;
+            }
+            now = game.TimePulse.GameGlobalDateTime;
             SetTargetFireControlOrder.CreateCommand(game, now, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, warehouse.SlotId);
             SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
             GroundStrike.TryGetGeometry(ship, colony, out var g, out var block);

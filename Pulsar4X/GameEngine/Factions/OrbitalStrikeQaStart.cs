@@ -44,10 +44,14 @@ public static class OrbitalStrikeQaStart
     public const string MissileId = "strike-qa-missile";
     /// <summary>The ground attack missile: a liquid engine it can relight, the frag warhead, and an electronics suite with ground attack guidance.</summary>
     public const string GroundAttackMissileId = "strike-qa-ground-attack-missile";
-    /// <summary>The ground attack missile's propellant, kg.</summary>
-    public const double GroundAttackFuelKg = 40;
+    /// <summary>
+    /// The ground attack missile's propellant, kg: Δv 6,480 m/s, enough for its de-orbit burn (up to about 1.7 km/s), the casing-safe
+    /// brake (about 3 km/s off 6.9 km/s) and the terminal reserve, with fuel left to push on through the air (strike follow-ups 3, items
+    /// 1 and 2). It was 40 kg (4,259 m/s): the brake ran dry above the casing-safe speed.
+    /// </summary>
+    public const double GroundAttackFuelKg = 80;
     /// <summary>The missile tube's Max Length, m (the template's default is 1).</summary>
-    public const double TubeLengthM = 2.5;
+    public const double TubeLengthM = 3.6;
 
     /// <summary>Slugs (kg) and missiles stowed aboard.</summary>
     public const double AmmoMassKg = 2000;
@@ -70,7 +74,7 @@ public static class OrbitalStrikeQaStart
 
         var railgun = Design(playerFaction, "railgun", "strike-qa-design-railgun", "QA Railgun");
         var magazine = Design(playerFaction, "ordnance-cargo-hold", "strike-qa-design-magazine", "QA Ordnance Magazine");
-        // Long enough for the ground attack missile (its fuel makes it 2.2 m at 200 mm).
+        // Long enough for the ground attack missile (its fuel makes it 3.4 m at 200 mm).
         var tube = Design(playerFaction, "missile-launcher", "strike-qa-design-missile-tube", "QA Missile Tube",
             d => d.ComponentDesignProperties["Max Length"].SetValueFromInput(TubeLengthM));
         var booster = Design(playerFaction, "missile-srb", "strike-qa-design-srb", "QA Missile Booster");

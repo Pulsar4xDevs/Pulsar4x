@@ -1781,6 +1781,8 @@ public sealed record FireControlSnapshot(
     public bool HasContact { get; init; }
     /// <summary>Echo × gain over the threshold, 1 at the lock range; 0 with no echo.</summary>
     public double SignalToNoise { get; init; }
+    /// <summary>A colony target's ground clutter over the noise (FireControlTrack.ClutterToNoise): over 1 the lock is clutter-limited.</summary>
+    public double ClutterToNoise { get; init; }
     /// <summary>The torch is on (heard by every receiver in band).</summary>
     public bool TorchOn { get; init; }
     /// <summary>The torch's power, W.</summary>

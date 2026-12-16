@@ -26,6 +26,8 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public bool BelowHorizon { get; internal set; }
         /// <summary>Echo × gain over the threshold (1 at the lock range); 0 with no echo.</summary>
         [JsonProperty] public double SignalToNoise { get; internal set; }
+        /// <summary>A colony target's ground clutter over the receiver's noise (C/N, <see cref="ColonyEcho.SignalToClutterAndNoise"/>): over 1 the lock is clutter-limited; 0 for a ship.</summary>
+        [JsonProperty] public double ClutterToNoise { get; internal set; }
         /// <summary>0-1: the better of the lock's strength (from the signal to noise) and the contact's quality.</summary>
         [JsonProperty] public double Quality { get; internal set; }
         /// <summary>Lock range against this target, m (its σρ), for the read-out.</summary>
@@ -46,6 +48,7 @@ namespace Pulsar4X.Weapons
             HasContact = false;
             BelowHorizon = false;
             SignalToNoise = 0;
+            ClutterToNoise = 0;
             Quality = 0;
             LockRange_m = 0;
             UpdatedAt = default;
@@ -62,8 +65,9 @@ namespace Pulsar4X.Weapons
     /// <item>It knows where to point while the faction has a sensor contact on the target, or for <see cref="CueWindow_s"/>
     /// after the target was set or last locked.</item>
     /// <item>An active lock: pointed, and the torch's echo × gain is over its threshold (<see cref="FireControlTorch.SignalToNoise"/> ≥ 1).
-    /// A colony target's echo is its installations' and its bare ground's (<see cref="ColonyEcho"/>); the planet must not stand
-    /// between them (the horizon).</item>
+    /// A colony target's echo is its installations' and its bare ground's (<see cref="ColonyEcho"/>), over the ground clutter in the
+    /// torch's spot as well as the noise (<see cref="ColonyEcho.SignalToClutterAndNoise"/>); the planet must not stand between them
+    /// (the horizon).</item>
     /// <item><see cref="FireControlTrack.Locked"/> (weapons may fire) is the active lock when <see cref="RequireActiveLock"/>,
     /// else the active lock or the faction's contact.</item>
     /// <item>While locked (or, without an active lock, while the faction has the contact) the estimate is updated from the
@@ -124,9 +128,22 @@ namespace Pulsar4X.Weapons
             Vector3 here = PositionOf(owner);
             Vector3 there = target.GetDataBlob<PositionDB>().AbsolutePosition;
             double range = (there - here).Length();
-            double sigmaRho = EchoSigmaRho(target, range, torch.Beam_sr);
-            double snr = torch.SignalToNoise(sigmaRho, range);
-            track.LockRange_m = torch.LockRange_m(sigmaRho);
+            double snr;
+            if (GroundStrike.IsGroundTarget(target))
+            {
+                // A colony stands out of its own ground in the torch's spot: signal to clutter and noise (ColonyEcho).
+                var site = ColonyEcho.SiteOf(target);
+                snr = ColonyEcho.SignalToClutterAndNoise(torch, site, range);
+                track.ClutterToNoise = torch.SignalToNoise(site.ClutterIn(torch.Beam_sr * range * range), range);
+                track.LockRange_m = ColonyEcho.LockRange_m(torch, site);
+            }
+            else
+            {
+                double sigmaRho = EchoSigmaRho(target, range, torch.Beam_sr);
+                snr = torch.SignalToNoise(sigmaRho, range);
+                track.ClutterToNoise = 0;
+                track.LockRange_m = torch.LockRange_m(sigmaRho);
+            }
             // The planet blocks the torch: a colony below the ship's horizon, or a ship below a colony's (docs/plans/space-to-ground-combat.md).
             track.BelowHorizon = !InSight(owner, here, target, there);
             track.ActiveLock = cued && snr >= 1 && !track.BelowHorizon;

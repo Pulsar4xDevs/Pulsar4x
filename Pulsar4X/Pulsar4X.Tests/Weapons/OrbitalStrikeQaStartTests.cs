@@ -130,8 +130,35 @@ public class OrbitalStrikeQaStartTests
         double outpostEcho = FireControlTracking.EchoSigmaRho(outpost, outpostRange, torch.Beam_sr);
         double outpostLock = torch.LockRange_m(outpostEcho);
         TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"Outpost (1 warehouse, {ColonyEcho.Of(warehouse, game.StartingGameData).AreaM2:N0} m² at albedo {ColonyEcho.Of(warehouse, game.StartingGameData).Albedo}): σρ {outpostEcho:N1} m², lock range {outpostLock / 1000:N0} km, {outpostRange / 1000:N0} km away"));
+            $"Outpost (1 warehouse, {ColonyEcho.Of(warehouse, game.StartingGameData).AreaM2:N0} m² at albedo {ColonyEcho.Of(warehouse, game.StartingGameData).Albedo}): σρ {outpostEcho:N1} m², lock range on noise alone {outpostLock / 1000:N0} km, {outpostRange / 1000:N0} km away"));
         Assert.That(outpostEcho, Is.LessThan(echo / 10), "a tiny outpost gives back far less");
         Assert.That(outpostLock, Is.LessThan(torch.LockRange_m(echo)), "and is locked only from closer");
+
+        // Strike-3, item 4: ground clutter. The colony must stand out of the bare ground its spot lights round it.
+        var site = ColonyEcho.SiteOf(colony);
+        var outpostSite = ColonyEcho.SiteOf(outpost);
+        double colonyLock = ColonyEcho.LockRange_m(torch, site), outpostClutterLock = ColonyEcho.LockRange_m(torch, outpostSite);
+        foreach (var (name, x, r) in new[] { ("QA colony", site, range), ("outpost", outpostSite, outpostRange) })
+        {
+            double spot = torch.Beam_sr * r * r;
+            TestContext.Out.WriteLine(FormattableString.Invariant(
+                $"{name}: site {x.AreaM2:N0} m², σρ {x.SigmaRho:N0} m²; from {r / 1000:N0} km the spot is {spot:N0} m², clutter σρ {x.ClutterIn(spot):N0} m²; S/N {torch.SignalToNoise(x.SigmaRhoIn(spot), r):N1}, C/N {torch.SignalToNoise(x.ClutterIn(spot), r):N1}, S/(C+N) {ColonyEcho.SignalToClutterAndNoise(torch, x, r):N2}; lock range {ColonyEcho.LockRange_m(torch, x) / 1000:N0} km"));
+        }
+        Assert.That(track.ActiveLock, Is.True, "the frigate still locks a normal colony from its strike orbit");
+        Assert.That(track.SignalToNoise, Is.EqualTo(ColonyEcho.SignalToClutterAndNoise(torch, site, range)).Within(1e-9), "the track's SNR is the clutter-limited one");
+        Assert.That(colonyLock, Is.GreaterThan(range));
+        Assert.That(outpostClutterLock, Is.LessThan(outpostLock / 2), "clutter cuts a small outpost's lock range hard");
+        Assert.That(outpostClutterLock / outpostLock, Is.LessThan(colonyLock / torch.LockRange_m(site.SigmaRho)), "and the outpost's far more than the big colony's");
+        // The ground echo in the spot grows as range²: close in a small outpost locks; far out it is lost in the clutter, not the noise.
+        double far = Math.Min(outpostLock, 0.9 * outpostLock);
+        double spotFar = torch.Beam_sr * far * far;
+        Assert.That(torch.SignalToNoise(outpostSite.SigmaRhoIn(spotFar), far), Is.GreaterThan(1), "over the noise alone it would lock there");
+        Assert.That(ColonyEcho.SignalToClutterAndNoise(torch, outpostSite, far), Is.LessThan(1), "but not over its own ground");
+
+        // In play: the frigate's fire control at the outpost.
+        fc.SetTarget(outpost);
+        var outpostTrack = FireControlTracking.Update(ship, fc, now.AddSeconds(1));
+        TestContext.Out.WriteLine(FormattableString.Invariant($"frigate at the outpost: locked {outpostTrack.ActiveLock}, SNR {outpostTrack.SignalToNoise:N2}, C/N {outpostTrack.ClutterToNoise:N1}, lock range {outpostTrack.LockRange_m / 1000:N0} km"));
+        Assert.That(outpostTrack.LockRange_m, Is.EqualTo(outpostClutterLock).Within(1));
     }
 }

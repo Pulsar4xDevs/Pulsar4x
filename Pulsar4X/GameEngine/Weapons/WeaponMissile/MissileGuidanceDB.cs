@@ -109,6 +109,11 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double GroundMissM { get; internal set; }
         /// <summary>The next time it checks its path and corrects it.</summary>
         [JsonProperty] public DateTime NextCourseCheck { get; internal set; }
+        /// <summary>
+        /// The speed a ground attack missile brakes to before the air (<see cref="GroundAttackGuidance.AirBrakeToMs"/>, chosen once it is on
+        /// its way down; NaN until then: the design's casing-safe brake, <see cref="GroundAttackGuidance.BrakeToMsFor"/>).
+        /// </summary>
+        [JsonProperty] public double AirBrakeToMs { get; internal set; } = double.NaN;
 
         [JsonProperty] public bool HasSample { get; internal set; }
         [JsonProperty] public DateTime LastSampleTime { get; internal set; }
@@ -165,6 +170,7 @@ namespace Pulsar4X.Weapons
             Braking = db.Braking;
             GroundMissM = db.GroundMissM;
             NextCourseCheck = db.NextCourseCheck;
+            AirBrakeToMs = db.AirBrakeToMs;
         }
 
         /// <summary>

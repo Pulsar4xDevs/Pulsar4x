@@ -196,7 +196,7 @@ public sealed class ImpactCinematic
 
     ImpactCinematic(string title, CinematicScale scale, DS.ColonyImpactContext ctx, ColonyCrater crater, string bodyName, double radiusM, double gravity,
         bool air, double waterShare, double rockDiameterM, double speedMs, double angleDeg, double fromBearingDeg, IReadOnlyList<CinematicCell> cells,
-        CinematicVeil? veil, AtmosphericEntry? entry, double burstAltitudeM)
+        CinematicVeil? veil, AtmosphericEntry? entry, double burstAltitudeM, double groundSpeedMs)
     {
         var fx = ctx.Effects;
         Entry = entry;
@@ -228,12 +228,17 @@ public sealed class ImpactCinematic
         TransientRimM = dtc / 14.1;
         FinalDepthM = Math.Min(TransientDepthM, dfr >= DS.ImpactEffectConstants.ComplexCraterDiameterM ? 400 * Math.Pow(dfr / 1000, 0.3) : 0.2 * dfr);
         FinalRimM = Math.Min(TransientRimM, 0.07 * Math.Pow(dtc, 4) / Math.Pow(dfr, 3));
-        FireballRadiusM = Math.Max(fx.FireballRadiusM, rockDiameterM / 2);
+        // Below DamageSim3D's floors (ColonyImpact.CraterScalingMinSpeedMs): slower than its fireball floor, no fireball and no heat;
+        // less than its blast floor, the blast reaches as far as Pulsar's simple blast kills (GroundStrike.LethalAreaM2).
+        bool fireball = !(groundSpeedMs < ColonyImpact.FireballMinSpeedMs);
+        double energyJ = fx.EnergyMt * ColonyImpact.JPerMt;
+        FireballRadiusM = fireball ? Math.Max(fx.FireballRadiusM, rockDiameterM / 2) : rockDiameterM / 2;
         ThermalPulseS = fx.MaxRadiationTimeS > 0 && double.IsFinite(fx.MaxRadiationTimeS) ? fx.MaxRadiationTimeS : FireballRadiusM / Math.Max(speedMs, 1);
-        BurnRadiusM = Math.Max(Finite(radii.SecondDegreeBurnsM), FireballRadiusM);
-        FireRadiusM = Math.Min(Finite(radii.PlywoodIgnitesM), BurnRadiusM);
+        BurnRadiusM = fireball ? Math.Max(Finite(radii.SecondDegreeBurnsM), FireballRadiusM) : 0;
+        FireRadiusM = fireball ? Math.Min(Finite(radii.PlywoodIgnitesM), BurnRadiusM) : 0;
         double half = Math.PI * radiusM;
-        BlastFadeRadiusM = air ? Math.Min(Math.Max(Finite(radii.WindowsShatterM), FinalRadiusM), half) : 0;
+        double blastReach = energyJ < ColonyImpact.BlastMinEnergyJ ? Math.Sqrt(Pulsar4X.Weapons.GroundStrike.LethalAreaM2(energyJ) / Math.PI) : Finite(radii.WindowsShatterM);
+        BlastFadeRadiusM = air ? Math.Min(Math.Max(blastReach, FinalRadiusM), half) : 0;
         EjectaFadeRadiusM = burst ? 0 : Math.Min(Math.Max(Finite(radii.EjectaTenCentimetresM), 1.5 * FinalRadiusM), 0.9 * half);
         SeismicFadeRadiusM = Math.Min(Finite(radii.Mercalli7M), half);
         Veil = scale == CinematicScale.Planet ? veil : null;
@@ -379,14 +384,15 @@ public sealed class ImpactCinematic
     /// <remarks>
     /// <paramref name="speedMs"/> and <paramref name="rockDiameterM"/> are the rock's as it comes in (at the top of the air);
     /// <paramref name="entry"/> its fall through the air, <paramref name="burstAltitudeM"/> the height it burst at (0: it reached the
-    /// ground). <paramref name="ctx"/> is what DamageSim3D was given (the rock after the air).
+    /// ground). <paramref name="ctx"/> is what DamageSim3D was given (the rock after the air). <paramref name="groundSpeedMs"/> is the speed
+    /// of what reaches the ground, for DamageSim3D's fireball floor (<see cref="ColonyImpact.FireballMinSpeedMs"/>); NaN: no floor.
     /// </remarks>
     public static ImpactCinematic Build(string title, CinematicScale scale, DS.ColonyImpactContext ctx, ColonyCrater crater, string bodyName, double bodyRadiusM,
         double gravityMs2, bool air, double waterShare, double rockDiameterM, double speedMs, double angleDeg, double fromBearingDeg,
         IReadOnlyList<CinematicCell> cells, CinematicVeil? veil = null, AtmosphericEntry? entry = null, double burstAltitudeM = 0, string noun = "rock",
-        bool beam = false)
+        bool beam = false, double groundSpeedMs = double.NaN)
         => new(title, scale, ctx, crater, bodyName, bodyRadiusM, gravityMs2, air, waterShare, rockDiameterM, speedMs, angleDeg, fromBearingDeg, cells, veil,
-            entry, burstAltitudeM) { Noun = noun, IsBeam = beam };
+            entry, burstAltitudeM, groundSpeedMs) { Noun = noun, IsBeam = beam };
 
     // ================================================================ physics timing
 

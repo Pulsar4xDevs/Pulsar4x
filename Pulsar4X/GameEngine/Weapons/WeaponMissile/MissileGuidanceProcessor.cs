@@ -228,6 +228,12 @@ namespace Pulsar4X.Weapons
             // It reaches the top of the air within the next second: where and how it gets there from the prediction (with the brake it
             // is burning), not from wherever the tick after it happens to be.
             var next = GroundAttackGuidance.Predict(p, v, ground, motorNow, massHere, db.Braking ? GroundAttackGuidance.BrakeDv(dvNow) : 0, db.Braking);
+            // Once it is on its way down (its burn done, its path coming into the air), it picks the speed to brake to for its push
+            // through the air, from the fuel it has (strike follow-ups 3, item 2).
+            if (double.IsNaN(db.AirBrakeToMs) && design != null && db.BurnAt == null && !db.Braking && !burningNow && next.ComesDown && ground.TopM > 0)
+                db.AirBrakeToMs = GroundAttackGuidance.AirBrakeToMs(design, body, game.StartingGameData, next.TopVelocity.Length(), next.EntryAngleDeg, massHere, dvNow);
+            if (!double.IsNaN(db.AirBrakeToMs))
+                ground = ground with { BrakeToMs = db.AirBrakeToMs };
             if (p.Length() <= ground.TopR || (next.ComesDown && next.TimeS <= 1))
             {
                 Vector3 down = next.ComesDown ? next.GroundPoint : GroundAttackGuidance.StraightDown(p, v, ground.RadiusM);
@@ -309,7 +315,7 @@ namespace Pulsar4X.Weapons
                 {
                     db.Braking = true;
                     ShipCombatLog.NoteMissileReport(missile, brakes
-                        ? $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s."
+                        ? $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s, to come into the air at {ground.BrakeToMs:0} m/s."
                         : $"on its terminal run at {name} at {v.Length():0} m/s, not braking.", now);
                 }
                 if (db.Braking)

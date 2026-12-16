@@ -137,12 +137,14 @@ public static class MissileEntry
     /// </summary>
     /// <param name="casing">The casing, when the caller has it (an armoured design's, <see cref="CasingOf(OrdnanceDesign,ModDataStore)"/>); null: from the components.</param>
     /// <param name="retro">The motor brakes (burns against the path) instead of pushing on.</param>
+    /// <param name="holdMs">The motor holds this speed (<see cref="EntryThrust.HoldMs"/>); NaN: full thrust.</param>
     public static MissileEntryOutcome Run(EntryAir air, IEnumerable<(ComponentDesign design, int count)> components, ModDataStore? data, double diameterM,
-        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg, MissileCasing? casing = null, bool retro = false)
+        double massKg, double fuelKg, double thrustN, double exhaustMs, double speedMs, double angleDeg, MissileCasing? casing = null, bool retro = false,
+        double holdMs = double.NaN)
     {
         casing ??= CasingOf(components, data);
         var body = BodyOf(casing, data, diameterM, massKg);
-        var thrust = fuelKg > 0 && thrustN > 0 && exhaustMs > 0 ? new EntryThrust(thrustN, fuelKg, exhaustMs) { Retro = retro } : null;
+        var thrust = fuelKg > 0 && thrustN > 0 && exhaustMs > 0 ? new EntryThrust(thrustN, fuelKg, exhaustMs) { Retro = retro, HoldMs = holdMs } : null;
         var fall = AtmosphericEntry.Run(air, body, speedMs, angleDeg, massKg, thrust);
         double burned = double.NaN;
         if (casing.CasingKg > 0)
