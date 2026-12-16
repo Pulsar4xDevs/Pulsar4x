@@ -159,7 +159,8 @@ public static class DoomAsteroidStrike
             FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {approach.AngleDeg:0} degrees from {Compass(approach.FromBearingDeg)}"),
             CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx, landed), doom.TargetName, radius, gravity, air,
             ColonyImpact.WaterShareOf(target), 2 * doom.RadiusM, doom.ImpactSpeedMs, approach.AngleDeg, approach.FromBearingDeg, cells,
-            new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM, groundSpeedMs: landed.SpeedMs);
+            new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM, groundSpeedMs: landed.SpeedMs,
+            surface: ColonyImpact.SurfaceOf(target), patch: ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up));
         return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic, Approach = approach };
     }
 
