@@ -35,7 +35,7 @@ namespace Pulsar4X.Client
         const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
         /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
         public const string BombardFlag = "--dev-autotest-bombard";
-        /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's missile on the hostile colony, and its cinematic (<see cref="StrikeScript"/>).</summary>
+        /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's ground attack missile on the hostile colony in play, and its cinematic (<see cref="StrikeScript"/>).</summary>
         public const string MissileFlag = "--dev-autotest-missile-strike";
         /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's laser on the hostile colony, and its cinematic (<see cref="StrikeScript"/>).</summary>
         public const string BeamFlag = "--dev-autotest-beam-strike";
@@ -534,6 +534,25 @@ namespace Pulsar4X.Client
                 ? f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>()
                 : f.GetChildrenInstances()[0].Design.HasAttribute<GenericBeamWeaponAtb>()));
             var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse");
+            if (missile)
+            {
+                // The ground attack missile (its suite's Ground Attack guidance, a liquid engine it relights); armoured: the same with
+                // 2 mm of titanium over it.
+                var factionInfo = game.Factions[ship.FactionOwnerID].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+                var design = factionInfo.MissileDesigns[Pulsar4X.Factions.OrbitalStrikeQaStart.GroundAttackMissileId];
+                if (armoured)
+                {
+                    design = new OrdnanceDesign(factionInfo, design.Name + " (2 mm titanium)", design.WetMass - design.DryMass, design.Components,
+                        armor: (game.StartingGameData.Armor["titanium-armor"], 2));
+                    Pulsar4X.Storage.CargoTransferProcessor.AddStartingCount(ship, design, 4);
+                }
+                if (!fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(design))
+                {
+                    Log($"{design.Name} does not fit the tube");
+                    yield break;
+                }
+                Log(FormattableString.Invariant($"Loaded {design.Name}: {design.WetMass:0} kg, {design.DeltaV_ms:0} m/s of Δv"));
+            }
             var now = game.TimePulse.GameGlobalDateTime;
             SetTargetFireControlOrder.CreateCommand(game, now, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, warehouse.SlotId);
             SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
@@ -544,83 +563,32 @@ namespace Pulsar4X.Client
             var bodyPos = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<PositionDB>();
             double bodyRadius = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM;
             // Until a strike on an installation keeps a replay of the colony (a beam's pulses on open ground keep none; the colony's
-            // turret's hits on the frigate keep the frigate's).
-            for (int i = 0; i < 300 && !game.Damage.Replays.Snapshot().Any(r => r.TargetId == colony.Id); i++)
+            // turret's hits on the frigate keep the frigate's). The ground attack missile launches when the colony comes round into its
+            // window (about an hour and a half in) and flies down for about ten minutes; until then the clock runs a minute a step.
+            Entity? flown = null;
+            double fastest = 0;
+            for (int i = 0; i < 3000 && !game.Damage.Replays.Snapshot().Any(r => r.TargetId == colony.Id); i++)
             {
-                StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(2));
+                var flying = missile ? ship.Manager!.GetAllDataBlobsOfType<Pulsar4X.Weapons.MissileGuidanceDB>().FirstOrDefault(m => m.LaunchedById == ship.Id) : null;
+                StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(missile && flying == null && flown == null ? 60 : 2));
                 impacts = colony.TryGetDataBlob<ColonyStrikeDB>(out var st) ? st.Impacts : 0;
-                // The game's missiles fly straight, without the planet's gravity, so on the arc they are launched along they pass
-                // over the colony and miss (REPORT). For the cinematic the frigate's own missile is set off as it comes down past
-                // 140 km, through the game's impact sink, along its own path. At the 9 km/s it really has, its casing burns through
-                // high up and nothing reaches the ground (MissileEntryTests), so it is set off at 3 km/s along that path, as if a
-                // terminal burn had braked it: the speed a stock missile survives.
-                var flying = missile ? ship.Manager.GetAllDataBlobsOfType<Pulsar4X.Weapons.MissileGuidanceDB>().FirstOrDefault(m => m.LaunchedById == ship.Id) : null;
-                if (flying?.OwningEntity is { IsValid: true } m && (m.GetDataBlob<PositionDB>().AbsolutePosition - bodyPos.AbsolutePosition).Length() - bodyRadius < 140_000)
+                if (flying?.OwningEntity is { IsValid: true } m)
                 {
-                    var p0 = m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition;
-                    var t0 = game.TimePulse.GameGlobalDateTime;
-                    StepTo(game, t0.AddSeconds(1));
-                    if (!m.IsValid)
-                        continue;
-                    var p1 = m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition;
-                    var path = (p1 - p0) / (game.TimePulse.GameGlobalDateTime - t0).TotalSeconds;
-                    // Armoured: at the speed it really has, with 2 mm of titanium over it (as if the frigate's missile were designed so).
-                    double speed = armoured ? path.Length() : 3000;
-                    var rel = Pulsar4X.Orbital.Vector3.Normalise(path) * speed;
-                    Log(FormattableString.Invariant($"Missile {m.Id} at {(m.GetDataBlob<PositionDB>().AbsolutePosition - bodyPos.AbsolutePosition).Length() - bodyRadius:0} m up, {p1.Length():0} m from the colony, {path.Length():0} m/s along its path: set off at {speed:0} m/s along that path"));
-                    var factionInfo = game.Factions[ship.FactionOwnerID].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
-                    var bare = factionInfo.MissileDesigns[Pulsar4X.Factions.OrbitalStrikeQaStart.MissileId];
-                    var design = bare;
-                    if (armoured)
-                    {
-                        design = new OrdnanceDesign(factionInfo, design.Name + " (2 mm titanium)", design.WetMass - design.DryMass, design.Components,
-                            armor: (game.StartingGameData.Armor["titanium-armor"], 2));
-                    }
-                    var when = game.TimePulse.GameGlobalDateTime;
-                    var result = Pulsar4X.Weapons.MissileImpactBuilder.Build(new Pulsar4X.Weapons.MissileDetonationContext
-                    {
-                        MissileEntityId = m.Id,
-                        TargetEntityId = colony.Id,
-                        LaunchedByEntityId = flying.LaunchedById,
-                        FactionId = m.FactionOwnerID,
-                        TargetFactionId = colony.FactionOwnerID,
-                        SystemId = m.Manager.ManagerID,
-                        MissileCount = m.TryGetDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>(out var info) ? info.Count : 1,
-                        Trigger = Pulsar4X.Weapons.MissileDetonationTrigger.Contact,
-                        DetonationTime = when,
-                        DetonationPoint_m = colony.GetDataBlob<PositionDB>().AbsolutePosition,
-                        RelativeVelocity_ms = rel,
-                        Facing = flying.Facing,
-                        MissileMass_kg = armoured ? design.WetMass : m.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().MassTotal,
-                        MissileRadius_m = flying.BodyRadius_m,
-                        MissileLength_m = flying.BodyLength_m,
-                        Warheads = flying.Warheads,
-                        Seed = Pulsar4X.Weapons.MissileImpactBuilder.MakeSeed(m.Id, when.Ticks),
-                        TargetRadius_m = GroundStrike.MissileFuzeRadiusM,
-                    });
-                    // As DamageMissileImpactSink.OnGround, but landed on the aimed warehouse: in the game a missile strikes the whole
-                    // colony (its aim is not carried, plans/space-to-ground-combat.md question 6), mostly its open ground, which keeps
-                    // no cinematic.
-                    var up = Pulsar4X.Orbital.Vector3.Normalise(colony.GetDataBlob<PositionDB>().AbsolutePosition - bodyPos.AbsolutePosition);
-                    var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.Id, "", 1, 1,
-                        new Pulsar4X.Damage.Abstractions.Vec3d(up.X, up.Y, up.Z));
-                    var (angle, from) = patch.Incoming(new Pulsar4X.Damage.Abstractions.Vec3d(rel.X, rel.Y, rel.Z));
-                    var air = Pulsar4X.Colonies.Impact.EntryAir.Of(colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity)!;
-                    var fall = Pulsar4X.Weapons.MissileEntry.Run(air, design, game.StartingGameData, design.WetMass - design.DryMass, rel.Length(), angle);
-                    if (armoured)
-                    {
-                        var bareFall = Pulsar4X.Weapons.MissileEntry.Run(air, bare, game.StartingGameData, bare.WetMass - bare.DryMass, rel.Length(), angle);
-                        Log(FormattableString.Invariant($"   bare, the same way: {(bareFall.Survives ? "survives" : bareFall.Fall.BrokeUp ? "breaks up" : "burns through")} at {bareFall.FailAltitudeM / 1000:0.0} km"));
-                    }
-                    Log(FormattableString.Invariant($"   its fall: {angle:0.0} deg from {from:0}; {(fall.Survives ? "survives" : fall.Fall.BrokeUp ? "breaks up" : "burns through")} at {fall.FailAltitudeM / 1000:0.0} km; ground {fall.Fall.EndSpeedMs:0} m/s, ablated {fall.Fall.AblatedMassKg:0.##} kg of a {fall.Casing.CasingKg:0.##} kg {fall.Casing.PartMat} casing"));
-                    var events = Pulsar4X.Weapons.DamageMissileImpactSink.GroundEvents(result, fall);
-                    var approach = new GroundApproach(from, angle) { CameThroughTheAir = true, MissileSpeedMs = rel.Length(), MissileFall = fall };
-                    var landed = GroundStrike.Land(colony, events, warehouse.SlotId, 0, ship, design.Name, when, approach);
-                    Log($"   landed on the {warehouse.Design.Name}: {landed}");
-                    m.Destroy();
-                    impacts = colony.TryGetDataBlob<ColonyStrikeDB>(out var st2) ? st2.Impacts : 0;
+                    if (flown == null)
+                        Log(FormattableString.Invariant($"Launched at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}, {(m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km from the colony"));
+                    flown = m;
+                    double speed = m.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+                    fastest = Math.Max(fastest, speed);
+                    if (i % 10 == 0 || flying.Braking)
+                        Log(FormattableString.Invariant($"   {(m.GetDataBlob<PositionDB>().AbsolutePosition - bodyPos.AbsolutePosition).Length() - bodyRadius:0} m up, {speed:0} m/s, {flying.Phase}, predicted miss {flying.GroundMissM:0} m, Δv left {m.GetDataBlob<NewtonThrustAbilityDB>().DeltaV:0} m/s"));
                 }
                 yield return 1;
+            }
+            if (missile)
+            {
+                Log(FormattableString.Invariant($"Fastest {fastest:0} m/s"));
+                foreach (var line in ship.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var shipBook) ? shipBook.Entries.Where(e => e.Text.Contains("Ground Attack")).Take(4) : Enumerable.Empty<GameEngine.Engine.Orders.ShipLogEntry>())
+                    Log("   " + line.Text);
             }
             var record = colony.TryGetDataBlob<ColonyStrikeDB>(out var r) ? r : null;
             Log($"Clock at {game.TimePulse.GameGlobalDateTime:HH:mm:ss} after {sw.Elapsed.TotalSeconds:0.0} s: struck {record?.Impacts ?? 0}, killed {record?.Casualties ?? 0:N0}, destroyed {record?.InstallationsDestroyed ?? 0}");
