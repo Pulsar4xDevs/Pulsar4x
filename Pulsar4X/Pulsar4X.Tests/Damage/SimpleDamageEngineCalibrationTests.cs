@@ -37,14 +37,17 @@ public class SimpleDamageEngineCalibrationTests
         return ShipSceneBuilder.Build(ship);
     }
 
-    /// <summary>Health left per slot after one 2 GJ rod hit (slots the hit did not touch are absent, i.e. 1).</summary>
-    static Dictionary<string, float> RodHit(ShipScene scene, bool broadside)
+    /// <summary>
+    /// Health left per slot after one 2 GJ rod hit (slots the hit did not touch are absent, i.e. 1); a broadside crosses the ship
+    /// at <paramref name="atX"/> (amidships by default).
+    /// </summary>
+    static Dictionary<string, float> RodHit(ShipScene scene, bool broadside, double atX = 0)
     {
         var slice = scene.Slices[0];
         double halfL = slice.ArmorOutlineM.Count > 0 ? slice.ArmorOutlineM.Max(v => v.X) : slice.WidthM / 2;
         double halfB = slice.ArmorOutlineM.Count > 0 ? slice.ArmorOutlineM.Max(v => v.Y) : slice.HeightM / 2;
         var hit = broadside
-            ? new KineticHit(new ImpactGeometry(null, new Vec3d(0, halfB + 50, 0), new Vec3d(0, -1, 0)), 10, new Vec3d(0, -20000, 0))
+            ? new KineticHit(new ImpactGeometry(null, new Vec3d(atX, halfB + 50, 0), new Vec3d(0, -1, 0)), 10, new Vec3d(0, -20000, 0))
             : new KineticHit(new ImpactGeometry(null, new Vec3d(halfL + 50, 0, 0), new Vec3d(-1, 0, 0)), 10, new Vec3d(-20000, 0, 0));
         var engine = new SimpleDamageEngineFactory().Create(new DamageEngineContext(new Dictionary<string, string>(), 1));
         using var prepared = engine.PrepareScene(scene, null);
@@ -80,7 +83,10 @@ public class SimpleDamageEngineCalibrationTests
     [TestCase("Medina", "cargo-hold", 0.945f)]
     public void Broadside_ChipsTheCargoHold_InsteadOfDestroyingIt(string ship, string hold, float sandsim)
     {
-        var h = RodHit(Scene(ship), broadside: true);
+        // Across the hold's middle, wherever the layout puts it (it moves when the parts round it change size).
+        var scene = Scene(ship);
+        var holdBlock = scene.Slices[0].Blocks.Where(b => b.SlotId.Contains(hold)).OrderByDescending(b => b.BoundsM.Width * b.BoundsM.Height).First();
+        var h = RodHit(scene, broadside: true, holdBlock.BoundsM.Center.X);
         float cargo = H(h, hold);
         Assert.That(cargo, Is.InRange(0.6f, 0.99f), $"{ship} cargo hold; sandsim Pass 2 leaves it at {sandsim}, at 1e5 J/kg it was destroyed");
         Assert.That(h.Values.Any(v => v <= 0f), Is.False, "nothing is destroyed");

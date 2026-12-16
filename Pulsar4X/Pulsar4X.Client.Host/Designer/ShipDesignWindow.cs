@@ -654,7 +654,9 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.Text("Density");
                 ImGui.TableNextColumn();
-                ImGui.Text(_armorSelection[_armorIndex].Density.ToString());
+                // The armour's resource's density, which its PartMat's agrees with (one source of truth).
+                var armorGood = _factionInfoDB.Data.CargoGoods.GetAny(_armorSelection[_armorIndex].ResourceID);
+                ImGui.Text(armorGood != null && armorGood.VolumePerUnit > 0 ? $"{armorGood.MassPerUnit / armorGood.VolumePerUnit:0} kg/m³" : "?");
 
                 ImGui.TableNextColumn();
                 ImGui.Text("Thickness");

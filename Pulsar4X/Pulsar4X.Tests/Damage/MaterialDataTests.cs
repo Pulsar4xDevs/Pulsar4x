@@ -230,15 +230,34 @@ public class MaterialDataTests
         Assert.That(library.Single(m => m.Key == MaterialKeys.DefaultMaterialId), Is.EqualTo(stainless));
     }
 
+    /// <summary>
+    /// One source of truth (all-in-3d phase E): each basemod armour's 3D material is its resource's PartMat, density and all;
+    /// armor.json gives no density of its own. (The resources' bulk densities, which the game charges armour mass by, still
+    /// differ for plastic and titanium: an open question for Jon.)
+    /// </summary>
     [Test]
-    public void ArmourComesFromItsResourcesPartMat_WithTheArmoursDensityAndSurface()
+    public void EveryArmour_IsItsResourcesPartMat_InDensityToo()
+    {
+        var store = Basemod();
+        var table = new MaterialTable(store);
+        Assert.That(store.Armor, Is.Not.Empty);
+        foreach (var armor in store.Armor.Values)
+        {
+            var partMat = MaterialTable.PartMatIdOf(store, armor.ResourceID);
+            Assert.That(partMat, Is.Not.Null, armor.UniqueID);
+            Assert.That(DamageMaterials.ForArmor(armor, table).DensityKgM3, Is.EqualTo(store.ParticleMaterials[partMat!].Density), armor.UniqueID);
+        }
+    }
+
+    [Test]
+    public void ArmourComesFromItsResourcesPartMat_DensityAndAll_WithTheArmoursSurface()
     {
         var store = Basemod();
         var table = new MaterialTable(store);
         var plastic = DamageMaterials.ForArmor(store.Armor["plastic-armor"], table);
         var delrin = DamageMaterials.FromShape(table.ProfileOf("plastic"));
         Assert.That(plastic.Key, Is.EqualTo("armor:plastic"));
-        Assert.That(plastic.DensityKgM3, Is.EqualTo(1175), "armor.json's density");
+        Assert.That(plastic.DensityKgM3, Is.EqualTo(delrin.DensityKgM3), "the Delrin PartMat's density, not armor.json's");
         Assert.That(plastic.Reflectivity, Is.EqualTo(0.05).Within(1e-6), "armor.json's surface");
         Assert.That(plastic.YieldStrengthPa, Is.EqualTo(delrin.YieldStrengthPa), "the Delrin PartMat");
         Assert.That(plastic.MeltingPointK, Is.EqualTo(delrin.MeltingPointK));

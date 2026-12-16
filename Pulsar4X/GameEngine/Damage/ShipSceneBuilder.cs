@@ -629,21 +629,20 @@ public static class DamageMaterials
     public const string ArmorKeyPrefix = "armor:";
 
     /// <summary>
-    /// The armour's profile: its resource's PartMat profile (the default material when the resource has none), with the armour's
-    /// own density when it gives one, and its own reflectivity: <see cref="ArmorBlueprint.PhotonReflectivityPeak"/> with the edge
+    /// The armour's profile: its resource's PartMat profile, density and all (all-in-3d phase E: one source of truth), or the default
+    /// material with the armour's own density when the resource has no PartMat; and the armour's own reflectivity: <see cref="ArmorBlueprint.PhotonReflectivityPeak"/> with the edge
     /// from the <see cref="ArmorBlueprint.PhotonReflectivity"/> band, nothing reflected at and below WavelengthMin_nm, the full
     /// reflectivity from WavelengthAverage_nm up (<see cref="MaterialProfile.ReflectivityAt"/>; WavelengthMax_nm is not used).
     /// </summary>
     public static MaterialProfile ForArmor(ArmorBlueprint armor, MaterialTable table)
     {
-        var plain = MaterialTable.PartMatIdOf(table.Data, armor.ResourceID) != null
-            ? table.ProfileOf(armor.ResourceID)
-            : table.PartMatProfile(MaterialKeys.DefaultMaterialId);
+        bool hasPartMat = MaterialTable.PartMatIdOf(table.Data, armor.ResourceID) != null;
+        var plain = hasPartMat ? table.ProfileOf(armor.ResourceID) : table.PartMatProfile(MaterialKeys.DefaultMaterialId);
         var profile = FromShape(plain);
         return profile with
         {
             Key = ArmorKeyPrefix + (string.IsNullOrEmpty(armor.ResourceID) ? armor.UniqueID : armor.ResourceID),
-            DensityKgM3 = armor.Density > 0 ? armor.Density : profile.DensityKgM3,
+            DensityKgM3 = !hasPartMat && armor.Density > 0 ? armor.Density : profile.DensityKgM3,
             Reflectivity = (double)(decimal)armor.PhotonReflectivityPeak, // through decimal: the data's 0.6, not the float's 0.60000002
             ReflectivityOnsetNm = armor.PhotonReflectivity?.WavelengthMin_nm ?? 0,
             ReflectivityFullNm = armor.PhotonReflectivity?.WavelengthAverage_nm ?? 0,

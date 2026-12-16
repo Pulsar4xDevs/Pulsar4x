@@ -5,7 +5,6 @@
       "UniqueID": "stainless-steel-armor",
       "ResourceID": "stainless-steel",
       "Albedo": 0.55,
-      "Density": "7900",
       "PhotonReflectivity": {
         "WavelengthMin_nm": 200,
         "WavelengthAverage_nm": 1000,
@@ -20,7 +19,6 @@
       "UniqueID": "plastic-armor",
       "ResourceID": "plastic",
       "Albedo": 0.3,
-      "Density": "1175",
       "PhotonReflectivity": {
         "WavelengthMin_nm": 100,
         "WavelengthAverage_nm": 300,
@@ -35,7 +33,6 @@
       "UniqueID": "aluminium-armor",
       "ResourceID": "aluminium",
       "Albedo": 0.6,
-      "Density": "2700",
       "PhotonReflectivity": {
         "WavelengthMin_nm": 100,
         "WavelengthAverage_nm": 200,
@@ -50,7 +47,6 @@
       "UniqueID": "titanium-armor",
       "ResourceID": "titanium",
       "Albedo": 0.5,
-      "Density": "4540",
       "PhotonReflectivity": {
         "WavelengthMin_nm": 200,
         "WavelengthAverage_nm": 1200,
