@@ -91,7 +91,8 @@ public static class ShipSceneBuilder
 
     /// <summary>
     /// The 3D solids of one part alone, as a ship's scene builds them, centred on the origin at a <paramref name="lengthM"/> ×
-    /// <paramref name="widthM"/> footprint, unturned, with no hull to cap it and nothing stored. For the Component Designer's 3D view.
+    /// <paramref name="widthM"/> footprint, unturned, with no hull to cap it and nothing stored; its Round spheres true balls
+    /// (<see cref="RoundBalls"/>). For the Component Designer's 3D view.
     /// </summary>
     public static List<ModuleVolume3D> BuildForComponent(ComponentDesign component, ComponentShapeSpec shape, double lengthM, double widthM, ModDataStore data)
     {
@@ -102,6 +103,8 @@ public static class ShipSceneBuilder
         AddComponent(new List<SceneBlock>(), new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance), volumes,
             new HashSet<ModuleVolume3D>(ReferenceEqualityComparer.Instance), new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal),
             new MaterialTable(data), data, null, placement, component, shape, Math.PI * cap / 4);
+        RoundBalls(volumes, new HashSet<ModuleVolume3D>(ReferenceEqualityComparer.Instance),
+            new Dictionary<string, ComponentDesign> { [placement.SlotId] = component }, data);
         return volumes;
     }
 

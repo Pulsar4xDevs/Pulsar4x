@@ -624,6 +624,13 @@ public class Designer3DTests
         Assert.That(template.Shape!.Zones.Single(z => z.Id == zoneId).Round, Is.True);
         var zone = ShapeDrives.Resolve(template.Shape, null).Zones.Single(z => z.Id == zoneId);
         Assert.That(zone.W * template.Shape.Envelope.Aspect, Is.EqualTo(zone.H).Within(1e-9), "square in the plan");
+        // The Component Designer's 3D view, at a footprint flatter than the envelope (as a small sensor's is laid out).
+        var draft = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>()).Draft;
+        var preview = ShipSceneBuilder.BuildForComponent(draft, ShapeDrives.Resolve(template.Shape, null), 0.2, 1.6, _store)
+            .Where(v => v.ZoneId == zoneId).Select(v => v.Solid!).Distinct().ToList();
+        Assert.That(preview, Is.Not.Empty);
+        Assert.That(preview.All(b => Math.Abs(b.WidthM - b.LengthM) < 1e-6 * b.LengthM && Math.Abs(b.HeightM - b.LengthM) < 1e-6 * b.LengthM), Is.True,
+            "a ball in the Component Designer too");
         if (ship == null)
             return;
         var scene = ShipSceneBuilder.BuildForDesign(Stock(ship), _store)!;
