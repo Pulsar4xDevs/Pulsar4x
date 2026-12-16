@@ -67,6 +67,28 @@ public static class ShipSceneBuilder
         ship.TryGetDataBlob<CargoStorageDB>(out var cargo);
 
         var layout = LayoutFor(design, instances, data);
+        return Build(design, layout, slot => instances.BySlot.TryGetValue(slot, out var instance) ? instance.Design : null, data, cargo);
+    }
+
+    /// <summary>
+    /// The scene of a design as drawn up, before any ship is built: every part the design's layout places, at full health, with
+    /// empty stores. For views of a design (the ship designer's 3D view); a ship's own hits use <see cref="Build(Entity)"/>.
+    /// Null when the design has no layout.
+    /// </summary>
+    public static ShipScene? BuildForDesign(ShipDesign design, ModDataStore data)
+    {
+        var layout = design.GetOrCreateLayout(data);
+        if (layout == null)
+            return null;
+        var parts = new Dictionary<string, ComponentDesign>(StringComparer.Ordinal);
+        foreach (var slot in ShipDesignLayout.SlotInputs(design, data))
+            parts[slot.SlotId] = design.Components.First(c => c.design.UniqueID == slot.ComponentDesignId).design;
+        return Build(design, layout, slot => parts.TryGetValue(slot, out var part) ? part : null, data, null);
+    }
+
+    /// <summary>The scene of <paramref name="design"/> laid out as <paramref name="layout"/>, each slot holding the part <paramref name="partOf"/> gives (null: lost).</summary>
+    static ShipScene Build(ShipDesign design, ShipLayout layout, Func<string, ComponentDesign?> partOf, ModDataStore data, CargoStorageDB? cargo)
+    {
         var table = new MaterialTable(data);
         var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal);
         var blocks = new List<SceneBlock>();
@@ -81,12 +103,13 @@ public static class ShipSceneBuilder
 
         foreach (var placement in layout.Slots)
         {
-            if (!instances.BySlot.TryGetValue(placement.SlotId, out var instance) || instance.Design.UniqueID != placement.ComponentDesignId)
+            var part = partOf(placement.SlotId);
+            if (part == null || part.UniqueID != placement.ComponentDesignId)
                 continue; // lost or swapped since the layout was made
             placed.Add(placement.RectM);
-            live.Add((placement.SlotId, instance.Design));
-            AddComponent(blocks, stored, volumes, storedVolumes, materials, table, data, cargo, placement, instance.Design,
-                ShipDesignLayout.ShapeOf(instance.Design, data), depth);
+            live.Add((placement.SlotId, part));
+            AddComponent(blocks, stored, volumes, storedVolumes, materials, table, data, cargo, placement, part,
+                ShipDesignLayout.ShapeOf(part, data), depth);
         }
 
         var outline = layout.ArmorOutlineM;

@@ -5,6 +5,8 @@ using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
@@ -194,6 +196,14 @@ namespace Pulsar4X.Client
         readonly LayoutStylePanel _rules = new();
         bool _showRules;
 
+        // The 3D view (view only): the design's damage scene as a model, made again when the layout or the armour changes.
+        bool _show3D;
+        readonly Model3DView _view3D = new();
+        ReplayModel3D? _model3D;
+        ShipLayout? _model3DLayout;
+        (string? ArmorId, float Thickness) _model3DArmor;
+        string? _model3DDesignId;
+
         // Zoom and pan of the plan on top of the fit; panning is under way from a drag of empty space or the middle button.
         PlanViewport _view = PlanViewport.Fit;
         bool _panning;
@@ -237,7 +247,16 @@ namespace Pulsar4X.Client
             float checkWidth = _showRules ? Math.Clamp(avail.X * 0.4f, 260f, 440f) : Math.Clamp(avail.X * 0.3f, 160f, 360f);
             var canvasSize = new Vector2(Math.Max(80f, avail.X - checkWidth - style.ItemSpacing.X), avail.Y);
 
-            edited |= Canvas(design, data, layout, canvasSize);
+            if (_show3D)
+            {
+                if (ImGui.BeginChild("##ship-layout-3d", canvasSize))
+                    Canvas3D(design, data, layout, canvasSize);
+                ImGui.EndChild();
+            }
+            else
+            {
+                edited |= Canvas(design, data, layout, canvasSize);
+            }
             ImGui.SameLine();
             if (ImGui.BeginChild("##ship-layout-check", new Vector2(checkWidth, avail.Y), ImGuiChildFlags.Borders))
             {
@@ -255,6 +274,12 @@ namespace Pulsar4X.Client
         bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction)
         {
             bool edited = false;
+            if (ImGui.Button(_show3D ? "3D##layout-view" : "2D##layout-view"))
+                _show3D = !_show3D;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(_show3D ? "Showing the ship in 3D (view only). Click for the 2D plan, where parts can be moved."
+                                         : "Showing the 2D plan. Click for the ship in 3D (view only: hull, armour and every part's solids).");
+            ImGui.SameLine();
             var choices = ShipDesignLayout.StyleChoices(faction?.LayoutStyles);
             string current = ShipDesignLayout.StyleFor(design.LayoutStyleId, faction?.LayoutStyles).Id;
             int index = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
@@ -345,6 +370,34 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Expanded ? "Give the layout view back its normal height." : "Give the layout view most of the designer window.");
             return edited;
+        }
+
+        /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
+        void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)
+        {
+            if (data == null)
+            {
+                ImGui.TextDisabled("No game data: the 3D view needs the component shapes.");
+                return;
+            }
+            var armor = (design.Armor.type?.UniqueID, design.Armor.thickness);
+            bool otherDesign = _model3DDesignId != design.UniqueID;
+            if (_model3D == null || !ReferenceEquals(_model3DLayout, layout) || armor != _model3DArmor || otherDesign)
+            {
+                var scene = ShipSceneBuilder.BuildForDesign(design, data);
+                _model3D = scene != null ? DesignModel3D.From(scene) : null;
+                _model3DLayout = layout;
+                _model3DArmor = armor;
+                _model3DDesignId = design.UniqueID;
+            }
+            if (_model3D == null)
+            {
+                ImGui.TextDisabled("Add components to lay the ship out.");
+                return;
+            }
+            _view3D.Display("ship-design", _model3D, size,
+                FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, hull diameter {_model3D.HeightM:0.#} m, {_model3D.Modules.Count} parts"),
+                otherDesign);
         }
 
         void Refresh(ShipDesign design, ModDataStore? data, ShipLayout layout)
