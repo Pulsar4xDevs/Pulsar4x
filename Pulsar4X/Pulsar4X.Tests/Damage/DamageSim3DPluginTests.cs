@@ -101,11 +101,13 @@ public class DamageSim3DPluginTests
             ("blast", new DamageEvent[] { new BlastHit(fromPort, 3e8, 1, "test-missile") }),
         };
         var timings = new System.Collections.Generic.List<string>();
+        int hurt = 0;
         foreach (var (name, events) in batches)
         {
             var watch = Stopwatch.StartNew();
             var applied = _game.Damage.ResolveAndApply(ship, events);
             timings.Add($"{name} {watch.Elapsed.TotalMilliseconds:F1} ms");
+            hurt += applied.ComponentsDamaged + applied.ComponentsDestroyed;
             Assert.That(applied.Result.EngineId, Is.EqualTo(EngineId), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
             Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
             Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f && c.NewHealth <= c.PriorHealth), Is.True);
@@ -113,7 +115,8 @@ public class DamageSim3DPluginTests
             Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineBlob, Is.Not.Null.And.Not.Empty);
         }
         TestContext.Progress.WriteLine($"DamageSim3D gas={gas} on '{_design.Name}': " + string.Join(", ", timings));
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Any(c => c.HealthPercent < 1f), Is.True, "the hits did damage");
+        // Counted from the applications: a destroyed component leaves the ship, so the survivors alone may show nothing.
+        Assert.That(hurt, Is.GreaterThan(0), "the hits did damage");
 
         var record = _game.Damage.Replays.Snapshot().Last();
         Assert.That(record.EngineId, Is.EqualTo(EngineId));
