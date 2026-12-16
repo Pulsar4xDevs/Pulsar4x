@@ -222,7 +222,7 @@ namespace Pulsar4X.Storage
         /// Starting cargo of a component design is one instance per count.
         /// A stored design object is not a part the yard can mount.
         /// </summary>
-        internal static void AddStartingCount(Entity entity, ICargoable item, int amount)
+        public static void AddStartingCount(Entity entity, ICargoable item, int amount)
         {
             if (item is Pulsar4X.Components.ComponentDesign design)
             {
