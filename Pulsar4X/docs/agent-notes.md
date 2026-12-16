@@ -276,3 +276,14 @@ Lesson for steering a missile onto the ground: resolve the strike from a predict
 ### A mod's partial edit resets the entry's number and bool fields
 
 2026-12-14. Seen on `mod-data-cleanup` while splitting iodine from hydrogen sulphide. `ModLoader.ApplyModGeneric` copies every non-null property of an edit onto the existing entry. A `double`, `int` or `bool` is never null, so an edit that names only `Weight` of a gas also sets its `BoilingPoint`, `MeltingPoint`, `MinGravity` and the rest to 0 or false. `GasIdMigrationTests.AModThatEditsAnOldId_EditsTheRenamedGas` only checks a string field is kept. The new gas fields `MinTemperature` and `TraceOnly` are nullable to avoid it. Fix would be to apply only the fields present in the JSON payload. Not fixed.
+
+### A ship on an inclined OrbitDB: its velocity gains a radial part while its radius stays fixed
+
+2026-12-16, job strike-followups-2. In the Orbital Strike QA start (the frigate's orbit is inclined to the colony's latitude, built by
+`OrbitDB.FromVector`), `GroundStrike.TryGetGeometry` (position from `PositionDB`, velocity from `MoveMath.GetRelativeFutureVelocity`)
+gives r = 7,015,100 m and a horizontal 7,538 m/s at the start, then r = 6,995,036 m (20 km lower) and the same speed with a radial
+part of -8, -16, -24 m/s on the next three seconds, while r stays at 6,995,036. So position and velocity of an `OrbitDB` ship do not
+agree for an inclined orbit. Ground attack missiles launched from it on successive seconds start on different orbits and pick
+coast times 86 to 89 min apart by more than their launch times. Seen with a throwaway probe; look at the inclined case of the
+OrbitDB position and velocity (OrbitalMath or `MoveMath`). Not changed.
+

@@ -571,19 +571,22 @@ namespace Pulsar4X.Client
             var bodyPos = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<PositionDB>();
             double bodyRadius = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM;
             // Until a strike on an installation keeps a replay of the colony (a beam's pulses on open ground keep none; the colony's
-            // turret's hits on the frigate keep the frigate's). The ground attack missile launches when the colony comes round into its
-            // window (about an hour and a half in) and flies down for about ten minutes; until then the clock runs a minute a step.
+            // turret's hits on the frigate keep the frigate's). The ground attack missile launches at once and coasts round (launch now,
+            // burn later: the colony is too close for a burn now) to its de-orbit burn about an hour and a half on, then flies down for
+            // about ten minutes; while it coasts the clock runs a minute a step.
             Entity? flown = null;
             double fastest = 0;
             for (int i = 0; i < 3000 && !game.Damage.Replays.Snapshot().Any(r => r.TargetId == colony.Id); i++)
             {
                 var flying = missile ? ship.Manager!.GetAllDataBlobsOfType<Pulsar4X.Weapons.MissileGuidanceDB>().FirstOrDefault(m => m.LaunchedById == ship.Id) : null;
-                StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(missile && flying == null && flown == null ? 60 : 2));
+                bool coasting = flying?.BurnAt is { } burnAt && burnAt > game.TimePulse.GameGlobalDateTime.AddSeconds(90);
+                StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(missile && (coasting || (flying == null && flown == null)) ? 60 : 2));
                 impacts = colony.TryGetDataBlob<ColonyStrikeDB>(out var st) ? st.Impacts : 0;
                 if (flying?.OwningEntity is { IsValid: true } m)
                 {
                     if (flown == null)
-                        Log(FormattableString.Invariant($"Launched at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}, {(m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km from the colony"));
+                        Log(FormattableString.Invariant($"Launched at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}, {(m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km from the colony")
+                            + (flying.BurnAt is { } at ? FormattableString.Invariant($", coasting to its de-orbit burn at {at:HH:mm:ss} ({flying.PlannedBurn.Length():0} m/s)") : ""));
                     flown = m;
                     double speed = m.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
                     fastest = Math.Max(fastest, speed);
@@ -595,7 +598,7 @@ namespace Pulsar4X.Client
             if (missile)
             {
                 Log(FormattableString.Invariant($"Fastest {fastest:0} m/s"));
-                foreach (var line in ship.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var shipBook) ? shipBook.Entries.Where(e => e.Text.Contains("Ground Attack")).Take(4) : Enumerable.Empty<GameEngine.Engine.Orders.ShipLogEntry>())
+                foreach (var line in ship.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var shipBook) ? shipBook.Entries.Where(e => e.Text.Contains("Ground Attack")).Take(10) : Enumerable.Empty<GameEngine.Engine.Orders.ShipLogEntry>())
                     Log("   " + line.Text);
             }
             var record = colony.TryGetDataBlob<ColonyStrikeDB>(out var r) ? r : null;

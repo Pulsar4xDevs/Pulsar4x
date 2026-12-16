@@ -33,7 +33,7 @@ namespace Pulsar4X.Weapons
         /// <paramref name="fireControlId"/> for updates. Without one (point defence) the target as seen now.
         /// </summary>
         public static Entity? LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count,
-            FireControlTrack? track = null, string? fireControlId = null, string? aimSlotId = null)
+            FireControlTrack? track = null, string? fireControlId = null, string? aimSlotId = null, DateTime? strikeAt = null)
         {
             if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign) || !missileDesign.CanTarget(targetEntity))
                 return null;
@@ -55,7 +55,7 @@ namespace Pulsar4X.Weapons
             GroundAttackGuidance.LaunchPlan? groundPlan = null;
             if (GroundStrike.IsGroundTarget(targetEntity))
             {
-                groundPlan = GroundAttackGuidance.PlanFor(launchingEntity, targetEntity, missileDesign, launchSpeed);
+                groundPlan = GroundAttackGuidance.PlanFor(launchingEntity, targetEntity, missileDesign, launchSpeed, strikeAt);
                 if (groundPlan == null)
                     return null;
             }
@@ -69,13 +69,30 @@ namespace Pulsar4X.Weapons
 
             if (groundPlan is { } plan)
             {
-                // The kick along the planned burn, the engine the rest (or back, when the kick alone is more than the plan).
-                var dir = Vector3.Normalise(plan.DeltaV);
-                newtmovedb.CurrentVector_ms = parentVelocity + dir * launchSpeed;
-                newtmovedb.ActionOnDateTime = atDatetime;
-                newtmovedb.ManuverDeltaV = plan.DeltaV - dir * launchSpeed;
-                guidance.BoostDeltaV_ms = newtmovedb.ManuverDeltaV.Length();
-                guidance.Facing = dir;
+                if (plan.CoastS > 0)
+                {
+                    // Launch now, burn later: the kick against its path, then it coasts to its de-orbit burn.
+                    var back = -Vector3.Normalise(parentVelocity);
+                    newtmovedb.CurrentVector_ms = parentVelocity + back * launchSpeed;
+                    newtmovedb.ActionOnDateTime = atDatetime;
+                    newtmovedb.ManuverDeltaV = Vector3.Zero;
+                    guidance.BurnAt = atDatetime + TimeSpan.FromSeconds(plan.CoastS);
+                    guidance.PlannedBurn = plan.DeltaV;
+                    guidance.BoostDeltaV_ms = plan.DeltaV.Length();
+                    guidance.Facing = back;
+                    guidance.Phase = MissileGuidancePhase.Coast;
+                    guidance.MaxFlightTime_s = Math.Max(guidance.MaxFlightTime_s, plan.StrikeInS + 3600);
+                }
+                else
+                {
+                    // The kick along the planned burn, the engine the rest (or back, when the kick alone is more than the plan).
+                    var dir = Vector3.Normalise(plan.DeltaV);
+                    newtmovedb.CurrentVector_ms = parentVelocity + dir * launchSpeed;
+                    newtmovedb.ActionOnDateTime = atDatetime;
+                    newtmovedb.ManuverDeltaV = plan.DeltaV - dir * launchSpeed;
+                    guidance.BoostDeltaV_ms = newtmovedb.ManuverDeltaV.Length();
+                    guidance.Facing = dir;
+                }
                 guidance.GroundAttack = true;
                 guidance.GroundMissM = plan.Fall.MissM;
                 guidance.GroundAccuracyM = GroundAttackGuidance.AccuracyM(missileDesign, launchingEntity);
@@ -85,6 +102,9 @@ namespace Pulsar4X.Weapons
                 guidance.FireControlId = fireControlId;
                 CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
                 ShipCombatLog.NoteMissilesFired(launchingEntity, targetEntity, missileDesign.Name, count, atDatetime);
+                if (plan.CoastS > 0)
+                    ShipCombatLog.NoteMissileReport(missile, FormattableString.Invariant(
+                        $"coasting to its burn in {plan.CoastS / 60:0} min; it strikes {ShipCombatLog.TargetNameForLauncher(missile, targetEntity)} in about {plan.StrikeInS / 60:0} min."), atDatetime);
                 return missile;
             }
 
@@ -130,15 +150,15 @@ namespace Pulsar4X.Weapons
         /// (<see cref="GroundAttackGuidance.PlanFor"/>).
         /// </summary>
         public static bool InLaunchRange(Entity launchingEntity, MissileLauncherAtb launcher, OrdnanceDesign design, TargetEstimate estimate, Entity target,
-            out double interceptTime_s)
+            out double interceptTime_s, DateTime? strikeAt = null)
         {
             interceptTime_s = double.PositiveInfinity;
-            // A colony from orbit: in range when a ground attack missile has a launch plan onto it (the track's age does not matter,
-            // it does not move).
+            // A colony from orbit: in range when a ground attack missile has a launch plan onto it, now or by coasting first, at the
+            // fire control's strike time when it has one (the track's age does not matter, it does not move).
             if (GroundStrike.IsGroundTarget(target))
             {
-                var plan = GroundAttackGuidance.PlanFor(launchingEntity, target, design, launcher.LaunchSpeedFor(design.WetMass));
-                interceptTime_s = plan?.Fall.TimeS ?? double.PositiveInfinity;
+                var plan = GroundAttackGuidance.PlanFor(launchingEntity, target, design, launcher.LaunchSpeedFor(design.WetMass), strikeAt);
+                interceptTime_s = plan?.StrikeInS ?? double.PositiveInfinity;
                 return plan != null;
             }
             DateTime now = launchingEntity.StarSysDateTime;

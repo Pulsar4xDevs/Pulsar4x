@@ -48,46 +48,44 @@ public class GroundAttackMissileTests
         SetTargetFireControlOrder.CreateCommand(game, game.TimePulse.GameGlobalDateTime, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, warehouse.SlotId);
         SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
 
-        // It launches when the colony comes round into its window (about an hour in: the frigate starts too close to it) and
-        // flies down for about ten minutes.
-        Entity? first = null;
-        double launchedAt = 0, top = 0, last = 0, miss = 0, accuracy = 0;
-        string? aim = null;
+        // The frigate starts too close for a burn now: its fire control launches at once on a coast plan (strike follow-ups 2, item 2),
+        // and the missiles come round, burn and fly down. Each is followed; the one that strikes first is checked.
+        var flights = new Dictionary<int, (double Top, double Last, double Miss, double Accuracy, string? Aim)>();
+        double launchedAt = 0;
         var start = game.TimePulse.GameGlobalDateTime;
         for (int i = 0; i < 8000 && !colony.HasDataBlob<ColonyStrikeDB>(); i++)
         {
             game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
             game.TimePulse.WaitUntilStopped();
-            first ??= ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().FirstOrDefault(g => g.LaunchedById == ship.Id)?.OwningEntity;
-            if (first == null || !first.IsValid)
-                continue;
-            var guidance = first.GetDataBlob<MissileGuidanceDB>();
-            if (launchedAt == 0)
-                launchedAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
-            double speed = first.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
-            top = Math.Max(top, speed);
-            last = speed;
-            miss = guidance.GroundMissM;
-            aim = guidance.AimSlotId;
-            accuracy = guidance.GroundAccuracyM;
+            foreach (var guidance in ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.LaunchedById == ship.Id && g.OwningEntity.IsValid))
+            {
+                if (launchedAt == 0)
+                    launchedAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
+                double speed = guidance.OwningEntity.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+                flights.TryGetValue(guidance.OwningEntity.Id, out var f);
+                flights[guidance.OwningEntity.Id] = (Math.Max(f.Top, speed), speed, guidance.GroundMissM, guidance.GroundAccuracyM, guidance.AimSlotId);
+            }
         }
-
+        var struck = flights.FirstOrDefault(kv => !(game.GlobalManager.TryGetGlobalEntityById(kv.Key, out var e) && e.IsValid));
+        var (top, last, miss, accuracy, aim) = struck.Value;
         var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
-        foreach (var line in log.Where(l => l.Contains("Ground Attack")).Take(6))
+        foreach (var line in log.Where(l => l.Contains("Ground Attack")).Take(14))
             TestContext.Out.WriteLine(line);
         foreach (var line in colony.GetDataBlob<ShipLogDB>().Entries.TakeLast(2))
             TestContext.Out.WriteLine(line.Text);
         TestContext.Out.WriteLine($"launched {launchedAt:0} s in; fastest {top:0} m/s, {last:0} m/s at the top of the air; last predicted miss {miss:0} m; aimed at {aim}");
 
-        Assert.That(first, Is.Not.Null, "the fire control launched it");
+        Assert.That(flights, Is.Not.Empty, "the fire control launched it");
+        Assert.That(launchedAt, Is.LessThan(5), "at once, on a coast plan");
+        Assert.That(log.Any(l => l.Contains("coasting to its burn")) && log.Any(l => l.Contains("de-orbit burn")), Is.True);
         Assert.That(aim, Is.EqualTo(warehouse.SlotId), "the fire control's aim slot is carried");
         Assert.That(log.Any(l => l.Contains("braking for")), Is.True, "it braked");
-        // Casing-safe (the default): it would brake to 90 % of the fastest its casing survives at; this missile's fuel runs out first,
-        // a little above that, still under the casing's limit.
+        // Casing-safe (the default): it would brake to 90 % of the fastest its casing survives at; this missile's fuel runs out first.
         double safe = GroundAttackGuidance.SafeEntrySpeedMs(ga, GroundStrike.BodyOf(colony)!, game.StartingGameData);
         TestContext.Out.WriteLine($"casing survives {safe:0} m/s, brakes to {safe * GroundAttackGuidance.CasingSafeMargin:0} m/s");
         Assert.That(top - last, Is.GreaterThan(2000), "the brake took more than 2 km/s off");
-        Assert.That(last, Is.LessThan(safe), "under the speed its casing survives at");
+        Assert.That(last, Is.LessThan(safe * 1.1), "about the speed its casing survives at (the limit is the worst of three angles)");
+        Assert.That(log.Any(l => l.Contains("nothing reached the ground")), Is.False, "its casing held");
         Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
         Assert.That(log.Any(l => l.Contains("struck")), Is.True);
         Assert.That(miss, Is.LessThan(GroundAttackGuidance.TerminalAimM * 2), "the terminal reserve brought it down on the aim");
@@ -244,5 +242,54 @@ public class GroundAttackMissileTests
         TestContext.Out.WriteLine($"on the warehouse of 400: {perfect} at 3 m (the old perfect guidance), {homing} with an active seeker, {plain} inertial only");
         Assert.That(perfect, Is.GreaterThan(homing));
         Assert.That(homing, Is.GreaterThan(plain));
+    }
+
+    /// <summary>
+    /// Strike follow-ups 2, item 2b: launch now, strike later. With a strike time on the fire control (185 min on, later than its earliest
+    /// strike at about 100 min), the frigate still launches at once; the missile coasts round, burns, and comes into the air at that time
+    /// or at its first chance after (the colony comes into reach once an orbit, about every 93 min: here at about 192 min).
+    /// </summary>
+    [Test]
+    public void AStrikeTime_LaunchesNow_AndTheMissileComesRoundToStrikeThen()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
+        game.Settings.EnforceSingleThread = true;
+        var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+        var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        var ga = game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>().MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+            .Select(c => c.GetAbilityState<FireControlAbilityState>())
+            .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
+        var tube = fc.GetChildrenInstances()[0];
+        Assert.That(tube.GetAbilityState<WeaponState>().AssignOrdnance(ga), Is.True);
+
+        var start = game.TimePulse.GameGlobalDateTime;
+        var earliest = GroundAttackGuidance.PlanFor(ship, colony, ga, tube.Design.GetAttribute<MissileLauncherAtb>().LaunchSpeedFor(ga.WetMass));
+        Assert.That(earliest, Is.Not.Null);
+        var strikeAt = start + TimeSpan.FromMinutes(185);
+        TestContext.Out.WriteLine($"earliest strike in {earliest!.Value.StrikeInS / 60:0} min (coast {earliest.Value.CoastS / 60:0} min); asked for in 185 min");
+        Assert.That(earliest.Value.StrikeInS, Is.LessThan(185 * 60), "the asked time is later than the earliest");
+
+        SetTargetFireControlOrder.CreateCommand(game, start, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, null, strikeAt);
+        SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
+        double launchedAt = -1;
+        for (int i = 0; i < 4 * 3600 && !colony.HasDataBlob<ColonyStrikeDB>(); i++)
+        {
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+            game.TimePulse.WaitUntilStopped();
+            if (launchedAt < 0 && ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == ship.Id))
+                launchedAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
+        }
+        double struckAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
+        var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
+        foreach (var line in log.Where(l => l.Contains("Ground Attack")).Take(8))
+            TestContext.Out.WriteLine(line);
+        TestContext.Out.WriteLine($"launched {launchedAt:0} s in, struck {struckAt / 60:0.0} min in");
+        Assert.That(fc.GroundStrikeAt, Is.EqualTo(strikeAt), "the fire control keeps the strike time");
+        Assert.That(launchedAt, Is.InRange(0, 5), "launched at once");
+        Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
+        Assert.That(struckAt, Is.GreaterThanOrEqualTo(185 * 60 - 60), "not before the strike time");
+        Assert.That(struckAt, Is.LessThan(185 * 60 + 20 * 60), "and at the first chance after it");
     }
 }

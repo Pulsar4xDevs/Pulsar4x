@@ -188,6 +188,7 @@ namespace Pulsar4X.Weapons
         /// <item>Else it starts braking when <see cref="GroundAttackGuidance.BrakeNow"/> says so, or, every
         /// <see cref="GroundAttackGuidance.CourseCheckS"/> while not burning, burns the course correction.</item>
         /// </list>
+        /// Launched to burn later (<see cref="MissileGuidanceDB.BurnAt"/>), it only coasts until then, and then burns its de-orbit burn.
         /// It self-destructs at its flight time limit, or when it no longer flies about the colony's body.
         /// </summary>
         static void FlyGroundAttack(Entity missile, MissileGuidanceDB db, Entity colony, DateTime now, Game game)
@@ -283,47 +284,66 @@ namespace Pulsar4X.Weapons
             var motor = new GroundAttackGuidance.Motor(tank?.ThrustInNewtons ?? 0, tank?.ExhaustVelocity ?? 0);
             bool hasDv = dvLeft > ThrustToTargetCmd.MinDeltaV_ms;
 
-            // Its brake: down to the speed it brakes to (casing-safe or none), of all it has but the terminal reserve.
-            double brakeDv = GroundAttackGuidance.BrakeAmount(p, v, ground, GroundAttackGuidance.BrakeDv(dvLeft));
-            bool brakes = brakeDv > ThrustToTargetCmd.MinDeltaV_ms;
-            if (!db.Braking && hasDv && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakes ? brakeDv : 0))
+            if (db.BurnAt is { } burnAt)
             {
-                db.Braking = true;
-                ShipCombatLog.NoteMissileReport(missile, brakes
-                    ? $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s."
-                    : $"on its terminal run at {name} at {v.Length():0} m/s, not braking.", now);
-            }
-            if (db.Braking)
-            {
-                var burn = Vector3.Zero;
-                if (brakes)
+                // Launched to burn later: it coasts, then burns its de-orbit burn, planned again from where it is.
+                if (now >= burnAt)
                 {
-                    // Against its path, tilted by the correction the prediction with the brake asks for.
-                    var fix = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, braking: true);
-                    if (fall.ComesDown)
-                        db.GroundMissM = fall.MissM;
-                    burn = fix - Vector3.Normalise(v) * Math.Max(0, brakeDv - fix.Length());
-                }
-                else if (hasDv)
-                {
-                    // The brake is done: the terminal reserve corrects, every second.
-                    burn = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, terminal: true);
-                    if (fall.ComesDown)
-                        db.GroundMissM = fall.MissM;
-                }
-                move.ManuverDeltaV = burn;
-                move.ActionOnDateTime = now;
-            }
-            else if (!burning && hasDv && now >= db.NextCourseCheck)
-            {
-                db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
-                var dv = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall);
-                if (fall.ComesDown)
-                    db.GroundMissM = fall.MissM;
-                if (dv.Length() > 0)
-                {
-                    move.ManuverDeltaV = dv;
+                    var plan = GroundAttackGuidance.Plan(p, v, ground, motor, massNow, dvLeft, 0);
+                    var burn = plan?.DeltaV ?? db.PlannedBurn;
+                    move.ManuverDeltaV = burn;
                     move.ActionOnDateTime = now;
+                    db.BurnAt = null;
+                    db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                    if (plan is { } planned)
+                        db.GroundMissM = planned.Fall.MissM;
+                    ShipCombatLog.NoteMissileReport(missile, $"de-orbit burn for {name}: {burn.Length():0} m/s" + (plan == null ? " (as planned at launch)." : $" (planned at launch: {db.PlannedBurn.Length():0} m/s)."), now);
+                }
+            }
+            else
+            {
+                // Its brake: down to the speed it brakes to (casing-safe or none), of all it has but the terminal reserve.
+                double brakeDv = GroundAttackGuidance.BrakeAmount(p, v, ground, GroundAttackGuidance.BrakeDv(dvLeft));
+                bool brakes = brakeDv > ThrustToTargetCmd.MinDeltaV_ms;
+                if (!db.Braking && hasDv && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakes ? brakeDv : 0))
+                {
+                    db.Braking = true;
+                    ShipCombatLog.NoteMissileReport(missile, brakes
+                        ? $"braking for {name}: {brakeDv:0} m/s against {v.Length():0} m/s."
+                        : $"on its terminal run at {name} at {v.Length():0} m/s, not braking.", now);
+                }
+                if (db.Braking)
+                {
+                    var burn = Vector3.Zero;
+                    if (brakes)
+                    {
+                        // Against its path, tilted by the correction the prediction with the brake asks for.
+                        var fix = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, braking: true);
+                        if (fall.ComesDown)
+                            db.GroundMissM = fall.MissM;
+                        burn = fix - Vector3.Normalise(v) * Math.Max(0, brakeDv - fix.Length());
+                    }
+                    else if (hasDv)
+                    {
+                        // The brake is done: the terminal reserve corrects, every second.
+                        burn = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, terminal: true);
+                        if (fall.ComesDown)
+                            db.GroundMissM = fall.MissM;
+                    }
+                    move.ManuverDeltaV = burn;
+                    move.ActionOnDateTime = now;
+                }
+                else if (!burning && hasDv && now >= db.NextCourseCheck)
+                {
+                    db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                    var dv = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall);
+                    if (fall.ComesDown)
+                        db.GroundMissM = fall.MissM;
+                    if (dv.Length() > 0)
+                    {
+                        move.ManuverDeltaV = dv;
+                        move.ActionOnDateTime = now;
+                    }
                 }
             }
 

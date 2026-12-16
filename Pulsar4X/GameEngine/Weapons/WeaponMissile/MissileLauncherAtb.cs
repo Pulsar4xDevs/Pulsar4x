@@ -104,7 +104,7 @@ namespace Pulsar4X.Weapons
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
             var fc = state.ParentState as FireControlAbilityState;
-            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance, count, fc?.Track, fc?.ID, fc?.AimSlotId);
+            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance, count, fc?.Track, fc?.ID, fc?.AimSlotId, fc?.GroundStrikeAt);
         }
 
         /// <summary>
@@ -117,7 +117,7 @@ namespace Pulsar4X.Weapons
             var ordnance = state.AssignedOrdnance;
             if (ordnance == null || !launchingEntity.Manager!.TryGetGlobalEntityById(track.TargetId, out var target) || !target.IsValid)
                 return true;
-            return MissileProcessor.InLaunchRange(launchingEntity, this, ordnance, track.Estimate, target, out _);
+            return MissileProcessor.InLaunchRange(launchingEntity, this, ordnance, track.Estimate, target, out _, (state.ParentState as FireControlAbilityState)?.GroundStrikeAt);
         }
 
         /// <summary>
@@ -127,7 +127,8 @@ namespace Pulsar4X.Weapons
         public bool ReachesOverHorizon(Entity launchingEntity, Entity target, WeaponState state)
         {
             var ordnance = state.AssignedOrdnance;
-            return ordnance != null && GroundAttackGuidance.PlanFor(launchingEntity, target, ordnance, LaunchSpeedFor(ordnance.WetMass)) != null;
+            return ordnance != null && GroundAttackGuidance.PlanFor(launchingEntity, target, ordnance, LaunchSpeedFor(ordnance.WetMass),
+                (state.ParentState as FireControlAbilityState)?.GroundStrikeAt) != null;
         }
 
         public float ToHitChance(Entity launchingEntity, Entity tgtEntity)

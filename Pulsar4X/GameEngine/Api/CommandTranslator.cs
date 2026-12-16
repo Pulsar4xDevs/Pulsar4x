@@ -2055,7 +2055,8 @@ namespace Pulsar4X.Engine.Api
 
             bool accepted = Pulsar4X.Weapons.SetTargetFireControlOrder.CreateCommand(
                 _game, commanded.StarSysDateTime, faction.Id, commanded.Id,
-                target.FireControlId, target.TargetId, target.InstallationSlotId);
+                target.FireControlId, target.TargetId, target.InstallationSlotId,
+                target.StrikeInS is { } strikeIn ? commanded.StarSysDateTime + TimeSpan.FromSeconds(Math.Max(0, strikeIn)) : null);
             return accepted
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("Command rejected by engine validation.");

@@ -100,7 +100,7 @@ public static class GroundAttackGuidance
     /// <summary>Speeds the casing-safe search tries, m/s.</summary>
     const double SafeSpeedLowMs = 500, SafeSpeedHighMs = 20_000;
 
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), double> SafeSpeeds = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OrdnanceDesign, System.Collections.Concurrent.ConcurrentDictionary<int, double>> SafeSpeeds = new();
 
     /// <summary>
     /// The fastest a missile of <paramref name="design"/> may come into <paramref name="body"/>'s air with its casing holding to the
@@ -109,7 +109,7 @@ public static class GroundAttackGuidance
     /// 500 m/s. Kept per design and body.
     /// </summary>
     public static double SafeEntrySpeedMs(OrdnanceDesign design, Entity body, ModDataStore? data)
-        => SafeSpeeds.GetOrAdd((design.UniqueID, body.Id), _ =>
+        => SafeSpeeds.GetOrCreateValue(design).GetOrAdd(body.Id, _ =>
         {
             var air = EntryAir.Of(body);
             if (air == null)
@@ -191,14 +191,14 @@ public static class GroundAttackGuidance
             return (1 - u) * ((1 - w) * Node(s0, a0) + w * Node(s0, a0 + 1)) + u * ((1 - w) * Node(s0 + 1, a0) + w * Node(s0 + 1, a0 + 1));
         }
 
-        static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), AirPath?> Cache = new();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OrdnanceDesign, System.Collections.Concurrent.ConcurrentDictionary<int, AirPath?>> Cache = new();
 
         /// <summary>
         /// The fall of a missile of <paramref name="design"/> through <paramref name="body"/>'s air (its casing and size from the mod data,
         /// <see cref="MissileEntry.BodyOf"/>; its dry mass: it comes into the air with little fuel); null with no air.
         /// </summary>
         public static AirPath? For(OrdnanceDesign design, Entity body, ModDataStore? data)
-            => Cache.GetOrAdd((design.UniqueID, body.Id), _ =>
+            => Cache.GetOrCreateValue(design).GetOrAdd(body.Id, _ =>
             {
                 var air = EntryAir.Of(body);
                 if (air == null)
@@ -223,8 +223,86 @@ public static class GroundAttackGuidance
             : 0;
     }
 
-    /// <summary>The launch: the velocity change (the kick along it and the engine's burn), and the fall it gives.</summary>
-    public readonly record struct LaunchPlan(Vector3 DeltaV, Fall Fall, double BrakeMs);
+    /// <summary>
+    /// The launch: the velocity change (the kick along it and the engine's burn), and the fall it gives. <see cref="CoastS"/> above 0:
+    /// launched now with its kick against its path, it coasts that long and then burns <see cref="DeltaV"/> (the engine's alone).
+    /// </summary>
+    public readonly record struct LaunchPlan(Vector3 DeltaV, Fall Fall, double BrakeMs)
+    {
+        public double CoastS { get; init; }
+        /// <summary>From the launch to the top of the air, s.</summary>
+        public double StrikeInS => CoastS + Fall.TimeS;
+    }
+
+    /// <summary>Coast plans try burn times this share of an orbit apart.</summary>
+    public const int CoastSamplesPerOrbit = 72;
+    /// <summary>A coast plan coasts at most this many orbits.</summary>
+    public const double MaxCoastOrbits = 1.5;
+    /// <summary>A launcher with no plan at all onto a colony asks again for a coast plan after this, s (one costs about a tenth of a second).</summary>
+    public const double NoPlanRetryS = 60;
+
+    /// <summary><paramref name="p"/>, <paramref name="v"/> after coasting <paramref name="seconds"/> in point-mass gravity <paramref name="mu"/> (RK4, steps of at most 10 s).</summary>
+    public static (Vector3 P, Vector3 V) Coast(Vector3 p, Vector3 v, double mu, double seconds)
+    {
+        int n = Math.Max(1, (int)Math.Ceiling(seconds / 10));
+        double h = seconds / n;
+        Vector3 A(Vector3 x) => x * (-mu / Math.Pow(x.Length(), 3));
+        for (int i = 0; i < n && seconds > 0; i++)
+        {
+            var k1v = A(p);
+            var k1p = v;
+            var k2v = A(p + k1p * (h / 2));
+            var k2p = v + k1v * (h / 2);
+            var k3v = A(p + k2p * (h / 2));
+            var k3p = v + k2v * (h / 2);
+            var k4v = A(p + k3p * h);
+            var k4p = v + k3v * h;
+            p += (k1p + k2p * 2 + k3p * 2 + k4p) * (h / 6);
+            v += (k1v + k2v * 2 + k3v * 2 + k4v) * (h / 6);
+        }
+        return (p, v);
+    }
+
+    /// <summary>
+    /// Launch now, burn later (strike follow-ups 2, item 2): the missile leaves with its kick against its path and coasts round its orbit;
+    /// after each <see cref="CoastSamplesPerOrbit"/>th of an orbit (up to <see cref="MaxCoastOrbits"/>) the burn it would then need is
+    /// planned (<see cref="Plan"/>, the same reserve rules, with the engine's Δv alone). Of the first run of burn times that hold and
+    /// reach the top of the air no sooner than <paramref name="notBeforeS"/> after the launch, the one with the smallest burn is the
+    /// plan (the site is in reach for a few minutes of its orbit; the first of them needs the largest burn and leaves the least brake). Null when none holds (not enough Δv, or the site
+    /// out of its reach across its path), or when its orbit is not closed.
+    /// </summary>
+    public static LaunchPlan? PlanLater(Vector3 p, Vector3 v, Ground g, Motor m, double wetMassKg, double budgetMs, double kickMs, double notBeforeS = 0)
+    {
+        if (!(budgetMs > 0) || !(v.Length() > 0))
+            return null;
+        v -= Vector3.Normalise(v) * kickMs;
+        double energy = Vector3.Dot(v, v) / 2 - g.Mu / p.Length();
+        if (!(energy < 0))
+            return null;
+        double a = -g.Mu / (2 * energy);
+        double period = 2 * Math.PI * Math.Sqrt(a * a * a / g.Mu);
+        double step = period / CoastSamplesPerOrbit;
+        // A strike asked for later: start coasting about an orbit before it (no fall from orbit takes longer).
+        double t = Math.Max(0, notBeforeS - period);
+        if (t > 0)
+            (p, v) = Coast(p, v, g.Mu, t);
+        LaunchPlan? best = null;
+        for (double end = t + MaxCoastOrbits * period; t <= end; t += step)
+        {
+            if (p.Length() <= g.TopR)
+                break;
+            if (Plan(p, v, g, m, wetMassKg, budgetMs, 0) is { } plan && t + plan.Fall.TimeS >= notBeforeS)
+            {
+                // Of the burn times that hold, the one with the smallest burn: it keeps the most for the brake.
+                if (best == null || plan.DeltaV.Length() < best.Value.DeltaV.Length())
+                    best = plan with { CoastS = t };
+            }
+            else if (best != null)
+                break;
+            (p, v) = Coast(p, v, g.Mu, step);
+        }
+        return best;
+    }
 
     /// <summary>
     /// The brake starts now: its path is coming down, and at the rate it comes down it reaches the top of the air within the time its
@@ -525,22 +603,45 @@ public static class GroundAttackGuidance
     public static Ground GroundOf(GroundStrike.StrikeGeometry g, OrdnanceDesign design, ModDataStore? data)
         => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM) { Air = AirPath.For(design, g.Body, data) };
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Game, System.Collections.Concurrent.ConcurrentDictionary<(int, int, string, DateTime?), (DateTime At, LaunchPlan? Plan)>> PlansByGame = new();
+
     /// <summary>
     /// The launch plan for a missile of <paramref name="design"/> from <paramref name="launcher"/> at <paramref name="colony"/> with a
     /// launch kick of <paramref name="kickMs"/>; null when the design has no ground attack guidance or no engine it can relight, the
-    /// launcher does not orbit the colony's body, or no burn it can afford brings it down there.
+    /// launcher does not orbit the colony's body, or nothing it can afford brings it down there. A burn now (<see cref="Plan"/>) when one
+    /// holds; else launch now and burn later (<see cref="PlanLater"/>). <paramref name="strikeAt"/> (the fire control's strike time; null:
+    /// as soon as it can): launch now, coasting until the burn that brings it into the air at that time or the first after it.
+    /// The fire control asks every second and launches on the same tick, so a plan is kept for its tick, and a launcher with no coast
+    /// plan asks again only after <see cref="NoPlanRetryS"/>.
     /// </summary>
-    public static LaunchPlan? PlanFor(Entity launcher, Entity colony, OrdnanceDesign design, double kickMs)
+    public static LaunchPlan? PlanFor(Entity launcher, Entity colony, OrdnanceDesign design, double kickMs, DateTime? strikeAt = null)
     {
         if (!CanAttackGround(design) || !GroundStrike.IsGroundTarget(colony))
             return null;
         GroundStrike.TryGetGeometry(launcher, colony, out var geometry, out var block);
         if (block is GroundStrike.StrikeBlock.NotInOrbit or GroundStrike.StrikeBlock.TooHigh)
             return null;
+        DateTime now = launcher.StarSysDateTime;
+        var plans = PlansByGame.GetOrCreateValue(launcher.Manager!.Game);
+        var key = (launcher.Id, colony.Id, design.UniqueID, strikeAt);
+        if (plans.TryGetValue(key, out var kept) && kept.At == now)
+            return kept.Plan;
         var motor = new Motor(design.ExaustVelocity * design.BurnRate, design.ExaustVelocity);
         var data = launcher.Manager?.Game.StartingGameData;
         var ground = GroundOf(geometry, design, data) with { BrakeToMs = BrakeToMsFor(design, geometry.Body, data) };
-        return Plan(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs);
+        double notBefore = strikeAt is { } at ? (at - now).TotalSeconds : 0;
+        LaunchPlan? plan = notBefore <= 0
+            ? Plan(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs)
+            : null;
+        if (plan == null)
+        {
+            // No burn now: a coast plan, unless one was looked for in vain a moment ago.
+            if (kept.At != default && kept.Plan == null && (now - kept.At).TotalSeconds is >= 0 and < NoPlanRetryS)
+                return null;
+            plan = PlanLater(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs, notBefore);
+        }
+        plans[key] = (now, plan);
+        return plan;
     }
 
     /// <summary>

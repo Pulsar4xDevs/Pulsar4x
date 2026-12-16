@@ -1768,6 +1768,8 @@ public sealed record FireControlSnapshot(
 
     /// <summary>With a colony target: the installation (slot id) aimed at; null for the whole colony.</summary>
     public string? AimSlotId { get; init; }
+    /// <summary>With a colony target: in how many seconds its ground attack missiles are to strike (0 once that time has come); null as soon as they can.</summary>
+    public double? GroundStrikeInS { get; init; }
 
     /// <summary>Weapons may fire: the fire control's own torch lock (FireControlTrack.Locked).</summary>
     public bool Locked { get; init; }

@@ -369,9 +369,21 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
   burn comes down shorter, and what the engine does not burn is the brake. The largest burn allowed (all but `ReserveShare` 10 %)
   and the smallest that comes into the air at `MinEntryAngleDeg` 15° (bisected) must come down either side of the site. Between them
   the burn is bisected on where it comes down along the path, then refined by Newton steps along and across the path, to within
-  250 m. The launch kick goes along the burn, and the engine burns the rest. The cheap bracket check costs a few predictions a
-  second while the colony is out of the window. The QA frigate starts too close (the window opens from about 1,800 to 10,000 km ahead
-  of it); it fires about 1.5 h in, when the colony comes round again.
+  250 m. The launch kick goes along the burn, and the engine burns the rest. The QA frigate starts too close for this (the window
+  opens from about 1,800 to 10,000 km ahead of it), so it launches on a coast plan (below).
+- **Launch now, burn later** (strike follow-ups 2, item 2). When no burn now brings it down on the site, the fire control no longer
+  waits for the window: `PlanLater` launches it at once with its kick against its path and coasts it round its orbit, trying the
+  burn every 1/72 of an orbit (up to 1.5 orbits; RK4 coast) with the same plan and reserve rules, and of the first run of burn times
+  that hold takes the smallest burn (the earliest of them). The missile coasts (`MissileGuidanceDB.BurnAt`), then plans its burn again
+  from where it is and burns it (the QA salvo: planned 1,309 to 1,690 m/s at launch, burned 1,312 to 1,675). A burn now onto a path
+  that comes down later in the orbit is the same family: the coast is free, so the coast-then-burn plan is the cheapest. A
+  launcher with no plan at all asks again after 60 s (a coast search costs about 0.3 s). The QA frigate now fires 1 s in, not 1.5 h
+  in; its missiles strike about 100 min later.
+- **Strike time** (item 2b). The fire control holds a strike time for a colony target (`FireControlAbilityState.GroundStrikeAt`,
+  `SetFireControlTargetCommand.StrikeInS`; the Fire Control tab's "Missiles strike" combo: Earliest, or in 15 min to 4 h). Its missiles
+  still launch at once and take the coast that brings them into the air at that time or at the first chance after (the colony comes
+  into reach once an orbit): asked for 185 min, the QA missiles struck at 196 min. The ship can launch from behind the planet and
+  leave before the colony can answer.
 - **Prediction** (`Predict`): RK4 in point-mass gravity, with the brake by its own rule, down to the top of the air; then down on
   its curved fall through the air (`AirPath`, §4.2).
 - **Course.** Every 5 s it predicts where it comes down and corrects when that is over 150 m from the site.

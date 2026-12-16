@@ -207,6 +207,9 @@ namespace Pulsar4X.Weapons
         /// <summary>With a colony target: the installation (slot id) to aim at; null for the whole colony.</summary>
         [JsonProperty]
         public string? AimSlotId { get; set; }
+        /// <summary>With a colony target: when its ground attack missiles should strike; null: as soon as they can.</summary>
+        [JsonProperty]
+        public DateTime? GroundStrikeAt { get; set; }
         private Entity _targetSensorEntity;
         private Entity _targetActualEntity;
 
@@ -217,7 +220,7 @@ namespace Pulsar4X.Weapons
 
 
         public static bool CreateCommand(Game game, DateTime starSysDate, int factionGuid, int orderEntity, string fireControlGuid, int targetGuid,
-            string? aimSlotId = null)
+            string? aimSlotId = null, DateTime? groundStrikeAt = null)
         {
             var cmd = new SetTargetFireControlOrder()
             {
@@ -227,6 +230,7 @@ namespace Pulsar4X.Weapons
                 FireControlGuid = fireControlGuid,
                 TargetSensorEntityGuid = targetGuid,
                 AimSlotId = aimSlotId,
+                GroundStrikeAt = groundStrikeAt,
                 UseActionLanes = false,
             };
             return game.OrderHandler.HandleOrder(cmd);
@@ -240,7 +244,8 @@ namespace Pulsar4X.Weapons
             {
                 // An aim only means something on a colony (see GroundStrike).
                 _fireControlComponent.GetAbilityState<FireControlAbilityState>()
-                    .SetTarget(_targetActualEntity, GroundStrike.IsGroundTarget(_targetActualEntity) ? AimSlotId : null);
+                    .SetTarget(_targetActualEntity, GroundStrike.IsGroundTarget(_targetActualEntity) ? AimSlotId : null,
+                        GroundStrike.IsGroundTarget(_targetActualEntity) ? GroundStrikeAt : null);
             }
 
         }

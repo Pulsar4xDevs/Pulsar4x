@@ -1790,6 +1790,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     AssignedWeaponIds = fc.ChildrenStates.Select(w => w.ID).ToList(),
                     AimSlotId = fc.AimSlotId,
+                    GroundStrikeInS = fc.GroundStrikeAt is { } strikeAt ? Math.Max(0, (strikeAt - entity.StarSysDateTime).TotalSeconds) : null,
                     Locked = hasTarget && track.Locked,
                     BelowHorizon = hasTarget && track.BelowHorizon,
                     ActiveLock = hasTarget && track.ActiveLock,
