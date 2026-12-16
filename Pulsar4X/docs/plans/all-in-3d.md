@@ -1,0 +1,72 @@
+# All in on the 3D damage model
+
+Status: plan 2026-12-16 (job all-in-3d, branch `all-in-3d` from DamageBranch 106b9a034). Phases are done in order; each is committed on its own. The "Progress" line under each phase says what is built.
+
+Jon's direction (16 Dec): go all in on DamageSim3D and shape ship design around it. SandSim leaves the ship damage chain, the simple model stays only as a hidden fast path, gas and fire are on, fire no longer takes mass off a ship, structure burns per material, tanks are sized from the inside out, a magazine cook-off can destroy the ship (with an ejectable magazine option), the designer gets angled hull faces and a sturdier auto layout, the material and component data get one source of truth, and the Tanker, Freighter and Miner are fixed.
+
+Rules kept: `lib/SandSim` and `lib/DamageSim3D` are not edited by hand. A wrapper change goes on a new branch `all-in-3d` of the DamageSim3D wrapper (from `ds3d-feedback`, 2ddea04) and comes in through `tools/update-damagesim3d.sh`. Engine needs are requests for Marie. The `mod-data-cleanup` branch (mod ids, `CoreIds`, `Roles`, `Better`) is not touched; phase E avoids its files' lines where it can.
+
+## Phase A. Damage chain, gas on, fire keeps mass, per-material burn
+
+Goal:
+- SandSim is no longer a ship engine. `DamageEngineRegistry.DefaultEngineId` is DamageSim3D, else simple. A saved "sandsim" is read as the default (`ShipEngineId`). The Settings window lists only player engines (not SandSim, not simple, unless simple is all there is). SandSim stays loaded: colony impact sections ask for it by id (`ColonyImpact.SectionEngineId`), so the vendored lib cannot be dropped yet.
+- Simple is a hidden fast path: a hit the engine fails or cannot handle (as before), out-of-view NPC fights when the hidden `UseSimpleForOutOfViewNpcCombat` is set (its checkbox is gone), and hits past a per-step budget (`GameSettings.DetailedDamageHitsPerStep`, default 48, hidden; player-side hits first, then visible ones, then the rest, in queue order; counted in hits, so deterministic).
+- Gas and fire on by default: `GasAndFireInNpcOnlyCombat` defaults to true.
+- Fire keeps mass: `StructureLost` is counted in `DamageApplication.StructureLostKg` and logged, never taken off `MassDry`.
+- Per-material burn: a zone's structure is one block per PartMat material (its own mass, its own plain profile), cut along the zone by volume share as a bipropellant's contents are, instead of one `composite:` blend. Aluminium then burns as aluminium; plastic is its own block (the engine burns only a metal per module: request for Marie).
+
+Files: `GameEngine/Damage/DamageEngineRegistry.cs`, `DamageService.cs`, `DamageResultApplier.cs`, `ShipSceneBuilder.cs`, `GameEngine/Engine/GameSettings.cs`, `Pulsar4X.Client.Host/GameLifecycle.cs`, `Pulsar4X.Client/State/GameLifecycle.cs`, `Pulsar4X.Client/Interface/Menus/SettingsWindow.cs`.
+
+Tests: `DamageEngineChainTests` (new: default, saved sandsim, budget), `DamageSim3DPluginTests`, `ShipSceneBuilderLayoutTests`, `DamageParallelResolveTests`, `MaterialKeysTests`.
+
+## Phase B. Tanks from the inside out, `ntp`
+
+Goal: a tank's store volume is the hollow inside it; the wall is built around it, so the component's volume and dry mass grow by the wall. The fuel-tank template's `Tank Radius` becomes the inner radius, the component `Volume` is the outer sphere and `Dry Weight` uses outer³ − inner³. In 3D, `ZoneSolids.Heights` sizes a component with a contents zone so the contents solid holds the store's volume (`CargoStorageAtb.MaxVolume`) and the shell takes the rest of the design volume. Other stores with a shell (cargo holds, magazines) get the same rule through the same path. `ntp`'s `VolumePerUnit` follows its `lh2` PartMat (70.85 kg/m³), so stores and 3D contents agree (an `ntp` tank holds about a fifth of the mass it did: a gameplay change Jon asked for).
+
+Files: `GameData/basemod/TemplateFiles/installations.json` (fuel-tank), `materials.json` (`ntp`), `GameEngine/Damage/ZoneSolids.cs`, `ShipSceneBuilder.cs`.
+
+Tests: `ZoneSolids`/scene tests (new: a full stock tank's contents solid holds its store), fuel tank template tests, `DamageSim3DPluginTests`.
+
+## Phase C. Magazine cook-off and ejectable magazines
+
+Goal: a magazine (an `ordnance-storage` hold) holding warheads that is destroyed cooks off: the explosives in it go off as one blast at the magazine, resolved by the ship's engine as a follow-up hit, which can destroy the whole ship. The ordnance's TNT comes from its payload attributes. A new designer checkbox on the magazine, "Ejectable" (tech `tech-ejectable-magazines`), adds blow-out rails: more mass and volume for the same racks. An ejectable magazine that is destroyed is thrown clear with its load: no blast aboard, the ordnance lost. Players choose between several small magazines and one big one.
+
+Files: `GameData/basemod/TemplateFiles/ordnance.json`, `techs.json`, new `GameEngine/Damage/MagazineCookOff.cs`, `DamageService.cs`, attribute for the option.
+
+Tests: `MagazineCookOffTests` (new: cook-off on DamageSim3D and simple, ejectable thrown clear, TNT from payloads).
+
+## Phase D. Designer angles and a sturdier auto layout
+
+Goal: angled hull faces. A layout style gets `SideSlopeDeg` (the plan fall-off of the hull, 45° today) and a `Taper` end with `NoseTaperDeg`/`SternTaperDeg` (a straight wedge). `HullContour` uses tan(slope) where it used 1. DamageSim3D builds its stations from the outline, so its hull and the 3D plates follow. Then survey the auto layout, list its problems and fix the ones that can be fixed safely (see "Auto-layout issues" below, filled in when built).
+
+Files: `GameEngine/Ships/Layout/LayoutStyle.cs`, `HullContour.cs`, `AutoLayoutSolver.cs`, `LayoutValidator.cs`, designer style panel.
+
+Tests: `HullContourTests`, `HullEndShapeTests`, `AutoLayoutSolverTests`, `LayoutValidatorTests`, `LayoutStyleTests`, `SolarAutoRotateTests`.
+
+## Phase E. Data tidy
+
+Goal: one source of truth. Armour density comes from its resource's PartMat (`armor.json` `Density` disagrees: stainless 7900 against 8000, plastic 1175 against 1410); the field goes, or is read nowhere. RP-1 and `fissile-fuels` mass per volume follow their PartMats if Jon agrees (open question; RP-1 is 3 % off). Nothing that `mod-data-cleanup` changes (ids, `Roles`, `Better`) is touched.
+
+Files: `GameData/basemod/TemplateFiles/armor.json`, armour blueprint code.
+
+Tests: armour/material tests, `ShipSceneBuilderLayoutTests`.
+
+## Phase F. Stock designs: Tanker, Freighter, Miner
+
+Goal: the Tanker and Freighter carry one 5000 m³ shuttlebay that straddles one side and makes the hull lopsided. Give them a smaller pair of shuttlebays (mirrored) or an internal one; check the Miner's layout. Before and after X-rays.
+
+Files: `GameData/scenarios/warp-tech-start/designs/shipDesigns.json`, `componentDesigns.json`.
+
+Tests: `ShipSceneBuilderLayoutTests`, a layout validity test of the three.
+
+## Phase G. Profiling and optimisation
+
+Goal: time a hit with gas on and off on the Gunship (before: about 67 ms against 21 ms), profile Pulsar's side (scene build, hash, prior state, apply), make the cheap fixes, and list the engine hot spots for Marie.
+
+Files: `GameEngine/Damage/DamageService.cs`, `ShipSceneBuilder.cs`.
+
+Tests: timing test kept only as a log (`DamageSim3DPluginTests`).
+
+## Progress
+
+- Phase A: in progress.
