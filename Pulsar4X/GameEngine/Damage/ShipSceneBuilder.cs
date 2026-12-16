@@ -206,7 +206,7 @@ public static class ShipSceneBuilder
     /// The design's layout while it places every live part. A ship with parts the design does not place (refits, old saves)
     /// gets a layout of its own live parts, the design's as previous.
     /// </summary>
-    static ShipLayout LayoutFor(ShipDesign design, ComponentInstancesDB instances, ModDataStore data)
+    internal static ShipLayout LayoutFor(ShipDesign design, ComponentInstancesDB instances, ModDataStore data)
     {
         ShipLayout? designLayout = design.GetOrCreateLayout(data);
         if (designLayout != null && instances.BySlot.All(kv => designLayout.Find(kv.Key)?.ComponentDesignId == kv.Value.Design.UniqueID))

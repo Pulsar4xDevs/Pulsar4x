@@ -665,6 +665,7 @@ public sealed class DamageService
         var resourcesLost = new Dictionary<string, double>(StringComparer.Ordinal);
         var structureLost = new List<StructureLoss>();
         double structureLostKg = 0;
+        var cookOffs = new List<MagazineCookOffResult>();
         double replayOffset = 0;
         int disabled = 0;
 
@@ -704,6 +705,7 @@ public sealed class DamageService
             if (result.StructureLost != null)
                 structureLost.AddRange(result.StructureLost);
             structureLostKg += run.Applied?.StructureLostKg ?? 0;
+            cookOffs.AddRange(run.Applied?.CookOffs ?? Array.Empty<MagazineCookOffResult>());
 
             if (result.Replay is { } replay)
             {
@@ -743,7 +745,8 @@ public sealed class DamageService
             if (gone || after![slot].HealthPercent < startHealth[slot])
                 damaged++;
         }
-        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone, resourcesLost.Count > 0 ? resourcesLost : null, structureLostKg);
+        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone, resourcesLost.Count > 0 ? resourcesLost : null, structureLostKg,
+            cookOffs.Count > 0 ? cookOffs : null);
     }
 
     /// <summary>

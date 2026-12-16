@@ -1869,13 +1869,13 @@
       "UniqueID": "ordnance-cargo-hold",
       "Name": "Ordnance Storage",
       "Formulas": {
-        "Description": "Stores Ordinance",
-        "Mass": "PropertyValue('Rack Size')",
-        "Volume": "PropertyValue('Total Cargo Stored') / PropertyValue('Packing Efficiency')",
+        "Description": "Stores ordnance. A magazine that is destroyed while it holds warheads cooks off: their explosive goes off inside the ship. An ejectable magazine is thrown clear with its load instead.",
+        "Mass": "PropertyValue('Rack Size') * if(PropertyValue('Ejectable') = 1, PropertyValue('Ejection Mass Factor'), 1)",
+        "Volume": "PropertyValue('Total Cargo Stored') / PropertyValue('Packing Efficiency') * if(PropertyValue('Ejectable') = 1, PropertyValue('Ejection Volume Factor'), 1)",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.01 * Pow(PropertyValue('Rack Size'), 0.5))",
         "ResearchCost": "0",
-        "CreditCost": "120",
+        "CreditCost": "120 * if(PropertyValue('Ejectable') = 1, 2, 1)",
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
@@ -1990,6 +1990,33 @@
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
           "PropertyFormula": "PropertyValue('Rack Size') / 1000"
+        },
+        {
+          "Name": "Ejectable",
+          "DescriptionFormula": "'Blow-out rails and frangible panels: if the magazine is destroyed it is thrown clear of the ship with its load, which is lost, instead of cooking off aboard. Costs mass, room and credits. Needs Ejectable Magazines.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "if(TechLevel('tech-ejectable-magazines') > 0, 1, 0)",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ejection Mass Factor",
+          "DescriptionFormula": "'An ejectable magazine weighs this many times a fixed one: rails, ejection charges and a stronger box.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.4"
+        },
+        {
+          "Name": "Ejection Volume Factor",
+          "DescriptionFormula": "'An ejectable magazine takes this many times the room of a fixed one: the rails and the clear way out.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.3"
+        },
+        {
+          "Name": "DBargsMagazine",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ejectable'))",
+          "AttributeType": "Pulsar4X.Damage.MagazineAtb"
         },
         {
           "Name": "DBargsStor",

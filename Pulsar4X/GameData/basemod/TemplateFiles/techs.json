@@ -731,9 +731,22 @@
       "Unlocks": {
         "1": [
           "tech-high-explosives-warheads",
-          "tech-fragmentation-warheads"
+          "tech-fragmentation-warheads",
+          "tech-ejectable-magazines"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ejectable-magazines",
+      "Name": "Ejectable Magazines",
+      "Description": "Magazines on blow-out rails behind frangible panels: a magazine that catches fire is thrown clear of the ship with its load instead of cooking off aboard. Unlocks the Ejectable option of Ordnance Storage, at a cost in mass and room.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 2000"
     }
   },
   {

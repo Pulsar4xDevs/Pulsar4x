@@ -79,7 +79,21 @@ public class MixedSalvoDamageTests
 
     static ImpactGeometry Impact(Entity ship) => ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
     static KineticHit Kinetic(Entity ship) => new(Impact(ship), 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
-    static BeamHit Beam(Entity ship) => new(Impact(ship), 5e7, 1.0, 500, 0.2, SourceId: "test-laser");
+    static BeamHit Beam(Entity ship) => new(OnAComponent(ship), 5e7, 1.0, 500, 0.2, SourceId: "test-laser");
+
+    /// <summary>
+    /// <see cref="Impact"/> moved across to pass through the first component's centre. A line between components makes simple
+    /// pick one by mass with the call's seed, and a split run's seed is not a lone call's, so the tests would compare two rolls.
+    /// </summary>
+    static ImpactGeometry OnAComponent(Entity ship)
+    {
+        var impact = Impact(ship);
+        var block = ShipSceneBuilder.Build(ship).Slices[0].Blocks
+            .Where(b => !b.SlotId.StartsWith(ShipSceneBuilder.ArmorPrefix, StringComparison.Ordinal))
+            .OrderBy(b => b.SlotId, StringComparer.Ordinal).First();
+        var c = block.BoundsM.Center;
+        return impact with { EntryM = new Vec3d(c.X, c.Y, 0) - impact.Direction * 100 };
+    }
     static BlastHit Blast(Entity ship) => new(Impact(ship), 5e9, 0, SourceId: "test-warhead");
 
     /// <summary>The health a single call of <paramref name="engineId"/> on a fresh ship leaves, slot by slot.</summary>

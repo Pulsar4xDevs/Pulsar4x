@@ -21,8 +21,10 @@ namespace Pulsar4X.Damage;
 /// null when none were.</param>
 /// <param name="StructureLostKg">Structure the result reports burned (<see cref="DamageResult.StructureLost"/>, metal fire), kg. Information only:
 /// fire does not take mass off the ship (docs/plans/all-in-3d.md, phase A).</param>
+/// <param name="CookOffs">Magazines destroyed by the result: thrown clear, or cooked off (<see cref="MagazineCookOff"/>); null when none was.
+/// Their blasts' kills are in the component counts.</param>
 public sealed record DamageApplication(DamageResult Result, int ComponentsDamaged, int ComponentsDisabled, int ComponentsDestroyed, bool ShipDestroyed,
-    IReadOnlyDictionary<string, double>? ResourcesLostKg = null, double StructureLostKg = 0);
+    IReadOnlyDictionary<string, double>? ResourcesLostKg = null, double StructureLostKg = 0, IReadOnlyList<MagazineCookOffResult>? CookOffs = null);
 
 /// <summary>Writes an engine's <see cref="DamageResult"/> onto the ship's components.</summary>
 public static class DamageResultApplier
@@ -44,6 +46,10 @@ public static class DamageResultApplier
         double structureLost = result.StructureLost?.Where(l => l.LostKg > 0).Sum(l => l.LostKg) ?? 0;
         int damaged = 0, disabled = 0, destroyed = 0;
         List<ComponentDamage>? plates = null;
+        // A destroyed magazine loses its load before it goes, then cooks off (or is thrown clear) once the result is applied.
+        List<MagazineCookOff.Pending>? magazines = null;
+        IReadOnlyDictionary<string, (double X, double Y)>? centres = null;
+        IReadOnlyDictionary<string, (double X, double Y)> Centres() => centres ??= MagazineCookOff.Centres(ship, instances);
         foreach (var change in result.Components)
         {
             if (!instances.BySlot.TryGetValue(change.SlotId, out var component))
@@ -62,12 +68,22 @@ public static class DamageResultApplier
                 disabled++;
             if (change.Destroyed || health <= 0)
             {
+                if (MagazineCookOff.Take(ship, component, Centres) is { } magazine)
+                    (magazines ??= new List<MagazineCookOff.Pending>()).Add(magazine);
                 component.HealthPercent = 0;
                 ship.RemoveComponent(component);
                 // A destroyed hold takes its volume with it; what no longer fits is thrown clear as salvage crates.
                 Pulsar4X.Storage.StorageSpaceProcessor.ShrinkAfterHoldLost(ship, component);
                 destroyed++;
             }
+        }
+
+        List<MagazineCookOffResult>? cookOffs = null;
+        if (magazines != null)
+        {
+            cookOffs = MagazineCookOff.Detonate(ship, instances, magazines, Centres, out int blastDestroyed, out int blastDamaged);
+            destroyed += blastDestroyed;
+            damaged += blastDamaged;
         }
 
         // A colony outlives its installations: only a ship (or another body of parts) goes with its last one.
@@ -77,7 +93,7 @@ public static class DamageResultApplier
                 ShipFactory.DestroyShip(ship);
             else
                 ship.Destroy();
-            return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost);
+            return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost, cookOffs);
         }
 
         // Armour health keeps breaches open until repaired. It has no effect on the ship's parts or its survival.
@@ -86,12 +102,12 @@ public static class DamageResultApplier
                 if (float.IsFinite(plate.NewHealth))
                     ShipArmor.SetArmorPlateHealth(ship, plate.SlotId, plate.Destroyed ? 0f : plate.NewHealth);
 
-        if (damaged > 0 || destroyed > 0 || lost != null)
+        if (damaged > 0 || destroyed > 0 || lost != null || cookOffs != null)
         {
             ReCalcProcessor.ReCalcAbilities(ship);
             ship.Manager.Game.ProcessorManager.RecalcEntity(ship);
         }
-        return new DamageApplication(result, damaged, disabled, destroyed, false, lost, structureLost);
+        return new DamageApplication(result, damaged, disabled, destroyed, false, lost, structureLost, cookOffs);
     }
 
     /// <summary>

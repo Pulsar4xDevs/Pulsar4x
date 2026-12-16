@@ -256,6 +256,12 @@ static class ShipCombatLog
         string text = applied.ComponentsDamaged == 1 ? "1 component damaged" : $"{applied.ComponentsDamaged} components damaged";
         if (applied.ComponentsDestroyed > 0)
             text += $", {applied.ComponentsDestroyed} destroyed";
+        foreach (var magazine in applied.CookOffs ?? Array.Empty<Pulsar4X.Damage.MagazineCookOffResult>())
+            text += magazine.Ejected
+                ? $"; {magazine.Name} ejected with its load ({magazine.OrdnanceLost} lost)"
+                : magazine.TntKg > 0
+                    ? $"; {magazine.Name} cooked off ({magazine.TntKg:0} kg TNT, {magazine.ComponentsDestroyed} more destroyed)"
+                    : $"; {magazine.Name} lost with its load ({magazine.OrdnanceLost})";
         return text;
     }
 
