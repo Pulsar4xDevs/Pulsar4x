@@ -81,7 +81,7 @@ namespace Pulsar4X.Client.Rendering
     public static class LitDisc
     {
         /// <summary>Night-side brightness, so a body's dark half still shows against space.</summary>
-        public const float Ambient = 0.14f;
+        public const float Ambient = 0.2f;
         public const int Segments = 48;
 
         /// <summary>The fan's triangles: vertex 0 the centre, 1 to <see cref="Segments"/> the rim.</summary>

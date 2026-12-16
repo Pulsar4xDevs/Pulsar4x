@@ -64,6 +64,10 @@ namespace Pulsar4X.Client
         /// <summary>Hit Replay viewer: real seconds one hit of a frame replay plays in, on screen and in a video; 0 keeps 0.6 s per engine frame.</summary>
         public float ReplayHitSeconds { get; set; } = 4f;
 
+        /// <summary>System map: tilt the camera smoothly as it zooms in close (a view effect only; see <c>Camera.TiltRad</c>). Off keeps
+        /// the map straight top-down at every zoom.</summary>
+        public bool MapAutoTilt { get; set; } = true;
+
         // Input Settings
         public bool MouseInvertY { get; set; } = false;
         public float MouseSensitivity { get; set; } = 1.0f;

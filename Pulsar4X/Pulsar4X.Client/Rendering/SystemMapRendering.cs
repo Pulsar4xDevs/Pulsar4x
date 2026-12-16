@@ -469,6 +469,7 @@ namespace Pulsar4X.Client.Rendering
                 return;
 
             s_MapUpdatePerfMark.Begin();
+            _camera.AutoTilt = _state.GameSettings.MapAutoTilt;
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
                 item.OnFrameUpdate(matrix, _camera);

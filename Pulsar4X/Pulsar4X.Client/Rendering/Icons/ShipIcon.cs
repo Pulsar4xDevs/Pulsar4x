@@ -88,7 +88,7 @@ namespace Pulsar4X.Client
         ArmorBreachMesh[]? _breaches;
         SDL.Vertex[][]? _breachVertices;
         // Ship frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
-        double _cos, _sin, _ppm, _cx, _cy;
+        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
 
         /// <summary>Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source.</summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
@@ -137,7 +137,7 @@ namespace Pulsar4X.Client
             {
                 _outlineShapes = new[]
                 {
-                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y), Color = colour }
+                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY), Color = colour }
                 };
             }
             else
@@ -150,7 +150,7 @@ namespace Pulsar4X.Client
                     var runColour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend * run.Brightness) };
                     _outlineShapes[i] = new Shape
                     {
-                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading, ppm, centre.X, centre.Y),
+                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY),
                         Color = runColour,
                     };
                 }
@@ -159,6 +159,7 @@ namespace Pulsar4X.Client
             _cos = Math.Cos(_lastHeading);
             _sin = Math.Sin(_lastHeading);
             _ppm = ppm;
+            _yScale = camera.TiltScaleY;
             _cx = centre.X;
             _cy = centre.Y;
             double lengthPx = _hullLengthM * ppm;
@@ -231,7 +232,7 @@ namespace Pulsar4X.Client
         SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
         {
             X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
-            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm),
+            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
         };
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
@@ -612,7 +613,7 @@ namespace Pulsar4X.Client
         SDL.Vertex[][]? _partVertices;
         List<double>? _spine;
         // Missile frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
-        double _cos, _sin, _ppm, _cx, _cy;
+        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
 
         /// <summary>
         /// Snapshot constructor with the missile's body size in metres, tint, a nose-heading source and, when the snapshot has
@@ -746,7 +747,7 @@ namespace Pulsar4X.Client
             {
                 new Shape
                 {
-                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading, ppm, centre.X, centre.Y),
+                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY),
                     Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
                 },
             };
@@ -754,7 +755,7 @@ namespace Pulsar4X.Client
             {
                 outline.Add(new Shape
                 {
-                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading, ppm, centre.X, centre.Y),
+                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY),
                     Color = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha(220, blend) },
                 });
             }
@@ -763,6 +764,7 @@ namespace Pulsar4X.Client
             _cos = Math.Cos(_lastHeading);
             _sin = Math.Sin(_lastHeading);
             _ppm = ppm;
+            _yScale = camera.TiltScaleY;
             _cx = centre.X;
             _cy = centre.Y;
             _detail = HullDetail.Blend(_bodyLengthM * ppm);
@@ -808,7 +810,7 @@ namespace Pulsar4X.Client
         SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
         {
             X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
-            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm),
+            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
         };
 
         public override void Draw(IntPtr rendererPtr, Camera camera)

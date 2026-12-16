@@ -295,6 +295,15 @@ namespace Pulsar4X.Client
                 settings.ShowFPS = showFPS;
             }
 
+            // System map camera tilt when zoomed in close.
+            bool mapAutoTilt = settings.MapAutoTilt;
+            if (ImGui.Checkbox("Tilt the Map When Zoomed In", ref mapAutoTilt))
+            {
+                settings.MapAutoTilt = mapAutoTilt;
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Zoomed in close, the system map's camera leans over so planets and ships show their sides. A view effect only: positions and orders stay flat. Off keeps the map straight top-down.");
+
             // Tutorial briefings from the faction's officers (OfficerCommsWindow).
             bool showTutorial = settings.ShowTutorial;
             if (ImGui.Checkbox("Show Tutorial Briefings", ref showTutorial))

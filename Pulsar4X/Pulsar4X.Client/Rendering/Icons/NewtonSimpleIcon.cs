@@ -274,7 +274,7 @@ namespace Pulsar4X.Client
             var foo = camera.ViewCoordinate_m(WorldPosition_m);
             var trns = Matrix.IDTranslate(foo.X, foo.Y);
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
-            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel);
+            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel * camera.TiltScaleY);
             var mtrx = scAU * scZm *  trns;
 
             int index = _taIndex;

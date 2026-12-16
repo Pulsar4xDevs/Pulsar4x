@@ -210,7 +210,7 @@ namespace Pulsar4X.Client
             var lod = MapLod.ForBody(radius);
             LastLod = lod;
             var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
-            double viewTilt = 0;
+            double viewTilt = camera.TiltRad;
 
             if (radius >= HugeRadiusPx)
             {

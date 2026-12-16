@@ -82,7 +82,7 @@ namespace Pulsar4X.Client
                     drawMs += draw.Last.TotalMilliseconds;
                     updateMs += update.Last.TotalMilliseconds;
                 }
-                Log(FormattableString.Invariant($"Frame time, {name} (zoom {zoom:0.###e0} px/AU): {wall.Elapsed.TotalMilliseconds / Frames:0.00} ms a frame, map update {updateMs / Frames:0.000} ms, map draw {drawMs / Frames:0.000} ms"));
+                Log(FormattableString.Invariant($"Frame time, {name} (zoom {zoom:0.###e0} px/AU, tilt {_state.Camera.TiltDegrees:0.0} deg): {wall.Elapsed.TotalMilliseconds / Frames:0.00} ms a frame, map update {updateMs / Frames:0.000} ms, map draw {drawMs / Frames:0.000} ms"));
             }
         }
     }
