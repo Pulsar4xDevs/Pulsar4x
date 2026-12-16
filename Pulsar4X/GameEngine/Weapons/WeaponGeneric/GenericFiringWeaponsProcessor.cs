@@ -1,4 +1,6 @@
 using System;
+using Pulsar4X.Colonies;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
 using Pulsar4X.Interfaces;
@@ -65,14 +67,38 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
         }
 
         //reload all internal magazines, up to full (Math.Max here used to fill an empty magazine in one tick and let a
-        //magazine that was not firing grow past its size).
+        //magazine that was not firing grow past its size). A weapon that draws ship power (a laser's PowerConsumerAtb)
+        //reloads at the share of the ship's loads its power plant serves; the fraction of a point carries over.
+        double powerShare = -1;
         for (int i = 0; i < db.WpnIDs.Length ; i++)
         {
             var tickReloadAmount = db.ReloadAmountsPerSec[i];
+            var state = db.WeaponStates[i];
+            if (state.ComponentInstance.Design.TryGetAttribute<PowerConsumerAtb>(out var draw) && draw.Draw_kW > 0)
+            {
+                if (powerShare < 0)
+                    powerShare = ShipLoadShare(db.OwningEntity);
+                double charge = state.ReloadCarry + tickReloadAmount * powerShare;
+                tickReloadAmount = (int)charge;
+                state.ReloadCarry = charge - tickReloadAmount;
+            }
             var magQty = Math.Min(db.InternalMagQty[i] + tickReloadAmount, db.InternalMagSizes[i]);
             db.InternalMagQty[i] = magQty;
             db.WeaponStates[i].InternalMagCurAmount = magQty;
         }
+    }
+
+    /// <summary>
+    /// Share of a ship's sensor and weapon loads (<see cref="EnergyGenAbilityDB.AuxDemand"/>) its power serves now, 0 to 1:
+    /// 0 with no power plant or store. A colony's weapons run on the colony grid and get 1.
+    /// </summary>
+    internal static double ShipLoadShare(Entity? entity)
+    {
+        if (entity == null || entity.HasDataBlob<ColonyInfoDB>())
+            return 1;
+        if (!entity.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB) || !(genDB.AuxDemand > 0))
+            return 0;
+        return Math.Clamp(genDB.AuxServed / genDB.AuxDemand, 0, 1);
     }
 
     /// <summary>
