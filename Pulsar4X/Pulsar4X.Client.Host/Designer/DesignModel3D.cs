@@ -28,9 +28,31 @@ namespace Pulsar4X.Client
             if (scene.Hull is { Stations.Count: >= 2 } hull)
                 Loft(hull, thicknessM, armourKey, vertices, plates);
 
-            var names = (scene.Modules ?? Array.Empty<SceneModule>()).ToDictionary(m => m.SlotId, StringComparer.Ordinal);
+            var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>());
+
+            double length = scene.Hull?.LengthM ?? 0, beam = scene.Hull?.BeamM ?? 0, height = scene.Hull?.DiameterM ?? 0;
+            return new ReplayModel3D(vertices, plates, modules, length, beam, height);
+        }
+
+        /// <summary>
+        /// One part alone (<see cref="Pulsar4X.Damage.ShipSceneBuilder.BuildForComponent"/>) as a model with no hull: its zones'
+        /// solids, named and coloured as <paramref name="module"/> says. For the Component Designer's 3D view.
+        /// </summary>
+        public static ReplayModel3D FromPart(IReadOnlyList<ModuleVolume3D> volumes, SceneModule module)
+        {
+            var modules = Modules(volumes, new[] { module });
+            double Extent(Func<ModuleVolume3D, double> centre, Func<ModuleVolume3D, double> half)
+                => volumes.Count > 0 ? volumes.Max(v => centre(v) + half(v)) - volumes.Min(v => centre(v) - half(v)) : 0;
+            return new ReplayModel3D(new List<Vec3d>(), new List<ReplayPlate3D>(), modules,
+                Extent(v => v.CenterM.X, v => v.HalfExtentsM.X), Extent(v => v.CenterM.Y, v => v.HalfExtentsM.Y), Extent(v => v.CenterM.Z, v => v.HalfExtentsM.Z));
+        }
+
+        /// <summary>Each slot's solids as one module of the model, named and coloured by its <see cref="SceneModule"/>.</summary>
+        static List<ReplayModule3D> Modules(IReadOnlyList<ModuleVolume3D> volumes, IReadOnlyList<SceneModule> sceneModules)
+        {
+            var names = sceneModules.ToDictionary(m => m.SlotId, StringComparer.Ordinal);
             var modules = new List<ReplayModule3D>();
-            foreach (var group in (scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>()).GroupBy(m => m.SlotId, StringComparer.Ordinal))
+            foreach (var group in volumes.GroupBy(m => m.SlotId, StringComparer.Ordinal))
             {
                 var min = new Vec3d(double.MaxValue, double.MaxValue, double.MaxValue);
                 var max = new Vec3d(double.MinValue, double.MinValue, double.MinValue);
@@ -51,9 +73,7 @@ namespace Pulsar4X.Client
                     Solids = solids.Count > 0 ? solids : null,
                 });
             }
-
-            double length = scene.Hull?.LengthM ?? 0, beam = scene.Hull?.BeamM ?? 0, height = scene.Hull?.DiameterM ?? 0;
-            return new ReplayModel3D(vertices, plates, modules, length, beam, height);
+            return modules;
         }
 
         /// <summary>The X-ray renderer's category word for a module role (its colours).</summary>

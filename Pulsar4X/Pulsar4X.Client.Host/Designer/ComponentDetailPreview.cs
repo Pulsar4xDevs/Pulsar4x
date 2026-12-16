@@ -7,6 +7,9 @@ using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
+using Pulsar4X.Modding;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Damage;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
@@ -33,7 +36,14 @@ namespace Pulsar4X.Client
         /// <summary>A facility is shown side-on (its elevation standing on the ground) instead of in plan.</summary>
         static bool _side;
 
-        public static void Draw(ComponentDesigner designer, ComponentTemplateBlueprint template)
+        /// <summary>A ship part is shown in 3D (its zones' solids, as a ship's damage scene builds them) instead of in plan.</summary>
+        static bool _show3D;
+        static readonly Model3DView View3D = new();
+        static ReplayModel3D? _model3D;
+        static (ComponentDesigner Designer, double Volume, double Length, double Width, long Mass, ComponentShapeSpec Spec)? _model3DKey;
+
+        /// <param name="data">The game's mod data, for the 3D view; without it there is none.</param>
+        public static void Draw(ComponentDesigner designer, ComponentTemplateBlueprint template, ModDataStore? data)
         {
             DisplayHelpers.Header("Component Detail",
                 "A read-only preview of the part being designed, drawn nose to the left and port down like the Ship Designer.\n\n" +
@@ -53,6 +63,20 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.DescriptiveColor, spec.Site != null
                     ? "No shape spec: showing the default facility building the colony layout uses."
                     : "No shape spec: showing the default the Ship Designer uses.");
+            }
+
+            if (spec.Site == null && data != null)
+            {
+                if (ImGui.RadioButton("2D", !_show3D))
+                    _show3D = false;
+                ImGui.SameLine();
+                if (ImGui.RadioButton("3D", _show3D))
+                    _show3D = true;
+                if (_show3D)
+                {
+                    Draw3D(designer, template, spec, footprint, data);
+                    return;
+                }
             }
 
             if (spec.Site != null)
@@ -75,6 +99,31 @@ namespace Pulsar4X.Client
                 DrawSide(designer, spec, footprint, origin, size, hovered);
             else
                 DrawCanvas(designer, spec, footprint, origin, size, hovered);
+        }
+
+        /// <summary>
+        /// The part in 3D, view only: its zones' solids as a ship's damage scene builds them, alone at its own footprint
+        /// (<see cref="ShipSceneBuilder.BuildForComponent"/>). Rebuilt when its size, mass or shape changes.
+        /// </summary>
+        static void Draw3D(ComponentDesigner designer, ComponentTemplateBlueprint template, ComponentShapeSpec spec, ComponentFootprint footprint, ModDataStore data)
+        {
+            var draft = designer.Draft;
+            var key = (designer, designer.VolumeM3Value, footprint.LengthM, footprint.WidthM, draft.MassPerUnit, spec);
+            bool reframe = _model3DKey?.Designer != designer;
+            if (_model3D == null || _model3DKey != key)
+            {
+                var volumes = ShipSceneBuilder.BuildForComponent(draft, spec, footprint.LengthM, footprint.WidthM, data);
+                string name = !string.IsNullOrEmpty(draft.Name) ? draft.Name : template.Name;
+                var module = new SceneModule("preview", draft.UniqueID, name, DamageRoles.Of(draft), Math.Max(0, draft.MassPerUnit),
+                    Math.Max(0, draft.VolumePerUnit), Math.Max(0, draft.CrewReq), ModuleMount.Internal, Array.Empty<ModuleRole>());
+                _model3D = DesignModel3D.FromPart(volumes, module);
+                _model3DKey = key;
+            }
+            var avail = ImGui.GetContentRegionAvail();
+            var size = new Vector2(Math.Max(60f, avail.X), Math.Max(90f, avail.Y - ImGui.GetFrameHeightWithSpacing() - 2f));
+            View3D.Display("component-3d", _model3D, size,
+                FormattableString.Invariant($"{_model3D.LengthM:0.##} x {_model3D.BeamM:0.##} x {_model3D.HeightM:0.##} m, {_model3D.Modules.Sum(m => m.Solids?.Count ?? 0)} solids"),
+                reframe);
         }
 
         /// <summary>

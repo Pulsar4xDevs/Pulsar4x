@@ -89,6 +89,22 @@ public static class ShipSceneBuilder
         return Build(design, layout, slot => parts.TryGetValue(slot, out var part) ? part : null, data, null);
     }
 
+    /// <summary>
+    /// The 3D solids of one part alone, as a ship's scene builds them, centred on the origin at a <paramref name="lengthM"/> ×
+    /// <paramref name="widthM"/> footprint, unturned, with no hull to cap it and nothing stored. For the Component Designer's 3D view.
+    /// </summary>
+    public static List<ModuleVolume3D> BuildForComponent(ComponentDesign component, ComponentShapeSpec shape, double lengthM, double widthM, ModDataStore data)
+    {
+        var placement = new SlotPlacement { SlotId = "preview", ComponentDesignId = component.UniqueID, RectM = new RectM(0, 0, lengthM, widthM) };
+        // A cap well above the part's own size: nothing is cut down (the slice depth is πD/4).
+        double cap = 4 * Math.Max(Math.Max(lengthM, widthM), Math.Cbrt(Math.Max(0, component.VolumePerUnit)));
+        var volumes = new List<ModuleVolume3D>();
+        AddComponent(new List<SceneBlock>(), new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance), volumes,
+            new HashSet<ModuleVolume3D>(ReferenceEqualityComparer.Instance), new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal),
+            new MaterialTable(data), data, null, placement, component, shape, Math.PI * cap / 4);
+        return volumes;
+    }
+
     /// <summary>The scene of <paramref name="design"/> laid out as <paramref name="layout"/>, each slot holding the part <paramref name="partOf"/> gives (null: lost).</summary>
     static ShipScene Build(ShipDesign design, ShipLayout layout, Func<string, ComponentDesign?> partOf, ModDataStore data, CargoStorageDB? cargo)
     {

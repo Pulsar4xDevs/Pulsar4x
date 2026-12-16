@@ -190,7 +190,7 @@ namespace Pulsar4X.Client
             if (ImGui.BeginChild("ComponentDesignChildWindow4", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.37f), ImGuiChildFlags.Borders))
             {
                 if (_componentDesigner != null && Template != null)
-                    ComponentDetailPreview.Draw(_componentDesigner, Template);
+                    ComponentDetailPreview.Draw(_componentDesigner, Template, ShipDesignLayout.DataFor(designInfo));
             }
             ImGui.EndChild();
 

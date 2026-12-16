@@ -157,7 +157,8 @@ namespace Pulsar4X.Client
 
         public static (Vector3 Min, Vector3 Max) Bounds(ReplayModel3D model)
         {
-            if (model.Vertices.Count == 0)
+            // A part alone (the Component Designer's 3D view) has modules and no hull.
+            if (model.Vertices.Count == 0 && model.Modules.Count == 0)
                 return (Vector3.Zero, Vector3.Zero);
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);

@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
+using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
@@ -291,5 +292,32 @@ public class Designer3DTests
             return Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z);
         }
         Assert.That(RingRadius(big), Is.GreaterThan(RingRadius(small)));
+    }
+
+    /// <summary>
+    /// Item 9: the Component Designer's 3D view: a part alone, from the designer's live draft, becomes a model of its zones' solids
+    /// at its own footprint, holding its volume (nothing caps it), framed by its solids.
+    /// </summary>
+    [TestCase("alcubierre-warp-drive")]
+    [TestCase("conventional-engine")]
+    public void AComponentBeingDesigned_BecomesA3DModel_OfItsZonesSolids(string templateId)
+    {
+        var template = _info.Data.ComponentTemplates[templateId];
+        var designer = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>());
+        var draft = designer.Draft;
+        var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out _);
+        var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
+        var volumes = ShipSceneBuilder.BuildForComponent(draft, spec, footprint.LengthM, footprint.WidthM, _store);
+        Assert.That(volumes, Is.Not.Empty);
+        Assert.That(volumes.All(v => v.Solid != null), Is.True);
+        double held = volumes.Select(v => v.Solid!).Distinct().Sum(x => x.VolumeM3);
+        Assert.That(held, Is.EqualTo(draft.VolumePerUnit).Within(0.02 * draft.VolumePerUnit), "alone, nothing caps it");
+
+        var model = DesignModel3D.FromPart(volumes, new SceneModule("preview", draft.UniqueID, template.Name, DamageRoles.Of(draft),
+            draft.MassPerUnit, draft.VolumePerUnit, draft.CrewReq, ModuleMount.Internal, Array.Empty<ModuleRole>()));
+        Assert.That(model.Modules.Single().Solids, Has.Count.EqualTo(volumes.Count));
+        Assert.That(model.LengthM, Is.EqualTo(footprint.LengthM).Within(0.05 * footprint.LengthM));
+        var (min, max) = XRayRenderer.Bounds(model);
+        Assert.That(max.X - min.X, Is.GreaterThan(0), "framed by its solids though it has no hull");
     }
 }
