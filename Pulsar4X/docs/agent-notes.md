@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Ground strikes ignore the air
+
+2026-12-16, job impact-trajectory. Kinetic ground strikes now come down through the air: `GroundStrike.Strike` runs each kinetic round through `ThroughTheAir` (`AtmosphericEntry` with the round's PartMat), so the damage takes the slowed, ablated round, or an air burst at its height. Airless bodies are unchanged (plans/colony-impact.md §4.3).
+
 ### Damage results do not report lost tank contents
 
 2026-12-15. Contract 1.6.0 `DamageResult.ContentsLost`, filled by SandSim 0.9.0 and the DamageSim3D wrapper 0.6.0, applied by the limiting share to ships' stores (`DamageResultApplier.TakeContentsLost`; docs/plans/damagesim3d-full-integration.md §9.3). Colonies still lose contents only with a destroyed store.
@@ -242,6 +246,14 @@ Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots get
 
 2026-12-16, job colony-sites. Colonies now stand at their own surface sites (`ColonySites`, plans/colony-impact.md §2.1). `CommandTranslator` (warp with `InsertionPointRelative`, around line 2015) calls `WarpMoveAction.CreateCommand` with the raw destination, so a colony id as the destination puts the insertion offset relative to the colony's surface point and sets no orbit. `CreateCommandEZ` and the client (`WarpOrderWindow` swaps a colony for its planet) are fine. Resolve a colony to its planet (`MoveTargeting.TryResolve`) there if a client ever sends a colony.
 
-### Ground strikes ignore the air
+### Three missile tests fail on DamageBranch 8ff17be97
 
-2026-12-16, job impact-entry. `GroundStrike.ImpactSpeeds` (`GameEngine/Weapons/GroundStrike/GroundStrike.cs`) gives a kinetic round its fired speed plus the fall, with no drag. `AtmosphericEntry` (plans/colony-impact.md §4.2) says Earth's air slows a 10 t tungsten sphere from 10.2 to 4.2 km/s and stops small slugs. The bombardment cinematic draws the slowing but the damage uses the fired speed (§4.3). Whether strikes should take the air is a design question. Not changed.
+2026-12-16, job impact-trajectory. They fail on the untouched base commit as well: `InterceptAccuracyTests.SolFlashpoint_LaunchedInterceptors_CloseOnTheirTargets_AndScoreHits` (93 hits, wants over 150), `MirvCarrierTests.GuidanceTick_BusReleasesLiveMissiles_SharedOverHostileShips_AndIsSpent` (4, wants 2) and `MissileLauncherReworkTests.LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_AndAMissileThatDoesNotFitStaysAboard` (line 279). Not looked into.
+
+### OrbitDB.FromPosition loses the latitude
+
+2026-12-16, job impact-trajectory. `OrbitDB.FromPosition(parent, Vector3, mass, date)` (`GameEngine/Orbits/OrbitDB.cs`, around line 313) keeps the radius and longitude of the position but sets the inclination to atan2(z, r) with the node at 0, so the orbit does not pass through a point off the XY plane: a ship made "over" a colony at 43° N ended up over the equator. Ground strike tests and the Orbital Strike QA start now use `OrbitDB.FromVector`. Also `MoveMath.GetAbsoluteFutureVelocity` gives the parent-relative velocity for an entity on an `OrbitDB` (not the absolute one), so taking the parent's velocity off it is wrong; `GroundStrike.TryGetGeometry` now uses `GetRelativeFutureVelocity`.
+
+### Missiles at a colony fly past it
+
+2026-12-16, job impact-trajectory. A missile launched at a colony from orbit goes along the arc `MissileProcessor.GroundArc` solves in the body's gravity, but missiles move in straight lines with no gravity (`NewtonMoveDB`), so it passes over the site (the Orbital Strike QA frigate's: about 23 km off, 130 km up, at 9 km/s) and self-destructs as a miss. The missile flight needs the body's gravity, or a guided path to the ground (plans/colony-impact.md §4.5). Its detonation would also need to count reaching the ground near the site as a hit: the fuze only fires within 100 m of the site's point.

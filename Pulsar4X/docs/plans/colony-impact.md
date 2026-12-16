@@ -202,7 +202,10 @@ speed as the impact speed and its energy is ½mv² of it (checked against the ve
 rock's top-of-air speed and mass straight in; `GlobalImpactInputs` too.
 
 **Model** (`GameEngine/Colonies/Impact/AtmosphericEntry.cs`), stepped along the straight path from the top of the air (120 steps per
-scale height of altitude), no gravity (as Collins):
+scale height of altitude). Since 2026-12-16 (job impact-trajectory) gravity pulls along the path (g sin θ; it adds under 1 % to a fast
+rock, but holds a slowed missile or round at its terminal speed), the drag is taken exactly over each step (v / (1 + k v dt)), a body may
+have its own drag coefficient (a missile's), a motor may burn along the path (`EntryThrust`, not after breakup), and the mass ablated is
+kept apart from the fuel burned (`AblatedMassKg`):
 - Air: isothermal, ρ0 = P M / (R T), H = R T / (M g) from the body's `AtmosphereDB` pressure and temperature and its gravity, M Earth
   air's 0.029 kg/mol (the gas data has no molar masses; verify). Earth: 1.225 kg/m³, 8.4 km. Top where ρ = 10⁻⁶ kg/m³ (118 km).
   No `AtmosphereDB` or no pressure: no entry.
@@ -262,14 +265,73 @@ the capture rule passes. Now that replay gets an impact cinematic for the heavie
 - `CinematicScale.Local`: 3.5 / 1 / 1.5 / 3 / 0 / 1.5 s (10.5 s), the camera from 150 m (or 8 crater radii) in.
 - The struck installation's cell changes when the crater opens, any other cell the strike hurt when the air blast gets there; what
   happened is the engine's result (`record.Slots`), unchanged. Fronts are timed from DamageSim3D's closed form for the round as fired.
-- The round's fall through the air is drawn from `AtmosphericEntry` with its own PartMat (a burst is not drawn), **but the strike's
-  damage does not include the air** (`GroundStrike.ImpactSpeeds` has none): the title and HUD say so. By the model a 10 t tungsten
-  sphere at 10.2 km/s lands at 4.2 km/s; a small slug would be stopped. Whether the strike should take the air is open.
-- Not hooked up: beams (no projectile) and missiles (a blast, no round). The layout is built once per captured strike (about 50 ms for
-  the 272-installation colony).
-- Dev autotest `--dev-autotest-bombard`: a 10 t tungsten rod at 10 km/s from orbit on the quickstart colony's City Hall (the simple
-  engine: 1 damaged, 140 killed), its cinematic shot and exported.
-- Test: `ImpactCinematicTests.AKineticRoundFromOrbit_GetsAShortCinematic_OfTheStrikesOwnDamage`.
+- **The strike's damage takes the air** (since 2026-12-16, job impact-trajectory). `GroundStrike.Strike` runs every kinetic round
+  through `ThroughTheAir`: `ColonyImpact.AfterEntry` with the round's PartMat (`ColonyImpact.RoundSpec`). A round that reaches the
+  ground strikes with the mass, speed and size it lands with. One that bursts becomes a `BlastHit` of its breakup energy at the burst's
+  height; its casualties then count only the ground inside the lethal radius at that height (`LethalAreaM2(energy, height)`). Airless
+  bodies are unchanged. The cinematic is built from the round as fired (`GroundImpact.Fired`) and its fall (`GroundImpact.Entry`).
+- Missiles and beams have cinematics too (§4.5). The layout is built once per captured strike (about 50 ms for the 272-installation
+  colony).
+- Dev autotest `--dev-autotest-bombard`: a 10 t tungsten rod fired at 5 km/s from a ship 637 km up, 12° of longitude west of the
+  quickstart colony, on the arc to its City Hall: it reaches the top of the air at 10.35 km/s, 24° from the west, and lands at
+  1.13 km/s with 60.5 % of its mass (simple engine: 1 damaged, 5 killed); its cinematic shot and exported.
+- Test: `ImpactCinematicTests.AKineticRoundFromOrbit_GetsAShortCinematic_OfTheStrikesOwnDamage`; `GroundStrikeTests.OpenGroundImpact_…`
+  (a tonne of tungsten kills by what reaches the ground).
+
+### 4.4 Real trajectories (since 2026-12-16, job impact-trajectory)
+
+**Why the cinematics looked straight down.** Three causes:
+- The follow camera's yaw was the side the rock came from, so the eye rode behind the rock along its path, and any slant showed as
+  a streak straight down the screen. It now rides `ImpactCinematic.SideOnDeg` = 60° round from behind.
+- The doom asteroid's orbit was aimed at Earth's centre, so its own path always came in at 90°. The 45° and the heading came only
+  from the scenario's numbers, not from the orbit.
+- A bombardment round was built "fired straight down" (`GroundStrike.ImpactSpeeds`); only its horizontal speed was kept, and the
+  cinematic's heading was a fixed `ReplayFromBearingDeg`.
+
+**Now:**
+- **Doom asteroid.** `AsteroidFactory.CreateDoomAsteroid` aims the orbit at the scenario's site (`impactUp`), tilting the approach the
+  least needed for it to meet the site at the scenario's angle. `DoomAsteroidStrike.Approach` takes the angle and the side it
+  comes from from the rock's path relative to the turning ground (`ColonySurfacePatch.GroundVelocity`: prograde spin about +Z from
+  the length of day). Ellie: 45.6°, from the north-west (325°), on the site to under 0.001°. A path under `MinPathAngleDeg` 5° (an
+  old save) falls back to the stored angle. The angle goes to `AtmosphericEntry`, DamageSim3D's `ImpactorSpec` and the cinematic;
+  the heading only to the cinematic (DamageSim3D takes none; asked of Marie in the impact-trajectory job report).
+- **Kinetic rounds.** `GroundStrike.Ballistic` flies the round from the ship's position at its velocity plus the muzzle speed (RK4,
+  point-mass gravity) to the top of the air; the aim is solved by Newton steps on the aim point. The arrival speed, angle and side
+  go to the salvo (`KineticSalvoDB.ImpactVelocity`), the air (`ThroughTheAir`) and the cinematic (`GroundApproach`). A gun holds
+  fire when no arc comes down within `AimToleranceM` 1 km. From 637 km a railgun (5 km/s) reaches the site from about 30° to 6°
+  of longitude before it is overhead, arriving at 6° to 34°; an autocannon (1.1 km/s) cannot reach it at all (best miss 87 km).
+- **Missiles** use the arc to launch (`MissileProcessor.GroundArc`, also their launch range rule for a colony), and their
+  detonation's relative velocity gives the angle and side.
+- **Beams** come from the ship: the elevation and bearing of the slant line.
+- **Line of sight** (plans/space-to-ground-combat.md, Geometry).
+
+### 4.5 Missiles and beams on the ground (since 2026-12-16, job impact-trajectory)
+
+**Missiles** (`MissileEntry`, `DamageMissileImpactSink.ApproachOf`). Everything about the missile comes from the mod data: the
+casing is its components' shell zones (`ZoneOp.Shell`): the resource with most mass there, its PartMat, the thickest shell's
+thickness over its size; the payload mass from `OrdnancePayloadAtb`. The fall is `AtmosphericEntry` with:
+- the missile's diameter and real mass (density so a sphere of that diameter has it), C_D 0.5 nose first (verify);
+- breakup when ρv² passes the casing's end-on strength 4σt/d (thin-walled tube; verify);
+- ablation with the casing PartMat's heat; burn-through when the mass ablated reaches the casing's mass;
+- the motor burning the fuel left along the path (a terminal burn; Pulsar's choice).
+
+If the casing fails, the warhead goes off at that height (its blasts as air bursts, nothing else reaches the ground); if it
+holds, the body and penetrators land slowed. `MissileEntryTests` prints the table for the stock missiles. At Earth, with the
+booster spent: up to 5 km/s the Dart, Torpedo and Interceptor survive and land at their terminal speed (100 to 125 m/s, warhead
+whole); at 8 km/s their stainless casings burn through 19 to 24 km up. With fuel still burning they go faster and burn through
+earlier. The 222 kg Lance lands at 0.9 to 1.3 km/s from 3 km/s and burns through from 5 km/s.
+
+The cinematic (`ColonyImpact.StrikeCinematic`) draws the missile as the round with the equivalent speed √(2E/m) and an air burst
+where the casing failed.
+
+**Beams.** `BeamTransmission(body, elevation)`: exp(−0.3 · P_atm · air mass), air mass 1/sin(elevation) capped at 38, no
+wavelength (Pulsar's choice; verify). The cinematic draws a light column from the ship's elevation and bearing, the pulse running
+down it, and the spot. The damage still comes in straight down.
+
+**What does not work yet.** The game's missiles fly in straight lines without the planet's gravity (`NewtonMoveDB`), so on the
+arc they are launched along they pass about 23 km from the site, 130 km up, at 9 km/s, and self-destruct as missed. The
+missile-strike video therefore sets the frigate's own missile off by hand (`--dev-autotest-missile-strike`), at 3 km/s along
+its own path, on the aimed warehouse.
 
 ## 5. Requests to the DamageSim3D team (Marie) — superseded
 
