@@ -340,6 +340,31 @@ public class Designer3DTests
     }
 
     /// <summary>
+    /// designer-fixes item 3: a part with room round it stands about as wide as it is tall in 3D, not as a full-height column: in the
+    /// Cargo Courier the sensor, the battery, the reactor, the engine and the one-man bunk are each no taller than TallRatio times
+    /// their width, and still hold their design volume (the scene's volume test checks every part).
+    /// </summary>
+    [TestCase("default-design-passive-sensor-s50")]
+    [TestCase("default-design-battery-2t")]
+    [TestCase("default-design-reactor-4t")]
+    [TestCase("default-design-rs-25")]
+    [TestCase("default-design-crew-quarters-1")]
+    public void APartWithRoom_IsNoFullHeightColumn(string designId)
+    {
+        var scene = ShipSceneBuilder.BuildForDesign(Stock("Cargo Courier"), _store)!;
+        var slots = scene.Modules!.Where(m => m.DesignId == designId).Select(m => m.SlotId).ToList();
+        Assert.That(slots, Is.Not.Empty);
+        foreach (var slot in slots)
+        {
+            var own = scene.Geometry3D!.Modules.Where(v => v.SlotId == slot && v.ZoneId is not ("warp-ring" or "warp-spoke")).ToList();
+            double w = own.Max(v => v.CenterM.Y + v.HalfExtentsM.Y) - own.Min(v => v.CenterM.Y - v.HalfExtentsM.Y);
+            double h = own.Max(v => v.CenterM.Z + v.HalfExtentsM.Z) - own.Min(v => v.CenterM.Z - v.HalfExtentsM.Z);
+            Assert.That(h, Is.LessThanOrEqualTo(1.25 * w * (1 + 1e-6)), $"{slot}: {w:0.00} m wide, {h:0.00} m tall");
+            Assert.That(h, Is.LessThan(0.6 * scene.Hull!.DiameterM), $"{slot}: not the hull's full height");
+        }
+    }
+
+    /// <summary>
     /// designer-fixes item 5: a warp ring has four spokes (port, top, starboard, bottom) from the ring in through the armour, and the
     /// designers' 3D views draw its loop of beads as one solid torus.
     /// </summary>
