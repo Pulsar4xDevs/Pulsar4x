@@ -737,9 +737,11 @@ public sealed record SaveShipDesignCommand(
 /// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from
 /// the default style for a house style. Enum values travel as their names: <see cref="CoreOrderForeToAft"/> core categories
 /// (Bridge, Sensors, Crew, Reactor, Cargo, Fuel, Engines); <see cref="SolarFace"/> and <see cref="SensorFace"/> faces, comma
-/// separated (Fore, Aft, Port, Starboard, Both, All); <see cref="NoseShape"/> and <see cref="SternShape"/> Cut45, Rounded or Blunt.
-/// Fineness is the cap's length over the hull width (0.05 to 3). The last four are the solver's spacing knobs in metres
-/// (StraddleInsideFraction is the share of a gun or engine inside the armour, 0 to 1; the plume half-angle is in degrees).
+/// separated (Fore, Aft, Port, Starboard, Both, All); <see cref="NoseShape"/> and <see cref="SternShape"/> Cut45, Rounded, Blunt
+/// or Taper. Fineness is the cap's length over the hull width (0.05 to 3; a taper's half-angle is atan(1 / (2 × fineness))). The
+/// next four are the solver's spacing knobs in metres (StraddleInsideFraction is the share of a gun or engine inside the armour,
+/// 0 to 1; the plume half-angle is in degrees). <see cref="SideSlopeDeg"/> is the angle to the axis at which the hull's side falls
+/// from a taller part to a lower one (10 to 80; 45 by default).
 /// </summary>
 public sealed record ShipLayoutRules(
     double? TargetAspect = null,
@@ -758,7 +760,8 @@ public sealed record ShipLayoutRules(
     double? StraddleInsideFraction = null,
     double? MountSpacingM = null,
     double? ExternalStandoffM = null,
-    double? PlumeHalfAngleDeg = null);
+    double? PlumeHalfAngleDeg = null,
+    double? SideSlopeDeg = null);
 
 /// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
 /// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>

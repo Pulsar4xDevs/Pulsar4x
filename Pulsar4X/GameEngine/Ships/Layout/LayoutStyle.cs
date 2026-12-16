@@ -21,6 +21,9 @@ public enum HullEndShape
     Rounded,
     /// <summary>A flat end with rounded corners; fore (or aft) items are tucked into it.</summary>
     Blunt,
+    /// <summary>A straight wedge from full width to a point (sloped armour at the end); its fineness sets the angle, see
+    /// <see cref="HullEnds.TaperAngleDeg"/>. Fore (or aft) items are tucked into it.</summary>
+    Taper,
 }
 
 /// <summary>
@@ -53,6 +56,8 @@ public sealed record LayoutStyle
     public HullEndShape? SternShape { get; init; }
     /// <summary>As <see cref="NoseFineness"/>, for the stern.</summary>
     public double? SternFineness { get; init; }
+    /// <summary>The angle to the axis at which the hull's side falls from a taller part to a lower one (see <see cref="HullEnds.SideSlopeDeg"/>).</summary>
+    public double? SideSlopeDeg { get; init; }
     /// <summary>Overrides <see cref="LayoutSettings.StraddleInsideFraction"/>.</summary>
     public double? StraddleInsideFraction { get; init; }
     /// <summary>Overrides <see cref="LayoutSettings.MountSpacingM"/>.</summary>
@@ -85,6 +90,7 @@ public sealed record LayoutStyle
             NoseFineness = design.NoseFineness ?? faction.NoseFineness,
             SternShape = design.SternShape ?? faction.SternShape,
             SternFineness = design.SternFineness ?? faction.SternFineness,
+            SideSlopeDeg = design.SideSlopeDeg ?? faction.SideSlopeDeg,
             StraddleInsideFraction = design.StraddleInsideFraction ?? faction.StraddleInsideFraction,
             MountSpacingM = design.MountSpacingM ?? faction.MountSpacingM,
             ExternalStandoffM = design.ExternalStandoffM ?? faction.ExternalStandoffM,
@@ -115,6 +121,7 @@ public sealed record LayoutStyle
             NoseFineness = merged.NoseFineness ?? d.NoseFineness,
             SternShape = merged.SternShape ?? d.SternShape,
             SternFineness = merged.SternFineness ?? d.SternFineness,
+            SideSlopeDeg = merged.SideSlopeDeg ?? d.SideSlopeDeg,
             StraddleInsideFraction = merged.StraddleInsideFraction ?? d.StraddleInsideFraction,
             MountSpacingM = merged.MountSpacingM ?? d.MountSpacingM,
             ExternalStandoffM = merged.ExternalStandoffM ?? d.ExternalStandoffM,
@@ -126,7 +133,7 @@ public sealed record LayoutStyle
     public bool IsEmpty => TargetAspect == null && CoreOrderForeToAft == null && ProtectFirst == null && SolarFace == null
                            && SensorFace == null && BulkheadGapM == null && SpacedArmor == null && SpacedArmorGapM == null
                            && Symmetric == null && NoseShape == null && NoseFineness == null && SternShape == null
-                           && SternFineness == null && StraddleInsideFraction == null && MountSpacingM == null
+                           && SternFineness == null && SideSlopeDeg == null && StraddleInsideFraction == null && MountSpacingM == null
                            && ExternalStandoffM == null && PlumeHalfAngleDeg == null;
 
     /// <summary>A faction-scope style with every field of <paramref name="resolved"/> set, named <paramref name="id"/>.</summary>
@@ -148,6 +155,7 @@ public sealed record LayoutStyle
         NoseFineness = resolved.NoseFineness,
         SternShape = resolved.SternShape,
         SternFineness = resolved.SternFineness,
+        SideSlopeDeg = resolved.SideSlopeDeg,
         StraddleInsideFraction = resolved.StraddleInsideFraction,
         MountSpacingM = resolved.MountSpacingM,
         ExternalStandoffM = resolved.ExternalStandoffM,
@@ -180,10 +188,14 @@ public sealed record ResolvedLayoutStyle
         NoseFineness = 0.5,
         SternShape = HullEndShape.Cut45,
         SternFineness = 0.5,
+        SideSlopeDeg = 45,
     };
 
     /// <summary>Lowest and highest nose or stern fineness the style accepts.</summary>
     public const double MinFineness = 0.05, MaxFineness = 3.0;
+
+    /// <summary>Lowest and highest side slope the style accepts, degrees.</summary>
+    public const double MinSideSlopeDeg = 10, MaxSideSlopeDeg = 80;
 
     public required string Id { get; init; }
     public required string Name { get; init; }
@@ -201,6 +213,7 @@ public sealed record ResolvedLayoutStyle
     public double NoseFineness { get; init; }
     public HullEndShape SternShape { get; init; }
     public double SternFineness { get; init; }
+    public double SideSlopeDeg { get; init; }
     /// <summary>The <see cref="LayoutSettings"/> knobs this style sets; null keeps the solver's own setting.</summary>
     public double? StraddleInsideFraction { get; init; }
     public double? MountSpacingM { get; init; }
@@ -214,8 +227,8 @@ public sealed record ResolvedLayoutStyle
     /// </summary>
     public bool KeepEnds { get; init; }
 
-    /// <summary>The nose and stern shapes as the contour takes them.</summary>
-    public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness);
+    /// <summary>The nose and stern shapes and the side slope as the contour takes them.</summary>
+    public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness, SideSlopeDeg);
 
     /// <summary><paramref name="settings"/> with this style's knobs on top.</summary>
     public LayoutSettings ApplyTo(LayoutSettings settings) => settings with
@@ -249,9 +262,11 @@ public sealed record ResolvedLayoutStyle
         if (SpacedArmor && !(SpacedArmorGapM > 0))
             problems.Add("SpacedArmorGapM must be above zero when SpacedArmor is on.");
         if (!Enum.IsDefined(NoseShape) || !Enum.IsDefined(SternShape))
-            problems.Add("NoseShape and SternShape must be Cut45, Rounded or Blunt.");
+            problems.Add("NoseShape and SternShape must be Cut45, Rounded, Blunt or Taper.");
         if (!(NoseFineness >= MinFineness && NoseFineness <= MaxFineness) || !(SternFineness >= MinFineness && SternFineness <= MaxFineness))
             problems.Add($"NoseFineness and SternFineness must be between {MinFineness} and {MaxFineness}.");
+        if (!(SideSlopeDeg >= MinSideSlopeDeg && SideSlopeDeg <= MaxSideSlopeDeg))
+            problems.Add($"SideSlopeDeg must be between {MinSideSlopeDeg} and {MaxSideSlopeDeg}.");
         if (StraddleInsideFraction is { } f && !(f >= 0 && f <= 1))
             problems.Add("StraddleInsideFraction must be between 0 and 1.");
         if (MountSpacingM is { } m && !(m >= 0))

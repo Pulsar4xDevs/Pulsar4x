@@ -100,7 +100,9 @@ public class LayoutStyleTests
             BulkheadGapM = -1,
             SpacedArmor = true,
             SpacedArmorGapM = 0,
+            SideSlopeDeg = 5,
         };
-        Assert.That(broken.Problems(), Has.Count.EqualTo(5));
+        Assert.That(broken.Problems(), Has.Count.EqualTo(6));
+        Assert.That(broken.Problems(), Has.Some.Contains("SideSlopeDeg"));
     }
 }

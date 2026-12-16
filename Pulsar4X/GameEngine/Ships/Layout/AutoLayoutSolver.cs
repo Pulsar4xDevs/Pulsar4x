@@ -641,7 +641,10 @@ public sealed class AutoLayoutSolver
                 y += item.Width + _s.MountSpacingM;
                 if (Blockers(rect, item, face, alongX: false).Count > 0)
                 {
+                    // No spot keeps every arc clear: at least one that overlaps no placed slot (as the side and external
+                    // fallbacks do), before the row's own spot.
                     rect = Scan(v => new RectM(centreX, v, item.Length, item.Width), 0, -_halfY, _halfY, alongX: false, item, face, mirrored: false)
+                           ?? Scan(v => new RectM(centreX, v, item.Length, item.Width), 0, -_halfY, _halfY, alongX: false, item, face, mirrored: false, slotsOnly: true)
                            ?? rect;
                 }
                 item.Rect = rect;

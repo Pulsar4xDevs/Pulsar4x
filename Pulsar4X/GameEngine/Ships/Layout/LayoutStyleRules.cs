@@ -27,7 +27,8 @@ public static class LayoutStyleRules
         style.StraddleInsideFraction,
         style.MountSpacingM,
         style.ExternalStandoffM,
-        style.PlumeHalfAngleDeg);
+        style.PlumeHalfAngleDeg,
+        style.SideSlopeDeg);
 
     /// <summary>
     /// The style <paramref name="rules"/> describe, with <paramref name="id"/> and <paramref name="name"/>; null with
@@ -80,6 +81,7 @@ public static class LayoutStyleRules
             MountSpacingM = rules.MountSpacingM,
             ExternalStandoffM = rules.ExternalStandoffM,
             PlumeHalfAngleDeg = rules.PlumeHalfAngleDeg,
+            SideSlopeDeg = rules.SideSlopeDeg,
         };
     }
 

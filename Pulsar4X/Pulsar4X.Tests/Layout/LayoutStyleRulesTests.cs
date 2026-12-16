@@ -14,7 +14,7 @@ public class LayoutStyleRulesTests
     {
         var resolved = LayoutStyle.Resolve(LayoutStylePresets.SlimFreighter) with
         {
-            NoseShape = HullEndShape.Blunt, SternShape = HullEndShape.Rounded, SternFineness = 0.8, SolarFace = LayoutFace.Port | LayoutFace.Fore,
+            NoseShape = HullEndShape.Taper, SternShape = HullEndShape.Rounded, SternFineness = 0.8, SideSlopeDeg = 30, SolarFace = LayoutFace.Port | LayoutFace.Fore,
             StraddleInsideFraction = 0.4, MountSpacingM = 0.3, ExternalStandoffM = 0.2, PlumeHalfAngleDeg = 20,
         };
         var style = LayoutStyle.From(resolved, "house-x", "House X");
@@ -27,7 +27,7 @@ public class LayoutStyleRulesTests
         var empty = LayoutStyleRules.FromRules(new ShipLayoutRules(), "d", null, LayoutStyleScope.Design, out _);
         Assert.That(empty!.IsEmpty, Is.True, "nothing set inherits everything");
         Assert.That(LayoutStyleRules.FromRules(new ShipLayoutRules(SolarFace: "None"), "d", null, LayoutStyleScope.Design, out error), Is.Null);
-        Assert.That(LayoutStyleRules.FromRules(new ShipLayoutRules(NoseShape: "3"), "d", null, LayoutStyleScope.Design, out error), Is.Null,
+        Assert.That(LayoutStyleRules.FromRules(new ShipLayoutRules(NoseShape: "9"), "d", null, LayoutStyleScope.Design, out error), Is.Null,
             "a number that is not a shape");
         Assert.That(error, Is.Not.Null);
     }

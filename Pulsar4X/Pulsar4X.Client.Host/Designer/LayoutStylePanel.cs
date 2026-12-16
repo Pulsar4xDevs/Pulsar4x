@@ -19,7 +19,7 @@ namespace Pulsar4X.Client
     /// </summary>
     public class LayoutStylePanel
     {
-        static readonly HullEndShape[] Shapes = { HullEndShape.Rounded, HullEndShape.Blunt, HullEndShape.Cut45 };
+        static readonly HullEndShape[] Shapes = { HullEndShape.Rounded, HullEndShape.Blunt, HullEndShape.Taper, HullEndShape.Cut45 };
         static readonly LayoutFace[] Faces = { LayoutFace.Fore, LayoutFace.Aft, LayoutFace.Port, LayoutFace.Starboard, LayoutFace.Both, LayoutFace.All };
 
         byte[] _newName = new byte[64];
@@ -76,14 +76,22 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("Clear every override: the design follows its style again.");
 
             ImGui.SeparatorText("Hull ends");
-            o = o with { NoseShape = Choice("Nose", "Rounded: a half ellipse round the bow. Blunt: a flat front with rounded corners. Cut 45°: the old chamfer.",
+            o = o with { NoseShape = Choice("Nose", "Rounded: a half ellipse round the bow. Blunt: a flat front with rounded corners. "
+                                                    + "Taper: a straight wedge to a point (sloped armour). Cut 45°: the old chamfer.",
                 o.NoseShape, style.NoseShape, Shapes, ShapeName) };
-            o = o with { NoseFineness = Number("Nose fineness", "How long the nose is, as a share of the hull's width.",
-                o.NoseFineness, style.NoseFineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness, "%.2f") };
+            o = o with { NoseFineness = (o.NoseShape ?? style.NoseShape) == HullEndShape.Taper
+                ? TaperAngle("Nose angle °", "The wedge's half-angle at the tip: smaller is a longer, sharper nose.", o.NoseFineness, style.NoseFineness)
+                : Number("Nose fineness", "How long the nose is, as a share of the hull's width.",
+                    o.NoseFineness, style.NoseFineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness, "%.2f") };
             o = o with { SternShape = Choice("Stern", "The same shapes for the stern. A rounded stern stops at the engine row.",
                 o.SternShape, style.SternShape, Shapes, ShapeName) };
-            o = o with { SternFineness = Number("Stern fineness", "How long the stern is, as a share of the hull's width.",
-                o.SternFineness, style.SternFineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness, "%.2f") };
+            o = o with { SternFineness = (o.SternShape ?? style.SternShape) == HullEndShape.Taper
+                ? TaperAngle("Stern angle °", "The wedge's half-angle at the stern's point: smaller is longer and sharper.", o.SternFineness, style.SternFineness)
+                : Number("Stern fineness", "How long the stern is, as a share of the hull's width.",
+                    o.SternFineness, style.SternFineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness, "%.2f") };
+            o = o with { SideSlopeDeg = Number("Side slope °", "The angle to the ship's axis at which the hull's side falls from a wider "
+                                                               + "section to a narrower one: 45° is the old fall-off, less is a longer, shallower slope of armour.",
+                o.SideSlopeDeg, style.SideSlopeDeg, ResolvedLayoutStyle.MinSideSlopeDeg, ResolvedLayoutStyle.MaxSideSlopeDeg, "%.0f") };
             // A nose or stern from a preset or the defaults that would add a layout error (a blocked arc) is laid out plainer;
             // say so, since the outline alone does not. One from the faction's house style is kept, like the design's own.
             var wanted = ShipDesignLayout.StyleFor(design.LayoutStyleId, houseStyles, design.LayoutStyleOverrides);
@@ -252,6 +260,14 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(tip);
             return value;
+        }
+
+        /// <summary>A taper's fineness shown and set as its half-angle at the tip, degrees.</summary>
+        double? TaperAngle(string label, string tip, double? fineness, double inherited)
+        {
+            double lo = HullEnds.TaperAngleDeg(ResolvedLayoutStyle.MaxFineness), hi = HullEnds.TaperAngleDeg(ResolvedLayoutStyle.MinFineness);
+            double? angle = Number(label, tip, fineness is { } f ? HullEnds.TaperAngleDeg(f) : null, HullEnds.TaperAngleDeg(inherited), lo, hi, "%.0f");
+            return angle is { } a ? HullEnds.TaperFineness(a) : null;
         }
 
         bool? Toggle(string label, string tip, bool? value, bool inherited)

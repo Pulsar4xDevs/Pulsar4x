@@ -7,11 +7,24 @@ namespace Pulsar4X.Ships.Layout;
 /// <summary>One placed slot as the armour contour sees it: its footprint, how it sits against the armour, and for a straddler the face it crosses.</summary>
 public readonly record struct HullPart(RectM Rect, LayoutMountKind Kind, LayoutFace Face);
 
-/// <summary>The nose and stern shapes the contour is wrapped to. The default is the 45-degree cut at both ends.</summary>
-/// <param name="NoseFineness">Rounded: the cap's length as a share of the hull width. Blunt: its corner radius as a share of half the width.</param>
-public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, HullEndShape Stern, double SternFineness)
+/// <summary>The nose and stern shapes the contour is wrapped to, and the slope of its sides. The default is the 45-degree cut at
+/// both ends and 45-degree sides.</summary>
+/// <param name="NoseFineness">Rounded or Taper: the cap's length as a share of the hull width (a taper's half-angle is
+/// atan(1 / (2 × fineness)), see <see cref="TaperAngleDeg"/>). Blunt: its corner radius as a share of half the width.</param>
+/// <param name="SideSlopeDeg">The angle to the ship's axis at which a side falls from a taller part to a lower one (sloped armour):
+/// 45 is the old fall-off, less is a longer, shallower slope. Zero or less (a default value) is 45.</param>
+public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, HullEndShape Stern, double SternFineness, double SideSlopeDeg = 45)
 {
     public static HullEnds Cut => default;
+
+    /// <summary>The side's fall per metre along the axis: tan(<see cref="SideSlopeDeg"/>), 1 at 45 degrees.</summary>
+    public double SideSlope => SideSlopeDeg > 0 && SideSlopeDeg != 45 ? Math.Tan(Math.Clamp(SideSlopeDeg, ResolvedLayoutStyle.MinSideSlopeDeg, ResolvedLayoutStyle.MaxSideSlopeDeg) * Math.PI / 180) : 1;
+
+    /// <summary>A taper's half-angle at the tip, degrees, for a fineness (its length over the hull width).</summary>
+    public static double TaperAngleDeg(double fineness) => Math.Atan(1 / (2 * Math.Max(fineness, 1e-9))) * 180 / Math.PI;
+
+    /// <summary>The fineness of a taper with half-angle <paramref name="degrees"/> at the tip.</summary>
+    public static double TaperFineness(double degrees) => 1 / (2 * Math.Tan(degrees * Math.PI / 180));
 }
 
 /// <summary>
@@ -19,17 +32,19 @@ public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, H
 /// Plan view: +X fore, +Y port (see <see cref="ShipLayout"/>).
 /// <para>Every internal slot is grown by the bulkhead gap plus the armour, and every straddler adds the part of it that lies
 /// inside the armour line. Along X the outline's port edge is the highest of these, and its starboard edge the lowest; where one
-/// part stands taller than its neighbour the edge falls away from it at 45 degrees rather than in a step. The four corners at
+/// part stands taller than its neighbour the edge falls away from it at the side slope (<see cref="HullEnds.SideSlopeDeg"/>, 45
+/// degrees by default) rather than in a step. The four corners at
 /// the fore and aft ends are cut at 45 degrees as the old box outline's were (never into a straddler). A keel along the
 /// centreline, as wide as the gap plus the armour, joins parts that lie apart, so the outline is always one piece.</para>
-/// <para>A Rounded or Blunt nose (<see cref="HullEnds"/>) replaces the fore corner cuts with a cap: an elliptical curve (or a flat
+/// <para>A Rounded, Blunt or Taper nose (<see cref="HullEnds"/>; a taper is a straight wedge to a point) replaces the fore corner cuts with a cap: an elliptical curve (or a flat
 /// end with round corners) fitted round the internals and round the inside part of every straddler on the fore face, so a wide
 /// fore row is wrapped instead of poking out (no "hammerhead"). The cap starts as far aft as it can while it still holds them, and
 /// joins the hull at the hull's own height there. It is shortened (made blunter) until its tip does not pass the outer face of any
 /// held straddler, so each still crosses the armour and no hull lies in its arc. Straddlers' 45-degree fall-offs do not run out
 /// over a cap. It is drawn as straight chords between points at equal angles, and
 /// the chords, not the ideal curve, are what must hold the parts. The stern works the same way, mirrored.</para>
-/// <para>The result is a simple polygon, usually concave, with edges along the axes or at 45 degrees (or along the caps).
+/// <para>The result is a simple polygon, usually concave, with edges along the axes, at the side slope or at 45 degrees at cut
+/// ends (or along the caps).
 /// Deterministic.</para>
 /// </summary>
 public static class HullContour
@@ -50,7 +65,7 @@ public static class HullContour
         HullEnds ends = default)
     {
         var w = new Wrap(parts, gapM, armorM, straddleInsideFraction, extraM, ends);
-        return Build(w.Internals, w.Straddlers, w.Chamfer, w.Keel, w.Nose?.Grown(w.G), w.Stern?.Grown(w.G));
+        return Build(w.Internals, w.Straddlers, w.Chamfer, w.Keel, w.Nose?.Grown(w.G), w.Stern?.Grown(w.G), ends.SideSlope);
     }
 
     /// <summary>
@@ -146,9 +161,9 @@ public static class HullContour
             }
             double keel = Math.Max(MinKeelHalfWidthM, e);
             if (ends.Nose != HullEndShape.Cut45)
-                Nose = Cap.Fit(armourInternals, noseHeld, ends.Nose, ends.NoseFineness, keel, mirror: false);
+                Nose = Cap.Fit(armourInternals, noseHeld, ends.Nose, ends.NoseFineness, keel, mirror: false, ends.SideSlope);
             if (ends.Stern != HullEndShape.Cut45)
-                Stern = Cap.Fit(armourInternals, sternHeld, ends.Stern, ends.SternFineness, keel, mirror: true);
+                Stern = Cap.Fit(armourInternals, sternHeld, ends.Stern, ends.SternFineness, keel, mirror: true, ends.SideSlope);
         }
     }
 
@@ -197,6 +212,8 @@ public static class HullContour
                 return r;
             if (x > x0 + a + 1e-12)
                 return double.NegativeInfinity;
+            if (shape == HullEndShape.Taper)
+                return r * Math.Max(0, 1 - (x - x0) / a);
             double corner = shape == HullEndShape.Blunt ? Math.Min(a, r) : r;
             double H(int j) => r - corner + corner * Math.Cos(Angle(j));
             double X(int j) => x0 + a * Math.Sin(Angle(j));
@@ -217,19 +234,24 @@ public static class HullContour
         /// The cap round <paramref name="internals"/> and the inside parts of <paramref name="held"/> (real coordinates): as long as
         /// the style asks, unless its tip would pass a held slot's outer face, then the longest that does not.
         /// </summary>
-        public static Cap? Fit(List<RectM> internals, List<HeldPart> held, HullEndShape shape, double fineness, double keel, bool mirror)
+        public static Cap? Fit(List<RectM> internals, List<HeldPart> held, HullEndShape shape, double fineness, double keel, bool mirror, double slope)
         {
             RectM Forward(RectM r) => mirror ? RectM.FromMinMax(-r.MaxX, r.MinY, -r.MinX, r.MaxY) : r;
             var rects = internals.Select(Forward).Concat(held.Select(h => Forward(h.Inside))).ToList();
             if (rects.Count == 0)
                 return null;
             var wholes = held.Select(h => Forward(h.Whole)).ToList();
-            var port = rects.Select(r => new Tent(r.MaxY, r.MinX, r.MaxX)).ToList();
-            var star = rects.Select(r => new Tent(-r.MinY, r.MinX, r.MaxX)).ToList();
+            var port = rects.Select(r => new Tent(r.MaxY, r.MinX, r.MaxX, slope)).ToList();
+            var star = rects.Select(r => new Tent(-r.MinY, r.MinX, r.MaxX, slope)).ToList();
             double front = rects.Max(r => r.MaxX);
             double width = Math.Max(2 * keel, Math.Max(0, port.Max(t => t.H)) + Math.Max(0, star.Max(t => t.H)));
             double share = shape == HullEndShape.Blunt ? 0.5 : 1.0;
             double a = Math.Max(MinLengthM, Math.Clamp(fineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness) * share * width);
+
+            // A taper keeps its angle: its length is its base height over tan(angle), so `length` (that of a base as high as half
+            // the width) is scaled by the base height where the cap starts. The other shapes are `length` long wherever they start.
+            double LengthAt(double x0, double length) => shape != HullEndShape.Taper ? length
+                : Math.Max(MinLengthM, length * Math.Max(BaseHeight(port, x0, keel), BaseHeight(star, x0, keel)) / (width / 2));
 
             Cap Try(double length)
             {
@@ -237,13 +259,14 @@ public static class HullContour
                 for (int k = 1; k < Steps; k++)
                 {
                     double x0 = front - length * k / Steps;
-                    if (!Holds(port, x0, length, keel, shape) || !Holds(star, x0, length, keel, shape))
+                    double l = LengthAt(x0, length);
+                    if (!Holds(port, x0, l, keel, shape) || !Holds(star, x0, l, keel, shape))
                         break;
                     best = x0;
                 }
                 return new Cap
                 {
-                    X0 = best, A = length, Shape = shape, Mirror = mirror,
+                    X0 = best, A = LengthAt(best, length), Shape = shape, Mirror = mirror,
                     PortR = BaseHeight(port, best, keel), StarR = BaseHeight(star, best, keel),
                 };
             }
@@ -307,11 +330,12 @@ public static class HullContour
 
     /// <summary>
     /// One part's edge as a height above the centreline (the starboard edge is worked with negated): H over its flat span
-    /// [P, Q], falling away at 45 degrees on both sides, H - d(x) with d the distance from x to the span.
+    /// [P, Q], falling away on both sides at the side slope <paramref name="K"/> (1 at 45 degrees), H - K d(x) with d the
+    /// distance from x to the span.
     /// </summary>
-    private readonly record struct Tent(double H, double P, double Q)
+    private readonly record struct Tent(double H, double P, double Q, double K)
     {
-        public double At(double x) => H - Math.Max(0, Math.Max(P - x, x - Q));
+        public double At(double x) => H - K * Math.Max(0, Math.Max(P - x, x - Q));
     }
 
     /// <summary>One edge of the outline: the height function and the x values where it may bend.</summary>
@@ -320,7 +344,7 @@ public static class HullContour
         public required List<Tent> Internals;
         public required List<Tent> Straddlers;
         public double Keel, Chamfer, MinX, MaxX;
-        /// <summary>The rounded or blunt ends, or null where the end is cut at 45 degrees.</summary>
+        /// <summary>The rounded, blunt or tapered ends, or null where the end is cut at 45 degrees.</summary>
         public Cap? Nose, Stern;
         public bool Port;
         // The end cuts: lines rising at 45 degrees from the aft end and falling to the fore end, c below the internals' edge there.
@@ -355,7 +379,7 @@ public static class HullContour
             if (inStern)
                 body = Math.Min(body, Stern!.Height(x, Port));
             bool pastTip = (inNose && x > Nose!.TipX) || (inStern && x < Stern!.TipX);
-            // A straddler's 45-degree fall-off does not run out over the cap: past its own end the cap takes over at once.
+            // A straddler's sloped fall-off does not run out over the cap: past its own end the cap takes over at once.
             double straddlers = double.NegativeInfinity;
             foreach (var t in Straddlers)
             {
@@ -378,16 +402,17 @@ public static class HullContour
             }
             foreach (var a in all)
             {
+                double k = a.K;
                 foreach (var h in levels)
                 {
-                    xs.Add(a.P - (a.H - h)); // rising flank meets a level
-                    xs.Add(a.Q + (a.H - h)); // falling flank meets a level
+                    xs.Add(a.P - (a.H - h) / k); // rising flank meets a level
+                    xs.Add(a.Q + (a.H - h) / k); // falling flank meets a level
                 }
                 foreach (var b in all)
-                    xs.Add((b.H + b.Q - a.H + a.P) / 2); // a's rising flank meets b's falling flank
-                // The end cuts against a's flanks.
-                xs.Add((a.H + a.Q - _aftCut + MinX) / 2);
-                xs.Add((_foreCut + MaxX - a.H + a.P) / 2);
+                    xs.Add((b.H - a.H + k * (a.P + b.Q)) / (2 * k)); // a's rising flank meets b's falling flank (one slope for all)
+                // The 45-degree end cuts against a's flanks.
+                xs.Add((a.H + k * a.Q - _aftCut + MinX) / (k + 1));
+                xs.Add((_foreCut + MaxX - a.H + k * a.P) / (k + 1));
             }
             foreach (var h in levels)
             {
@@ -406,7 +431,7 @@ public static class HullContour
         return best;
     }
 
-    private static Polygon2 Build(List<RectM> internals, List<RectM> straddlers, double chamfer, double keel, Cap? nose, Cap? stern)
+    private static Polygon2 Build(List<RectM> internals, List<RectM> straddlers, double chamfer, double keel, Cap? nose, Cap? stern, double slope)
     {
         var all = internals.Concat(straddlers).ToList();
         double minX = all.Min(r => r.MinX);
@@ -424,14 +449,14 @@ public static class HullContour
         double c = Math.Min(chamfer, (maxX - minX) / 2);
         var port = new Edge
         {
-            Internals = Prune(internals.Select(r => new Tent(r.MaxY, r.MinX, r.MaxX))),
-            Straddlers = Prune(straddlers.Select(r => new Tent(r.MaxY, r.MinX, r.MaxX))),
+            Internals = Prune(internals.Select(r => new Tent(r.MaxY, r.MinX, r.MaxX, slope))),
+            Straddlers = Prune(straddlers.Select(r => new Tent(r.MaxY, r.MinX, r.MaxX, slope))),
             Keel = keel, Chamfer = c, MinX = minX, MaxX = maxX, Nose = nose, Stern = stern, Port = true,
         };
         var starboard = new Edge
         {
-            Internals = Prune(internals.Select(r => new Tent(-r.MinY, r.MinX, r.MaxX))),
-            Straddlers = Prune(straddlers.Select(r => new Tent(-r.MinY, r.MinX, r.MaxX))),
+            Internals = Prune(internals.Select(r => new Tent(-r.MinY, r.MinX, r.MaxX, slope))),
+            Straddlers = Prune(straddlers.Select(r => new Tent(-r.MinY, r.MinX, r.MaxX, slope))),
             Keel = keel, Chamfer = c, MinX = minX, MaxX = maxX, Nose = nose, Stern = stern, Port = false,
         };
         port.Prepare();

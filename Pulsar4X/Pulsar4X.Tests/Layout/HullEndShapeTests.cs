@@ -56,6 +56,73 @@ public class HullEndShapeTests
         Assert.That(outline.Vertices.Count(v => v.X > 8 + Gap + Armor), Is.GreaterThan(4), "a curve, not a single slope");
     }
 
+    /// <summary>The angle to the X axis of each port edge (both ends above the centreline), degrees, with the edge's ends.</summary>
+    static List<(double Deg, Vec2 From, Vec2 To)> PortEdges(Polygon2 outline)
+    {
+        var v = outline.Vertices;
+        var edges = new List<(double, Vec2, Vec2)>();
+        for (int i = 0; i < v.Count; i++)
+        {
+            var a = v[i];
+            var b = v[(i + 1) % v.Count];
+            if (a.Y > 1e-9 && b.Y > 1e-9 && Math.Abs(b.X - a.X) > 1e-9)
+                edges.Add((Math.Atan(Math.Abs(b.Y - a.Y) / Math.Abs(b.X - a.X)) * 180 / Math.PI, a, b));
+        }
+        return edges;
+    }
+
+    [TestCase(20.0)]
+    [TestCase(30.0)]
+    [TestCase(60.0)]
+    public void TaperNose_IsAStraightWedgeToAPoint_AtItsAngle(double degrees)
+    {
+        var parts = Body();
+        var outline = Outline(Nose(HullEndShape.Taper, HullEnds.TaperFineness(degrees)), parts);
+
+        Assert.That(HullContourTests.IsSimple(outline), Is.True);
+        foreach (var part in parts)
+            Assert.That(part.Rect.Corners().Min(outline.SignedDistanceInside), Is.GreaterThanOrEqualTo(Gap - 1e-9), "the bulkhead gap");
+        var tip = outline.Vertices.MaxBy(v => v.X);
+        Assert.That(tip.Y, Is.EqualTo(0).Within(1e-9), "a point on the centreline");
+        Assert.That(outline.Vertices.Count(v => Math.Abs(v.X - tip.X) < 1e-9), Is.EqualTo(1), "one tip vertex");
+        // The port side runs straight from the wedge's base (its foremost vertex above the centreline) into the tip at the angle asked for.
+        var wedgeBase = outline.Vertices.Where(v => v.Y > 1e-9).MaxBy(v => v.X);
+        Assert.That(Math.Atan(wedgeBase.Y / (tip.X - wedgeBase.X)) * 180 / Math.PI, Is.EqualTo(degrees).Within(0.01));
+        foreach (var v in outline.Vertices)
+            Assert.That(outline.SignedDistanceInside(new Vec2(v.X, -v.Y)), Is.GreaterThanOrEqualTo(-1e-9), "port mirrors starboard");
+    }
+
+    [Test]
+    public void TaperFineness_AndAngle_AreInverse()
+    {
+        foreach (double deg in new[] { 10.0, 26.57, 45.0, 80.0 })
+            Assert.That(HullEnds.TaperAngleDeg(HullEnds.TaperFineness(deg)), Is.EqualTo(deg).Within(1e-9));
+        Assert.That(HullEnds.TaperFineness(45), Is.EqualTo(0.5).Within(1e-12), "a 45 degree taper is half as long as the hull is wide");
+    }
+
+    [TestCase(20.0)]
+    [TestCase(30.0)]
+    [TestCase(70.0)]
+    public void SideSlope_SetsTheFallFromAWideSectionToANarrowOne(double degrees)
+    {
+        var parts = Body();
+        var sloped = Outline(HullEnds.Cut with { SideSlopeDeg = degrees }, parts);
+        var plain = Outline(HullEnds.Cut, parts);
+
+        Assert.That(HullContourTests.IsSimple(sloped), Is.True);
+        foreach (var part in parts)
+            Assert.That(part.Rect.Corners().Min(sloped.SignedDistanceInside), Is.GreaterThanOrEqualTo(Gap - 1e-9), "the bulkhead gap");
+        // The wide section's port edge (3.8 m up to x = 0.8) falls to the narrow one's (2.8 m) at the side slope.
+        var fall = PortEdges(sloped).Where(e => e.From.X > 0.5 && e.To.X > 0.5 && Math.Max(e.From.Y, e.To.Y) <= 3.8 + 1e-9
+                                                && Math.Min(e.From.Y, e.To.Y) >= 2.8 - 1e-9 && Math.Abs(e.From.Y - e.To.Y) > 0.5).ToList();
+        Assert.That(fall, Has.Count.EqualTo(1));
+        Assert.That(fall[0].Deg, Is.EqualTo(degrees).Within(1e-6));
+        Assert.That(Math.Abs(fall[0].From.X - fall[0].To.X), Is.EqualTo(1.0 / Math.Tan(degrees * Math.PI / 180)).Within(1e-6));
+        if (degrees < 45)
+            Assert.That(sloped.Area, Is.GreaterThan(plain.Area), "a shallower slope wraps more");
+        Assert.That(Outline(HullEnds.Cut with { SideSlopeDeg = 45 }, parts).Vertices, Is.EqualTo(plain.Vertices), "45 is the old outline");
+    }
+
     [Test]
     public void BluntNose_IsShorterThanRounded_AndFinenessLengthensIt()
     {
@@ -105,6 +172,7 @@ public class HullEndShapeTests
     [TestCase(HullEndShape.Rounded, 0.2, HullEndShape.Rounded, 0.2)]
     [TestCase(HullEndShape.Rounded, 3.0, HullEndShape.Blunt, 3.0)]
     [TestCase(HullEndShape.Blunt, 1.0, HullEndShape.Rounded, 1.0)]
+    [TestCase(HullEndShape.Taper, 0.87, HullEndShape.Taper, 1.37)]
     public void Solver_NeverKeepsAShapedEnd_ThatAddsAnError(HullEndShape nose, double noseFineness, HullEndShape stern, double sternFineness)
     {
         var slots = Warship();
@@ -114,6 +182,23 @@ public class HullEndShapeTests
         var errors = validator.Validate(new AutoLayoutSolver().Solve(slots, Hull, style), slots, style).Errors.Select(i => (i.Code, i.SlotId));
         var cutErrors = validator.Validate(new AutoLayoutSolver().Solve(slots, Hull, cutStyle), slots, cutStyle).Errors.Select(i => (i.Code, i.SlotId));
         Assert.That(errors.Except(cutErrors), Is.Empty);
+    }
+
+    /// <summary>The warship with a 30-degree taper nose and 30-degree sides, kept by the design: it lays out, validates and is one simple outline.</summary>
+    [Test]
+    public void Solver_LaysTheWarshipOut_WithATaperNoseAndShallowSides()
+    {
+        var slots = Warship();
+        var style = Balanced with
+        {
+            NoseShape = HullEndShape.Taper, NoseFineness = HullEnds.TaperFineness(30), SideSlopeDeg = 30, KeepEnds = true,
+        };
+        var layout = new AutoLayoutSolver().Solve(slots, Hull, style);
+        Assert.That(layout.Ends, Is.EqualTo(style.Ends));
+        Assert.That(new LayoutValidator().Validate(layout, slots, style).Errors, Is.Empty);
+        Assert.That(HullContourTests.IsSimple(layout.ArmorOutlineM), Is.True);
+        var tip = layout.ArmorOutlineM.Vertices.MaxBy(v => v.X);
+        Assert.That(tip.Y, Is.EqualTo(0).Within(1e-9), "the nose comes to a point");
     }
 
     [Test]
