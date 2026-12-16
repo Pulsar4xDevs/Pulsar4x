@@ -12,8 +12,8 @@ using Pulsar4X.Galaxy;
 namespace Pulsar4X.DoomAsteroid;
 
 /// <summary>
-/// Weapon hits on a doom asteroid. The hits are resolved through <see cref="DamageService.ResolveBody"/> (SandSim when it
-/// is the selected engine) on the asteroid's impact-site scene (<see cref="AsteroidSceneBuilder"/>), which gives the crater
+/// Weapon hits on a doom asteroid. The hits are resolved through <see cref="DamageService.ResolveBody"/> (the settings
+/// engine, DamageSim3D) on the asteroid's impact-site scene (<see cref="AsteroidSceneBuilder"/>), which gives the crater
 /// and the Hit Replay. The whole rock then takes three things from the result:
 /// <list type="bullet">
 /// <item>mass: what the engine carved out of the site (slot mass × health lost) leaves the rock;</item>

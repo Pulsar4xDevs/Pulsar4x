@@ -61,21 +61,24 @@ public class DamageSim3DPluginTests
         _game.Damage.Replays.Clear();
     }
 
-    /// <summary>All-in-3d phase A: DamageSim3D is the ship engine; SandSim is not (a saved "sandsim" reads as the default), and the
-    /// player picks neither it nor simple; gas and fire are on in every fight by default.</summary>
+    /// <summary>DamageSim3D is the only damage engine: a saved "sandsim" (SandSim is removed) reads as the default for ships and
+    /// bodies alike, the player picks neither it nor simple, and the colony impact section asks for DamageSim3D; gas and fire are on
+    /// in every fight by default.</summary>
     [Test]
-    public void DamageSim3D_IsTheShipEngine_SandSimIsNot_AndGasIsOn()
+    public void DamageSim3D_IsTheOnlyEngine_ASavedSandSimReadsAsIt_AndGasIsOn()
     {
         Assert.That(DamageEngineRegistry.DefaultEngineId, Is.EqualTo(EngineId));
-        Assert.That(DamageEngineRegistry.ShipEngineId(DamageEngineRegistry.SandSimEngineId), Is.EqualTo(EngineId));
+        Assert.That(DamageEngineRegistry.ShipEngineId(DamageEngineRegistry.RetiredEngineId), Is.EqualTo(EngineId));
         Assert.That(DamageEngineRegistry.ShipEngineId(""), Is.EqualTo(EngineId));
         Assert.That(DamageEngineRegistry.ShipEngineId(SimpleDamageEngine.EngineId), Is.EqualTo(SimpleDamageEngine.EngineId));
         Assert.That(DamageEngineRegistry.IsPlayerChoice(EngineId), Is.True);
-        Assert.That(DamageEngineRegistry.IsPlayerChoice(DamageEngineRegistry.SandSimEngineId), Is.False);
+        Assert.That(DamageEngineRegistry.IsPlayerChoice(DamageEngineRegistry.RetiredEngineId), Is.False);
         Assert.That(DamageEngineRegistry.IsPlayerChoice(SimpleDamageEngine.EngineId), Is.False);
         Assert.That(new Pulsar4X.Engine.GameSettings().GasAndFireInNpcOnlyCombat, Is.True);
+        Assert.That(new Pulsar4X.Colonies.Impact.ColonyImpactOptions().SectionEngineId, Is.EqualTo(EngineId));
+        Assert.That(_game.Damage.Registry.Engines.Select(e => e.Id), Has.None.EqualTo(DamageEngineRegistry.RetiredEngineId), "no SandSim plugin is shipped");
 
-        _game.Settings.DamageEngineId = DamageEngineRegistry.SandSimEngineId;
+        _game.Settings.DamageEngineId = DamageEngineRegistry.RetiredEngineId;
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Chain");
         Assert.That(_game.Damage.EngineIdFor(ship, null), Is.EqualTo(EngineId));
         Assert.That(_game.Damage.GasOffFor(ship, null), Is.False);

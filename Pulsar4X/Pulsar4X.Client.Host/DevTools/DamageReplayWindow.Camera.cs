@@ -80,7 +80,7 @@ namespace Pulsar4X.Client
                 settings.Save();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Real seconds each hit of an engine's frames plays in, on screen and in the video (a combined replay of n hits plays n times this).\n"
-                                 + "0: every engine frame stays 0.6 s, however many there are. Grid (SandSim) replays keep their own \"plays in\" seconds.");
+                                 + "0: every engine frame stays 0.6 s, however many there are. Grid replays keep their own \"plays in\" seconds.");
         }
 
         /// <summary>

@@ -242,8 +242,7 @@ public sealed class DamageService
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var settings = _game.Settings;
-        string id = request.EngineId
-                    ?? (string.IsNullOrEmpty(settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : settings.DamageEngineId);
+        string id = DamageEngineRegistry.ShipEngineId(request.EngineId ?? settings.DamageEngineId);
         var engine = EngineFor(id);
         var batch = new DamageBatch(request.TargetId.ToString(), request.Seed, request.Events, request.GameTime);
         var budget = request.CaptureReplay ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
@@ -264,6 +263,9 @@ public sealed class DamageService
         if ((outcome?.Result == null || outcome.Result.Status is DamageStatus.Failed or DamageStatus.Cancelled)
             && engine.Info.Id != SimpleDamageEngine.EngineId)
         {
+            // DamageSim3D resolves ships only: a body's scene (an asteroid site, a ground cut) comes back Failed with its reason.
+            if (outcome?.Result != null)
+                Log?.Invoke($"Damage engine '{engine.Info.Id}' {outcome.Result.Status}: {outcome.Result.Message} Using simple.");
             engine = EngineFor(SimpleDamageEngine.EngineId);
             outcome = ResolveOn(engine, scene, BodyPrior(request, engine.Info), batch, budget, timeout);
         }

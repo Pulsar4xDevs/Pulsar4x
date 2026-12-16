@@ -664,7 +664,7 @@ namespace Pulsar4X.Client
             if (ImGui.Combo("##gridView", ref view, GridViewNames, GridViewNames.Length))
                 SetGridStyle((DamageReplayGridRaster.GridView)view, _gasMode);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Game: the SandSim workbench's Game view (solids in material colour, liquids lighter, gas shaded).\nMaterial kinds: armour, machinery, fuel and so on, damaged cells fainter.");
+                ImGui.SetTooltip("Game: the grid workbench's Game view (solids in material colour, liquids lighter, gas shaded).\nMaterial kinds: armour, machinery, fuel and so on, damaged cells fainter.");
             if (_gridView != DamageReplayGridRaster.GridView.Game)
                 return;
             ImGui.SameLine();

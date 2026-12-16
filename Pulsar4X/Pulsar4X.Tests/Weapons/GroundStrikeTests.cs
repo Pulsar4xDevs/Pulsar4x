@@ -241,10 +241,10 @@ public class GroundStrikeTests
     }
 
     [Test]
-    public void SandSim_ResolvesAStrikeOnTheWholeSideCut_InAFewSeconds_WithAReplay()
+    public void TheSettingsEngine_ResolvesAStrikeOnTheWholeSideCut_InAFewSeconds_WithAReplay()
     {
-        Assume.That(_game.Damage.Registry.TryGet(DamageEngineRegistry.SandSimEngineId, out _), Is.True, "the SandSim package is beside the tests");
-        _game.Settings.DamageEngineId = DamageEngineRegistry.SandSimEngineId;
+        Assume.That(_game.Damage.Registry.TryGet(DamageEngineRegistry.DamageSim3DEngineId, out _), Is.True, "the DamageSim3D package is beside the tests");
+        _game.Settings.DamageEngineId = DamageEngineRegistry.DamageSim3DEngineId;
         _game.Damage.ResetEngines();
         try
         {
@@ -263,7 +263,8 @@ public class GroundStrikeTests
                 TestContext.Out.WriteLine($"{name} on {installation.Design.Name} in a {slice.WidthM:0} x {slice.HeightM:0} m cut of {slice.Blocks.Count} blocks: "
                                           + $"{outcome.Result.EngineId} {outcome.Result.Status} in {outcome.WallTime.TotalSeconds:0.00} s, health "
                                           + $"{outcome.Result.Components.FirstOrDefault(c => c.SlotId == slot)?.NewHealth ?? 1f:0.###}; {outcome.Result.Message}");
-                Assert.That(outcome.Result.EngineId, Is.EqualTo(DamageEngineRegistry.SandSimEngineId), outcome.Result.Message);
+                // DamageSim3D resolves ships only; it declines the cut and simple answers.
+                Assert.That(outcome.Result.EngineId, Is.EqualTo(SimpleDamageEngine.EngineId), outcome.Result.Message);
                 Assert.That(outcome.Result.Status, Is.EqualTo(DamageStatus.Completed));
                 Assert.That(outcome.ReplaySequence, Is.GreaterThanOrEqualTo(0));
                 Assert.That(outcome.WallTime, Is.LessThan(TimeSpan.FromSeconds(10)));

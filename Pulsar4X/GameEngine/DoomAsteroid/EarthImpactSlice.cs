@@ -89,7 +89,7 @@ public static class EarthImpactSlice
     }
 
     /// <summary>
-    /// Resolves the impact through <see cref="DamageService.ResolveBody"/> (SandSim when selected, or <paramref name="engineId"/>)
+    /// Resolves the impact through <see cref="DamageService.ResolveBody"/> (the settings engine, DamageSim3D, or <paramref name="engineId"/>)
     /// and, with <paramref name="capture"/>, puts the Hit Replay in the store, carrying <paramref name="cinematic"/> (the strike's
     /// planet-scale cinematic) when given.
     /// </summary>

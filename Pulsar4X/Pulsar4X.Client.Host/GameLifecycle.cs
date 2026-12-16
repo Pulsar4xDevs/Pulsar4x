@@ -387,7 +387,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 
     /// <summary>
     /// The ship damage engines the settings window offers: the registered ones a player may choose
-    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not SandSim, not the hidden simple fast path), or the simple engine
+    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not a retired engine, not the hidden simple fast path), or the simple engine
     /// alone when no other is registered.
     /// </summary>
     IReadOnlyList<DamageEngineInfo> ShipEngineChoices()

@@ -24,7 +24,6 @@ _ReSharper.AuroraExtract
 *.pch
 *.pdb
 !Pulsar4X/lib/OrbitalMath/*.pdb
-!Pulsar4X/lib/SandSim/**/*.pdb
 *.pgc
 *.pgd
 *.rsp
