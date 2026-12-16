@@ -414,7 +414,7 @@ namespace Pulsar4X.Client
         /// <summary>
         /// One solid (<see cref="ZoneSolid3D"/>, the part between its span's cuts) as triangles with outward normals, and the rims
         /// of its two ends as lines. A Column is a box (an elliptic prism when <see cref="ZoneSolid3D.Elliptic"/>), a Cylinder a
-        /// prism of <see cref="RingSegments"/> sides, a Sphere <see cref="SphereRings"/> rings, a Bell a ring at each profile
+        /// prism of <see cref="RingSegments"/> sides (with <see cref="DomeRings"/> rings in each rounded end when domed), a Sphere <see cref="SphereRings"/> rings, a Bell a ring at each profile
         /// station. A hollow is not drawn: the X-ray sees the outside, and a tank's contents are solids of their own.
         /// </summary>
         public static void Tessellate(ReplaySolid3D solid, int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims)
@@ -452,6 +452,27 @@ namespace Pulsar4X.Client
                     if (t > from && t < to)
                         stations.Add((t, w));
                 stations.Add((to, BellWidth(profile, to)));
+            }
+            else if (z.Form == SolidForm.Cylinder && z.Domed && length > 0)
+            {
+                // Each end a 2:1 elliptical head: as deep (along the axis, as a share of the length) as a quarter of the smaller of
+                // the width and height, at most a quarter of the length.
+                float depth = MathF.Min(MathF.Min(halfW, halfH) / 2, length / 4) / length;
+                float Head(float s)
+                {
+                    float t = MathF.Min(s, 1 - s);
+                    if (t >= depth)
+                        return 1f;
+                    float u = (depth - t) / depth;
+                    return MathF.Sqrt(MathF.Max(0, 1 - u * u));
+                }
+                stations.Add((from, Head(from)));
+                for (int k = 0; k < DomeRings; k++)
+                    foreach (float s in new[] { depth * k / DomeRings, 1 - depth * (DomeRings - k) / DomeRings })
+                        if (s > from && s < to)
+                            stations.Add((s, Head(s)));
+                stations.Add((to, Head(to)));
+                stations.Sort((a, b) => a.S.CompareTo(b.S));
             }
             else
             {
@@ -512,6 +533,9 @@ namespace Pulsar4X.Client
                 }
             }
         }
+
+        /// <summary>Rings in each rounded end of a domed cylinder (<see cref="ZoneSolid3D.Domed"/>).</summary>
+        public const int DomeRings = 6;
 
         /// <summary>Segments round a torus, and round its tube.</summary>
         public const int TorusSegments = 48, TorusTubeSegments = 12;

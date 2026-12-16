@@ -2133,7 +2133,8 @@
               "stainless-steel": 1.0,
               "aluminium": 1.0,
               "carbon-fibre": 1.0
-            }
+            },
+            "Domed": true
           },
           {
             "Id": "contents",
@@ -2144,7 +2145,8 @@
             "H": 0.96,
             "Resources": {},
             "Contents": "fuel",
-            "Stretch": "Both"
+            "Stretch": "Both",
+            "Domed": true
           }
         ],
         "Hardpoints": [

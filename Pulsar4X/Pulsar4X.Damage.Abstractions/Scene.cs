@@ -478,4 +478,11 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// with the width there as a share of the full size (Y 0..1), straight between stations. Null for the other forms. Init-only.
     /// </summary>
     public IReadOnlyList<Vec2d>? Profile { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Cylinder"/> with rounded ends (a tank): views draw each end as a 2:1 elliptical head (as deep as a
+    /// quarter of the smaller of its width and height, at most a quarter of its length). A view hint: <see cref="VolumeM3"/> is the
+    /// plain cylinder's, and an engine that does not read it sees flat ends. Init-only.
+    /// </summary>
+    public bool Domed { get; init; }
 }

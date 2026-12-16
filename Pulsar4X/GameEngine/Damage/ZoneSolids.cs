@@ -174,6 +174,7 @@ public static class ZoneSolids
             HollowLengthM = hl,
             HollowWidthM = hw,
             Profile = form == ZoneForm.Bell ? BellProfile.Stations.Select(s => new Vec2d(s.Along, s.Width)).ToList() : null,
+            Domed = zone.Domed && form == ZoneForm.Cylinder,
         };
     }
 

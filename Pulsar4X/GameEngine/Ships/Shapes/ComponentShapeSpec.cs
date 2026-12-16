@@ -193,6 +193,13 @@ namespace Pulsar4X.Ships.Shapes
         /// </summary>
         public bool Round { get; set; }
 
+        /// <summary>
+        /// A <see cref="ZoneForm.Cylinder"/> zone with rounded ends (a tank): the 3D views draw each end as a 2:1 elliptical head.
+        /// A view hint only (<see cref="Pulsar4X.Damage.Abstractions.ZoneSolid3D.Domed"/>); its volume and the damage engines'
+        /// shape stay the plain cylinder's.
+        /// </summary>
+        public bool Domed { get; set; }
+
         /// <summary>For an External component, the X fraction where the hull armour line crosses this zone. Null if it does not.</summary>
         public double? ArmorLineX { get; set; }
 

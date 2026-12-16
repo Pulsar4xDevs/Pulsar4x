@@ -637,4 +637,35 @@ public class Designer3DTests
             Assert.That(ball.HeightM, Is.EqualTo(ball.LengthM).Within(1e-6 * ball.LengthM), "a ball, not an ellipsoid");
         }
     }
+
+    /// <summary>
+    /// designer-fixes item 6: a fuel tank's wall (and its contents) are domed cylinders (the basemod fuel tank's zones are Domed), and the
+    /// 3D views draw each end as a rounded head that closes to a point on the axis; a plain cylinder keeps its flat ends.
+    /// </summary>
+    [Test]
+    public void FuelTanks_HaveRoundedEnds()
+    {
+        var scene = ShipSceneBuilder.BuildForDesign(Stock("Freighter"), _store)!;
+        var tank = scene.Geometry3D!.Modules.Where(v => v.SlotId.Contains("fuel-tank", StringComparison.Ordinal) && v.Solid != null).ToList();
+        Assert.That(tank.Select(v => v.ZoneId), Has.Member("wall"), "an empty design's tank: its wall (the contents come with fuel)");
+        Assert.That(tank.All(v => v.Solid!.Form == SolidForm.Cylinder && v.Solid.Domed), Is.True);
+
+        foreach (bool domed in new[] { true, false })
+        {
+            var solid = new ZoneSolid3D(SolidForm.Cylinder, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 10, 4, 4, 100) { Domed = domed };
+            var tris = new System.Collections.Generic.List<XRayRenderer.SolidTri>();
+            XRayRenderer.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, new());
+            var ends = tris.SelectMany(t => new[] { t.A, t.B, t.C }).Where(p => Math.Abs(Math.Abs(p.X) - 5) < 1e-4).ToList();
+            double widest = ends.Max(p => Math.Sqrt(p.Y * p.Y + p.Z * p.Z));
+            if (domed)
+            {
+                Assert.That(widest, Is.LessThan(1e-3), "a domed end closes to a point");
+                // Half a unit (a quarter of the head's 1 m depth) in from the end, the head is already most of the way out.
+                var near = tris.SelectMany(t => new[] { t.A, t.B, t.C }).Where(p => Math.Abs(p.X) > 4 && Math.Abs(p.X) < 5).ToList();
+                Assert.That(near.Max(p => Math.Sqrt(p.Y * p.Y + p.Z * p.Z)), Is.LessThan(2 - 1e-3).And.GreaterThan(1.5));
+            }
+            else
+                Assert.That(widest, Is.EqualTo(2).Within(1e-4), "a plain cylinder's end is flat");
+        }
+    }
 }
