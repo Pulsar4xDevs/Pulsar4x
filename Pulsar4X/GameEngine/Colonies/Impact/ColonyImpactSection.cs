@@ -39,10 +39,10 @@ public sealed record ColonyImpactSection(ColonySideCut Cut, ShipScene Scene, dou
 
     /// <summary>
     /// The section of <paramref name="layout"/> through (<paramref name="eastM"/>, <paramref name="northM"/>) for a rock
-    /// <paramref name="rockDiameterM"/> across.
+    /// <paramref name="rockDiameterM"/> across, on <paramref name="regolithM"/> of regolith (<see cref="ColonySceneBuilder.RegolithAt"/>).
     /// </summary>
     public static ColonyImpactSection Build(ColonyLayout layout, ModDataStore data, CargoStorageDB? cargo, double eastM, double northM, double rockDiameterM,
-        string sceneId, SceneEnvironment? environment)
+        string sceneId, SceneEnvironment? environment, double regolithM = ColonySceneBuilder.RegolithM)
     {
         double craterR = CraterDiametersPerRock * rockDiameterM / 2, craterDepth = CraterDepthShare * 2 * craterR;
         double half = Math.Max(HalfLengthCraterRadii * craterR, 60);
@@ -72,9 +72,9 @@ public sealed record ColonyImpactSection(ColonySideCut Cut, ShipScene Scene, dou
             lots.Add(new ColonySideLot(lot, elevation, lot.RectM.MinX - eastM, columns));
         }
         double groundDepth = Math.Max(DepthCraterDepths * craterDepth, -bottom + ColonySceneBuilder.RockUnderDigM);
-        groundDepth = Math.Max(groundDepth, ColonySceneBuilder.RegolithM + ColonySceneBuilder.RockM);
+        groundDepth = Math.Max(groundDepth, regolithM + ColonySceneBuilder.RockM);
         var cut = new ColonySideCut(2 * half - 2 * ColonySceneBuilder.MarginM, Math.Max(top, 1), -(groundDepth - ColonySceneBuilder.RockUnderDigM), lots);
-        var full = ColonySceneBuilder.Build(cut, data, cargo, sceneId, null, environment);
+        var full = ColonySceneBuilder.Build(cut, data, cargo, sceneId, null, environment, regolithM);
         double scale = Math.Min(1, ScaledRockM / Math.Max(rockDiameterM, 1e-6));
         return new ColonyImpactSection(cut, ScaleScene(full, scale), scale, northM, eastM, half, groundDepth);
     }

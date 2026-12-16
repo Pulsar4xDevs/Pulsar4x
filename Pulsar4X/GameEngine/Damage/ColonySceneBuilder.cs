@@ -42,7 +42,13 @@ public static class ColonySceneBuilder
     public const string RockSlot = "ground.rock";
     public const int LayoutVersion = 3;
 
+    /// <summary>Regolith over the bedrock where a colony's body gives no surface (and the layout views' ground), metres.</summary>
     public const double RegolithM = 4;
+    /// <summary>
+    /// The thinnest and thickest regolith a colony's ground takes from its body's surface (<see cref="RegolithAt"/>), metres: a
+    /// site on bare rock still has some loose ground, and a deep dust plain is cut off where it stops mattering to a strike (verify).
+    /// </summary>
+    public const double MinRegolithM = 0.5, MaxRegolithM = 30;
     public const double RockM = 12;
     /// <summary>Bedrock left under the deepest pit or buried piece, metres.</summary>
     public const double RockUnderDigM = 8;
@@ -74,7 +80,23 @@ public static class ColonySceneBuilder
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         var cut = ColonySideCut.Of(ColonyLayoutBuilder.Build(instances, data));
-        return Build(cut, data, cargo, "colony:" + colony.Id, null, Environment(colony, cut));
+        return Build(cut, data, cargo, "colony:" + colony.Id, null, Environment(colony, cut), RegolithAt(colony));
+    }
+
+    /// <summary>
+    /// The regolith over bedrock at <paramref name="colony"/>'s place on its body: the depth its body's generated surface
+    /// (<see cref="BodySurfaces"/>) gives there, between <see cref="MinRegolithM"/> and <see cref="MaxRegolithM"/>. Water is not
+    /// read: a colony stands on land, even where the generated sea lies. <see cref="RegolithM"/> when the colony is on no body
+    /// with a size.
+    /// </summary>
+    public static double RegolithAt(Entity colony)
+    {
+        var body = colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : null;
+        if (body == null || !body.HasDataBlob<SystemBodyInfoDB>() || !body.HasDataBlob<MassVolumeDB>())
+            return RegolithM;
+        var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.Of(colony);
+        double depth = BodySurfaces.SurfaceFor(body).Sample(patch.LatitudeDeg, patch.LongitudeDeg).RegolithDepthM;
+        return Math.Clamp(depth, MinRegolithM, MaxRegolithM);
     }
 
     /// <summary>
@@ -115,9 +137,10 @@ public static class ColonySceneBuilder
     /// DesignId. <paramref name="slotOf"/>, when given, names the slot a column's blocks carry, by the column's first slot
     /// (a strike puts the installation it struck there); a column it does not name carries its first slot.
     /// <paramref name="environment"/> is the gravity and air the scene stands in (<see cref="Environment"/>); null: none.
+    /// <paramref name="regolithM"/> is the regolith over the bedrock (<see cref="RegolithAt"/>).
     /// </summary>
     public static ShipScene Build(ColonySideCut cut, ModDataStore data, CargoStorageDB? cargo, string sceneId, IReadOnlyDictionary<string, string>? slotOf = null,
-        SceneEnvironment? environment = null)
+        SceneEnvironment? environment = null, double regolithM = RegolithM)
     {
         var table = new MaterialTable(data);
         var regolith = DamageMaterials.FromShape(table.PartMatProfile(RegolithMaterial));
@@ -144,10 +167,10 @@ public static class ColonySceneBuilder
         }
 
         double hx = cut.LengthM / 2 + MarginM;
-        double groundDepth = GroundDepthM(cut);
+        double groundDepth = GroundDepthM(cut, regolithM);
         int buildings = blocks.Count;
-        AddGround(blocks, cuts, -hx, hx, -RegolithM, 0, regolith, BondKind.Loose, RegolithSlot, depth);
-        AddGround(blocks, cuts, -hx, hx, -groundDepth, -RegolithM, rock, BondKind.Welded, RockSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -regolithM, 0, regolith, BondKind.Loose, RegolithSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -groundDepth, -regolithM, rock, BondKind.Welded, RockSlot, depth);
         while (depths.Count < blocks.Count)
             depths.Add(depth);
 
@@ -184,8 +207,8 @@ public static class ColonySceneBuilder
         };
     }
 
-    /// <summary>How deep the ground under a side cut goes, metres: <see cref="RegolithM"/> and <see cref="RockM"/>, or <see cref="RockUnderDigM"/> below its deepest dig.</summary>
-    public static double GroundDepthM(ColonySideCut cut) => Math.Max(RegolithM + RockM, -cut.BottomM + RockUnderDigM);
+    /// <summary>How deep the ground under a side cut goes, metres: <paramref name="regolithM"/> and <see cref="RockM"/>, or <see cref="RockUnderDigM"/> below its deepest dig.</summary>
+    public static double GroundDepthM(ColonySideCut cut, double regolithM = RegolithM) => Math.Max(regolithM + RockM, -cut.BottomM + RockUnderDigM);
 
     /// <summary>
     /// The blocks of one facility column standing at <paramref name="centreX"/>: a block per elevation piece with structure,

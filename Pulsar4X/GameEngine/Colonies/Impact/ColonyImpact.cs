@@ -327,7 +327,7 @@ public static class ColonyImpact
         var data = game.StartingGameData;
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo);
+        var site = ColonySite3DBuilder.Build(layout, data, cargo, ColonySceneBuilder.RegolithAt(colony));
         var patch = ColonySurfacePatch.Of(colony);
         var impact = new Vec3d(spec.EastM, spec.NorthM, 0);
         bool air = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout)).AirPressurePa > 0;
@@ -438,7 +438,7 @@ public static class ColonyImpact
         {
             var env = ColonySceneBuilder.Environment(colony, ColonySideCut.Of(layout));
             var section = ColonyImpactSection.Build(layout, data, cargo, spec.EastM, spec.NorthM, spec.RockDiameterM,
-                ColonyImpactSection.SceneIdPrefix + colony.Id, env);
+                ColonyImpactSection.SceneIdPrefix + colony.Id, env, ColonySceneBuilder.RegolithAt(colony));
             scale = section.Scale;
             double rr = spec.RockDiameterM / 2 * scale;
             var hit = new KineticHit(new ImpactGeometry(ColonySceneBuilder.SideSliceId, section.ToModel(0, section.Cut.TopM + 20), new Vec3d(0, -1, 0)),
@@ -589,7 +589,7 @@ public static class ColonyImpact
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
         colony.TryGetDataBlob<ColonyInfoDB>(out var info);
         var layout = ColonyLayoutBuilder.Build(instances, data);
-        var site = ColonySite3DBuilder.Build(layout, data, cargo);
+        var site = ColonySite3DBuilder.Build(layout, data, cargo, ColonySceneBuilder.RegolithAt(colony));
         var patch = ColonySurfacePatch.Of(colony);
         var struck = main.SlotId == null ? null : site.Cells.FirstOrDefault(c => c.SlotIds.Contains(main.SlotId));
         var impact = struck == null ? new Vec3d(0, 0, 0) : new Vec3d(struck.Centre.X + main.LateralM, struck.Centre.Y, 0);

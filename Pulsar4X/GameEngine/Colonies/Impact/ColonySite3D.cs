@@ -128,10 +128,11 @@ public static class ColonySite3DBuilder
             throw new ArgumentException("The colony has no installations.", nameof(colony));
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        return Build(ColonyLayoutBuilder.Build(instances, data), data, cargo);
+        return Build(ColonyLayoutBuilder.Build(instances, data), data, cargo, ColonySceneBuilder.RegolithAt(colony));
     }
 
-    public static ColonySite3D Build(ColonyLayout layout, ModDataStore data, CargoStorageDB? cargo)
+    /// <summary>The site of <paramref name="layout"/> on <paramref name="regolithM"/> of regolith (<see cref="ColonySceneBuilder.RegolithAt"/>).</summary>
+    public static ColonySite3D Build(ColonyLayout layout, ModDataStore data, CargoStorageDB? cargo, double regolithM = ColonySceneBuilder.RegolithM)
     {
         var table = new MaterialTable(data);
         var regolith = DamageMaterials.FromShape(table.PartMatProfile(ColonySceneBuilder.RegolithMaterial));
@@ -158,11 +159,11 @@ public static class ColonySite3DBuilder
         }
         foreach (var d in digs)
             bottom = Math.Min(bottom, d.Min.Z);
-        double groundDepth = Math.Max(ColonySceneBuilder.RegolithM + ColonySceneBuilder.RockM, -bottom + ColonySceneBuilder.RockUnderDigM);
+        double groundDepth = Math.Max(regolithM + ColonySceneBuilder.RockM, -bottom + ColonySceneBuilder.RockUnderDigM);
         var ground = new List<SiteGroundLayer>
         {
-            new(RegolithSlot, regolith.Key, 0, -ColonySceneBuilder.RegolithM, regolith.DensityKgM3),
-            new(RockSlot, rock.Key, -ColonySceneBuilder.RegolithM, -groundDepth, rock.DensityKgM3),
+            new(RegolithSlot, regolith.Key, 0, -regolithM, regolith.DensityKgM3),
+            new(RockSlot, rock.Key, -regolithM, -groundDepth, rock.DensityKgM3),
         };
         double m = ColonySceneBuilder.MarginM;
         return new ColonySite3D(-layout.LengthM / 2 - m, -layout.WidthM / 2 - m, layout.LengthM / 2 + m, layout.WidthM / 2 + m, top, -groundDepth,

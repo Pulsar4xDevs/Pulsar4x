@@ -79,7 +79,8 @@ public sealed class ColonyStrikeSite
                 slotOf.TryAdd(found.Cell.SlotIds[0], slot);
         }
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        var scene = ColonySceneBuilder.Build(cut, data, cargo, "colony:" + colony.Id, slotOf, ColonySceneBuilder.Environment(colony, cut));
+        var scene = ColonySceneBuilder.Build(cut, data, cargo, "colony:" + colony.Id, slotOf, ColonySceneBuilder.Environment(colony, cut),
+            ColonySceneBuilder.RegolithAt(colony));
         var health = new Dictionary<string, float>(StringComparer.Ordinal);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var block in scene.Slices[0].Blocks)
