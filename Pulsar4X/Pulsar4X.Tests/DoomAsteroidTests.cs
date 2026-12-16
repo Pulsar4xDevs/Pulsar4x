@@ -201,14 +201,32 @@ public class DoomAsteroidTests
     {
         var rock = Doom();
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
-        // A 50 t kinetic impactor at 20 km/s, β 3.6: about 2.4 mm/s, which 50 years turn into a miss of several Earth radii.
-        var impactor = new KineticHit(impact, 50_000, new Vec3d(-20000, 0, 0), SourceId: "impactor");
+        // A 100 t kinetic impactor at 20 km/s, DamageSim3D's β about 2.3: about 3 mm/s, which 50 years turn into a miss of over two
+        // Earth radii. (50 t gives about 1.5 mm/s and a miss of about 7,200 km: short.)
+        var impactor = new KineticHit(impact, 100_000, new Vec3d(-20000, 0, 0), SourceId: "impactor");
 
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { impactor });
 
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(doom.LastHitOutcome, Is.EqualTo("Cratered"));
         Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));
         Assert.That(DoomAsteroidDamage.PredictedMissDistanceM(doom, rock.StarSysDateTime), Is.GreaterThan(1.5 * EarthRadiusM));
+    }
+
+    [Test]
+    public void AMegatonStandOffBurst_PushesItAside_WithoutShatteringIt()
+    {
+        var rock = Doom();
+        var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+
+        // 1 Mt 100 m off the surface: DamageSim3D's X-ray and neutron blow-off push the rock (about 15 mm/s) and leave it whole.
+        _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new BlastHit(impact, 4.184e15, 100, "nuke") });
+
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(doom.LastHitOutcome, Is.EqualTo("Intact"));
+        Assert.That(doom.Integrity, Is.GreaterThan(0.9));
+        Assert.That(doom.DeflectionDeltaVMs, Is.GreaterThan(5e-3));
+        Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));
     }
 
     [Test]

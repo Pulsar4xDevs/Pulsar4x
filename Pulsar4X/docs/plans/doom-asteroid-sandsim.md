@@ -23,16 +23,28 @@ New event types (appended): `AlienTechDiscovered`, `DoomAsteroidAverted`, `DoomA
 
 ## How a hit changes the whole rock
 
-SandSim only sees the 32 m site. The 1 km rock takes three numbers from each batch (`DoomAsteroidDamage.ApplyResult`):
+The engine only sees the 32 m site: it gives the crater picture, the Hit Replay and the alien core's slot. Since 17 Dec 2026 the
+whole 1 km rock is DamageSim3D's body scene, `AsteroidHit.Resolve` (`DoomAsteroidDamage.ApplyResult`, docs/body-scenes.md in
+DamageSim3D). Each hit as fired is resolved on the rock as it now is:
 
-1. **Mass.** Each slot loses slot mass × health lost. That mass leaves the rock.
-2. **Integrity** = 1 − E_absorbed / (Q*D × mass). Q*D is 1e3 J/kg (Benz & Asphaug; Jutzi et al. for a ~1 km rubble pile). The rock is **Shattered** at 0. E_absorbed is the hit's full energy times the share the engine says was kept (delivered − reflected − escaped, when the engine reports energy).
-3. **Deflection.** Δp = Σ slug m·v × β (β = 3.6, DART) + √(2 × 0.1 × E_absorbed × m_excavated) (ejecta push). Δv = Δp / mass. Predicted miss = 3 × Δv × time left (along-track drift). The rock is **Deflected** once the miss passes 1.5 target radii.
+- **The rock** (`DoomAsteroidDamage.BodyOf`): a sphere of the mass it has left, at the bulk density of its first mass and radius
+  (2,865 kg/m³ by default), a rubble pile of porosity 0.3 and cohesion 100 Pa (Pulsar's choices, verify), with the rock's own
+  Q*D (`DisruptionEnergyJPerKg`, 1e3 J/kg; DamageSim3D's Benz & Asphaug basalt law would give about 270 J/kg).
+- **The hit** (`DoomAsteroidDamage.HitOf`), head-on: a round is a kinetic impactor (with a filler, a missile bursting at contact);
+  a blast of 1 kt or more is nuclear, a smaller one chemical, at its stand-off; a beam is a contact charge of the share of its
+  energy the site engine says the rock kept.
+- **Mass** lost for good: DamageSim3D's escaping ejecta, blow-off or disruption share.
+- **Integrity** = 1 − E_coupled / (Q*D × mass), E_coupled summed over the hits. The rock is **Shattered** at 0 (one hit at or above
+  Q*D does that).
+- **Deflection.** Δv is DamageSim3D's (β and the ejecta recoil of a crater, the blow-off of a stand-off burst), summed along the
+  track. Predicted miss = 3 × Δv × time left (along-track drift). The rock is **Deflected** once the miss passes 1.5 target radii.
 
 Scale check with the defaults:
-- A 50 kg railgun slug at 15 km/s carves ~390 t from the site. On the whole rock that is nothing.
-- 1 Mt (4.2e15 J) is about 3 × Q*D × M, so one strategic nuke shatters it.
-- A 50 t kinetic impactor at 20 km/s gives Δv ≈ 2.4 mm/s. Fifty years out, that is a miss of ~11,000 km, so the rock is deflected. Twenty years out it is about 4,500 km, which is still short of 1.5 Earth radii.
+- A 50 kg railgun slug at 15 km/s: a 11 m crater, 390 t lost. On the whole rock that is nothing.
+- 1 Mt (4.2e15 J) at contact: Q = 1.4 Q*D, Disrupted, so one strategic nuke shatters it. 1 Mt 100 m off the surface: Intact,
+  15 mm/s, a miss of about 70,000 km from 50 years out.
+- A 50 t kinetic impactor at 20 km/s: β 2.3, Δv 1.5 mm/s, a miss of about 7,200 km from 50 years out: short of 1.5 Earth radii
+  (it was β 3.6 and about 11,000 km before DamageSim3D). 100 t: 3.1 mm/s, about 14,500 km, deflected.
 
 ## Optimisation and scaling (the knobs)
 
@@ -63,7 +75,7 @@ Scale check with the defaults:
 5. **Is the alien core still steering?** Destroying its slot sets `AlienCoreDestroyed` and logs it, with no other effect. One idea: while the core is intact it corrects small deflections, so a deflection only holds once the core is dead.
 6. **Halt on events.** Should `AlienTechDiscovered` and `DoomAsteroidImpact` pause the game by default?
 7. **Shattered pieces.** A shattered rock keeps its entity and orbit and just stops being a threat. The damage-system plan's "spawn sub-bodies" idea is not built.
-8. **Numbers.** Q*D, β, the 1.5-radius miss and the site cap are all placeholders for tuning.
+8. **Numbers.** Q*D, the rock's porosity and cohesion, the 1.5-radius miss and the site cap are all placeholders for tuning (β is now DamageSim3D's).
 
 ## Tests
 

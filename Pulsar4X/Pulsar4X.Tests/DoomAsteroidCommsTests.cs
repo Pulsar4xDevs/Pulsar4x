@@ -210,7 +210,7 @@ public class DoomAsteroidCommsTests
         var shooter = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.FactionOwnerID == _player.Id);
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
 
-        _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new KineticHit(impact, 50_000, new Vec3d(-20000, 0, 0), SourceId: "impactor") }, shooter);
+        _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new KineticHit(impact, 100_000, new Vec3d(-20000, 0, 0), SourceId: "impactor") }, shooter);
 
         Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().State, Is.EqualTo(DoomAsteroidState.Deflected));
         var report = Message($"doom-deflected:{rock.Id}");

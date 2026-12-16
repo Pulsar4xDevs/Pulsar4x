@@ -8,27 +8,43 @@ using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
+using DamageSim3D.Core.Bodies;
 
 namespace Pulsar4X.DoomAsteroid;
 
 /// <summary>
-/// Weapon hits on a doom asteroid. The hits are resolved through <see cref="DamageService.ResolveBody"/> (the settings
-/// engine, DamageSim3D) on the asteroid's impact-site scene (<see cref="AsteroidSceneBuilder"/>), which gives the crater
-/// and the Hit Replay. The whole rock then takes three things from the result:
+/// Weapon hits on a doom asteroid. Each hit is resolved twice:
 /// <list type="bullet">
-/// <item>mass: what the engine carved out of the site (slot mass × health lost) leaves the rock;</item>
-/// <item>integrity: the energy the rock absorbed counts against Q*D × mass (<see cref="DoomsdayAsteroidDB.Integrity"/>); at 0 it is shattered;</item>
-/// <item>deflection: the slugs' momentum, enhanced by the ejecta thrown back (<see cref="MomentumEnhancement"/>), plus the
-/// ejecta push of a blast, change its speed; enough of it, early enough, makes it miss (<see cref="PredictedMissDistanceM"/>).</item>
+/// <item>the whole rock: DamageSim3D's body scene (<see cref="AsteroidHit"/>, called directly through the vendored
+/// DamageSim3D.Core.dll) for each hit as it was fired, on the rock as it now is (<see cref="BodyOf"/>, <see cref="HitOf"/>). It gives
+/// the mass lost for good (escaping ejecta, blow-off, or the disruption law's share), the energy coupled into the rock (counted
+/// against Q*D × mass, <see cref="DoomsdayAsteroidDB.Integrity"/>; at 0 it is shattered) and the speed change (β and the ejecta
+/// recoil included); enough of it, early enough, makes it miss (<see cref="PredictedMissDistanceM"/>);</item>
+/// <item>the impact site: <see cref="DamageService.ResolveBody"/> (the settings engine, DamageSim3D) on the asteroid's impact-site scene
+/// (<see cref="AsteroidSceneBuilder"/>), which gives the crater picture, the Hit Replay and the alien core's slot. Its damage does not
+/// change the rock's mass (the site is a 32 m cut of a 1 km rock); for a beam, the share of the energy it says the rock kept sets
+/// the beam's charge (<see cref="HitOf"/>).</item>
 /// </list>
 /// </summary>
 public static class DoomAsteroidDamage
 {
-    /// <summary>Momentum enhancement β of a kinetic impact (DART on Dimorphos measured about 3.6).</summary>
-    public const double MomentumEnhancement = 3.6;
+    /// <summary>
+    /// The rock as DamageSim3D's <see cref="BodySpec"/>: a rubble pile (Pulsar's choice) of <see cref="Porosity"/> and
+    /// <see cref="CohesionPa"/>. Its bulk density comes from its first mass and radius; its radius from the mass it has left.
+    /// </summary>
+    public const double Porosity = 0.3, CohesionPa = 100;
 
-    /// <summary>Share of absorbed energy that leaves as ejecta kinetic energy, for the ejecta push.</summary>
-    public const double EjectaEnergyFraction = 0.1;
+    /// <summary>
+    /// A <see cref="BlastHit"/> of at least this yield is nuclear (a stand-off burst then blows off the X-ray and neutron heated
+    /// layer); a smaller one is chemical. No chemical warhead in Pulsar comes near a kiloton (Pulsar's choice).
+    /// </summary>
+    public const double NuclearFromJ = 4.184e12;
+
+    /// <summary>Density of a kinetic round that gives no radius: steel, as <see cref="Pulsar4X.Colonies.Impact.ColonyImpact.RoundSpec"/>.</summary>
+    public const double SteelKgM3 = 7850;
+
+    /// <summary>TNT, J/kg (DamageSim3D's <see cref="AsteroidHitOptions.DefaultTntJoulesPerKg"/>).</summary>
+    const double TntJPerKg = AsteroidHitOptions.DefaultTntJoulesPerKg;
 
     /// <summary>
     /// A speed change along the track grows into a miss of about 3 Δv t by impact (the along-track drift of a changed
@@ -73,19 +89,16 @@ public static class DoomAsteroidDamage
     }
 
     /// <summary>
-    /// Takes <paramref name="outcome"/> into <paramref name="doom"/>: the site's health and engine blob, the mass carved out,
-    /// the energy absorbed, the speed change, and the new state. Touches no entity. <paramref name="events"/> are the hits as
-    /// fired (their whole energy and momentum count against the rock); <paramref name="siteEvents"/> are what the engine was
-    /// given (turned onto the face and capped, <see cref="AsteroidSceneBuilder.ToSiteFrame"/>), whose result only says how much
-    /// of the energy the rock kept.
+    /// Takes <paramref name="outcome"/> into <paramref name="doom"/>: the site's health and engine blob, then each of
+    /// <paramref name="events"/> (the hits as fired: their whole energy and momentum) through <see cref="AsteroidHit"/> on the
+    /// whole rock (mass lost, energy coupled, speed change), and the new state. Touches no entity. <paramref name="siteEvents"/>
+    /// are what the engine was given (turned onto the face and capped, <see cref="AsteroidSceneBuilder.ToSiteFrame"/>), whose
+    /// result only says how much of a beam's energy the rock kept.
     /// </summary>
     public static DamageApplication ApplyResult(DoomsdayAsteroidDB doom, ShipScene scene, IReadOnlyList<DamageEvent> events,
         IReadOnlyList<DamageEvent> siteEvents, BodyDamageOutcome outcome, DateTime at)
     {
         var result = outcome.Result;
-        var slotMass = scene.Slices.SelectMany(s => s.Blocks).GroupBy(b => b.SlotId).ToDictionary(g => g.Key, g => g.Sum(b => b.MassKg));
-
-        double excavatedKg = 0;
         int damaged = 0, destroyed = 0;
         foreach (var c in result.Components)
         {
@@ -96,7 +109,6 @@ public static class DoomAsteroidDamage
             damaged++;
             if (after <= 0f)
                 destroyed++;
-            excavatedKg += (slotMass.TryGetValue(c.SlotId, out double m) ? m : 0) * (before - after);
             doom.SceneHealth[c.SlotId] = after;
             if (c.SlotId == AsteroidSceneBuilder.AlienCoreSlot && after <= 0f)
                 doom.AlienCoreDestroyed = true;
@@ -117,24 +129,71 @@ public static class DoomAsteroidDamage
 
         if (result.Status is DamageStatus.Completed or DamageStatus.Partial)
         {
-            double incoming = events.Sum(e => e.IncomingEnergyJ);
             double siteIncoming = siteEvents.Sum(e => e.IncomingEnergyJ);
             double kept = result.Energy is { } en && siteIncoming > 0
                 ? Math.Clamp((en.DeliveredJ - en.ReflectedJ - en.EscapedJ) / siteIncoming, 0, 1)
                 : 1;
-            double absorbed = incoming * kept;
-            double slugMomentum = events.OfType<KineticHit>().Sum(k => k.MassKg * k.RelativeVelocityMs.Length);
-            double momentum = slugMomentum * MomentumEnhancement + Math.Sqrt(2 * EjectaEnergyFraction * absorbed * excavatedKg);
-
-            doom.MassKg = Math.Max(0, doom.MassKg - excavatedKg);
-            doom.DeliveredEnergyJ += absorbed;
-            if (doom.MassKg > 0)
-                doom.DeflectionDeltaVMs += momentum / doom.MassKg;
+            foreach (var e in events)
+            {
+                if (doom.MassKg <= 0 || HitOf(e, kept) is not { } hit)
+                    continue;
+                var r = AsteroidHit.Resolve(BodyOf(doom), hit);
+                doom.DeliveredEnergyJ += r.CoupledEnergyJ;
+                doom.DeflectionDeltaVMs += r.DeltaVMagnitudeMs;
+                doom.MassKg = Math.Max(0, doom.MassKg - r.MassLostKg);
+                doom.LastHitOutcome = r.Outcome.ToString();
+            }
             doom.HitCount++;
             UpdateState(doom, at);
         }
 
         return new DamageApplication(result, damaged, 0, destroyed, doom.State == DoomAsteroidState.Shattered);
+    }
+
+    /// <summary>
+    /// The rock as it now is: a sphere of the mass it has left at the bulk density of its first mass and radius, a rubble pile
+    /// (<see cref="Porosity"/>, <see cref="CohesionPa"/>), with the rock's own Q*D (<see cref="DoomsdayAsteroidDB.DisruptionEnergyJPerKg"/>).
+    /// </summary>
+    public static BodySpec BodyOf(DoomsdayAsteroidDB doom)
+    {
+        double r0 = doom.RadiusM > 0 ? doom.RadiusM : 500;
+        double m0 = doom.InitialMassKg > 0 ? doom.InitialMassKg : doom.MassKg;
+        double density = m0 / (4.0 / 3.0 * Math.PI * r0 * r0 * r0);
+        double radius = r0 * Math.Cbrt(Math.Clamp(doom.MassKg / m0, 1e-9, 1));
+        return new BodySpec(radius, density, Porosity, CohesionPa, BodyStructure.RubblePile)
+        {
+            CatastrophicDisruptionJPerKg = doom.DisruptionEnergyJPerKg,
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="e"/> as a hit on the rock, head-on (every hit's push counts along the track, as the miss distance assumes):
+    /// a round as a kinetic impactor (a round with a filler as a missile, its burst at contact); a blast as a nuclear
+    /// (<see cref="NuclearFromJ"/>) or chemical burst at its stand-off; a beam as a contact charge of the share of its energy the rock
+    /// kept (<paramref name="kept"/>; Pulsar's choice: the heated rock flashes off the spot). Null for a hit that brings nothing.
+    /// </summary>
+    public static BodyHitSpec? HitOf(DamageEvent e, double kept = 1)
+    {
+        switch (e)
+        {
+            case KineticHit k:
+            {
+                double speed = k.RelativeVelocityMs.Length;
+                if (!(k.MassKg > 0) || !(speed > 0))
+                    return null;
+                double density = k.ProjectileRadiusM > 0 ? k.MassKg / (4.0 / 3.0 * Math.PI * Math.Pow(k.ProjectileRadiusM, 3)) : SteelKgM3;
+                var hit = BodyHitSpec.Kinetic(k.MassKg, speed, density);
+                return k.InternalBurst is { } burst && burst.EnergyJ > 0 ? hit with { ExplosiveYieldJ = burst.EnergyJ } : hit;
+            }
+            case BlastHit b when b.YieldJ > 0:
+                return b.YieldJ >= NuclearFromJ
+                    ? BodyHitSpec.Nuclear(b.YieldJ / 4.184e12, Math.Max(0, b.StandoffM))
+                    : BodyHitSpec.Chemical(b.YieldJ / TntJPerKg, Math.Max(0, b.StandoffM));
+            case BeamHit beam when beam.EnergyJ * kept > 0:
+                return BodyHitSpec.Chemical(beam.EnergyJ * kept / TntJPerKg, 0);
+            default:
+                return null;
+        }
     }
 
     /// <summary>How far the rock now passes from the target's centre, m: 3 Δv × the time left (0 at or after impact).</summary>

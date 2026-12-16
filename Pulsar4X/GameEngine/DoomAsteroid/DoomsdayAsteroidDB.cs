@@ -52,15 +52,20 @@ public class DoomsdayAsteroidDB : BaseDataBlob
 
     /// <summary>
     /// Catastrophic disruption threshold Q*D, J/kg: the energy per kilogram that leaves no fragment bigger than half the mass.
-    /// About 1e3 J/kg for a 1 km rubble-pile rock (Benz &amp; Asphaug 1999; Jutzi et al. 2010).
+    /// About 1e3 J/kg for a 1 km rubble-pile rock (Benz &amp; Asphaug 1999; Jutzi et al. 2010). Passed to DamageSim3D's
+    /// <c>AsteroidHit</c> as the body's fixed Q*D (<see cref="DoomAsteroidDamage.BodyOf"/>); its own Benz &amp; Asphaug basalt law would give
+    /// about 270 J/kg for the default rock.
     /// </summary>
     [JsonProperty] public double DisruptionEnergyJPerKg { get; internal set; } = 1e3;
 
-    /// <summary>Weapon energy that has reached the rock so far, J.</summary>
+    /// <summary>Weapon energy coupled into the rock so far, J (DamageSim3D's <c>AsteroidHitResult.CoupledEnergyJ</c>, summed).</summary>
     [JsonProperty] public double DeliveredEnergyJ { get; internal set; }
 
-    /// <summary>Momentum change the hits gave the rock so far, m/s (with the ejecta enhancement <see cref="DoomAsteroidDamage.MomentumEnhancement"/>).</summary>
+    /// <summary>Speed change the hits gave the rock so far, m/s (DamageSim3D's Δv of each hit, ejecta recoil included, summed along the track).</summary>
     [JsonProperty] public double DeflectionDeltaVMs { get; internal set; }
+
+    /// <summary>What DamageSim3D said the last hit did to the whole rock (<c>AsteroidHitOutcome</c>: Intact, Cratered, Eroded, ...); "" before any hit.</summary>
+    [JsonProperty] public string LastHitOutcome { get; internal set; } = "";
 
     [JsonProperty] public DoomAsteroidState State { get; internal set; } = DoomAsteroidState.Inbound;
 
@@ -118,6 +123,7 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         DisruptionEnergyJPerKg = other.DisruptionEnergyJPerKg;
         DeliveredEnergyJ = other.DeliveredEnergyJ;
         DeflectionDeltaVMs = other.DeflectionDeltaVMs;
+        LastHitOutcome = other.LastHitOutcome;
         State = other.State;
         HitCount = other.HitCount;
         SceneHealth = new Dictionary<string, float>(other.SceneHealth);
