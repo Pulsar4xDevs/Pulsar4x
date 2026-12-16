@@ -126,6 +126,21 @@ Collins' surface-burst blast is much stronger at a few km than our old rule (a 6
 near miss). These are without the air (`ColonyImpactOptions.AtmosphericEntry` off); since 2026-12-16 the rock comes through the body's
 air first (§4.2), and a 10 m or 50 m stony rock bursts in the air.
 
+**DamageSim3D's floors (since 2026-12-17, job strike-3).** DamageSim3D's closed form holds above floors: 1 km/s for crater
+scaling, 5 km/s for a fireball and 1 t TNT for blast. Its newer builds flag a result below a floor as not valid (`ModelValid` /
+`Validity`); the vendored build does not report them yet, so Pulsar checks the floors itself (`ColonyImpact.CraterScalingMinSpeedMs`,
+`FireballMinSpeedMs`, `BlastMinEnergyJ`; verify). Below a floor Pulsar uses its simple model:
+- **Crater.** Slower than 1 km/s: `ColonyImpact.SimpleCrater`, the simple engine's punched-out disc
+  (`SimpleDamageEngine.KineticCraterRadii`, 3 body radii) and as deep as the body is wide. This is for the crater drawn, logged and
+  shown in the replay. The damage is still DamageSim3D's.
+- **Fireball.** Slower than 5 km/s, the cinematic draws no fireball and no heat.
+- **Blast.** Under 1 t TNT, the cinematic's blast reaches as far as Pulsar's strike blast kills (`GroundStrike.LethalAreaM2`).
+
+The 6 m crater of a 25 kg body at 85 m/s did not come from DamageSim3D (1.7–2.2 m there). A missile's strike cinematic sized its crater
+from a body of the missile's size carrying the whole hit's energy, which is the frag warhead's, about 10 MJ: a 28 kg "rock" at
+about 850 m/s, 6–7 m across. The crater is now the body's as the air left it (`ColonyImpact.StrikeCinematic`), and at that speed
+Pulsar's simple one: 0.56 m across (`ImpactCinematicTests.ASlowImpact_DigsThePulsarSimpleCrater_AndAMissilesWarheadDoesNotSizeIt`).
+
 ## 4. In the Hit Replay viewer
 
 `ColonyImpact.ReplayModel` builds the replay record directly (engine id `damagesim3d-colony`), or decorates SandSim's when the section
@@ -404,8 +419,21 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
   slowest of 15°, 30° and 45°, kept per design and body); `None` does not brake, so a kinetic or penetrator missile keeps its speed,
   and starts its terminal corrections 30 s before the air. Never more than all but the terminal reserve. The brake stops on the
   coasting speed it would reach the air at (energy: v² + 2μ(1/r_top − 1/r)). Fuel left burns on in the air only while it is
-  faster than its design brakes to. The QA missile's casing survives 4.3 km/s, so casing-safe aims at 3.9 km/s; its fuel runs out
-  first (4.2 km/s), as before. With `None` it comes in at 6.7 km/s and its casing burns through (the frag warhead goes off in the air).
+  faster than its design brakes to. The QA missile's casing survives 4.3 km/s, so casing-safe aims at 3.9 km/s. With `None` it
+  comes in at 6.6 km/s and its casing burns through (the frag warhead goes off in the air).
+- **Through the air** (strike-3, item 2). A guided casing-safe missile no longer falls through the thick air at its terminal speed
+  (about 180 m/s, which did no harm). With the fuel it has left, it holds a speed along its path (`EntryThrust.HoldMs`): it pushes
+  only while the air has it slower than the hold, throttled to the difference. `GroundAttackGuidance.AirFall` tries 16 holds up to
+  its speed at the top of the air and takes the one that lands it fastest with its casing whole, also at the hold / 0.9. Too high a
+  hold spends the fuel high up; the best one makes it last to the ground.
+  - At the casing-safe entry speed the casing is nearly used up by the time the missile is low, so once it is on its way down
+    (`MissileGuidanceDB.AirBrakeToMs`, chosen once) it also picks how hard to brake. `GroundAttackGuidance.AirBrakeToMs` flies
+    each speed from the casing-safe one down to 1 km/s, 250 m/s apart, with the fuel left after that brake and the reserve, and
+    takes the fastest landing. The braking log line gives it: "… to come into the air at 3375 m/s".
+  - The motion stays 2D (its vertical plane): no lift and no steering. A dumbfire missile, or one with brake `None`, coasts as
+    before. The strike report gives the landing speed ("struck X (Contact) at 759 m/s: …").
+  - The QA missile now lands at 590–860 m/s, against about 180 before. Its motor (4.8 kN) holds about 730 m/s against sea-level
+    drag. A full search costs about 50–80 ms, once per missile.
 - **Strike.** When the prediction reaches the top of the air within the next second, the strike is resolved there (not at the tick
   after, which on a 15° path moves the ground point by kilometres). Within 1 km of the site it strikes on contact, with its velocity
   against the turning ground; otherwise it reports where it came down. The fire control's aim slot is carried
@@ -416,8 +444,12 @@ steer onto the ground, and the QA missile's solid booster was empty after 15 s. 
   it by `CrewAccuracyFactor(launcher)`, the hook for an officer's skill later (1 now), and stores it on the missile at launch
   (`MissileGuidanceDB.GroundAccuracyM`). The landing spread is √(final miss² + accuracy²) (`SpreadM`). On the QA colony's warehouse
   (400 rolls): 398 hits at the old 3 m, 307 with an active seeker (4.5 m), 15 with inertial guidance alone (30 m).
-- **QA start.** A "QA Ground Attack Missile" (liquid engine, the frag warhead, the suite with Ground Attack; 40 kg fuel, 68 kg,
-  4.26 km/s) is stowed four times aboard, and the tube is 2.5 m long to take it.
+- **QA start.** A "QA Ground Attack Missile" (liquid engine, the frag warhead, the suite with Ground Attack) is stowed four times
+  aboard. It has 80 kg of fuel (108 kg, 6.48 km/s, 3.43 m long), and the tube is 3.6 m long to take it. Until strike-3 it had
+  40 kg (4.26 km/s); that ran dry above the casing-safe speed. Now the fuel covers the de-orbit burn (up to about 1.7 km/s), the
+  whole casing-safe brake (about 3 km/s) and the 150 m/s reserve, and leaves fuel for the air. With it the frigate can also burn
+  onto the colony at once from its starting place instead of coasting round (`GroundAttackMissileTests`: braked to 3,375 m/s,
+  landed at 759 m/s).
 - **Result** (`GroundAttackMissileTests`, `--dev-autotest-missile-strike`). Launched 4,225 km from the colony with a 1.27 km/s burn,
   it coasts down and brakes from 6,875 to 4,116 m/s (2.7 km/s of brake). It comes into the air 2 m from the aim, and all 12 impacts
   land on the aimed warehouse. The 28 kg missile then falls through the air at its terminal speed: 80 m/s at the ground on its

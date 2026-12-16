@@ -41,8 +41,8 @@ Branch `space-ground` (off DamageBranch), December 2026. Ships in orbit strike a
   - **Lock** (since 2026-12-16, job strike-followups). A colony is locked by its echo, through the fire control's normal torch and SNR path, as a ship is: `FireControlTracking.EchoSigmaRho` gives a ground target `ColonyEcho.SigmaRho`, the line-of-sight check stays, and the plain-view stopgap is gone.
     - **The colony's σρ** is its roofs plus the bare ground between them. Roofs: each installation's site area (`FacilityFootprints`) times its `Site Albedo` (installations.json, energy.json and storage.json; solar farm 0.1, mine 0.25, farm 0.5, otherwise by hardness: Light 0.6, Medium 0.4, Heavy 0.35, Hardened 0.3; verify). Ground: the body's albedo times the built area (`OpenGroundPerBuilt` 1).
     - **Spot limit.** When the site is wider than the torch's spot (beam solid angle × R²), only the share inside the spot counts.
-    - **Numbers.** The QA colony (25 installations): σρ 1.74 million m², 660,000 m² inside the spot from 1,533 km; lock range 81,000 km; SNR 8 million from the frigate. A one-warehouse outpost: 59,000 m², lock range 44,600 km (the reference hull, σρ 150 m², 10,000 km).
-    - **Limit.** Ground clutter is not modelled, so any colony is lockable from far beyond strike altitude; a tiny outpost only has 0.55× the reach.
+    - **Ground clutter** (since 2026-12-17, job strike-3). The torch's spot also lights the bare ground round the colony, and that ground echoes back with it. The ground clutter in the spot is the spot's area less the colony's site (built and open ground), × the body's albedo (`ColonyEcho.Site.ClutterIn`). The lock is signal to clutter and noise, S / (C + N) = (S/N) / (1 + C/N) ≥ 1 (`ColonyEcho.SignalToClutterAndNoise`). The spot widens as range², so a colony smaller than its spot needs roofs that outshine the ground round them, and a small outpost is lost in its own ground until the spot narrows (a closer ship, a narrower beam). The lock range is where S/(C+N) falls to 1, bisected (`ColonyEcho.LockRange_m`). The track keeps C/N (`FireControlTrack.ClutterToNoise`, `FireControlSnapshot.ClutterToNoise`). The Fire Control tab reads "Locked, echo SNR … over ground clutter" or "Tracking, lost in ground clutter (locks inside … km)" when C/N > 1.
+    - **Numbers.** The QA colony (25 installations): site 6.2 km², σρ 1.74 million m², 660,000 m² inside the 2.35 km² spot from 1,533 km. Its site fills the spot, so there is no clutter. SNR is 8 million from the frigate, and the lock range is 3,450 km (81,000 km on noise alone). A one-warehouse outpost: site 0.17 km², σρ 59,000 m². From 1,639 km its spot holds 770,000 m² of ground clutter, so S/(C+N) is 0.08 (S/N 549,000) and it is not locked. Its lock range is 602 km (44,600 km on noise alone), just under the QA frigate's 637 km orbit. The reference hull (σρ 150 m², a ship target, no clutter) locks at 10,000 km.
   - **Beams** need the line of sight. They lose energy along the slant through the air (air mass 1/sin elevation, capped at 38).
 - **Range.** A gun's `MaxRangeM` (set for hitting ships) does not apply to the ground. A colony is too big to miss; where a round lands on it comes from the weapon's spread.
 - **Aim.** A fire control aims at the whole colony or at one installation (`AimSlotId`), and the aim travels with each salvo and beam.
@@ -217,10 +217,4 @@ A and B combine: A with σ/2 gives a 2,000 m² factory about 31 % per round.
 - Missile launchers and point defence as installations.
 - Colony sensors gating the defences.
 - A strike-site view of several installations side by side; each site holds one building, for speed.
-- **Ground clutter in the colony lock** (Jon, strike-followups-2: later, not now). Today a colony's lock SNR is its echo
-  (`ColonyEcho.SigmaRho`) over the receiver's noise alone, so even a one-warehouse outpost locks from about 44,000 km. Make it
-  clutter-limited: the bare ground lit by the same torch spot (the spot's area on the ground × the body's albedo, less the
-  colony's own built area) echoes back with the colony, and that ground echo is the background the colony must stand out from.
-  SNR = colony echo / (ground echo in the spot + noise), so a large colony still locks easily, while a small outpost in a wide spot
-  is lost in its own ground until the spot narrows (a closer ship, a shorter wavelength or a bigger antenna). Hook:
-  `FireControlTracking.EchoSigmaRho` and `ColonyEcho`.
+- ~~Ground clutter in the colony lock~~: built 2026-12-17 (job strike-3); see Geometry, Lock, "Ground clutter".
