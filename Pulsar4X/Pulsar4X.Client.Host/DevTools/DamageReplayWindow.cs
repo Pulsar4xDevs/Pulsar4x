@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using ImGuiNET;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using SDL3;
@@ -108,6 +109,17 @@ namespace Pulsar4X.Client
 
         /// <summary>The 3D X-ray tab was the one shown on the last draw, and the size of the last canvas drawn (for the export).</summary>
         bool _xrayTabShown;
+
+        /// <summary>
+        /// The Impact tab (a planetary impact's <see cref="ImpactCinematic"/>): its renderer and camera, the record it was set up for,
+        /// its own playhead (playback seconds) and whether it plays, and whether it was the tab shown on the last draw (for the export).
+        /// </summary>
+        readonly ImpactCinematicRenderer _cinematic = new();
+        readonly CinematicView _cinematicView = new();
+        DamageReplayRecord? _cinematicRecord;
+        double _cinematicPlayS;
+        bool _cinematicPlaying;
+        bool _cinematicTabShown;
         Vector2 _lastCanvasSize = new(1280, 720);
 
         private DamageReplayWindow()
@@ -381,6 +393,34 @@ namespace Pulsar4X.Client
             if (r.Replay == null)
                 ImGui.TextDisabled("The engine recorded no replay frames: showing before and after only.");
 
+            _cinematicTabShown = false;
+            if (r.Cinematic != null && r.Replay?.Model == null)
+            {
+                // A planetary impact with no 3D site (the doom asteroid): its cinematic, and the engine's own replay under a tab of its own.
+                _xrayTabShown = false;
+                if (!ImGui.BeginTabBar("CinematicTabs"))
+                    return;
+                if (TabItem.Begin("Impact", TabFlags("Impact")))
+                {
+                    _cinematicTabShown = true;
+                    DisplayCinematic(r, r.Cinematic);
+                    ImGui.EndTabItem();
+                }
+                if (TabItem.Begin("Section", TabFlags("Section")))
+                {
+                    DisplayRecordBody(r);
+                    ImGui.EndTabItem();
+                }
+                ImGui.EndTabBar();
+                _autotestTab = null;
+                return;
+            }
+            DisplayRecordBody(r);
+        }
+
+        /// <summary>The record's replay: the keyframe grid, the plan, or a 3D engine's tabs (with the Impact tab first when it has a cinematic).</summary>
+        void DisplayRecordBody(DamageReplayRecord r)
+        {
             if (_keyframes.Count > 0 && r.Replay?.Model == null)
             {
                 DisplayKeyframeControls(r);
@@ -435,6 +475,12 @@ namespace Pulsar4X.Client
             if (!ImGui.BeginTabBar("ReplayTabs"))
                 return;
             _xrayTabShown = false;
+            if (r.Cinematic != null && TabItem.Begin("Impact", TabFlags("Impact")))
+            {
+                _cinematicTabShown = true;
+                DisplayCinematic(r, r.Cinematic);
+                ImGui.EndTabItem();
+            }
             if (TabItem.Begin("Plan", TabFlags("Plan")))
             {
                 if (_keyframes.Count > 0)
@@ -1244,6 +1290,83 @@ namespace Pulsar4X.Client
 
             _lastCanvasSize = size;
             PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS);
+        }
+
+        /// <summary>
+        /// The Impact tab: a planetary impact's cinematic (<see cref="ImpactCinematic"/>, docs/plans/colony-impact.md §4.1) with its own
+        /// playhead: play and pause, a scrubber in playback seconds with the real time it shows, and the follow camera (on by default;
+        /// a drag or the wheel turns it off, a double-click or the box turns it back on). It plays by itself when first shown.
+        /// </summary>
+        void DisplayCinematic(DamageReplayRecord r, ImpactCinematic c)
+        {
+            if (!ReferenceEquals(_cinematicRecord, r))
+            {
+                _cinematicRecord = r;
+                _cinematicPlayS = 0;
+                _cinematicPlaying = _export == null;
+                _cinematicView.Follow = true;
+            }
+            if (ImGui.Button(_cinematicPlaying ? "Pause##cine" : "Play##cine"))
+            {
+                _cinematicPlaying = !_cinematicPlaying;
+                if (_cinematicPlaying && _cinematicPlayS >= c.TotalS)
+                    _cinematicPlayS = 0;
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("Restart##cine"))
+            {
+                _cinematicPlayS = 0;
+                _cinematicPlaying = true;
+            }
+            if (_cinematicPlaying)
+            {
+                _cinematicPlayS += ImGui.GetIO().DeltaTime;
+                if (_cinematicPlayS >= c.TotalS)
+                {
+                    _cinematicPlayS = c.TotalS;
+                    _cinematicPlaying = false;
+                }
+            }
+            ImGui.SameLine();
+            float play = (float)_cinematicPlayS;
+            ImGui.SetNextItemWidth(Math.Max(120, ImGui.GetContentRegionAvail().X - 330));
+            if (ImGui.SliderFloat("##cineScrub", ref play, 0, (float)c.TotalS, FormattableString.Invariant($"%.1f s   {ImpactCinematic.ClockText(c.RealAt(play))}")))
+            {
+                _cinematicPlayS = play;
+                _cinematicPlaying = false;
+            }
+            ImGui.SameLine();
+            ImGui.Checkbox("Follow camera", ref _cinematicView.Follow);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The camera follows the rock in and pulls back with the spreading front. Dragging or zooming the view turns this off.");
+            ImGui.SameLine();
+            ImGui.TextDisabled(FormattableString.Invariant($"{c.TotalS:0} s for {ImpactCinematic.ClockText(c.EndRealS - c.StartRealS)[2..]} of real time"));
+
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, Math.Max(240, ImGui.GetContentRegionAvail().Y - 4));
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##cineCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
+            bool hovered = ImGui.IsItemHovered();
+            var io = ImGui.GetIO();
+            if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
+            {
+                _cinematicView.Follow = false;
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    _cinematicView.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                    _cinematicView.Pan(io.MouseDelta.X, io.MouseDelta.Y);
+            }
+            if (hovered && io.MouseWheel != 0)
+            {
+                ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                _cinematicView.Follow = false;
+                _cinematicView.Zoom(io.MouseWheel, c.BodyRadiusM);
+            }
+            if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                _cinematicView.Follow = true;
+            if (_cinematicView.Follow)
+                _cinematicView.Set(c.CameraAt(_cinematicPlayS));
+            _lastCanvasSize = size;
+            _cinematic.Paint(ImGui.GetWindowDrawList(), origin, size, c, _cinematicView, _cinematicPlayS, help: true);
         }
 
         /// <summary>The keyframe step of <see cref="DisplayKeyframeTab"/>, kept apart from the frame step the other tabs share.</summary>

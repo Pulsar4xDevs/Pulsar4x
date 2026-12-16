@@ -1,0 +1,687 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// The impact cinematic's camera, in the impact frame (+X east, +Y north, +Z up from the impact point; the body's centre at
+    /// (0, 0, -R)), in doubles: the view runs from a whole planet down to a few hundred metres. With <see cref="Follow"/> it takes the
+    /// cinematic's follow camera each frame; a drag or the wheel turns that off and moves it freely from where it was.
+    /// </summary>
+    public sealed class CinematicView
+    {
+        public Vec3d Target;
+        public double DistanceM = 1e7, YawDeg, PitchDeg = 60;
+        public bool Follow = true;
+
+        Vec3d _eye, _fwd, _right, _up;
+        double _focal, _near;
+        Vector2 _centre;
+
+        public Vec3d Eye => _eye;
+        /// <summary>Screen pixels per metre at depth 1 m (focal length in pixels).</summary>
+        public double Focal => _focal;
+
+        public void Set(CinematicCamera c)
+        {
+            Target = c.Target;
+            DistanceM = c.DistanceM;
+            YawDeg = c.YawDeg;
+            PitchDeg = c.PitchDeg;
+        }
+
+        public CinematicView Copy() => new() { Target = Target, DistanceM = DistanceM, YawDeg = YawDeg, PitchDeg = PitchDeg, Follow = Follow };
+
+        public void Update(Vector2 origin, Vector2 size)
+        {
+            double p = PitchDeg * Math.PI / 180, y = YawDeg * Math.PI / 180;
+            var dir = new Vec3d(Math.Cos(p) * Math.Sin(y), Math.Cos(p) * Math.Cos(y), Math.Sin(p));
+            _eye = Target + dir * DistanceM;
+            _fwd = -dir;
+            var hint = PitchDeg > 89.9 ? new Vec3d(-Math.Sin(y), -Math.Cos(y), 0) : new Vec3d(0, 0, 1);
+            _right = Cross(_fwd, hint).Normalized();
+            _up = Cross(_right, _fwd);
+            _focal = Math.Max(size.Y, 1) / 2 / Math.Tan(ImpactCinematic.FovDeg / 2 * Math.PI / 180);
+            _near = Math.Max(0.5, DistanceM * 1e-4);
+            _centre = origin + size / 2;
+        }
+
+        /// <summary>Impact frame to screen; false when the point is behind the camera.</summary>
+        public bool Project(Vec3d p, out Vector2 screen, out double depth)
+        {
+            var d = p - _eye;
+            depth = d.Dot(_fwd);
+            if (depth < _near)
+            {
+                screen = default;
+                return false;
+            }
+            screen = new Vector2((float)(_centre.X + _focal * d.Dot(_right) / depth), (float)(_centre.Y - _focal * d.Dot(_up) / depth));
+            return true;
+        }
+
+        public void Orbit(float dx, float dy)
+        {
+            YawDeg -= dx * 0.3;
+            PitchDeg = Math.Clamp(PitchDeg + dy * 0.3, 3, 89.95);
+        }
+
+        /// <summary>Zoom on a log scale, between 50 m and a hundred body radii.</summary>
+        public void Zoom(float wheel, double radiusM) => DistanceM = Math.Clamp(DistanceM * Math.Pow(0.85, wheel), 50, 100 * radiusM);
+
+        /// <summary>Moves the target across the view, by the pixels dragged at the target's depth.</summary>
+        public void Pan(float dx, float dy)
+        {
+            double m = DistanceM / Math.Max(_focal, 1);
+            Target = Target - _right * (dx * m) + _up * (dy * m);
+        }
+
+        public static Vec3d Cross(Vec3d a, Vec3d b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+    }
+
+    /// <summary>
+    /// Draws an <see cref="ImpactCinematic"/> into an ImGui draw list (on screen or into an export frame), Google Earth style: a shaded
+    /// globe whose mesh is rings round the impact point, spaced on a log scale (fine where the camera looks closely, coarse far off,
+    /// so one mesh of a few thousand vertices serves the planet and the crater alike), coloured per vertex (land and sea from a
+    /// fixed noise, lit by a fixed sun) and tinted per frame by the crater, ejecta blanket, heat and veil; the fronts as rings drawn on
+    /// the sphere; the ejecta curtain as a translucent cone; the rock, the flash and the fireball; the colonies' buildings or markers
+    /// in their state at the shown moment; and the clock. Everything is on the CPU into the draw list, like the X-ray.
+    /// </summary>
+    public sealed class ImpactCinematicRenderer
+    {
+        const int Segments = 64;
+        const double RingRatio = 1.17;
+
+        ImpactCinematic? _for;
+        double[] _ringS = Array.Empty<double>();
+        Vec3d[] _pos = Array.Empty<Vec3d>();
+        Vec3d[] _nrm = Array.Empty<Vec3d>();
+        Vector3[] _albedo = Array.Empty<Vector3>();
+        float[] _shade = Array.Empty<float>();
+        Vector2[] _scr = Array.Empty<Vector2>();
+        bool[] _ok = Array.Empty<bool>();
+        Vector3[] _col = Array.Empty<Vector3>();
+        Vec3d _sun;
+        List<(string Colony, double DistanceM, double BearingDeg, double SpanM, CinematicSite[] Cells)> _colonies = new();
+        readonly List<(Vector2 A, Vector2 B, Vector2 C, double Depth, uint Col)> _tris = new();
+
+        static readonly Vector3 Ocean = new(0.06f, 0.18f, 0.38f), Shallow = new(0.10f, 0.32f, 0.50f), Lowland = new(0.30f, 0.42f, 0.22f),
+            Upland = new(0.48f, 0.42f, 0.30f), Bare = new(0.50f, 0.47f, 0.43f), CraterFloor = new(0.20f, 0.16f, 0.13f), Rim = new(0.62f, 0.55f, 0.46f),
+            Ejecta = new(0.66f, 0.56f, 0.42f), Char = new(0.10f, 0.07f, 0.05f), Heat = new(1.0f, 0.55f, 0.18f), VeilCol = new(0.33f, 0.29f, 0.25f);
+
+        /// <summary>Colours of the fronts, for the rings and the legend.</summary>
+        public static readonly Vector4 BlastCol = new(0.85f, 0.93f, 1f, 1f), HeatCol = new(1f, 0.6f, 0.2f, 1f), EjectaCol = new(0.95f, 0.8f, 0.55f, 1f),
+            SeismicCol = new(0.85f, 0.7f, 0.35f, 1f), IntactCol = new(0.35f, 0.85f, 0.45f, 1f), DamagedCol = new(1f, 0.72f, 0.2f, 1f), DestroyedCol = new(0.95f, 0.22f, 0.15f, 1f);
+
+        static uint Rgba(Vector3 c, float a) => ImGui.ColorConvertFloat4ToU32(new Vector4(Math.Clamp(c.X, 0, 1), Math.Clamp(c.Y, 0, 1), Math.Clamp(c.Z, 0, 1), Math.Clamp(a, 0, 1)));
+        static uint Rgba(Vector4 c, float a) => Rgba(new Vector3(c.X, c.Y, c.Z), c.W * a);
+
+        /// <summary>Builds the globe mesh and the colony groups for <paramref name="c"/> (once per cinematic).</summary>
+        void Prepare(ImpactCinematic c)
+        {
+            if (ReferenceEquals(_for, c))
+                return;
+            _for = c;
+            double r = c.BodyRadiusM, sMin = Math.Max(c.CloseM / 60, 5), sMax = 0.995 * Math.PI * r;
+            int rings = Math.Max(8, (int)Math.Ceiling(Math.Log(sMax / sMin) / Math.Log(RingRatio)));
+            _ringS = new double[rings + 2];
+            for (int k = 1; k <= rings; k++)
+                _ringS[k] = sMin * Math.Pow(sMax / sMin, (k - 1.0) / (rings - 1));
+            _ringS[rings + 1] = Math.PI * r;
+            int n = 2 + rings * Segments;
+            _pos = new Vec3d[n];
+            _nrm = new Vec3d[n];
+            _albedo = new Vector3[n];
+            _shade = new float[n];
+            _scr = new Vector2[n];
+            _ok = new bool[n];
+            _col = new Vector3[n];
+            // The sun stands 50° up, off to the side the rock comes from: the impact point is lit, with a soft terminator far off.
+            double sb = (c.FromBearingDeg + 60) * Math.PI / 180, se = 50 * Math.PI / 180;
+            _sun = new Vec3d(Math.Cos(se) * Math.Sin(sb), Math.Cos(se) * Math.Cos(sb), Math.Sin(se));
+            var centre = new Vec3d(0, 0, -r);
+            var noise = new Noise(c.BodyName);
+            double threshold = noise.Quantile(c.WaterShare);
+            for (int i = 0; i < n; i++)
+            {
+                var (s, b) = RingPoint(i, rings);
+                var p = c.SurfacePoint(s, b);
+                _pos[i] = p;
+                var up = (p - centre).Normalized();
+                _nrm[i] = up;
+                // Continents from the noise, and finer ground detail where the camera comes close.
+                double h = noise.At(up);
+                foreach (double l in new[] { c.CloseM / 14, c.CloseM / 4, c.CloseM * 1.5 })
+                    h += 0.035 * Math.Sin(p.X / l + 1.3) * Math.Sin(p.Y / (1.37 * l) + 0.4) + 0.02 * Math.Sin((p.X + p.Y) / (0.71 * l));
+                double land = h - threshold;
+                Vector3 a;
+                if (c.WaterShare > 0 && land < 0)
+                    a = Vector3.Lerp(Ocean, Shallow, (float)Math.Clamp(1 + land / 0.15, 0, 1));
+                else if (c.WaterShare > 0)
+                    a = Vector3.Lerp(Lowland, Upland, (float)Math.Clamp(land / 0.35, 0, 1));
+                else
+                    a = Bare * (float)(0.8 + 0.4 * Math.Clamp(0.5 + h, 0, 1));
+                _albedo[i] = a;
+                _shade[i] = (float)(0.42 + 0.58 * Math.Max(0, up.Dot(_sun)));
+            }
+
+            // Colonies: where each stands (the middle of its cells, along the surface) and how far its cells spread.
+            _colonies = c.Sites.GroupBy(s => s.Colony).Select(g =>
+            {
+                var ups = g.Select(s => c.SurfacePoint(s.DistanceM, s.BearingDeg) - centre).ToList();
+                var mid = ups.Aggregate(new Vec3d(0, 0, 0), (a, b) => a + b).Normalized();
+                double d = Math.Acos(Math.Clamp(mid.Z, -1, 1)) * r;
+                double bearing = Math.Atan2(mid.X, mid.Y) * 180 / Math.PI;
+                var at = c.SurfacePoint(d, bearing);
+                double span = g.Zip(ups).Max(x => (x.Second + centre - at).Length + Math.Max(x.First.HalfEastM, x.First.HalfNorthM)) + 1;
+                return (g.Key, d, bearing, span, g.OrderBy(s => s.DistanceM).ToArray());
+            }).ToList();
+        }
+
+        (double S, double BearingDeg) RingPoint(int i, int rings)
+        {
+            if (i == 0)
+                return (0, 0);
+            if (i == 1 + rings * Segments)
+                return (_ringS[^1], 0);
+            int k = (i - 1) / Segments + 1, j = (i - 1) % Segments;
+            return (_ringS[k], 360.0 * j / Segments);
+        }
+
+        /// <summary>Paints the cinematic <paramref name="c"/> at <paramref name="playS"/> seconds into its playback.</summary>
+        public void Paint(ImDrawListPtr dl, Vector2 origin, Vector2 size, ImpactCinematic c, CinematicView cam, double playS, bool help)
+        {
+            Prepare(c);
+            double t = c.RealAt(playS);
+            cam.Update(origin, size);
+            dl.PushClipRect(origin, origin + size, true);
+            var centre = new Vec3d(0, 0, -c.BodyRadiusM);
+            var eye = cam.Eye;
+            double altitude = (eye - centre).Length - c.BodyRadiusM;
+
+            // ---- sky or space.
+            float sky = c.HasAir ? (float)Math.Clamp(1 - Math.Log10(Math.Max(altitude, 1) / 20_000) / 1.2, 0, 1) : 0;
+            var spaceTop = new Vector3(0.01f, 0.015f, 0.04f);
+            var top = Vector3.Lerp(spaceTop, new Vector3(0.22f, 0.40f, 0.70f), sky);
+            var bottom = Vector3.Lerp(new Vector3(0.03f, 0.04f, 0.08f), new Vector3(0.55f, 0.70f, 0.90f), sky);
+            if (c.Veil != null && t > c.Phases.First(p => p.Name.StartsWith("Dust")).RealStartS)
+            {
+                float dim = (float)(c.VeilOpacity * Math.Clamp((t - c.Phases.First(p => p.Name.StartsWith("Dust")).RealStartS) / (c.VeilCoverS * 0.5), 0, 1));
+                top = Vector3.Lerp(top, spaceTop, dim);
+                bottom = Vector3.Lerp(bottom, new Vector3(0.12f, 0.10f, 0.08f), dim * sky);
+            }
+            dl.AddRectFilledMultiColor(origin, origin + size, Rgba(top, 1), Rgba(top, 1), Rgba(bottom, 1), Rgba(bottom, 1));
+            if (sky < 0.5f)
+            {
+                var rng = new Random(7);
+                for (int i = 0; i < 160; i++)
+                {
+                    var at = origin + new Vector2((float)rng.NextDouble() * size.X, (float)rng.NextDouble() * size.Y);
+                    dl.AddCircleFilled(at, rng.NextDouble() < 0.1 ? 1.4f : 0.8f, Rgba(new Vector3(0.9f, 0.9f, 1f), (1 - 2 * sky) * (0.35f + 0.5f * (float)rng.NextDouble())));
+                }
+            }
+
+            // ---- the globe, per-vertex colours with this moment's tints.
+            int rings = _ringS.Length - 2;
+            double crater = c.CraterRadiusAt(t), rim = crater * 1.15;
+            double landed = Math.Min(c.EjectaFrontAt(t), 1.6 * c.EjectaFadeRadiusM);
+            double heatFront = c.ThermalFrontAt(t), glow = c.ThermalGlowAt(t);
+            double sincePulse = Math.Max(0, t - c.ThermalPulseS);
+            float charAmount = t > 0 ? (float)(0.55 * (1 - Math.Exp(-sincePulse / (20 * c.ThermalPulseS + 1)))) : 0;
+            double veilFront = c.VeilFrontAt(t);
+            var dust = c.Phases.FirstOrDefault(p => p.Name.StartsWith("Dust"));
+            float veilAmount = dust == null ? 0 : (float)(c.VeilOpacity * Math.Clamp((t - dust.RealStartS) / Math.Max(dust.RealEndS - dust.RealStartS, 1e-9) * 3, 0, 1));
+            for (int i = 0; i < _pos.Length; i++)
+            {
+                double s = RingPoint(i, rings).S;
+                var a = _albedo[i];
+                float sh = _shade[i];
+                if (t > 0)
+                {
+                    if (s > crater && s < landed && c.EjectaFadeRadiusM > 0)
+                    {
+                        double share = 1 - Math.Log(s / Math.Max(c.FinalRadiusM, 1)) / Math.Log(Math.Max(1.6 * c.EjectaFadeRadiusM / Math.Max(c.FinalRadiusM, 1), 1.01));
+                        a = Vector3.Lerp(a, Ejecta, (float)(0.85 * Math.Clamp(share, 0, 1)));
+                    }
+                    if (s < c.FireRadiusM)
+                        a = Vector3.Lerp(a, Char, charAmount * (float)Math.Clamp(1.3 - s / c.FireRadiusM, 0, 1));
+                    if (s < crater)
+                    {
+                        a = CraterFloor;
+                        // The bowl: the wall facing the sun is lit, the other in shade.
+                        double b = RingPoint(i, rings).BearingDeg * Math.PI / 180;
+                        double facing = -(Math.Sin(b) * _sun.X + Math.Cos(b) * _sun.Y);
+                        sh = (float)Math.Clamp(0.55 + 0.45 * facing * Math.Min(1, s / crater * 1.5), 0.15, 1);
+                    }
+                    else if (s < rim)
+                        a = Rim;
+                }
+                var col = a * sh;
+                if (glow > 0.01 && s < heatFront)
+                    col += Heat * (float)(glow * 0.4 * (1 - s / heatFront) * (1 - s / heatFront));
+                if (veilAmount > 0 && s < veilFront)
+                    col = Vector3.Lerp(col, VeilCol * (0.55f + 0.45f * _shade[i]), veilAmount * (float)Math.Clamp((veilFront - s) / (0.08 * veilFront + 1), 0, 1));
+                _col[i] = col;
+                _ok[i] = cam.Project(_pos[i], out _scr[i], out _);
+            }
+            var white = ImGui.GetFontTexUvWhitePixel();
+            void Tri(int i0, int i1, int i2)
+            {
+                if (!_ok[i0] || !_ok[i1] || !_ok[i2])
+                    return;
+                // Back faces (the far side and beyond the horizon) are dropped; on a convex body the rest never overlap.
+                var mid = (_pos[i0] + _pos[i1] + _pos[i2]) * (1.0 / 3);
+                if ((mid - centre).Dot(eye - mid) <= 0)
+                    return;
+                var s0 = _scr[i0];
+                var s1 = _scr[i1];
+                var s2 = _scr[i2];
+                var crossZ = (s1.X - s0.X) * (s2.Y - s0.Y) - (s1.Y - s0.Y) * (s2.X - s0.X);
+                if (Math.Abs(crossZ) < 1e-3f)
+                    return;
+                dl.PrimReserve(3, 3);
+                dl.PrimVtx(s0, white, Rgba(_col[i0], 1));
+                dl.PrimVtx(s1, white, Rgba(_col[i1], 1));
+                dl.PrimVtx(s2, white, Rgba(_col[i2], 1));
+            }
+            for (int j = 0; j < Segments; j++)
+                Tri(0, 1 + j, 1 + (j + 1) % Segments);
+            for (int k = 1; k < rings; k++)
+                for (int j = 0; j < Segments; j++)
+                {
+                    int a0 = 1 + (k - 1) * Segments + j, a1 = 1 + (k - 1) * Segments + (j + 1) % Segments;
+                    int b0 = a0 + Segments, b1 = a1 + Segments;
+                    Tri(a0, b0, b1);
+                    Tri(a0, b1, a1);
+                }
+            int last = _pos.Length - 1;
+            for (int j = 0; j < Segments; j++)
+                Tri(1 + (rings - 1) * Segments + j, last, 1 + (rings - 1) * Segments + (j + 1) % Segments);
+
+            // ---- the air's glow round the limb.
+            if (c.HasAir)
+                Limb(dl, cam, centre, c.BodyRadiusM, sky);
+
+            // ---- fronts on the ground.
+            if (t > 0)
+            {
+                if (crater > 0)
+                    Ring(dl, cam, c, crater, Rgba(Rim * 1.15f, 0.9f), 2f, null);
+                if (glow > 0.03)
+                    Ring(dl, cam, c, heatFront, Rgba(HeatCol, (float)glow), 2f, "heat");
+                double seismic = c.SeismicFrontAt(t);
+                if (seismic < c.SeismicFadeRadiusM && seismic > crater)
+                    Ring(dl, cam, c, seismic, Rgba(SeismicCol, 0.55f), 1.2f, "shaking");
+                double ejectaFront = c.EjectaFrontAt(t);
+                if (ejectaFront > crater && ejectaFront < c.EjectaFadeRadiusM)
+                    Ring(dl, cam, c, ejectaFront, Rgba(EjectaCol, 0.85f), 1.6f, "ejecta landing");
+                if (c.HasAir)
+                {
+                    double blast = c.BlastFrontAt(t);
+                    double p = c.OverpressureAt(blast);
+                    double w = DamageSim3D.Core.Planet.ImpactEffectConstants.WindowsShatterPa;
+                    float alpha = p >= w ? (float)Math.Clamp(0.35 + 0.65 * Math.Log10(p / w) / 2, 0.35, 1)
+                        : (float)Math.Clamp(0.35 * (1 - (blast - c.BlastFadeRadiusM) / (0.3 * c.BlastFadeRadiusM + 1)), 0, 0.35);
+                    if (alpha > 0.01 && blast > crater)
+                        Ring(dl, cam, c, blast, Rgba(BlastCol, alpha), 2.5f, p >= 1e6 ? FormattableString.Invariant($"air blast {p / 1e6:0.#} MPa") : FormattableString.Invariant($"air blast {p / 1000:0.#} kPa"));
+                }
+                if (veilAmount > 0 && veilFront < Math.PI * c.BodyRadiusM * 0.99)
+                    Ring(dl, cam, c, veilFront, Rgba(VeilCol * 1.6f, veilAmount), 1.5f, "dust and soot");
+            }
+            else
+            {
+                // Where it will land.
+                Ring(dl, cam, c, Math.Max(c.FinalRadiusM, c.CloseM / 25), Rgba(HeatCol, 0.6f), 1.2f, null);
+            }
+
+            // ---- colonies.
+            DrawColonies(dl, cam, c, t, playS, centre, eye);
+
+            // ---- the ejecta curtain, the fireball, the rock, the flash.
+            Curtain(dl, cam, c, t, centre);
+            if (t > 0 && glow > 0.02)
+            {
+                double rf = c.FireballRadiusAt(t);
+                if (cam.Project(c.SurfacePoint(0, 0, 0.6 * rf), out var fs, out double fd))
+                {
+                    float pr = (float)Math.Max(2, cam.Focal * rf / fd);
+                    dl.AddCircleFilled(fs, pr * 1.8f, Rgba(Heat, (float)(0.18 * glow)), 48);
+                    dl.AddCircleFilled(fs, pr, Rgba(new Vector3(1f, 0.85f, 0.45f), (float)(0.75 * glow)), 48);
+                    dl.AddCircleFilled(fs, pr * 0.55f, Rgba(new Vector3(1f, 1f, 0.92f), (float)glow), 32);
+                }
+            }
+            if (t < 0)
+                Rock(dl, cam, c, t);
+            if (t >= 0)
+            {
+                double flash = Math.Exp(-t / (0.25 * c.ThermalPulseS));
+                if (flash > 0.01)
+                    dl.AddRectFilled(origin, origin + size, Rgba(new Vector3(1f, 0.97f, 0.9f), (float)(0.8 * flash)));
+            }
+
+            Hud(dl, origin, size, c, cam, t, playS, help);
+            dl.PopClipRect();
+        }
+
+        /// <summary>A thin bright band round the planet's silhouette (the air seen edge on).</summary>
+        static void Limb(ImDrawListPtr dl, CinematicView cam, Vec3d centre, double radius, float sky)
+        {
+            var toEye = cam.Eye - centre;
+            double dist = toEye.Length;
+            if (dist <= radius * 1.0005 || sky > 0.6f)
+                return;
+            var axis = toEye * (1 / dist);
+            var u = CinematicView.Cross(axis, Math.Abs(axis.Z) < 0.9 ? new Vec3d(0, 0, 1) : new Vec3d(1, 0, 0)).Normalized();
+            var v = CinematicView.Cross(axis, u);
+            double along = radius * radius / dist, rr = radius * Math.Sqrt(1 - (radius / dist) * (radius / dist));
+            var pts = new List<Vector2>();
+            for (int i = 0; i <= 96; i++)
+            {
+                double a = 2 * Math.PI * i / 96;
+                var p = centre + axis * along + u * (rr * Math.Cos(a)) + v * (rr * Math.Sin(a));
+                if (cam.Project(p, out var s, out _))
+                    pts.Add(s);
+            }
+            for (int i = 1; i < pts.Count; i++)
+            {
+                dl.AddLine(pts[i - 1], pts[i], Rgba(new Vector3(0.45f, 0.7f, 1f), 0.25f * (1 - sky)), 7f);
+                dl.AddLine(pts[i - 1], pts[i], Rgba(new Vector3(0.6f, 0.82f, 1f), 0.6f * (1 - sky)), 2f);
+            }
+        }
+
+        /// <summary>A circle on the ground <paramref name="radiusM"/> from the impact point, the part facing the camera, with an optional label.</summary>
+        static void Ring(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double radiusM, uint col, float width, string? label)
+        {
+            if (!(radiusM > 0))
+                return;
+            var centre = new Vec3d(0, 0, -c.BodyRadiusM);
+            const int n = 128;
+            Vector2 prev = default, best = default;
+            bool prevOk = false, any = false;
+            double lift = Math.Min(radiusM * 0.002, 2000);
+            for (int i = 0; i <= n; i++)
+            {
+                var p = c.SurfacePoint(radiusM, 360.0 * i / n, lift);
+                bool projected = cam.Project(p, out var s, out _);
+                bool ok = projected && (p - centre).Dot(cam.Eye - p) > 0;
+                if (ok && prevOk)
+                    dl.AddLine(prev, s, col, width);
+                if (ok && (!any || s.X > best.X))
+                {
+                    best = s;
+                    any = true;
+                }
+                prev = s;
+                prevOk = ok;
+            }
+            if (label != null && any)
+            {
+                var size = ImGui.CalcTextSize(label);
+                dl.AddText(best + new Vector2(5, -size.Y / 2 + 1), Rgba(Vector3.Zero, 0.8f), label);
+                dl.AddText(best + new Vector2(4, -size.Y / 2), col | 0xFF000000u, label);
+            }
+        }
+
+        /// <summary>The ejecta curtain: a cone from the crater rim up to the apex of the ballistic arc and down to where ejecta land now; it thins out once the landing ejecta is under 10 cm (falls back).</summary>
+        void Curtain(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t, Vec3d centre)
+        {
+            if (t <= 0)
+                return;
+            double inner = c.CraterRadiusAt(t), outer = Math.Max(c.EjectaFrontAt(t), inner * 1.05);
+            double fade = outer <= c.EjectaFadeRadiusM ? 1 : Math.Clamp(1 - (outer - c.EjectaFadeRadiusM) / c.EjectaFadeRadiusM, 0, 1);
+            float alpha = (float)(0.5 * fade * Math.Clamp(t / (0.2 * c.CraterFormS), 0, 1));
+            if (alpha < 0.02 || inner <= 0)
+                return;
+            double mid = 0.5 * (inner + outer), apex = 0.25 * outer;
+            _tris.Clear();
+            const int n = 48;
+            void Band(double r0, double h0, double r1, double h1, float lightBias)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    double b0 = 360.0 * i / n, b1 = 360.0 * (i + 1) / n;
+                    var p00 = c.SurfacePoint(r0, b0, h0);
+                    var p01 = c.SurfacePoint(r0, b1, h0);
+                    var p10 = c.SurfacePoint(r1, b0, h1);
+                    var p11 = c.SurfacePoint(r1, b1, h1);
+                    if (!cam.Project(p00, out var s00, out double d00) || !cam.Project(p01, out var s01, out double d01)
+                        || !cam.Project(p10, out var s10, out double d10) || !cam.Project(p11, out var s11, out double d11))
+                        continue;
+                    double bm = (b0 + b1) / 2 * Math.PI / 180;
+                    double lit = 0.55 + 0.45 * (Math.Sin(bm) * _sun.X + Math.Cos(bm) * _sun.Y) * lightBias;
+                    uint col = Rgba(Ejecta * (float)Math.Clamp(lit, 0.3, 1.1), alpha);
+                    double depth = (d00 + d01 + d10 + d11) / 4;
+                    _tris.Add((s00, s10, s11, depth, col));
+                    _tris.Add((s00, s11, s01, depth, col));
+                }
+            }
+            Band(inner, 0, mid, apex, 1);
+            Band(mid, apex, outer, 0, -1);
+            foreach (var tri in _tris.OrderByDescending(x => x.Depth))
+                dl.AddTriangleFilled(tri.A, tri.B, tri.C, tri.Col);
+        }
+
+        static void Rock(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t)
+        {
+            var rock = c.RockAt(t);
+            double height = rock.Z;
+            // Its path to the impact point, faint, and the glowing trail once it is in the air (below about 100 km).
+            if (cam.Project(rock, out var rs, out double depth) && cam.Project(c.SurfacePoint(0, 0, 0), out var hit, out _))
+            {
+                for (int i = 0; i < 30; i += 2)
+                    dl.AddLine(Vector2.Lerp(rs, hit, i / 30f), Vector2.Lerp(rs, hit, (i + 1) / 30f), Rgba(new Vector3(1f, 0.6f, 0.3f), 0.35f), 1f);
+                if (c.HasAir && height < 100_000)
+                {
+                    double seconds = Math.Min(1, 100_000 / Math.Max(c.SpeedMs, 1));
+                    if (cam.Project(c.RockAt(t - seconds), out var tail, out _))
+                    {
+                        dl.AddLine(tail, rs, Rgba(new Vector3(1f, 0.45f, 0.15f), 0.35f), 7f);
+                        dl.AddLine(tail, rs, Rgba(new Vector3(1f, 0.85f, 0.5f), 0.9f), 2.5f);
+                    }
+                }
+                float pr = (float)Math.Max(3, cam.Focal * c.RockDiameterM / 2 / depth);
+                if (c.HasAir && height < 100_000)
+                    dl.AddCircleFilled(rs, pr * 2.2f, Rgba(new Vector3(1f, 0.7f, 0.35f), 0.45f), 24);
+                dl.AddCircleFilled(rs, pr, Rgba(new Vector3(0.55f, 0.50f, 0.45f), 1f), 24);
+                dl.AddCircle(rs, pr, Rgba(new Vector3(0.85f, 0.8f, 0.7f), 1f), 24, 1f);
+                string label = FormattableString.Invariant($"{(c.RockDiameterM >= 1000 ? $"{c.RockDiameterM / 1000:0.#} km" : $"{c.RockDiameterM:0} m")} rock, {c.SpeedMs / 1000:0.#} km/s, {c.AngleDeg:0}°, {(height >= 1e5 ? $"{height / 1000:N0} km up" : $"{height / 1000:0.0} km up")}");
+                dl.AddText(rs + new Vector2(pr + 6, -7), Rgba(new Vector3(1f, 0.9f, 0.75f), 0.95f), label);
+            }
+        }
+
+        static Vector4 StateCol(CinematicSiteState s) => s switch
+        {
+            CinematicSiteState.Destroyed => DestroyedCol,
+            CinematicSiteState.Damaged => DamagedCol,
+            _ => IntactCol,
+        };
+
+        void DrawColonies(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t, double playS, Vec3d centre, Vec3d eye)
+        {
+            foreach (var (colony, distance, bearing, span, cells) in _colonies)
+            {
+                var at = c.SurfacePoint(distance, bearing);
+                bool facing = (at - centre).Dot(eye - at) > 0;
+                if (!facing || !cam.Project(at, out var sp, out double depth))
+                    continue;
+                double px = cam.Focal * span / depth;
+                if (px > 25)
+                    Buildings(dl, cam, c, t, playS, cells);
+                int count = cells.Sum(s => s.Count), destroyed = cells.Sum(s => s.DestroyedBy(t));
+                var state = destroyed > 0 ? CinematicSiteState.Destroyed : cells.Any(s => s.StateAt(t) != CinematicSiteState.Intact) ? CinematicSiteState.Damaged : CinematicSiteState.Intact;
+                // A ring pulses out from the marker for a moment when its state changes.
+                double change = cells.SelectMany(s => new[] { s.DamagedAtS, s.DestroyedAtS }).Where(x => double.IsFinite(x) && x <= t).Select(c.PlayAt).DefaultIfEmpty(double.NegativeInfinity).Max();
+                double since = playS - change;
+                if (since >= 0 && since < 0.8)
+                    dl.AddCircle(sp, (float)(8 + 40 * since), Rgba(StateCol(state), (float)(1 - since / 0.8)), 32, 2f);
+                if (px <= 25)
+                {
+                    dl.AddCircleFilled(sp, 6f, Rgba(StateCol(state), 1f), 16);
+                    dl.AddCircle(sp, 6f, Rgba(Vector3.Zero, 0.9f), 16, 1.5f);
+                }
+                string text = state == CinematicSiteState.Intact ? $"{colony}: intact"
+                    : destroyed > 0 ? $"{colony}: {destroyed} of {count} destroyed"
+                    : $"{colony}: damaged";
+                var labelAt = sp + new Vector2(9, -8);
+                dl.AddText(labelAt + new Vector2(1, 1), Rgba(Vector3.Zero, 0.9f), text);
+                dl.AddText(labelAt, Rgba(StateCol(state), 1f), text);
+            }
+        }
+
+        /// <summary>Each cell as a box on the ground, coloured by its state now; destroyed ones slumped to a third of their height.</summary>
+        void Buildings(ImDrawListPtr dl, CinematicView cam, ImpactCinematic c, double t, double playS, CinematicSite[] cells)
+        {
+            _tris.Clear();
+            Span<Vec3d> corner = stackalloc Vec3d[8];
+            Span<Vector2> sc = stackalloc Vector2[8];
+            Span<double> sd = stackalloc double[8];
+            foreach (var s in cells)
+            {
+                var state = s.StateAt(t);
+                var col = StateCol(state);
+                var tone = state == CinematicSiteState.Intact ? new Vector3(0.70f, 0.74f, 0.78f) : new Vector3(col.X, col.Y, col.Z) * 0.8f;
+                double h = s.HeightM * (state == CinematicSiteState.Destroyed ? 0.3 : 1);
+                var foot = c.SurfacePoint(s.DistanceM, s.BearingDeg);
+                bool all = true;
+                for (int k = 0; k < 8; k++)
+                {
+                    corner[k] = foot + new Vec3d((k & 1) == 0 ? -s.HalfEastM : s.HalfEastM, (k & 2) == 0 ? -s.HalfNorthM : s.HalfNorthM, (k & 4) == 0 ? 0 : h);
+                    all &= cam.Project(corner[k], out sc[k], out sd[k]);
+                }
+                if (!all)
+                    continue;
+                void Face(int i0, int i1, int i2, int i3, Vec3d n, Span<Vec3d> cr, Span<Vector2> s2, Span<double> d2)
+                {
+                    var mid = (cr[i0] + cr[i2]) * 0.5;
+                    if (n.Dot(cam.Eye - mid) <= 0)
+                        return;
+                    float lit = (float)(0.55 + 0.45 * Math.Max(0, n.Dot(_sun)));
+                    uint u = Rgba(tone * lit, 1f);
+                    double d = (d2[i0] + d2[i1] + d2[i2] + d2[i3]) / 4;
+                    _tris.Add((s2[i0], s2[i1], s2[i2], d, u));
+                    _tris.Add((s2[i0], s2[i2], s2[i3], d, u));
+                }
+                Face(4, 5, 7, 6, new Vec3d(0, 0, 1), corner, sc, sd);
+                Face(0, 1, 5, 4, new Vec3d(0, -1, 0), corner, sc, sd);
+                Face(2, 6, 7, 3, new Vec3d(0, 1, 0), corner, sc, sd);
+                Face(0, 4, 6, 2, new Vec3d(-1, 0, 0), corner, sc, sd);
+                Face(1, 3, 7, 5, new Vec3d(1, 0, 0), corner, sc, sd);
+            }
+            foreach (var tri in _tris.OrderByDescending(x => x.Depth))
+                dl.AddTriangleFilled(tri.A, tri.B, tri.C, tri.Col);
+        }
+
+        static void Hud(ImDrawListPtr dl, Vector2 origin, Vector2 size, ImpactCinematic c, CinematicView cam, double t, double playS, bool help)
+        {
+            var font = ImGui.GetFont();
+            float fs = ImGui.GetFontSize();
+            var phase = c.PhaseAt(playS);
+            uint text = Rgba(new Vector3(0.92f, 0.92f, 0.92f), 1), dim = Rgba(new Vector3(0.7f, 0.7f, 0.7f), 1), shadow = Rgba(Vector3.Zero, 0.85f);
+            void Text(Vector2 at, uint col, string s, float scale = 1)
+            {
+                dl.AddText(font, fs * scale, at + new Vector2(1, 1), shadow, s);
+                dl.AddText(font, fs * scale, at, col, s);
+            }
+            var p = origin + new Vector2(8, 6);
+            Text(p, text, c.Title);
+            Text(p + new Vector2(0, fs + 4), dim, phase.Name);
+            // The clock: real time from the impact, large, and the playback beside it.
+            string clock = ImpactCinematic.ClockText(t);
+            Text(p + new Vector2(0, 2 * fs + 12), Rgba(new Vector3(1f, 0.95f, 0.8f), 1), clock, 2f);
+            double rate = c.RealRateAt(playS);
+            string rateText = rate <= 0 ? "held" : rate < 1 ? FormattableString.Invariant($"slowed {1 / rate:0.#}x") : FormattableString.Invariant($"1 s = {ImpactCinematic.ClockText(rate)[2..]} real");
+            Text(p + new Vector2(0, 4 * fs + 18), dim, FormattableString.Invariant($"real time   |   playback {playS:0.0} / {c.TotalS:0.0} s   |   {rateText}"));
+
+            // Legend.
+            var l = origin + new Vector2(8, size.Y - 7 * (fs + 3) - 8);
+            void Key(Vector4 col, string s)
+            {
+                dl.AddLine(l + new Vector2(0, fs / 2), l + new Vector2(18, fs / 2), Rgba(col, 1), 2.5f);
+                Text(l + new Vector2(24, 0), dim, s);
+                l.Y += fs + 3;
+            }
+            if (c.HasAir)
+                Key(BlastCol, "air blast front (drawn while windows still break)");
+            Key(HeatCol, "heat: the fireball's light on the ground");
+            Key(EjectaCol, "ejecta landing (until under 10 cm)");
+            Key(SeismicCol, "seismic waves (to Mercalli VII)");
+            var m = l + new Vector2(5, fs / 2);
+            foreach (var (col, s) in new[] { (IntactCol, "intact"), (DamagedCol, "damaged"), (DestroyedCol, "destroyed") })
+            {
+                dl.AddCircleFilled(m, 5, Rgba(col, 1), 12);
+                Text(m + new Vector2(9, -fs / 2), dim, s);
+                m.X += ImGui.CalcTextSize(s).X + 28;
+            }
+            l.Y += fs + 3;
+            Text(l, dim, help
+                ? "drag: orbit   right drag: pan   wheel: zoom (any of these turns the follow camera off)"
+                : "Damage from DamageSim3D's closed-form model, unchanged; front timing worked out from it (see colony-impact.md 4.1).");
+
+            // A scale bar for the distance at the target.
+            double mPerPx = cam.DistanceM / Math.Max(cam.Focal, 1);
+            double want = mPerPx * 120, nice = Math.Pow(10, Math.Floor(Math.Log10(want)));
+            if (want / nice >= 5)
+                nice *= 5;
+            else if (want / nice >= 2)
+                nice *= 2;
+            float bar = (float)(nice / mPerPx);
+            var b0 = origin + new Vector2(size.X - bar - 16, 14);
+            dl.AddLine(b0, b0 + new Vector2(bar, 0), text, 2f);
+            dl.AddLine(b0 - new Vector2(0, 4), b0 + new Vector2(0, 4), text, 2f);
+            dl.AddLine(b0 + new Vector2(bar, -4), b0 + new Vector2(bar, 4), text, 2f);
+            string label = nice >= 1000 ? FormattableString.Invariant($"{nice / 1000:N0} km") : FormattableString.Invariant($"{nice:0} m");
+            Text(b0 + new Vector2(bar / 2 - ImGui.CalcTextSize(label).X / 2, 6), text, label);
+            if (!cam.Follow)
+                Text(b0 + new Vector2(bar - ImGui.CalcTextSize("free camera").X, fs + 10), Rgba(new Vector3(1f, 0.8f, 0.4f), 1), "free camera");
+            if (c.Veil != null && phase.Name.StartsWith("Dust"))
+                Text(origin + new Vector2(size.X - 470, size.Y - fs - 10), dim, FormattableString.Invariant(
+                    $"Veil: {c.Veil.DustKg:0.#e0} kg dust, {c.Veil.SootKg:0.#e0} kg soot, optical depth {c.Veil.OpticalDepth:0.#}"));
+        }
+
+        /// <summary>A smooth, fixed pattern on the sphere for land and sea: a few sine waves along fixed directions (no random numbers per frame).</summary>
+        sealed class Noise
+        {
+            readonly (Vec3d Dir, double Freq, double Phase, double Amp)[] _waves;
+
+            public Noise(string name)
+            {
+                var rng = new Random(name.Aggregate(17, (h, ch) => h * 31 + ch));
+                _waves = new (Vec3d, double, double, double)[24];
+                for (int i = 0; i < _waves.Length; i++)
+                {
+                    var d = new Vec3d(rng.NextDouble() * 2 - 1, rng.NextDouble() * 2 - 1, rng.NextDouble() * 2 - 1).Normalized();
+                    double f = 1.5 * Math.Pow(2, i / 6.0);
+                    _waves[i] = (d, f, rng.NextDouble() * 2 * Math.PI, 1 / f);
+                }
+            }
+
+            public double At(Vec3d up)
+            {
+                double v = 0;
+                foreach (var w in _waves)
+                    v += w.Amp * Math.Sin(w.Freq * up.Dot(w.Dir) * Math.PI + w.Phase);
+                return v / 3;
+            }
+
+            /// <summary>The value below which <paramref name="share"/> of the sphere lies (Fibonacci points).</summary>
+            public double Quantile(double share)
+            {
+                const int n = 2000;
+                var values = new double[n];
+                double golden = Math.PI * (3 - Math.Sqrt(5));
+                for (int i = 0; i < n; i++)
+                {
+                    double z = 1 - 2 * (i + 0.5) / n, r = Math.Sqrt(1 - z * z);
+                    values[i] = At(new Vec3d(r * Math.Cos(golden * i), r * Math.Sin(golden * i), z));
+                }
+                Array.Sort(values);
+                return values[Math.Clamp((int)(share * n), 0, n - 1)];
+            }
+        }
+    }
+}

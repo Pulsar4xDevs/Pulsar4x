@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using ImGuiNET;
+using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 
@@ -34,6 +35,10 @@ namespace Pulsar4X.Client
             public required ReplayViewMode SavedMode;
             public required ReplayView SavedView;
             public required bool XRay;
+            /// <summary>The Impact tab's cinematic, with its camera as the viewer had it (following, or where the player left it).</summary>
+            public required bool Cinematic;
+            public required CinematicView CinematicView;
+            public readonly ImpactCinematicRenderer CinematicRenderer = new();
             public required int Fps;
             public required int Count;
             public required ReplayFrameRenderer Frames;
@@ -84,9 +89,11 @@ namespace Pulsar4X.Client
                 return;
             var records = group?.Segments ?? new[] { shown };
             bool xray = _xrayTabShown && records.Any(r => r.Replay?.Model != null);
+            bool cinematic = ExportsCinematic(shown, group);
             ImGui.Text(group != null ? $"Combined replay: {group.Members.Count} hits on {group.TargetName}" : $"{shown.TargetName}, {shown.EngineId}");
-            ImGui.Text(xray ? "View: 3D X-ray (the plan or grid for a hit without a 3D model)" : "View: plan or grid");
-            ImGui.TextDisabled("The 3D X-ray tab exports the X-ray, with its camera as it is now; any other tab exports the plan or grid view.");
+            ImGui.Text(cinematic ? "View: the Impact cinematic, start to end" : xray ? "View: 3D X-ray (the plan or grid for a hit without a 3D model)" : "View: plan or grid");
+            ImGui.TextDisabled("The Impact tab exports the cinematic (with the follow camera, or the camera where you left it); the 3D X-ray tab "
+                               + "the X-ray, with its camera as it is now; any other tab the plan or grid view.");
             ImGui.RadioButton($"{ReplayVideoEncoder.DefaultWidth} x {ReplayVideoEncoder.DefaultHeight}", ref _exportSizeChoice, 0);
             ImGui.SameLine();
             var (vw, vh) = ReplayVideoEncoder.EvenSize(_lastCanvasSize.X, _lastCanvasSize.Y);
@@ -94,7 +101,7 @@ namespace Pulsar4X.Client
             ImGui.SetNextItemWidth(100);
             if (ImGui.InputInt("Frames per second", ref _exportFps))
                 _exportFps = Math.Clamp(_exportFps, 1, 120);
-            double total = ExportTimeline(records).Sum(t => t.Duration) + ExportEndHoldS;
+            double total = cinematic ? shown.Cinematic!.TotalS : ExportTimeline(records).Sum(t => t.Duration) + ExportEndHoldS;
             ImGui.Text(FormattableString.Invariant($"{total:0.#} s of video, {ReplayVideoEncoder.FrameCount(total, _exportFps)} frames"));
             ImGui.TextDisabled($"Folder: {ExportFolder()}");
             ImGui.Separator();
@@ -137,8 +144,10 @@ namespace Pulsar4X.Client
             _exportSavedPath = null;
             _exportMessage = null;
             var records = group?.Segments ?? new[] { shown };
-            var timeline = ExportTimeline(records);
-            double total = timeline.Sum(t => t.Duration) + ExportEndHoldS;
+            // The cinematic holds its own end, so it gets no extra second and stays within its minute.
+            bool cinematic = ExportsCinematic(shown, group);
+            var timeline = cinematic ? new List<(DamageReplayRecord Record, double Start, double Duration)> { (shown, 0, shown.Cinematic!.TotalS) } : ExportTimeline(records);
+            double total = timeline.Sum(t => t.Duration) + (cinematic ? 0 : ExportEndHoldS);
             var (width, height) = ExportSize();
             int fps = Math.Clamp(_exportFps, 1, 120);
             string engines = string.Join(" + ", (group?.Members ?? new[] { shown }).Select(m => m.EngineId).Distinct());
@@ -174,6 +183,8 @@ namespace Pulsar4X.Client
                 SavedMode = _viewMode,
                 SavedView = _view,
                 XRay = xray,
+                Cinematic = cinematic,
+                CinematicView = _cinematicView.Copy(),
                 Fps = fps,
                 Count = ReplayVideoEncoder.FrameCount(total, fps),
                 Frames = frames,
@@ -187,6 +198,9 @@ namespace Pulsar4X.Client
             };
             _playing = false;
         }
+
+        /// <summary>An export of what is shown now is of the Impact cinematic: its tab was the one shown, for a single hit that has one.</summary>
+        bool ExportsCinematic(DamageReplayRecord shown, DamageReplayGroup? group) => _cinematicTabShown && group == null && shown.Cinematic != null;
 
         /// <summary>The progress while an export runs, and its work for this UI frame: render frames until the budget or the queue is used up.</summary>
         void DisplayExportProgress()
@@ -235,7 +249,7 @@ namespace Pulsar4X.Client
             float done = job.Count > 0 ? (float)job.Writer.Written / job.Count : 1;
             string label = job.Finishing != null ? "Finishing the video..." : $"{job.Next} / {job.Count} frames rendered, {job.Writer.Written} written";
             ImGui.ProgressBar(done, new Vector2(Math.Min(500, ImGui.GetContentRegionAvail().X), 0), label);
-            ImGui.Text(FormattableString.Invariant($"{job.Writer.Width} x {job.Writer.Height} at {job.Fps} fps, {(job.XRay ? "3D X-ray" : "plan or grid")}, {job.Clock.Elapsed.TotalSeconds:0} s so far"));
+            ImGui.Text(FormattableString.Invariant($"{job.Writer.Width} x {job.Writer.Height} at {job.Fps} fps, {(job.Cinematic ? "Impact cinematic" : job.XRay ? "3D X-ray" : "plan or grid")}, {job.Clock.Elapsed.TotalSeconds:0} s so far"));
             if (ImGui.Button("Cancel export"))
                 CancelExport("Export cancelled; the partial file was deleted.");
         }
@@ -274,7 +288,13 @@ namespace Pulsar4X.Client
             return job.Frames.Render((list, size) =>
             {
                 var replay = r.Replay;
-                if (job.XRay && replay?.Model != null)
+                if (job.Cinematic && r.Cinematic != null)
+                {
+                    if (job.CinematicView.Follow)
+                        job.CinematicView.Set(r.Cinematic.CameraAt(local));
+                    job.CinematicRenderer.Paint(list, Vector2.Zero, size, r.Cinematic, job.CinematicView, local, help: false);
+                }
+                else if (job.XRay && replay?.Model != null)
                 {
                     if (!job.CameraFramed)
                     {
