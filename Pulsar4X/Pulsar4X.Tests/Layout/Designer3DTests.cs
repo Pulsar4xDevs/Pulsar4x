@@ -131,4 +131,50 @@ public class Designer3DTests
         Assert.That(b.RectM.Centre.Y, Is.EqualTo(-a.RectM.Centre.Y).Within(1e-9));
         Assert.That(b.RectM.Centre.X, Is.EqualTo(a.RectM.Centre.X).Within(1e-9));
     }
+
+    /// <summary>
+    /// Item 6: the copies of one row at one station (the Gunship's three crew-quarters-1, its four 500 warp drives) go round the
+    /// ship's axis in 3D: one radius, angles 360°/N apart starting on top, boxes apart, each solid's volume kept.
+    /// </summary>
+    [TestCase("default-design-crew-quarters-1", 3)]
+    [TestCase("default-design-alcubierre-500", 4)]
+    public void StackedCopies_GoRoundTheAxis_InsteadOfSideBySide(string designId, int count)
+    {
+        var design = Stock("Sanctum Adroit Gunship");
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        var slots = design.Layout!.Slots.Where(s => s.ComponentDesignId == designId).ToList();
+        Assert.That(slots, Has.Count.EqualTo(count));
+        var centres = slots.Select(slot =>
+        {
+            var blocks = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId).ToList();
+            double y0 = blocks.Min(b => b.CenterM.Y - b.HalfExtentsM.Y), y1 = blocks.Max(b => b.CenterM.Y + b.HalfExtentsM.Y);
+            double z0 = blocks.Min(b => b.CenterM.Z - b.HalfExtentsM.Z), z1 = blocks.Max(b => b.CenterM.Z + b.HalfExtentsM.Z);
+            return (Y: (y0 + y1) / 2, Z: (z0 + z1) / 2, W: y1 - y0, H: z1 - z0);
+        }).ToList();
+        var radii = centres.Select(c => Math.Sqrt(c.Y * c.Y + c.Z * c.Z)).ToList();
+        Assert.That(radii.Min(), Is.GreaterThan(0.1), "off the axis");
+        Assert.That(radii.Max() - radii.Min(), Is.LessThan(0.01 * radii.Max() + 1e-6), "on one ring");
+        Assert.That(centres.Max(c => c.Z), Is.EqualTo(radii[0]).Within(0.01 * radii[0] + 1e-6), "the first on top");
+        Assert.That(centres.Select(c => Math.Round(Math.Atan2(c.Z, c.Y), 3)).Distinct().Count(), Is.EqualTo(count), "each at its own angle");
+        for (int i = 0; i < count; i++)
+            for (int j = i + 1; j < count; j++)
+            {
+                bool apart = Math.Abs(centres[i].Y - centres[j].Y) >= (centres[i].W + centres[j].W) / 2 - 1e-6
+                             || Math.Abs(centres[i].Z - centres[j].Z) >= (centres[i].H + centres[j].H) / 2 - 1e-6;
+                Assert.That(apart, Is.True, $"copies {i} and {j} do not overlap");
+            }
+        // Square in section (not a tall slab), no taller than the hull, and at most the part's design volume.
+        double cap = scene.Hull!.DiameterM;
+        foreach (var c in centres)
+        {
+            Assert.That(c.H, Is.LessThan(2.5 * c.W), "not a tall slab");
+            Assert.That(c.H, Is.LessThanOrEqualTo(cap + 1e-9));
+        }
+        var volume = design.Components.Single(c => c.design.UniqueID == designId).design.VolumePerUnit;
+        foreach (var slot in slots)
+        {
+            double held = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.Solid != null).Select(m => m.Solid!).Distinct().Sum(x => x.VolumeM3);
+            Assert.That(held, Is.LessThanOrEqualTo(volume * (1 + 1e-6)).And.GreaterThan(0.5 * volume));
+        }
+    }
 }

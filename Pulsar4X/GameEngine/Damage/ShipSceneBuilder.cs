@@ -141,6 +141,7 @@ public static class ShipSceneBuilder
         var materialList = materials.Values.ToList();
         var modules = Modules(live, data);
         var hull = HullOf(outlineM, depth);
+        StackRadially(volumes, storedVolumes, layout, live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal));
         var geometry = Geometry3D(slice, volumes, armor, t);
         string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
@@ -538,6 +539,138 @@ public static class ShipSceneBuilder
         var c = placement.RectM.Centre;
         double minX = Math.Min(a.X, b.X), minY = Math.Min(a.Y, b.Y);
         return new Rect2d(c.X + minX, c.Y + minY, Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
+    }
+
+    /// <summary>
+    /// Radial stacking (job designer-3d item 6). The plan lays the copies of a component row side by side across the ship, and in 3D
+    /// each stands as tall as the plan slice is deep, so a row of copies is a line of tall slabs. In 3D, the copies of one row that sit
+    /// at one station inside the hull (same centre X) go round the ship's axis instead: copy k (port first) at angle 90° + 360°·k/N
+    /// from the beam (the first on top), at the least radius that keeps every pair of boxes apart, each made square in section.
+    /// Column zones take the change of section; round zones (cylinders, spheres, bells) beside them grow or shrink evenly, so they stay
+    /// round, and a part of round zones alone takes the new section too (which makes its stretched ellipses round). A
+    /// slab the hull's diameter capped below its design volume gets it back as far as the diameter lets it (a store keeps its own
+    /// rule). The plan and its blocks are
+    /// unchanged; only the solids and their boxes move.
+    /// </summary>
+    static void StackRadially(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, ShipLayout layout,
+        IReadOnlyDictionary<string, ComponentDesign> parts)
+    {
+        var bySlot = volumes.GroupBy(v => v.SlotId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        double cap = layout.SliceDepthM * 4 / Math.PI;
+        static string RowOf(string slotId)
+        {
+            int dot = slotId.IndexOf('.');
+            return dot > 0 ? slotId[..dot] : slotId;
+        }
+        var stacks = layout.Slots
+            .Where(p => p.Side == SlotSide.Inside && bySlot.ContainsKey(p.SlotId))
+            .GroupBy(p => (RowOf(p.SlotId), p.ComponentDesignId, Math.Round(p.RectM.Centre.X, 3)))
+            .Where(g => g.Count() >= 2);
+        foreach (var stack in stacks)
+        {
+            var slots = stack.OrderByDescending(p => p.RectM.Centre.Y).ThenBy(p => p.SlotId, StringComparer.Ordinal).ToList();
+            int n = slots.Count;
+            // Each copy reshaped about its own centre first (Y and Z relative to it), then all placed on one ring.
+            var local = new List<List<(ModuleVolume3D Old, ModuleVolume3D New)>>();
+            double side = 0;
+            foreach (var slot in slots)
+            {
+                var blocks = bySlot[slot.SlotId];
+                double zMin = blocks.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), zMax = blocks.Max(v => v.CenterM.Z + v.HalfExtentsM.Z);
+                double w = slot.RectM.Width, h = zMax - zMin;
+                var solids = blocks.Select(x => x.Solid).Where(x => x != null).Distinct(ReferenceEqualityComparer.Instance).Cast<ZoneSolid3D>().ToList();
+                // Back toward the design volume when the hull's diameter capped the slab (not a store: its contents rule holds),
+                // as far as the hull's diameter lets the round zones grow.
+                double held = solids.Sum(x => x.VolumeM3);
+                double grow = 1;
+                if (parts.TryGetValue(slot.SlotId, out var component) && !component.HasAttribute<CargoStorageAtb>() && held > 0)
+                    grow = Math.Max(1, component.VolumePerUnit / held);
+                // Round zones stay round only beside Column zones (ZoneSolids' rule); a part of round zones alone is stretched to hold
+                // its volume and takes the new section like a Column, which makes it round.
+                bool hasColumns = solids.Any(x => x.Form == SolidForm.Column);
+                foreach (var round in solids.Where(x => hasColumns && x.Form != SolidForm.Column && x.HeightM > 0))
+                    grow = Math.Min(grow, Math.Max(1, Math.Pow(cap / round.HeightM, 2)));
+                double square = Math.Sqrt(w * h * grow);
+                if (w <= 0 || h <= 0 || square <= 0)
+                {
+                    local.Add(blocks.Select(x => (x, x)).ToList());
+                    continue;
+                }
+                double fy = square / w, fz = Math.Min(square / h, cap / h), even = Math.Sqrt(grow);
+                double slotY = slot.RectM.Centre.Y, slotZ = (zMin + zMax) / 2;
+                var moved = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
+                Vec3d Move(Vec3d c) => new(c.X, (c.Y - slotY) * fy, (c.Z - slotZ) * fz);
+                var copy = new List<(ModuleVolume3D, ModuleVolume3D)>();
+                foreach (var part in blocks)
+                {
+                    ZoneSolid3D? solid = null;
+                    // Box scale along X, Y and Z: a Column zone takes the new section; a round one grows evenly across its axis.
+                    double bx = 1, by = fy, bz = fz;
+                    if (part.Solid is { } old)
+                    {
+                        bool alongX = Math.Abs(old.AxisM.X) >= Math.Abs(old.AxisM.Y);
+                        bool round = hasColumns && old.Form != SolidForm.Column;
+                        if (round)
+                            (bx, by, bz) = alongX ? (1.0, even, even) : (even, 1.0, even);
+                        if (!moved.TryGetValue(old, out solid))
+                        {
+                            solid = old with
+                            {
+                                CenterM = Move(old.CenterM),
+                                LengthM = round || alongX ? old.LengthM : old.LengthM * fy,
+                                WidthM = round ? old.WidthM * even : alongX ? old.WidthM * fy : old.WidthM,
+                                HeightM = old.HeightM * (round ? even : fz),
+                                HollowLengthM = round || alongX ? old.HollowLengthM : old.HollowLengthM * fy,
+                                HollowWidthM = round ? old.HollowWidthM * even : alongX ? old.HollowWidthM * fy : old.HollowWidthM,
+                                VolumeM3 = old.VolumeM3 * (round ? grow : fy * fz),
+                            };
+                            moved[old] = solid;
+                        }
+                    }
+                    copy.Add((part, part with
+                    {
+                        CenterM = Move(part.CenterM),
+                        HalfExtentsM = new Vec3d(part.HalfExtentsM.X * bx, part.HalfExtentsM.Y * by, part.HalfExtentsM.Z * bz),
+                        Solid = solid ?? part.Solid,
+                        VolumeM3 = part.VolumeM3 * (hasColumns && part.Solid != null && part.Solid.Form != SolidForm.Column ? grow : fy * fz),
+                    }));
+                }
+                foreach (var (_, b) in copy)
+                    side = Math.Max(side, 2 * Math.Max(Math.Abs(b.CenterM.Y) + b.HalfExtentsM.Y, Math.Abs(b.CenterM.Z) + b.HalfExtentsM.Z));
+                local.Add(copy);
+            }
+
+            // The least radius at which every pair of copies (squares of the largest box) is apart along Y or Z.
+            double unitRadius = 0;
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                {
+                    double ai = Math.PI / 2 + 2 * Math.PI * i / n, aj = Math.PI / 2 + 2 * Math.PI * j / n;
+                    double apart = Math.Max(Math.Abs(Math.Cos(ai) - Math.Cos(aj)), Math.Abs(Math.Sin(ai) - Math.Sin(aj)));
+                    unitRadius = Math.Max(unitRadius, 1 / apart);
+                }
+            double radius = unitRadius * side * 1.02;
+            for (int k = 0; k < n; k++)
+            {
+                double angle = Math.PI / 2 + 2 * Math.PI * k / n;
+                double ringY = radius * Math.Cos(angle), ringZ = radius * Math.Sin(angle);
+                Vec3d Place(Vec3d c) => new(c.X, c.Y + ringY, c.Z + ringZ);
+                var placedSolids = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
+                foreach (var (old, shaped) in local[k])
+                {
+                    if (ReferenceEquals(old, shaped))
+                        continue;
+                    ZoneSolid3D? solid = null;
+                    if (shaped.Solid is { } s0 && !placedSolids.TryGetValue(s0, out solid))
+                        placedSolids[s0] = solid = s0 with { CenterM = Place(s0.CenterM) };
+                    var placed = shaped with { CenterM = Place(shaped.CenterM), Solid = solid ?? shaped.Solid };
+                    int index = volumes.IndexOf(old);
+                    volumes[index] = placed;
+                    if (storedVolumes.Remove(old))
+                        storedVolumes.Add(placed);
+                }
+            }
+        }
     }
 
     /// <summary>

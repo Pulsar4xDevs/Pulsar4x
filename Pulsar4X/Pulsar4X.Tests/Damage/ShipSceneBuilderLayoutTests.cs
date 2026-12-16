@@ -187,6 +187,12 @@ public class ShipSceneBuilderLayoutTests
                     Assert.That(solids[contentsZone!.Id].VolumeM3, Is.EqualTo(held).Within(1e-5 * held), $"{component.Name}: its contents solid holds its store");
                     Assert.That(sum, Is.GreaterThan(held), $"{component.Name}: its walls stand round its contents");
                 }
+                else if (solids.Values.Any(v => Math.Abs(v.CenterM.Z) > 1e-6))
+                {
+                    // Designer-3d item 6: a copy stacked round the axis is made square in section, back toward its design volume
+                    // as far as the hull's diameter lets it.
+                    Assert.That(sum, Is.LessThanOrEqualTo(component.VolumePerUnit * (1 + 1e-6)), $"{component.Name}: stacked, at most its volume");
+                }
                 else
                 {
                     kept++;
