@@ -60,7 +60,9 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// A place for <paramref name="colony"/> from the game's master seed and the colony's id, so the same game makes the same
         /// places: up to <see cref="Tries"/> points spread evenly over the band (±<see cref="MaxLatitudeDeg"/>), the first at least <see cref="MinSpacingM"/>
-        /// from every other colony on the body, else (a small or crowded body) the one furthest from its nearest neighbour.
+        /// from every other colony on the body, else (a small or crowded body) the one furthest from its nearest neighbour. A point
+        /// in the sea of the body's surface (<see cref="BodySurfaces"/>) is passed over while any try finds dry ground
+        /// (designer-fixes item 7: a colony is not founded in the ocean).
         /// </summary>
         public static (double LatitudeDeg, double LongitudeDeg) Pick(Entity colony)
         {
@@ -79,23 +81,27 @@ namespace Pulsar4X.Colonies
                 }
             }
 
+            var surface = body.HasDataBlob<SystemBodyInfoDB>() ? BodySurfaces.SurfaceFor(body) : null;
             var random = new Random(unchecked(seed * 1_000_003 + colony.Id));
             (double Lat, double Lon) best = (0, 0);
             double bestGap = -1;
+            bool bestDry = false;
             for (int i = 0; i < Tries; i++)
             {
                 double lat = Math.Asin((2 * random.NextDouble() - 1) * Math.Sin(MaxLatitudeDeg * Math.PI / 180)) * 180 / Math.PI;
                 double lon = random.NextDouble() * 360 - 180;
                 var up = Up(lat, lon);
+                bool dry = surface == null || surface.SampleAt(up.X, up.Y, up.Z).Kind != Pulsar4X.Api.Surfaces.SurfaceKind.Ocean;
                 double gap = others.Count == 0
                     ? double.PositiveInfinity
                     : others.Min(o => Math.Acos(Math.Clamp(Vector3.Dot(o, up), -1, 1))) * radius;
-                if (gap > bestGap)
+                if (dry && !bestDry || dry == bestDry && gap > bestGap)
                 {
                     best = (lat, lon);
                     bestGap = gap;
+                    bestDry = dry;
                 }
-                if (gap >= MinSpacingM)
+                if (dry && gap >= MinSpacingM)
                     break;
             }
             return best;

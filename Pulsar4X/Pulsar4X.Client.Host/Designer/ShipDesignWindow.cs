@@ -262,10 +262,24 @@ namespace Pulsar4X.Client
             UpdateShipStats();
         }
 
+        /// <summary>Developer-only (perf autotest): opens <paramref name="design"/> for editing, its layout band expanded and in 3D.</summary>
+        internal Model3DView AutotestOpen3D(ShipDesign design)
+        {
+            Select(design);
+            _layoutEditor.AutotestShow3D();
+            return _layoutEditor.AutotestView3D;
+        }
+
         internal override void Display()
         {
             if(!IsActive) return;
+            long stage = System.Diagnostics.Stopwatch.GetTimestamp();
+            DisplayWindow();
+            FrameStages.Add("designer.window", stage);
+        }
 
+        void DisplayWindow()
+        {
             // Fit the viewport left of the 256 px selector (Systems / Celestial Bodies tree), so at 1280 px the
             // tree doesn't cover the Statistics column and its warnings.
             var viewport = ImGui.GetMainViewport();

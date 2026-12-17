@@ -25,6 +25,9 @@ namespace Pulsar4X.Client
 
         internal Model3DView View { get; } = new();
 
+        /// <summary>The ship designer's layout editor the plan is shown in (<see cref="ShowPlan"/>).</summary>
+        internal ShipLayoutEditor Editor => _editor;
+
         /// <summary>Time spent in the view's Display (building and queuing the frame's triangles), summed, and the frames counted.</summary>
         internal double DisplayMs { get; set; }
         internal int DisplayFrames { get; set; }

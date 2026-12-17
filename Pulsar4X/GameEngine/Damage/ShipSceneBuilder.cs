@@ -151,7 +151,8 @@ public static class ShipSceneBuilder
         }
 
         // The structural supports (ShipSupports): in the plan, a strip along each side of the gap a support spans (two of its four
-        // struts seen from above); in 3D, its four struts as cylinders along the ship (SupportVolumes, once the parts' solids are placed).
+        // struts seen from above; across the ship for a radial one); in 3D, its four struts as cylinders along the ship, or across it
+        // (SupportVolumes, once the parts' solids are placed).
         var supports = ShipSupports.Of(design, layout, design.LayoutFaction?.Data, data);
         MaterialProfile? support = null;
         if (supports.Count > 0)
@@ -165,13 +166,15 @@ public static class ShipSceneBuilder
             foreach (var s in supports)
             {
                 var r = s.PlanRect;
-                double d = Math.Min(s.StrutDiameterM, r.Width / 2);
-                double offset = Math.Max(0, r.Width / 2 - d / 2);
+                double spread = s.Radial ? r.Length : r.Width;
+                double d = Math.Min(s.StrutDiameterM, spread / 2);
+                double offset = Math.Max(0, spread / 2 - d / 2);
                 foreach (int side in new[] { 1, -1 })
                 {
-                    double y = r.Centre.Y + side * offset;
-                    blocks.Add(new SceneBlock(s.Id, BlockShape.Rectangle, new Rect2d(r.MinX, y - d / 2, r.Length, d), support.Key,
-                        BondKind.Welded, BlockContents.Structure, s.MassKg / 2));
+                    var strip = s.Radial
+                        ? new Rect2d(r.Centre.X + side * offset - d / 2, r.MinY, d, r.Width)
+                        : new Rect2d(r.MinX, r.Centre.Y + side * offset - d / 2, r.Length, d);
+                    blocks.Add(new SceneBlock(s.Id, BlockShape.Rectangle, strip, support.Key, BondKind.Welded, BlockContents.Structure, s.MassKg / 2));
                 }
             }
         }
@@ -195,7 +198,7 @@ public static class ShipSceneBuilder
         var modules = Modules(live, data);
         foreach (var s in supports.OrderBy(s => s.Id, StringComparer.Ordinal))
             modules.Add(new SceneModule(s.Id, SupportDesignId, "Support " + s.Id.Substring(ShipSupports.SlotPrefix.Length), ModuleRole.Structure,
-                s.MassKg, s.StrutAreaM2 * s.PlanRect.Length * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
+                s.MassKg, s.StrutAreaM2 * s.LengthM * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
         var liveSlots = live.Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
         var hull = HullOf(outlineM, depth, Tops(layout, liveSlots, t + Math.Max(0, ShipDesignLayout.StyleFor(design).BulkheadGapM)));
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
@@ -463,7 +466,7 @@ public static class ShipSceneBuilder
         var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, ownVolume, cap, depth);
         // Inside out (all-in-3d phase B), for a missile's stores: the contents solid holds the store's volume and the walls stand
         // round it, so the solids are sized from the contents, not the design volume; they hold less only where they meet the cap.
-        // A ship's store is sized the same way, uncapped, by ShipDesignLayout.OwnVolumeOf (the layout gives it that size).
+        // A ship's store is its design volume (ShipDesignLayout.OwnVolumeOf); its goods fill part of the contents zone (below).
         int contentsZone = shape.Zones.FindIndex(z => z.Contents != null);
         if (capped && contentsZone >= 0 && component.TryGetAttribute<CargoStorageAtb>(out var store) && store.MaxVolume > 0)
         {
@@ -519,19 +522,21 @@ public static class ShipSceneBuilder
             }
             if (zone.Contents != null && goods != null)
             {
-                // A bipropellant's fuel and oxidiser lie one after the other along the zone, aft to fore, each over its volume share:
-                // in the plan by length, in 3D cut where the solid's volume matches.
+                // The goods fill the zone from its aft end as far as the store is full (a full store fills it; the tank itself
+                // never changes size). A bipropellant's fuel and oxidiser lie one after the other, aft to fore, each over its volume
+                // share: in the plan by length, in 3D cut where the solid's volume matches.
+                double fill = FillOf(goods, component);
                 double from = 0, cut = 0;
                 foreach (var part in goods)
                 {
-                    var piece = new ShapeZone { Side = zone.Side, X = zone.X + zone.W * from, W = zone.W * part.VolumeShare, H = zone.H };
+                    var piece = new ShapeZone { Side = zone.Side, X = zone.X + zone.W * fill * from, W = zone.W * fill * part.VolumeShare, H = zone.H };
                     from += part.VolumeShare;
                     materials[part.Material.Key] = part.Material;
-                    var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, goods.Count > 1 ? ZoneBounds(placement, piece) : bounds,
+                    var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, ZoneBounds(placement, piece),
                         part.Material.Key, BondKind.Loose, part.Kind, part.Mass);
                     blocks.Add(contents);
                     stored.Add(contents);
-                    double next = goods.Count > 1 && from < 1 - 1e-12 ? ZoneSolids.CutAt(solid, from) : 1;
+                    double next = from < 1 - 1e-12 || fill < 1 - 1e-12 ? ZoneSolids.CutAt(solid, fill * Math.Min(1, from)) : 1;
                     var volume = ZoneSolids.Module(contents, zone.Id, solid, cut, next);
                     cut = next;
                     volumes.Add(volume);
@@ -540,6 +545,18 @@ public static class ShipSceneBuilder
                 goods = null; // the goods go in the first contents zone
             }
         }
+    }
+
+    /// <summary>
+    /// How full <paramref name="component"/>'s store is, 0..1: its goods' volume (each at its own density) over the volume it holds.
+    /// The share of its contents zone the goods fill.
+    /// </summary>
+    internal static double FillOf(List<StoredPart> goods, ComponentDesign component)
+    {
+        if (!component.TryGetAttribute<CargoStorageAtb>(out var atb) || !(atb.MaxVolume > 0))
+            return 1;
+        double volume = goods.Sum(g => g.Material.DensityKgM3 > 0 ? g.Mass / g.Material.DensityKgM3 : 0);
+        return Math.Clamp(volume / atb.MaxVolume, 0, 1);
     }
 
     /// <summary>
@@ -715,7 +732,8 @@ public static class ShipSceneBuilder
     /// Each support's four struts in 3D: cylinders along the ship across the gap it spans in the plan, at the corners of the section the
     /// part it holds and the part it stands on share in 3D (their solids' boxes after radial stacking, Y and Z), inset by half a strut,
     /// so the struts join the two parts; where the two share no section, at the corners of a square as wide as the plan width it spans
-    /// (no taller than the slice is deep).
+    /// (no taller than the slice is deep). A radial support's run across the ship (along Y) instead, at the corners of the length and
+    /// height the two share (X and Z); with nothing inboard (to the keel), at the corners of the part's own.
     /// </summary>
     static List<ModuleVolume3D> SupportVolumes(List<SupportStrut> supports, List<ModuleVolume3D> volumes, double depth, string materialKey)
     {
@@ -731,28 +749,56 @@ public static class ShipSceneBuilder
         foreach (var s in supports)
         {
             var r = s.PlanRect;
-            double d = Math.Min(s.StrutDiameterM, r.Width / 2);
-            double minY = r.MinY, maxY = r.MaxY, minZ = -Math.Min(r.Width, depth) / 2, maxZ = Math.Min(r.Width, depth) / 2;
-            if (Section(s.ForeSlotId) is { } fore && Section(s.AftSlotId) is { } aft)
+            double volume = s.StrutAreaM2 * s.LengthM;
+            if (s.Radial)
+            {
+                // Across the ship: spread along X and Z over what the held part and the one it rests on share.
+                double d = Math.Min(s.StrutDiameterM, r.Length / 2);
+                double minX = r.MinX, maxX = r.MaxX, minZ = -Math.Min(r.Length, depth) / 2, maxZ = Math.Min(r.Length, depth) / 2;
+                if (Section(s.ForeSlotId) is { } held)
+                {
+                    (minZ, maxZ) = (held.MinZ, held.MaxZ);
+                    if (s.AftSlotId != null && Section(s.AftSlotId) is { } inboard
+                        && Math.Min(held.MaxZ, inboard.MaxZ) - Math.Max(held.MinZ, inboard.MinZ) >= 2 * d)
+                        (minZ, maxZ) = (Math.Max(held.MinZ, inboard.MinZ), Math.Min(held.MaxZ, inboard.MaxZ));
+                }
+                double cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+                double offsetX = Math.Max(0, (maxX - minX) / 2 - d / 2), offsetZ = Math.Max(0, (maxZ - minZ) / 2 - d / 2);
+                foreach (int side in new[] { 1, -1 })
+                    foreach (int up in new[] { 1, -1 })
+                    {
+                        var centre = new Vec3d(cx + side * offsetX, r.Centre.Y, cz + up * offsetZ);
+                        struts.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(d / 2, r.Width / 2, d / 2), materialKey,
+                            s.MassKg / ShipSupports.StrutsPerSupport, BlockContents.Structure)
+                        {
+                            ZoneId = "strut",
+                            VolumeM3 = volume,
+                            Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(0, 1, 0), r.Width, d, d, volume),
+                        });
+                    }
+                continue;
+            }
+            double dl = Math.Min(s.StrutDiameterM, r.Width / 2);
+            double minY = r.MinY, maxY = r.MaxY, minZl = -Math.Min(r.Width, depth) / 2, maxZl = Math.Min(r.Width, depth) / 2;
+            if (Section(s.ForeSlotId) is { } fore && s.AftSlotId != null && Section(s.AftSlotId) is { } aft)
             {
                 double y0 = Math.Max(fore.MinY, aft.MinY), y1 = Math.Min(fore.MaxY, aft.MaxY);
                 double z0 = Math.Max(fore.MinZ, aft.MinZ), z1 = Math.Min(fore.MaxZ, aft.MaxZ);
-                if (y1 - y0 >= 2 * d && z1 - z0 >= 2 * d)
-                    (minY, maxY, minZ, maxZ) = (y0, y1, z0, z1);
+                if (y1 - y0 >= 2 * dl && z1 - z0 >= 2 * dl)
+                    (minY, maxY, minZl, maxZl) = (y0, y1, z0, z1);
             }
-            double cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
-            double offsetY = Math.Max(0, (maxY - minY) / 2 - d / 2), offsetZ = Math.Max(0, (maxZ - minZ) / 2 - d / 2);
-            double volume = s.StrutAreaM2 * r.Length;
+            double cy = (minY + maxY) / 2, czl = (minZl + maxZl) / 2;
+            double offsetY = Math.Max(0, (maxY - minY) / 2 - dl / 2), offsetZl = Math.Max(0, (maxZl - minZl) / 2 - dl / 2);
             foreach (int side in new[] { 1, -1 })
                 foreach (int up in new[] { 1, -1 })
                 {
-                    var centre = new Vec3d(r.Centre.X, cy + side * offsetY, cz + up * offsetZ);
-                    struts.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(r.Length / 2, d / 2, d / 2), materialKey,
+                    var centre = new Vec3d(r.Centre.X, cy + side * offsetY, czl + up * offsetZl);
+                    struts.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(r.Length / 2, dl / 2, dl / 2), materialKey,
                         s.MassKg / ShipSupports.StrutsPerSupport, BlockContents.Structure)
                     {
                         ZoneId = "strut",
                         VolumeM3 = volume,
-                        Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(1, 0, 0), r.Length, d, d, volume),
+                        Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(1, 0, 0), r.Length, dl, dl, volume),
                     });
                 }
         }

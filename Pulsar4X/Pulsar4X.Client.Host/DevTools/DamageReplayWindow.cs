@@ -530,8 +530,12 @@ namespace Pulsar4X.Client
             if (replay.Model != null && TabItem.Begin("3D X-ray", TabFlags("3D X-ray")))
             {
                 _xrayTabShown = true;
+                long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 DisplayXRay(r, replay, timeS);
+                FrameStages.Add("replay.xray-view", stage);
+                stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 DisplayStatusTable(r, replay, timeS);
+                FrameStages.Add("replay.status-table", stage);
                 ImGui.EndTabItem();
             }
             if (replay.Shots != null && TabItem.Begin("Shots", TabFlags("Shots")))
@@ -1388,7 +1392,7 @@ namespace Pulsar4X.Client
             DirectXRay(_xrayDirector, _xrayCamera, r, model, io.DeltaTime, FirstHitShown(), TransitionS);
 
             _lastCanvasSize = size;
-            PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS);
+            PaintXRay(ImGui.GetWindowDrawList(), origin, size, _xray, _xrayCamera, r, replay, timeS, raster: _xrayRaster);
         }
 
         /// <summary>
@@ -1513,16 +1517,40 @@ namespace Pulsar4X.Client
         /// <summary>A colony impact's model (Pulsar's colony site, <c>ColonyImpact.ReplayModel</c>): its plates are the ground.</summary>
         static bool IsColonySite(ReplayModel3D model) => model.Plates.Count > 0 && model.Plates[0].Zone is "Ground" or "Crater";
 
+        // The on-screen X-ray painted on the CPU (XRayRaster), and what its last picture was built for.
+        readonly XRayRaster _xrayRaster = new();
+        XRayKey? _xrayBuilt;
+
+        readonly record struct XRayKey(DamageReplay Replay, double TimeS, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
+            Vector2 Origin, Vector2 Size, XRayHullColour HullColour, bool Bulkheads, bool Callouts, bool Wire, float HullAlpha, float ModuleAlpha);
+
         /// <summary>The X-ray of <see cref="DisplayXRay"/> drawn into <paramref name="draw"/>, on screen or into a video frame.</summary>
         void PaintXRay(ImDrawListPtr draw, Vector2 origin, Vector2 size, XRayRenderer xray, XRayCamera camera, DamageReplayRecord r, DamageReplay replay, double timeS,
-            bool help = true)
+            bool help = true, XRayRaster? raster = null)
         {
             var model = replay.Model!;
-            draw.AddRectFilled(origin, origin + size, Colour(0.04f, 0.05f, 0.07f, 1));
+            uint background = Colour(0.04f, 0.05f, 0.07f, 1);
             draw.PushClipRect(origin, origin + size, true);
-            camera.Update(origin, size);
-            xray.Build(camera, replay, timeS, _xrayOptions);
-            xray.Draw(draw);
+            // On screen (a raster given) the frame is built and painted again only when something seen changes; a video frame always is.
+            var key = new XRayKey(replay, timeS, camera.Target, camera.Yaw, camera.Pitch, camera.Distance, camera.FovDeg, origin, size,
+                _xrayOptions.HullColour, _xrayOptions.ShowBulkheads, _xrayOptions.ShowCallouts, _xrayOptions.ShowHullWire,
+                _xrayOptions.HullAlpha, _xrayOptions.ModuleAlpha);
+            if (raster == null || _xrayBuilt != key)
+            {
+                camera.Update(origin, size);
+                xray.Build(camera, replay, timeS, _xrayOptions);
+                if (raster != null)
+                {
+                    raster.Paint(xray, origin, size, background);
+                    _xrayBuilt = key;
+                }
+            }
+            // The raster's picture is opaque, background and all.
+            if (raster == null || !raster.Draw(draw, origin))
+            {
+                draw.AddRectFilled(origin, origin + size, background);
+                xray.Draw(draw);
+            }
             string when = timeS < 0 ? "before" : FormattableString.Invariant($"t = {timeS * 1e3:0.###} ms");
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1),
                 IsColonySite(model)

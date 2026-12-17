@@ -40,6 +40,11 @@ namespace Pulsar4X.Damage
             var across = new Vector3(-axis.Y, axis.X, 0);
             float length = (float)z.LengthM, halfW = (float)z.WidthM / 2, halfH = (float)z.HeightM / 2;
             float from = (float)Math.Clamp(solid.SpanFrom, 0, 1), to = (float)Math.Clamp(solid.SpanTo, from, 1);
+            if (z.Form == SolidForm.Cylinder && z.Dish && length > 0)
+            {
+                TessellateDish(centre, axis, across, length, halfW, halfH, from, to, contents, tris, rims, segments);
+                return;
+            }
             if (z.Form == SolidForm.Torus)
             {
                 TessellateTorus(centre, axis, across, length / 2, halfW - length / 2, contents, tris,
@@ -146,6 +151,66 @@ namespace Pulsar4X.Damage
                     Add(hub, a, b, axis * sign);
                     rims.Add((a, b));
                 }
+            }
+        }
+
+        /// <summary>Rings along a dish (<see cref="ZoneSolid3D.Dish"/>), vertex to rim.</summary>
+        public const int DishRings = 6;
+
+        /// <summary>
+        /// A parabolic dish in a cylinder's box: its vertex at the aft end, its rim (<paramref name="halfW"/> by <paramref name="halfH"/>)
+        /// at the fore end, the radius growing as the square root of the distance from the vertex. Two faces, so the bowl shows from
+        /// in front and behind: the back, and the reflector a little in front of it (a twentieth of the length), joined at the rim.
+        /// Only the part between <paramref name="from"/> and <paramref name="to"/> along the axis is drawn (a dish of two materials).
+        /// </summary>
+        static void TessellateDish(Vector3 centre, Vector3 axis, Vector3 across, float length, float halfW, float halfH, float from, float to,
+            int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims, int segments)
+        {
+            float skin = 0.05f;
+            int rings = Math.Max(2, DishRings * segments / RingSegments);
+            var aft = centre - axis * (length / 2);
+            Vector3 Point(float s, int k, bool front)
+            {
+                // The reflector is the back moved forward along the axis by the skin, cut off at the rim.
+                float along = front ? MathF.Min(1, s + skin) : s;
+                float r = MathF.Sqrt(Math.Clamp(s, 0, 1));
+                float th = 2 * MathF.PI * k / segments;
+                return aft + axis * (along * length) + across * (MathF.Cos(th) * halfW * r) + Vector3.UnitZ * (MathF.Sin(th) * halfH * r);
+            }
+            void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                var normal = Vector3.Cross(b - a, c - a);
+                if (normal.LengthSquared() < 1e-12f)
+                    return;
+                normal = Vector3.Normalize(normal);
+                tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, outward) < 0 ? -normal : normal, contents));
+            }
+            for (int i = 0; i < rings; i++)
+            {
+                float s0 = from + (to - from) * i / rings, s1 = from + (to - from) * (i + 1) / rings;
+                for (int k = 0; k < segments; k++)
+                {
+                    float th = 2 * MathF.PI * (k + 0.5f) / segments;
+                    var radial = across * MathF.Cos(th) + Vector3.UnitZ * MathF.Sin(th);
+                    foreach (bool front in new[] { false, true })
+                    {
+                        // The back faces away from the axis and aft; the reflector toward the axis and fore.
+                        var outward = front ? axis - radial : radial - axis;
+                        Vector3 p00 = Point(s0, k, front), p01 = Point(s0, k + 1, front), p10 = Point(s1, k, front), p11 = Point(s1, k + 1, front);
+                        Add(p00, p01, p11, outward);
+                        Add(p00, p11, p10, outward);
+                    }
+                }
+            }
+            // The rim: the back's edge joined to the reflector's, and drawn as a line.
+            for (int k = 0; k < segments; k++)
+            {
+                Vector3 b0 = Point(to, k, false), b1 = Point(to, k + 1, false), f0 = Point(to, k, true), f1 = Point(to, k + 1, true);
+                float th = 2 * MathF.PI * (k + 0.5f) / segments;
+                var radial = across * MathF.Cos(th) + Vector3.UnitZ * MathF.Sin(th);
+                Add(b0, b1, f1, radial + axis);
+                Add(b0, f1, f0, radial + axis);
+                rims.Add((f0, f1));
             }
         }
 

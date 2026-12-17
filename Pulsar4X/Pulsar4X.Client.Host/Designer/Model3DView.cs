@@ -14,6 +14,8 @@ namespace Pulsar4X.Client
     public sealed class Model3DView
     {
         readonly XRayRenderer _xray = new();
+        readonly XRayRaster _raster = new();
+        static readonly uint Background = XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1);
         readonly XRayCamera _camera = new();
         readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, HullAlpha = 0.18f, ModuleAlpha = 0.85f, ShowCallouts = false };
         ReplayModel3D? _framed;
@@ -33,6 +35,13 @@ namespace Pulsar4X.Client
         {
             get => _options.HullAlpha;
             set => _options.HullAlpha = value;
+        }
+
+        /// <summary>The hull's wire (the "Wire" box).</summary>
+        public bool ShowWire
+        {
+            get => _options.ShowHullWire;
+            set => _options.ShowHullWire = value;
         }
 
         /// <summary>
@@ -91,7 +100,6 @@ namespace Pulsar4X.Client
                 _camera.Frame(model);
 
             var draw = ImGui.GetWindowDrawList();
-            draw.AddRectFilled(origin, origin + canvas, XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1));
             draw.PushClipRect(origin, origin + canvas, true);
             // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
             // draws last frame's triangles.
@@ -99,15 +107,22 @@ namespace Pulsar4X.Client
                 _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire);
             if (_built != key)
             {
+                FrameStages.Add("model3d.rebuilds", System.Diagnostics.Stopwatch.GetTimestamp());
                 _camera.Update(origin, canvas);
                 _xray.Build(_camera, _replay!, 0, _options);
+                _raster.Paint(_xray, origin, canvas, Background);
                 _built = key;
             }
-            // Thousands of see-through triangles: ImGui's anti-aliased fill doubles their vertices and draws a seam where two meet.
-            var flags = draw.Flags;
-            draw.Flags &= ~ImDrawListFlags.AntiAliasedFill;
-            _xray.Draw(draw);
-            draw.Flags = flags;
+            // Painted on the CPU into one opaque picture, background and all (XRayRaster); without a renderer, the background and
+            // triangles go to ImGui. There, ImGui's anti-aliased fill would double their vertices and draw a seam where two meet.
+            if (!_raster.Draw(draw, origin))
+            {
+                draw.AddRectFilled(origin, origin + canvas, Background);
+                var flags = draw.Flags;
+                draw.Flags &= ~ImDrawListFlags.AntiAliasedFill;
+                _xray.Draw(draw);
+                draw.Flags = flags;
+            }
             draw.AddText(origin + new Vector2(6, 4), XRayRenderer.Rgba(0.8f, 0.8f, 0.8f, 1), caption);
             draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1),
                 "View only. drag: orbit   right drag: pan   wheel: zoom   double-click: frame");

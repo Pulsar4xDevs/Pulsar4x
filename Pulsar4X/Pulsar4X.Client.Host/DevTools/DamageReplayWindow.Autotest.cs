@@ -110,6 +110,16 @@ namespace Pulsar4X.Client
             _xrayCamera.Distance *= zoom;
         }
 
+        /// <summary>The X-ray's hull opacity (the "hull" slider).</summary>
+        internal float AutotestXRayHullAlpha
+        {
+            get => _xrayOptions.HullAlpha;
+            set => _xrayOptions.HullAlpha = value;
+        }
+
+        /// <summary>Orbits the X-ray camera as a mouse drag of (<paramref name="dx"/>, <paramref name="dy"/>) pixels would.</summary>
+        internal void AutotestXRayOrbit(float dx, float dy) => _xrayCamera.Orbit(dx, dy);
+
         /// <summary>Selects the newest held record with an impact cinematic; false when none is held.</summary>
         internal bool AutotestSelectNewestCinematic()
         {

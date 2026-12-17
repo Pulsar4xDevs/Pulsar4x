@@ -128,6 +128,8 @@ namespace Pulsar4X.Client
                 o.ExternalStandoffM, style.ExternalStandoffM ?? settings.ExternalStandoffM, 0, 2, "%.2f") };
             o = o with { PlumeHalfAngleDeg = Number("Plume angle °", "Half-angle of the engine exhaust cone kept clear behind each engine.",
                 o.PlumeHalfAngleDeg, style.PlumeHalfAngleDeg ?? settings.DefaultPlumeHalfAngleDeg, 0, 89, "%.0f") };
+            o = o with { EnginesSideBySide = Toggle("Engines side by side", "Three or more of one engine stand side by side across the stern; off: in a ring round it.",
+                o.EnginesSideBySide, style.EnginesSideBySide) };
 
             if (_changed)
             {

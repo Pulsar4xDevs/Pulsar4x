@@ -116,7 +116,17 @@ namespace Pulsar4X.Client
     /// </summary>
     public sealed class XRayRenderer
     {
-        public readonly record struct DrawTri(Vector2 A, Vector2 B, Vector2 C, float Depth, uint Col);
+        /// <summary>A filled triangle: its screen corners, its mean depth (the painter's sort key), colour and each corner's depth.</summary>
+        public readonly record struct DrawTri(Vector2 A, Vector2 B, Vector2 C, float Depth, uint Col, float DA = 0, float DB = 0, float DC = 0);
+
+        /// <summary>
+        /// A line on the model (a hull crease, a solid's rim, a strut, a box edge): its screen ends, each end's depth, width and colour.
+        /// Sorted with the triangles by depth, so a surface in front hides it.
+        /// </summary>
+        public readonly record struct DrawEdge(Vector2 A, Vector2 B, float DA, float DB, float Width, uint Col)
+        {
+            public float Depth => (DA + DB) * 0.5f;
+        }
 
         public enum PrimKind
         {
@@ -130,6 +140,7 @@ namespace Pulsar4X.Client
 
         readonly List<DrawTri> _tris = new(4096);
         readonly List<DrawPrim> _prims = new(1024);
+        readonly List<DrawEdge> _edges = new(4096);
         readonly List<Vector2> _labels = new();
         ReplayModel3D? _edgeModel;
         readonly List<(Vector3, Vector3)> _featureEdges = new();
@@ -147,16 +158,14 @@ namespace Pulsar4X.Client
             public float[] Shades = Array.Empty<float>();
             public int[] Contents = Array.Empty<int>();
             public (int A, int B)[] Rims = Array.Empty<(int, int)>();
+            /// <summary>The (up to) two triangles each rim edge borders, -1 for none: a rim between two faces turned away is hidden.</summary>
+            public (int A, int B)[] RimFaces = Array.Empty<(int, int)>();
             /// <summary>A structural module's struts as lines end to end, so a strut a few centimetres thick still shows.</summary>
             public (Vector3 A, Vector3 B)[] Struts = Array.Empty<(Vector3, Vector3)>();
         }
 
         ReplayModel3D? _solidModel;
         readonly List<SolidMesh?> _solidMeshes = new();
-        // One frame's projection of a mesh's corners (reused).
-        Vector2[] _screen = Array.Empty<Vector2>();
-        float[] _depth = Array.Empty<float>();
-        bool[] _inFront = Array.Empty<bool>();
         static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
 
         /// <summary>The last <see cref="Build"/>'s triangles, far to near.</summary>
@@ -164,6 +173,13 @@ namespace Pulsar4X.Client
 
         /// <summary>The last <see cref="Build"/>'s lines, dots and labels, in drawing order (after the triangles).</summary>
         public IReadOnlyList<DrawPrim> Prims => _prims;
+
+        /// <summary>The last <see cref="Build"/>'s model lines (hull wire, rims, struts, box edges), far to near.</summary>
+        public IReadOnlyList<DrawEdge> Edges => _edges;
+
+        /// <summary>The triangles and model lines themselves, for the CPU painter (<see cref="XRayRaster"/>), which reads them as spans.</summary>
+        internal List<DrawTri> TriangleList => _tris;
+        internal List<DrawEdge> EdgeList => _edges;
 
         /// <summary>ImGui's packed colour (IM_COL32: alpha in the top byte, red in the bottom).</summary>
         public static uint Rgba(float r, float g, float b, float a) =>
@@ -389,21 +405,30 @@ namespace Pulsar4X.Client
             for (int i = 0; i < rims.Count; i++)
                 mesh.Rims[i] = (Corner(rims[i].Item1), Corner(rims[i].Item2));
             mesh.Points = points.ToArray();
-            return mesh;
-        }
-
-        /// <summary>Projects every corner of <paramref name="mesh"/> once into the frame's scratch arrays.</summary>
-        void Project(XRayCamera cam, SolidMesh mesh)
-        {
-            int n = mesh.Points.Length;
-            if (_screen.Length < n)
+            // Which triangles each rim edge borders.
+            var faces = new Dictionary<(int, int), (int A, int B)>();
+            foreach (var (u, v) in mesh.Rims)
+                faces[u < v ? (u, v) : (v, u)] = (-1, -1);
+            void Border(int u, int v, int tri)
             {
-                _screen = new Vector2[n];
-                _depth = new float[n];
-                _inFront = new bool[n];
+                var key = u < v ? (u, v) : (v, u);
+                if (faces.TryGetValue(key, out var f))
+                    faces[key] = f.A < 0 ? (tri, -1) : f.B < 0 ? (f.A, tri) : f;
             }
-            for (int i = 0; i < n; i++)
-                _inFront[i] = cam.Project(mesh.Points[i], out _screen[i], out _depth[i]);
+            for (int i = 0; i < mesh.Tris.Length; i++)
+            {
+                var (a, b, c) = mesh.Tris[i];
+                Border(a, b, i);
+                Border(b, c, i);
+                Border(c, a, i);
+            }
+            mesh.RimFaces = new (int, int)[mesh.Rims.Length];
+            for (int i = 0; i < mesh.Rims.Length; i++)
+            {
+                var (u, v) = mesh.Rims[i];
+                mesh.RimFaces[i] = faces[u < v ? (u, v) : (v, u)];
+            }
+            return mesh;
         }
 
         /// <summary>A contents block's colour: the module's category colour, its first block paler, its second towards blue (a bipropellant tank's fuel and oxidiser).</summary>
@@ -427,16 +452,22 @@ namespace Pulsar4X.Client
         {
             _tris.Clear();
             _prims.Clear();
+            _edges.Clear();
             _labels.Clear();
             var model = replay.Model;
             if (model == null)
                 return;
+            long stage = System.Diagnostics.Stopwatch.GetTimestamp();
             EnsureEdges(model);
             EnsureSolids(model);
+            FrameStages.Add("xray.ensure-meshes", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
             var eye = cam.Eye;
             double end = EndTime(replay);
             var modules = ModuleStateAt(replay, t, Math.Max(end * 0.15, 1e-5));
             var light = Light;
+            FrameStages.Add("xray.module-state", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
 
             // ---- hull plates ----
             foreach (var p in model.Plates)
@@ -463,82 +494,46 @@ namespace Pulsar4X.Client
                 }
                 // simple lambert so facets read as 3D
                 float shade = 0.65f + 0.35f * MathF.Abs(Vector3.Dot(normal, light));
-                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, Rgba(col.X * shade, col.Y * shade, col.Z * shade, alpha)));
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, Rgba(col.X * shade, col.Y * shade, col.Z * shade, alpha), da, db, dc));
             }
 
+            FrameStages.Add("xray.hull", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
             // ---- modules (camera-facing faces only) ----
-            Span<Vector3> corners = stackalloc Vector3[8];
-            Span<Vector2> sc = stackalloc Vector2[8];
-            Span<float> sd = stackalloc float[8];
-            var edgeColours = new uint[model.Modules.Count];
-            for (int i = 0; i < model.Modules.Count; i++)
+            // In chunks of modules on all cores, each into its own lists, joined in module order: the same triangles and lines,
+            // in the same order, as one pass would give.
+            int moduleCount = model.Modules.Count;
+            int chunks = Math.Clamp(Math.Min(Math.Min(Environment.ProcessorCount, MaxChunks), moduleCount / 4), 1, MaxChunks);
+            while (_chunks.Count < chunks)
+                _chunks.Add(new ModuleChunk());
+            int perChunk = (moduleCount + chunks - 1) / chunks;
+            if (chunks == 1)
+                AddModules(_chunks[0], 0, moduleCount, model, modules, cam, eye, opt);
+            else
+                System.Threading.Tasks.Parallel.For(0, chunks, c =>
+                    AddModules(_chunks[c], c * perChunk, Math.Min(moduleCount, (c + 1) * perChunk), model, modules, cam, eye, opt));
+            for (int c = 0; c < chunks; c++)
             {
-                var m = model.Modules[i];
-                var (health, flash) = modules.TryGetValue(m.SlotId, out var st) ? st : (1f, 0f);
-                bool destroyed = health <= 0f;
-                var col = DamageColour(m.Category, health, destroyed);
-                edgeColours[i] = Rgba(col.X, col.Y, col.Z, 0.9f);
-                if (flash > 0f)
-                    col = Vector3.Lerp(col, new Vector3(1f, 1f, 0.75f), flash);
-                float alpha = destroyed ? 0.8f : opt.ModuleAlpha + (health < 0.999f ? 0.15f : 0f);
-                if (_solidMeshes[i] is { } mesh)
-                {
-                    // A placed module: its own solids, camera-facing triangles only; contents blocks in their own colour.
-                    Project(cam, mesh);
-                    var contentsBase = health < 0.999f ? col : CategoryColour(m.Category);
-                    for (int k = 0; k < mesh.Tris.Length; k++)
-                    {
-                        if (Vector3.Dot(mesh.Normals[k], eye - mesh.Centres[k]) <= 0f)
-                            continue;
-                        var (ia, ib, ic) = mesh.Tris[k];
-                        if (!_inFront[ia] || !_inFront[ib] || !_inFront[ic])
-                            continue;
-                        var tc = mesh.Contents[k] > 0 && !destroyed ? ContentsColour(contentsBase, mesh.Contents[k]) : col;
-                        float sh = mesh.Shades[k];
-                        _tris.Add(new DrawTri(_screen[ia], _screen[ib], _screen[ic], (_depth[ia] + _depth[ib] + _depth[ic]) / 3f,
-                            Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha)));
-                    }
-                    continue;
-                }
-                Corners(m, corners);
-                bool ok = true;
-                for (int k = 0; k < 8; k++)
-                    ok &= cam.Project(corners[k], out sc[k], out sd[k]);
-                if (!ok)
-                    continue;
-                AddFace(corners, sc, sd, 0, 2, 6, 4, -Vector3.UnitX, eye, col, alpha, light);
-                AddFace(corners, sc, sd, 1, 5, 7, 3, Vector3.UnitX, eye, col, alpha, light);
-                AddFace(corners, sc, sd, 0, 4, 5, 1, -Vector3.UnitY, eye, col, alpha, light);
-                AddFace(corners, sc, sd, 2, 3, 7, 6, Vector3.UnitY, eye, col, alpha, light);
-                AddFace(corners, sc, sd, 0, 1, 3, 2, -Vector3.UnitZ, eye, col, alpha, light);
-                AddFace(corners, sc, sd, 4, 6, 7, 5, Vector3.UnitZ, eye, col, alpha, light);
+                _tris.AddRange(_chunks[c].Tris);
+                _edges.AddRange(_chunks[c].Edges);
             }
 
+            FrameStages.Add("xray.modules", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
             SortFarToNear();
+            FrameStages.Add("xray.sort", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
 
             // ---- wireframes ----
             if (opt.ShowHullWire)
             {
                 uint wc = Rgba(0.75f, 0.85f, 1f, 0.35f);
                 foreach (var (a3, b3) in _featureEdges)
-                    Line(cam, a3, b3, wc, 1f);
+                    Edge(cam, a3, b3, wc, 1f);
             }
-            ReadOnlySpan<(int, int)> edges = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)];
-            for (int i = 0; i < model.Modules.Count; i++)
-            {
-                if (_solidMeshes[i] is { } mesh)
-                {
-                    foreach (var (a3, b3) in mesh.Rims)
-                        Line(cam, mesh.Points[a3], mesh.Points[b3], edgeColours[i], 1f);
-                    foreach (var (a3, b3) in mesh.Struts)
-                        Line(cam, a3, b3, edgeColours[i], 2.5f);
-                    continue;
-                }
-                Corners(model.Modules[i], corners);
-                foreach (var (u, v) in edges)
-                    Line(cam, corners[u], corners[v], edgeColours[i], 1f);
-            }
-
+            SortEdgesFarToNear();
+            FrameStages.Add("xray.lines", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
             // ---- replay: rays up to t, then the events that have happened ----
             foreach (var f in replay.Frames)
             {
@@ -588,42 +583,180 @@ namespace Pulsar4X.Client
                     _prims.Add(new DrawPrim(PrimKind.Text, tp, default, 0, EventColour(e.Kind), label));
                 }
             }
+            FrameStages.Add("xray.replay", stage);
         }
 
-        ulong[] _sortKeys = Array.Empty<ulong>();
+        /// <summary>One chunk's output (triangles and model lines) and its scratch projection of a mesh's corners.</summary>
+        sealed class ModuleChunk
+        {
+            public readonly List<DrawTri> Tris = new();
+            public readonly List<DrawEdge> Edges = new();
+            public Vector2[] Screen = Array.Empty<Vector2>();
+            public float[] Depth = Array.Empty<float>();
+            public bool[] InFront = Array.Empty<bool>();
+            public bool[] Facing = Array.Empty<bool>();
+        }
+
+        readonly List<ModuleChunk> _chunks = new();
+        /// <summary>At most this many threads share a frame's work: more were slower on a 16-thread laptop (its efficiency cores).</summary>
+        const int MaxChunks = 8;
+
+        /// <summary>Modules [<paramref name="from"/>, <paramref name="to"/>) as triangles and lines into <paramref name="chunk"/>.</summary>
+        void AddModules(ModuleChunk chunk, int from, int to, ReplayModel3D model, Dictionary<string, (float Health, float Flash)> modules,
+            XRayCamera cam, Vector3 eye, XRayOptions opt)
+        {
+            var tris = chunk.Tris;
+            var lines = chunk.Edges;
+            tris.Clear();
+            lines.Clear();
+            Span<Vector3> corners = stackalloc Vector3[8];
+            Span<Vector2> sc = stackalloc Vector2[8];
+            Span<float> sd = stackalloc float[8];
+            ReadOnlySpan<(int, int)> boxEdges = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)];
+            for (int i = from; i < to; i++)
+            {
+                var m = model.Modules[i];
+                var (health, flash) = modules.TryGetValue(m.SlotId, out var st) ? st : (1f, 0f);
+                bool destroyed = health <= 0f;
+                var col = DamageColour(m.Category, health, destroyed);
+                uint edgeColour = Rgba(col.X, col.Y, col.Z, 0.9f);
+                if (flash > 0f)
+                    col = Vector3.Lerp(col, new Vector3(1f, 1f, 0.75f), flash);
+                float alpha = destroyed ? 0.8f : opt.ModuleAlpha + (health < 0.999f ? 0.15f : 0f);
+                if (_solidMeshes[i] is { } mesh)
+                {
+                    // A placed module: its own solids, camera-facing triangles only; contents blocks in their own colour. Each
+                    // corner is projected once, however many triangles share it.
+                    int n = mesh.Points.Length;
+                    if (chunk.Screen.Length < n)
+                    {
+                        chunk.Screen = new Vector2[n];
+                        chunk.Depth = new float[n];
+                        chunk.InFront = new bool[n];
+                    }
+                    var screen = chunk.Screen;
+                    var depth = chunk.Depth;
+                    var inFront = chunk.InFront;
+                    for (int k = 0; k < n; k++)
+                        inFront[k] = cam.Project(mesh.Points[k], out screen[k], out depth[k]);
+                    if (chunk.Facing.Length < mesh.Tris.Length)
+                        chunk.Facing = new bool[mesh.Tris.Length];
+                    var facing = chunk.Facing;
+                    var contentsBase = health < 0.999f ? col : CategoryColour(m.Category);
+                    for (int k = 0; k < mesh.Tris.Length; k++)
+                    {
+                        facing[k] = Vector3.Dot(mesh.Normals[k], eye - mesh.Centres[k]) > 0f;
+                        if (!facing[k])
+                            continue;
+                        var (ia, ib, ic) = mesh.Tris[k];
+                        if (!inFront[ia] || !inFront[ib] || !inFront[ic])
+                            continue;
+                        var tc = mesh.Contents[k] > 0 && !destroyed ? ContentsColour(contentsBase, mesh.Contents[k]) : col;
+                        float sh = mesh.Shades[k];
+                        tris.Add(new DrawTri(screen[ia], screen[ib], screen[ic], (depth[ia] + depth[ib] + depth[ic]) / 3f,
+                            Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha), depth[ia], depth[ib], depth[ic]));
+                    }
+                    // Its rims, from the corners just projected; a rim between two faces turned away is behind the part itself.
+                    for (int r = 0; r < mesh.Rims.Length; r++)
+                    {
+                        var (ra, rb) = mesh.Rims[r];
+                        var (fa, fb) = mesh.RimFaces[r];
+                        bool seen = fa < 0 || facing[fa] || fb >= 0 && facing[fb];
+                        if (seen && inFront[ra] && inFront[rb])
+                            lines.Add(new DrawEdge(screen[ra], screen[rb], depth[ra], depth[rb], 1f, edgeColour));
+                    }
+                    foreach (var (a3, b3) in mesh.Struts)
+                        if (cam.Project(a3, out var sa, out float da) && cam.Project(b3, out var sb, out float db))
+                            lines.Add(new DrawEdge(sa, sb, da, db, 2.5f, edgeColour));
+                    continue;
+                }
+                Corners(m, corners);
+                bool ok = true;
+                for (int k = 0; k < 8; k++)
+                    ok &= cam.Project(corners[k], out sc[k], out sd[k]);
+                if (!ok)
+                    continue;
+                AddFace(tris, corners, sc, sd, 0, 2, 6, 4, -Vector3.UnitX, eye, col, alpha);
+                AddFace(tris, corners, sc, sd, 1, 5, 7, 3, Vector3.UnitX, eye, col, alpha);
+                AddFace(tris, corners, sc, sd, 0, 4, 5, 1, -Vector3.UnitY, eye, col, alpha);
+                AddFace(tris, corners, sc, sd, 2, 3, 7, 6, Vector3.UnitY, eye, col, alpha);
+                AddFace(tris, corners, sc, sd, 0, 1, 3, 2, -Vector3.UnitZ, eye, col, alpha);
+                AddFace(tris, corners, sc, sd, 4, 6, 7, 5, Vector3.UnitZ, eye, col, alpha);
+                foreach (var (u, v) in boxEdges)
+                    lines.Add(new DrawEdge(sc[u], sc[v], sd[u], sd[v], 1f, edgeColour));
+            }
+        }
+
+        uint[] _sortKeys = Array.Empty<uint>();
+        int[] _sortOrder = Array.Empty<int>();
         DrawTri[] _sortTris = Array.Empty<DrawTri>();
 
         /// <summary>
-        /// Painter's order: farthest first, and equal depths keep their build order. Each triangle's key is its depth's bits made to
-        /// sort far first, then its build index, so a plain array sort of the keys gives the order (a LINQ sort was most of a frame).
+        /// Painter's order: farthest first, and equal depths keep their build order (a LINQ sort was most of a frame; a keyed
+        /// Array.Sort still 2 ms for the Truman).
         /// </summary>
         void SortFarToNear()
         {
             int n = _tris.Count;
-            if (_sortKeys.Length < n)
-            {
-                _sortKeys = new ulong[n];
+            if (_sortTris.Length < n)
                 _sortTris = new DrawTri[n];
+            SortByKeys(_tris, ref _sortKeys, ref _sortOrder, _sortTris, static t => t.Depth);
+        }
+
+        /// <summary>
+        /// Sorts <paramref name="items"/> far to near by <paramref name="depth"/>, equal depths in their build order: a stable radix
+        /// sort of 32-bit keys with the items' indices (three passes of 11 bits), then the items gathered in that order.
+        /// </summary>
+        static void SortByKeys<T>(List<T> items, ref uint[] keys, ref int[] order, T[] scratch, Func<T, float> depth)
+        {
+            int n = items.Count;
+            if (keys.Length < 2 * n)
+            {
+                keys = new uint[2 * n];
+                order = new int[2 * n];
             }
+            var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(items);
             for (int i = 0; i < n; i++)
             {
-                // A float's bits as an unsigned number that grows with the float (sign bit set for positives, all flipped for
-                // negatives), then flipped again so the farthest comes first.
-                uint bits = BitConverter.SingleToUInt32Bits(_tris[i].Depth);
-                bits = (bits & 0x80000000u) != 0 ? ~bits : bits | 0x80000000u;
-                _sortKeys[i] = ((ulong)~bits << 32) | (uint)i;
-                _sortTris[i] = _tris[i];
+                keys[i] = FarFirstKey(depth(span[i]));
+                order[i] = i;
             }
-            Array.Sort(_sortKeys, _sortTris, 0, n);
-            _tris.Clear();
-            _tris.AddRange(new ArraySegment<DrawTri>(_sortTris, 0, n));
+            Span<int> counts = stackalloc int[2048];
+            int from = 0, to = n;
+            for (int shift = 0; shift < 32; shift += 11)
+            {
+                counts.Clear();
+                for (int i = 0; i < n; i++)
+                    counts[(int)((keys[from + i] >> shift) & 2047)]++;
+                int sum = 0;
+                for (int b = 0; b < 2048; b++)
+                {
+                    int c = counts[b];
+                    counts[b] = sum;
+                    sum += c;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    uint k = keys[from + i];
+                    int at = to + counts[(int)((k >> shift) & 2047)]++;
+                    keys[at] = k;
+                    order[at] = order[from + i];
+                }
+                (from, to) = (to, from);
+            }
+            for (int i = 0; i < n; i++)
+                scratch[i] = span[order[from + i]];
+            scratch.AsSpan(0, n).CopyTo(span);
         }
 
         /// <summary>Puts the last <see cref="Build"/> into <paramref name="dl"/>.</summary>
         public void Draw(ImDrawListPtr dl)
         {
+            long stage = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach (var t in _tris)
                 dl.AddTriangleFilled(t.A, t.B, t.C, t.Col);
+            foreach (var e in _edges)
+                dl.AddLine(e.A, e.B, e.Col, e.Width);
             foreach (var p in _prims)
             {
                 switch (p.Kind)
@@ -639,6 +772,7 @@ namespace Pulsar4X.Client
                         break;
                 }
             }
+            FrameStages.Add("xray.draw", stage);
         }
 
         static void Corners(ReplayModule3D m, Span<Vector3> corners)
@@ -648,17 +782,47 @@ namespace Pulsar4X.Client
                 corners[k] = new Vector3((k & 1) == 0 ? min.X : max.X, (k & 2) == 0 ? min.Y : max.Y, (k & 4) == 0 ? min.Z : max.Z);
         }
 
-        void AddFace(ReadOnlySpan<Vector3> corners, ReadOnlySpan<Vector2> sc, ReadOnlySpan<float> sd, int i0, int i1, int i2, int i3,
-            Vector3 n, Vector3 eye, Vector3 col, float alpha, Vector3 light)
+        static void AddFace(List<DrawTri> tris, ReadOnlySpan<Vector3> corners, ReadOnlySpan<Vector2> sc, ReadOnlySpan<float> sd, int i0, int i1, int i2, int i3,
+            Vector3 n, Vector3 eye, Vector3 col, float alpha)
         {
             var fc = (corners[i0] + corners[i2]) * 0.5f;
             if (Vector3.Dot(n, eye - fc) <= 0f)
                 return;
-            float sh = 0.6f + 0.4f * MathF.Abs(Vector3.Dot(n, light));
+            float sh = 0.6f + 0.4f * MathF.Abs(Vector3.Dot(n, Light));
             uint c = Rgba(col.X * sh, col.Y * sh, col.Z * sh, alpha);
             float d = (sd[i0] + sd[i1] + sd[i2] + sd[i3]) * 0.25f;
-            _tris.Add(new DrawTri(sc[i0], sc[i1], sc[i2], d, c));
-            _tris.Add(new DrawTri(sc[i0], sc[i2], sc[i3], d, c));
+            tris.Add(new DrawTri(sc[i0], sc[i1], sc[i2], d, c, sd[i0], sd[i1], sd[i2]));
+            tris.Add(new DrawTri(sc[i0], sc[i2], sc[i3], d, c, sd[i0], sd[i2], sd[i3]));
+        }
+
+        void Edge(XRayCamera cam, Vector3 a, Vector3 b, uint col, float w)
+        {
+            if (cam.Project(a, out var sa, out float da) && cam.Project(b, out var sb, out float db))
+                _edges.Add(new DrawEdge(sa, sb, da, db, w, col));
+        }
+
+        /// <summary>The model lines far to near; equal depths keep their build order.</summary>
+        void SortEdgesFarToNear()
+        {
+            int n = _edges.Count;
+            if (_edgeSort.Length < n)
+                _edgeSort = new DrawEdge[n];
+            SortByKeys(_edges, ref _edgeKeys, ref _edgeOrder, _edgeSort, static e => e.Depth);
+        }
+
+        uint[] _edgeKeys = Array.Empty<uint>();
+        int[] _edgeOrder = Array.Empty<int>();
+        DrawEdge[] _edgeSort = Array.Empty<DrawEdge>();
+
+        /// <summary>
+        /// A sort key that puts the farthest first: the depth's bits as an unsigned number that grows with the float (sign bit set for
+        /// positives, all flipped for negatives), flipped again.
+        /// </summary>
+        static uint FarFirstKey(float depth)
+        {
+            uint bits = BitConverter.SingleToUInt32Bits(depth);
+            bits = (bits & 0x80000000u) != 0 ? ~bits : bits | 0x80000000u;
+            return ~bits;
         }
 
         void Line(XRayCamera cam, Vector3 a, Vector3 b, uint col, float w)

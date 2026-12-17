@@ -376,6 +376,15 @@ namespace Pulsar4X.Client
             return edited;
         }
 
+        /// <summary>Developer-only (autotests): shows the 3D view, expanded.</summary>
+        internal void AutotestShow3D()
+        {
+            _show3D = true;
+            Expanded = true;
+        }
+
+        internal Model3DView AutotestView3D => _view3D;
+
         /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
         void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)
         {
@@ -388,8 +397,10 @@ namespace Pulsar4X.Client
             bool otherDesign = _model3DDesignId != design.UniqueID;
             if (_model3D == null || !ReferenceEquals(_model3DLayout, layout) || armor != _model3DArmor || otherDesign)
             {
+                long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 var scene = ShipSceneBuilder.BuildForDesign(design, data);
                 _model3D = scene != null ? DesignModel3D.From(scene) : null;
+                FrameStages.Add("designer.scene-build", stage);
                 _model3DLayout = layout;
                 _model3DArmor = armor;
                 _model3DDesignId = design.UniqueID;
@@ -429,7 +440,7 @@ namespace Pulsar4X.Client
             var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
             if (slot == null)
                 return false;
-            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to move it alone.");
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to leave its twin and the copies beside it. The copies on its decks always go with it.");
             bool mirror = !ImGui.GetIO().KeyShift;
             bool moved = false;
             if (ImGui.Button("< Fore##snap"))
@@ -453,6 +464,24 @@ namespace Pulsar4X.Client
                 moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+            // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
+            // button sets this design's layout rule and lays it out again.
+            var component = design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design;
+            if (component != null && ShipDesignLayout.CategoryOf(component) == CoreCategory.Engines)
+            {
+                var style = ShipDesignLayout.StyleFor(design);
+                ImGui.SameLine();
+                if (ImGui.Button((style.EnginesSideBySide ? "Side-by-side" : "Radial") + "##engine-cluster"))
+                {
+                    var o = design.LayoutStyleOverrides ?? new LayoutStyle { Id = style.Id, Scope = LayoutStyleScope.Design };
+                    design.LayoutStyleOverrides = o with { EnginesSideBySide = !style.EnginesSideBySide };
+                    design.Relayout(data);
+                    moved = true;
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Engine cluster: three or more of one engine stand in a ring round the stern (Radial, the default)\n" +
+                                     "or side by side across it (Side-by-side). Click to switch; the ship is laid out again.");
+            }
             ImGui.Spacing();
             return moved;
         }
@@ -702,16 +731,19 @@ namespace Pulsar4X.Client
             }
 
             // The structural supports over the parts: each a strip along both sides of the gap it spans (two of its four struts
-            // seen from above), at least 2 px wide so a strut of a few centimetres shows.
+            // seen from above; across the ship for a radial one), at least 2 px wide so a strut of a few centimetres shows.
             uint supportColour = ImGui.GetColorU32(SupportColour);
             foreach (var support in _supports)
             {
                 var r = support.PlanRect;
-                double d = Math.Min(support.StrutDiameterM, r.Width / 2);
-                double offset = Math.Max(0, r.Width / 2 - d / 2);
+                double spread = support.Radial ? r.Length : r.Width;
+                double d = Math.Min(support.StrutDiameterM, spread / 2);
+                double offset = Math.Max(0, spread / 2 - d / 2);
                 foreach (int side in new[] { 1, -1 })
                 {
-                    var (a, b) = t.ToScreen(new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
+                    var (a, b) = t.ToScreen(support.Radial
+                        ? new RectM(new Vec2(r.Centre.X + side * offset, r.Centre.Y), d, r.Width)
+                        : new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
                     var centre = (a + b) / 2;
                     var half = Vector2.Max((b - a) / 2, new Vector2(1f, 1f));
                     draw.AddRectFilled(centre - half, centre + half, supportColour);

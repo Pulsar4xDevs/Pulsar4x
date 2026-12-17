@@ -97,10 +97,9 @@ public class ComponentShapeTests
     }
 
     /// <summary>
-    /// Test 2: every placed part's solids hold its design volume (at least the smallest slot's); a store with a contents zone is
-    /// built from the inside out: its contents solid holds the store's volume, its walls round it
-    /// (<see cref="ShipDesignLayout.OwnVolumeOf"/>; a design's stores are empty, so its walls hold the rest; a full tank's contents
-    /// are checked in ShipSceneBuilderLayoutTests.AFullTank_ItsContentsFillItsContentsSolid). Its mass is its design mass.
+    /// Test 2: every placed part's solids hold its design volume (at least the smallest slot's), a store included, walls and all
+    /// (designer-fixes item 5: a store is no longer built round its contents; a design's stores are empty, so the zones drawn hold
+    /// their share of it; a full tank's contents are checked in ShipSceneBuilderLayoutTests). Its mass is its design mass.
     /// </summary>
     [Test]
     public void EveryPlacedPart_HoldsItsDesignVolume()
@@ -120,18 +119,12 @@ public class ComponentShapeTests
                 bool thruster = part.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
                 var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
                 double own = ShipDesignLayout.OwnVolumeOf(part, shape, forms);
-                var contents = shape.Zones.FirstOrDefault(z => z.Contents != null);
-                bool store = contents != null && part.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.MaxVolume > 0;
-                if (!store && !Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
+                if (!Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
                     failures.Add($"{name}: own volume {own:0.###} is not its design volume {part.VolumePerUnit:0.###}");
-                // A design's scene has its stores empty (no contents block): the zones drawn hold their share of its own volume.
-                double max = store ? part.GetAttribute<CargoStorageAtb>().MaxVolume : 0;
                 var drawn = modules.Select(m => m.ZoneId).ToHashSet();
                 double expected = own * shape.Zones.Select((z, i) => drawn.Contains(z.Id) ? ZoneSolids.OwnShare(shape, forms, i) : 0).Sum();
-                if (store && !drawn.Contains(contents!.Id) && !Near(own - expected, max))
-                    failures.Add($"{name}: its contents zone would hold {own - expected:0.###} m3, its store {max:0.###} m3");
                 if (!Near(held, expected))
-                    failures.Add($"{name}: its solids hold {held:0.###} m3, its own volume is {own:0.###} m3 (store {max:0.###} m3)");
+                    failures.Add($"{name}: its solids hold {held:0.###} m3, its own volume is {own:0.###} m3");
             }
             foreach (var module in scene.Modules!.Where(m => !ShipSupports.IsSupportSlot(m.SlotId)))
             {
@@ -141,6 +134,161 @@ public class ComponentShapeTests
             }
         }
         Assert.That(failures, Is.Empty, string.Join("\n", failures));
+    }
+
+    /// <summary>
+    /// Designer-fixes item 1: a turret or other part through the armour on the hull's side is held by struts running in toward the
+    /// centreline, not along the ship: in the plan they reach from its inboard edge in to the part it rests on (or the keel), and in
+    /// 3D they lie across the ship. No other part rests on it.
+    /// </summary>
+    [Test]
+    public void TurretSupports_RunInTowardTheCentreline()
+    {
+        int radial = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var layout = design.GetOrCreateLayout(data)!;
+            var supports = ShipSupports.Of(design, layout, design.LayoutFaction?.Data, data);
+            var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
+            foreach (var slot in layout.Slots.Where(s => ShipSupports.IsRadial(s, layout.ArmorOutlineM)))
+            {
+                string name = $"{scenario} {design.Name} {slot.SlotId}";
+                Assert.That(supports.Where(s => s.AftSlotId == slot.SlotId), Is.Empty, $"{name}: a part rests on it");
+                var own = supports.Where(s => s.ForeSlotId == slot.SlotId).ToList();
+                Assert.That(own, Has.Count.EqualTo(1), name);
+                var support = own[0];
+                Assert.That(support.Radial, name);
+                var r = support.PlanRect;
+                double inboardEdge = slot.RectM.Centre.Y >= 0 ? slot.RectM.MinY : slot.RectM.MaxY;
+                Assert.That(slot.RectM.Centre.Y >= 0 ? r.MaxY : -r.MinY, Is.EqualTo(Math.Abs(inboardEdge)).Within(1e-6), $"{name}: from its inboard edge");
+                Assert.That(Math.Abs(r.Centre.Y), Is.LessThan(Math.Abs(inboardEdge)), $"{name}: inward");
+                Assert.That(r.MinX, Is.GreaterThanOrEqualTo(slot.RectM.MinX - 1e-6), name);
+                Assert.That(r.MaxX, Is.LessThanOrEqualTo(slot.RectM.MaxX + 1e-6), name);
+                var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == support.Id).ToList();
+                Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport), name);
+                Assert.That(struts.All(v => v.Solid!.AxisM.Y == 1 && Math.Abs(v.Solid.LengthM - support.LengthM) < 1e-9), $"{name}: struts across the ship");
+                radial++;
+            }
+        }
+        Assert.That(radial, Is.GreaterThan(4), "the Expanse warships' side turrets");
+    }
+
+    /// <summary>
+    /// Designer-fixes item 2: three or more of one engine at the stern stand in a ring round the ship's axis by default (each as far
+    /// from the ring's middle, one at the top, mirrored port and starboard, no two overlapping); the design's Side-by-side rule puts
+    /// them back in one row across the stern. Either way the layout has no errors.
+    /// </summary>
+    [Test]
+    public void AnEngineCluster_StandsInARing_OrSideBySide()
+    {
+        int rings = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var layout = design.GetOrCreateLayout(data)!;
+            var engines = layout.Slots.Where(s => ShipDesignLayout.CategoryOf(PartOf(design, s)) == CoreCategory.Engines && s.Side != SlotSide.Inside)
+                .GroupBy(s => s.ComponentDesignId).Where(g => g.Count() >= 3).ToList();
+            if (engines.Count == 0)
+                continue;
+            string name = $"{scenario} {design.Name}";
+            foreach (var cluster in engines)
+            {
+                var ring = cluster.ToList();
+                double middleY = ring.Average(s => s.RectM.Centre.Y), middleZ = ring.Average(s => s.ZM);
+                var radii = ring.Select(s => Math.Sqrt(Math.Pow(s.RectM.Centre.Y - middleY, 2) + Math.Pow(s.ZM - middleZ, 2))).ToList();
+                Assert.That(radii.Max() - radii.Min(), Is.LessThan(1e-6), $"{name}: one radius");
+                Assert.That(radii[0], Is.GreaterThan(0), name);
+                Assert.That(ring.Max(s => s.ZM), Is.EqualTo(radii[0]).Within(1e-6), $"{name}: one at the top");
+                Assert.That(ring.Select(s => s.RectM.Centre.X).Distinct().Count(), Is.EqualTo(1), $"{name}: one station");
+                rings++;
+            }
+            Assert.That(design.ValidateLayout(data).Errors, Is.Empty, name);
+
+            var copy = design.Clone(design.LayoutFaction!);
+            copy.LayoutStyleOverrides = new LayoutStyle { Id = ShipDesignLayout.StyleFor(design).Id, Scope = LayoutStyleScope.Design, EnginesSideBySide = true };
+            var row = copy.Relayout(data);
+            foreach (var cluster in engines)
+            {
+                var placed = cluster.Select(s => row.Find(s.SlotId)!).OrderBy(s => s.RectM.Centre.Y).ToList();
+                Assert.That(placed.All(s => s.ZM == 0), $"{name}: side by side, on the axis's level");
+                for (int k = 0; k + 1 < placed.Count; k++)
+                    Assert.That(placed[k].RectM.MaxY, Is.LessThanOrEqualTo(placed[k + 1].RectM.MinY + 1e-6), $"{name}: in one row");
+            }
+            Assert.That(copy.ValidateLayout(data).Errors, Is.Empty, $"{name} side by side");
+        }
+        Assert.That(rings, Is.GreaterThan(0), "the Expanse warships' engine clusters");
+    }
+
+    /// <summary>
+    /// Designer-fixes item 4: only identical copies of a part stack as decks; two different parts inside the hull never stand one
+    /// over the other (they go one after another along the spine). And a stack moves as one: dragging its bottom part (MoveSlot,
+    /// as the designer's drag and arrow keys do) takes the copies on its decks with it, even when its mirror twin is left behind.
+    /// </summary>
+    [Test]
+    public void OnlyIdenticalCopiesStack_AndAStackMovesAsOne()
+    {
+        int stacks = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var layout = design.GetOrCreateLayout(data)!;
+            var inside = layout.Slots.Where(s => s.Side == SlotSide.Inside).ToList();
+            foreach (var a in inside)
+                foreach (var b in inside.Where(b => string.CompareOrdinal(a.SlotId, b.SlotId) < 0 && a.RectM.OverlapArea(b.RectM) > 1e-6))
+                    Assert.That(b.ComponentDesignId, Is.EqualTo(a.ComponentDesignId),
+                        $"{scenario} {design.Name}: {a.SlotId} and {b.SlotId} stand one over the other");
+
+            var stack = inside.GroupBy(s => (s.ComponentDesignId, s.RectM.Centre)).FirstOrDefault(g => g.Count() > 1)?.ToList();
+            if (stack == null)
+                continue;
+            var copy = design.Clone(design.LayoutFaction!);
+            var bottom = stack[0];
+            double x = bottom.RectM.Centre.X - 1.5, y = bottom.RectM.Centre.Y;
+            Assert.That(ShipDesignLayout.MoveSlot(copy, bottom.SlotId, null, x, y), Is.True);
+            foreach (var deck in stack)
+            {
+                var moved = copy.Layout!.Find(deck.SlotId)!;
+                Assert.That(moved.RectM.Centre.X, Is.EqualTo(x).Within(1e-9), $"{scenario} {design.Name} {deck.SlotId} moves with its stack");
+                Assert.That(moved.ZM, Is.EqualTo(deck.ZM).Within(1e-9), "keeps its deck");
+            }
+            stacks++;
+        }
+        Assert.That(stacks, Is.GreaterThan(0));
+    }
+
+    /// <summary>
+    /// Designer-fixes item 6: a passive sensor's aperture is a parabolic dish, not a flat disc. Its solid is a cylinder marked as a
+    /// dish, and drawn it is a bowl: on the axis at its aft end (the vertex), as wide as the solid at its fore end (the rim).
+    /// </summary>
+    [Test]
+    public void APassiveSensorsAperture_IsAParabolicDish()
+    {
+        int dishes = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
+            var layout = design.GetOrCreateLayout(data)!;
+            foreach (var pieces in scene.Geometry3D!.Modules.Where(m => m.ZoneId == "aperture" && m.Solid != null).GroupBy(m => m.SlotId))
+            {
+                if (PartOf(design, layout.Find(pieces.Key)!).TemplateID != "passive-sensor")
+                    continue;
+                // The dish is cut where its materials change; its pieces together make the bowl.
+                var solid = pieces.First().Solid!;
+                Assert.That(solid.Dish && solid.Form == SolidForm.Cylinder, $"{scenario} {design.Name}: the aperture is not a dish");
+                var tris = new List<SolidMeshes.SolidTri>();
+                foreach (var piece in pieces)
+                    SolidMeshes.Tessellate(new ReplaySolid3D(piece.Solid!, piece.SpanFrom, piece.SpanTo, null, false), 0, tris, new());
+                var axis = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3((float)solid.AxisM.X, (float)solid.AxisM.Y, 0));
+                var centre = new System.Numerics.Vector3((float)solid.CenterM.X, (float)solid.CenterM.Y, (float)solid.CenterM.Z);
+                var points = tris.SelectMany(t => new[] { t.A, t.B, t.C }).ToList();
+                float Along(System.Numerics.Vector3 p) => System.Numerics.Vector3.Dot(p - centre, axis);
+                float Off(System.Numerics.Vector3 p) => (p - centre - axis * Along(p)).Length();
+                float aftEnd = points.Min(Along), half = (float)solid.LengthM / 2;
+                Assert.That(aftEnd, Is.EqualTo(-half).Within(half * 0.01));
+                Assert.That(points.Where(p => Along(p) < aftEnd + half * 0.01).Max(Off), Is.LessThan(1e-3), "the vertex is on the axis");
+                Assert.That(points.Max(Off), Is.EqualTo(solid.WidthM / 2).Within(0.02 * solid.WidthM), "the rim is the solid's width");
+                dishes++;
+            }
+        }
+        Assert.That(dishes, Is.GreaterThan(0));
     }
 
     /// <summary>

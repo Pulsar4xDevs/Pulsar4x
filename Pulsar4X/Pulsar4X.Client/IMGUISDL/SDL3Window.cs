@@ -15,6 +15,9 @@ namespace Pulsar4X.Client
         public const string AppName = "Pulsar4X";
         public readonly nint Window;
         public readonly nint Renderer;
+
+        /// <summary>The renderer of the last window made (the game has one), for views that draw into their own texture.</summary>
+        public static nint MainRenderer { get; private set; }
         public readonly nint ImGuiContext;
         public readonly ImGuiSDL3 PlatformBackend;
         public readonly ImGuiSDL3Renderer ImGuiRenderer;
@@ -132,6 +135,7 @@ namespace Pulsar4X.Client
             // Create window & renderer
             if(!SDL.CreateWindowAndRenderer(title, width, height, flags, out Window, out Renderer))
                 throw new Exception($"SDL_CreateWindowAndRenderer failed: {SDL.GetError()}");
+            MainRenderer = Renderer;
 
             TrySetWindowIcon();
 
@@ -241,10 +245,16 @@ namespace Pulsar4X.Client
                 if(!IsAlive)
                     return;
 
+                long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 Update();
+                FrameStages.Add("frame.update", stage);
+                stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 BeginFrame();
                 Render();
+                FrameStages.Add("frame.ui", stage);
+                stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 EndFrame();
+                FrameStages.Add("frame.render+present", stage);
                 PostFrameUpdate();
             }
 
@@ -305,8 +315,12 @@ namespace Pulsar4X.Client
             ImGui.EndFrame();
 
             // Render ImGui
+            long stage = System.Diagnostics.Stopwatch.GetTimestamp();
             ImGui.Render();
+            FrameStages.Add("frame.imgui-render", stage);
+            stage = System.Diagnostics.Stopwatch.GetTimestamp();
             ImGuiRenderer.RenderDrawData(ImGui.GetDrawData());
+            FrameStages.Add("frame.sdl-geometry", stage);
 
             // After the frame is drawn, before the swap — used to capture a screenshot
             // that does not include a window opened at the start of the next frame.

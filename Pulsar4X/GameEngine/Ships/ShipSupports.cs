@@ -18,19 +18,29 @@ namespace Pulsar4X.Ships;
 /// <param name="ForeSlotId">The part it holds up (fore of the gap).</param>
 /// <param name="AftSlotId">The part it stands on (aft of the gap).</param>
 /// <param name="PlanRect">The gap it spans in the plan: from the aft part's fore edge to the fore part's aft edge (at least
-/// <see cref="ShipSupports.MinLengthM"/> long), across the width both parts share.</param>
+/// <see cref="ShipSupports.MinLengthM"/> long), across the width both parts share. A <paramref name="Radial"/> support's: from the
+/// part's inboard edge in to what it rests on, along the length both share.</param>
 /// <param name="StrutAreaM2">The cross-section of one strut, m².</param>
 /// <param name="MassKg">All four struts.</param>
 /// <param name="LoadKg">The mass it holds at the design load: the fore part and its share of everything fore of it.</param>
-public sealed record SupportStrut(string Id, string ForeSlotId, string AftSlotId, RectM PlanRect, double StrutAreaM2, double MassKg, double LoadKg)
+/// <param name="Radial">Designer-fixes item 1: the struts run across the ship, in toward the centreline (a part on the hull's side:
+/// <see cref="ForeSlotId"/> is the part held, <see cref="AftSlotId"/> the part inboard of it it rests on, or null for the keel), not
+/// along it.</param>
+public sealed record SupportStrut(string Id, string ForeSlotId, string? AftSlotId, RectM PlanRect, double StrutAreaM2, double MassKg, double LoadKg,
+    bool Radial = false)
 {
     /// <summary>One strut's diameter, m.</summary>
     public double StrutDiameterM => 2 * Math.Sqrt(StrutAreaM2 / Math.PI);
+
+    /// <summary>One strut's length, m: the plan rect along the ship, or across it when <see cref="Radial"/>.</summary>
+    public double LengthM => Radial ? PlanRect.Width : PlanRect.Length;
 }
 
 /// <summary>
 /// The structural supports of a laid-out design, worked out from its layout: every part inside the hull or through the armour (not
-/// the parts outside it) rests on the nearest such part aft of it whose width it shares (or the nearest aft of it, <see cref="FarGapM"/> nearer), through four struts across the gap. A strut
+/// the parts outside it) rests on the nearest such part aft of it whose width it shares (or the nearest aft of it, <see cref="FarGapM"/> nearer), through four struts across the gap.
+/// A part through the armour on the hull's side (a turret, a launcher: <see cref="IsRadial"/>) instead rests on the nearest part
+/// inboard of it whose length it shares, or on the keel (the centreline), through four struts running in toward the centreline. A strut
 /// set is sized to hold its load at <see cref="DesignLoadG"/> with a <see cref="SafetyFactor"/>: each strut, a solid rod, neither
 /// yields (the material's yield strength) nor buckles (Euler, pinned ends: the material's Young's modulus), and is never thinner than
 /// <see cref="MinStrutDiameterM"/>; its mass is its volume at the material's density. The material is an armour
@@ -75,6 +85,14 @@ public static class ShipSupports
 
     public static bool IsSupportSlot(string slotId) => slotId.StartsWith(SlotPrefix, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Designer-fixes item 1: whether <paramref name="slot"/> is held by struts running in toward the centreline: a part through the
+    /// armour (<see cref="SlotSide.Straddle"/>) on the hull's port or starboard side (<see cref="LayoutRules.FaceOf"/>). A part
+    /// through the armour at the bow or stern (an engine, a spinal gun) is held along the ship.
+    /// </summary>
+    public static bool IsRadial(SlotPlacement slot, Polygon2 outline)
+        => slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard;
+
     /// <summary>The design's support material: its own, else <see cref="DefaultMaterialId"/>, else the faction's first armour; null with none.</summary>
     public static ArmorBlueprint? MaterialOf(ShipDesign design, FactionDataStore? data)
     {
@@ -109,17 +127,42 @@ public static class ShipSupports
     /// <summary>
     /// The supports of <paramref name="layout"/>: for each part inside the hull or through the armour, fore to aft, one to the nearest
     /// such part aft of it that shares some of its width (or the nearest aft of it at all, when that is <see cref="FarGapM"/> nearer). Its load is the part's mass plus, of the mass of the parts wholly fore of it,
-    /// the share its width is of the widest row's. <paramref name="massOf"/> gives a slot's mass, kg.
+    /// the share its width is of the widest row's. A part on the hull's side (<see cref="IsRadial"/>) has one running in to the
+    /// nearest other part inboard of it that shares some of its length, or to the centreline; its load is its own mass, and no other
+    /// part rests on it. <paramref name="massOf"/> gives a slot's mass, kg.
     /// </summary>
     public static List<SupportStrut> For(ShipLayout layout, Func<string, double> massOf, double densityKgM3, double yieldPa, double youngsPa)
     {
         var supports = new List<SupportStrut>();
-        var held = layout.Slots.Where(s => s.Side != SlotSide.Outside && s.MountedOnSlotId == null)
+        var all = layout.Slots.Where(s => s.Side != SlotSide.Outside && s.MountedOnSlotId == null)
             .OrderByDescending(s => s.RectM.Centre.X).ThenBy(s => s.SlotId, StringComparer.Ordinal).ToList();
+        if (all.Count < 2)
+            return supports;
+        const double Tolerance = 1e-6;
+        var radial = all.Where(s => IsRadial(s, layout.ArmorOutlineM)).ToList();
+        foreach (var part in radial)
+        {
+            // In toward the centreline: from the part's inboard edge to the outboard edge of the nearest part between it and the
+            // centreline that shares some of its length, or to the centreline.
+            var r = part.RectM;
+            int outward = r.Centre.Y >= 0 ? 1 : -1;
+            double inboardEdge = outward > 0 ? r.MinY : r.MaxY;
+            var inboard = all.Where(o => o != part && Math.Min(o.RectM.MaxX, r.MaxX) - Math.Max(o.RectM.MinX, r.MinX) > Tolerance
+                    && (outward > 0 ? o.RectM.MaxY <= inboardEdge + Tolerance : o.RectM.MinY >= inboardEdge - Tolerance))
+                .OrderBy(o => Math.Abs(inboardEdge - (outward > 0 ? o.RectM.MaxY : o.RectM.MinY))).ThenBy(o => o.SlotId, StringComparer.Ordinal)
+                .FirstOrDefault();
+            double reach = inboard == null ? 0 : outward > 0 ? inboard.RectM.MaxY : inboard.RectM.MinY;
+            double minX = inboard == null ? r.MinX : Math.Max(inboard.RectM.MinX, r.MinX);
+            double maxX = inboard == null ? r.MaxX : Math.Min(inboard.RectM.MaxX, r.MaxX);
+            double length = Math.Max(MinLengthM, Math.Abs(inboardEdge - reach));
+            var plan = new RectM(new Vec2((minX + maxX) / 2, inboardEdge - outward * length / 2), maxX - minX, length);
+            var (area, mass) = Sized(massOf(part.SlotId), length, densityKgM3, yieldPa, youngsPa);
+            supports.Add(new SupportStrut(SlotPrefix + supports.Count, part.SlotId, inboard?.SlotId, plan, area, mass, massOf(part.SlotId), Radial: true));
+        }
+        var held = all.Except(radial).ToList();
         if (held.Count < 2)
             return supports;
         double beam = Math.Max(1e-9, held.Max(s => s.RectM.Width));
-        const double Tolerance = 1e-6;
         foreach (var part in held)
         {
             var r = part.RectM;
@@ -143,15 +186,21 @@ public static class ShipSupports
             double length = Math.Max(MinLengthM, r.MinX - below.RectM.MaxX);
             double centreX = (r.MinX + below.RectM.MaxX) / 2;
             var plan = new RectM(new Vec2(centreX, (minY + maxY) / 2), length, maxY - minY);
-            double force = load * StandardGravity * DesignLoadG * SafetyFactor / StrutsPerSupport;
-            // Euler buckling of a pinned rod: F = π² E I / L², I = π d⁴ / 64.
-            double bucklingD = Math.Pow(64 * force * length * length / (Math.Pow(Math.PI, 3) * Math.Max(youngsPa, 1)), 0.25);
-            double d = Math.Max(MinStrutDiameterM, bucklingD);
-            double area = Math.Max(force / Math.Max(yieldPa, 1), Math.PI * d * d / 4);
-            double mass = area * length * StrutsPerSupport * densityKgM3;
+            var (area, mass) = Sized(load, length, densityKgM3, yieldPa, youngsPa);
             supports.Add(new SupportStrut(SlotPrefix + supports.Count, part.SlotId, below.SlotId, plan, area, mass, load));
         }
         return supports;
+    }
+
+    /// <summary>One strut's cross-section (m²) and the four struts' mass (kg), holding <paramref name="loadKg"/> over <paramref name="lengthM"/>.</summary>
+    static (double Area, double Mass) Sized(double loadKg, double lengthM, double densityKgM3, double yieldPa, double youngsPa)
+    {
+        double force = loadKg * StandardGravity * DesignLoadG * SafetyFactor / StrutsPerSupport;
+        // Euler buckling of a pinned rod: F = π² E I / L², I = π d⁴ / 64.
+        double bucklingD = Math.Pow(64 * force * lengthM * lengthM / (Math.Pow(Math.PI, 3) * Math.Max(youngsPa, 1)), 0.25);
+        double d = Math.Max(MinStrutDiameterM, bucklingD);
+        double area = Math.Max(force / Math.Max(yieldPa, 1), Math.PI * d * d / 4);
+        return (area, area * lengthM * StrutsPerSupport * densityKgM3);
     }
 
     /// <summary>

@@ -103,7 +103,8 @@ public class Designer3DTests
     /// <summary>
     /// designer-fixes item 7: a stacked part (copies of one component in one row at one station, which stand round the axis in 3D)
     /// moves fore and aft with the Fore/Aft snap as one unit, each copy keeping its place across the ship; its stack-mates are no
-    /// stops for it. With Shift (mirror off) the part moves alone.
+    /// stops for it. With Shift (mirror off) the copies standing on its decks (its spot of the plan) still go with it, always
+    /// (designer-fixes item 4); copies beside it stay.
     /// </summary>
     [Test]
     public void SnapAlong_MovesAStackAsOneUnit()
@@ -128,11 +129,17 @@ public class Designer3DTests
         }
         Assert.That(ShipDesignLayout.StackOf(design.Layout!, part.SlotId), Is.EquivalentTo(stack), "still one stack");
 
-        var alone = stack.First(id => id != part.SlotId);
-        double stackX = design.Layout!.Find(alone)!.RectM.Centre.X;
+        var spot = design.Layout!.Find(part.SlotId)!.RectM.Centre;
+        var decks = stack.Where(id => id != part.SlotId && (design.Layout!.Find(id)!.RectM.Centre - spot).Length < 1e-6).ToList();
+        var beside = stack.Where(id => id != part.SlotId && !decks.Contains(id)).ToList();
+        Assert.That(decks, Is.Not.Empty, "the bunks stand on one another's decks");
         Assert.That(ShipDesignLayout.SnapAlong(design, part.SlotId, fore: true, _store, mirror: false), Is.True);
-        Assert.That(design.Layout!.Find(part.SlotId)!.RectM.Centre.X, Is.GreaterThan(stackX), "Shift: it moves");
-        Assert.That(design.Layout!.Find(alone)!.RectM.Centre.X, Is.EqualTo(stackX).Within(1e-9), "Shift: the rest stay");
+        double x1 = design.Layout!.Find(part.SlotId)!.RectM.Centre.X;
+        Assert.That(x1, Is.GreaterThan(spot.X), "Shift: it moves");
+        foreach (var id in decks)
+            Assert.That(design.Layout!.Find(id)!.RectM.Centre.X, Is.EqualTo(x1).Within(1e-9), id + ": a stack always moves as one");
+        foreach (var id in beside)
+            Assert.That(design.Layout!.Find(id)!.RectM.Centre.X, Is.EqualTo(spot.X).Within(1e-9), id + ": Shift, a copy beside it stays");
     }
 
     /// <summary>
@@ -239,7 +246,8 @@ public class Designer3DTests
         foreach (var s in supports)
         {
             Assert.That(slots[s.ForeSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
-            Assert.That(slots[s.AftSlotId].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
+            if (!s.Radial)
+                Assert.That(slots[s.AftSlotId!].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
             Assert.That(s.StrutDiameterM, Is.GreaterThanOrEqualTo(ShipSupports.MinStrutDiameterM - 1e-9));
             Assert.That(s.LoadKg, Is.GreaterThanOrEqualTo(design.Components.Min(c => c.design.MassPerUnit)));
         }
@@ -252,7 +260,8 @@ public class Designer3DTests
             Assert.That(scene.Modules!.Single(m => m.SlotId == s.Id).Role, Is.EqualTo(ModuleRole.Structure));
             var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == s.Id).ToList();
             Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
-            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder && v.Solid.AxisM.X == 1), Is.True, "struts run along the ship");
+            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder && (s.Radial ? v.Solid.AxisM.Y == 1 : v.Solid.AxisM.X == 1)), Is.True,
+                "struts run along the ship (across it, a radial support's)");
         }
     }
 
@@ -355,12 +364,12 @@ public class Designer3DTests
                 own.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), own.Max(v => v.CenterM.Z + v.HalfExtentsM.Z));
         }
         int joined = 0;
-        foreach (var support in supports)
+        foreach (var support in supports.Where(s => !s.Radial)) // radial ones: TurretSupports_RunInTowardTheCentreline
         {
             var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == support.Id).ToList();
             Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
             var fore = Section(support.ForeSlotId);
-            var aft = Section(support.AftSlotId);
+            var aft = Section(support.AftSlotId!);
             double y0 = Math.Max(fore.MinY, aft.MinY), y1 = Math.Min(fore.MaxY, aft.MaxY), z0 = Math.Max(fore.MinZ, aft.MinZ), z1 = Math.Min(fore.MaxZ, aft.MaxZ);
             if (y1 - y0 < 2 * support.StrutDiameterM || z1 - z0 < 2 * support.StrutDiameterM)
                 continue; // the two share no section in 3D: the struts stand as in the plan
@@ -614,10 +623,9 @@ public class Designer3DTests
 
     /// <summary>
     /// designer-fixes item 8: the sensors' and the point-defence turrets' balls are true balls, as the EMaser's is: their zones are
-    /// Round, so square in the plan, and a stock ship's sensor (the Cargo Courier's passive sensor, the Surveyor's gradiometer)
-    /// stands in 3D as a ball.
+    /// Round, so square in the plan, and a stock ship's sensor (the Surveyor's gradiometer) stands in 3D as a ball. (The passive
+    /// sensor's aperture is now a dish: ComponentShapeTests.APassiveSensorsAperture_IsAParabolicDish.)
     /// </summary>
-    [TestCase("passive-sensor", "aperture", "Cargo Courier", "default-design-passive-sensor-s50")]
     [TestCase("active-sensor", "aperture", null, null)]
     [TestCase("ciws-turret", "turret", null, null)]
     [TestCase("point-defence-mount", "turret", null, null)]
