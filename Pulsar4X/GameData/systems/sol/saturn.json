@@ -5,6 +5,7 @@
       "UniqueID": "saturn",
       "Name": "Saturn",
       "Surface": { "Texture": "surfaces/saturn-2048.png" },
+      "Rings": { "InnerKm": 74658, "OuterKm": 140500, "Texture": "rings/saturn-rings.png", "Colour": "#d8c8a8" },
       "Colonizable": false,
       "GeoSurveyPointsRequired": 2500,
       "Info": {

@@ -1,0 +1,167 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Pulsar4X.Api.Surfaces;
+using SDL3;
+
+namespace Pulsar4X.Client.Rendering
+{
+    /// <summary>Where a detail tile lies on its body: a latitude band and a longitude span round a centre, degrees.</summary>
+    public readonly record struct DetailBounds(double CentreLonDeg, double HalfLonDeg, double LatMinDeg, double LatMaxDeg)
+    {
+        /// <summary>The tile's (u, v) for a latitude and longitude (u along longitude from the west edge, v from the north edge);
+        /// outside the tile when either is outside 0 to 1.</summary>
+        public (double u, double v) Uv(double latDeg, double lonDeg)
+        {
+            double dl = Math.IEEERemainder(lonDeg - CentreLonDeg, 360);
+            return ((dl + HalfLonDeg) / (2 * HalfLonDeg), (LatMaxDeg - latDeg) / (LatMaxDeg - LatMinDeg));
+        }
+    }
+
+    /// <summary>A detail tile to draw over a sphere patch: its texture, where it lies and how opaque.</summary>
+    public readonly record struct DetailOverlay(IntPtr Texture, DetailBounds Bounds, float Alpha);
+
+    /// <summary>
+    /// Map-zoom item 7: a generated body's surface gains detail as the map zooms in past its texture. Around the middle of the
+    /// view a tile (<see cref="Size"/> texels square) of the same generated surface is filled in the background with more
+    /// noise octaves (<see cref="BodySurface.SampleAt(double, double, double, int)"/>) and a little hill shading, and faded in
+    /// over the patch. A new tile (the view moved off it, or the zoom changed a power of two) fades in over the old, so nothing
+    /// pops, and the frame only draws: the work is on a worker thread. One per body icon; UI thread only.
+    /// </summary>
+    public sealed class BodyDetailTiles
+    {
+        /// <summary>Texels across a tile.</summary>
+        public const int Size = 512;
+        /// <summary>Seconds a new tile takes to fade in.</summary>
+        public const double FadeSeconds = 0.4;
+        /// <summary>How much of a texel-wide step in height (metres) lightens or darkens it: a gentle shading.</summary>
+        public const double ShadePerMetre = 0.0015;
+
+        sealed class Tile
+        {
+            public DetailBounds Bounds;
+            public volatile byte[]? Pixels;
+            public IntPtr Texture;
+            public double ReadyAt = -1;
+        }
+
+        Tile? _current, _previous, _pending;
+        static readonly Stopwatch Clock = Stopwatch.StartNew();
+
+        /// <summary>The tile bounds for a view centred at <paramref name="latDeg"/>, <paramref name="lonDeg"/> showing
+        /// <paramref name="halfAngleDeg"/> of arc each way: the half span rounded up to a power of two (so a zoom within one
+        /// keeps the tile) and the centre snapped to a quarter of it (so a small pan keeps it too).</summary>
+        public static DetailBounds BoundsFor(double latDeg, double lonDeg, double halfAngleDeg)
+        {
+            double half = Math.Pow(2, Math.Ceiling(Math.Log2(Math.Clamp(halfAngleDeg * 1.5, 1e-4, 45))));
+            double step = half / 4;
+            double lat = Math.Round(latDeg / step) * step;
+            double lon = Math.Round(lonDeg / step) * step;
+            double latMin = Math.Max(-90, lat - half), latMax = Math.Min(90, lat + half);
+            double c = Math.Cos(Math.Clamp(Math.Max(Math.Abs(latMin), Math.Abs(latMax)), 0, 85) * Math.PI / 180);
+            return new DetailBounds(lon, Math.Min(180, half / c), latMin, latMax);
+        }
+
+        /// <summary>Extra noise octaves for a tile: enough that the finest has about two texels a wavelength.</summary>
+        public static int ExtraOctaves(in DetailBounds b)
+        {
+            double texelRad = (b.LatMaxDeg - b.LatMinDeg) / Size * Math.PI / 180;
+            double finestWavelength = 1 / BodySurface.FinestFrequency;
+            return Math.Clamp((int)Math.Ceiling(Math.Log2(finestWavelength / (2 * texelRad))), 0, 10);
+        }
+
+        /// <summary>
+        /// The overlays to draw this frame for a view at those bounds (<paramref name="wanted"/>) on <paramref name="surface"/>,
+        /// at <paramref name="weight"/> (0 to 1, the zoom's fade-in): the old tile under the new while the new fades in. Starts a
+        /// fill when the wanted tile is not the current one and none is being filled.
+        /// </summary>
+        public (DetailOverlay under, DetailOverlay over) Get(IntPtr renderer, BodySurface surface, DetailBounds wanted, double weight)
+        {
+            double now = Clock.Elapsed.TotalSeconds;
+            if (_pending is { Pixels: { } px } ready)
+            {
+                ready.Texture = Create(renderer, px);
+                ready.Pixels = null;
+                ready.ReadyAt = now;
+                if (_previous != null)
+                    SDL.DestroyTexture(_previous.Texture);
+                _previous = _current;
+                _current = ready;
+                _pending = null;
+            }
+            if (_pending == null && (_current == null || _current.Bounds != wanted) && weight > 0)
+                Start(surface, wanted);
+
+            float w = (float)Math.Clamp(weight, 0, 1);
+            if (_current == null || _current.Texture == IntPtr.Zero)
+                return (default, default);
+            float fade = (float)Math.Clamp((now - _current.ReadyAt) / FadeSeconds, 0, 1);
+            if (fade >= 1 && _previous != null)
+            {
+                SDL.DestroyTexture(_previous.Texture);
+                _previous = null;
+            }
+            var over = new DetailOverlay(_current.Texture, _current.Bounds, w * fade);
+            var under = _previous != null ? new DetailOverlay(_previous.Texture, _previous.Bounds, w) : default;
+            return (under, over);
+        }
+
+        void Start(BodySurface surface, DetailBounds bounds)
+        {
+            var tile = new Tile { Bounds = bounds };
+            _pending = tile;
+            Task.Run(() => tile.Pixels = Fill(surface, bounds));
+        }
+
+        /// <summary>The tile's RGBA texels: the generated surface with <see cref="ExtraOctaves"/> more octaves, shaded by the
+        /// height step to the north-west neighbour (a light from the north-west, as relief maps are).</summary>
+        public static byte[] Fill(BodySurface surface, DetailBounds b)
+        {
+            int extra = ExtraOctaves(b);
+            var pixels = new byte[Size * Size * 4];
+            var heights = new float[Size * Size];
+            double texelM = (b.LatMaxDeg - b.LatMinDeg) / Size * Math.PI / 180 * surface.Params.RadiusM;
+            Parallel.For(0, Size, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, j =>
+            {
+                double lat = b.LatMaxDeg - (j + 0.5) * (b.LatMaxDeg - b.LatMinDeg) / Size;
+                for (int i = 0; i < Size; i++)
+                {
+                    double lon = b.CentreLonDeg - b.HalfLonDeg + (i + 0.5) * 2 * b.HalfLonDeg / Size;
+                    var (x, y, z) = BodySurface.ToUnit(lat, lon);
+                    var sample = surface.SampleAt(x, y, z, extra);
+                    var (r, g, bl) = surface.Colour(sample);
+                    int o = 4 * (j * Size + i);
+                    pixels[o] = r;
+                    pixels[o + 1] = g;
+                    pixels[o + 2] = bl;
+                    pixels[o + 3] = 255;
+                    heights[j * Size + i] = sample.Kind is SurfaceKind.Ocean or SurfaceKind.SeaIce ? 0 : (float)Math.Max(0, sample.HeightM);
+                }
+            });
+            double k = ShadePerMetre * Math.Clamp(1000 / Math.Max(texelM, 1), 0.05, 1);
+            for (int j = 1; j < Size; j++)
+                for (int i = 1; i < Size; i++)
+                {
+                    double step = heights[j * Size + i] - 0.5 * (heights[(j - 1) * Size + i] + heights[j * Size + i - 1]);
+                    double shade = Math.Clamp(1 + k * step, 0.75, 1.25);
+                    int o = 4 * (j * Size + i);
+                    pixels[o] = (byte)Math.Clamp(pixels[o] * shade, 0, 255);
+                    pixels[o + 1] = (byte)Math.Clamp(pixels[o + 1] * shade, 0, 255);
+                    pixels[o + 2] = (byte)Math.Clamp(pixels[o + 2] * shade, 0, 255);
+                }
+            return pixels;
+        }
+
+        static unsafe IntPtr Create(IntPtr renderer, byte[] pixels)
+        {
+            var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, Size, Size);
+            if (texture == IntPtr.Zero)
+                return IntPtr.Zero;
+            fixed (byte* p = pixels)
+                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)p, Size * 4);
+            SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Linear);
+            SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
+            return texture;
+        }
+    }
+}

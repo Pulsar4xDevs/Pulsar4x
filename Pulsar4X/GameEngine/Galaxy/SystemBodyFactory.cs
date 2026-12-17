@@ -53,6 +53,7 @@ namespace Pulsar4X.Galaxy
                 FromBlueprint = true,
                 SurfaceTexture = systemBodyBlueprint.Surface?.Texture,
                 SurfaceMask = systemBodyBlueprint.Surface?.Mask,
+                Rings = RingsFrom(systemBodyBlueprint.Rings),
             };
             blobsToAdd.Add(systemBodyInfoDB);
 
@@ -500,6 +501,26 @@ namespace Pulsar4X.Galaxy
             system.AddEntity(body, blobsToAdd);
             MineralDepositFactory.EnsureLayers(body, mantleOverride, seabedOverride);
             return body;
+        }
+
+        /// <summary>A blueprint's rings as the body keeps them (km to metres, "#rrggbb" to bytes); null for none.</summary>
+        internal static Pulsar4X.Api.Surfaces.BodyRings? RingsFrom(SystemBodyBlueprint.RingsBlueprint? rings)
+        {
+            if (rings == null || !(rings.OuterKm > rings.InnerKm) || !(rings.InnerKm > 0))
+                return null;
+            byte r = 200, g = 190, b = 170;
+            if (rings.Colour is { Length: 7 } hex && hex[0] == '#'
+                && int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int rgb))
+                (r, g, b) = ((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            var bands = new List<Pulsar4X.Api.Surfaces.RingBand>();
+            foreach (var band in rings.Bands ?? new())
+                bands.Add(new Pulsar4X.Api.Surfaces.RingBand(band.InnerKm * 1000, band.OuterKm * 1000, band.Opacity));
+            return new Pulsar4X.Api.Surfaces.BodyRings(rings.InnerKm * 1000, rings.OuterKm * 1000, rings.Opacity, r, g, b)
+            {
+                TexturePath = rings.Texture,
+                Bands = bands,
+                Seed = rings.Seed,
+            };
         }
 
         private static BodyType GetBodyType(string? bodyType)

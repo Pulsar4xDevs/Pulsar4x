@@ -87,7 +87,7 @@ namespace Pulsar4X.Client
                 double mapDist = Math.Sqrt(rel.X * rel.X + rel.Y * rel.Y);
                 if (mapDist < 0.8 * earthR)
                 {
-                    var ground = GroundUnder(earth, sun, rel.X, rel.Y, earthR, Camera.TiltForZoom(4e10));
+                    var ground = GroundUnder(earth, sun, rel.X, rel.Y, earthR, (Camera.MaxTiltDegrees * Math.PI / 180));
                     Log(FormattableString.Invariant($"step {step} {game.TimePulse.GameGlobalDateTime:u}: Polaris map offset ({rel.X / 1000:0}, {rel.Y / 1000:0}) km = {mapDist / earthR:0.00} R; at full tilt {ground.Text}"));
                     string? set = null;
                     var zooms = new[] { 3e7f, 6e7f, 2e9f, 4e10f, 4e11f };
@@ -138,9 +138,8 @@ namespace Pulsar4X.Client
             double vx = x / radiusM, vy = y * Math.Cos(tilt) / radiusM;
             double vz = Math.Sqrt(Math.Max(0, 1 - vx * vx - vy * vy));
             var (wx, wy, wz) = Rendering.MapFrames.ViewToWorld(vx, vy, vz, tilt);
-            double day = info.LengthOfDay.TotalSeconds;
-            double spin = day > 0 && _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? SysBodyIcon.SpinAt(now, day) : 0;
-            var (bx, by, bz) = Rendering.MapFrames.WorldToBody(wx, wy, wz, spin, info.AxialTilt * Math.PI / 180);
+            double spin = _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? Pulsar4X.Galaxy.BodyOrientation.Spin(body, now) : 0;
+            var (bx, by, bz) = Rendering.MapFrames.WorldToBody(wx, wy, wz, spin, info.AxialTilt * Math.PI / 180, Pulsar4X.Galaxy.BodyOrientation.PoleAzimuth(body));
             var kind = BodySurfaces.SurfaceFor(body).SampleAt(bx, by, bz).Kind;
             var toSun = sun.GetDataBlob<PositionDB>().AbsolutePosition - body.GetDataBlob<PositionDB>().AbsolutePosition;
             double len = Math.Sqrt(toSun.X * toSun.X + toSun.Y * toSun.Y);

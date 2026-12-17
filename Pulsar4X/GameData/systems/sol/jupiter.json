@@ -5,6 +5,7 @@
       "UniqueID": "jupiter",
       "Name": "Jupiter",
       "Surface": { "Texture": "surfaces/jupiter-2048.png" },
+      "Rings": { "InnerKm": 92000, "OuterKm": 129000, "Colour": "#a08870", "Bands": [ { "InnerKm": 92000, "OuterKm": 122500, "Opacity": 0.015 }, { "InnerKm": 122500, "OuterKm": 129000, "Opacity": 0.05 } ] },
       "Colonizable": false,
       "GeoSurveyPointsRequired": 2500,
       "Info": {

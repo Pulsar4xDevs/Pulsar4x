@@ -1,57 +1,61 @@
 using System;
+using Pulsar4X.Api.Surfaces;
 using SDL3;
 
 namespace Pulsar4X.Client.Rendering
 {
     /// <summary>
     /// The frames a body on the map is drawn through. Body frame: +Z the spin axis (north), longitude 0 on +X. World frame: the
-    /// map's X right, Y up the screen, Z out of the map toward a top-down viewer. The spin axis leans from world +Z by the axial
-    /// tilt, toward world -Y. View frame: X right, Y up the screen, Z toward the viewer; the camera tilt turns world into view
-    /// about the X axis, so with a tilt the viewer looks from the south (screen bottom) and a point higher in Z rises on screen.
+    /// map's X right, Y up the screen, Z out of the map toward a top-down viewer. Body to world is <see cref="BodySpin"/>'s
+    /// convention (the pole leans by the axial tilt toward its pole azimuth; the spin follows the local clock), shared with the
+    /// engine's colony sites. View frame: X right, Y up the screen, Z toward the viewer; the camera's turn (azimuth, about the
+    /// map's normal) then tilt (about X) take world into view, so with a tilt the viewer looks from the screen's bottom and a
+    /// point higher in Z rises on screen.
     /// </summary>
     public static class MapFrames
     {
-        /// <summary>A body-frame direction in the world: spun by <paramref name="spin"/> about +Z, then leant by
-        /// <paramref name="axialTilt"/> about +X.</summary>
-        public static (double x, double y, double z) BodyToWorld(double x, double y, double z, double spin, double axialTilt)
-        {
-            double cs = Math.Cos(spin), ss = Math.Sin(spin);
-            double sx = x * cs - y * ss, sy = x * ss + y * cs;
-            double ca = Math.Cos(axialTilt), sa = Math.Sin(axialTilt);
-            return (sx, sy * ca - z * sa, sy * sa + z * ca);
-        }
+        /// <summary>A body-frame direction in the world (<see cref="BodySpin.BodyToSystem"/>).</summary>
+        public static (double x, double y, double z) BodyToWorld(double x, double y, double z, double spin, double axialTilt, double poleAzimuth = 0)
+            => BodySpin.BodyToSystem(x, y, z, spin, axialTilt, poleAzimuth);
 
         /// <summary>The inverse of <see cref="BodyToWorld"/>.</summary>
-        public static (double x, double y, double z) WorldToBody(double x, double y, double z, double spin, double axialTilt)
-        {
-            double ca = Math.Cos(axialTilt), sa = Math.Sin(axialTilt);
-            double ty = y * ca + z * sa, tz = -y * sa + z * ca;
-            double cs = Math.Cos(spin), ss = Math.Sin(spin);
-            return (x * cs + ty * ss, -x * ss + ty * cs, tz);
-        }
+        public static (double x, double y, double z) WorldToBody(double x, double y, double z, double spin, double axialTilt, double poleAzimuth = 0)
+            => BodySpin.SystemToBody(x, y, z, spin, axialTilt, poleAzimuth);
 
-        /// <summary>A world direction in the view, under a camera tilt of <paramref name="tilt"/> radians from straight down.</summary>
-        public static (double x, double y, double z) WorldToView(double x, double y, double z, double tilt)
+        /// <summary>A world direction in the view, under a camera tilt of <paramref name="tilt"/> radians from straight down and
+        /// a turn of <paramref name="azimuth"/> radians about the map's normal (counter-clockwise on screen; turned first).</summary>
+        public static (double x, double y, double z) WorldToView(double x, double y, double z, double tilt, double azimuth = 0)
         {
+            if (azimuth != 0)
+            {
+                double ca = Math.Cos(azimuth), sa = Math.Sin(azimuth);
+                (x, y) = (x * ca - y * sa, x * sa + y * ca);
+            }
             double c = Math.Cos(tilt), s = Math.Sin(tilt);
             return (x, y * c + z * s, -y * s + z * c);
         }
 
         /// <summary>The inverse of <see cref="WorldToView"/>.</summary>
-        public static (double x, double y, double z) ViewToWorld(double x, double y, double z, double tilt)
+        public static (double x, double y, double z) ViewToWorld(double x, double y, double z, double tilt, double azimuth = 0)
         {
             double c = Math.Cos(tilt), s = Math.Sin(tilt);
-            return (x, y * c - z * s, y * s + z * c);
+            double wx = x, wy = y * c - z * s, wz = y * s + z * c;
+            if (azimuth != 0)
+            {
+                double ca = Math.Cos(azimuth), sa = Math.Sin(azimuth);
+                (wx, wy) = (wx * ca + wy * sa, -wx * sa + wy * ca);
+            }
+            return (wx, wy, wz);
         }
 
         /// <summary>The body frame's axes seen in the view (<see cref="BodyToWorld"/> then <see cref="WorldToView"/>), worked
         /// out once for a frame so each vertex costs no sines.</summary>
-        public static BodyAxes BodyAxesInView(double spin, double axialTilt, double viewTilt)
+        public static BodyAxes BodyAxesInView(double spin, double axialTilt, double viewTilt, double azimuth = 0, double poleAzimuth = 0)
         {
             (double x, double y, double z) Axis(double x, double y, double z)
             {
-                var (wx, wy, wz) = BodyToWorld(x, y, z, spin, axialTilt);
-                return WorldToView(wx, wy, wz, viewTilt);
+                var (wx, wy, wz) = BodyToWorld(x, y, z, spin, axialTilt, poleAzimuth);
+                return WorldToView(wx, wy, wz, viewTilt, azimuth);
             }
             return new BodyAxes(Axis(1, 0, 0), Axis(0, 1, 0), Axis(0, 0, 1));
         }
@@ -111,8 +115,8 @@ namespace Pulsar4X.Client.Rendering
         /// fully). With no <paramref name="texture"/> the sphere takes <paramref name="colour"/>; with one, the texture's colours.
         /// </summary>
         public void Draw(IntPtr renderer, IntPtr texture, SphereMesh mesh, float[]? radii, double cx, double cy, double radiusPx,
-            double spin, double axialTilt, double viewTilt, (double x, double y, double z) light, (byte r, byte g, byte b) colour,
-            float alpha = 1)
+            in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, float alpha = 1,
+            in SurfaceShade shade = default)
         {
             int n = mesh.VertexCount;
             if (_verts.Length < n)
@@ -120,18 +124,19 @@ namespace Pulsar4X.Client.Rendering
                 _verts = new SDL.Vertex[n];
                 _vz = new float[n];
             }
-            bool lit = light.x != 0 || light.y != 0 || light.z != 0;
             float cr = texture != IntPtr.Zero ? 1 : colour.r / 255f;
             float cg = texture != IntPtr.Zero ? 1 : colour.g / 255f;
             float cb = texture != IntPtr.Zero ? 1 : colour.b / 255f;
             var unit = mesh.Unit;
             var uv = mesh.Uv;
-            var axes = MapFrames.BodyAxesInView(spin, axialTilt, viewTilt);
-            var (lx, ly, lz) = MapFrames.WorldToView(light.x, light.y, light.z, viewTilt);
+            var (lx, ly, lz) = lightView;
+            bool lit = lx != 0 || ly != 0 || lz != 0;
             for (int v = 0; v < n; v++)
             {
                 var (vx, vy, vz) = axes.ToView(unit[3 * v], unit[3 * v + 1], unit[3 * v + 2]);
                 float k = lit ? Shade(vx * lx + vy * ly + vz * lz) : 1;
+                if (shade.Active)
+                    k *= shade.At(vx, vy, vz);
                 double r = radiusPx * (radii?[v] ?? 1);
                 _verts[v] = new SDL.Vertex
                 {
@@ -222,16 +227,16 @@ namespace Pulsar4X.Client.Rendering
         /// the day side.
         /// </summary>
         public void DrawRim(IntPtr renderer, double cx, double cy, double radiusPx, double widthPx, (byte r, byte g, byte b) colour,
-            float maxAlpha, double viewTilt, (double x, double y, double z) light)
+            float maxAlpha, (double x, double y, double z) lightView)
         {
-            bool lit = light.x != 0 || light.y != 0 || light.z != 0;
+            bool lit = lightView.x != 0 || lightView.y != 0 || lightView.z != 0;
             float r = colour.r / 255f, g = colour.g / 255f, b = colour.b / 255f;
             for (int i = 0; i < RimSegments; i++)
             {
                 double a = 2 * Math.PI * i / RimSegments;
                 double ox = Math.Cos(a), oy = Math.Sin(a);
-                var (wx, wy, wz) = MapFrames.ViewToWorld(ox, -oy, 0, viewTilt);
-                float k = lit ? 0.15f + 0.85f * (float)Math.Max(0, wx * light.x + wy * light.y + wz * light.z) : 1;
+                // The limb's outward direction in the view is (ox, -oy, 0) (screen Y runs down).
+                float k = lit ? 0.15f + 0.85f * (float)Math.Max(0, ox * lightView.x - oy * lightView.y) : 1;
                 _rim[2 * i] = new SDL.Vertex
                 {
                     Position = new SDL.FPoint { X = (float)(cx + ox * radiusPx), Y = (float)(cy + oy * radiusPx) },

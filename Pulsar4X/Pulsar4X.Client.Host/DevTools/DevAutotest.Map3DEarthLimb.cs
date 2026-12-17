@@ -82,7 +82,7 @@ namespace Pulsar4X.Client
                 double angR = double.Parse(s.Side, CultureInfo.InvariantCulture) * Math.PI / 180;
                 (double ux, double uy) = (Math.Cos(angR), Math.Sin(angR));
 
-                double tilt = Camera.TiltForZoom(4e11);
+                double tilt = (Camera.MaxTiltDegrees * Math.PI / 180);
                 int bestDay = 0;
                 StepTo(game, start);
                 yield return 5;
@@ -90,7 +90,7 @@ namespace Pulsar4X.Client
 
                 foreach (var zoom in s.Zooms)
                 {
-                    tilt = Camera.TiltForZoom(zoom);
+                    tilt = (Camera.MaxTiltDegrees * Math.PI / 180);
                     double ppm = zoom / AU;
                     double rho = R + s.OffsetPx / ppm;
                     double sx = ux * rho, sy = uy * rho;

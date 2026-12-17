@@ -1373,9 +1373,10 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
             {
                 _xrayDirector.UserMoved();
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                // Map-zoom item 1: right drag orbits, left (and middle) drag pans, as on the system map.
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right))
                     _xrayCamera.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
                     _xrayCamera.Pan(io.MouseDelta.X, io.MouseDelta.Y);
             }
             if (hovered && io.MouseWheel != 0)
@@ -1455,9 +1456,10 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
             {
                 _cinematicView.Follow = false;
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                // Map-zoom item 1: right drag orbits, left (and middle) drag pans, as on the system map.
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right))
                     _cinematicView.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
                     _cinematicView.Pan(io.MouseDelta.X, io.MouseDelta.Y);
             }
             if (hovered && io.MouseWheel != 0)
@@ -1558,7 +1560,7 @@ namespace Pulsar4X.Client
                     : FormattableString.Invariant($"{r.EngineId}'s own model: {model.LengthM:0.#} x {model.BeamM:0.#} x {model.HeightM:0.#} m, {model.Plates.Count} plates, {model.Modules.Count} modules   {when}"));
             if (IsColonySite(model))
                 draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1), help
-                    ? "drag: orbit   right drag: pan   wheel: zoom. Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model)."
+                    ? "drag: pan   right drag: orbit   wheel: zoom. Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model)."
                     : "Pulsar's 3D colony site; the ground is after the impact (crater and damage from DamageSim3D's colony model).");
             else
             {
@@ -1566,7 +1568,7 @@ namespace Pulsar4X.Client
                     ? "Hull and modules as the designer laid them out."
                     : "The engine places modules itself: not the designer's layout.";
                 draw.AddText(origin + new Vector2(6, 22), Colour(0.6f, 0.6f, 0.6f, 1),
-                    help ? "drag: orbit   right drag: pan   wheel: zoom   double-click: frame. " + layout : layout);
+                    help ? "drag: pan   right drag: orbit   wheel: zoom   double-click: frame. " + layout : layout);
             }
             draw.PopClipRect();
         }

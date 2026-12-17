@@ -113,6 +113,33 @@ public class SystemBodyBlueprint : Blueprint
     /// </summary>
     public SurfaceBlueprint? Surface { get; set; }
 
+    /// <summary>The body's rings (map-zoom item 6), drawn on the map in its equatorial plane; visual only, no game effect.</summary>
+    public RingsBlueprint? Rings { get; set; }
+
+    public class RingsBlueprint
+    {
+        /// <summary>The ring system's inner and outer edge, km from the planet's centre.</summary>
+        public double InnerKm { get; set; }
+        public double OuterKm { get; set; }
+        /// <summary>Opacity to starlight, 0 to 1, where there are no <see cref="Bands"/> (and no picture).</summary>
+        public double Opacity { get; set; } = 0.3;
+        /// <summary>Colour as "#rrggbb".</summary>
+        public string? Colour { get; set; }
+        /// <summary>A radial strip picture (PNG, inner edge on the left; alpha is opacity), relative to the system's folder; absolute once loaded.</summary>
+        public string? Texture { get; set; }
+        /// <summary>The separate rings, when it is not one sheet.</summary>
+        public List<RingBandBlueprint>? Bands { get; set; }
+        /// <summary>Seed of the fine structure drawn over bands (0: none).</summary>
+        public int Seed { get; set; }
+    }
+
+    public class RingBandBlueprint
+    {
+        public double InnerKm { get; set; }
+        public double OuterKm { get; set; }
+        public double Opacity { get; set; }
+    }
+
     public class SurfaceBlueprint
     {
         /// <summary>Equirectangular colour map (PNG or JPG): longitude -180° at the left edge, 0 in the middle, north up.</summary>

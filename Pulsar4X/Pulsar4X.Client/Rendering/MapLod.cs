@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Rendering
 {
@@ -21,6 +22,9 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>Hull length on screen from which a ship's 3D model fades in over its flat hull (fully in at 1.25 times).</summary>
         public const double ShipModelMinPx = 64;
+        /// <summary>Length on screen (px) from which a missile is drawn in 3D (MissileModel): lower than a ship's, since a
+        /// few-metre missile is under 70 px long even at the zoom cap.</summary>
+        public const double MissileModelMinPx = 24;
         /// <summary>Hull length on screen from which the fine 3D model is drawn instead of the coarse one.</summary>
         public const double ShipFineMinPx = 256;
 
@@ -45,6 +49,34 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Segments round the equator of a round body's mesh at this radius on screen (half as many pole to pole):
         /// edges of 10 px at most below <see cref="PatchMinPx"/>.</summary>
         public static int MeshSegments(double radiusPx) => radiusPx < 50 ? 32 : radiusPx < 100 ? 64 : 128;
+
+        /// <summary>
+        /// The zoom (pixels per AU) at which <paramref name="entity"/> starts to be drawn in 3D: its render distance (map-zoom item 2).
+        /// A body or star from <see cref="BodySphereMinPx"/> of radius on screen (a lit, turning sphere instead of a disc); a ship
+        /// from <see cref="ShipModelMinPx"/> of hull length (its 3D model starts to fade in over the flat hull); a missile from
+        /// <see cref="ShipModelMinPx"/> of body length (its 3D model). 0 for anything with no 3D look (a colony, a point of
+        /// interest, a salvo).
+        /// </summary>
+        public static double RenderZoom(EntitySnapshot entity)
+        {
+            const double MetresPerAu = 1.495978707e11;
+            if (entity.HasView<BodyView>() || entity.HasView<StarView>())
+            {
+                double r = entity.GetView<MassVolumeView>()?.RadiusMetres ?? 0;
+                return r > 0 ? BodySphereMinPx * MetresPerAu / r : 0;
+            }
+            if (entity.GetView<ShipView>() is { } ship)
+            {
+                double length = ship.HullOutlineM is { Count: >= 6 } outline ? TrueScaleOutline.Extent(outline as double[] ?? System.Linq.Enumerable.ToArray(outline)).lengthM : 0;
+                return length > 0 ? ShipModelMinPx * MetresPerAu / length : 0;
+            }
+            if (entity.GetView<ProjectileView>() is { } missile)
+            {
+                var (length, _) = TrueScaleOutline.MissileDimensions(missile.BodyLengthM, missile.BodyRadiusM, entity.GetView<MassVolumeView>()?.MassKg ?? 0);
+                return length > 0 ? MissileModelMinPx * MetresPerAu / length : 0;
+            }
+            return 0;
+        }
 
         /// <summary>Texture width for a sphere LOD (the height is half).</summary>
         public static int TextureWidth(BodyLod lod) => lod == BodyLod.FineSphere ? FineTextureWidth : SphereTextureWidth;

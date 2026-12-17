@@ -137,7 +137,8 @@ public class ColonySiteTests
                 Assert.That(ia.SiteLatitudeDeg, Is.Not.Null);
                 Assert.That(Math.Abs(ia.SiteLatitudeDeg!.Value), Is.LessThanOrEqualTo(ColonySites.MaxLatitudeDeg), "in the band");
                 var rel = a.GetDataBlob<PositionDB>().RelativePosition;
-                var up = ColonySites.Up(ia.SiteLatitudeDeg!.Value, ia.SiteLongitudeDeg!.Value) * radius;
+                // The site as Mars has turned at the game time (map-zoom item 9).
+                var up = ColonySites.UpAt(mars, ia.SiteLatitudeDeg!.Value, ia.SiteLongitudeDeg!.Value, a.StarSysDateTime) * radius;
                 Assert.That((rel - up).Length(), Is.LessThan(1e-3), $"{a.GetOwnersName()}: the position is the site");
                 foreach (var b in onMars.Where(b => b.Id > a.Id))
                 {
@@ -182,7 +183,8 @@ public class ColonySiteTests
         Assert.That(system.TryGetEntityById(hq.Id, out var hqAgain), Is.True);
         Assert.That(hqAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg), "brought into the band on load");
         Assert.That(hqAgain.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg, Is.EqualTo(1.4));
-        Assert.That((hqAgain.GetDataBlob<PositionDB>().RelativePosition - ColonySites.Up(ColonySites.MaxLatitudeDeg, 1.4) * radius).Length(), Is.LessThan(1e-3), "and its position with it");
+        var hqSite = ColonySites.UpAt(hqAgain.GetDataBlob<ColonyInfoDB>().PlanetEntity, ColonySites.MaxLatitudeDeg, 1.4, hqAgain.StarSysDateTime) * radius;
+        Assert.That((hqAgain.GetDataBlob<PositionDB>().RelativePosition - hqSite).Length(), Is.LessThan(1e-3), "and its position with it");
         Assert.That(system.TryGetEntityById(old.Id, out var oldAgain), Is.True);
         Assert.That(oldAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.Null);
         Assert.That((oldAgain.GetDataBlob<PositionDB>().RelativePosition - new Vector3(radius, 0, 0)).Length(), Is.LessThan(1e-3));
@@ -208,7 +210,8 @@ public class ColonySiteTests
 
         var o = DoomAsteroidStrike.Run(rock)!;
 
-        var impact = ColonySites.Up(ColonySites.MaxLatitudeDeg, -5.0);
+        // The scenario's site as Earth has turned at the impact (map-zoom item 9).
+        var impact = ColonySites.UpAt(created.Body, ColonySites.MaxLatitudeDeg, -5.0, rock.GetDataBlob<DoomsdayAsteroidDB>().PredictedImpactDate);
         Assert.That(o.ImpactUp.X, Is.EqualTo(impact.X).Within(1e-12));
         Assert.That(o.ImpactUp.Z, Is.EqualTo(impact.Z).Within(1e-12));
         foreach (var c in o.Colonies)

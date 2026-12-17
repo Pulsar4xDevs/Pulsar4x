@@ -87,7 +87,7 @@ namespace Pulsar4X.Client.Rendering
         // What the grid was last built for: the same again (paused, or between game ticks with the camera still) draws it
         // as it is.
         readonly record struct Inputs(IntPtr Texture, int TextureWidth, double Cx, double Cy, double RadiusPx, int ViewW, int ViewH,
-            double Spin, double AxialTilt, double ViewTilt, (double x, double y, double z) Light, (byte r, byte g, byte b) Colour);
+            BodyAxes Axes, (double x, double y, double z) Light, (byte r, byte g, byte b) Colour, SurfaceShade Shade, LimbHaze Haze);
         Inputs? _built;
 
         /// <summary>True when the last <see cref="Draw"/> reused the grid built the frame before.</summary>
@@ -131,18 +131,21 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>
         /// Draws the sphere centred at (cx, cy) with radius <paramref name="radiusPx"/>, the part inside a window of
-        /// <paramref name="viewW"/> × <paramref name="viewH"/>. <paramref name="light"/> is the unit world direction toward the
-        /// star ((0, 0, 0) lights it fully). With no <paramref name="texture"/> the sphere takes <paramref name="colour"/>;
+        /// <paramref name="viewW"/> × <paramref name="viewH"/>, the body turned by <paramref name="axes"/> (body axes in the view).
+        /// <paramref name="lightView"/> is the unit view direction toward the star ((0, 0, 0) lights it fully; a star itself passes
+        /// the direction to the viewer, which gives its limb darkening). <paramref name="shade"/> darkens it further (the rings'
+        /// shadow); <paramref name="haze"/> adds the air's haze over the ground near the limb and its glow above. With no <paramref name="texture"/> the sphere takes <paramref name="colour"/>;
         /// <paramref name="textureWidth"/> is the texture's width in texels (for the detail noise).
         /// </summary>
         public void Draw(IntPtr renderer, IntPtr texture, int textureWidth, double cx, double cy, double radiusPx, int viewW, int viewH,
-            double spin, double axialTilt, double viewTilt, (double x, double y, double z) light, (byte r, byte g, byte b) colour)
+            in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, in SurfaceShade shade = default,
+            in LimbHaze haze = default, in DetailOverlay under = default, in DetailOverlay over = default)
         {
-            var inputs = new Inputs(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, spin, axialTilt, viewTilt, light, colour);
+            var inputs = new Inputs(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze);
             LastReused = inputs == _built;
             if (!LastReused)
             {
-                Build(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, spin, axialTilt, viewTilt, light, colour);
+                Build(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze);
                 _built = inputs;
             }
             LastTriangles = _count / 3;
@@ -153,10 +156,54 @@ namespace Pulsar4X.Client.Rendering
             SDL.RenderGeometry(renderer, texture, _verts, _vertexCount, _indices, _count);
             if (texture != IntPtr.Zero)
                 SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
+            DrawOverlay(renderer, under);
+            DrawOverlay(renderer, over);
+            if (haze.Active)
+            {
+                SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _hazeVerts, _vertexCount, _indices, _count);
+                if (_glowCount > 0)
+                    SDL.RenderGeometry(renderer, IntPtr.Zero, _glow, _glowVerts, _glowIndices, _glowCount);
+            }
         }
 
+        SDL.Vertex[] _overlay = Array.Empty<SDL.Vertex>();
+        /// <summary>How far in from a detail tile's edge (a share of its size) it fades from nothing to full.</summary>
+        const double OverlayEdge = 0.08;
+
+        /// <summary>A detail tile (map-zoom item 7) over the grid drawn last: the same vertices and light, the tile's texture
+        /// coordinates from each vertex's latitude and longitude, faded out toward the tile's edges.</summary>
+        void DrawOverlay(IntPtr renderer, in DetailOverlay overlay)
+        {
+            if (overlay.Texture == IntPtr.Zero || !(overlay.Alpha > 0) || _count == 0)
+                return;
+            if (_overlay.Length < _vertexCount)
+                _overlay = new SDL.Vertex[_verts.Length];
+            var b = overlay.Bounds;
+            for (int v = 0; v < _vertexCount; v++)
+            {
+                var src = _verts[v];
+                double lon = (src.TexCoord.X - 0.5) * 360, lat = (0.5 - src.TexCoord.Y) * 180;
+                var (u, w) = b.Uv(lat, lon);
+                double edge = Math.Min(Math.Min(u, 1 - u), Math.Min(w, 1 - w));
+                float a = overlay.Alpha * (float)Math.Clamp(edge / OverlayEdge, 0, 1);
+                src.TexCoord = new SDL.FPoint { X = (float)Math.Clamp(u, 0, 1), Y = (float)Math.Clamp(w, 0, 1) };
+                src.Color.A = a * src.Color.A;
+                _overlay[v] = src;
+            }
+            SDL.RenderGeometry(renderer, overlay.Texture, _overlay, _vertexCount, _indices, _count);
+        }
+
+        // The haze over the grid (same positions, the air's colour, see-through) and the glow above the limb.
+        SDL.Vertex[] _hazeVerts = Array.Empty<SDL.Vertex>();
+        int _gridVerts;
+        SDL.Vertex[] _glow = Array.Empty<SDL.Vertex>();
+        int[] _glowIndices = Array.Empty<int>();
+        int _glowVerts, _glowCount;
+        const int GlowSegments = 160;
+
         void Build(IntPtr texture, int textureWidth, double cx, double cy, double radiusPx, int viewW, int viewH,
-            double spin, double axialTilt, double viewTilt, (double x, double y, double z) light, (byte r, byte g, byte b) colour)
+            in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, in SurfaceShade shade, in LimbHaze haze)
         {
             _count = 0;
             double x0 = Math.Max(0, cx - radiusPx), x1 = Math.Min(viewW, cx + radiusPx);
@@ -178,10 +225,13 @@ namespace Pulsar4X.Client.Rendering
             if (_noise.Length < gridVerts)
                 _noise = new float[gridVerts];
 
-            var axes = MapFrames.BodyAxesInView(spin, axialTilt, viewTilt);
             var (ax, ay, az) = (axes.X, axes.Y, axes.Z);
-            var (lx, ly, lz) = MapFrames.WorldToView(light.x, light.y, light.z, viewTilt);
-            bool lit = light.x != 0 || light.y != 0 || light.z != 0;
+            var (lx, ly, lz) = lightView;
+            bool lit = lx != 0 || ly != 0 || lz != 0;
+            _gridVerts = gridVerts;
+            if (haze.Active && _hazeVerts.Length < _verts.Length)
+                _hazeVerts = new SDL.Vertex[_verts.Length];
+            float hr = haze.Colour.r / 255f, hg = haze.Colour.g / 255f, hb = haze.Colour.b / 255f;
             float cr = texture != IntPtr.Zero ? 1 : colour.r / 255f;
             float cg = texture != IntPtr.Zero ? 1 : colour.g / 255f;
             float cb = texture != IntPtr.Zero ? 1 : colour.b / 255f;
@@ -228,7 +278,17 @@ namespace Pulsar4X.Client.Rendering
                     double bx = ax.x * dx + ax.y * dy + ax.z * dz;
                     double by = ay.x * dx + ay.y * dy + ay.z * dz;
                     double bz = az.x * dx + az.y * dy + az.z * dz;
-                    float k = lit ? SphereDrawer.Shade(dx * lx + dy * ly + dz * lz) : 1;
+                    double toStar = dx * lx + dy * ly + dz * lz;
+                    float k = lit ? SphereDrawer.Shade(toStar) : 1;
+                    if (shade.Active)
+                        k *= shade.At(dx, dy, dz);
+                    if (haze.Active)
+                    {
+                        ref var hv = ref _hazeVerts[j * cols + i];
+                        hv.Position.X = (float)px;
+                        hv.Position.Y = (float)py;
+                        hv.Color = new SDL.FColor { R = hr, G = hg, B = hb, A = haze.Over(dz, toStar) };
+                    }
                     // The noise at every second point each way (and the last row and column); the rest are filled in below.
                     if (detail > 0 && (i % 2 == 0 || i == cols - 1) && (j % 2 == 0 || j == rows - 1))
                     {
@@ -284,6 +344,9 @@ namespace Pulsar4X.Client.Rendering
             }
 
             _vertexCount = gridVerts;
+            _glowCount = 0;
+            if (haze.Active)
+                BuildGlow(cx, cy, radiusPx, viewW, viewH, (lx, ly, lz), haze);
             double r2Max = radiusPx * radiusPx;
             for (int j = 0; j < ny; j++)
             {
@@ -301,6 +364,70 @@ namespace Pulsar4X.Client.Rendering
                     AddTriangle(b, d, c);
                 }
             }
+        }
+
+        /// <summary>The air's glow above the limb: a band from the limb out to <see cref="LimbHaze.GlowRadii"/>, over the part of the
+        /// limb inside the window (the whole round when the body's centre is on screen), lit on the day side.</summary>
+        void BuildGlow(double cx, double cy, double radiusPx, int viewW, int viewH, (double x, double y, double z) light, in LimbHaze haze)
+        {
+            double width = Math.Max(2, haze.GlowRadii * radiusPx);
+            double a0, a1;
+            if (cx >= 0 && cx <= viewW && cy >= 0 && cy <= viewH)
+            {
+                a0 = 0;
+                a1 = 2 * Math.PI;
+            }
+            else
+            {
+                // The arc of the limb the window can see: between the angles of its corners (seen from the centre, which is off screen).
+                double mid = Math.Atan2(viewH / 2.0 - cy, viewW / 2.0 - cx);
+                double lo = 0, hi = 0;
+                foreach (var (x, y) in new[] { (0.0, 0.0), (viewW, 0.0), (0.0, viewH), (viewW, viewH) })
+                {
+                    double d = Math.IEEERemainder(Math.Atan2(y - cy, x - cx) - mid, 2 * Math.PI);
+                    lo = Math.Min(lo, d);
+                    hi = Math.Max(hi, d);
+                }
+                a0 = mid + lo;
+                a1 = mid + hi;
+            }
+            int n = GlowSegments;
+            if (_glow.Length < 2 * (n + 1))
+            {
+                _glow = new SDL.Vertex[2 * (n + 1)];
+                _glowIndices = new int[6 * n];
+            }
+            float r = haze.Colour.r / 255f, g = haze.Colour.g / 255f, b = haze.Colour.b / 255f;
+            for (int i = 0; i <= n; i++)
+            {
+                double a = a0 + (a1 - a0) * i / n;
+                double ox = Math.Cos(a), oy = Math.Sin(a);
+                // The limb's outward direction in the view is (ox, -oy, 0) (screen Y runs down).
+                double toStar = ox * light.x - oy * light.y;
+                float alpha = (float)(haze.MaxAlpha * LimbHaze.Day(toStar));
+                _glow[2 * i] = new SDL.Vertex
+                {
+                    Position = new SDL.FPoint { X = (float)(cx + ox * radiusPx), Y = (float)(cy + oy * radiusPx) },
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
+                };
+                _glow[2 * i + 1] = new SDL.Vertex
+                {
+                    Position = new SDL.FPoint { X = (float)(cx + ox * (radiusPx + width)), Y = (float)(cy + oy * (radiusPx + width)) },
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = 0 },
+                };
+            }
+            for (int i = 0; i < n; i++)
+            {
+                int k = 6 * i, v = 2 * i;
+                _glowIndices[k] = v;
+                _glowIndices[k + 1] = v + 1;
+                _glowIndices[k + 2] = v + 2;
+                _glowIndices[k + 3] = v + 2;
+                _glowIndices[k + 4] = v + 1;
+                _glowIndices[k + 5] = v + 3;
+            }
+            _glowVerts = 2 * (n + 1);
+            _glowCount = 6 * n;
         }
 
         // A triangle of grid vertices. One across the seam (u from near 1 to near 0) gets copies of its low-u vertices one turn
@@ -326,6 +453,8 @@ namespace Pulsar4X.Client.Rendering
             var copy = _verts[v];
             copy.TexCoord.X += 1;
             _verts[_vertexCount] = copy;
+            if (_hazeVerts.Length > _vertexCount && _gridVerts > 0 && _hazeVerts.Length >= _gridVerts && v < _hazeVerts.Length)
+                _hazeVerts[_vertexCount] = _hazeVerts[v];
             return _vertexCount++;
         }
     }

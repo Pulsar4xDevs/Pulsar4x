@@ -107,7 +107,8 @@ public class DoomAsteroidStrikeTests
         var rock = doom.OwningEntity!;
         var earth = created.Body;
         Assert.That(doom.ImpactLatitudeDeg, Is.Not.Null);
-        var site = ColonySites.Up(doom.ImpactLatitudeDeg!.Value, doom.ImpactLongitudeDeg!.Value);
+        // The site as Earth has turned at the impact (map-zoom item 9).
+        var site = ColonySites.UpAt(earth, doom.ImpactLatitudeDeg!.Value, doom.ImpactLongitudeDeg!.Value, doom.PredictedImpactDate);
         var hit = DoomAsteroidStrike.ImpactPoint(rock, earth, doom.PredictedImpactDate);
         double apartDeg = Math.Acos(Math.Clamp(hit.X * site.X + hit.Y * site.Y + hit.Z * site.Z, -1, 1)) * 180 / Math.PI;
         Assert.That(apartDeg, Is.LessThan(1), "the path comes down on the site");
