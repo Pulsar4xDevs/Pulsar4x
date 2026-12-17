@@ -4,6 +4,8 @@
     "Payload": {
       "UniqueID": "colony-flashpoint-unn-earth",
       "Name": "UN Earth Command",
+      "LatitudeDeg": 19.4,
+      "LongitudeDeg": -99.1,
       "UnlockAllTech": true,
       "StartingPopulation": 8000,
       "StartingCrewPool": 500,

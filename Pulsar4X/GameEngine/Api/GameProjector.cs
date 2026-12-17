@@ -1679,6 +1679,8 @@ namespace Pulsar4X.Engine.Api
             var marketPortrait = Portrait(colony.Manager, marketHeadId, PortraitRoles.MarketHead, colony.FactionOwnerID);
             return new ColonyView(population, planetId)
             {
+                SiteLatitudeDeg = c.SiteLatitudeDeg,
+                SiteLongitudeDeg = c.SiteLongitudeDeg,
                 IndustryHeadId = industryHeadId,
                 IndustryHeadName = industryHeadName,
                 MarketHeadId = marketHeadId,

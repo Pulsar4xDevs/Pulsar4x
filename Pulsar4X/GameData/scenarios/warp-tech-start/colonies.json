@@ -816,8 +816,8 @@
     "Payload": {
       "UniqueID": "colony-earth-spc",
       "Name": "Sino-Pacific Coalition",
-      "LatitudeDeg": 31.2,
-      "LongitudeDeg": 121.5,
+      "LatitudeDeg": 13.75,
+      "LongitudeDeg": 100.5,
       "StartingPopulation": 1000000,
       "StartingCrewPool": 200,
       "Body": "Earth",

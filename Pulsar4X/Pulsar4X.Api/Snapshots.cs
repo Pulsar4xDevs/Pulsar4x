@@ -494,6 +494,15 @@ public static class PortraitRoles
 
 public sealed record ColonyView(long Population, int? PlanetEntityId) : IComponentView
 {
+    /// <summary>
+    /// Where the colony stands on its body, degrees: latitude, and longitude from the body's longitude 0 (the surface's own
+    /// coordinates, which the map's globe turns with the body's spin and tilt). Null when the colony has no site.
+    /// </summary>
+    public double? SiteLatitudeDeg { get; init; }
+
+    /// <inheritdoc cref="SiteLatitudeDeg"/>
+    public double? SiteLongitudeDeg { get; init; }
+
     /// <summary>Per-species population breakdown (names resolved for the requesting faction).</summary>
     public IReadOnlyList<SpeciesPopulation> SpeciesPopulations { get; init; } = Array.Empty<SpeciesPopulation>();
 

@@ -44,8 +44,45 @@ public class ColonySiteTests
         .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id).OrderBy(c => c.Id).ToList();
 
     /// <summary>
-    /// The data's latitudes (43.6 to 50.1 N, Ellie's impact at 45 N) are outside the band (±<see cref="ColonySites.MaxLatitudeDeg"/>), so
-    /// the colonies and Ellie's impact point stand on its edge at the data's longitudes.
+    /// Designer-fixes item 7: every colony of the Warp Tech, Expanse Flashpoint and Early Tech starts stands on dry ground of its
+    /// body's surface (the one the map's globe and the strike scenes draw): the Earth HQs from their data (the Expanse's UN Earth
+    /// Command at 19.4 N 99.1 W), the rest picked away from the sea. The strike scenes' patch is at the site.
+    /// </summary>
+    [TestCase("Pulsar4x.Scenario.WarpTechStart")]
+    [TestCase("Pulsar4x.Scenario.ExpanseFlashpoint")]
+    [TestCase("Pulsar4x.Scenario.EarlyTech")]
+    public void EveryStartingColony_StandsOnLand(string scenario)
+    {
+        var game = GameSetup.NewFromScenario("Data", scenario, 12345).Game;
+        int earth = 0;
+        foreach (var system in game.Systems)
+            foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            {
+                var info = colony.GetDataBlob<ColonyInfoDB>();
+                string name = $"{colony.GetOwnersName()} on {info.PlanetEntity.GetOwnersName()}";
+                Assert.That(info.SiteLatitudeDeg, Is.Not.Null, name);
+                var up = ColonySites.Up(info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value);
+                var ground = BodySurfaces.SurfaceFor(info.PlanetEntity).SampleAt(up.X, up.Y, up.Z).Kind;
+                Assert.That(ground, Is.Not.EqualTo(Pulsar4X.Api.Surfaces.SurfaceKind.Ocean), name);
+                var patch = ColonySurfacePatch.Of(colony);
+                Assert.That(patch.LatitudeDeg, Is.EqualTo(info.SiteLatitudeDeg.Value).Within(1e-6), name);
+                Assert.That(patch.LongitudeDeg, Is.EqualTo(info.SiteLongitudeDeg.Value).Within(1e-6), name);
+                if (info.PlanetEntity.GetOwnersName() == "Earth")
+                    earth++;
+            }
+        Assert.That(earth, Is.GreaterThan(0));
+        if (scenario.EndsWith("ExpanseFlashpoint"))
+        {
+            var hq = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+                .Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetOwnersName() == "Earth").GetDataBlob<ColonyInfoDB>();
+            Assert.That((hq.SiteLatitudeDeg, hq.SiteLongitudeDeg), Is.EqualTo((19.4, -99.1)));
+        }
+    }
+
+    /// <summary>
+    /// The data's latitudes (39.0 to 50.1 N, Ellie's impact at 45 N) are outside the band (±<see cref="ColonySites.MaxLatitudeDeg"/>), so
+    /// the colonies and Ellie's impact point stand on its edge at the data's longitudes; the Sino-Pacific Coalition's (13.75 N,
+    /// designer-fixes item 7: Bangkok, on land) is inside it.
     /// </summary>
     [Test]
     public void EarthsColonies_StandWhereTheDataPutsThem_InTheLatitudeBand()
@@ -56,7 +93,7 @@ public class ColonySiteTests
         {
             ["Earth HQ"] = (43.6, 1.4),
             ["Americas Compact"] = (39.0, -77.0),
-            ["Sino-Pacific Coalition"] = (31.2, 121.5),
+            ["Sino-Pacific Coalition"] = (13.75, 100.5),
             ["Euro Consortium"] = (50.1, 8.7),
         };
         var onEarth = ColoniesOn(created.System, created.Body);
@@ -65,7 +102,7 @@ public class ColonySiteTests
         {
             var (dataLat, lon) = expected[colony.GetOwnersName()];
             double lat = ColonySites.InBand(dataLat);
-            Assert.That(lat, Is.EqualTo(ColonySites.MaxLatitudeDeg));
+            Assert.That(lat, Is.EqualTo(Math.Min(dataLat, ColonySites.MaxLatitudeDeg)));
             var info = colony.GetDataBlob<ColonyInfoDB>();
             Assert.That(info.SiteLatitudeDeg, Is.EqualTo(lat));
             Assert.That(info.SiteLongitudeDeg, Is.EqualTo(lon));

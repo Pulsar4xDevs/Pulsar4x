@@ -300,6 +300,30 @@ namespace Pulsar4X.Client
                 float alpha = (float)Math.Clamp(0.35 + 0.1 * Math.Log10(Math.Max(_pressureAtm, 0.01)), 0.15, 0.6);
                 _drawer.DrawRim(renderer, cx, cy, radius, width, _rimColour, alpha, viewTilt, (light.x, light.y, 0));
             }
+
+            // Designer-fixes item 7: each colony on the body as a small square at its site, turned with the surface (spin and
+            // axial tilt), on the side facing the viewer.
+            var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
+            if (system != null)
+            {
+                var axes = MapFrames.BodyAxesInView(Spin(), _axialTiltRad, viewTilt);
+                foreach (var entity in system.Entities)
+                {
+                    if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
+                        continue;
+                    var (bx, by, bz) = BodySurface.ToUnit(lat, lon);
+                    var (vx, vy, vz) = axes.ToView(bx, by, bz);
+                    if (vz <= 0)
+                        continue;
+                    float sx = (float)(cx + vx * radius), sy = (float)(cy - vy * radius);
+                    if (sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
+                        continue;
+                    SDL.SetRenderDrawColor(renderer, 20, 20, 20, 255);
+                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 4, Y = sy - 4, W = 8, H = 8 });
+                    SDL.SetRenderDrawColor(renderer, 255, 220, 60, 255);
+                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 3, Y = sy - 3, W = 6, H = 6 });
+                }
+            }
             return true;
         }
     }
