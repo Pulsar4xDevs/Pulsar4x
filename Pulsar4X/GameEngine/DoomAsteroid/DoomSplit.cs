@@ -138,6 +138,9 @@ public static class DoomSplit
                 interior,
             });
             pieces.Add(piece);
+            // Whoever was tracking the rock tracks its pieces, however small.
+            foreach (int faction in doom.DetectedBy.Keys)
+                parent.Manager.ShowNeutralEntityToFaction(faction, piece.Id);
         }
 
         Entity? cloud = null;
@@ -174,7 +177,8 @@ public static class DoomSplit
             CaptureRadiusM = s.CloudCaptureRadiusFactor * targetRadius,
         };
         var cloud = Entity.Create();
-        parent.Manager!.AddEntity(cloud, new List<BaseDataBlob>
+        var manager = parent.Manager!;
+        manager.AddEntity(cloud, new List<BaseDataBlob>
         {
             new NameDB($"{parent.GetDefaultName()} debris"),
             new PositionDB(OrbitMath.GetPosition(orbit, at), star),
@@ -183,6 +187,8 @@ public static class DoomSplit
             orbit,
             db,
         });
+        foreach (int faction in doom.DetectedBy.Keys)
+            manager.ShowNeutralEntityToFaction(faction, cloud.Id);
         return cloud;
     }
 }

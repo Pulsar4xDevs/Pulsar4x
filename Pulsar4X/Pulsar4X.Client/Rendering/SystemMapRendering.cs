@@ -369,6 +369,13 @@ namespace Pulsar4X.Client.Rendering
                 _entityIcons.TryAdd(entity.Id, new KineticSalvoIcon(position, salvo, TrueScaleOutline.Tint(entity.Relation)));
             }
 
+            // A doom asteroid's debris cloud: a faint disc as wide as the cloud now is, with its label.
+            if (entity.GetView<DebrisCloudView>() is { } cloud && entity.HasView<PositionView>())
+            {
+                AddEntityIcon(entity, new DebrisCloudIcon(position,
+                    () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time.GameDateTime ?? cloud.SplitDate), cloud.EarthShare));
+            }
+
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
             {
                 var system = _systemId == null ? null : _state.GameClient?.Galaxy.GetSystem(_systemId);

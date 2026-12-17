@@ -165,6 +165,31 @@ public class DoomAsteroidSplitTests
     }
 
     [Test]
+    public void ThePiecesAndTheCloud_ReachTheClient_WithTheirChance()
+    {
+        var rock = Doom(365 * 5);
+        var projector = new Pulsar4X.Engine.Api.GameProjector(_game);
+        var before = projector.ProjectEntity(rock, -1).GetView<Pulsar4X.Api.DoomBodyView>();
+        Assert.That(before, Is.Not.Null);
+        Assert.That(before!.IsPiece, Is.False);
+
+        DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
+
+        foreach (var p in Pieces())
+        {
+            var view = projector.ProjectEntity(p, -1).GetView<Pulsar4X.Api.DoomBodyView>();
+            Assert.That(view, Is.Not.Null);
+            Assert.That(view!.IsPiece, Is.True);
+            Assert.That(view.RootId, Is.EqualTo(rock.Id));
+            Assert.That(view.Chance, Is.InRange(0.0, 1.0));
+            Assert.That(view.ChanceText, Does.Contain("%"));
+        }
+        var cloud = projector.ProjectEntity(Clouds()[0], -1).GetView<Pulsar4X.Api.DebrisCloudView>();
+        Assert.That(cloud, Is.Not.Null);
+        Assert.That(cloud!.RadiusAt(cloud.SplitDate + TimeSpan.FromDays(10)), Is.GreaterThan(cloud.RadiusAt(cloud.SplitDate)));
+    }
+
+    [Test]
     public void AKineticSlug_BelowQStarD_OnlyDeflects()
     {
         var rock = Doom(365 * 10);
