@@ -198,6 +198,8 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 
 2026-12-15. The rest of the Ceres fight is slow too, at `a8e73494e` (before the missile rework) as after it: `CombatMapFixesTests.MissileVectors_OnTheMap_…` (60 s of fight) takes 8 m 18 s (8 m 34 s after), `MissileTrajectory_OnTheMap_…` 13 m 53 s and fails, and `ExpanseMissileFlightTests` does not finish in 25 minutes. Each needs `--blame-hang-timeout` well over 5 minutes. `CombatOrbitTickTests.ShipsInCombat_MoveAlongTheirOrbitEverySecond` hits its 10-minute timeout, and `ExpanseCombatScenarioTests.AFewMinutesOfCombat_FiresEveryWeaponType_…` passes 15 minutes with no result, on both.
 
+2026-12-18, job combatstall-1217, at `5247f8d27`. No stall now: one 1 h step of the Flashpoint fight (`Pulsar4x.Scenario.ExpanseFlashpoint`, seed 12345) ends in about 55–62 s in a Debug build, single thread or the client's threading, with or without a client subscribed (about 5 s of it is the per-second push to the client). `CombatStepTimingTests` checks it (4 min timeout). About 40 s of it is the first eight game minutes, while 40–65 kinetic salvos are in flight: about 10 ship hits a game second, each about 15 ms. The step is damage bound (see "Most of a ship hit's time is rebuilding its damage scene" below). `OneHourStep_…` itself was not run.
+
 ### Ceres fight: point defence shoots down every missile, so the save/load tests fail
 
 2026-12-15. `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_…` (no detonation after the load) and `MidCombatSave_WithMissilesInFlight_…` (no missile in flight at 15 s) fail the same way at `a8e73494e` as after the missile rework. In the first 60 s of the fight 64 missiles launch and 58 are logged "shot down by point defence"; none detonates (same on both). The tests assume missiles get through. Not looked into: point defence balance, or the tests' save times.
@@ -311,3 +313,7 @@ OrbitDB position and velocity (OrbitalMath or `MoveMath`). Not changed.
 armoured Dart (5 mm `stainless-steel-armor`) still loses `fuel`, `m00.0` and `m01.0` to a 10 g fragment at 1 km/s on the nose. It
 fails the same on the DamageSim3D plugin before this job (engine 6e75361) and after it (78123cd), so it is not the engine update.
 Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
+
+### Most of a ship hit's time is rebuilding its damage scene
+
+2026-12-18, job combatstall-1217. In the Flashpoint fight each DamageSim3D hit (`DamageService.ResolveQueued`) took, over 10 game seconds a few seconds in: `ShipSceneBuilder.Build` 237 ms, the engine's `PrepareScene` from the saved state 824 ms, `Resolve` 92 ms, `CaptureState` 280 ms (105 hits). Early on `Resolve` is larger (1,051 of 1,544 ms in the first 10 s), but the rebuild, restore and save around each hit are most of the cost. A ship hit several times in a step goes through all of it once per hit (one hit per ship per round). Keeping a ship's prepared scene between hits (while its scene hash is unchanged) would remove most of it, but only gives the same outcomes if DamageSim3D's `PrepareScene(scene, CaptureState(p))` is the same as `p`. That is a question for the DamageSim3D repo (do not hand-edit `lib/DamageSim3D`). Not built; ask Jon first.
