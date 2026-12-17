@@ -20,6 +20,17 @@ namespace Pulsar4X.Client
         /// <summary>The colour of a chance: red when likely, yellow when possible, green when unlikely.</summary>
         public static Vector4 ColourOf(double chance) => chance >= 0.5 ? Styles.BadColor : chance >= 0.01 ? Styles.OkColor : Styles.GoodColor;
 
+        /// <summary>
+        /// Coloured text drawn as is. A chance or a share carries a "%", which ImGui's TextColored and BulletText read as a
+        /// printf format (a crash), so they are never given one.
+        /// </summary>
+        public static void Coloured(Vector4 colour, string text)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, colour);
+            ImGui.TextUnformatted(text);
+            ImGui.PopStyleColor();
+        }
+
         /// <summary>The map label's suffix for a doom body or a debris cloud: "  62% (rough)"; "" for anything else.</summary>
         public static string LabelSuffix(EntitySnapshot entity)
         {
@@ -37,7 +48,7 @@ namespace Pulsar4X.Client
                 ImGui.Separator();
                 ImGui.TextUnformatted($"Chance of hitting {doom.TargetName}:");
                 ImGui.SameLine();
-                ImGui.TextColored(ColourOf(doom.Chance), doom.ChanceText);
+                Coloured(ColourOf(doom.Chance), doom.ChanceText);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(ChanceTip + $"\nSpread of its predicted miss: {doom.SigmaKm:N0} km.");
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
@@ -59,7 +70,7 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
                 ImGui.TextUnformatted($"Share that meets {cloud.TargetName}:");
                 ImGui.SameLine();
-                ImGui.TextColored(ColourOf(cloud.EarthShare), cloud.ShareText);
+                Coloured(ColourOf(cloud.EarthShare), cloud.ShareText);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("The part of the cloud the target sweeps up at its passage. It falls as a meteor shower whose damage\n"
                                      + "is capped at one small (10 m) airburst.");
@@ -79,7 +90,8 @@ namespace Pulsar4X.Client
                         "IcePocket" => $"ice pocket, {2 * f.SizeM:N0} m across",
                         _ => $"void, {2 * f.SizeM:N0} m across",
                     };
-                    ImGui.BulletText(what);
+                    ImGui.Bullet();
+                    ImGui.TextUnformatted(what);
                 }
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                 ImGui.TextWrapped("Icy and seamed rocks split more easily; iron pieces reach the ground at smaller sizes.");
@@ -122,7 +134,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(d.Material.ToLowerInvariant());
                 ImGui.TableNextColumn();
-                ImGui.TextColored(ColourOf(d.Chance), d.ChanceText);
+                Coloured(ColourOf(d.Chance), d.ChanceText);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(ChanceTip);
                 ImGui.TableNextColumn();
@@ -139,7 +151,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted("cloud");
                 ImGui.TableNextColumn();
-                ImGui.TextColored(ColourOf(v.EarthShare), $"{v.ShareText} share");
+                Coloured(ColourOf(v.EarthShare), $"{v.ShareText} share");
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted($"passes {v.PassageDate:yyyy-MM-dd}");
             }

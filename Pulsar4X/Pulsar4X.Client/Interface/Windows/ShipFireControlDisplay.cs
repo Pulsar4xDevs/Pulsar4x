@@ -115,7 +115,7 @@ namespace Pulsar4X.Client
                 {
                     ImGui.TextUnformatted($"Target's chance of hitting {doom.TargetName}:");
                     ImGui.SameLine();
-                    ImGui.TextColored(DoomAsteroidDisplay.ColourOf(doom.Chance), doom.ChanceText);
+                    DoomAsteroidDisplay.Coloured(DoomAsteroidDisplay.ColourOf(doom.Chance), doom.ChanceText);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(DoomAsteroidDisplay.ChanceTip);
                 }

@@ -140,7 +140,7 @@ public static class DoomSplit
             pieces.Add(piece);
             // Whoever was tracking the rock tracks its pieces, however small.
             foreach (int faction in doom.DetectedBy.Keys)
-                parent.Manager.ShowNeutralEntityToFaction(faction, piece.Id);
+                DoomTracking.Track(piece, faction, at);
         }
 
         Entity? cloud = null;
@@ -176,7 +176,8 @@ public static class DoomSplit
             ImpactSpeedMs = encounter != null ? Math.Sqrt(relative * relative + targetEscape * targetEscape) : doom.ImpactSpeedMs,
             CaptureRadiusM = s.CloudCaptureRadiusFactor * targetRadius,
         };
-        var cloud = Entity.Create();
+        // Neutral, like a body: shown to whoever tracked the rock, but never a fire-control target.
+        var cloud = Entity.Create(Game.NeutralFactionId);
         var manager = parent.Manager!;
         manager.AddEntity(cloud, new List<BaseDataBlob>
         {

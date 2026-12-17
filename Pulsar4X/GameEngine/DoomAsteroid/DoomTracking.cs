@@ -4,6 +4,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Orbital;
 using Pulsar4X.Orbits;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.DoomAsteroid;
 
@@ -82,6 +83,22 @@ public static class DoomTracking
     static double Separation(OrbitDB a, OrbitDB b, DateTime at) => (OrbitMath.GetPosition(a, at) - OrbitMath.GetPosition(b, at)).Length();
 
     /// <summary>The target's capture radius for a tracked body: <see cref="DoomAsteroidDamage.MissRadiusFactor"/> target radii.</summary>
+    /// <summary>
+    /// <paramref name="factionId"/> tracks this doom body: a sensor contact on it (made if missing), pushed to the faction's
+    /// clients at once as a missile contact is, so the map shows it with its chance and fire control can aim at it. A sensor
+    /// scan's own contacts are not pushed (see agent-notes), so the pieces of a split need this to appear.
+    /// </summary>
+    public static void Track(Entity body, int factionId, DateTime at)
+    {
+        var manager = body.Manager!;
+        if (!manager.Game.Factions.TryGetValue(factionId, out var faction))
+            return;
+        var contacts = manager.GetSensorContacts(factionId);
+        if (!contacts.SensorContactExists(body.Id))
+            contacts.AddContact(new SensorContact(faction, body, at));
+        manager.PublishContactChange(factionId, body.Id, true);
+    }
+
     public static double CaptureRadiusM(double targetRadiusM) => DoomAsteroidDamage.MissRadiusFactor * targetRadiusM;
 
     /// <summary>
