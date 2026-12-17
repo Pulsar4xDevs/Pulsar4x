@@ -93,6 +93,11 @@ public class ThrumbroodSettings
         { "energy-store", "battery-bank" },
         { "mandibles", MandiblesTemplate },
         { "sensor-pits", "passive-sensor" },
+        // slice C: the real templates' Shape blocks lay these out; the template id picks the organ's weapon or store
+        { "gut", "general-cargo-hold" },
+        { "spine-launcher", "railgun" },
+        { "heat-vents", "point-defence-mount" },
+        { "resonance-crown", "laser-weapon" },
     };
 
     /// <summary>Solar organ: panel area per kg of organ (m²/kg). Output scales with it.</summary>
@@ -115,7 +120,7 @@ public class ThrumbroodSettings
     /// </summary>
     public double IonExhaustVelocity_ms = 40_000;
     public double IonFuelBurn_kgPerSPerKg = 0.000004;
-    public string IonFuelType = "xenon-propellant";
+    public string IonFuelType = "thrumbrood-biomass"; // slice C: the drive burns biomass from the stores (was xenon)
     public double IonEfficiency = 0.7;
 
     /// <summary>
@@ -193,6 +198,68 @@ public class ThrumbroodSettings
         SolarFace = LayoutFace.Both,
         SpacedArmor = false,
     };
+
+    // ----- slice C: weapons (docs/plans/thrumbrood-combat-plan.md) -----
+
+    /// <summary>What the stores hold and the ion drive burns: grown food, a ProcessedMaterial in basemod (tissue PartMat).</summary>
+    public string BiomassId = "thrumbrood-biomass";
+
+    /// <summary>Q3: the larva's small biomass store in its solar skin, m³ of hold per kg of skin.</summary>
+    public double SkinStore_m3PerKg = 0.0005;
+
+    /// <summary>The gut, the main store from stage 7, m³ of hold per kg of gut.</summary>
+    public double GutStore_m3PerKg = 0.005;
+
+    /// <summary>Each day a spine organ turns up to this many kg of stored biomass per kg of spine into chitin, its ammunition.</summary>
+    public double SpineChitin_kgPerDay = 0.5;
+
+    /// <summary>Q6, the bite: a contact hit within this range (m), outside the fire-control chain.</summary>
+    public double BiteRange_m = 2_000;
+
+    /// <summary>Seconds between bites.</summary>
+    public double BiteCycle_s = 10;
+
+    /// <summary>Mass of the bite's slug per kg of mandibles.</summary>
+    public double BiteSlugShare = 0.05;
+
+    /// <summary>The jaws' own speed (m/s), added to the closing speed along the line to the target.</summary>
+    public double BiteJawSpeed_ms = 50;
+
+    /// <summary>
+    /// Sensor pits' fire control: lock range per kg of organ (m/kg; the fire control's range is in whole thousands of km, at least 1),
+    /// and tracking speed (m/s). The torch is the template's for that range (1064 nm, the start techs); RequireActiveLock is global,
+    /// so the creature lights its target to lock it.
+    /// </summary>
+    public double FireControlRange_mPerKg = 10_000;
+    public double FireControlTracking_ms = 5_000;
+
+    /// <summary>Spine launcher (a kinetic gun): chitin slug, muzzle speed, calibre, magazine rounds per kg of organ, cycle and reload.</summary>
+    public double SpineSlugMass_kg = 2;
+    public double SpineMuzzle_ms = 4_000;
+    public double SpineCaliber_mm = 30;
+    public double SpineMagazine_perKg = 0.1;
+    public double SpineCycle_s = 5;
+    public double SpineReload_s = 60;
+
+    /// <summary>One-sigma spread of a spine, milliradians (5 m at 50 km).</summary>
+    public double SpineDispersion_mrad = 0.1;
+
+    /// <summary>Muzzle energy over the power drawn; 0 (the default) throws on muscle: no power is drawn.</summary>
+    public double SpineChargeEfficiency = 0;
+    public double SpineRange_m = 100_000;
+
+    /// <summary>Heat vents (point defence): range, tracking, shots a second per kg of organ, and the chance a shot kills a missile.</summary>
+    public double VentRange_m = 5_000;
+    public double VentTracking_ms = 10_000;
+    public double VentShots_perSPerKg = 0.01;
+    public double VentEffectiveness = 0.3;
+
+    /// <summary>Resonance crown (a beam): range, wavelength, energy a shot per kg of organ, aperture, and power drawn per kg while engaged.</summary>
+    public double CrownRange_m = 200_000;
+    public double CrownWavelength_nm = 700;
+    public double CrownJoules_perKg = 1_000;
+    public double CrownAperture_m = 0.5;
+    public double CrownDraw_kWPerKg = 1;
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

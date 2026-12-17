@@ -9,6 +9,8 @@ using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Sensors;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -119,10 +121,33 @@ public static class ThrumbroodOrgans
         switch (templateId)
         {
             case "solarArray":
-                return new List<IComponentDesignAttribute>
+                var solar = new List<IComponentDesignAttribute>
                 {
                     new EnergySolarGenerationAtb(settings.SolarPeakWavelength_nm, settings.SolarBandwidth_nm,
                         settings.SolarBestEfficiency_pct, settings.SolarWorstEfficiency_pct, mass * settings.SolarArea_m2PerKg),
+                };
+                if (organ.Id == "solar-skin") // Q3: the larva's small biomass store
+                    solar.Add(new CargoStorageAtb(BiomassStore, mass * settings.SkinStore_m3PerKg));
+                return solar;
+            case "general-cargo-hold": // the gut, the main store
+                return new List<IComponentDesignAttribute> { new CargoStorageAtb(BiomassStore, mass * settings.GutStore_m3PerKg) };
+            case "railgun": // the spine launcher: a kinetic gun throwing chitin spines, reloaded from the chitin in the stores
+                return new List<IComponentDesignAttribute>
+                {
+                    new GenericWeaponAtb(1, 1, 1, 1),
+                    new KineticWeaponAtb("Spine", settings.ChitinId, settings.SpineSlugMass_kg, settings.SpineMuzzle_ms, settings.SpineCaliber_mm,
+                        1, settings.SpineCycle_s, SpineMagazine(mass, settings), settings.SpineReload_s, settings.SpineDispersion_mrad, settings.SpineChargeEfficiency,
+                        settings.SpineRange_m),
+                };
+            case "point-defence-mount": // the heat vents: they fire at incoming missiles on their own
+                return new List<IComponentDesignAttribute> { HeatVents(mass, settings) };
+            case "laser-weapon": // the resonance crown
+                return new List<IComponentDesignAttribute>
+                {
+                    new GenericWeaponAtb(5, 1, 5, 1),
+                    new GenericBeamWeaponAtb(settings.CrownRange_m, settings.CrownWavelength_nm, mass * settings.CrownJoules_perKg,
+                        settings.CrownAperture_m, 1),
+                    new PowerConsumerAtb(mass * settings.CrownDraw_kWPerKg, 2),
                 };
             case "battery-bank":
                 return new List<IComponentDesignAttribute>
@@ -131,11 +156,12 @@ public static class ThrumbroodOrgans
                 };
             case "ion-engine":
                 return new List<IComponentDesignAttribute> { IonDrive(mass, settings) };
-            case "passive-sensor":
+            case "passive-sensor": // the sensor pits: a passive sensor and the creature's fire control
                 return new List<IComponentDesignAttribute>
                 {
                     new SensorReceiverAtb(settings.SensorPeakWavelength_nm, settings.SensorBandwidth_nm,
                         SensorBest_W(mass, settings), 10 * SensorBest_W(mass, settings), 1, 3600),
+                    new BeamFireControlAtbDB(FireControlRange(mass, settings), (int)settings.FireControlTracking_ms),
                 };
             case ThrumbroodSettings.MandiblesTemplate:
                 return new List<IComponentDesignAttribute> { new ThrumbroodMandiblesAtb(Bite(mass, settings)) };
@@ -183,6 +209,20 @@ public static class ThrumbroodOrgans
         }
         if (design.TryGetAttribute<ThrumbroodMandiblesAtb>(out var mandibles))
             mandibles.Bite_kgPerDay = Bite(mass, settings);
+        if (design.TryGetAttribute<CargoStorageAtb>(out var hold))
+        {
+            hold.MaxVolume = mass * (organId == "solar-skin" ? settings.SkinStore_m3PerKg : settings.GutStore_m3PerKg);
+            if (creature.HasDataBlob<CargoStorageDB>())
+                StorageSpaceProcessor.RecalcVolumeCapacityAndRates(creature); // as a refit does
+        }
+        if (design.TryGetAttribute<BeamFireControlAtbDB>(out var fireControl))
+            fireControl.Range = FireControlRange(mass, settings);
+        if (design.TryGetAttribute<KineticWeaponAtb>(out var spine))
+            spine.MagazineRounds = SpineMagazine(mass, settings);
+        if (design.HasAttribute<PointDefenceAtb>())
+            design.AttributesByType[typeof(PointDefenceAtb)] = HeatVents(mass, settings);
+        if (design.TryGetAttribute<GenericBeamWeaponAtb>(out var crown))
+            crown.Energy = (int)(mass * settings.CrownJoules_perKg);
         SetMass(design, organId, mass, settings);
     }
 
@@ -209,6 +249,18 @@ public static class ThrumbroodOrgans
         if (total - chitin > 0)
             design.ResourceCosts[settings.TissueId] = total - chitin;
     }
+
+    /// <summary>The cargo type of the biomass stores (the skin's and the gut's holds).</summary>
+    const string BiomassStore = "general-storage";
+
+    /// <summary>The fire control's lock range in whole thousands of km (its unit), at least 1.</summary>
+    static int FireControlRange(double mass, ThrumbroodSettings settings)
+        => Math.Max(1, (int)Math.Round(mass * settings.FireControlRange_mPerKg / 1e6));
+
+    static int SpineMagazine(double mass, ThrumbroodSettings settings) => Math.Max(1, (int)(mass * settings.SpineMagazine_perKg));
+
+    static PointDefenceAtb HeatVents(double mass, ThrumbroodSettings settings)
+        => new(settings.VentRange_m, settings.VentTracking_ms, mass * settings.VentShots_perSPerKg, settings.VentEffectiveness, false);
 
     static double StoreKJ(double mass, ThrumbroodSettings settings) => mass * settings.StoreKJPerKg;
 

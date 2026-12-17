@@ -117,14 +117,15 @@ public static class ThrumbroodBody
         body.LayoutStyleOverrides = settings.BodyStyle;
         body.SupportMaterialId = settings.ArmorId;
         double carapaceKg = carapace?.Mass_kg ?? 0;
+        // The thickness reads the outline the last layout left. The layout (and the mandibles' pin) can change the outline: then the
+        // thickness is worked out again for the new one and set without another layout, as a few mm hardly move the parts. A layout
+        // of a big body costs about a second (the solver), so a step lays out once, twice when the mandibles move.
+        var outlineUsed = body.Layout?.ArmorOutlineM;
         body.Armor = (armour, Thickness(body, carapaceKg, armour, info, settings));
         body.Recalculate(info);
-        // The thickness reads the outline: when this step changed it, once more with the new one.
-        if (carapaceKg > 0 && (outlineBefore == null || !outlineBefore.Equals(body.Layout!.ArmorOutlineM)))
-        {
+        PinMandibles(body, living, info);
+        if (carapaceKg > 0 && (outlineUsed == null || !outlineUsed.Equals(body.Layout!.ArmorOutlineM)))
             body.Armor = (armour, Thickness(body, carapaceKg, armour, info, settings));
-            body.Recalculate(info);
-        }
 
         // Each living part takes its body slot id.
         for (int row = 0; row < living.Count; row++)
@@ -148,6 +149,34 @@ public static class ThrumbroodBody
         ThrumbroodGrowth.UpdateMass(creature, db, settings);
         db.OrganMassAtLastStep_kg = db.OrganMass_kg;
         db.StepsTaken++;
+        ThrumbroodWeapons.Wire(creature);
+    }
+
+    /// <summary>Gap (m) between the mandibles and the part behind them.</summary>
+    const double MandibleGapM = 0.5;
+
+    /// <summary>
+    /// Slice C: the mandibles go fore. Unless they already lead on the centreline, their slot is pinned at the nose, ahead of every
+    /// other part, and the body is laid out round them again.
+    /// </summary>
+    static void PinMandibles(ShipDesign body, List<ComponentInstance> living, FactionInfoDB info)
+    {
+        int row = living.FindIndex(p => p.Design.HasAttribute<ThrumbroodMandiblesAtb>());
+        if (row < 0 || body.Layout == null)
+            return;
+        string slot = ShipFactory.SlotIdFor(row, 0, living[row].Design);
+        var mandibles = body.Layout.Find(slot);
+        if (mandibles == null)
+            return;
+        var others = body.Layout.Slots.Where(s => s.SlotId != slot).ToList();
+        if (others.Count == 0)
+            return;
+        double front = others.Max(s => s.RectM.MaxX);
+        if (mandibles.RectM.MinX >= front && Math.Abs(mandibles.RectM.Centre.Y) < 1e-6)
+            return;
+        double length = mandibles.RotationDeg % 180 == 0 ? mandibles.RectM.Length : mandibles.RectM.Width;
+        if (body.PinSlot(slot, front + MandibleGapM + length / 2, 0, mandibles.RotationDeg))
+            body.Recalculate(info);
     }
 
     /// <summary>

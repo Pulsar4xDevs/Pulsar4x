@@ -1,8 +1,10 @@
 using System;
 using System.Linq;
 using Pulsar4X.Engine;
+using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Ships;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -14,10 +16,37 @@ namespace Pulsar4X.Thrumbrood;
 public static class ThrumbroodGrowth
 {
     /// <summary>
-    /// Feeds a creature <paramref name="kg"/> of growth. Eating (asteroids, wrecks) will call this. A queen's meal goes
-    /// to her spawn reserve instead.
+    /// A meal of <paramref name="kg"/>: eating (asteroids, wrecks) calls this. It first tops up the biomass stores (the skin's and
+    /// the gut's holds) as <see cref="ThrumbroodSettings.BiomassId"/> cargo, up to their free room, so a creature that eats can
+    /// always move and reload; the rest is growth (<see cref="Grow"/>), or a queen's spawn reserve. Returns the kg stored.
     /// </summary>
-    public static void Feed(Entity creature, double kg)
+    public static double Feed(Entity creature, double kg)
+    {
+        if (!(kg > 0) || !double.IsFinite(kg))
+            return 0;
+        double stored = Store(creature, kg);
+        Grow(creature, kg - stored);
+        return stored;
+    }
+
+    /// <summary>Puts up to <paramref name="kg"/> of biomass into the creature's stores; returns the kg that went in.</summary>
+    static double Store(Entity creature, double kg)
+    {
+        if (!creature.TryGetDataBlob<CargoStorageDB>(out var cargo))
+            return 0;
+        var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
+        var biomass = creature.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(settings.BiomassId);
+        if (biomass == null || !(biomass.MassPerUnit > 0))
+            return 0;
+        long units = (long)Math.Floor(kg / biomass.MassPerUnit + 1e-9);
+        return units > 0 ? cargo.AddCargoByUnit(biomass, units) * biomass.MassPerUnit : 0;
+    }
+
+    /// <summary>
+    /// Grows a creature by <paramref name="kg"/>, chunk by chunk into random living organs, firing the evolution triggers it
+    /// reaches. A queen's growth goes to her spawn reserve instead.
+    /// </summary>
+    public static void Grow(Entity creature, double kg)
     {
         if (!(kg > 0) || !double.IsFinite(kg))
             return;

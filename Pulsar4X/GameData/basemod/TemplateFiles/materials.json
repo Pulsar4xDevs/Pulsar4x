@@ -429,5 +429,20 @@
       },
       "WealthCost": 0
     }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "thrumbrood-biomass",
+      "Name": "Thrumbrood Biomass",
+      "Description": "Food a Thrumbrood creature keeps in its stores: its propellant and the stuff its spines are grown from. Grown, never made.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "thrumbrood-tissue",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000952,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0
+    }
   }
 ]

@@ -73,6 +73,9 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>The living organ mass at the last growth step (slice B): a meal that grows it by <see cref="ThrumbroodSettings.RelayoutGrowth_pct"/> is a step.</summary>
     public double OrganMassAtLastStep_kg;
 
+    /// <summary>When the creature last bit (slice C): it bites again no sooner than <see cref="ThrumbroodSettings.BiteCycle_s"/> later.</summary>
+    public DateTime LastBiteAt;
+
     /// <summary>Growth steps taken (the body laid out again), for the logs and tests.</summary>
     public int StepsTaken;
 
@@ -104,6 +107,7 @@ public class ThrumbroodDB : BaseDataBlob
         QueenGrowthStartedAt = db.QueenGrowthStartedAt;
         OrganMassAtLastStep_kg = db.OrganMassAtLastStep_kg;
         StepsTaken = db.StepsTaken;
+        LastBiteAt = db.LastBiteAt;
     }
 
     public override object Clone()

@@ -13,7 +13,7 @@ namespace Pulsar4X.Tests.Thrumbrood;
 /// The game the Thrumbrood combat slice tests share (docs/plans/thrumbrood-combat-plan.md): Early Tech with a Thrumbrood faction,
 /// as ThrumbroodSlice2Tests.Build. The creatures are made in test code.
 /// </summary>
-sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Start)
+sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Start, Entity Player)
 {
     const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
 
@@ -26,7 +26,7 @@ sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Sta
     {
         var created = GameSetup.NewFromScenario("Data", EarlyTech, seed);
         var brood = ThrumbroodFactory.CreateFaction(created.Game, settings);
-        return new ThrumbroodScene(created.Game, brood, created.Body, created.Body.StarSysDateTime);
+        return new ThrumbroodScene(created.Game, brood, created.Body, created.Body.StarSysDateTime, created.Faction);
     }
 
     /// <summary>A creature grown to the start of <paramref name="stage"/> (every organ up to that stage's).</summary>
@@ -34,7 +34,7 @@ sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Sta
     {
         var creature = ThrumbroodFactory.SpawnLarva(Brood, Body);
         if (stage > 1)
-            ThrumbroodGrowth.Feed(creature, Settings.StageThresholds_kg[stage - 1]);
+            ThrumbroodGrowth.Grow(creature, Settings.StageThresholds_kg[stage - 1]);
         return creature;
     }
 

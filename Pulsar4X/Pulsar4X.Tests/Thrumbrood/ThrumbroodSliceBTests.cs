@@ -43,7 +43,7 @@ public class ThrumbroodSliceBTests
         Assert.That(ShipSceneBuilder.Build(after).SceneHash, Is.EqualTo(hash), "the loaded body lays out as before");
 
         int steps = Db(after).StepsTaken;
-        ThrumbroodGrowth.Feed(after, 20_000);
+        ThrumbroodGrowth.Grow(after, 20_000);
         Assert.That(Db(after).StepsTaken, Is.GreaterThan(steps), "and still grows");
         Assert.That(after.GetDataBlob<ShipInfoDB>().Design, Is.SameAs(body), "in place");
     }
@@ -83,14 +83,14 @@ public class ThrumbroodSliceBTests
         var parts = db.Organs.ToDictionary(o => o.Id, o => Part(creature, o.Id)!.Design.MassPerUnit);
         double area = ThrumbroodOrgans.SolarPanels(creature).Sum(p => p.Area_m2);
 
-        ThrumbroodGrowth.Feed(creature, 0.10 * db.OrganMassAtLastStep_kg);
+        ThrumbroodGrowth.Grow(creature, 0.10 * db.OrganMassAtLastStep_kg);
 
         Assert.That(db.StepsTaken, Is.EqualTo(steps));
         Assert.That(db.Organs.ToDictionary(o => o.Id, o => Part(creature, o.Id)!.Design.MassPerUnit), Is.EqualTo(parts));
         Assert.That(ThrumbroodOrgans.SolarPanels(creature).Sum(p => p.Area_m2), Is.EqualTo(area));
         Assert.That(Mass(creature), Is.EqualTo(Body(creature).SupportMassKg + db.OrganMass_kg).Within(1e-6), "the meal is in the mass");
 
-        ThrumbroodGrowth.Feed(creature, 0.16 * db.OrganMassAtLastStep_kg); // 26 % in all
+        ThrumbroodGrowth.Grow(creature, 0.16 * db.OrganMassAtLastStep_kg); // 26 % in all
 
         Assert.That(db.Stage, Is.EqualTo(3), "no trigger: this is the growth rule");
         Assert.That(db.StepsTaken, Is.EqualTo(steps + 1));
@@ -107,7 +107,7 @@ public class ThrumbroodSliceBTests
         var db = Db(creature);
         int steps = db.StepsTaken;
 
-        ThrumbroodGrowth.Feed(creature, s.Settings.StageThresholds_kg[3] - db.GrowthMass_kg);
+        ThrumbroodGrowth.Grow(creature, s.Settings.StageThresholds_kg[3] - db.GrowthMass_kg);
 
         Assert.That(db.Stage, Is.EqualTo(4));
         Assert.That(db.StepsTaken, Is.EqualTo(steps + 1));
@@ -166,7 +166,7 @@ public class ThrumbroodSliceBTests
         float mean = (0.2f + 0.4f + (plates.Count - 2)) / plates.Count;
         var outline = Body(creature).Layout!.ArmorOutlineM;
 
-        ThrumbroodGrowth.Feed(creature, Db(creature).OrganMass_kg); // doubles it: a step, the body grows
+        ThrumbroodGrowth.Grow(creature, Db(creature).OrganMass_kg); // doubles it: a step, the body grows
         Assume.That(Body(creature).Layout!.ArmorOutlineM.Equals(outline), Is.False, "the outline changed");
 
         var after = ShipSceneBuilder.Build(creature).Slices.SelectMany(sl => sl.Blocks)

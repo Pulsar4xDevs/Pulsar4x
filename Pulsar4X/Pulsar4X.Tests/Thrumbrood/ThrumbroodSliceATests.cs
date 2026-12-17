@@ -51,7 +51,7 @@ public class ThrumbroodSliceATests
         double lostMass = Organ(creature, "ion-drive").Mass_kg;
         double living = Db(creature).OrganMass_kg;
 
-        ThrumbroodGrowth.Feed(creature, 2_000);
+        ThrumbroodGrowth.Grow(creature, 2_000);
 
         Assert.That(Organ(creature, "ion-drive").Mass_kg, Is.EqualTo(lostMass));
         Assert.That(Db(creature).OrganMass_kg, Is.EqualTo(living + 2_000).Within(1e-6), "all of the meal went to living organs");
