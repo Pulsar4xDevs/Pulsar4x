@@ -1352,5 +1352,64 @@
       "VapourHeatCapacity": 516,
       "Source": "Magnesium oxide, periclase (what magnesium burns to). CRC Handbook of Chemistry and Physics, 97th ed.: molar mass 40.30 g/mol, density 3580, melting 3125 K, boiling about 3870 K, dHf -601.6 kJ/mol; cp 37.2 J/(mol K). Heat of fusion 77 kJ/mol (NIST-JANAF; verify); vaporisation about 630 kJ/mol (verify). E 300 GPa, conductivity 45 W/(m K) (polycrystalline, 30 to 60), strength 100 MPa and compressive 1.4 GPa, emissivity 0.55, melt density 3000 and cp 1400 are estimates (verify). Sound speed sqrt(E/rho). White: reflectivity 0.8. Vapour cv 2.5 R/M."
     }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "thrumbrood-chitin",
+      "PartMatID": 39,
+      "Density": 1400,
+      "ThermalCapacity": 1500,
+      "ThermalConductivity": 0.3,
+      "MeltingPoint": 520,
+      "MeltingZeroPoint": 520,
+      "YieldStrength": 60000000,
+      "TensileStrength": 70,
+      "YoungsModulus": 10000000000,
+      "FractureStrain": 0.01,
+      "CompressiveStrength": 120000000,
+      "BoilingPoint": 650,
+      "LatentHeatFusion": 150000,
+      "LatentHeatVaporisation": 1500000,
+      "SoundSpeed": 2700,
+      "Emissivity": 0.9,
+      "MolarMass": 0.203,
+      "LiquidDensity": 1200,
+      "LiquidHeatCapacity": 2000,
+      "LiquidConductivity": 0.2,
+      "VapourHeatCapacity": 1200,
+      "HeatOfCombustion": 17000000,
+      "IgnitionTemperature": 600,
+      "StoichO2PerKg": 1.2,
+      "Source": "Thrumbrood chitin (the creatures' carapace, mandibles and spines). Placeholder numbers for Tweaker, loosely after insect cuticle and dry chitin: density 1400 kg/m^3, stiff (E 10 GPa) and brittle (strain at break 0.01), strength 60 to 70 MPa, compressive 120 MPa; it chars and decomposes rather than melting (melting and boiling stand for decomposition near 520 and 650 K); it burns like a polymer (heat of combustion 17 MJ/kg, about cellulose). Molar mass is the N-acetylglucosamine unit. Sound speed sqrt(E/rho). Not made by industry: grown or salvaged."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "thrumbrood-tissue",
+      "PartMatID": 40,
+      "Density": 1050,
+      "ThermalCapacity": 3500,
+      "ThermalConductivity": 0.5,
+      "MeltingPoint": 273,
+      "MeltingZeroPoint": 273,
+      "YieldStrength": 100000,
+      "TensileStrength": 0.2,
+      "YoungsModulus": 1000000,
+      "FractureStrain": 0.5,
+      "CompressiveStrength": 200000,
+      "BoilingPoint": 373,
+      "LatentHeatFusion": 300000,
+      "LatentHeatVaporisation": 2000000,
+      "SoundSpeed": 1540,
+      "Emissivity": 0.95,
+      "MolarMass": 0.018,
+      "LiquidDensity": 1050,
+      "LiquidHeatCapacity": 3500,
+      "LiquidConductivity": 0.5,
+      "VapourHeatCapacity": 1400,
+      "Source": "Thrumbrood soft tissue (organs, gut, biomass). Placeholder numbers for Tweaker, after animal soft tissue, mostly water: density 1050 kg/m^3, heat capacity 3500 J/(kg K) and conductivity 0.5 W/(m K) (water-like), almost no yield strength (0.1 MPa); melting and boiling as water; sound speed 1540 m/s (soft tissue, ultrasound value); vapour as steam. It does not burn. Not made by industry: grown or salvaged."
+    }
   }
 ]

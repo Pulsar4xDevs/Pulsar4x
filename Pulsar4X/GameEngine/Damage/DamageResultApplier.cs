@@ -9,6 +9,7 @@ using Pulsar4X.Modding;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
+using Pulsar4X.Thrumbrood;
 
 namespace Pulsar4X.Damage;
 
@@ -31,7 +32,7 @@ public static class DamageResultApplier
 {
     /// <summary>
     /// Sets each reported slot's health (slots the ship does not have are ignored, except armour plates, "armor.*", and structural supports, "support.*", which go to <see cref="ShipArmorDamageDB"/>), removes components at 0 health,
-    /// destroys the ship when none are left, else recalculates it. A cancelled or failed result changes nothing.
+    /// destroys the ship when none are left (or, for a Thrumbrood creature, when its kill rule says it is dead: <see cref="ThrumbroodBody.IsDead"/>), else recalculates it. A cancelled or failed result changes nothing.
     /// First, while every tank is still aboard, the contents the engine reports lost come off the ship's stores (<see cref="TakeContentsLost"/>).
     /// The structure it reports burned is counted (<see cref="DamageApplication.StructureLostKg"/>) but not taken off the ship: a fire
     /// damages components through their health, and the ship keeps its dry mass.
@@ -86,9 +87,19 @@ public static class DamageResultApplier
             damaged += blastDamaged;
         }
 
-        // A colony outlives its installations: only a ship (or another body of parts) goes with its last one.
-        if (instances.AllComponents.Count == 0 && !ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+        // A Thrumbrood creature marks the organs this hit took as lost, then dies by its kill rule as a ship dies with its last part.
+        bool creatureDead = false, organLost = false;
+        if (ship.TryGetDataBlob<ThrumbroodDB>(out var creature))
         {
+            organLost = ThrumbroodOrgans.MarkLost(ship, creature);
+            creatureDead = ThrumbroodBody.IsDead(ship, creature, checkStarving: false);
+        }
+
+        // A colony outlives its installations: only a ship (or another body of parts) goes with its last one.
+        if ((instances.AllComponents.Count == 0 || creatureDead) && !ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+        {
+            if (creature != null)
+                ThrumbroodBody.ForgetBody(ship);
             if (ship.HasDataBlob<ShipInfoDB>())
                 ShipFactory.DestroyShip(ship);
             else
@@ -107,6 +118,9 @@ public static class DamageResultApplier
             ReCalcProcessor.ReCalcAbilities(ship);
             ship.Manager.Game.ProcessorManager.RecalcEntity(ship);
         }
+        // A creature that lost an organ and lives closes up: a growth step, once the whole result is on.
+        if (organLost)
+            ThrumbroodBody.OrganLost(ship, creature!);
         return new DamageApplication(result, damaged, disabled, destroyed, false, lost, structureLost, cookOffs);
     }
 

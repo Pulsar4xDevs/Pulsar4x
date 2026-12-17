@@ -399,5 +399,50 @@
         "FuelType": "electric"
       }
     }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "thrumbrood-chitin",
+      "Name": "Thrumbrood Chitin",
+      "Description": "The hard shell of a Thrumbrood creature: its carapace, mandibles and spines. Grown, never made; only a creature or a salvor gets it.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "thrumbrood-chitin",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000714,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "thrumbrood-tissue",
+      "Name": "Thrumbrood Tissue",
+      "Description": "The soft tissue of a Thrumbrood creature. Grown, never made; only a creature or a salvor gets it.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "thrumbrood-tissue",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000952,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "thrumbrood-biomass",
+      "Name": "Thrumbrood Biomass",
+      "Description": "Food a Thrumbrood creature keeps in its stores: its propellant and the stuff its spines are grown from. Grown, never made.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "thrumbrood-tissue",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000952,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0
+    }
   }
 ]

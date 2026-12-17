@@ -551,6 +551,11 @@ namespace Pulsar4X.Engine
             // A design the data no longer ships (the Regolith Mine) is marked obsolete: built copies keep working, none are built anew.
             Pulsar4X.Industry.ObsoleteDesigns.AfterLoad(loadedGame);
 
+            // Each Thrumbrood creature's body design is on no design list, so the faction's own link-up above misses it.
+            foreach (var faction in loadedGame.Factions.Values)
+                if (faction.TryGetDataBlob<Pulsar4X.Thrumbrood.ThrumbroodFactionDB>(out var brood))
+                    brood.LinkBodies();
+
             // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
             Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
 

@@ -28,6 +28,9 @@ public static class ThrumbroodFactory
         info.Data.Unlock(settings.ArmorId);
         var armor = info.Data.Armor[settings.ArmorId];
         info.Data.Unlock(armor.ResourceID); // the design looks up the armour's material for its mass
+        info.Data.Unlock(settings.ChitinId); // what the organs are made of, for cargo and reloads
+        info.Data.Unlock(settings.TissueId);
+        info.Data.Unlock(settings.BiomassId); // what the stores hold and the drive burns
         var larva = new ShipDesign(info, settings.LarvaDesignName, new List<(ComponentDesign design, int count)>(),
             (armor, settings.ArmorThickness));
         larva.Initialise(info);
@@ -53,7 +56,7 @@ public static class ThrumbroodFactory
         larva.SetDataBlob(db);
         ThrumbroodGrowth.FireTrigger(db, factionDB.Settings, 1);
         ThrumbroodOrgans.Sync(larva, db, factionDB.Settings);
-        ThrumbroodGrowth.UpdateMass(larva, db, factionDB.Settings);
+        ThrumbroodBody.Step(larva, db, factionDB.Settings); // its own body, from birth
         return larva;
     }
 
