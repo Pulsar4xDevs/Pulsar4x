@@ -376,6 +376,15 @@ namespace Pulsar4X.Client
             return edited;
         }
 
+        /// <summary>Developer-only (autotests): shows the 3D view, expanded.</summary>
+        internal void AutotestShow3D()
+        {
+            _show3D = true;
+            Expanded = true;
+        }
+
+        internal Model3DView AutotestView3D => _view3D;
+
         /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
         void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)
         {
@@ -388,8 +397,10 @@ namespace Pulsar4X.Client
             bool otherDesign = _model3DDesignId != design.UniqueID;
             if (_model3D == null || !ReferenceEquals(_model3DLayout, layout) || armor != _model3DArmor || otherDesign)
             {
+                long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 var scene = ShipSceneBuilder.BuildForDesign(design, data);
                 _model3D = scene != null ? DesignModel3D.From(scene) : null;
+                FrameStages.Add("designer.scene-build", stage);
                 _model3DLayout = layout;
                 _model3DArmor = armor;
                 _model3DDesignId = design.UniqueID;

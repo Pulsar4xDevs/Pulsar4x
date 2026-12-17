@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Damage;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Ships;
+
+namespace Pulsar4X.Client
+{
+    public sealed partial class DevAutotest
+    {
+        /// <summary>
+        /// With <see cref="Flag"/>: the designer-fixes job's frame timing and screenshots (<see cref="DesignerFixesScript"/>): the
+        /// Truman and the Pella in the ship designer's 3D view and in the Hit Replay's 3D X-ray, each still and orbiting.
+        /// </summary>
+        public const string DesignerFixesFlag = "--dev-autotest-designer-fixes";
+
+        static bool DesignerFixesFrom() => Environment.GetCommandLineArgs().Any(a => string.Equals(a, DesignerFixesFlag, StringComparison.OrdinalIgnoreCase));
+
+        const int TimedFrames = 90;
+
+        /// <summary>
+        /// <see cref="TimedFrames"/> frames with <paramref name="perFrame"/> before each (a camera orbit, or nothing): logs the whole
+        /// frame's time, its frame rate and each timed stage (<see cref="FrameStages"/>).
+        /// </summary>
+        IEnumerable<int> TimeFrames(string label, Action perFrame)
+        {
+            yield return SettleFrames;
+            FrameStages.Enabled = true;
+            FrameStages.Reset();
+            var clock = Stopwatch.StartNew();
+            for (int f = 0; f < TimedFrames; f++)
+            {
+                perFrame();
+                yield return 0;
+            }
+            double ms = clock.Elapsed.TotalMilliseconds / TimedFrames;
+            Log(FormattableString.Invariant($"Frame time, {label}: {ms:0.00} ms a frame ({1000 / ms:0.0} fps). Stages: ") + FrameStages.Report(TimedFrames));
+            FrameStages.Enabled = false;
+        }
+
+        /// <summary>
+        /// The designer-fixes play test (<see cref="DesignerFixesFlag"/>), in the MCRN Flashpoint start: the Truman and the Pella in the
+        /// ship designer's 3D view (the Ship Design window, expanded; a design the player does not own in the autotest window's layout
+        /// editor), then each given the DamageSim3D test hit and shown in the Hit Replay's 3D X-ray; each timed still and orbiting,
+        /// with screenshots.
+        /// </summary>
+        IEnumerable<int> DesignerFixesScript()
+        {
+            // Timed full screen size, as a player would use the designer (the window starts at 1280 x 720).
+            _window.Maximize();
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            Log(FormattableString.Invariant($"Window {_window.Width} x {_window.Height}, renderer {SDL3.SDL.GetRendererName(_window.Renderer)}"));
+            _state.GameSettings.ShowTutorial = false; // not saved: the run never saves settings
+            Log($"Starting {Scenario}");
+            var activation = lifecycle.QuickstartScenario(Scenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            var game = lifecycle.Game!;
+            game.Settings.EnforceSingleThread = true;
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 30;
+            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+                comms.SetActive(false);
+            var data = game.StartingGameData;
+            int player = lifecycle.Faction?.Id ?? -1;
+            Log("Frame timing: " + string.Join(", ", Environment.GetCommandLineArgs().Skip(1)));
+
+            (ShipDesign Design, Entity Owner)? Find(string name)
+            {
+                foreach (var f in game.Factions.Values)
+                    if (f.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.FirstOrDefault(d => d.Name == name) is { } d)
+                        return (d, f);
+                return null;
+            }
+
+            // ---- the ship designer's 3D view ----
+            foreach (var (name, tag) in new[] { ("Truman-class Dreadnought", "truman"), ("Pella-class Raider", "pella") })
+            {
+                if (Find(name) is not var (design, owner))
+                {
+                    Log($"No design {name}");
+                    continue;
+                }
+                Model3DView view;
+                var info = owner.GetDataBlob<FactionInfoDB>();
+                if (owner.Id == player)
+                {
+                    Designer3DAutotestWindow.GetInstance().SetActive(false);
+                    var designer = ShipDesignWindow.GetInstance();
+                    designer.SetActive();
+                    view = designer.AutotestOpen3D(design);
+                }
+                else
+                {
+                    if (_state.TryGetUniqueWindow<ShipDesignWindow>(out var designer))
+                        designer.SetActive(false);
+                    var window = Designer3DAutotestWindow.GetInstance();
+                    window.SetActive();
+                    var copy = design.Clone(info);
+                    copy.Recalculate(info);
+                    window.ShowPlan(copy, data, info);
+                    window.Editor.AutotestShow3D();
+                    view = window.Editor.AutotestView3D;
+                }
+                Log($"{name}: {design.Components.Sum(c => c.count)} parts, in the {(owner.Id == player ? "Ship Design window" : "autotest window's layout editor")}");
+                yield return SettleFrames;
+                view.Camera.SetView(215f, 25f);
+                foreach (var wait in TimeFrames($"{name} designer 3D, still", () => { }))
+                    yield return wait;
+                foreach (var wait in TimeFrames($"{name} designer 3D, orbiting", () => view.Camera.Orbit(4f, 0f)))
+                    yield return wait;
+                float distance = view.Camera.Distance;
+                view.Camera.Distance = distance * 0.35f;
+                foreach (var wait in TimeFrames($"{name} designer 3D, close, orbiting", () => view.Camera.Orbit(4f, 0f)))
+                    yield return wait;
+                view.Camera.Distance = distance;
+                foreach (var (shot, yaw, pitch) in new[] { ("iso", 215f, 25f), ("side", 90f, 5f) })
+                {
+                    view.Camera.SetView(yaw, pitch);
+                    yield return SettleFrames;
+                    Shot($"{tag}-designer-{shot}");
+                    yield return 2;
+                }
+            }
+            if (_state.TryGetUniqueWindow<ShipDesignWindow>(out var open))
+                open.SetActive(false);
+            Designer3DAutotestWindow.GetInstance().SetActive(false);
+
+            // ---- the Hit Replay's 3D X-ray ----
+            var viewer = DamageReplayWindow.GetInstance();
+            viewer.SetActive();
+            yield return SettleFrames;
+            foreach (var (name, tag) in new[] { ("Pella-class Raider", "pella"), ("Truman-class Dreadnought", "truman") })
+            {
+                if (Find(name) is not var (design, owner))
+                    continue;
+                var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+                    .First().GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+                var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+                               .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault()
+                           ?? ShipFactory.CreateShip(design, owner, planet, name + " (X-ray)");
+                var scene = ShipSceneBuilder.Build(ship);
+                var hits = DamageSim3DTestHit.Hits(DamageReplayRecord.SnapshotOf(scene).WidthM);
+                string? problem = viewer.AutotestRunTestHit(ship, hits);
+                var model = DamageSim3DTestHit.LastResult?.Replay?.Model;
+                Log(FormattableString.Invariant($"{name} replay: {problem ?? "ok"}, model {model?.Plates.Count} plates, {model?.Modules.Count} modules, {model?.Modules.Sum(m => m.Solids?.Count ?? 0)} solids"));
+                if (!viewer.AutotestMaximised)
+                    viewer.AutotestToggleMaximised();
+                viewer.AutotestShowTab("3D X-ray");
+                viewer.AutotestSetStep(-1);
+                yield return SettleFrames;
+                viewer.AutotestXRayView(215f, 25f);
+                foreach (var wait in TimeFrames($"{name} damage replay, still", () => { }))
+                    yield return wait;
+                foreach (var wait in TimeFrames($"{name} damage replay, orbiting", () => viewer.AutotestXRayOrbit(4f, 0f)))
+                    yield return wait;
+                viewer.AutotestXRayView(215f, 25f, 0.35f);
+                foreach (var wait in TimeFrames($"{name} damage replay, close, orbiting", () => viewer.AutotestXRayOrbit(4f, 0f)))
+                    yield return wait;
+                viewer.AutotestXRayView(215f, 25f, 1 / 0.35f);
+                viewer.AutotestXRayView(215f, 25f);
+                yield return SettleFrames;
+                Shot($"{tag}-replay-iso");
+                yield return 2;
+            }
+        }
+    }
+}
