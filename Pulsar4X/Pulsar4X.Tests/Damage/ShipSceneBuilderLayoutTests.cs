@@ -139,7 +139,7 @@ public class ShipSceneBuilderLayoutTests
     /// they all stand at the hull's diameter.
     /// </summary>
     [Test]
-    public void EachComponentsZoneSolids_FitUnderTheHull_AndHoldItsDesignVolume_OrAStoreItsStore_UnlessAtTheCap()
+    public void EachComponentsZoneSolids_FitUnderTheHull_AndHoldItsDesignVolume_UnlessAtTheCap()
     {
         var design = DesignWith(IsFuelTank);
         var ship = NewShip(design);
@@ -187,14 +187,6 @@ public class ShipSceneBuilderLayoutTests
                 if (atCap)
                     Assert.That(store ? solids[contentsZone!.Id].VolumeM3 : sum, Is.LessThanOrEqualTo((store ? component.GetAttribute<CargoStorageAtb>().MaxVolume : component.VolumePerUnit) * (1 + 1e-6)),
                         $"{component.Name}: at the hull's diameter, at most its volume");
-                else if (store)
-                {
-                    // All-in-3d phase B: a store is built from the inside out: its contents solid holds what the store holds.
-                    kept++;
-                    double held = component.GetAttribute<CargoStorageAtb>().MaxVolume;
-                    Assert.That(solids[contentsZone!.Id].VolumeM3, Is.EqualTo(held).Within(1e-5 * held), $"{component.Name}: its contents solid holds its store");
-                    Assert.That(sum, Is.GreaterThan(held), $"{component.Name}: its walls stand round its contents");
-                }
                 else if (solids.Values.Any(v => Math.Abs(v.CenterM.Z) > 1e-6))
                 {
                     // Designer-3d item 6: a copy stacked round the axis is made square in section, back toward its design volume
@@ -217,31 +209,40 @@ public class ShipSceneBuilderLayoutTests
     }
 
     /// <summary>
-    /// All-in-3d phase B: a full tank of every fuel holds, as its 3D contents, the store's volume at the fuel's PartMat density
-    /// (ntp was 360 kg/m^3 against its lh2 PartMat's 70.85, so its contents were a sixth too dense for the solid).
+    /// Designer-fixes item 5: a tank is exactly its design volume, full or not; its fuel fills the share of its contents zone that the
+    /// store is full, from the aft end (a full tank fills it, a half-full one half of it by volume).
     /// </summary>
     [TestCase("ntp")]
     [TestCase("methalox")]
     [TestCase("hydrolox")]
-    public void AFullTank_ItsContentsFillItsContentsSolid(string fuelId)
+    public void ATank_IsItsDesignVolume_AndItsFuelFillsAsMuchOfItsInsideAsTheStoreIsFull(string fuelId)
     {
         var design = DesignWith(IsFuelTank);
-        var ship = NewShip(design);
-        var cargo = Blob<CargoStorageDB>(ship);
-        double capacity = cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume;
-        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(capacity);
-        var fuel = _game.StartingGameData.ProcessedMaterials[fuelId];
-        long units = (long)Math.Floor(capacity / fuel.VolumePerUnit);
-        Assert.That(cargo.AddCargoByUnit(fuel, units), Is.EqualTo(units));
-        var scene = ShipSceneBuilder.Build(ship);
-        var materials = scene.Materials.ToDictionary(m => m.Key);
-        var tanks = scene.Geometry3D!.Modules.Where(v => v.Contents == BlockContents.Fuel && v.MassKg > 0).GroupBy(v => v.SlotId).ToList();
-        Assert.That(tanks, Is.Not.Empty);
-        foreach (var tank in tanks)
+        foreach (double fullness in new[] { 1.0, 0.5 })
         {
-            double solid = tank.Sum(v => v.VolumeM3!.Value);
-            double liquid = tank.Sum(v => v.MassKg / materials[v.MaterialKey].DensityKgM3);
-            Assert.That(liquid, Is.EqualTo(solid).Within(0.02 * solid), $"{tank.Key}: the fuel at its PartMat density fills the contents solid");
+            var ship = NewShip(design);
+            var cargo = Blob<CargoStorageDB>(ship);
+            double capacity = cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume;
+            cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(capacity);
+            var fuel = _game.StartingGameData.ProcessedMaterials[fuelId];
+            long units = (long)Math.Floor(fullness * capacity / fuel.VolumePerUnit);
+            Assert.That(cargo.AddCargoByUnit(fuel, units), Is.EqualTo(units));
+            var scene = ShipSceneBuilder.Build(ship);
+            var tankSlots = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).ToList();
+            Assert.That(tankSlots, Is.Not.Empty);
+            foreach (var (slot, instance) in tankSlots)
+            {
+                var volumes = scene.Geometry3D!.Modules.Where(v => v.SlotId == slot).ToList();
+                double tank = volumes.GroupBy(v => v.ZoneId).Sum(g => g.First().Solid!.VolumeM3);
+                Assert.That(tank, Is.EqualTo(instance.Design.VolumePerUnit).Within(1e-6 * tank), $"{slot}: the tank is its design volume");
+                var fuelVolumes = volumes.Where(v => v.Contents == BlockContents.Fuel && v.MassKg > 0).ToList();
+                double inside = fuelVolumes.First().Solid!.VolumeM3;
+                double filled = fuelVolumes.Sum(v => v.VolumeM3!.Value);
+                double share = ShipSceneBuilder.FillOf(ShipSceneBuilder.StoredGoods(new MaterialTable(_game.StartingGameData), cargo, instance.Design, 1)!, instance.Design);
+                Assert.That(share, Is.EqualTo(fullness).Within(0.15), $"{slot}: the store is {fullness:P0} full");
+                Assert.That(filled, Is.EqualTo(share * inside).Within(1e-6 * inside), $"{slot}: the fuel fills that share of the contents zone");
+                Assert.That(fuelVolumes.Min(v => v.SpanFrom), Is.EqualTo(0), "from the aft end");
+            }
         }
     }
 
@@ -263,9 +264,9 @@ public class ShipSceneBuilderLayoutTests
             Assert.That(methane.Solid, Is.SameAs(lox.Solid), "one contents solid, two parts of it");
             Assert.That(methane.SpanFrom, Is.EqualTo(0));
             Assert.That(methane.SpanTo, Is.EqualTo(lox.SpanFrom));
-            Assert.That(lox.SpanTo, Is.EqualTo(1));
-            Assert.That(methane.VolumeM3! / methane.Solid!.VolumeM3, Is.EqualTo(fuelShare).Within(1e-6), "the fuel aft, by its volume share");
-            Assert.That(methane.VolumeM3! + lox.VolumeM3!, Is.EqualTo(methane.Solid.VolumeM3).Within(1e-9));
+            // 1000 units fill a little of a big tank: the two parts fill that much of the contents zone (designer-fixes item 5).
+            Assert.That(lox.SpanTo, Is.LessThan(1));
+            Assert.That(methane.VolumeM3! / (methane.VolumeM3! + lox.VolumeM3!), Is.EqualTo(fuelShare).Within(1e-6), "the fuel aft, by its volume share");
         }
     }
 

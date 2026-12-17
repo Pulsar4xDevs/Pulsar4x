@@ -157,19 +157,11 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// The volume a part's solids hold in a ship: its design volume (at least <see cref="MinSlotVolumeM3"/>), except a store
-        /// with a contents zone, which is built from the inside out (all-in-3d phase B): its contents solid holds the store's
-        /// volume and its walls stand round it, so a full tank's goods fill their solid at their own density.
+        /// The volume a part's solids hold in a ship: its design volume (at least <see cref="MinSlotVolumeM3"/>). A store is its design
+        /// volume too, walls and all; what it holds fills part of its contents zone (<see cref="Pulsar4X.Damage.ShipSceneBuilder"/>).
         /// </summary>
         public static double OwnVolumeOf(ComponentDesign design, ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms)
-        {
-            double volume = Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
-            int contents = shape.Zones.FindIndex(z => z.Contents != null);
-            if (contents < 0 || !design.TryGetAttribute<CargoStorageAtb>(out var store) || !(store.MaxVolume > 0))
-                return volume;
-            double share = Pulsar4X.Damage.ZoneSolids.OwnShare(shape, forms, contents);
-            return share > 0 ? store.MaxVolume / share : volume;
-        }
+            => Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
 
         /// <summary>What a component is for, from its attributes. The first match wins, in the order below.</summary>
         public static CoreCategory CategoryOf(ComponentDesign design)

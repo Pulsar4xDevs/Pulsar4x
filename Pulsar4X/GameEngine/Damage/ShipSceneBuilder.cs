@@ -463,7 +463,7 @@ public static class ShipSceneBuilder
         var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, ownVolume, cap, depth);
         // Inside out (all-in-3d phase B), for a missile's stores: the contents solid holds the store's volume and the walls stand
         // round it, so the solids are sized from the contents, not the design volume; they hold less only where they meet the cap.
-        // A ship's store is sized the same way, uncapped, by ShipDesignLayout.OwnVolumeOf (the layout gives it that size).
+        // A ship's store is its design volume (ShipDesignLayout.OwnVolumeOf); its goods fill part of the contents zone (below).
         int contentsZone = shape.Zones.FindIndex(z => z.Contents != null);
         if (capped && contentsZone >= 0 && component.TryGetAttribute<CargoStorageAtb>(out var store) && store.MaxVolume > 0)
         {
@@ -519,19 +519,21 @@ public static class ShipSceneBuilder
             }
             if (zone.Contents != null && goods != null)
             {
-                // A bipropellant's fuel and oxidiser lie one after the other along the zone, aft to fore, each over its volume share:
-                // in the plan by length, in 3D cut where the solid's volume matches.
+                // The goods fill the zone from its aft end as far as the store is full (a full store fills it; the tank itself
+                // never changes size). A bipropellant's fuel and oxidiser lie one after the other, aft to fore, each over its volume
+                // share: in the plan by length, in 3D cut where the solid's volume matches.
+                double fill = FillOf(goods, component);
                 double from = 0, cut = 0;
                 foreach (var part in goods)
                 {
-                    var piece = new ShapeZone { Side = zone.Side, X = zone.X + zone.W * from, W = zone.W * part.VolumeShare, H = zone.H };
+                    var piece = new ShapeZone { Side = zone.Side, X = zone.X + zone.W * fill * from, W = zone.W * fill * part.VolumeShare, H = zone.H };
                     from += part.VolumeShare;
                     materials[part.Material.Key] = part.Material;
-                    var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, goods.Count > 1 ? ZoneBounds(placement, piece) : bounds,
+                    var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, ZoneBounds(placement, piece),
                         part.Material.Key, BondKind.Loose, part.Kind, part.Mass);
                     blocks.Add(contents);
                     stored.Add(contents);
-                    double next = goods.Count > 1 && from < 1 - 1e-12 ? ZoneSolids.CutAt(solid, from) : 1;
+                    double next = from < 1 - 1e-12 || fill < 1 - 1e-12 ? ZoneSolids.CutAt(solid, fill * Math.Min(1, from)) : 1;
                     var volume = ZoneSolids.Module(contents, zone.Id, solid, cut, next);
                     cut = next;
                     volumes.Add(volume);
@@ -540,6 +542,18 @@ public static class ShipSceneBuilder
                 goods = null; // the goods go in the first contents zone
             }
         }
+    }
+
+    /// <summary>
+    /// How full <paramref name="component"/>'s store is, 0..1: its goods' volume (each at its own density) over the volume it holds.
+    /// The share of its contents zone the goods fill.
+    /// </summary>
+    internal static double FillOf(List<StoredPart> goods, ComponentDesign component)
+    {
+        if (!component.TryGetAttribute<CargoStorageAtb>(out var atb) || !(atb.MaxVolume > 0))
+            return 1;
+        double volume = goods.Sum(g => g.Material.DensityKgM3 > 0 ? g.Mass / g.Material.DensityKgM3 : 0);
+        return Math.Clamp(volume / atb.MaxVolume, 0, 1);
     }
 
     /// <summary>

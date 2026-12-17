@@ -97,10 +97,9 @@ public class ComponentShapeTests
     }
 
     /// <summary>
-    /// Test 2: every placed part's solids hold its design volume (at least the smallest slot's); a store with a contents zone is
-    /// built from the inside out: its contents solid holds the store's volume, its walls round it
-    /// (<see cref="ShipDesignLayout.OwnVolumeOf"/>; a design's stores are empty, so its walls hold the rest; a full tank's contents
-    /// are checked in ShipSceneBuilderLayoutTests.AFullTank_ItsContentsFillItsContentsSolid). Its mass is its design mass.
+    /// Test 2: every placed part's solids hold its design volume (at least the smallest slot's), a store included, walls and all
+    /// (designer-fixes item 5: a store is no longer built round its contents; a design's stores are empty, so the zones drawn hold
+    /// their share of it; a full tank's contents are checked in ShipSceneBuilderLayoutTests). Its mass is its design mass.
     /// </summary>
     [Test]
     public void EveryPlacedPart_HoldsItsDesignVolume()
@@ -120,18 +119,12 @@ public class ComponentShapeTests
                 bool thruster = part.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
                 var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
                 double own = ShipDesignLayout.OwnVolumeOf(part, shape, forms);
-                var contents = shape.Zones.FirstOrDefault(z => z.Contents != null);
-                bool store = contents != null && part.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.MaxVolume > 0;
-                if (!store && !Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
+                if (!Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
                     failures.Add($"{name}: own volume {own:0.###} is not its design volume {part.VolumePerUnit:0.###}");
-                // A design's scene has its stores empty (no contents block): the zones drawn hold their share of its own volume.
-                double max = store ? part.GetAttribute<CargoStorageAtb>().MaxVolume : 0;
                 var drawn = modules.Select(m => m.ZoneId).ToHashSet();
                 double expected = own * shape.Zones.Select((z, i) => drawn.Contains(z.Id) ? ZoneSolids.OwnShare(shape, forms, i) : 0).Sum();
-                if (store && !drawn.Contains(contents!.Id) && !Near(own - expected, max))
-                    failures.Add($"{name}: its contents zone would hold {own - expected:0.###} m3, its store {max:0.###} m3");
                 if (!Near(held, expected))
-                    failures.Add($"{name}: its solids hold {held:0.###} m3, its own volume is {own:0.###} m3 (store {max:0.###} m3)");
+                    failures.Add($"{name}: its solids hold {held:0.###} m3, its own volume is {own:0.###} m3");
             }
             foreach (var module in scene.Modules!.Where(m => !ShipSupports.IsSupportSlot(m.SlotId)))
             {
