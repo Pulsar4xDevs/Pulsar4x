@@ -2,6 +2,10 @@
 
 Status: proposal 2026-12-18 (job thrumbrood-review-1218, branch `thrumbrood-review-1218` from DamageBranch `4ed8d7a4c`). Review and proposal only: no game code changed. It extends [thrumbrood.md](thrumbrood.md) (slices 1–2 built, slices 4–6 not built). Nothing here is to be built until Jon picks the slices and answers or accepts the open questions at the end.
 
+**Update 2026-12-18:** Jon answered Q1, Q2, Q4, Q6, Q7, Q11–Q14 and Q17, and accepted the defaults for the rest. He also added a healing rule. The build plan for slices A, B, C and F (healing), and D after the salvage slices, is [thrumbrood-combat-plan.md](thrumbrood-combat-plan.md). The settled answers are listed at its top. Wrecks and salvage, which D builds on, are in [wrecks-salvage-proposal.md](wrecks-salvage-proposal.md). Where this proposal and the plan differ, the plan wins. The main differences:
+- regrowth is Jon's healing rule (plan, slice F), not "Regrowth (slice F)" in §3;
+- slice D is smaller, because the wreck entity is general salvage.
+
 Jon's ask (18 Dec 2026): "look over the thrumbrood, now we've got the mechanics of combat, damage, and ship design mostly worked out, we should be able to get them tooled up."
 
 Paths are relative to `Pulsar4X/`. "Read" means checked in the code. "Inferred" means reasoned from code that was read, not run.
