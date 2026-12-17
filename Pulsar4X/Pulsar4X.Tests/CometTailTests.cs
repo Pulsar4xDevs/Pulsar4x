@@ -6,22 +6,24 @@ using Pulsar4X.Orbital;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Comets job: a comet's coma and tails on the map. Full near perihelion, fading out to nothing between 1 and 4 AU from the star;
+/// Comets job: a comet's coma and tails on the map. Full near perihelion, fading out to nothing between 1.5 and 5 AU from the star;
 /// the ion tail points straight away from the star, and the dust tail bends back against the comet's motion. Visual only.
 /// </summary>
 [TestFixture]
 public class CometTailTests
 {
     [Test]
-    public void Activity_IsFullNearTheStar_AndGoneBeyondFourAu()
+    public void Activity_IsFullNearTheStar_AndGoneBeyondFiveAu()
     {
         Assert.That(CometTail.Activity(0.586), Is.EqualTo(1), "Halley at perihelion");
         Assert.That(CometTail.Activity(CometTail.FullActivityAu), Is.EqualTo(1));
         Assert.That(CometTail.Activity(CometTail.NoActivityAu), Is.EqualTo(0));
-        Assert.That(CometTail.Activity(5), Is.EqualTo(0));
+        Assert.That(CometTail.Activity(5.5), Is.EqualTo(0));
+        Assert.That(CometTail.Activity(2.5), Is.GreaterThan(0.6), "2.5 AU: still most of it");
+        Assert.That(CometTail.Activity(4.5), Is.LessThan(0.1), "4.5 AU: nearly gone");
         Assert.That(CometTail.Activity(35), Is.EqualTo(0), "Halley at aphelion");
         Assert.That(CometTail.Activity(double.PositiveInfinity), Is.EqualTo(0));
-        double mid = CometTail.Activity(2.5);
+        double mid = CometTail.Activity(3.25);
         Assert.That(mid, Is.GreaterThan(0.2).And.LessThan(0.8), "halfway out, about half");
         double last = 1;
         for (double au = 0.5; au <= 5; au += 0.1)
@@ -40,9 +42,9 @@ public class CometTailTests
         Assert.That(CometTail.ComaRadiusM(0.6), Is.EqualTo(CometTail.ComaMaxM).Within(1));
         Assert.That(CometTail.IonTailLengthM(2.5), Is.LessThan(CometTail.IonTailLengthM(1.5)));
         Assert.That(CometTail.DustTailLengthM(2.5), Is.LessThan(CometTail.IonTailLengthM(2.5)), "the dust tail is the shorter");
-        Assert.That(CometTail.IonTailLengthM(4.5), Is.EqualTo(0));
-        Assert.That(CometTail.DustTailLengthM(4.5), Is.EqualTo(0));
-        Assert.That(CometTail.ComaRadiusM(4.5), Is.EqualTo(0));
+        Assert.That(CometTail.IonTailLengthM(5.5), Is.EqualTo(0));
+        Assert.That(CometTail.DustTailLengthM(5.5), Is.EqualTo(0));
+        Assert.That(CometTail.ComaRadiusM(5.5), Is.EqualTo(0));
     }
 
     [Test]

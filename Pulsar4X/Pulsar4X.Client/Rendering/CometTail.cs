@@ -17,9 +17,9 @@ namespace Pulsar4X.Client.Rendering
     public sealed class CometTail
     {
         /// <summary>Inside this distance from the star (AU) the comet is fully active: longest tails, brightest coma.</summary>
-        public const double FullActivityAu = 1.0;
+        public const double FullActivityAu = 1.5;
         /// <summary>From this distance from the star (AU) the comet shows no coma or tails.</summary>
-        public const double NoActivityAu = 4.0;
+        public const double NoActivityAu = 5.0;
         /// <summary>The ion tail's length when fully active, AU.</summary>
         public const double IonTailMaxAu = 0.3;
         /// <summary>The dust tail's length when fully active, AU.</summary>
