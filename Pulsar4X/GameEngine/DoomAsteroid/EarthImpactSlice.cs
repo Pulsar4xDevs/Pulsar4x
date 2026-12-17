@@ -67,7 +67,8 @@ public static class EarthImpactSlice
         string summary = section == null
             ? $"Impact of the doom asteroid on {targetName}"
             : FormattableString.Invariant($"Impact of the doom asteroid on {targetName}: crater {section.FinalDiameterM / 1000:0.#} km across, {section.FinalDepthM:N0} m deep")
-              + (section.WaterDepthM > 0 ? FormattableString.Invariant($", under {section.WaterDepthM:N0} m of sea") : ", on land");
+              + (section.WaterDepthM > 0 ? FormattableString.Invariant($", under {section.WaterDepthM:N0} m of sea, floor speed {section.RockImpactSpeedMs:N0} m/s") : ", on land")
+              + (section.WaterTransientDiameterM > 0 ? FormattableString.Invariant($"; water cavity {section.WaterTransientDiameterM / 1000:0.#} km across, rim wave {section.RimWaveAmplitudeM:N0} m") : "");
         var record = new DamageReplayRecord(0, at, targetId, targetName, -1, EngineId, DamageStatus.Completed, null, scene, new[] { impact }, null,
             Array.Empty<DamageReplaySlot>(), 0, 0, false, summary)
         {

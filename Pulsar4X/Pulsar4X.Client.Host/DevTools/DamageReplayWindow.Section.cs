@@ -36,8 +36,12 @@ namespace Pulsar4X.Client
                 + $"{(s.IsComplex ? "Complex" : "Simple")} crater {Metres(s.FinalDiameterM)} across and {Metres(s.FinalDepthM)} deep "
                 + $"(transient {Metres(s.TransientDiameterM)}), rim {Metres(s.RimHeightM)}, "
                 + $"{(s.IsComplex ? "fallback" : "breccia lens")} {Metres(s.FallbackThicknessM)}, melt {s.MeltVolumeM3:G3} m³, ejecta {s.EjectaMassKg:G3} kg"
-                + (s.WaterDepthM > 0 ? $"; under {Metres(s.WaterDepthM)} of water, the rock reaches the floor at {s.RockImpactSpeedMs / 1000:0.##} km/s (drawn refilled)" : "")
-                + (s.RegolithM > 0 ? $"; regolith {Metres(s.RegolithM)}" : "") + ".");
+                + (s.WaterDepthM > 0 ? $"; under {Metres(s.WaterDepthM)} of water, the rock reaches the floor at {s.RockImpactSpeedMs / 1000:0.##} km/s (drawn with the transient water cavity and rim wave)" : "")
+                + (s.RegolithM > 0 ? $"; regolith {Metres(s.RegolithM)}" : "")
+                + (s.WaterTransientDiameterM > 0 ? $". Water cavity {Metres(s.WaterTransientDiameterM)} across and {Metres(s.WaterTransientDepthM)} deep"
+                    + (s.WaterCavityReachesSeaFloor ? " (reaches the sea floor)" : "")
+                    + $", rim wave up to {Metres(s.RimWaveAmplitudeM)} at {Metres(s.RimWavePeakRadiusM)}"
+                    + (s.CollapseWaveAmplitudeM > 0 ? $", collapse wave up to {Metres(s.CollapseWaveAmplitudeM)}" : "") : "") + ".");
             if (s.Invalid.Length > 0)
                 ImGui.TextColored(new Vector4(1, 0.7f, 0.3f, 1), "Outside DamageSim3D's fitted range: " + s.Invalid);
             ImGui.TextDisabled("DamageSim3D body scene 3 (closed form, Collins et al. 2005): a picture of the crater; the damage is the colony model's.");

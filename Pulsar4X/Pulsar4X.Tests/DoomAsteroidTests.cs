@@ -258,11 +258,16 @@ public class DoomAsteroidTests
         Assert.That(section, Is.Not.Null, "DamageSim3D's cross-section of the ground impact");
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"{record.Summary}; {section!.EnergyMt:N0} Mt, rock at {section.RockImpactSpeedMs:0} m/s at the sea floor, transient {section.TransientDiameterM:0} m"));
-        // The test Earth has no generated surface: the default 4 km of sea. DamageSim3D's Collins drag (C_D 2) slows a 1 km rock at
-        // 45 degrees to under 100 m/s through it, so the sea floor's crater is about 1 km across (on land it would be about 14 km).
+        // The test Earth has no generated surface: the default 4 km of sea. Since DamageSim3D 82d59f8 the water drag uses the water
+        // drag coefficient 0.877 (not the atmospheric 2), so the rock keeps much more of its speed: here 1,277 m/s at the sea floor,
+        // and the sea floor's crater is 3.9 km across (before: under 100 m/s and about 1 km).
         Assert.That(section.WaterDepthM, Is.EqualTo(EarthImpactSlice.OceanRealM));
-        Assert.That(section.RockImpactSpeedMs, Is.LessThan(100));
-        Assert.That(section.FinalDiameterM, Is.InRange(500, 2_000));
+        Assert.That(section.RockImpactSpeedMs, Is.InRange(1_000, 1_600));
+        Assert.That(section.FinalDiameterM, Is.InRange(3_000, 5_000));
+        // The transient water cavity and its rim wave, carried for the Section tab and the summary.
+        Assert.That(section.WaterTransientDiameterM, Is.GreaterThan(section.WaterDepthM));
+        Assert.That(section.RimWaveAmplitudeM, Is.GreaterThan(0));
+        Assert.That(record.Summary, Does.Contain("water cavity").And.Contain("rim wave"));
         Assert.That(section.Cells.Contains(CraterSectionCell.Water), Is.True);
         Assert.That(section.Cells.Contains(CraterSectionCell.Fireball), Is.True);
         Assert.That(record.Summary, Does.Contain("crater"));

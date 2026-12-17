@@ -61,6 +61,18 @@ public sealed record CraterSection(int Columns, int Rows, double XMinM, double X
     /// <summary>"" when the crater is inside DamageSim3D's fitted range, else why not (<c>ImpactValidity.Reason</c>).</summary>
     public string Invalid { get; init; } = "";
 
+    // ---- the sea (DamageSim3D 82d59f8): the transient crater in the water and the waves off its rim; 0 with no water
+    /// <summary>Transient crater opened in the water, diameter and depth, m.</summary>
+    public double WaterTransientDiameterM { get; init; }
+    public double WaterTransientDepthM { get; init; }
+    /// <summary>The water cavity reaches the sea floor.</summary>
+    public bool WaterCavityReachesSeaFloor { get; init; }
+    /// <summary>Largest amplitude of the rim wave, m, and its distance from the centre, m.</summary>
+    public double RimWaveAmplitudeM { get; init; }
+    public double RimWavePeakRadiusM { get; init; }
+    /// <summary>Largest amplitude of the collapse wave, m (0 unless the sea is deeper than two impactor diameters).</summary>
+    public double CollapseWaveAmplitudeM { get; init; }
+
     public double CellWidthM => (XMaxM - XMinM) / Columns;
     public double CellHeightM => (ZMaxM - ZMinM) / Rows;
     public CraterSectionCell At(int column, int row) => Cells[row * Columns + column];
@@ -102,6 +114,12 @@ public sealed record CraterSection(int Columns, int Rows, double XMinM, double X
             MeltVolumeM3 = ground.MeltVolumeM3,
             EjectaMassKg = ground.EjectaMassKg,
             Invalid = ground.Validity.Reason,
+            WaterTransientDiameterM = ground.WaterTransientDiameterM,
+            WaterTransientDepthM = ground.WaterTransientDepthM,
+            WaterCavityReachesSeaFloor = ground.WaterCavityReachesSeaFloor,
+            RimWaveAmplitudeM = ground.RimWaveAmplitudeM,
+            RimWavePeakRadiusM = ground.RimWavePeakRadiusM,
+            CollapseWaveAmplitudeM = ground.CollapseWaveAmplitudeM,
         };
     }
 }
