@@ -37,6 +37,9 @@ namespace Pulsar4X.Client
         float[]? _lumps;
         // The close-up detail tiles: of the generated look, and of the premade picture (an Earth-like body's only).
         BodyDetailTiles? _detailTiles, _photoTiles;
+        // When the whole-sphere cloud texture was first drawn (it fades in from then), seconds on CloudClock; -1 before.
+        double _cloudsShownAt = -1;
+        static readonly System.Diagnostics.Stopwatch CloudClock = System.Diagnostics.Stopwatch.StartNew();
         // A comet's coma and tails (null for other bodies), and whether its orbit runs retrograde (the dust tail bends the other way).
         readonly CometTail? _cometTail;
         readonly bool _retrograde;
@@ -400,8 +403,18 @@ namespace Pulsar4X.Client
                 _patch ??= new SpherePatch();
                 var (under, over) = DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes, generated);
                 // An Earth-like body's clouds over the whole sphere, faded in with the detail tiles (whose clouds are the same, finer).
+                // The texture is asked for from half the radius they start at, so it is ready when they do; the first time it
+                // shows it also fades in over BodyDetailTiles.FadeSeconds.
                 double cloudAlpha = CloudField.Has(_surface) ? DetailTileWeight(radius) : 0;
-                var clouds = cloudAlpha > 0 ? cache.TryTexture(new BodySurfaceCache.Key(_surface, CloudField.TextureWidth, Clouds: true), renderer) : IntPtr.Zero;
+                var clouds = IntPtr.Zero;
+                if (CloudField.Has(_surface) && DetailTileWeight(2 * radius) > 0)
+                    clouds = cache.TryTexture(new BodySurfaceCache.Key(_surface, CloudField.TextureWidth, Clouds: true), renderer);
+                if (clouds != IntPtr.Zero && cloudAlpha > 0)
+                {
+                    if (_cloudsShownAt < 0)
+                        _cloudsShownAt = CloudClock.Elapsed.TotalSeconds;
+                    cloudAlpha *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _cloudsShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
+                }
                 _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over,
                     clouds, (float)cloudAlpha);
             }

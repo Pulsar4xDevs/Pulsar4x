@@ -83,9 +83,10 @@ public class EarthDetailTests
             }
             meanBase += c0;
             meanFine += c8;
-            if (c0 is > 0.1f and < 0.8f) softBase++;
-            if (c8 is > 0.1f and < 0.8f) softFine++;
-            if (c0 < 0.05f == c8 < 0.45f || c0 > 0.85f == c8 > 0.45f)
+            // Part way up a cloud's edge: under the cover of its thinnest part (0.55 of the most).
+            if (c0 is > 0.02f and < 0.45f) softBase++;
+            if (c8 is > 0.02f and < 0.45f) softFine++;
+            if (c0 < 0.02f == c8 < 0.25f || c0 > 0.85f == c8 > 0.25f)
                 agree++;
         }
         meanBase /= N;

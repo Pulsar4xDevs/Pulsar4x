@@ -27,8 +27,10 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Most a cloud covers the ground (a little shows through the thickest).</summary>
         public const float MaxCover = 0.94f;
         /// <summary>The cover threshold and the half-width of its soft edge in the whole-sphere texture; each extra octave
-        /// narrows the edge by <see cref="EdgeNarrowing"/>, so edges stay sharp however close the view.</summary>
-        const double Threshold = 0.06, Edge = 0.2, EdgeNarrowing = 0.72, MinEdge = 0.012;
+        /// halves the edge (as each halves the texel), so edges stay a few texels sharp however close the view.</summary>
+        const double Threshold = 0.06, Edge = 0.15, EdgeNarrowing = 0.5, MinEdge = 0.0002;
+        /// <summary>How far into a cloud (in the noise) it thickens from thin and see-through at its edge to its thickest.</summary>
+        const double Thickening = 0.3;
         /// <summary>Weight change per extra octave: more than a half, so the finer octaves' slopes grow and their wisps show.</summary>
         const double ExtraGain = 0.62;
 
@@ -57,8 +59,9 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>
-        /// The cloud at the unit vector (x, y, z): its cover (0 clear to <see cref="MaxCover"/>) and brightness (about 0.75 at a
-        /// thin edge to 1 in a thick cloud), with <paramref name="extraOctaves"/> octaves past the whole-sphere texture's.
+        /// The cloud at the unit vector (x, y, z): its cover (0 clear to <see cref="MaxCover"/>; a cloud's edge is sharp but thin
+        /// and see-through, thickening inward) and brightness (0.7 to 1: brighter where thick, lumpy close up), with
+        /// <paramref name="extraOctaves"/> octaves past the whole-sphere texture's.
         /// </summary>
         public (float cover, float shade) At(double x, double y, double z, int extraOctaves)
         {
@@ -77,19 +80,29 @@ namespace Pulsar4X.Client.Rendering
             }
             double sx = BaseFrequency * qx, sy = BaseFrequency * qy, sz = BaseFrequency * ZonalStretch * qz;
             double n = _cover.Fbm(sx, sy, sz, BaseOctaves);
+            // The extra octaves' sum on its own, scaled to about -1 to 1: a cloud's lumps and cells close up.
+            double fine = 0;
             if (extraOctaves > 0)
             {
                 // The fBm carried on (Fbm's six weights sum to about 2, scaled by 1.6), each octave a little stronger than half.
-                double f = 64, w = 1.6 / 1.97 / 64 * 1.2;
+                double f = 64, w = 1.6 / 1.97 / 64 * 1.2, sum = 0, norm = 0;
                 for (int k = 0; k < extraOctaves; k++, f *= 2, w *= ExtraGain)
-                    n += w * _cover.Noise(sx * f + 31.7 * k, sy * f, sz * f);
+                {
+                    double o = w * _cover.Noise(sx * f + 31.7 * k, sy * f, sz * f);
+                    n += o;
+                    sum += o;
+                    norm += w;
+                }
+                fine = Math.Clamp(1.6 * sum / norm, -1, 1);
             }
             n += LatitudeBias(z);
             double edge = Math.Max(MinEdge, Edge * Math.Pow(EdgeNarrowing, extraOctaves));
             double t = Math.Clamp((n - Threshold + edge) / (2 * edge), 0, 1);
-            float cover = (float)(t * t * (3 - 2 * t)) * MaxCover;
-            double thick = Math.Clamp((n - Threshold) / 0.45, 0, 1);
-            return (cover, (float)(0.76 + 0.24 * thick));
+            double thick = Math.Clamp((n - Threshold) / Thickening, 0, 1);
+            // Thin and see-through at the edge, thickening inward.
+            float cover = (float)(t * t * (3 - 2 * t) * (0.55 + 0.45 * thick)) * MaxCover;
+            double shade = Math.Clamp(0.76 + 0.2 * thick + 0.1 * fine, 0.7, 1);
+            return (cover, (float)shade);
         }
 
         /// <summary>Cloudier along the equator (the convergence zone) and at 50 to 65° (the storm tracks), clearer in the

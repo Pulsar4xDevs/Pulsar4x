@@ -56,8 +56,9 @@ namespace Pulsar4X.Client.Rendering
                     float s = 0;
                     for (int t = -2; t <= 2; t++)
                         s += k[t + 2] * b[Math.Clamp(j + t, 0, height - 1) * width + i];
-                    // Each pixel keeps its side at its centre, so a one-pixel island or strait is not smoothed away.
-                    a[j * width + i] = _maskLand[j * width + i] ? Math.Max(s, 0.65f) : Math.Min(s, 0.35f);
+                    // Each pixel keeps its side at its centre, so a one-pixel island or strait is not smoothed away; only just,
+                    // so the pixel grid does not come back as steps along a slanting coast.
+                    a[j * width + i] = _maskLand[j * width + i] ? Math.Max(s, 0.58f) : Math.Min(s, 0.42f);
                 }
             _land = a;
         }
