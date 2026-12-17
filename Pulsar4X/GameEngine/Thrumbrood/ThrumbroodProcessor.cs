@@ -75,8 +75,9 @@ public class ThrumbroodProcessor : IHotloopProcessor
             ThrumbroodBody.Kill(creature);
             return;
         }
-        if (organLost)
-            ThrumbroodBody.OrganLost(creature, db);
+        // An organ found gone, or an older save's creature with no body yet: a growth step.
+        if (organLost || ThrumbroodBody.BodyOf(creature) == null)
+            ThrumbroodBody.Step(creature, db, settings);
         double days = (at - db.LastStepAt).TotalDays;
         if (!(days > 0))
             return;

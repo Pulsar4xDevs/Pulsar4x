@@ -23,9 +23,10 @@ namespace Pulsar4X.Thrumbrood;
 public static class ThrumbroodOrgans
 {
     /// <summary>
-    /// Marks lost every organ whose component is gone (<see cref="MarkLost"/>), installs the component of every organ that has
-    /// none (a new organ, or a slice-1 save), then sizes every living organ's component to its mass. A lost organ is skipped.
-    /// Returns true when an organ was newly marked lost.
+    /// Marks lost every organ whose component is gone (<see cref="MarkLost"/>) and installs the component of every organ that has
+    /// none (a new organ, or a slice-1 save), at the organ's mass. A lost organ is skipped, and so is the carapace, which is the
+    /// body's armour (slice B). Living organs are not resized here: that waits for the next growth step
+    /// (<see cref="ThrumbroodBody.Step"/>). Returns true when an organ was newly marked lost.
     /// </summary>
     public static bool Sync(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
     {
@@ -37,19 +38,26 @@ public static class ThrumbroodOrgans
         bool newlyLost = MarkLost(creature, db);
         foreach (var organ in db.Organs)
         {
-            if (organ.Lost)
+            if (organ.Lost || organ.Id == ThrumbroodBody.Carapace)
                 continue;
-            if (!string.IsNullOrEmpty(organ.ComponentId) && instances.AllComponents.TryGetValue(organ.ComponentId, out var instance))
-            {
-                Resize(creature, instance.Design, organ.Id, organ.Mass_kg, settings);
+            if (!string.IsNullOrEmpty(organ.ComponentId) && instances.AllComponents.ContainsKey(organ.ComponentId))
                 continue;
-            }
             var design = NewDesign(creature, organ, settings);
-            instance = new ComponentInstance(design);
+            var instance = new ComponentInstance(design);
             creature.AddComponent(instance);
             organ.ComponentId = instance.UniqueID;
         }
         return newlyLost;
+    }
+
+    /// <summary>Sizes every living organ's installed component to the organ's mass (a growth step).</summary>
+    internal static void ResizeAll(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
+    {
+        foreach (var organ in db.Organs)
+        {
+            if (!organ.Lost && ComponentOf(creature, organ) is { } instance)
+                Resize(creature, instance.Design, organ.Id, organ.Mass_kg, settings);
+        }
     }
 
     /// <summary>
@@ -62,7 +70,7 @@ public static class ThrumbroodOrgans
         bool any = false;
         foreach (var organ in db.Organs)
         {
-            if (organ.Lost || string.IsNullOrEmpty(organ.ComponentId))
+            if (organ.Lost || string.IsNullOrEmpty(organ.ComponentId) || organ.Id == ThrumbroodBody.Carapace)
                 continue;
             if (instances != null && instances.AllComponents.ContainsKey(organ.ComponentId))
                 continue;

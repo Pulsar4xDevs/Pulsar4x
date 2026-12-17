@@ -97,8 +97,8 @@ public class ThrumbroodSlice2Tests
         var db = Db(larva);
         Assert.That(db.Organs.Count, Is.EqualTo(12));
         var instances = larva.GetDataBlob<ComponentInstancesDB>();
-        Assert.That(instances.AllComponents.Count, Is.EqualTo(12), "one component per organ");
-        foreach (var organ in db.Organs)
+        Assert.That(instances.AllComponents.Count, Is.EqualTo(11), "one component per organ but the carapace, which is armour (slice B)");
+        foreach (var organ in db.Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
         {
             var part = ThrumbroodOrgans.ComponentOf(larva, organ);
             Assert.That(part, Is.Not.Null, organ.Id);
@@ -116,9 +116,10 @@ public class ThrumbroodSlice2Tests
         Assert.That(larva.HasDataBlob<SensorAbilityDB>(), Is.True, "the sensor pits join the sensor ability");
         Assert.That(ThrumbroodOrgans.BitePerDay(larva),
             Is.EqualTo(s.Settings.AsteroidBite_kgPerDay * Organ(larva, "mandibles").Mass_kg / s.Settings.NewOrganMass_kg).Within(1e-9));
-        foreach (var marker in new[] { "carapace", "gut", "spine-launcher", "heat-vents", "brood-sac", "resonance-crown" })
+        foreach (var marker in new[] { "gut", "spine-launcher", "heat-vents", "brood-sac", "resonance-crown" })
             Assert.That(DesignOf(larva, marker).GetAttribute<ThrumbroodOrganAtb>().OrganId, Is.EqualTo(marker));
-        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(db.OrganMass_kg).Within(1e-6), "the mass is still the organs");
+        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(ThrumbroodBody.BodyOf(larva)!.SupportMassKg + db.OrganMass_kg).Within(1e-6),
+            "the mass is the body's supports and the organs");
     }
 
     [Test]
@@ -274,7 +275,7 @@ public class ThrumbroodSlice2Tests
 
         var after = Find(larva);
         Assert.That(Db(Find(queen)).SpawnReserve_kg, Is.EqualTo(Db(queen).SpawnReserve_kg));
-        foreach (var organ in Db(larva).Organs)
+        foreach (var organ in Db(larva).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
         {
             var a = ThrumbroodOrgans.ComponentOf(larva, organ)!;
             var b = ThrumbroodOrgans.ComponentOf(after, Organ(after, organ.Id))!;
@@ -290,7 +291,7 @@ public class ThrumbroodSlice2Tests
 
         ThrumbroodGrowth.Feed(larva, 5_000);
         ThrumbroodGrowth.Feed(after, 5_000);
-        foreach (var organ in Db(larva).Organs)
+        foreach (var organ in Db(larva).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
             Assert.That(DesignOf(after, organ.Id).MassPerUnit, Is.EqualTo(DesignOf(larva, organ.Id).MassPerUnit), organ.Id);
         Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromSolar,
             Is.EqualTo(larva.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromSolar).Within(1e-9));
@@ -303,7 +304,7 @@ public class ThrumbroodSlice2Tests
         var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
         ThrumbroodGrowth.Feed(larva, 8_000); // stage 5
         // Slice 1 had the organs as records only: take the components off and forget them.
-        foreach (var organ in Db(larva).Organs)
+        foreach (var organ in Db(larva).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
         {
             larva.RemoveComponent(ThrumbroodOrgans.ComponentOf(larva, organ)!);
             organ.ComponentId = "";
@@ -318,8 +319,8 @@ public class ThrumbroodSlice2Tests
         Assert.That(brood.Settings.ReserveKgPerKWh, Is.EqualTo(new ThrumbroodSettings().ReserveKgPerKWh), "the old name is ignored; the default applies");
 
         ThrumbroodProcessor.Step(after.Manager!, s.Day(1));
-        Assert.That(after.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(5), "the next pass installs every organ");
-        foreach (var organ in Db(after).Organs)
+        Assert.That(after.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(4), "the next pass installs every organ but the carapace");
+        foreach (var organ in Db(after).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
             Assert.That(ThrumbroodOrgans.ComponentOf(after, organ)!.Design.MassPerUnit, Is.EqualTo((long)Math.Round(organ.Mass_kg)), organ.Id);
         Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().SolarPanels, Has.Count.EqualTo(1));
     }

@@ -114,7 +114,7 @@ public class ThrumbroodTests
         ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[2]); // stage 3
         Assert.That(Db(larva).Stage, Is.EqualTo(3));
         var before = Db(larva).Organs.Select(o => o.Mass_kg).ToList();
-        double massBefore = larva.GetDataBlob<MassVolumeDB>().MassDry;
+        double organsBefore = Db(larva).OrganMass_kg;
 
         double meal = s.Settings.StageThresholds_kg[3] - s.Settings.StageThresholds_kg[2] - 1; // up to 1 kg short of stage 4
         ThrumbroodGrowth.Feed(larva, meal);
@@ -126,7 +126,10 @@ public class ThrumbroodTests
             Assert.That(after[i], Is.GreaterThanOrEqualTo(before[i]));
         Assert.That(after.Sum() - before.Sum(), Is.EqualTo(meal).Within(1e-6), "the whole meal went into the existing organs");
         Assert.That(after.Zip(before).Count(p => p.First > p.Second), Is.GreaterThan(1), "the chunks spread over more than one organ");
-        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(massBefore + meal).Within(1e-6));
+        // The meal is a growth step (slice B): the mass is the body's supports, laid out again, plus the organs.
+        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry,
+            Is.EqualTo(ThrumbroodBody.BodyOf(larva)!.SupportMassKg + Db(larva).OrganMass_kg).Within(1e-6));
+        Assert.That(Db(larva).OrganMass_kg, Is.EqualTo(organsBefore + meal).Within(1e-6));
     }
 
     [Test]

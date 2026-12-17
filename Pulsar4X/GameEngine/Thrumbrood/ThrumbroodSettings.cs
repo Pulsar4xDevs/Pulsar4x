@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -22,8 +23,11 @@ public class ThrumbroodSettings
     public string Abbreviation = "THB";
     public string LarvaDesignName = "Thrumbrood Larva";
 
-    /// <summary>Armour of the larva design (thickness <see cref="ArmorThickness"/>).</summary>
-    public string ArmorId = "plastic-armor";
+    /// <summary>
+    /// Armour of the larva design (thickness <see cref="ArmorThickness"/>) and of every creature's body design, whose thickness
+    /// follows its carapace (slice B). Chitin since slice B; slice 2 used plastic.
+    /// </summary>
+    public string ArmorId = "thrumbrood-chitin-armor";
     public float ArmorThickness = 0f;
 
     /// <summary>
@@ -160,6 +164,35 @@ public class ThrumbroodSettings
     };
 
     public double DefaultChitinShare = 0.2;
+
+    // ----- slice B: one hidden body design per creature -----
+
+    /// <summary>A meal lays the body out again (a growth step) once the living organ mass has grown this much since the last step, percent (Q2).</summary>
+    public double RelayoutGrowth_pct = 25;
+
+    /// <summary>The carapace's armour thickness (mm) is its mass over the armour's area and density, kept within these.</summary>
+    public double CarapaceThicknessFloor_mm = 2;
+    public double CarapaceThicknessCap_mm = 60;
+
+    /// <summary>
+    /// The body's layout rules (a design-scope style on every body design). Here, not in the presets, so the player's style picker
+    /// never lists it.
+    /// </summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public LayoutStyle BodyStyle = new()
+    {
+        Id = "thrumbrood-body",
+        Name = "Thrumbrood body",
+        Scope = LayoutStyleScope.Design,
+        NoseShape = HullEndShape.Rounded,
+        SternShape = HullEndShape.Rounded,
+        Symmetric = true,
+        SideSlopeDeg = 20,
+        TargetAspect = 5,
+        SensorFace = LayoutFace.Fore,
+        SolarFace = LayoutFace.Both,
+        SpacedArmor = false,
+    };
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

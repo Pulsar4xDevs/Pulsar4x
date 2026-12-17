@@ -98,15 +98,14 @@ public static class DamageResultApplier
         // A colony outlives its installations: only a ship (or another body of parts) goes with its last one.
         if ((instances.AllComponents.Count == 0 || creatureDead) && !ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
         {
+            if (creature != null)
+                ThrumbroodBody.ForgetBody(ship);
             if (ship.HasDataBlob<ShipInfoDB>())
                 ShipFactory.DestroyShip(ship);
             else
                 ship.Destroy();
             return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost, cookOffs);
         }
-
-        if (organLost)
-            ThrumbroodBody.OrganLost(ship, creature!);
 
         // Armour health keeps breaches open until repaired. It has no effect on the ship's parts or its survival.
         if (plates != null)
@@ -119,6 +118,9 @@ public static class DamageResultApplier
             ReCalcProcessor.ReCalcAbilities(ship);
             ship.Manager.Game.ProcessorManager.RecalcEntity(ship);
         }
+        // A creature that lost an organ and lives closes up: a growth step, once the whole result is on.
+        if (organLost)
+            ThrumbroodBody.OrganLost(ship, creature!);
         return new DamageApplication(result, damaged, disabled, destroyed, false, lost, structureLost, cookOffs);
     }
 

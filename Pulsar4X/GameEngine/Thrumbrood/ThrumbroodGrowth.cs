@@ -8,7 +8,7 @@ namespace Pulsar4X.Thrumbrood;
 
 /// <summary>
 /// Growth and the evolution triggers (docs/plans/thrumbrood.md, section 2). A meal is split into chunks. Each chunk
-/// enlarges one existing organ, chosen from the system's random stream. When the growth mass reaches the next stage's
+/// enlarges one existing living organ, chosen from the system's random stream. When the growth mass reaches the next stage's
 /// threshold, that stage's trigger fires once and adds its organ. Between triggers the organ count never changes.
 /// </summary>
 public static class ThrumbroodGrowth
@@ -30,6 +30,7 @@ public static class ThrumbroodGrowth
         }
 
         var rng = creature.Manager!.RNG;
+        bool triggered = false;
         double left = kg;
         while (left > 0)
         {
@@ -42,11 +43,15 @@ public static class ThrumbroodGrowth
             while (db.Stage < settings.StageCount && db.GrowthMass_kg >= settings.StageThresholds_kg[db.Stage])
             {
                 db.Stage++;
-                FireTrigger(db, settings, db.Stage);
+                triggered |= FireTrigger(db, settings, db.Stage);
             }
         }
-        ThrumbroodOrgans.Sync(creature, db, settings); // new organs get their components, enlarged ones are resized
-        UpdateMass(creature, db, settings);
+        ThrumbroodOrgans.Sync(creature, db, settings); // new organs get their components
+        // Q2, step growth: the body is laid out again (and the organs resized) at a trigger or after enough growth, not every meal.
+        if (triggered || db.OrganMass_kg >= db.OrganMassAtLastStep_kg * (1 + settings.RelayoutGrowth_pct / 100))
+            ThrumbroodBody.Step(creature, db, settings);
+        else
+            UpdateMass(creature, db, settings);
     }
 
     /// <summary>Adds the stage's organ, once. False when that stage's trigger has already fired.</summary>
@@ -59,10 +64,14 @@ public static class ThrumbroodGrowth
         return true;
     }
 
-    /// <summary>Dry mass = the larva design plus the organs; volume from the body density.</summary>
+    /// <summary>
+    /// Dry mass = the body's structural supports plus the living organs (the carapace, the body's armour, is one of them), so nothing
+    /// counts twice; before the first growth step the design's own mass. Volume from the body density.
+    /// </summary>
     internal static void UpdateMass(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
     {
-        double mass = creature.GetDataBlob<ShipInfoDB>().Design.MassPerUnit + db.OrganMass_kg;
+        var body = ThrumbroodBody.BodyOf(creature);
+        double mass = (body != null ? body.SupportMassKg : creature.GetDataBlob<ShipInfoDB>().Design.MassPerUnit) + db.OrganMass_kg;
         creature.SetDataBlob(MassVolumeDB.NewFromMassAndVolume(mass, mass / settings.Density_kgm3));
     }
 }

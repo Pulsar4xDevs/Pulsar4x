@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -67,6 +70,12 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>Set on the creature that is growing into a queen in a system with none.</summary>
     public DateTime? QueenGrowthStartedAt;
 
+    /// <summary>The living organ mass at the last growth step (slice B): a meal that grows it by <see cref="ThrumbroodSettings.RelayoutGrowth_pct"/> is a step.</summary>
+    public double OrganMassAtLastStep_kg;
+
+    /// <summary>Growth steps taken (the body laid out again), for the logs and tests.</summary>
+    public int StepsTaken;
+
     /// <summary>Mass of the living organs (not <see cref="ThrumbroodOrgan.Lost"/>), kg.</summary>
     [JsonIgnore]
     public double OrganMass_kg => Organs.Where(o => !o.Lost).Sum(o => o.Mass_kg);
@@ -93,6 +102,8 @@ public class ThrumbroodDB : BaseDataBlob
         NextSpawnAt = db.NextSpawnAt;
         LastStepAt = db.LastStepAt;
         QueenGrowthStartedAt = db.QueenGrowthStartedAt;
+        OrganMassAtLastStep_kg = db.OrganMassAtLastStep_kg;
+        StepsTaken = db.StepsTaken;
     }
 
     public override object Clone()
@@ -111,6 +122,13 @@ public class ThrumbroodFactionDB : BaseDataBlob
     /// <summary>Larvae born so far; it numbers their names, so the same seed gives the same names.</summary>
     public int Born;
 
+    /// <summary>
+    /// Each living creature's own body design, by creature entity id (slice B, Jon's Q1). A body is never initialised, so it is on no
+    /// design list (<see cref="Pulsar4X.Factions.FactionInfoDB.ShipDesigns"/>, IndustryDesigns): nobody can build, refit to or
+    /// pick it. It is the creature's <see cref="ShipInfoDB.Design"/>, changed in place at each growth step.
+    /// </summary>
+    public Dictionary<int, ShipDesign> Bodies = new();
+
     [JsonConstructor]
     public ThrumbroodFactionDB() { }
 
@@ -119,10 +137,23 @@ public class ThrumbroodFactionDB : BaseDataBlob
         Settings = db.Settings;
         LarvaDesignId = db.LarvaDesignId;
         Born = db.Born;
+        Bodies = new Dictionary<int, ShipDesign>(db.Bodies);
     }
 
     public override object Clone()
     {
         return new ThrumbroodFactionDB(this);
+    }
+
+    /// <summary>
+    /// After a load (<see cref="Game"/>'s after-load steps), points each body back at the faction, as <see cref="FactionInfoDB"/> does
+    /// for its listed designs, so the body finds its support material and lays out as before.
+    /// </summary>
+    internal void LinkBodies()
+    {
+        if (OwningEntity == null || !OwningEntity.TryGetDataBlob<FactionInfoDB>(out var info))
+            return;
+        foreach (var body in Bodies.Values)
+            body.LayoutFaction ??= info;
     }
 }

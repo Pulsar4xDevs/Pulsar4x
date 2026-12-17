@@ -24,7 +24,7 @@ public class ThrumbroodSliceATests
         var creature = s.Creature(4);
         var drive = Organ(creature, "ion-drive");
         Assume.That(drive.Mass_kg / Db(creature).RecordedOrganMass_kg, Is.LessThan(s.Settings.KillLostOrganShare), "losing it alone does not kill");
-        double mass = Mass(creature);
+        double organs = Db(creature).OrganMass_kg;
         int parts = creature.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
 
         creature.RemoveComponent(Part(creature, "ion-drive")!);
@@ -34,7 +34,8 @@ public class ThrumbroodSliceATests
         Assert.That(drive.Lost, Is.True);
         Assert.That(Part(creature, "ion-drive"), Is.Null, "no component comes back");
         Assert.That(creature.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(parts - 1));
-        Assert.That(Mass(creature), Is.EqualTo(mass - drive.Mass_kg).Within(1), "the mass falls by the organ's");
+        Assert.That(Db(creature).OrganMass_kg, Is.EqualTo(organs - drive.Mass_kg).Within(1e-6), "the mass falls by the organ's");
+        Assert.That(Mass(creature), Is.EqualTo(ThrumbroodBody.BodyOf(creature)!.SupportMassKg + Db(creature).OrganMass_kg).Within(1e-6));
 
         ThrumbroodProcessor.Step(s.System, s.Day(2));
         Assert.That(Part(creature, "ion-drive"), Is.Null, "still lost the next day");
@@ -63,12 +64,13 @@ public class ThrumbroodSliceATests
         var s = Build();
         var creature = s.Creature(6);
         var db = Db(creature);
-        double half = s.Settings.KillLostOrganShare * db.RecordedOrganMass_kg;
-        var shot = db.Organs.OrderByDescending(o => o.Mass_kg).Select(o => o.Id).ToList();
+        var losable = db.Organs.Where(o => o.Id != ThrumbroodBody.Carapace).ToList(); // the carapace is armour (slice B)
+        double half = s.Settings.KillLostOrganShare * losable.Sum(o => o.Mass_kg);
+        var shot = losable.OrderByDescending(o => o.Mass_kg).Select(o => o.Id).ToList();
         int take = 1;
         while (shot.Take(take).Sum(id => Organ(creature, id).Mass_kg) < half)
             take++;
-        Assume.That(take, Is.LessThan(db.Organs.Count), "organs are left alive: this is rule 2, not rule 1");
+        Assume.That(take, Is.LessThan(losable.Count), "organs are left alive: this is rule 2, not rule 1");
 
         var applied = DamageResultApplier.Apply(creature, Destroying(creature, shot.Take(take).ToArray()));
 
@@ -82,15 +84,16 @@ public class ThrumbroodSliceATests
         var s = Build();
         var creature = s.Creature(6);
         var db = Db(creature);
-        var smallest = db.Organs.OrderBy(o => o.Mass_kg).First();
-        double mass = Mass(creature);
+        var smallest = db.Organs.Where(o => o.Id != ThrumbroodBody.Carapace).OrderBy(o => o.Mass_kg).First();
+        double organs = db.OrganMass_kg;
 
         var applied = DamageResultApplier.Apply(creature, Destroying(creature, smallest.Id));
 
         Assert.That(applied.ShipDestroyed, Is.False);
         Assert.That(creature.IsValid, Is.True);
         Assert.That(smallest.Lost, Is.True, "the hit marks it lost at once");
-        Assert.That(Mass(creature), Is.EqualTo(mass - smallest.Mass_kg).Within(1));
+        Assert.That(db.OrganMass_kg, Is.EqualTo(organs - smallest.Mass_kg).Within(1e-6));
+        Assert.That(Mass(creature), Is.EqualTo(ThrumbroodBody.BodyOf(creature)!.SupportMassKg + db.OrganMass_kg).Within(1e-6));
     }
 
     [Test]
@@ -144,7 +147,7 @@ public class ThrumbroodSliceATests
         var blocks = scene.Slices.SelectMany(sl => sl.Blocks).ToList();
         var mandibleKeys = blocks.Where(b => b.SlotId == Part(creature, "mandibles")!.SlotId).Select(b => b.MaterialKey).ToList();
         Assert.That(mandibleKeys, Does.Contain("thrumbrood-chitin"), string.Join(", ", mandibleKeys));
-        var organSlots = Db(creature).Organs.Select(o => Part(creature, o.Id)!.SlotId).ToHashSet();
+        var organSlots = Db(creature).Organs.Select(o => Part(creature, o.Id)?.SlotId).ToHashSet();
         var steel = blocks.Where(b => organSlots.Contains(b.SlotId) && b.MaterialKey.Contains("stainless")).Select(b => b.SlotId).ToList();
         Assert.That(steel, Is.Empty, "no organ is the stainless-steel default");
     }

@@ -55,7 +55,7 @@ public static class ThrumbroodFactory
         larva.SetDataBlob(db);
         ThrumbroodGrowth.FireTrigger(db, factionDB.Settings, 1);
         ThrumbroodOrgans.Sync(larva, db, factionDB.Settings);
-        ThrumbroodGrowth.UpdateMass(larva, db, factionDB.Settings);
+        ThrumbroodBody.Step(larva, db, factionDB.Settings); // its own body, from birth
         return larva;
     }
 
