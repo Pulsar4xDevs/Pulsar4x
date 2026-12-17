@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Ships;
@@ -35,8 +36,9 @@ public static class ThrumbroodGrowth
             double chunk = settings.EnlargeChunk_kg > 0 ? Math.Min(left, settings.EnlargeChunk_kg) : left;
             left -= chunk;
             db.GrowthMass_kg += chunk;
-            if (db.Organs.Count > 0)
-                db.Organs[rng.Next(0, db.Organs.Count)].Mass_kg += chunk;
+            var living = db.Organs.Where(o => !o.Lost).ToList(); // a lost organ is never enlarged
+            if (living.Count > 0)
+                living[rng.Next(0, living.Count)].Mass_kg += chunk;
             while (db.Stage < settings.StageCount && db.GrowthMass_kg >= settings.StageThresholds_kg[db.Stage])
             {
                 db.Stage++;

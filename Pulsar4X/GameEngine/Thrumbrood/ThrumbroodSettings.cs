@@ -138,6 +138,29 @@ public class ThrumbroodSettings
     [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
     public List<BodyType> EdibleBodyTypes = new() { BodyType.Asteroid, BodyType.Comet };
 
+    // ----- slice A: a body that can die (docs/plans/thrumbrood-combat-plan.md) -----
+
+    /// <summary>A creature dies when the organs it has lost weigh at least this share of all the organ mass it has grown (kill rule 2).</summary>
+    public double KillLostOrganShare = 0.5;
+
+    /// <summary>The material an organ's chitin is (a ProcessedMaterial and PartMat in basemod).</summary>
+    public string ChitinId = "thrumbrood-chitin";
+
+    /// <summary>The material an organ's soft tissue is.</summary>
+    public string TissueId = "thrumbrood-tissue";
+
+    /// <summary>Share of each organ's mass that is chitin; the rest is tissue. An organ not listed uses <see cref="DefaultChitinShare"/>.</summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public Dictionary<string, double> OrganChitinShare = new()
+    {
+        { "carapace", 1.0 },
+        { "mandibles", 0.9 },
+        { "spine-launcher", 0.7 },
+        { "sensor-pits", 0.3 },
+    };
+
+    public double DefaultChitinShare = 0.2;
+
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;
 }

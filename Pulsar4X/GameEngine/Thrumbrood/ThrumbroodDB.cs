@@ -18,14 +18,21 @@ public class ThrumbroodOrgan
     /// </summary>
     public string ComponentId = "";
 
+    /// <summary>
+    /// The organ was shot off (its component is gone). It stays lost: it is never reinstalled, fed or counted in the living
+    /// mass. <see cref="Mass_kg"/> keeps the mass it had, which the kill rule and regrowth read.
+    /// </summary>
+    public bool Lost;
+
     [JsonConstructor]
     public ThrumbroodOrgan() { }
 
-    public ThrumbroodOrgan(string id, double mass_kg, string componentId = "")
+    public ThrumbroodOrgan(string id, double mass_kg, string componentId = "", bool lost = false)
     {
         Id = id;
         Mass_kg = mass_kg;
         ComponentId = componentId;
+        Lost = lost;
     }
 }
 
@@ -60,8 +67,17 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>Set on the creature that is growing into a queen in a system with none.</summary>
     public DateTime? QueenGrowthStartedAt;
 
+    /// <summary>Mass of the living organs (not <see cref="ThrumbroodOrgan.Lost"/>), kg.</summary>
     [JsonIgnore]
-    public double OrganMass_kg => Organs.Sum(o => o.Mass_kg);
+    public double OrganMass_kg => Organs.Where(o => !o.Lost).Sum(o => o.Mass_kg);
+
+    /// <summary>Mass of the lost organs as they were when lost, kg.</summary>
+    [JsonIgnore]
+    public double LostOrganMass_kg => Organs.Where(o => o.Lost).Sum(o => o.Mass_kg);
+
+    /// <summary>Mass of every organ, living or lost, kg.</summary>
+    [JsonIgnore]
+    public double RecordedOrganMass_kg => Organs.Sum(o => o.Mass_kg);
 
     [JsonConstructor]
     public ThrumbroodDB() { }
@@ -71,7 +87,7 @@ public class ThrumbroodDB : BaseDataBlob
         Stage = db.Stage;
         GrowthMass_kg = db.GrowthMass_kg;
         TriggersFired = new List<int>(db.TriggersFired);
-        Organs = db.Organs.Select(o => new ThrumbroodOrgan(o.Id, o.Mass_kg, o.ComponentId)).ToList();
+        Organs = db.Organs.Select(o => new ThrumbroodOrgan(o.Id, o.Mass_kg, o.ComponentId, o.Lost)).ToList();
         IsQueen = db.IsQueen;
         SpawnReserve_kg = db.SpawnReserve_kg;
         NextSpawnAt = db.NextSpawnAt;

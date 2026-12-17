@@ -47,6 +47,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
         var creatures = system.GetAllEntitiesWithDataBlob<ThrumbroodDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList();
         foreach (var creature in creatures)
             CreatureStep(creature, at);
+        creatures = creatures.Where(e => e.IsValid).ToList(); // the dead are gone
         foreach (int factionId in creatures.Select(c => c.FactionOwnerID).Distinct().ToList())
         {
             var mine = creatures.Where(c => c.FactionOwnerID == factionId).ToList();
@@ -61,13 +62,21 @@ public class ThrumbroodProcessor : IHotloopProcessor
 
     /// <summary>
     /// The days since the creature's last pass: a queen's reserve grows from her solar intake, and a creature with
-    /// mandibles eats the asteroid it is at. A slice-1 creature first gets its organs' components.
+    /// mandibles eats the asteroid it is at. A slice-1 creature first gets its organs' components. A creature the kill rule finds
+    /// dead (starving included) goes first.
     /// </summary>
     static void CreatureStep(Entity creature, DateTime at)
     {
         var db = creature.GetDataBlob<ThrumbroodDB>();
         var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
-        ThrumbroodOrgans.Sync(creature, db, settings);
+        bool organLost = ThrumbroodOrgans.Sync(creature, db, settings);
+        if (ThrumbroodBody.IsDead(creature, db, checkStarving: true))
+        {
+            ThrumbroodBody.Kill(creature);
+            return;
+        }
+        if (organLost)
+            ThrumbroodBody.OrganLost(creature, db);
         double days = (at - db.LastStepAt).TotalDays;
         if (!(days > 0))
             return;

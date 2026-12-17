@@ -28,6 +28,8 @@ public static class ThrumbroodFactory
         info.Data.Unlock(settings.ArmorId);
         var armor = info.Data.Armor[settings.ArmorId];
         info.Data.Unlock(armor.ResourceID); // the design looks up the armour's material for its mass
+        info.Data.Unlock(settings.ChitinId); // what the organs are made of, for cargo and reloads
+        info.Data.Unlock(settings.TissueId);
         var larva = new ShipDesign(info, settings.LarvaDesignName, new List<(ComponentDesign design, int count)>(),
             (armor, settings.ArmorThickness));
         larva.Initialise(info);
