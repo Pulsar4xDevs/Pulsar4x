@@ -763,7 +763,8 @@ namespace Pulsar4X.Engine.Api
                 thrust,
                 ToOrbitView(n.GetElements(), n.SOIParent?.Id))
             {
-                Burning = n.ManuverDeltaV.Length() > 0 && n.ActionOnDateTime <= entity.StarSysDateTime,
+                Burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime),
+                ThrottleFraction = thrust > 0 && Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime) ? 1 : 0,
             };
         }
 
@@ -802,6 +803,7 @@ namespace Pulsar4X.Engine.Api
                 ToOrbitView(orbit))
             {
                 Burning = true,
+                ThrottleFraction = thrust > 0 ? Math.Clamp(leg.LastThrottle, 0, 1) : 0,
             };
         }
 

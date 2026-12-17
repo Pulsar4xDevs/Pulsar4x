@@ -25,7 +25,7 @@ namespace Pulsar4X.Client
         BuildKey? _built;
 
         readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
-            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire);
+            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle);
 
         /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
         public XRayCamera Camera => _camera;
@@ -36,6 +36,24 @@ namespace Pulsar4X.Client
             get => _options.HullAlpha;
             set => _options.HullAlpha = value;
         }
+
+        /// <summary>Plumes job: a preview of the engines firing (the "Burn" box and its throttle), share of full thrust; 0 off.
+        /// Shown only for a model with engine nozzles (<see cref="EngineNozzles"/>).</summary>
+        public float EngineThrottle
+        {
+            get => _burn ? _burnThrottle : 0f;
+            set
+            {
+                _burn = value > 0;
+                if (value > 0)
+                    _burnThrottle = Math.Clamp(value, 0.01f, 1f);
+            }
+        }
+
+        bool _burn;
+        float _burnThrottle = 1f;
+        ReplayModel3D? _nozzleModel;
+        bool _hasNozzles;
 
         /// <summary>The hull's wire (the "Wire" box).</summary>
         public bool ShowWire
@@ -77,6 +95,25 @@ namespace Pulsar4X.Client
             ImGui.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, "hull %.2f");
             ImGui.SameLine();
             ImGui.Checkbox("Wire##" + id, ref _options.ShowHullWire);
+            if (!ReferenceEquals(_nozzleModel, model))
+            {
+                _nozzleModel = model;
+                _hasNozzles = EngineNozzles.Of(model).Count > 0;
+            }
+            if (_hasNozzles)
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Burn##" + id, ref _burn);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Preview the engine plumes, as the map draws them while the engines fire.");
+                if (_burn)
+                {
+                    ImGui.SameLine();
+                    ImGui.SetNextItemWidth(90);
+                    ImGui.SliderFloat("##burn-throttle-" + id, ref _burnThrottle, 0.01f, 1f, "thrust %.2f");
+                }
+            }
+            _options.EngineThrottle = _hasNozzles ? EngineThrottle : 0f;
 
             float top = ImGui.GetFrameHeightWithSpacing();
             var canvas = new Vector2(Math.Max(40f, size.X), Math.Max(40f, size.Y - top));
@@ -105,7 +142,7 @@ namespace Pulsar4X.Client
             // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
             // draws last frame's triangles.
             var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
-                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire);
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle);
             if (_built != key)
             {
                 FrameStages.Add("model3d.rebuilds", System.Diagnostics.Stopwatch.GetTimestamp());

@@ -158,6 +158,12 @@ public sealed record DamageReplayRecord(
     public IReadOnlyList<DamageReplayPart>? Parts { get; init; }
 
     /// <summary>
+    /// How hard the target's engines were firing when it was hit, as a share of full thrust (<see cref="Pulsar4X.Movement.EngineThrottle"/>):
+    /// 0 when they were idle. The replay's 3D views draw the engine plumes by it. View data only.
+    /// </summary>
+    public double EngineThrottle { get; init; }
+
+    /// <summary>
     /// A planetary impact's cinematic (the rock coming in, the crater, the fronts reaching the colonies), shown in the viewer's Impact
     /// tab; null for every other hit. It only shows the damage the record holds (docs/plans/colony-impact.md §4.1).
     /// </summary>

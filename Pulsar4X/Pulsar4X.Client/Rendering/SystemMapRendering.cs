@@ -342,7 +342,8 @@ namespace Pulsar4X.Client.Rendering
                 int shipId = entity.Id;
                 AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
                     shipView.ExternalParts, shipView.ArmorBreaches,
-                    outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light));
+                    outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
+                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

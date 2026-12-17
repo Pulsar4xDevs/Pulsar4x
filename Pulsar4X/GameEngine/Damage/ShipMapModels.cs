@@ -53,7 +53,11 @@ namespace Pulsar4X.Damage
                     internalSlots.Add(input.SlotId);
             }
             var (r, g, b) = HullColourOf(design.Armor.type);
-            return new ShipMapModel(MeshOf(scene, CoarseSegments, true, kinds, internalSlots), MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots), r, g, b);
+            return new ShipMapModel(MeshOf(scene, CoarseSegments, true, kinds, internalSlots), MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots), r, g, b)
+            {
+                // Plumes job: where each engine's exhaust leaves, for the map's plume while the engines fire.
+                Nozzles = EngineNozzles.Of(DesignModel3D.From(scene, CoarseSegments)),
+            };
         }
 
         /// <summary>

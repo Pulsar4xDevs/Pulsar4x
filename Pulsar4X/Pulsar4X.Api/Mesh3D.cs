@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Pulsar4X.Api;
 
 /// <summary>
@@ -20,4 +22,17 @@ public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte H
 {
     /// <summary>The part of a hull triangle.</summary>
     public const byte Hull = 255;
+
+    /// <summary>
+    /// The exhaust nozzles of the design's engines, ship frame like the meshes: where each plume leaves and which way it points.
+    /// Empty when the design has none. The map draws a plume from each while the engines fire.
+    /// </summary>
+    public IReadOnlyList<EngineNozzle> Nozzles { get; init; } = System.Array.Empty<EngineNozzle>();
 }
+
+/// <summary>
+/// One engine's exhaust nozzle, in a model's frame (metres): the centre of its lip (<paramref name="X"/>, <paramref name="Y"/>,
+/// <paramref name="Z"/>), the unit direction the exhaust leaves along (<paramref name="AftX"/>, <paramref name="AftY"/>,
+/// <paramref name="AftZ"/>, away from the ship), and the lip's radius.
+/// </summary>
+public sealed record EngineNozzle(double X, double Y, double Z, double AftX, double AftY, double AftZ, double RadiusM);

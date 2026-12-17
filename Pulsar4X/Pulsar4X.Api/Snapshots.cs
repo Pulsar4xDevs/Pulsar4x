@@ -362,6 +362,11 @@ public sealed record NewtonMoveView(
     /// <summary>The engine is firing now (a manoeuvre is set and its time has come): the map draws the plume only then.
     /// View data only.</summary>
     public bool Burning { get; init; }
+
+    /// <summary>How hard the engines are firing now, as a share of the ship's full thrust: 0 when they are idle (not
+    /// <see cref="Burning"/>), 1 at full thrust, between for a throttled burn (a low-thrust spiral short of power). The map
+    /// scales the engine plumes by it. View data only.</summary>
+    public double ThrottleFraction { get; init; }
 }
 
 /// <summary>Simplified newtonian movement: the current trajectory around the SOI parent.</summary>
