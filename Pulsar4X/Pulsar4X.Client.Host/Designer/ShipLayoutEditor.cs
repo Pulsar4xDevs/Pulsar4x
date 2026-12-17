@@ -440,7 +440,7 @@ namespace Pulsar4X.Client
             var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
             if (slot == null)
                 return false;
-            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to move it alone.");
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to leave its twin and the copies beside it. The copies on its decks always go with it.");
             bool mirror = !ImGui.GetIO().KeyShift;
             bool moved = false;
             if (ImGui.Button("< Fore##snap"))

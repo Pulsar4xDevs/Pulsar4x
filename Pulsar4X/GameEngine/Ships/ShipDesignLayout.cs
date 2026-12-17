@@ -384,15 +384,17 @@ namespace Pulsar4X.Ships
         /// <summary>
         /// Moves slot <paramref name="slotId"/> so its centre is at (<paramref name="x"/>, <paramref name="y"/>) and pins it; with
         /// <paramref name="twinId"/>, pins that slot at the mirror image (x, -y) too. A pair never overlaps across the centreline:
-        /// the slot stays at least half its width off it (on the side <paramref name="y"/> is, or the side it was on). Nothing else
-        /// moves. False when the design has no layout or no such slot.
+        /// the slot stays at least half its width off it (on the side <paramref name="y"/> is, or the side it was on). The copies
+        /// standing on its decks (same design, same spot of the plan, another height) always go with it, and its twin's with the twin
+        /// (designer-fixes item 4: a stack moves as one). Nothing else moves. False when the design has no layout or no such slot.
         /// </summary>
         public static bool MoveSlot(ShipDesign design, string slotId, string? twinId, double x, double y)
         {
-            var slot = design.Layout?.Find(slotId);
+            var layout = design.Layout;
+            var slot = layout?.Find(slotId);
             if (slot == null)
                 return false;
-            var twin = twinId != null && twinId != slotId ? design.Layout!.Find(twinId) : null;
+            var twin = twinId != null && twinId != slotId ? layout!.Find(twinId) : null;
             if (twin != null)
             {
                 double half = slot.RectM.Width / 2;
@@ -400,9 +402,21 @@ namespace Pulsar4X.Ships
                 if (Math.Abs(y) < half)
                     y = side * half;
             }
+            List<SlotPlacement> DecksOf(SlotPlacement bottom) => layout!.Slots
+                .Where(o => !ReferenceEquals(o, bottom) && o.ComponentDesignId == bottom.ComponentDesignId
+                            && (o.RectM.Centre - bottom.RectM.Centre).Length <= MirrorToleranceM && o.SlotId != twin?.SlotId)
+                .ToList();
+            var decks = DecksOf(slot);
+            var twinDecks = twin != null ? DecksOf(twin) : new List<SlotPlacement>();
             design.PinSlot(slotId, x, y, slot.RotationDeg);
+            foreach (var deck in decks)
+                design.PinSlot(deck.SlotId, x, y, deck.RotationDeg);
             if (twin != null)
+            {
                 design.PinSlot(twin.SlotId, x, -y, twin.RotationDeg);
+                foreach (var deck in twinDecks)
+                    design.PinSlot(deck.SlotId, x, -y, deck.RotationDeg);
+            }
             return true;
         }
 

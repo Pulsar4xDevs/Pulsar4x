@@ -332,16 +332,11 @@ public sealed class AutoLayoutSolver
 
         /// <summary>
         /// Decks (job component-shapes). Parts keep their own height, so the hull's inner height (<paramref name="budget"/>) holds
-        /// several one above another at one spot of the plan, centred on the plan (Z = 0):
-        /// <list type="number">
-        /// <item>the copies of one part in one section stand in stacks, as many to a stack as the height holds, the stacks as even
-        /// as can be (copies still pair port and starboard when there are two or more stacks);</item>
-        /// <item>then the parts that would stand alone on the centreline (a design's only stack or copy in its section), in spine
-        /// order, share a column while it is no higher than the budget: a column only ever takes the next lone part along the
-        /// spine, so the style's fore-to-aft order holds.</item>
-        /// </list>
-        /// Each stack or column is laid out as its first part (<see cref="Item.Deck"/> holds the rest, at its spot; the footprint is
-        /// the largest of theirs). A part laid across the ship (a shuttlebay) stands alone.
+        /// several one above another at one spot of the plan, centred on the plan (Z = 0): the copies of one part in one section
+        /// stand in stacks, as many to a stack as the height holds, the stacks as even as can be (copies still pair port and
+        /// starboard when there are two or more stacks). Only identical copies stack (designer-fixes item 4): different parts never
+        /// stand on one another, they go one after another along the spine. Each stack is laid out as its first part
+        /// (<see cref="Item.Deck"/> holds the rest, at its spot). A part laid across the ship (a shuttlebay) stands alone.
         /// </summary>
         private List<Item> StackDecks(List<Item> internals, double budget)
         {
@@ -373,32 +368,7 @@ public sealed class AutoLayoutSolver
                 }
             }
 
-            // Lone parts share columns, next-fit along the spine.
-            var ordered = SpineOrder(stacks);
-            var lone = ordered.GroupBy(PairKey).Where(g => g.Count() == 1).Select(g => g.Single()).Where(i => !i.Input.SpansBeam).ToHashSet();
-            var spine = new List<Item>();
-            Item? column = null;
-            foreach (var item in ordered)
-            {
-                if (!lone.Contains(item))
-                {
-                    spine.Add(item);
-                    continue;
-                }
-                if (column != null && StackHeight(column) + gapZ + StackHeight(item) <= budget + _s.DistanceToleranceM)
-                {
-                    column.Deck ??= new List<Item>();
-                    column.Deck.Add(item);
-                    if (item.Deck != null)
-                        column.Deck.AddRange(item.Deck);
-                    item.Deck = null;
-                    Restack(column, gapZ);
-                    continue;
-                }
-                column = item;
-                spine.Add(item);
-            }
-            return spine;
+            return SpineOrder(stacks);
         }
 
         /// <summary>Stands <paramref name="bottom"/> and its <see cref="Item.Deck"/> one above another, the whole centred on Z = 0.</summary>

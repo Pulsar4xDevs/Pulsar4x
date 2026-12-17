@@ -219,6 +219,42 @@ public class ComponentShapeTests
     }
 
     /// <summary>
+    /// Designer-fixes item 4: only identical copies of a part stack as decks; two different parts inside the hull never stand one
+    /// over the other (they go one after another along the spine). And a stack moves as one: dragging its bottom part (MoveSlot,
+    /// as the designer's drag and arrow keys do) takes the copies on its decks with it, even when its mirror twin is left behind.
+    /// </summary>
+    [Test]
+    public void OnlyIdenticalCopiesStack_AndAStackMovesAsOne()
+    {
+        int stacks = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var layout = design.GetOrCreateLayout(data)!;
+            var inside = layout.Slots.Where(s => s.Side == SlotSide.Inside).ToList();
+            foreach (var a in inside)
+                foreach (var b in inside.Where(b => string.CompareOrdinal(a.SlotId, b.SlotId) < 0 && a.RectM.OverlapArea(b.RectM) > 1e-6))
+                    Assert.That(b.ComponentDesignId, Is.EqualTo(a.ComponentDesignId),
+                        $"{scenario} {design.Name}: {a.SlotId} and {b.SlotId} stand one over the other");
+
+            var stack = inside.GroupBy(s => (s.ComponentDesignId, s.RectM.Centre)).FirstOrDefault(g => g.Count() > 1)?.ToList();
+            if (stack == null)
+                continue;
+            var copy = design.Clone(design.LayoutFaction!);
+            var bottom = stack[0];
+            double x = bottom.RectM.Centre.X - 1.5, y = bottom.RectM.Centre.Y;
+            Assert.That(ShipDesignLayout.MoveSlot(copy, bottom.SlotId, null, x, y), Is.True);
+            foreach (var deck in stack)
+            {
+                var moved = copy.Layout!.Find(deck.SlotId)!;
+                Assert.That(moved.RectM.Centre.X, Is.EqualTo(x).Within(1e-9), $"{scenario} {design.Name} {deck.SlotId} moves with its stack");
+                Assert.That(moved.ZM, Is.EqualTo(deck.ZM).Within(1e-9), "keeps its deck");
+            }
+            stacks++;
+        }
+        Assert.That(stacks, Is.GreaterThan(0));
+    }
+
+    /// <summary>
     /// Designer-fixes item 6: a passive sensor's aperture is a parabolic dish, not a flat disc. Its solid is a cylinder marked as a
     /// dish, and drawn it is a bowl: on the axis at its aft end (the vertex), as wide as the solid at its fore end (the rim).
     /// </summary>

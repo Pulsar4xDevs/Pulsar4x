@@ -103,7 +103,8 @@ public class Designer3DTests
     /// <summary>
     /// designer-fixes item 7: a stacked part (copies of one component in one row at one station, which stand round the axis in 3D)
     /// moves fore and aft with the Fore/Aft snap as one unit, each copy keeping its place across the ship; its stack-mates are no
-    /// stops for it. With Shift (mirror off) the part moves alone.
+    /// stops for it. With Shift (mirror off) the copies standing on its decks (its spot of the plan) still go with it, always
+    /// (designer-fixes item 4); copies beside it stay.
     /// </summary>
     [Test]
     public void SnapAlong_MovesAStackAsOneUnit()
@@ -128,11 +129,17 @@ public class Designer3DTests
         }
         Assert.That(ShipDesignLayout.StackOf(design.Layout!, part.SlotId), Is.EquivalentTo(stack), "still one stack");
 
-        var alone = stack.First(id => id != part.SlotId);
-        double stackX = design.Layout!.Find(alone)!.RectM.Centre.X;
+        var spot = design.Layout!.Find(part.SlotId)!.RectM.Centre;
+        var decks = stack.Where(id => id != part.SlotId && (design.Layout!.Find(id)!.RectM.Centre - spot).Length < 1e-6).ToList();
+        var beside = stack.Where(id => id != part.SlotId && !decks.Contains(id)).ToList();
+        Assert.That(decks, Is.Not.Empty, "the bunks stand on one another's decks");
         Assert.That(ShipDesignLayout.SnapAlong(design, part.SlotId, fore: true, _store, mirror: false), Is.True);
-        Assert.That(design.Layout!.Find(part.SlotId)!.RectM.Centre.X, Is.GreaterThan(stackX), "Shift: it moves");
-        Assert.That(design.Layout!.Find(alone)!.RectM.Centre.X, Is.EqualTo(stackX).Within(1e-9), "Shift: the rest stay");
+        double x1 = design.Layout!.Find(part.SlotId)!.RectM.Centre.X;
+        Assert.That(x1, Is.GreaterThan(spot.X), "Shift: it moves");
+        foreach (var id in decks)
+            Assert.That(design.Layout!.Find(id)!.RectM.Centre.X, Is.EqualTo(x1).Within(1e-9), id + ": a stack always moves as one");
+        foreach (var id in beside)
+            Assert.That(design.Layout!.Find(id)!.RectM.Centre.X, Is.EqualTo(spot.X).Within(1e-9), id + ": Shift, a copy beside it stays");
     }
 
     /// <summary>
