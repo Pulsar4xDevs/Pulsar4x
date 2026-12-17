@@ -175,7 +175,9 @@ namespace Pulsar4X.Client
             double reach = radius * (1 + GlowRadii);
             if (cx + reach < 0 || cy + reach < 0 || cx - reach > viewW || cy - reach > viewH)
                 return;
-            var colour = (_color.R, _color.G, _color.B);
+            // Asking for the texture from here on loads it in time, and a picture's mean colour tints the glow and small disc.
+            var loaded = StarTextures.Get(rendererPtr, _texturePath, _seed, _spectralTypeIndex, (_color.R, _color.G, _color.B));
+            var colour = StarTextures.MeanColour(_texturePath) ?? (_color.R, _color.G, _color.B);
             if (radius < SysBodyIcon.HugeRadiusPx)
                 DrawGlow(rendererPtr, cx, cy, radius, colour);
 
@@ -186,9 +188,7 @@ namespace Pulsar4X.Client
                 spin = 2 * Math.PI * (turns - Math.Floor(turns));
             }
             var axes = MapFrames.BodyAxesInView(spin, 0, camera.TiltRad, camera.Azimuth);
-            var (texture, texWidth) = radius >= MapLod.BodySphereMinPx
-                ? StarTextures.Get(rendererPtr, _texturePath, _seed, _spectralTypeIndex, colour)
-                : (IntPtr.Zero, 0);
+            var (texture, texWidth) = radius >= MapLod.BodySphereMinPx ? loaded : (IntPtr.Zero, 0);
             // Lit from the viewer: the drawers' shading falls toward the limb, which reads as limb darkening.
             var fromViewer = (0.0, 0.0, 1.0);
             if (texture != IntPtr.Zero && radius >= MapLod.PatchMinPx)

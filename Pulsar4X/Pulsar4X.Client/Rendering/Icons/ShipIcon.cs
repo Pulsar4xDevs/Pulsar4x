@@ -813,10 +813,10 @@ namespace Pulsar4X.Client
             _detail = HullDetail.Blend(_bodyLengthM * ppm);
 
             double lengthPx = _bodyLengthM * ppm;
-            if (lengthPx >= MapLod.ShipModelMinPx
+            if (lengthPx >= MapLod.MissileModelMinPx
                 && camera.IsOnScreen((float)(centre.X - 2 * lengthPx), (float)(centre.Y - 2 * lengthPx), (float)(4 * lengthPx), (float)(4 * lengthPx), 0))
             {
-                _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
+                _blend3D = Math.Clamp((lengthPx - MapLod.MissileModelMinPx) / (0.25 * MapLod.MissileModelMinPx), 0, 1);
                 _model ??= MissileModel.WithPlume(_body, _plumeLengthM);
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();

@@ -215,4 +215,34 @@ public class MapZoomViewTests
         double zoom = MapLod.RenderZoom(earth);
         Assert.That(zoom * 6.371e6 / au, Is.EqualTo(MapLod.BodySphereMinPx).Within(1e-9), "the radius is BodySphereMinPx there");
     }
+
+    /// <summary>Item 7: the engine's surface is unchanged; the map's close-up detail only adds octaves on request.</summary>
+    [Test]
+    public void ExtraOctaves_LeaveTheEnginesSurface_AndAddFineDetail()
+    {
+        var p = new BodySurfaceParams(4242, SurfaceStyle.Rocky, 6.371e6, 0.3, 15, 1, 70, 0.7, 0, 0.3);
+        var surface = new BodySurface(p);
+        var (x, y, z) = BodySurface.ToUnit(12.3, 45.6);
+        Assert.That(surface.SampleAt(x, y, z, 0), Is.EqualTo(surface.SampleAt(x, y, z)));
+        // Two points 300 m apart: the usual surface hardly changes between them, the detailed one does.
+        var (x2, y2, z2) = BodySurface.ToUnit(12.3, 45.6 + 0.0027);
+        double plain = Math.Abs(surface.SampleAt(x, y, z).HeightM - surface.SampleAt(x2, y2, z2).HeightM);
+        double fine = Math.Abs(surface.SampleAt(x, y, z, 8).HeightM - surface.SampleAt(x2, y2, z2, 8).HeightM);
+        Assert.That(fine, Is.GreaterThan(plain));
+    }
+
+    [Test]
+    public void DetailTiles_KeepTheirBoundsForSmallMoves_AndGainOctavesCloserIn()
+    {
+        var a = BodyDetailTiles.BoundsFor(10, 20, 1.0);
+        Assert.That(BodyDetailTiles.BoundsFor(10.05, 20.05, 0.9), Is.EqualTo(a), "a small pan or zoom keeps the tile");
+        Assert.That(a.LatMaxDeg - a.LatMinDeg, Is.GreaterThanOrEqualTo(2 * 1.0));
+        var (u, v) = a.Uv(10, 20);
+        Assert.That(u, Is.InRange(0.0, 1.0));
+        Assert.That(v, Is.InRange(0.0, 1.0));
+        var close = BodyDetailTiles.BoundsFor(10, 20, 0.01);
+        Assert.That(BodyDetailTiles.ExtraOctaves(close), Is.GreaterThan(BodyDetailTiles.ExtraOctaves(a)));
+        Assert.That(Pulsar4X.Client.SysBodyIcon.DetailTileWeight(200), Is.EqualTo(0));
+        Assert.That(Pulsar4X.Client.SysBodyIcon.DetailTileWeight(1e6), Is.EqualTo(1));
+    }
 }

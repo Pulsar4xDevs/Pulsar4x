@@ -103,6 +103,41 @@ namespace Pulsar4X.Client.Rendering
             public volatile bool Failed;
             public IntPtr Texture;
             public int Width;
+            public volatile object? Mean;
+        }
+
+        /// <summary>The mean colour of a premade star picture once loaded (for its glow and small disc), else null.</summary>
+        public static (byte r, byte g, byte b)? MeanColour(string? path)
+            => path != null && Entries.TryGetValue(path, out var e) && e.Mean is ValueTuple<byte, byte, byte> m ? m : null;
+
+        // The picture's mean over its middle half (the map is a whole sphere; the poles are stretched).
+        static (byte, byte, byte)? Mean(IntPtr surface)
+        {
+            var rgba = SDL.ConvertSurface(surface, SDL.PixelFormat.ABGR8888);
+            if (rgba == IntPtr.Zero)
+                return null;
+            try
+            {
+                var s = System.Runtime.InteropServices.Marshal.PtrToStructure<SDL.Surface>(rgba);
+                var row = new byte[s.Width * 4];
+                double r = 0, g = 0, b = 0;
+                int n = 0;
+                for (int y = s.Height / 4; y < 3 * s.Height / 4; y += 8)
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(s.Pixels + y * s.Pitch, row, 0, row.Length);
+                    for (int x = 0; x < s.Width; x += 8, n++)
+                    {
+                        r += row[4 * x];
+                        g += row[4 * x + 1];
+                        b += row[4 * x + 2];
+                    }
+                }
+                return n == 0 ? null : ((byte)(r / n), (byte)(g / n), (byte)(b / n));
+            }
+            finally
+            {
+                SDL.DestroySurface(rgba);
+            }
         }
 
         static readonly Dictionary<string, Entry> Entries = new();
@@ -126,6 +161,7 @@ namespace Pulsar4X.Client.Rendering
                             e.Failed = true;
                             return;
                         }
+                        e.Mean = Mean(s);
                         e.Surface = s;
                         e.Loaded = true;
                     });

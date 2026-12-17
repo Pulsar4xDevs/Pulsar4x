@@ -24,7 +24,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Thrust (N) whose plume is <see cref="PlumeDiameters"/> body diameters long.</summary>
         public const double ReferenceThrustN = 5000;
         /// <summary>Plume length at the reference thrust, in body diameters.</summary>
-        public const double PlumeDiameters = 3;
+        public const double PlumeDiameters = 6;
 
         static readonly ConditionalWeakTable<double[], Mesh3D> Bodies = new();
 
@@ -89,7 +89,7 @@ namespace Pulsar4X.Client.Rendering
             b.Add(body);
             // A bell of hot gas: widening just behind the nozzle, then tapering to a point. The first stretch is the bright core.
             var xs = new[] { minX, minX - 0.12 * plumeLengthM, minX - 0.35 * plumeLengthM, minX - 0.7 * plumeLengthM, minX - plumeLengthM };
-            var rs = new[] { nozzle, nozzle * 1.35, nozzle * 1.2, nozzle * 0.6, 0 };
+            var rs = new[] { nozzle, nozzle * 1.8, nozzle * 1.6, nozzle * 0.8, 0 };
             b.Revolve(xs, rs, PlumeOuter, firstSections: 2, firstPart: PlumeCore);
             return b.ToMesh();
         }

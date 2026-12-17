@@ -22,6 +22,9 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>Hull length on screen from which a ship's 3D model fades in over its flat hull (fully in at 1.25 times).</summary>
         public const double ShipModelMinPx = 64;
+        /// <summary>Length on screen (px) from which a missile is drawn in 3D (MissileModel): lower than a ship's, since a
+        /// few-metre missile is under 70 px long even at the zoom cap.</summary>
+        public const double MissileModelMinPx = 24;
         /// <summary>Hull length on screen from which the fine 3D model is drawn instead of the coarse one.</summary>
         public const double ShipFineMinPx = 256;
 
@@ -70,7 +73,7 @@ namespace Pulsar4X.Client.Rendering
             if (entity.GetView<ProjectileView>() is { } missile)
             {
                 var (length, _) = TrueScaleOutline.MissileDimensions(missile.BodyLengthM, missile.BodyRadiusM, entity.GetView<MassVolumeView>()?.MassKg ?? 0);
-                return length > 0 ? ShipModelMinPx * MetresPerAu / length : 0;
+                return length > 0 ? MissileModelMinPx * MetresPerAu / length : 0;
             }
             return 0;
         }

@@ -117,10 +117,22 @@ public sealed class BodySurface
     }
 
     /// <summary>The surface at a unit vector (see the class summary for the axes).</summary>
-    public SurfaceSample SampleAt(double x, double y, double z)
+    public SurfaceSample SampleAt(double x, double y, double z) => SampleAt(x, y, z, 0);
+
+    /// <summary>The height field's finest octave's frequency (cycles per unit length on the unit sphere).</summary>
+    public const double FinestFrequency = 1.3 * 32;
+
+    /// <summary>
+    /// The surface at a unit vector with <paramref name="extraOctaves"/> more octaves of height and detail noise past the usual
+    /// six (map-zoom item 7: the map's close-up detail). 0 is exactly <see cref="SampleAt(double, double, double)"/>, which the
+    /// engine uses; the extra octaves only add small-scale relief, so coasts and colours change only in the fine detail.
+    /// </summary>
+    public SurfaceSample SampleAt(double x, double y, double z, int extraOctaves)
     {
         var p = Params;
         double detail = _detail.Fbm(x * 9, y * 9, z * 9, 3);
+        if (extraOctaves > 0)
+            detail += 0.6 * _detail.Fbm(x * 72, y * 72, z * 72, Math.Min(extraOctaves, 6));
         if (p.Style is SurfaceStyle.GasGiant or SurfaceStyle.IceGiant)
         {
             // Bands: latitude, wobbled by noise.
@@ -130,6 +142,14 @@ public sealed class BodySurface
         }
 
         double raw = RawHeight(x, y, z);
+        if (extraOctaves > 0)
+        {
+            // The fBm carried on: each octave twice the frequency and half the weight of the last (Fbm's six weights sum to
+            // about 2, so the seventh is 1/64 of that scale).
+            double f = 2 * FinestFrequency, w = 1.0 / 64 / 1.97;
+            for (int k = 0; k < extraOctaves; k++, f *= 2, w *= 0.5)
+                raw += w * _noise.Noise(x * f + 17.3 * k, y * f, z * f);
+        }
         double heightM = (raw - _datum) * ReliefM;
         double sinLat = z;
 

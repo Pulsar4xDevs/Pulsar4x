@@ -35,6 +35,7 @@ namespace Pulsar4X.Client
         SphereDrawer? _drawer;
         SpherePatch? _patch;
         float[]? _lumps;
+        BodyDetailTiles? _detailTiles;
 
         /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
         public BodyLod LastLod { get; private set; }
@@ -289,6 +290,29 @@ namespace Pulsar4X.Client
                 _rings!.DrawFront(rendererPtr);
         }
 
+        /// <summary>How much of the close-up detail tile shows at a drawn radius: none while a texel of the fine texture is
+        /// up to about 1.4 px, all from 4 px (map-zoom item 7).</summary>
+        public static double DetailTileWeight(double radiusPx)
+        {
+            double t = Math.Clamp((Math.Log2(2 * Math.PI * radiusPx / MapLod.FineTextureWidth) - 0.5) / 1.5, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        // Map-zoom item 7: the generated surface's detail tile round the middle of the view, faded in with the zoom.
+        (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes)
+        {
+            double weight = DetailTileWeight(radius);
+            if (weight <= 0 || _surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surfaceParams)
+                return (default, default);
+            if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
+                return (default, default);
+            var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
+            double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
+            double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
+            _detailTiles ??= new BodyDetailTiles();
+            return _detailTiles.Get(renderer, surface, BodyDetailTiles.BoundsFor(lat, lon, halfAngle), weight);
+        }
+
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
         bool DrawSphere(IntPtr renderer, BodyLod lod, double cx, double cy, double radius, int viewW, int viewH, (double x, double y) light,
             Camera camera)
@@ -299,6 +323,7 @@ namespace Pulsar4X.Client
             int texWidth = MapLod.FineTextureWidth;
             if (_texturePath != null && (_state?.GameSettings.MapPhotoTextures ?? true) && !cache.FileFailed(_texturePath))
                 texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, texWidth, _texturePath), renderer);
+            bool generated = texture == IntPtr.Zero;
             if (texture == IntPtr.Zero)
                 texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, texWidth = MapLod.TextureWidth(lod), Mask: _maskPath), renderer);
             if (texture == IntPtr.Zero && lod == BodyLod.FineSphere)
@@ -325,7 +350,8 @@ namespace Pulsar4X.Client
             if (!small && radius >= MapLod.PatchMinPx || radius >= HugeRadiusPx)
             {
                 _patch ??= new SpherePatch();
-                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze);
+                var (under, over) = generated ? DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes) : (default, default);
+                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over);
             }
             else
             {

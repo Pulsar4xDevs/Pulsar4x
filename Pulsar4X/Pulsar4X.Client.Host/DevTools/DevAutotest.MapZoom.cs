@@ -98,6 +98,12 @@ namespace Pulsar4X.Client
             // Earth close up at several zooms, then the two ships at ship scale.
             foreach (var zoom in new[] { 7.7e6f, 3e7f, 1e9f, 3e10f })
                 foreach (var f in View($"earth-{zoom:0e0}", earth, zoom, 150, timed: zoom == 3e7f)) yield return f;
+            // Item 7: Earth's generated look (photo textures off for these shots only): the detail tile fades in close up.
+            bool photos = _state.GameSettings.MapPhotoTextures;
+            _state.GameSettings.MapPhotoTextures = false;
+            foreach (var zoom in new[] { 3e8f, 3e9f, 3e10f, 4e11f })
+                foreach (var f in View($"earth-generated-{zoom:0e0}", earth, zoom, 240, timed: zoom == 3e10f)) yield return f;
+            _state.GameSettings.MapPhotoTextures = photos;
             foreach (var zoom in new[] { 3e7f, 1e9f, 4e10f, 4e11f })
                 foreach (var f in View($"earth-nearside-{zoom:0e0}", nearShip, zoom, 150, timed: zoom == 4e11f)) yield return f;
             foreach (var zoom in new[] { 3e7f, 1e9f, 4e10f, 4e11f })
@@ -128,6 +134,16 @@ namespace Pulsar4X.Client
             {
                 foreach (var f in View("tilt-ship-4e11", tsundoku, 4e11f, 150)) yield return f;
                 foreach (var f in View("tilt-ship-3e8", tsundoku, 3e8f, 150)) yield return f;
+                // A right drag's turn and tilt about the pinned ship (item 1), then back.
+                _state.Camera.PinToEntity(tsundoku.Id, activation.SystemId, _state);
+                _state.Camera.SetZoomLevel(4e11f);
+                yield return 90;
+                _state.Camera.Orbit(150, -40);
+                yield return 30;
+                Shot("mapzoom-orbit-ship-4e11");
+                yield return 2;
+                Log(FormattableString.Invariant($"Shot orbit-ship-4e11: turned {_state.Camera.Azimuth * 180 / Math.PI:0.0} deg, tilt {_state.Camera.TiltDegrees:0.0} deg"));
+                _state.Camera.ResetOrbit();
                 _state.Camera.PinToEntity(ceres.Id, activation.SystemId, _state);
                 foreach (var (frames, tag) in new[] { (1, "0.0s"), (8, "0.15s"), (8, "0.3s"), (14, "0.5s"), (30, "1s") })
                 {
@@ -231,6 +247,36 @@ namespace Pulsar4X.Client
             }
             if (burnShots == 0)
                 Log("The missile never burned while followed");
+
+            // Item 9: colony markers on the turning Earth at two game times two hours apart, with the engine's site positions.
+            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            double radiusM = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+            float earthZoom = (float)(330 / (radiusM / UniversalConstants.Units.MetersPerAu));
+            foreach (var tag in new[] { "t0", "t2h" })
+            {
+                if (tag == "t2h")
+                {
+                    var until = game.TimePulse.GameGlobalDateTime.AddHours(2);
+                    while (game.TimePulse.GameGlobalDateTime < until)
+                    {
+                        StepTo(game, game.TimePulse.GameGlobalDateTime.AddMinutes(10) < until ? game.TimePulse.GameGlobalDateTime.AddMinutes(10) : until);
+                        yield return 1;
+                    }
+                }
+                _state.Camera.PinToEntity(body.Id, activation.SystemId, _state);
+                _state.Camera.SetZoomLevel(earthZoom);
+                yield return 120;
+                Shot($"mapzoom-colonies-{tag}");
+                yield return 2;
+                foreach (var c in body.Manager!.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id))
+                {
+                    var info = c.GetDataBlob<ColonyInfoDB>();
+                    var rel = c.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition;
+                    var site = info.SiteLatitudeDeg is { } lat && info.SiteLongitudeDeg is { } lon
+                        ? Pulsar4X.Colonies.ColonySites.UpAt(body, lat, lon, game.TimePulse.GameGlobalDateTime) * radiusM : rel;
+                    Log(FormattableString.Invariant($"Colonies {tag} {game.TimePulse.GameGlobalDateTime:u}: {NameOf(c)} site {info.SiteLatitudeDeg:0.0}, {info.SiteLongitudeDeg:0.0}; engine position ({rel.X / 1000:0}, {rel.Y / 1000:0}, {rel.Z / 1000:0}) km, turned site now ({site.X / 1000:0}, {site.Y / 1000:0}, {site.Z / 1000:0}) km"));
+                }
+            }
         }
     }
 }
