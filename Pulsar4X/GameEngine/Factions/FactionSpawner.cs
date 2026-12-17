@@ -948,9 +948,7 @@ namespace Pulsar4X.Factions
             if (data == null || string.IsNullOrEmpty(designId) || !data.ComponentDesigns.TryGetValue(designId, out var design))
                 return KitInstallationRole.None;
             string templateId = design.TemplateId ?? "";
-            if (!data.ComponentTemplates.TryGetValue(templateId, out var template))
-                template = ComponentTemplateBlueprint.FindByFormerId(data.ComponentTemplates.Values, templateId);
-            if (template?.Properties == null)
+            if (!data.ComponentTemplates.TryGetValue(templateId, out var template) || template?.Properties == null)
                 return KitInstallationRole.None;
             var role = KitInstallationRole.None;
             foreach (var property in template.Properties)
