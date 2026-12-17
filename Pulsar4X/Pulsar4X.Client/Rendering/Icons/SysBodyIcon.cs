@@ -36,6 +36,9 @@ namespace Pulsar4X.Client
         SpherePatch? _patch;
         float[]? _lumps;
         BodyDetailTiles? _detailTiles;
+        // A comet's coma and tails (null for other bodies), and whether its orbit runs retrograde (the dust tail bends the other way).
+        readonly CometTail? _cometTail;
+        readonly bool _retrograde;
 
         /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
         public BodyLod LastLod { get; private set; }
@@ -69,6 +72,11 @@ namespace Pulsar4X.Client
             _entityId = entity.Id;
             _sysId = systemId;
             _rng = new Random(_entityId); //use entity id as a seed for psudoRandomness.
+            if (_bodyType == BodyKind.Comet)
+            {
+                _cometTail = new CometTail();
+                _retrograde = Math.Cos(entity.GetView<OrbitView>()?.InclinationRad ?? 0) < 0;
+            }
 
             BuildShape();
         }
@@ -230,6 +238,12 @@ namespace Pulsar4X.Client
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            DrawBody(rendererPtr, camera);
+            _cometTail?.DrawComaOver(rendererPtr);
+        }
+
+        void DrawBody(IntPtr rendererPtr, Camera camera)
+        {
             if (DrawShapes == null || DrawShapes.Length == 0)
                 return;
 
@@ -244,6 +258,9 @@ namespace Pulsar4X.Client
             double cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X;
             int viewH = (int)camera.ViewPortSize.Y;
+            // A comet's coma and tails go under the nucleus, and show even when the nucleus itself is off screen.
+            if (_cometTail != null && radius < HugeRadiusPx && _light?.NearestStar(WorldPosition_m) is { } star)
+                _cometTail.Draw(rendererPtr, camera, WorldPosition_m, star, _retrograde, cx, cy, radius);
             if (radius <= 0
                 || cx + radius < 0 || cy + radius < 0
                 || cx - radius > viewW || cy - radius > viewH)
