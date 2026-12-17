@@ -23,8 +23,9 @@ namespace Pulsar4X.Client.Rendering
         public static BodySurfaceCache Shared => s_shared ??= new BodySurfaceCache(DefaultBudgetBytes);
 
         /// <summary>A texture: the generated surface of <paramref name="Params"/> (and <paramref name="Mask"/>, a land/sea mask
-        /// path) at <paramref name="Width"/> × Width/2, or, with <paramref name="File"/>, that premade picture as it is.</summary>
-        public readonly record struct Key(BodySurfaceParams Params, int Width, string? File = null, string? Mask = null);
+        /// path) at <paramref name="Width"/> × Width/2, or, with <paramref name="File"/>, that premade picture as it is, or, with
+        /// <paramref name="Clouds"/>, the body's clouds (<see cref="CloudField"/>; alpha is the cover).</summary>
+        public readonly record struct Key(BodySurfaceParams Params, int Width, string? File = null, string? Mask = null, bool Clouds = false);
 
         sealed class Entry
         {
@@ -148,7 +149,7 @@ namespace Pulsar4X.Client.Rendering
                 if (key.File != null)
                     StartLoad(key.File, entry);
                 else
-                    StartFill(key.Params, key.Mask, entry);
+                    StartFill(key.Params, key.Mask, key.Clouds, entry);
                 Evict(key);
             }
             entry.LastUsed = now;
@@ -197,23 +198,29 @@ namespace Pulsar4X.Client.Rendering
                 Task.Run(Work);
         }
 
-        void StartFill(BodySurfaceParams p, string? mask, Entry entry)
+        void StartFill(BodySurfaceParams p, string? mask, bool clouds, Entry entry)
         {
             void Work()
             {
-                var surface = Surface(p, mask);
                 var pixels = new byte[entry.Width * entry.Height * 4];
+                void FillRows(int first, int rows)
+                {
+                    if (clouds)
+                        CloudField.For(p.Seed).FillTexture(entry.Width, entry.Height, pixels, first, rows);
+                    else
+                        BodySurfaceTexture.Fill(Surface(p, mask), entry.Width, entry.Height, pixels, first, rows);
+                }
                 // Big maps in row bands on half the cores; a 512 map is quick enough on one.
                 const int Band = 64;
                 if (entry.Height > Band && !_inline)
                 {
                     int bands = (entry.Height + Band - 1) / Band;
                     Parallel.For(0, bands, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
-                        b => BodySurfaceTexture.Fill(surface, entry.Width, entry.Height, pixels, b * Band, Band));
+                        b => FillRows(b * Band, Band));
                 }
                 else
                 {
-                    BodySurfaceTexture.Fill(surface, entry.Width, entry.Height, pixels);
+                    FillRows(0, entry.Height);
                 }
                 entry.Pixels = pixels;
             }
