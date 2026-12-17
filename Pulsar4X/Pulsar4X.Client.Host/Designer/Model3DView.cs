@@ -37,6 +37,13 @@ namespace Pulsar4X.Client
             set => _options.HullAlpha = value;
         }
 
+        /// <summary>The hull's wire (the "Wire" box).</summary>
+        public bool ShowWire
+        {
+            get => _options.ShowHullWire;
+            set => _options.ShowHullWire = value;
+        }
+
         /// <summary>
         /// Draws the toolbar (views and hull transparency) and the canvas, <paramref name="size"/> pixels in all. A new model keeps the
         /// camera's angle and distance unless <paramref name="reframe"/> (a different thing is shown).

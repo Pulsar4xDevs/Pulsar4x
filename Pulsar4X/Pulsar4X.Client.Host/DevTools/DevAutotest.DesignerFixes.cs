@@ -88,6 +88,7 @@ namespace Pulsar4X.Client
                 }
                 Model3DView view;
                 var info = owner.GetDataBlob<FactionInfoDB>();
+                var shown = design;
                 if (owner.Id == player)
                 {
                     Designer3DAutotestWindow.GetInstance().SetActive(false);
@@ -104,6 +105,7 @@ namespace Pulsar4X.Client
                     var copy = design.Clone(info);
                     copy.Recalculate(info);
                     window.ShowPlan(copy, data, info);
+                    shown = copy;
                     window.Editor.AutotestShow3D();
                     view = window.Editor.AutotestView3D;
                 }
@@ -126,6 +128,44 @@ namespace Pulsar4X.Client
                     Shot($"{tag}-designer-{shot}");
                     yield return 2;
                 }
+
+                // Item 3: the hull opaque and its wire off; nothing inside shows.
+                float alpha = view.HullAlpha;
+                view.HullAlpha = 1f;
+                view.ShowWire = false;
+                view.Camera.SetView(215f, 25f);
+                yield return SettleFrames;
+                Shot($"{tag}-designer-opaque-nowire");
+                yield return 2;
+                view.ShowWire = true;
+
+                // Item 1: a side turret's supports, in toward the centreline; item 2: the engine ring, from astern.
+                var layout = shown.Layout!;
+                view.HullAlpha = 0.08f;
+                if (layout.Slots.FirstOrDefault(s => ShipSupports.IsRadial(s, layout.ArmorOutlineM) && s.RectM.Centre.Y > 0) is { } turret)
+                {
+                    view.Camera.SetView(200f, 35f);
+                    view.Camera.Target = new System.Numerics.Vector3((float)turret.RectM.Centre.X, (float)(turret.RectM.Centre.Y * 0.6), (float)turret.ZM);
+                    view.Camera.Distance = (float)Math.Max(12, 2.5 * turret.RectM.Centre.Y);
+                    yield return SettleFrames;
+                    Shot($"{tag}-turret-supports");
+                    yield return 2;
+                }
+                var engines = layout.Slots.Where(s => s.Side != Pulsar4X.Ships.Layout.SlotSide.Inside
+                    && ShipDesignLayout.CategoryOf(shown.Components.First(c => c.design.UniqueID == s.ComponentDesignId).design) == Pulsar4X.Ships.Layout.CoreCategory.Engines).ToList();
+                if (engines.Count > 0)
+                {
+                    double ex = engines.Average(s => s.RectM.Centre.X), ey = engines.Average(s => s.RectM.Centre.Y), ez = engines.Average(s => s.ZM);
+                    double reach = engines.Max(s => Math.Sqrt(Math.Pow(s.RectM.Centre.Y - ey, 2) + Math.Pow(s.ZM - ez, 2)) + s.HeightM);
+                    view.HullAlpha = 0.5f;
+                    view.Camera.SetView(160f, 15f);
+                    view.Camera.Target = new System.Numerics.Vector3((float)ex, (float)ey, (float)ez);
+                    view.Camera.Distance = (float)(4 * reach);
+                    yield return SettleFrames;
+                    Shot($"{tag}-engines-radial");
+                    yield return 2;
+                }
+                view.HullAlpha = alpha;
             }
             if (_state.TryGetUniqueWindow<ShipDesignWindow>(out var open))
                 open.SetActive(false);
@@ -144,6 +184,11 @@ namespace Pulsar4X.Client
                 var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
                                .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault()
                            ?? ShipFactory.CreateShip(design, owner, planet, name + " (X-ray)");
+                // Item 5: the ship's stores at two fifths, so a tank's contents fill part of its inside.
+                if (ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargo))
+                    foreach (var store in cargo.TypeStores.Values)
+                        foreach (var (id, item) in store.GetCargoables().ToList())
+                            Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(cargo, item, store.CurrentStoreInUnits[id] * 3 / 5);
                 var scene = ShipSceneBuilder.Build(ship);
                 var hits = DamageSim3DTestHit.Hits(DamageReplayRecord.SnapshotOf(scene).WidthM);
                 string? problem = viewer.AutotestRunTestHit(ship, hits);
@@ -167,6 +212,14 @@ namespace Pulsar4X.Client
                 yield return SettleFrames;
                 Shot($"{tag}-replay-iso");
                 yield return 2;
+                float hull = viewer.AutotestXRayHullAlpha;
+                viewer.AutotestXRayHullAlpha = 0.05f;
+                viewer.AutotestSetStep(0);
+                viewer.AutotestXRayView(90f, 5f, 0.6f);
+                yield return SettleFrames;
+                Shot($"{tag}-replay-tanks-xray");
+                yield return 2;
+                viewer.AutotestXRayHullAlpha = hull;
             }
         }
     }
