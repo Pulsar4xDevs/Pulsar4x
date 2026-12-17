@@ -57,6 +57,8 @@ namespace Pulsar4X.Damage
             {
                 // Plumes job: where each engine's exhaust leaves, for the map's plume while the engines fire.
                 Nozzles = EngineNozzles.Of(DesignModel3D.From(scene, CoarseSegments)),
+                // Shuttle job: where the cargo shuttles leave and come back.
+                ShuttleBays = Pulsar4X.Storage.CargoShuttles.BaysOf(design),
             };
         }
 

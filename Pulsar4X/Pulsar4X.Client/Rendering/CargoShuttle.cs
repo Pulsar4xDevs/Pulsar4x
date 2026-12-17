@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using Pulsar4X.Api;
+
+namespace Pulsar4X.Client.Rendering
+{
+    /// <summary>
+    /// Shuttle job: the small cargo shuttles a ship with a shuttlebay flies while it moves cargo (<see cref="CargoShuttleView"/>),
+    /// drawn with its 3D model on the map at close zoom and previewed in the designer's 3D view. Visual only.
+    /// <para>
+    /// How many: one per <see cref="RatePerShuttleKgS"/> of the ship's own transfer rate (rounded up), at most one per
+    /// <see cref="BayM3PerShuttle"/> of its shuttlebays (and at least one), never over <see cref="MaxShuttles"/>.
+    /// </para>
+    /// <para>
+    /// When: each shuttle flies <see cref="TripsPerShuttle"/> round trips (about <see cref="RoundTripS"/> of game time each), set by
+    /// the transfer's progress (<see cref="Phase"/>): the first leaves as the transfer starts, the others one after another, and the
+    /// last lands back in the bay as it ends. Between snapshots the progress runs on at the transfer rate (<see cref="ProgressNow"/>).
+    /// </para>
+    /// <para>
+    /// Where: out of the bay through the door on the side facing the other end, out to it, a short stop there (landed out of sight
+    /// at a colony), back to the door and into the bay (<see cref="Pose"/>). Outbound shuttles fly a little above the bay's middle,
+    /// returning ones a little below, so they pass.
+    /// </para>
+    /// </summary>
+    public static class CargoShuttle
+    {
+        /// <summary>Part of a shuttle's pale body.</summary>
+        public const byte Body = 252;
+        /// <summary>Part of a shuttle's cargo-yellow trim (the tail band and the engine pods).</summary>
+        public const byte Trim = 251;
+        /// <summary>Part of a shuttle's dark windscreen.</summary>
+        public const byte Window = 250;
+
+        /// <summary>Part of the glow behind a shuttle's engines (self-lit, see-through, pale blue).</summary>
+        public const byte Glow = 249;
+
+        /// <summary>True for a lit shuttle triangle (not its engines' <see cref="Glow"/>).</summary>
+        public static bool IsShuttle(byte part) => part is Body or Trim or Window;
+
+        /// <summary>A shuttle part's colour before lighting, 0..1.</summary>
+        public static (float R, float G, float B) Colour(byte part) => part switch
+        {
+            Trim => (0.95f, 0.72f, 0.18f),
+            Window => (0.10f, 0.14f, 0.20f),
+            _ => (0.80f, 0.80f, 0.76f),
+        };
+
+        /// <summary>A ship's own transfer rate one shuttle stands for, kg/s.</summary>
+        public const double RatePerShuttleKgS = 0.5;
+        /// <summary>Shuttlebay volume one shuttle needs, m³.</summary>
+        public const double BayM3PerShuttle = 1000;
+        /// <summary>The most shuttles a ship flies at once.</summary>
+        public const int MaxShuttles = 8;
+        /// <summary>The round trip a shuttle aims for, seconds of game time.</summary>
+        public const double RoundTripS = 3600;
+        /// <summary>The most round trips one shuttle flies in a transfer (a longer transfer has longer trips).</summary>
+        public const int MaxTripsPerShuttle = 100;
+
+        /// <summary>Shuttles a ship flies for its own transfer rate (kg/s) and its shuttlebays' volume (m³); 0 with no rate or no bay.</summary>
+        public static int Count(double ownRateKgS, double bayVolumeM3)
+        {
+            if (!(ownRateKgS > 0) || !(bayVolumeM3 > 0))
+                return 0;
+            int byRate = (int)Math.Ceiling(ownRateKgS / RatePerShuttleKgS - 1e-9);
+            int fit = Math.Max(1, (int)Math.Floor(bayVolumeM3 / BayM3PerShuttle + 1e-9));
+            return Math.Clamp(Math.Min(byRate, fit), 1, MaxShuttles);
+        }
+
+        /// <summary>
+        /// Round trips each of <paramref name="shuttles"/> flies to move <paramref name="totalKg"/> at <paramref name="rateKgS"/>:
+        /// the transfer's time over <see cref="RoundTripS"/> (rounded), at least 1, at most <see cref="MaxTripsPerShuttle"/>.
+        /// </summary>
+        public static int TripsPerShuttle(double totalKg, double rateKgS)
+        {
+            if (!(totalKg > 0) || !(rateKgS > 0))
+                return 1;
+            double trips = Math.Round(totalKg / rateKgS / RoundTripS);
+            return (int)Math.Clamp(trips, 1, MaxTripsPerShuttle);
+        }
+
+        /// <summary>
+        /// Where shuttle <paramref name="shuttle"/> (0-based) of <paramref name="count"/>, each flying <paramref name="trips"/> round
+        /// trips, is at transfer <paramref name="progress"/> (0..1): the share of its current round trip flown (0..1), or null while it
+        /// is in the bay (not yet out, or done). Every trip takes the same share of the transfer; shuttle i leaves i/count of a trip
+        /// after the first, so the first leaves at 0 and the last is back at 1.
+        /// </summary>
+        public static double? Phase(double progress, int shuttle, int count, int trips)
+        {
+            if (count <= 0 || trips <= 0 || shuttle < 0 || shuttle >= count)
+                return null;
+            double trip = 1.0 / (trips + (count - 1.0) / count);
+            double u = (progress - shuttle * trip / count) / trip;
+            if (u < 0 || u >= trips)
+                return null;
+            return u - Math.Floor(u);
+        }
+
+        /// <summary>
+        /// The transfer's progress now: the snapshot's <paramref name="progress"/> run on for <paramref name="elapsedS"/> seconds of
+        /// game time at <paramref name="rateKgS"/> over <paramref name="totalKg"/>, never past 1. With no measured progress, null.
+        /// </summary>
+        public static double? ProgressNow(double? progress, double elapsedS, double rateKgS, double totalKg)
+        {
+            if (progress is not { } p)
+                return null;
+            if (elapsedS > 0 && rateKgS > 0 && totalKg > 0)
+                p += elapsedS * rateKgS / totalKg;
+            return Math.Clamp(p, 0, 1);
+        }
+
+        /// <summary>
+        /// A transfer progress that goes round and round with <paramref name="seconds"/>, for shuttles with no transfer to follow (a
+        /// top-up past its order, the designer's preview): each of <paramref name="count"/> shuttles flies one round trip of
+        /// <paramref name="roundTripS"/> per lap (<see cref="Phase"/> with one trip each).
+        /// </summary>
+        public static double Looping(double seconds, double roundTripS, int count)
+        {
+            double lap = roundTripS * (1 + (Math.Max(1, count) - 1.0) / Math.Max(1, count));
+            double u = seconds / lap;
+            return u - Math.Floor(u);
+        }
+
+        /// <summary>A shuttle's length for a bay of <paramref name="bayVolumeM3"/>: half the bay's cube root, 4 to 16 m.</summary>
+        public static double LengthM(double bayVolumeM3) => Math.Clamp(0.5 * Math.Cbrt(Math.Max(0, bayVolumeM3)), 4, 16);
+
+        // Shares of a round trip: out through the door, out to the other end, stopped there, back to the door, into the bay.
+        const double DoorOut = 0.08, Arrive = 0.42, Leave = 0.58, DoorBack = 0.92;
+
+        /// <summary>
+        /// A shuttle's place and heading (unit) at <paramref name="phase"/> of a round trip from the bay's middle
+        /// (<paramref name="bay"/>) out through the door at (bay X, <paramref name="side"/> x door, bay Z) to
+        /// <paramref name="target"/> and back, all in the ship's frame, its lane <paramref name="laneM"/> above (out) or below (back)
+        /// the bay's middle once outside. <paramref name="visible"/> is false while it stops at a target it lands on
+        /// (<paramref name="landsAtTarget"/>).
+        /// </summary>
+        public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Heading, bool Visible) Pose(double phase,
+            (double X, double Y, double Z) bay, double doorY, int side, (double X, double Y, double Z) target, double laneM, bool landsAtTarget)
+        {
+            var inside = bay;
+            var doorOut = (bay.X, side * doorY, bay.Z + laneM);
+            var doorBack = (bay.X, side * doorY, bay.Z - laneM);
+            var tOut = (target.X, target.Y, target.Z + laneM);
+            var tBack = (target.X, target.Y, target.Z - laneM);
+            var outward = Unit(Sub(doorOut, inside), (0, side, 0));
+            var cruiseOut = Unit(Sub(tOut, doorOut), outward);
+            var cruiseBack = Unit(Sub(doorBack, tBack), (-cruiseOut.X, -cruiseOut.Y, -cruiseOut.Z));
+            var inward = (-outward.X, -outward.Y, -outward.Z);
+            phase -= Math.Floor(phase);
+            if (phase < DoorOut)
+                return (Lerp(inside, doorOut, Smooth(phase / DoorOut)), outward, true);
+            if (phase < Arrive)
+            {
+                double t = (phase - DoorOut) / (Arrive - DoorOut);
+                return (Lerp(doorOut, tOut, Smooth(t)), Turn(outward, cruiseOut, t), true);
+            }
+            if (phase < Leave)
+            {
+                // Stopped at the other end: turning round, half way through it.
+                double t = (phase - Arrive) / (Leave - Arrive);
+                var at = Lerp(tOut, tBack, Smooth(t));
+                return (at, t < 0.5 ? cruiseOut : cruiseBack, !landsAtTarget);
+            }
+            if (phase < DoorBack)
+            {
+                double t = (phase - Leave) / (DoorBack - Leave);
+                return (Lerp(tBack, doorBack, Smooth(t)), Turn(cruiseBack, inward, Math.Max(0, (t - 0.85) / 0.15)), true);
+            }
+            return (Lerp(doorBack, inside, Smooth((phase - DoorBack) / (1 - DoorBack))), inward, true);
+        }
+
+        /// <summary>
+        /// Adds the shuttles out of their bay at transfer <paramref name="progress"/> to <paramref name="b"/>: <paramref name="count"/>
+        /// of them, each flying <paramref name="trips"/> round trips, from <paramref name="bay"/> to <paramref name="target"/> (ship
+        /// frame). Each goes out of the door on the target's side; with the target straight fore or aft (within the doors), they take
+        /// turns, port first. Returns how many were added.
+        /// </summary>
+        public static int AddFleet(ModelMeshBuilder b, ShuttleBay bay, double progress, int count, int trips,
+            (double X, double Y, double Z) target, bool landsAtTarget)
+        {
+            double length = LengthM(bay.VolumeM3);
+            int added = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (Phase(progress, i, count, trips) is not { } phase)
+                    continue;
+                int side = Math.Abs(target.Y - bay.Y) > bay.DoorY ? Math.Sign(target.Y - bay.Y) : (i % 2 == 0 ? 1 : -1);
+                var (at, heading, visible) = Pose(phase, (bay.X, bay.Y, bay.Z), bay.DoorY + length, side, target, 0.35 * length, landsAtTarget);
+                if (!visible)
+                    continue;
+                b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                added++;
+            }
+            return added;
+        }
+
+        /// <summary>
+        /// Where a shuttle from <paramref name="bay"/> stops for a partner (<paramref name="offsetX"/>, <paramref name="offsetY"/>) away
+        /// in the ship's frame (m) whose centre it keeps <paramref name="standOffM"/> from: on the line to it, that far short. A partner
+        /// too near (or right on the ship) gives a spot beside the ship, four shuttle lengths out from the door on its side.
+        /// </summary>
+        public static (double X, double Y, double Z) Target(ShuttleBay bay, double offsetX, double offsetY, double standOffM)
+        {
+            double length = LengthM(bay.VolumeM3);
+            double dx = offsetX - bay.X, dy = offsetY - bay.Y;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            double reach = dist - standOffM - length;
+            if (reach > bay.DoorY + 4 * length)
+                return (bay.X + dx / dist * reach, bay.Y + dy / dist * reach, bay.Z);
+            int side = dy < 0 ? -1 : 1;
+            return (bay.X, bay.Y + side * (bay.DoorY + 4 * length), bay.Z);
+        }
+
+        static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+
+        static (double X, double Y, double Z) Lerp((double X, double Y, double Z) a, (double X, double Y, double Z) b, double t)
+            => (a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
+
+        static double Smooth(double t)
+        {
+            t = Math.Clamp(t, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        static (double X, double Y, double Z) Unit((double X, double Y, double Z) v, (double X, double Y, double Z) fallback)
+        {
+            double l = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+            return l > 1e-9 ? (v.X / l, v.Y / l, v.Z / l) : fallback;
+        }
+
+        // From one heading to the next over the first fifth of a leg (t, 0..1 of the leg).
+        static (double X, double Y, double Z) Turn((double X, double Y, double Z) from, (double X, double Y, double Z) to, double t)
+            => Unit(Lerp(from, to, Smooth(t / 0.2)), to);
+
+        /// <summary>
+        /// One shuttle, 1 m long, nose along +X, up +Z, middle at the origin: a chamfered body (eight sides round) that slopes down to
+        /// a blunt nose with a windscreen wrapped round its top, a yellow band round the tail, two stubby engine pods beside the tail
+        /// with a glow behind each. Small and fairly blocky; the chamfers and the sloped nose keep it from being a box.
+        /// </summary>
+        public static readonly Mesh3D Model = BuildModel();
+
+        static Mesh3D BuildModel()
+        {
+            var b = new ModelMeshBuilder();
+            // Body: x, half width, half height, middle's height, chamfer share.
+            var body = new (double X, double W, double H, double Z, double C)[]
+            {
+                (-0.50, 0.15, 0.11, 0.00, 0.35),
+                (-0.38, 0.19, 0.14, 0.00, 0.35),
+                (0.14, 0.19, 0.14, 0.00, 0.35),
+                (0.36, 0.16, 0.10, -0.02, 0.40),
+                (0.50, 0.10, 0.06, -0.04, 0.45),
+            };
+            var (xs, ys, zs) = Sections(body);
+            // Faces 0-2 run over the top (port chamfer, top, starboard chamfer).
+            b.Loft(xs, ys, zs, (k, j) => k == 0 ? Trim : k == 2 && j <= 2 ? Window : Body, Body);
+            foreach (int side in new[] { 1, -1 })
+            {
+                var pod = new (double X, double W, double H, double Z, double C)[]
+                {
+                    (-0.52, 0.045, 0.05, -0.03, 0.4),
+                    (-0.20, 0.050, 0.055, -0.03, 0.4),
+                    (-0.10, 0.030, 0.035, -0.03, 0.4),
+                };
+                var (px, py, pz) = Sections(pod, side * 0.22);
+                b.Loft(px, py, pz, (k, j) => Trim, Body);
+                // The engine's glow behind the pod.
+                b.RevolveAlong(-0.52, side * 0.22, -0.03, -1, 0, 0, new[] { 0, 0.05, 0.12 }, new[] { 0.035, 0.03, 0 }, Glow);
+            }
+            return b.ToMesh();
+        }
+
+        // Eight corners round each section (a chamfered rectangle), going round from the port side's top.
+        static (double[] Xs, double[][] Ys, double[][] Zs) Sections((double X, double W, double H, double Z, double C)[] sections, double y = 0)
+        {
+            var xs = new double[sections.Length];
+            var ys = new double[sections.Length][];
+            var zs = new double[sections.Length][];
+            for (int k = 0; k < sections.Length; k++)
+            {
+                var (x, w, h, z, c) = sections[k];
+                xs[k] = x;
+                double wc = w * (1 - c), hc = h * (1 - c);
+                ys[k] = new[] { w, wc, -wc, -w, -w, -wc, wc, w };
+                zs[k] = new[] { hc, h, h, hc, -hc, -h, -h, -hc };
+                for (int j = 0; j < 8; j++)
+                {
+                    ys[k][j] += y;
+                    zs[k][j] += z;
+                }
+            }
+            return (xs, ys, zs);
+        }
+    }
+}

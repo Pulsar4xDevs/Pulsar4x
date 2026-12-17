@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Damage;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Rendering;
 using Pulsar4X.Damage.Abstractions;
 
 namespace Pulsar4X.Client
@@ -25,7 +28,7 @@ namespace Pulsar4X.Client
         BuildKey? _built;
 
         readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
-            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle);
+            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle, double ShuttleTime);
 
         /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
         public XRayCamera Camera => _camera;
@@ -54,6 +57,28 @@ namespace Pulsar4X.Client
         float _burnThrottle = 1f;
         ReplayModel3D? _nozzleModel;
         bool _hasNozzles;
+
+        /// <summary>
+        /// Shuttle job: the shown design's shuttlebays (<see cref="Pulsar4X.Storage.CargoShuttles.BaysOf"/>), set by the ship designer;
+        /// with any, the "Shuttles" box previews its cargo shuttles flying out of the bay and back, as the map draws them during a
+        /// cargo transfer. Empty: no box.
+        /// </summary>
+        public IReadOnlyList<ShuttleBay> ShuttleBays { get; set; } = Array.Empty<ShuttleBay>();
+
+        /// <summary>Shuttle job: the "Shuttles" preview is on.</summary>
+        public bool ShowShuttles
+        {
+            get => _shuttles;
+            set => _shuttles = value;
+        }
+
+        /// <summary>Shuttle job: the preview's clock (seconds) when set, for a still picture (screenshots); else ImGui's time.</summary>
+        public double? ShuttleClock { get; set; }
+
+        /// <summary>The preview's round trip, seconds of real time.</summary>
+        public const double PreviewRoundTripS = 10;
+
+        bool _shuttles;
 
         /// <summary>The hull's wire (the "Wire" box).</summary>
         public bool ShowWire
@@ -114,6 +139,27 @@ namespace Pulsar4X.Client
                 }
             }
             _options.EngineThrottle = _hasNozzles ? EngineThrottle : 0f;
+            double shuttleTime = 0;
+            _options.Shuttles = null;
+            if (ShuttleBays.Count > 0)
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Shuttles##" + id, ref _shuttles);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Preview the cargo shuttles, as the map draws them while the ship moves cargo.");
+                if (_shuttles)
+                {
+                    shuttleTime = ShuttleClock ?? ImGui.GetTime();
+                    var b = new ModelMeshBuilder();
+                    foreach (var bay in ShuttleBays)
+                    {
+                        int count = CargoShuttle.Count(bay.RateKgS, bay.VolumeM3);
+                        double progress = CargoShuttle.Looping(shuttleTime, PreviewRoundTripS, count);
+                        CargoShuttle.AddFleet(b, bay, progress, count, 1, CargoShuttle.Target(bay, bay.X, bay.Y, 0), false);
+                    }
+                    _options.Shuttles = b.ToMesh();
+                }
+            }
 
             float top = ImGui.GetFrameHeightWithSpacing();
             var canvas = new Vector2(Math.Max(40f, size.X), Math.Max(40f, size.Y - top));
@@ -142,7 +188,7 @@ namespace Pulsar4X.Client
             // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
             // draws last frame's triangles.
             var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
-                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle);
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle, shuttleTime);
             if (_built != key)
             {
                 FrameStages.Add("model3d.rebuilds", System.Diagnostics.Stopwatch.GetTimestamp());

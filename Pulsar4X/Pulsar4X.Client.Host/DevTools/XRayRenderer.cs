@@ -110,6 +110,9 @@ namespace Pulsar4X.Client
         /// <summary>Plumes job: how hard the engines fire, share of full thrust; above 0 a plume leaves each engine nozzle
         /// (<see cref="EngineNozzles"/>), as long and bright as the thrust (<see cref="Pulsar4X.Client.Rendering.EnginePlume"/>). 0: none.</summary>
         public float EngineThrottle;
+        /// <summary>Shuttle job: cargo shuttles to draw with the model (<see cref="Pulsar4X.Client.Rendering.CargoShuttle"/>), in its
+        /// frame; null: none.</summary>
+        public Pulsar4X.Api.Mesh3D? Shuttles;
     }
 
     /// <summary>
@@ -523,6 +526,7 @@ namespace Pulsar4X.Client
 
             FrameStages.Add("xray.modules", stage);
             AddPlumes(model, cam, opt.EngineThrottle);
+            AddShuttles(opt.Shuttles, cam);
             stage = System.Diagnostics.Stopwatch.GetTimestamp();
             SortFarToNear();
             FrameStages.Add("xray.sort", stage);
@@ -729,6 +733,35 @@ namespace Pulsar4X.Client
                     || !cam.Project(new Vector3(p[3 * l], p[3 * l + 1], p[3 * l + 2]), out var c, out float dc))
                     continue;
                 _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, _plumes.Parts[k] == Pulsar4X.Client.Rendering.EnginePlume.PlumeCore ? core : outer, da, db, dc));
+            }
+        }
+
+        /// <summary>The cargo shuttles in <paramref name="shuttles"/>: opaque, lit like the modules; their engines' glow self-lit.</summary>
+        void AddShuttles(Pulsar4X.Api.Mesh3D? shuttles, XRayCamera cam)
+        {
+            if (shuttles == null)
+                return;
+            var p = shuttles.Points;
+            var t = shuttles.Triangles;
+            var n = shuttles.Normals;
+            for (int k = 0; k < shuttles.TriangleCount; k++)
+            {
+                int i = t[3 * k], j = t[3 * k + 1], l = t[3 * k + 2];
+                if (!cam.Project(new Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]), out var a, out float da)
+                    || !cam.Project(new Vector3(p[3 * j], p[3 * j + 1], p[3 * j + 2]), out var b, out float db)
+                    || !cam.Project(new Vector3(p[3 * l], p[3 * l + 1], p[3 * l + 2]), out var c, out float dc))
+                    continue;
+                byte part = shuttles.Parts[k];
+                uint col;
+                if (part == Pulsar4X.Client.Rendering.CargoShuttle.Glow)
+                    col = Rgba(0.75f, 0.9f, 1f, 0.8f);
+                else
+                {
+                    var (r, g, bl) = Pulsar4X.Client.Rendering.CargoShuttle.Colour(part);
+                    float sh = 0.45f + 0.55f * MathF.Max(0, Vector3.Dot(new Vector3(n[3 * k], n[3 * k + 1], n[3 * k + 2]), Light));
+                    col = Rgba(r * sh, g * sh, bl * sh, 1f);
+                }
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, col, da, db, dc));
             }
         }
 
