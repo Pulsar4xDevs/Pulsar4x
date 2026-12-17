@@ -77,6 +77,8 @@ namespace Pulsar4X.Client
         readonly XRayRenderer _xray = new();
         readonly XRayCamera _xrayCamera = new();
         readonly XRayOptions _xrayOptions = new();
+        // Plumes job: draw the engine plumes of a ship hit while its engines fired (DamageReplayRecord.EngineThrottle).
+        bool _xrayPlumes = true;
         DamageReplayRecord? _xrayRecord;
         string? _eventKind;
         static readonly string[] HullColourNames = { "Thickness", "Zone", "Plain" };
@@ -1334,6 +1336,13 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("Callouts", ref _xrayOptions.ShowCallouts);
             ImGui.SameLine();
             ImGui.Checkbox("Wire", ref _xrayOptions.ShowHullWire);
+            if (r.EngineThrottle > 0 && !IsColonySite(model))
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Plume", ref _xrayPlumes);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(FormattableString.Invariant($"The engines were firing at {r.EngineThrottle:P0} of full thrust when the ship was hit."));
+            }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(90);
             ImGui.SliderFloat("##xrayHullAlpha", ref _xrayOptions.HullAlpha, 0, 1, "hull %.2f");
@@ -1524,7 +1533,8 @@ namespace Pulsar4X.Client
         XRayKey? _xrayBuilt;
 
         readonly record struct XRayKey(DamageReplay Replay, double TimeS, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
-            Vector2 Origin, Vector2 Size, XRayHullColour HullColour, bool Bulkheads, bool Callouts, bool Wire, float HullAlpha, float ModuleAlpha);
+            Vector2 Origin, Vector2 Size, XRayHullColour HullColour, bool Bulkheads, bool Callouts, bool Wire, float HullAlpha, float ModuleAlpha,
+            float EngineThrottle);
 
         /// <summary>The X-ray of <see cref="DisplayXRay"/> drawn into <paramref name="draw"/>, on screen or into a video frame.</summary>
         void PaintXRay(ImDrawListPtr draw, Vector2 origin, Vector2 size, XRayRenderer xray, XRayCamera camera, DamageReplayRecord r, DamageReplay replay, double timeS,
@@ -1533,10 +1543,12 @@ namespace Pulsar4X.Client
             var model = replay.Model!;
             uint background = Colour(0.04f, 0.05f, 0.07f, 1);
             draw.PushClipRect(origin, origin + size, true);
+            // Plumes job: the engines' plumes as they were firing when the ship was hit (none when idle), unless turned off.
+            _xrayOptions.EngineThrottle = _xrayPlumes && !IsColonySite(model) ? (float)Math.Clamp(r.EngineThrottle, 0, 1) : 0f;
             // On screen (a raster given) the frame is built and painted again only when something seen changes; a video frame always is.
             var key = new XRayKey(replay, timeS, camera.Target, camera.Yaw, camera.Pitch, camera.Distance, camera.FovDeg, origin, size,
                 _xrayOptions.HullColour, _xrayOptions.ShowBulkheads, _xrayOptions.ShowCallouts, _xrayOptions.ShowHullWire,
-                _xrayOptions.HullAlpha, _xrayOptions.ModuleAlpha);
+                _xrayOptions.HullAlpha, _xrayOptions.ModuleAlpha, _xrayOptions.EngineThrottle);
             if (raster == null || _xrayBuilt != key)
             {
                 camera.Update(origin, size);

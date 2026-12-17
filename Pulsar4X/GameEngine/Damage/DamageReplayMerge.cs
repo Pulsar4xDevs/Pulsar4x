@@ -199,6 +199,7 @@ public static class DamageReplayMerge
             slotList.Count(s => !s.Destroyed && s.HealthAfter < s.HealthBefore), slotList.Count(s => s.Destroyed), run.Any(r => r.ShipDestroyed), summary)
         {
             Parts = parts,
+            EngineThrottle = first.EngineThrottle,
         };
     }
 

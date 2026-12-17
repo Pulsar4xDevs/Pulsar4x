@@ -95,17 +95,33 @@ namespace Pulsar4X.Client
         MapLight? _light;
         ShipModelRenderer? _model3D;
         double _blend3D;
+        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView.ThrottleFraction), a plume from each nozzle, as long
+        // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
+        // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
+        double _throttle;
+        double[][]? _flames;
+        (Api.Mesh3D Source, Api.Mesh3D Plumed)? _plumedCoarse, _plumedFine;
 
         /// <summary>
         /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
-        /// and where to get the design's 3D model and the star's light from.
+        /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
+        /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
-            Func<ShipMapModel?>? modelSource = null, MapLight? light = null) : this(position)
+            Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0) : this(position)
         {
             _modelSource = modelSource;
             _light = light;
+            _throttle = engineThrottle > 0 ? Math.Min(1, engineThrottle) : 0;
+            if (_throttle > 0)
+            {
+                var flames = new List<double[]>();
+                foreach (var nozzle in EnginePlume.FlatNozzles(externalParts))
+                    if (EnginePlume.FlatFlame(nozzle, _throttle) is { } flame)
+                        flames.Add(flame);
+                _flames = flames.Count > 0 ? flames.ToArray() : null;
+            }
             if (hullOutlineM != null && hullOutlineM.Length >= 6)
             {
                 _hull = hullOutlineM;
@@ -169,6 +185,21 @@ namespace Pulsar4X.Client
                 }
             }
 
+            if (_flames != null)
+            {
+                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in.
+                var flameColour = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha((byte)(90 + 130 * EnginePlume.Glow(_throttle)), _blend) };
+                var shapes = new Shape[_outlineShapes.Length + _flames.Length];
+                _outlineShapes.CopyTo(shapes, 0);
+                for (int f = 0; f < _flames.Length; f++)
+                    shapes[_outlineShapes.Length + f] = new Shape
+                    {
+                        Points = TrueScaleOutline.ToScreen(_flames[f], _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Color = flameColour,
+                    };
+                _outlineShapes = shapes;
+            }
+
             _cos = Math.Cos(_lastHeading + camera.Azimuth);
             _sin = Math.Sin(_lastHeading + camera.Azimuth);
             _ppm = ppm;
@@ -199,8 +230,12 @@ namespace Pulsar4X.Client
                 _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
-                _model3D.Build(lengthPx >= MapLod.ShipFineMinPx ? model.Fine : model.Coarse, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
-                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D);
+                var mesh = lengthPx >= MapLod.ShipFineMinPx
+                    ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
+                    : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
+                _model3D.Build(mesh,
+                    _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
+                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle));
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -261,6 +296,18 @@ namespace Pulsar4X.Client
             X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
             Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
         };
+
+        // The model's mesh with the engines' plumes while they fire, made once per mesh (kept in cache); the mesh itself when idle.
+        Api.Mesh3D Plumed(Api.Mesh3D mesh, IReadOnlyList<EngineNozzle> nozzles, ref (Api.Mesh3D Source, Api.Mesh3D Plumed)? cache)
+        {
+            if (_throttle <= 0 || nozzles.Count == 0)
+                return mesh;
+            if (cache is { } c && ReferenceEquals(c.Source, mesh))
+                return c.Plumed;
+            var plumed = EnginePlume.WithPlumes(mesh, nozzles, _throttle);
+            cache = (mesh, plumed);
+            return plumed;
+        }
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
         void DrawTrueScale(IntPtr renderer, Camera camera)

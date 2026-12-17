@@ -107,6 +107,9 @@ namespace Pulsar4X.Client
         public bool ShowHullWire = true;
         public float HullAlpha = 0.10f;
         public float ModuleAlpha = 0.55f;
+        /// <summary>Plumes job: how hard the engines fire, share of full thrust; above 0 a plume leaves each engine nozzle
+        /// (<see cref="EngineNozzles"/>), as long and bright as the thrust (<see cref="Pulsar4X.Client.Rendering.EnginePlume"/>). 0: none.</summary>
+        public float EngineThrottle;
     }
 
     /// <summary>
@@ -519,6 +522,7 @@ namespace Pulsar4X.Client
             }
 
             FrameStages.Add("xray.modules", stage);
+            AddPlumes(model, cam, opt.EngineThrottle);
             stage = System.Diagnostics.Stopwatch.GetTimestamp();
             SortFarToNear();
             FrameStages.Add("xray.sort", stage);
@@ -695,6 +699,39 @@ namespace Pulsar4X.Client
         /// Painter's order: farthest first, and equal depths keep their build order (a LINQ sort was most of a frame; a keyed
         /// Array.Sort still 2 ms for the Truman).
         /// </summary>
+        // The engines' plumes of the last model and throttle (Build is called every frame the view changes).
+        ReplayModel3D? _plumeModel;
+        float _plumeThrottle;
+        Pulsar4X.Api.Mesh3D? _plumes;
+
+        /// <summary>The engine plumes for <paramref name="throttle"/> (none at 0): self-lit, see-through, both faces drawn.</summary>
+        void AddPlumes(ReplayModel3D model, XRayCamera cam, float throttle)
+        {
+            if (!(throttle > 0))
+                return;
+            if (!ReferenceEquals(_plumeModel, model) || _plumeThrottle != throttle)
+            {
+                _plumeModel = model;
+                _plumeThrottle = throttle;
+                _plumes = Pulsar4X.Client.Rendering.EnginePlume.PlumesOnly(EngineNozzles.Of(model), throttle);
+            }
+            if (_plumes == null)
+                return;
+            float glow = (float)Pulsar4X.Client.Rendering.EnginePlume.Glow(throttle);
+            uint core = Rgba(1f, 0.93f, 0.72f, 0.75f * glow), outer = Rgba(1f, 0.55f, 0.18f, 0.45f * glow);
+            var p = _plumes.Points;
+            var t = _plumes.Triangles;
+            for (int k = 0; k < _plumes.TriangleCount; k++)
+            {
+                int i = t[3 * k], j = t[3 * k + 1], l = t[3 * k + 2];
+                if (!cam.Project(new Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]), out var a, out float da)
+                    || !cam.Project(new Vector3(p[3 * j], p[3 * j + 1], p[3 * j + 2]), out var b, out float db)
+                    || !cam.Project(new Vector3(p[3 * l], p[3 * l + 1], p[3 * l + 2]), out var c, out float dc))
+                    continue;
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, _plumes.Parts[k] == Pulsar4X.Client.Rendering.EnginePlume.PlumeCore ? core : outer, da, db, dc));
+            }
+        }
+
         void SortFarToNear()
         {
             int n = _tris.Count;
