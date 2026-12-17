@@ -595,7 +595,8 @@ namespace Pulsar4X.Client
             DesignerUiHooks.Item("tab-check");
             if (check)
             {
-                _layoutEditor.DisplayCheck();
+                if (_workingDesign != null && _layoutEditor.DisplayCheck(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB)))
+                    _dirty = true;
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();

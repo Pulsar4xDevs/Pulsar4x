@@ -257,7 +257,7 @@ namespace Pulsar4X.Client
                     ImGui.Spacing();
                 }
                 edited |= SnapPanel(design, data);
-                CheckPanel();
+                edited |= CheckPanel(design, data);
             }
             ImGui.EndChild();
             return edited;
@@ -306,8 +306,8 @@ namespace Pulsar4X.Client
             Action<GameCommand, Action<CommandResult>>? submit)
             => design.Layout != null && _rules.Display(design, data, faction, factionId, submit);
 
-        /// <summary>The layout check's errors and warnings.</summary>
-        public void DisplayCheck() => CheckPanel();
+        /// <summary>The layout check's errors and warnings, with Fix and Fix all. True when a fix moved a part.</summary>
+        public bool DisplayCheck(ShipDesign design, ModDataStore? data) => design.Layout != null && CheckPanel(design, data);
 
         /// <summary>Errors and warnings in the last check, for a tab's label.</summary>
         public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count;
@@ -405,7 +405,8 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned (click its pin to unpin).\n" +
                                  "The other parts stay where they are; only a part the move overlaps is pushed aside along the ship.\n" +
                                  "Its mirror twin, if it has one, follows on the other side; a lone slot moves alone.\n" +
-                                 "On release it snaps flush against the slot it is next to; a weapon snaps onto the armour.\n" +
+                                 "On release it snaps flush against the slot it is next to; a weapon snaps onto the armour, and goes on to\n" +
+                                 "the nearest valid spot if it would have an error there (Layout Check: Fix, Fix all).\n" +
                                  "Hold Shift to place it freely: no twin, no snap.\n" +
                                  "Click a slot to select it; the arrow keys nudge it " + ShipLayoutView.NudgeM + " m (Ctrl: " +
                                  ShipLayoutView.FineNudgeM + " m), its twin mirrored (Shift: alone).\n" +
@@ -695,25 +696,61 @@ namespace Pulsar4X.Client
 
         static readonly Vector4 PinColour = new(1f, 0.85f, 0.3f, 1f);
 
-        void CheckPanel()
+        /// <summary>
+        /// The layout check: errors and warnings. Each error has Fix, which moves its part (an outer one) to the nearest valid spot and
+        /// selects it, and Fix all does that for every error (designer overhaul point 6). True when a fix moved a part.
+        /// </summary>
+        bool CheckPanel(ShipDesign design, ModDataStore? data)
         {
-            DisplayHelpers.Header("Layout Check", "Hard errors (red) make the layout unusable; warnings (yellow) say it goes against the style.");
+            DisplayHelpers.Header("Layout Check", "Hard errors (red) make the layout unusable; warnings (yellow) say it goes against the style.\n" +
+                                                  "Fix moves the part to the nearest spot where it has no error (along the armour, on a face it may use, " +
+                                                  "turned up to 45° if need be); the other parts stay put. Fix all does every error.");
             if (_check == null)
-                return;
+                return false;
             if (_checkLines.Count == 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
                 ImGui.TextWrapped("No layout problems.");
                 ImGui.PopStyleColor();
-                return;
+                return false;
+            }
+            bool edited = false;
+            if (_check.Errors.Count > 0)
+            {
+                if (ImGui.SmallButton("Fix all##layout-check"))
+                {
+                    int moved = ShipDesignLayout.FixAll(design, data);
+                    SetStatus(moved == 0 ? "Fix all: no part with an error has a valid spot near it."
+                        : $"Fix all: moved {moved} part(s) to the nearest valid spot.", moved > 0);
+                    edited = moved > 0;
+                }
+                DesignerUiHooks.Item("fix-all");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Move every part with an error (and its mirror twin) to the nearest spot where it has none. The other parts stay put.");
+                ImGui.SameLine();
             }
             ImGui.Text($"{_check.Errors.Count} error(s), {_check.Warnings.Count} warning(s)");
-            foreach (var line in _checkLines)
+            for (int i = 0; i < _checkLines.Count && !edited; i++)
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, line.StartsWith("Error", StringComparison.Ordinal) ? Styles.BadColor : Styles.OkColor);
-                ImGui.TextWrapped(line);
+                if (i < _check.Errors.Count)
+                {
+                    string slotId = _check.Errors[i].SlotId;
+                    if (ImGui.SmallButton($"Fix##fix-{i}"))
+                    {
+                        bool moved = ShipDesignLayout.FixSlot(design, slotId, data);
+                        _selectedSlotId = slotId;
+                        SetStatus(moved ? "Fixed: moved to the nearest spot where it has no error." : "No valid spot near it: move it by hand, or change the rules.", moved);
+                        edited = moved;
+                    }
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Move this part (and its mirror twin) to the nearest spot where it has no error.");
+                    ImGui.SameLine();
+                }
+                ImGui.PushStyleColor(ImGuiCol.Text, _checkLines[i].StartsWith("Error", StringComparison.Ordinal) ? Styles.BadColor : Styles.OkColor);
+                ImGui.TextWrapped(_checkLines[i]);
                 ImGui.PopStyleColor();
             }
+            return edited;
         }
 
         string NameOf(SlotPlacement slot) => _names.TryGetValue(slot.SlotId, out var name) ? name : slot.SlotId;
@@ -842,7 +879,13 @@ namespace Pulsar4X.Client
                     {
                         if (free)
                             RestoreDragTwin(design);
-                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, snap: !free, twinId: free ? null : _dragTwinId);
+                        // A part dropped where it has an error goes on to the nearest valid spot (designer overhaul Q6), and says so.
+                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage);
+                        if (dropMessage != null)
+                        {
+                            _selectedSlotId = dragged.SlotId;
+                            SetStatus(dropMessage, true);
+                        }
                         layout = design.Layout!;
                     }
                     _dragSlotId = null;

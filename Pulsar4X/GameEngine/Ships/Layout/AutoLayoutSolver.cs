@@ -669,7 +669,7 @@ public sealed class AutoLayoutSolver
                 var rect = item.Rect!.Value;
                 var arc = LayoutRules.EffectiveArc(item.Input, item.Kind, rect, LayoutRules.FaceOf(rect, _box), _s);
                 if (arc != null)
-                    _arcs.Add(LayoutRules.ArcPolygon(rect, arc.Value));
+                    _arcs.Add(LayoutRules.ArcPolygon(rect, arc.Value, item.Tilt));
             }
         }
 

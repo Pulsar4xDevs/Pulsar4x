@@ -273,7 +273,231 @@ namespace Pulsar4X.Ships
                 { Held: true } => s with { Held = true },
                 _ => s,
             }).ToList();
-            return new AutoLayoutSolver().Solve(inputs, HullFor(design, style), style, previous);
+            var hull = HullFor(design, style);
+            var layout = new AutoLayoutSolver().Solve(inputs, hull, style, previous);
+            // Designer overhaul phase 3: an outer part the solver left with an error (a gun whose arc the rounded nose blocks, a
+            // sensor on a face it may not use) is moved to the nearest spot where it has none; failing that, an outer part next to it
+            // (the sensor in front of the gun) is moved instead. A part the player pinned or holds stays.
+            var validator = new LayoutValidator();
+            var tried = new HashSet<string>(StringComparer.Ordinal);
+            bool Free(SlotPlacement? p) => p is { Pinned: false, Held: false };
+            for (int round = 0; round < MaxAutoFixes; round++)
+            {
+                var stuck = validator.Validate(layout, inputs, style).Errors
+                    .Select(e => layout.Find(e.SlotId))
+                    .FirstOrDefault(p => Free(p) && !tried.Contains(p!.SlotId));
+                if (stuck == null)
+                    break;
+                tried.Add(stuck.SlotId);
+                if (MirrorTwinOf(layout, stuck.SlotId) is { } twin)
+                    tried.Add(twin);
+                var found = ValidSpot(layout, stuck.SlotId, inputs, style, hull);
+                var kinds = inputs.ToDictionary(i => i.SlotId, i => LayoutRules.ClassifyKind(i), StringComparer.Ordinal);
+                foreach (var near in layout.Slots
+                             .Where(o => found == null && o.SlotId != stuck.SlotId && Free(o) && o.MountedOnSlotId == null
+                                         && kinds.TryGetValue(o.SlotId, out var k) && k != LayoutMountKind.Internal)
+                             .OrderBy(o => o.RectM.DistanceTo(stuck.RectM))
+                             .Take(MaxNeighbourFixes))
+                    found = ValidSpot(layout, near.SlotId, inputs, style, hull, evenWithoutError: true);
+                if (found != null)
+                    layout = found;
+            }
+            return layout;
+        }
+
+        /// <summary>How many outer parts a solve moves to a valid spot at most (<see cref="Solve"/>).</summary>
+        public const int MaxAutoFixes = 8;
+
+        /// <summary>How many outer parts next to a part with an error a solve tries to move out of its way (<see cref="Solve"/>).</summary>
+        public const int MaxNeighbourFixes = 2;
+
+        /// <summary>How many spots <see cref="ValidSpot"/> tries at most, and how many of those it checks in full.</summary>
+        public const int MaxSpotTries = 400, MaxFullChecks = 12;
+
+        /// <summary>
+        /// Designer overhaul point 6 (Q6) and the rounded nose (Q3): <paramref name="layout"/> with outer slot <paramref name="slotId"/>
+        /// (a gun, launcher, sensor, panel or engine, not mounted on another part) and its mirror twin moved to the nearest spot where
+        /// neither has a layout error and the layout as a whole has fewer errors than now; null when no such spot is near, or neither
+        /// has an error (unless <paramref name="evenWithoutError"/>: moving it out of another part's way). Spots are tried nearest first,
+        /// around where it is and on each face it may go on, along and across the ship (aft before fore at each distance, so a gun the
+        /// nose blocks moves back along the curve). Each sits on the armour the other parts give, turned out of the face it lands on; its
+        /// arc is tried straight and then at free angles of up to 45° either way (Q5). A spot that passes these cheap checks is checked
+        /// in full, with the armour wrapped round it again. No other part moves. The slot and its twin keep their pinned and held flags.
+        /// </summary>
+        public static ShipLayout? ValidSpot(ShipLayout layout, string slotId, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style,
+            LayoutHullInput hull, bool evenWithoutError = false)
+        {
+            var slot = layout.Find(slotId);
+            var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
+            if (slot == null || input == null || input.MountedOnSlotId != null || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal)
+                return null;
+            var validator = new LayoutValidator();
+            var now = validator.Validate(layout, inputs, style).Errors;
+            string? twinId = MirrorTwinOf(layout, slotId);
+            var twin = twinId != null ? layout.Find(twinId) : null;
+            bool Mine(LayoutIssue e) => e.SlotId == slotId || (twinId != null && e.SlotId == twinId);
+            if (now.Count == 0 || (!evenWithoutError && !now.Any(Mine)))
+                return null;
+
+            var natural = LayoutRules.NaturalFace(input);
+            var allowed = LayoutRules.AllowedFaces(input, style);
+            var box = layout.ArmorOutlineM.Bounds;
+            var at = slot.RectM.Centre;
+            // Where to start: where it is, and the nearest point of each face it may go on (a twin keeps to its own side).
+            var starts = new List<Vec2> { at };
+            if ((allowed & LayoutFace.Fore) != 0)
+                starts.Add(new Vec2(box.MaxX, twin == null ? 0 : at.Y));
+            if ((allowed & LayoutFace.Aft) != 0)
+                starts.Add(new Vec2(box.MinX, twin == null ? 0 : at.Y));
+            if ((allowed & LayoutFace.Port) != 0 && (twin == null || at.Y >= 0))
+                starts.Add(new Vec2(at.X, box.MaxY));
+            if ((allowed & LayoutFace.Starboard) != 0 && (twin == null || at.Y <= 0))
+                starts.Add(new Vec2(at.X, box.MinY));
+            double[] steps = { 0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -3, 3, -4, 4, -6, 6, -8, 8 };
+            var spots = starts
+                .SelectMany(start => steps.SelectMany(dx => steps.Select(dy => (Centre: new Vec2(start.X + dx, start.Y + dy),
+                    // A face it may go on counts as near (a quarter of the way there); aft before fore at one distance.
+                    Cost: (start - at).Length / 4 + Math.Abs(dx) + Math.Abs(dy) + (dx > 0 ? 0.01 : 0)))))
+                .OrderBy(t => t.Cost)
+                .Take(MaxSpotTries);
+            double[] tilts = { 0, 15, -15, 30, -30, 45, -45 };
+
+            // The armour the other parts give (as the snap uses): each try sits on it, and is checked against it cheaply first.
+            var settings = style.ApplyTo(LayoutSettings.Default);
+            var kind = LayoutRules.ClassifyKind(input);
+            double inside = kind == LayoutMountKind.Straddle ? settings.StraddleInsideFraction : 0;
+            var kinds = inputs.GroupBy(i => i.SlotId).ToDictionary(g => g.Key, g => LayoutRules.ClassifyKind(g.First()), StringComparer.Ordinal);
+            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId).ToList();
+            var parts = others.Select(o =>
+            {
+                var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
+                return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+            }).ToList();
+            var armour = HullContour.Outline(parts, Math.Max(0, style.BulkheadGapM), hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
+            // Other parts' arcs, which the spot must stay out of.
+            var otherArcs = others
+                .Where(o => kinds.TryGetValue(o.SlotId, out var k) && k != LayoutMountKind.Internal)
+                .Select(o => (o, input: inputs.FirstOrDefault(i => i.SlotId == o.SlotId)))
+                .Where(x => x.input != null)
+                .Select(x => LayoutRules.EffectiveArc(x.input!, kinds[x.o.SlotId], x.o.RectM, LayoutRules.OutwardFace(x.o.RectM, layout.ArmorOutlineM), settings) is { } arc
+                    ? LayoutRules.ArcPolygon(x.o.RectM, arc, x.o.TiltDeg) : null)
+                .OfType<Polygon2>()
+                .ToList();
+
+            var seen = new HashSet<(long, long, int)>();
+            int fullChecks = 0;
+            foreach (var (centre, _) in spots)
+            {
+                var face = LayoutRules.OutwardFace(slot.RectM with { Centre = centre }, armour);
+                if ((allowed & face) == 0)
+                    continue;
+                int rotation = LayoutRules.RotationFor(natural, face);
+                bool turned = (slot.RotationDeg / 90) % 2 != (rotation / 90) % 2;
+                var rect = new RectM(centre.X, centre.Y, turned ? slot.RectM.Width : slot.RectM.Length, turned ? slot.RectM.Length : slot.RectM.Width);
+                if (LayoutSnap.ArmourInset(rect, face, armour, inside) is not { } inset)
+                    continue;
+                var outward = LayoutRules.Direction(face);
+                rect = rect with { Centre = rect.Centre - outward * inset };
+                // On the armour it must still face that way (a spot can land on a step it does not face).
+                if (LayoutRules.OutwardFace(rect, armour) != face)
+                    continue;
+                // Out past any part it overlaps there, as the snap does (the armour then grows round it).
+                for (int push = 0; push < 4; push++)
+                {
+                    var hits = others.Where(o => o.RectM.OverlapArea(rect) > settings.AreaToleranceM2 && slot.MountedOnSlotId != o.SlotId).ToList();
+                    if (hits.Count == 0)
+                        break;
+                    double shift = hits.Max(b => face switch
+                    {
+                        LayoutFace.Port => b.RectM.MaxY - rect.MinY,
+                        LayoutFace.Starboard => rect.MaxY - b.RectM.MinY,
+                        LayoutFace.Fore => b.RectM.MaxX - rect.MinX,
+                        _ => rect.MaxX - b.RectM.MinX,
+                    });
+                    rect = rect with { Centre = rect.Centre + outward * (shift + Math.Max(0, style.BulkheadGapM)) };
+                }
+                // Spots that land in the same place once on the armour are checked once.
+                if (!seen.Add(((long)Math.Round(rect.Centre.X * 100), (long)Math.Round(rect.Centre.Y * 100), rotation)))
+                    continue;
+                // A pair never overlaps across the centreline.
+                if (twin != null && (Math.Abs(rect.Centre.Y) < rect.Width / 2 || Math.Sign(rect.Centre.Y) != Math.Sign(at.Y)))
+                    continue;
+                if (others.Any(o => o.RectM.OverlapArea(rect) > settings.AreaToleranceM2 && slot.MountedOnSlotId != o.SlotId)
+                    || otherArcs.Any(a => a.IntersectionArea(rect) > settings.AreaToleranceM2))
+                    continue;
+                var arc = LayoutRules.EffectiveArc(input, kind, rect, face, settings);
+                double? tilt = arc == null ? 0 : tilts.Cast<double?>().FirstOrDefault(t =>
+                {
+                    var region = LayoutRules.ArcPolygon(rect, arc.Value, t!.Value);
+                    return armour.IntersectionArea(region) <= settings.AreaToleranceM2
+                           && !others.Any(o => region.IntersectionArea(o.RectM) > settings.AreaToleranceM2);
+                });
+                if (tilt == null)
+                    continue;
+
+                var candidate = WithPinned(layout, slotId, rect.Centre.X, rect.Centre.Y, rotation, tilt.Value)!;
+                if (twin != null)
+                    candidate = WithPinned(candidate, twin.SlotId, rect.Centre.X, -rect.Centre.Y, LayoutRules.RotationFor(natural, LayoutRules.MirrorFace(face)), -tilt.Value)!;
+                candidate = Recontour(candidate, inputs, style, hull);
+                var errors = validator.Validate(candidate, inputs, style).Errors;
+                if (!errors.Any(Mine) && errors.Count < now.Count)
+                {
+                    return candidate with
+                    {
+                        Slots = candidate.Slots.Select(s => s.SlotId == slotId ? s with { Pinned = slot.Pinned, Held = slot.Held }
+                            : twin != null && s.SlotId == twin.SlotId ? s with { Pinned = twin.Pinned, Held = twin.Held }
+                            : s).ToList(),
+                    };
+                }
+                if (++fullChecks >= MaxFullChecks)
+                    break;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Moves outer slot <paramref name="slotId"/> (and its mirror twin) of <paramref name="design"/> to the nearest valid spot
+        /// (<see cref="ValidSpot"/>). It stays there: a part that was not pinned is held (<see cref="SlotPlacement.Held"/>). False when
+        /// it has no error or no valid spot is near.
+        /// </summary>
+        public static bool FixSlot(ShipDesign design, string slotId, ModDataStore? data)
+        {
+            if (design.Layout == null)
+                return false;
+            var style = StyleFor(design);
+            var found = ValidSpot(design.Layout, slotId, SlotInputs(design, data), style, HullFor(design, style));
+            if (found == null)
+                return false;
+            string? twin = MirrorTwinOf(design.Layout, slotId);
+            design.Layout = found with
+            {
+                Slots = found.Slots.Select(s => (s.SlotId == slotId || s.SlotId == twin) && !s.Pinned ? s with { Held = true } : s).ToList(),
+            };
+            return true;
+        }
+
+        /// <summary>
+        /// Fix all (designer overhaul point 6): every outer part with a layout error, and its mirror twin, moved to the nearest valid
+        /// spot (<see cref="FixSlot"/>). How many parts were moved (a pair counts once).
+        /// </summary>
+        public static int FixAll(ShipDesign design, ModDataStore? data)
+        {
+            if (design.Layout == null)
+                return 0;
+            int fixedCount = 0;
+            var tried = new HashSet<string>(StringComparer.Ordinal);
+            for (int round = 0; round < design.Layout.Slots.Count; round++)
+            {
+                string? next = design.ValidateLayout(data).Errors.Select(e => e.SlotId).FirstOrDefault(id => !tried.Contains(id) && design.Layout.Find(id) != null);
+                if (next == null)
+                    break;
+                tried.Add(next);
+                if (MirrorTwinOf(design.Layout, next) is { } twin)
+                    tried.Add(twin);
+                if (FixSlot(design, next, data))
+                    fixedCount++;
+            }
+            return fixedCount;
         }
 
         /// <summary>The mod data a faction's designs are laid out with (component template shapes), or null when the faction is not in a game.</summary>
@@ -328,10 +552,15 @@ namespace Pulsar4X.Ships
         public static ShipLayout Recontour(ShipDesign design, ShipLayout layout, ModDataStore? data)
         {
             var style = StyleFor(design);
-            var hull = HullFor(design, style);
+            return Recontour(layout, SlotInputs(design, data), style, HullFor(design, style));
+        }
+
+        /// <summary><see cref="Recontour(ShipDesign, ShipLayout, ModDataStore)"/> from the slot inputs, style and hull.</summary>
+        public static ShipLayout Recontour(ShipLayout layout, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style, LayoutHullInput hull)
+        {
             var settings = style.ApplyTo(LayoutSettings.Default);
             var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
-            foreach (var input in SlotInputs(design, data))
+            foreach (var input in inputs)
                 kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
             var parts = layout.Slots.Select(s =>
             {
@@ -673,6 +902,37 @@ namespace Pulsar4X.Ships
             message = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Moved {0} {1:0.##} m.", outward ? "out" : "in", Math.Abs(next.Value - y));
             MoveSlot(design, slotId, twin, slot.RectM.Centre.X, side * next.Value);
             Settle(design, layout!, new[] { slotId }, data);
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="DropSlot(ShipDesign, string, ModDataStore, bool, string)"/>, then (designer overhaul Q6), when snapping, an outer
+        /// part the drop left with an error it did not have before goes on to the nearest valid spot (<see cref="ValidSpot"/>), and
+        /// <paramref name="message"/> says so; it says why when no valid spot is near. Null when there was nothing to say.
+        /// </summary>
+        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId, out string? message)
+        {
+            message = null;
+            var start = design.Layout;
+            if (!DropSlot(design, slotId, data, snap, twinId))
+                return false;
+            if (!snap)
+                return true;
+            var errorsBefore = start != null ? new LayoutValidator().Validate(start, SlotInputs(design, data), StyleFor(design)).Errors
+                .Select(e => (e.Code, e.SlotId)).ToHashSet() : new HashSet<(LayoutIssueCode, string)>();
+            var dropped = design.Layout!.Find(slotId)!;
+            var newErrors = design.ValidateLayout(data).Errors
+                .Where(e => (e.SlotId == slotId || e.SlotId == twinId) && !errorsBefore.Contains((e.Code, e.SlotId))).ToList();
+            if (newErrors.Count == 0)
+                return true;
+            if (FixSlot(design, slotId, data))
+            {
+                var now = design.Layout!.Find(slotId)!;
+                message = FormattableString.Invariant($"Moved {(now.RectM.Centre - dropped.RectM.Centre).Length:0.#} m to the nearest spot with a clear arc and an allowed face")
+                          + (now.TiltDeg != 0 ? FormattableString.Invariant($", turned {now.TiltDeg:0}°.") : ".");
+            }
+            else
+                message = "No valid spot near here: " + newErrors[0].Code + ".";
             return true;
         }
 
