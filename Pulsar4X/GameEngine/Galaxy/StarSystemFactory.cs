@@ -339,7 +339,30 @@ namespace Pulsar4X.Galaxy
 
                 var starEntity = StarFactory.CreateFromBlueprint(system, game.SystemGenSettings, starBlueprint);
                 if(rootStar == null)
+                {
                     rootStar = starEntity;
+                }
+                else if (starBlueprint.Orbit is { } orbit)
+                {
+                    // A companion star orbits the first, read as a body's orbit is (SystemBodyFactory.CreateFromBlueprint): the
+                    // semi-major axis in km without a suffix, angles in degrees without one, the inclination flattened to pro- or retrograde.
+                    double semiMajorAxis_m = orbit.SemiMajorAxis * 1000.0 ?? orbit.SemiMajorAxis_m ?? orbit.SemiMajorAxis_km * 1000.0
+                                             ?? orbit.SemiMajorAxis_au * UniversalConstants.Units.MetersPerAu ?? 0;
+                    double inclination = Angle.NormaliseRadiansPositive(orbit.EclipticInclination_r ?? orbit.EclipticInclination_d * Math.PI / 180
+                                                                        ?? orbit.EclipticInclination * Math.PI / 180 ?? 0);
+                    inclination = inclination > 0.5 * Math.PI && inclination < 1.5 * Math.PI ? Math.PI : 0;
+                    double loAN = orbit.LoAN_r ?? orbit.LoAN_d * Math.PI / 180 ?? orbit.LoAN * Math.PI / 180 ?? 0;
+                    double aoP = orbit.AoP_r ?? orbit.AoP_d * Math.PI / 180 ?? orbit.AoP * Math.PI / 180 ?? 0;
+                    double meanAnomaly = orbit.MeanAnomaly_r ?? orbit.MeanAnomaly_d * Math.PI / 180 ?? orbit.MeanAnomaly * Math.PI / 180 ?? 0;
+                    var orbitDB = OrbitDB.FromAsteroidFormat_r(rootStar, rootStar.GetDataBlob<MassVolumeDB>().MassDry,
+                        starEntity.GetDataBlob<MassVolumeDB>().MassDry, semiMajorAxis_m, orbit.Eccentricity ?? 0, inclination, loAN, aoP,
+                        meanAnomaly, orbit.Epoch ?? game.GalaxyGen.Settings.J2000);
+                    starEntity.SetDataBlob(orbitDB);
+                    var position = starEntity.GetDataBlob<PositionDB>();
+                    position.SetParent(rootStar);
+                    position.MoveType = PositionDB.MoveTypes.Orbit;
+                    position.RelativePosition = orbitDB.GetPosition(game.TimePulse.GameGlobalDateTime);
+                }
             }
 
             // Load bodies

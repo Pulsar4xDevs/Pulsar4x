@@ -685,7 +685,8 @@ namespace Pulsar4X.Client.Rendering
             // Lines in the plane behind the biggest sphere are those drawn above its centre on screen: inside the box over its
             // upper half they go before it (it covers them), everywhere else after it.
             bool split = big != null && bigR >= MapLod.BodyDiscMinPx;
-            var behind = split ? ClipBox(big!.ViewScreenPos.X - bigR, big.ViewScreenPos.Y - bigR, 2 * bigR, bigR) : default;
+            var bigAt = split ? _camera.ViewCoordinateV2_m(big!.WorldPosition_m) : default;
+            var behind = split ? ClipBox(bigAt.X - bigR, bigAt.Y - bigR, 2 * bigR, bigR) : default;
             s_PerfMarkDrawMoveIcons.Begin();
             if (split && behind.W > 0 && behind.H > 0)
             {
@@ -714,7 +715,8 @@ namespace Pulsar4X.Client.Rendering
         bool OnScreen(Icon icon, double r)
         {
             var v = _camera.ViewPortSize;
-            var p = icon.ViewScreenPos;
+            // In double: ViewScreenPos saturates at int range, which put a far star's huge disc on screen at close zoom.
+            var p = _camera.ViewCoordinateV2_m(icon.WorldPosition_m);
             return p.X + r >= 0 && p.Y + r >= 0 && p.X - r <= v.X && p.Y - r <= v.Y;
         }
 

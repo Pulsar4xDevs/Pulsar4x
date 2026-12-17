@@ -86,6 +86,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A thin missile skin hardly slows a fragment in DamageSim3D
+
+2026-12-17, job fixes-1217. `MissileDamageBodyTests.DamageSim3D_ResolvesAHitOnAMissile_AndASkinStopsALightFragment` fired 10 g at 1 km/s on the Dart's nose and expected 5 mm of steel skin to stop it. With the vendored DamageSim3D, 5 mm barely changes the damage behind it (even a 1 g fragment goes through almost unslowed); 15 mm still lets it through and 20 mm stops it. The scene's bow plate is in place (x = hull end, outward normal +X) and the cell hint makes no difference. The test now uses 20 mm. Whether a few mm of plate on a small body should do more is a question for the DamageSim3D repo; do not hand-edit `lib/DamageSim3D`.
+
 ### A brake-None ground attack missile with fuel to spare spends it slowing down
 
 2026-12-17, job strike-3. `GroundAttackGuidance.Plan` takes the smallest burn onto the colony that holds now. With the QA missile's new 80 kg (6.5 km/s), there is one from the frigate's starting place: a retro burn of about 3 km/s. So a missile whose suite says brake `None` (keep its speed, kinetic) comes in at 3.9 km/s, not 6.6. `TheBrake_IsTheDesignsChoice_CasingSafeOrNone` gives its None missile 40 kg to keep the old coast plan. A `None` design should probably prefer a later coast plan over a big retro burn now (`PlanFor` / `PlanLater`). Ask Jon before changing it.

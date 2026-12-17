@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Pulsar4X.Api;
@@ -17,7 +18,8 @@ namespace Pulsar4X.Damage
     /// A ship design as the system map's 3D model (<see cref="ShipMapModel"/>): the hull lofted as the designers' 3D view lofts
     /// it (<see cref="DesignModel3D"/>) and the solids of every part that shows outside the hull (the same parts as
     /// <see cref="ShipExternalParts"/>), tessellated as the X-ray renderer does (<see cref="SolidMeshes"/>). Internal parts are
-    /// left out: the map draws the hull opaque.
+    /// left out: the map draws the hull opaque. A warp drive is always internal, but its ring and the ends of its spokes stand
+    /// outside the hull, so its module is taken too (what lies inside the hull is dropped like any straddling part's).
     /// </summary>
     public static class ShipMapModels
     {
@@ -43,18 +45,22 @@ namespace Pulsar4X.Damage
         {
             var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
             var kinds = new Dictionary<string, ExternalPartKind>(StringComparer.Ordinal);
+            var internalSlots = new HashSet<string>(StringComparer.Ordinal);
             foreach (var input in ShipDesignLayout.SlotInputs(design, data))
-                if (LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal)
-                    kinds[input.SlotId] = ShipExternalParts.KindOf(input.Category);
+            {
+                kinds[input.SlotId] = ShipExternalParts.KindOf(input.Category);
+                if (LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal)
+                    internalSlots.Add(input.SlotId);
+            }
             var (r, g, b) = HullColourOf(design.Armor.type);
-            return new ShipMapModel(MeshOf(scene, CoarseSegments, true, kinds), MeshOf(scene, DesignModel3D.Segments, false, kinds), r, g, b);
+            return new ShipMapModel(MeshOf(scene, CoarseSegments, true, kinds, internalSlots), MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots), r, g, b);
         }
 
         /// <summary>
         /// The hull at <paramref name="segments"/> sides and the parts outside it: as their solids, or each as one box round what
         /// shows outside when <paramref name="coarse"/>.
         /// </summary>
-        static Mesh3D MeshOf(ShipScene scene, int segments, bool coarse, Dictionary<string, ExternalPartKind> kinds)
+        static Mesh3D MeshOf(ShipScene scene, int segments, bool coarse, Dictionary<string, ExternalPartKind> kinds, HashSet<string> internalSlots)
         {
             var model = DesignModel3D.From(scene, segments);
             var points = new List<float>(model.Vertices.Count * 3);
@@ -84,6 +90,9 @@ namespace Pulsar4X.Damage
             foreach (var module in model.Modules)
             {
                 if (!kinds.TryGetValue(module.SlotId, out var kind) || module.Solids == null)
+                    continue;
+                // An internal part is hidden by the hull, except a warp drive's ring (the torus DesignModel3D draws its beads as).
+                if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
                 solidTris.Clear();
                 foreach (var solid in module.Solids)

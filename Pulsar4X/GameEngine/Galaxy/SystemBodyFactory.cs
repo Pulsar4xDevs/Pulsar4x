@@ -695,6 +695,8 @@ namespace Pulsar4X.Galaxy
                 FinalizeBodies(dataStore, system, body, bodyCount, currentDateTime);
                 bodyCount++;
             }
+            // Drop the asteroid belts' placeholder bodies now, not at the first pulse.
+            system.RemoveTaggedEntitys();
 
             // Finally, comets!
             GenerateComets(dataStore, system, star, currentDateTime);
@@ -1260,6 +1262,9 @@ namespace Pulsar4X.Galaxy
                 beltMVDB.MassDry -= mvDB.MassDry;
                 asteroidCount++;
             }
+
+            // The belt body was only the asteroids' mass and reference orbit; it is not a body itself.
+            body.Destroy();
         }
 
         /// <summary>

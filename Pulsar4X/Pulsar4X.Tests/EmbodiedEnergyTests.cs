@@ -116,6 +116,10 @@ public class EmbodiedEnergyTests
             }
             components += one * count;
         }
+        // The structural supports' material, a resource cost on the ship itself (ShipDesign.Recalculate).
+        var supportMaterial = ShipSupports.MaterialOf(ship, Info.Data);
+        if (ship.SupportMassKg > 0 && supportMaterial != null)
+            components += Math.Ceiling(ship.SupportMassKg / Info.Data.CargoGoods.GetAny(supportMaterial.ResourceID)!.MassPerUnit) * Hand(supportMaterial.ResourceID);
         double hand = assembly + components;
         double e = E.OfDesign(ship, Info);
         TestContext.Out.WriteLine($"{shipId}: assembly {assembly:N0} kWh + components {components:N0} kWh = {hand:N0} kWh; calculator {e:N0} kWh");
@@ -261,8 +265,9 @@ public class EmbodiedEnergyTests
         // crew rules: its 6 crew bunks (+1,387 kg, 50,809 kg) from 20,233.5 m/s (0.013069 before): 0.013409 + 0.0000056.
         // Item 19: its 1 t jump drive (51,813 kg) slows it from 19,681.5 to 19,300 m/s (0.013415 before).
         // Fuel tanks: the 50 kg fittings on its two tanks (51,913 kg) slow it to 19,262.5 m/s (0.013665 before).
-        // Life support (17 kW) runs anyway and is not charged to the haul.
-        Assert.That(hand, Is.EqualTo(0.013690).Within(1e-6));
+        // Designer-3d item 7: its structural supports (+260 kg, 52,173 kg) slow it further (0.013690 before).
+        // Life support (13 kW) runs anyway and is not charged to the haul.
+        Assert.That(hand, Is.EqualTo(0.013755).Within(1e-6));
         Assert.That(EnergyPricing.DepotDeliveryKWhPerKg(_game, data), Is.EqualTo(hand).Within(1e-12));
         var legs = EnergyPricing.DepotDeliveryLegs(_game);
         Assert.That(legs, Has.Count.EqualTo(2));

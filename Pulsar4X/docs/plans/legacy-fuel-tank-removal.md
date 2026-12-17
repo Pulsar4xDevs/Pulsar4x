@@ -3,6 +3,11 @@
 Status: built 2026-12-11 on `ada/legacy-tank-20261211`, focused tests pass apart from two tests that encode the old
 starting masses (see "Tests"). Not played.
 
+2026-12-17 (job fixes-1217): the compatibility left by this removal is gone too, as no save compatibility is needed:
+`FormerIds` (the old ids `fuel-cargo-hold` and `stainless-steel-fuel-tank`, and `ComponentTemplateBlueprint.FindByFormerId`),
+`FormerValues` (the legacy shell ids), and `FuelTankShellMigration` with its call on load. A design or start list that names an old
+id or a legacy shell no longer loads. The sections below describe the 11 Dec state.
+
 Jon, 11 Dec 2026 5:04 PM: "we can remove the legacy fuel tank I think. change existing designs to the new stainless."
 
 Background: [fuel tank merge](fuel-tank-merge.md) kept two legacy options in the `fuel-tank` Shell Material dropdown

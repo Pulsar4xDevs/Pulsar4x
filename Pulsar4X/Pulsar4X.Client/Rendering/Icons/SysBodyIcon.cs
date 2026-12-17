@@ -108,8 +108,8 @@ namespace Pulsar4X.Client
 
         public bool Contains(System.Drawing.PointF point)
         {
-            System.Numerics.Vector2 v = new(ViewScreenPos.X, ViewScreenPos.Y);
-            return System.Numerics.Vector2.Distance(v, point.ToVector2()) <= Scale * 100;
+            double dx = _screenCentre.X - point.X, dy = _screenCentre.Y - point.Y;
+            return Math.Sqrt(dx * dx + dy * dy) <= Scale * 100;
         }
 
         void Terestrial()
@@ -154,8 +154,12 @@ namespace Pulsar4X.Client
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
             Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
+            _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
             base.OnFrameUpdate(matrix, camera);
         }
+
+        // The centre on screen last frame, in double (ViewScreenPos saturates at int range).
+        Orbital.Vector2 _screenCentre;
 
         /// <summary>From this drawn radius a disc's fan or a mesh would lose its float precision and the air rim's 64 sides would
         /// show: every body is a <see cref="SpherePatch"/> (in its mean colour until a texture is ready), and the rim is left out.</summary>
@@ -233,8 +237,11 @@ namespace Pulsar4X.Client
             // SpherePatch over the window only (positions stay small and in double until the end), and from HugeRadiusPx every
             // body is. Below: a dot, a lit disc, or a textured sphere (MapLod).
             double radius = Scale * 100.0;
-            double cx = ViewScreenPos.X;
-            double cy = ViewScreenPos.Y;
+            // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
+            // would cover the window (StarIcon.Draw).
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            double cx = centre.X;
+            double cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X;
             int viewH = (int)camera.ViewPortSize.Y;
             if (radius <= 0

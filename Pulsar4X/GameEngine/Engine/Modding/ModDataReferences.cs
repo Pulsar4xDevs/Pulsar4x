@@ -48,8 +48,7 @@ namespace Pulsar4X.Modding
             {
                 if (!data.ComponentDesigns.TryGetValue(id, out var componentDesign))
                     continue;
-                if (!data.ComponentTemplates.ContainsKey(componentDesign.TemplateId ?? "")
-                    && ComponentTemplateBlueprint.FindByFormerId(data.ComponentTemplates.Values, componentDesign.TemplateId ?? "") == null)
+                if (!data.ComponentTemplates.ContainsKey(componentDesign.TemplateId ?? ""))
                 {
                     errors.Add(new ModLoadError(
                         componentDesign.ModNamespace,
@@ -131,8 +130,7 @@ namespace Pulsar4X.Modding
                 || data.CargoTypes.ContainsKey(id)
                 || data.IndustryTypes.ContainsKey(id)
                 || data.Minerals.ContainsKey(id)
-                || data.ProcessedMaterials.ContainsKey(id)
-                || ComponentTemplateBlueprint.FindByFormerId(data.ComponentTemplates.Values, id) != null;
+                || data.ProcessedMaterials.ContainsKey(id);
             foreach (var tech in data.Techs.Values)
             {
                 foreach (var level in tech.Unlocks ?? new Dictionary<int, List<string>>())

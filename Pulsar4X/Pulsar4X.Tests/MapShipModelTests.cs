@@ -101,6 +101,33 @@ public class MapShipModelTests
         Assert.That(renderer.TriangleCount, Is.GreaterThan(0).And.LessThan(hullOnly.TriangleCount), "back faces dropped");
     }
 
+    /// <summary>
+    /// A warp drive is an internal part, but its ring stands outside the hull: the map model has it (it was left out with the
+    /// other internal parts, so warp ships flew without their rings).
+    /// </summary>
+    [Test]
+    public void WarpRing_IsInTheModel()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var data = created.Game.StartingGameData;
+        var courier = created.Faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.First(d => d.Name == "Cargo Courier");
+        var bead = ShipSceneBuilder.BuildForDesign(courier, data)!.Geometry3D!.Modules.First(v => v.ZoneId == "warp-ring");
+        double ringRadius = Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z), tube = bead.HalfExtentsM.X;
+
+        var mesh = ShipMapModels.Of(courier, data)!.Fine;
+        int onTheRing = 0;
+        for (int k = 0; k < mesh.TriangleCount; k++)
+        {
+            if (mesh.Parts[k] != (byte)ExternalPartKind.Engine)
+                continue;
+            int v = mesh.Triangles[3 * k];
+            double x = mesh.Points[3 * v], y = mesh.Points[3 * v + 1], z = mesh.Points[3 * v + 2];
+            if (Math.Abs(x - bead.CenterM.X) <= tube + 0.01 && Math.Sqrt(y * y + z * z) >= ringRadius)
+                onTheRing++;
+        }
+        Assert.That(onTheRing, Is.GreaterThan(50), $"engine triangles on the outer half of the ring (radius {ringRadius:0.00} m at x {bead.CenterM.X:0.00} m)");
+    }
+
     static Mesh3D HullOnly(Mesh3D mesh)
     {
         var keep = Enumerable.Range(0, mesh.TriangleCount).Where(k => mesh.Parts[k] == ShipMapModel.Hull).ToArray();
