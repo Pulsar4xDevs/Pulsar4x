@@ -74,21 +74,29 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>
-        /// A premade picture's tile: land or sea from the fine coast, each texel coloured from the picture's nearby pixels on its
-        /// own side of the mask's coast (so the land keeps the picture's land colours right up to the fine coast and the sea its
-        /// sea), then the clouds over it.
+        /// A premade picture's tile: land or sea from the fine coast, each texel coloured from the picture's nearby pixels of its
+        /// own kind (so the land keeps the picture's land colours right up to the fine coast and the sea its sea), then the clouds
+        /// over it. A picture pixel is sea when the mask says sea and it looks like open water (blue), land when the mask says
+        /// land and it does not; where the two disagree (the picture's coast and the mask's differ by a pixel here and there) it
+        /// is neither, so it does not print the mask's pixel steps along the coast.
         /// </summary>
         public static byte[] FillPhoto(SurfacePhoto photo, CoastField coast, CloudField? clouds, DetailBounds b)
         {
             const int size = TileSize;
             int octaves = coast.Octaves(b, size);
             var pixels = new byte[size * size * 4];
-            // Each picture pixel's side, by the mask at its centre (the picture and the mask may differ in size).
+            // Each picture pixel's kind: 1 land, 0 sea, -1 neither (the mask at its centre, which may differ in size, against its colour).
             int pw = photo.Width, ph = photo.Height;
-            var land = new bool[pw * ph];
+            var kind = new sbyte[pw * ph];
             for (int j = 0; j < ph; j++)
                 for (int i = 0; i < pw; i++)
-                    land[j * pw + i] = coast.MaskLandAt(90 - (j + 0.5) * 180.0 / ph, -180 + (i + 0.5) * 360.0 / pw);
+                {
+                    int p = j * pw + i;
+                    byte r = photo.Rgba[4 * p], g = photo.Rgba[4 * p + 1], bl = photo.Rgba[4 * p + 2];
+                    bool water = bl > r + 15 && bl >= g;
+                    bool maskLand = coast.MaskLandAt(90 - (j + 0.5) * 180.0 / ph, -180 + (i + 0.5) * 360.0 / pw);
+                    kind[p] = (sbyte)(maskLand && !water ? 1 : !maskLand && water ? 0 : -1);
+                }
             Parallel.For(0, size, Workers, j =>
             {
                 double lat = b.LatMaxDeg - (j + 0.5) * (b.LatMaxDeg - b.LatMinDeg) / size;
@@ -97,7 +105,7 @@ namespace Pulsar4X.Client.Rendering
                     double lon = b.CentreLonDeg - b.HalfLonDeg + (i + 0.5) * 2 * b.HalfLonDeg / size;
                     var (x, y, z) = BodySurface.ToUnit(lat, lon);
                     bool isLand = coast.IsLand(x, y, z, octaves);
-                    var (r, g, bl) = PhotoColour(photo, land, lat, lon, isLand);
+                    var (r, g, bl) = PhotoColour(photo, kind, lat, lon, isLand);
                     int o = 4 * (j * size + i);
                     pixels[o] = r;
                     pixels[o + 1] = g;
@@ -110,9 +118,9 @@ namespace Pulsar4X.Client.Rendering
             return pixels;
         }
 
-        /// <summary>The picture's colour at a latitude and longitude from its pixels on one side of the coast only: the four
+        /// <summary>The picture's colour at a latitude and longitude from its pixels of one kind only (land or sea): the four
         /// round the point weighted as a bilinear read, else the sixteen round it, else all four as they are.</summary>
-        static (byte r, byte g, byte b) PhotoColour(SurfacePhoto photo, bool[] land, double latDeg, double lonDeg, bool isLand)
+        static (byte r, byte g, byte b) PhotoColour(SurfacePhoto photo, sbyte[] kind, double latDeg, double lonDeg, bool isLand)
         {
             int pw = photo.Width, ph = photo.Height;
             double fx = (lonDeg + 180) / 360 * pw - 0.5, fy = (90 - latDeg) / 180 * ph - 0.5;
@@ -126,7 +134,7 @@ namespace Pulsar4X.Client.Rendering
                     for (int dx = lo; dx <= hi; dx++)
                     {
                         int i = (((x0 + dx) % pw) + pw) % pw, j = Math.Clamp(y0 + dy, 0, ph - 1);
-                        if (reach < 2 && land[j * pw + i] != isLand)
+                        if (reach < 2 && kind[j * pw + i] != (isLand ? 1 : 0))
                             continue;
                         // A tent two pixels wide (one pixel for the four nearest: the bilinear weights).
                         double span = reach == 1 ? 2 : 1;
