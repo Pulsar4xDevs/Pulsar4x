@@ -11,7 +11,8 @@ namespace Pulsar4X.Client.Rendering
     /// moves. How much shows goes by the comet's distance from its star (<see cref="Activity"/>): all of it inside
     /// <see cref="FullActivityAu"/>, fading out to nothing at <see cref="NoActivityAu"/>. Lengths are true to scale once that is
     /// big enough on screen, and never under a few tens of pixels while the comet is active, so the tails read at system zoom.
-    /// Drawn additively, under the nucleus, by <see cref="SysBodyIcon"/>. Visual only: nothing here touches the comet's orbit.
+    /// Drawn additively by <see cref="SysBodyIcon"/>: the tails under the nucleus; the coma under it once the nucleus is drawn
+    /// big (the 3D nucleus), and over it while it is a small dot, so the head glows. Visual only: nothing here touches the comet's orbit.
     /// </summary>
     public sealed class CometTail
     {
@@ -26,11 +27,13 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The coma's radius when fully active, metres (about 100,000 km).</summary>
         public const double ComaMaxM = 1e8;
         /// <summary>The shortest the tails and the smallest the coma are drawn on screen when fully active, pixels.</summary>
-        public const double MinIonTailPx = 70, MinDustTailPx = 45, MinComaPx = 7;
+        public const double MinIonTailPx = 70, MinDustTailPx = 45, MinComaPx = 14;
         /// <summary>The largest the coma is drawn, pixels, unless the nucleus is drawn big (then a few times the nucleus).</summary>
         public const double MaxComaPx = 60;
         /// <summary>How far the dust tail's end lags behind the anti-star line, as a share of its length.</summary>
-        public const double DustBend = 0.35;
+        public const double DustBend = 0.5;
+        /// <summary>A nucleus drawn under this radius (pixels) gets the coma over it (<see cref="DrawComaOver"/>).</summary>
+        public const double ComaOverMaxPx = 12;
 
         const int ComaSegments = 24;
         const int TailSections = 16;
@@ -45,6 +48,8 @@ namespace Pulsar4X.Client.Rendering
         readonly SDL.Vertex[] _coma = new SDL.Vertex[1 + 2 * ComaSegments];
         readonly SDL.Vertex[] _ion = new SDL.Vertex[3 * (TailSections + 1)];
         readonly SDL.Vertex[] _dust = new SDL.Vertex[3 * (TailSections + 1)];
+        // The coma was built this frame but left for DrawComaOver.
+        bool _comaOver;
 
         /// <summary>
         /// How active the comet is at <paramref name="starDistanceAu"/> from its star, 0 to 1: 1 inside <see cref="FullActivityAu"/>,
@@ -88,10 +93,12 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Draws the coma and both tails of a comet whose nucleus is at <paramref name="worldM"/> and drawn
         /// <paramref name="nucleusPx"/> across on screen at (<paramref name="cx"/>, <paramref name="cy"/>), lit by the star at
-        /// <paramref name="starM"/>. Nothing when it is too far from the star, or all of it is off screen.
+        /// <paramref name="starM"/>. Nothing when it is too far from the star, or all of it is off screen. The coma of a small
+        /// nucleus (under <see cref="ComaOverMaxPx"/>) is left for <see cref="DrawComaOver"/>, after the nucleus.
         /// </summary>
         public void Draw(IntPtr renderer, Camera camera, Vector3 worldM, Vector3 starM, bool retrograde, double cx, double cy, double nucleusPx)
         {
+            _comaOver = false;
             double au = Distance.MToAU(Math.Sqrt((worldM.X - starM.X) * (worldM.X - starM.X) + (worldM.Y - starM.Y) * (worldM.Y - starM.Y)));
             double activity = Activity(au);
             if (!(activity > 0))
@@ -128,7 +135,7 @@ namespace Pulsar4X.Client.Rendering
             float glow = (float)activity;
             // The dust tail: from about the coma's width to a broad fan, paling as it goes.
             Strip(_dust, cx, cy, ax / auPx * dustPx, ay / auPx * dustPx, tx / auPx * dustPx, ty / auPx * dustPx,
-                0.6 * comaPx, Math.Max(1.4 * comaPx, 0.22 * dustPx), DustColour, 0.55f * glow, 1.6);
+                0.6 * comaPx, Math.Max(1.4 * comaPx, 0.22 * dustPx), DustColour, 0.8f * glow, 1.6);
             // The ion tail: straight and narrow.
             Strip(_ion, cx, cy, ax / auPx * ionPx, ay / auPx * ionPx, 0, 0,
                 0.35 * comaPx, Math.Max(0.7 * comaPx, 0.05 * ionPx), IonColour, 0.7f * glow, 1.1);
@@ -138,6 +145,20 @@ namespace Pulsar4X.Client.Rendering
             SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Add);
             SDL.RenderGeometry(renderer, IntPtr.Zero, _dust, _dust.Length, TailIndices, TailIndices.Length);
             SDL.RenderGeometry(renderer, IntPtr.Zero, _ion, _ion.Length, TailIndices, TailIndices.Length);
+            _comaOver = nucleusPx < ComaOverMaxPx;
+            if (!_comaOver)
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _coma, _coma.Length, ComaIndices, ComaIndices.Length);
+            SDL.SetRenderDrawBlendMode(renderer, old);
+        }
+
+        /// <summary>The coma <see cref="Draw"/> left for after a small nucleus, so the head glows over the dot; nothing otherwise.</summary>
+        public void DrawComaOver(IntPtr renderer)
+        {
+            if (!_comaOver)
+                return;
+            _comaOver = false;
+            SDL.GetRenderDrawBlendMode(renderer, out var old);
+            SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Add);
             SDL.RenderGeometry(renderer, IntPtr.Zero, _coma, _coma.Length, ComaIndices, ComaIndices.Length);
             SDL.SetRenderDrawBlendMode(renderer, old);
         }

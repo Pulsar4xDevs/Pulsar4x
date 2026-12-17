@@ -48,6 +48,10 @@ namespace Pulsar4X.Client
                 Log("No comet in the start system");
                 yield break;
             }
+            // Halley is not visible by default (no VisibleByDefaultDB, no sensor contact at the start): show it to the player.
+            var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
+            system.ShowNeutralEntityToFaction(faction.Id, comet.Id);
+            yield return 20;
             var orbit = comet.GetDataBlob<OrbitDB>();
             var sun = orbit.Parent!;
             Log(FormattableString.Invariant($"{NameOf(comet)}: radius {comet.GetDataBlob<MassVolumeDB>().RadiusInM:0} m, a {Distance.MToAU(orbit.SemiMajorAxis):0.00} AU, e {orbit.Eccentricity:0.0000}, i {Angle.ToDegrees(orbit.Inclination):0.0} deg"));
@@ -101,7 +105,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Puts <paramref name="comet"/> on its own orbit <paramref name="au"/> from its star on the way in (0: perihelion),
-        /// by a new mean anomaly at today's date. For the shots only.</summary>
+        /// by a new mean anomaly at today's date, then steps an hour so the orbit processor moves it. For the shots only.</summary>
         static void PlaceComet(Game game, Entity comet, double au)
         {
             var o = comet.GetDataBlob<OrbitDB>();
@@ -116,7 +120,7 @@ namespace Pulsar4X.Client
             var parent = o.Parent!;
             comet.SetDataBlob(OrbitDB.FromAsteroidFormat_r(parent, parent.GetDataBlob<MassVolumeDB>().MassDry, comet.GetDataBlob<MassVolumeDB>().MassDry,
                 a, e, o.Inclination, o.LongitudeOfAscendingNode, o.ArgumentOfPeriapsis, meanAnomaly, now));
-            StepTo(game, now + TimeSpan.FromMinutes(1));
+            StepTo(game, now + TimeSpan.FromHours(1));
         }
     }
 }

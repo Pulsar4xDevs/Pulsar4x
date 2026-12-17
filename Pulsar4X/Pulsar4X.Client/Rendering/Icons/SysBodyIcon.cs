@@ -238,6 +238,12 @@ namespace Pulsar4X.Client
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            DrawBody(rendererPtr, camera);
+            _cometTail?.DrawComaOver(rendererPtr);
+        }
+
+        void DrawBody(IntPtr rendererPtr, Camera camera)
+        {
             if (DrawShapes == null || DrawShapes.Length == 0)
                 return;
 
