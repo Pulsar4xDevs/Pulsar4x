@@ -51,7 +51,7 @@ namespace Pulsar4X.Client
             yield return 60;
             _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
 
-            // ---- A loads goods from the colony: some hours of work at its rate ----
+            // ---- B loads goods from the colony first (the colony has one transfer slot), then gives them to C ----
             var store = colony.GetDataBlob<CargoStorageDB>();
             var aStore = a.GetDataBlob<CargoStorageDB>();
             var goods = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value > 0).Select(kv => (Item: t.GetCargoables()[kv.Key], Units: kv.Value)))
@@ -62,41 +62,58 @@ namespace Pulsar4X.Client
                 Log("Nothing at the colony fits a Freighter");
                 yield break;
             }
-            long units = Math.Min(Math.Min(goods.Units, CargoMath.GetFreeUnitSpace(aStore, goods.Item)), (long)(40_000 / goods.Item.MassPerUnit));
-            CargoTransferOrder.CreateCommands(faction.Id, a, colony, new List<(ICargoable, long)> { (goods.Item, Math.Max(1, units)) });
-            Log(FormattableString.Invariant($"A loads {units} x {goods.Item.Name} ({units * goods.Item.MassPerUnit:0} kg) from {NameOf(colony)}; A's rate {aStore.TransferRate} kg/s, the colony's {store.TransferRate} kg/s"));
+            long bUnits = (long)(20_000 / goods.Item.MassPerUnit);
+            CargoTransferOrder.CreateCommands(faction.Id, b, colony, new List<(ICargoable, long)> { (goods.Item, bUnits) });
+            var t0 = game.TimePulse.GameGlobalDateTime;
+            for (int i = 0; i < 120 && b.GetDataBlob<CargoStorageDB>().GetUnitsStored(goods.Item, false) < bUnits; i++)
+                StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
+            StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(2));
+            Log(FormattableString.Invariant($"B loaded {b.GetDataBlob<CargoStorageDB>().GetUnitsStored(goods.Item, false)} x {goods.Item.Name} in {(game.TimePulse.GameGlobalDateTime - t0).TotalMinutes:0} min"));
 
-            // ---- C takes fuel from B ----
-            var thrust = c.GetDataBlob<NewtonThrustAbilityDB>();
-            var fuel = info.Data.CargoGoods.GetAny(thrust.FuelType);
-            var cStore = c.GetDataBlob<CargoStorageDB>();
-            long fuelUnits = (long)Math.Min(cStore.GetUnitsStored(fuel, false) * 0.5, 30_000 / fuel.MassPerUnit);
-            cStore.RemoveUnitsByDesign(fuel, fuelUnits);
-            CargoTransferOrder.CreateCommands(faction.Id, c, b, new List<(ICargoable, long)> { (fuel, fuelUnits) });
-            Log(FormattableString.Invariant($"C takes {fuelUnits} x {fuel.Name} ({fuelUnits * fuel.MassPerUnit:0} kg) from B"));
+            long units = Math.Min(Math.Min(goods.Units - bUnits, CargoMath.GetFreeUnitSpace(aStore, goods.Item)), (long)(200_000 / goods.Item.MassPerUnit));
+            CargoTransferOrder.CreateCommands(faction.Id, a, colony, new List<(ICargoable, long)> { (goods.Item, Math.Max(1, units)) });
+            double aMinutes = units * goods.Item.MassPerUnit / (aStore.TransferRate + store.TransferRate) / 60;
+            Log(FormattableString.Invariant($"A loads {units} x {goods.Item.Name} ({units * goods.Item.MassPerUnit:0} kg) from {NameOf(colony)}; A's rate {aStore.TransferRate} kg/s, the colony's {store.TransferRate} kg/s: about {aMinutes:0} min"));
+            CargoTransferOrder.CreateCommands(faction.Id, c, b, new List<(ICargoable, long)> { (goods.Item, bUnits) });
+            double cMinutes = bUnits * goods.Item.MassPerUnit / (2.0 * aStore.TransferRate) / 60;
+            Log(FormattableString.Invariant($"C takes {bUnits} x {goods.Item.Name} from B: about {cMinutes:0} min"));
 
             var start = game.TimePulse.GameGlobalDateTime;
-            foreach (var minutes in new[] { 20, 45, 70 })
+            foreach (var share in new[] { 0.15, 0.4, 0.7 })
             {
-                StepTo(game, start + TimeSpan.FromMinutes(minutes));
-                yield return 20;
-                foreach (var (ship, tag) in new[] { (a, "a-colony"), (c, "c-ship") })
+                foreach (var (ship, tag, minutes) in new[] { (a, "a-colony", aMinutes), (c, "c-ship", cMinutes) })
                 {
-                    Log(FormattableString.Invariant($"{NameOf(ship)} at +{minutes} min: transfer running {ship.HasDataBlob<CargoTransferDB>()}, held {ship.GetDataBlob<CargoStorageDB>().TotalStoredMass:0} kg"));
-                    foreach (var zoom in minutes == 20 ? new[] { 1.2e12f, (float)Camera.MaxZoomLevel } : new[] { 1.2e12f })
+                    var at = start + TimeSpan.FromMinutes(share * minutes);
+                    if (at > game.TimePulse.GameGlobalDateTime)
+                        StepTo(game, at);
+                    yield return 20;
+                    Log(FormattableString.Invariant($"{NameOf(ship)} at {share:0%} (+{(game.TimePulse.GameGlobalDateTime - start).TotalMinutes:0} min): transfer running {ship.HasDataBlob<CargoTransferDB>()}, held {ship.GetDataBlob<CargoStorageDB>().TotalStoredMass:0} kg"));
+                    foreach (var zoom in share == 0.15 ? new[] { 7e11f, 1.4e12f } : new[] { 7e11f })
                     {
                         _state.Camera.PinToEntity(ship.Id, activation.SystemId, _state);
                         _state.Camera.SetZoomLevel(zoom);
                         yield return 60;
-                        Shot($"shuttles-map-{tag}-{minutes}min-{zoom:0.#e0}");
+                        Shot($"shuttles-map-{tag}-{share * 100:0}pc-{zoom:0.#e0}");
                         yield return 2;
-                        Log(FormattableString.Invariant($"Shot map-{tag}-{minutes}min: zoom {_state.Camera.ZoomLevel:0.###e0}"));
                     }
+                }
+            }
+            // A run of shots a few minutes apart, to catch the shuttles near the ships.
+            foreach (var (ship, tag) in new[] { (a, "a-colony"), (c, "c-ship") })
+            {
+                _state.Camera.PinToEntity(ship.Id, activation.SystemId, _state);
+                _state.Camera.SetZoomLevel(9e11f);
+                for (int i = 0; i < 8; i++)
+                {
+                    StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(4));
+                    yield return 30;
+                    Shot($"shuttles-map-{tag}-run{i}");
+                    yield return 2;
                 }
             }
             // Turned and tilted (a right drag).
             _state.Camera.PinToEntity(c.Id, activation.SystemId, _state);
-            _state.Camera.SetZoomLevel(1.2e12f);
+            _state.Camera.SetZoomLevel(5e11f);
             yield return 60;
             _state.Camera.Orbit(220, -60);
             yield return 40;
@@ -116,14 +133,27 @@ namespace Pulsar4X.Client
             var show = typeof(Model3DView).GetProperty("ShowShuttles");
             var clock = typeof(Model3DView).GetProperty("ShuttleClock");
             show?.SetValue(view3D, true);
-            foreach (var (tag, at, yaw, pitch) in new[] { ("out-iso", 3.0, 215f, 30f), ("door-iso", 0.5, 200f, 25f), ("out-top", 3.0, 90f, 89.5f), ("back-iso", 7.5, 215f, 30f) })
+            float framed = view3D.Camera.Distance;
+            var framedTarget = view3D.Camera.Target;
+            // The close shots look at the first bay's port door (read by reflection: the bays are not there before the job).
+            var bayTarget = framedTarget;
+            if (typeof(Model3DView).GetProperty("ShuttleBays")?.GetValue(view3D) is System.Collections.IEnumerable bayList
+                && bayList.Cast<object>().FirstOrDefault() is { } bay)
             {
-                if (show == null && tag != "out-iso")
+                double Get(string name) => (double)bay.GetType().GetProperty(name)!.GetValue(bay)!;
+                bayTarget = new System.Numerics.Vector3((float)Get("X"), (float)(Get("Y") + 1.6 * Get("DoorY")), (float)Get("Z"));
+            }
+            foreach (var (tag, at, yaw, pitch, close) in new[] { ("out-iso", 3.0, 215f, 30f, 1f), ("out-close", 3.0, 215f, 30f, 0.3f), ("door-close", 0.5, 200f, 25f, 0.22f),
+                ("out-top", 3.0, 90f, 89.5f, 1f), ("back-close", 7.5, 215f, 30f, 0.3f) })
+            {
+                if (show == null && tag != "out-iso" && tag != "out-close")
                     continue;
                 clock?.SetValue(view3D, (double?)at);
                 view3D.Camera.SetView(yaw, pitch);
+                view3D.Camera.Distance = framed * close;
+                view3D.Camera.Target = close < 1 ? bayTarget : framedTarget;
                 yield return SettleFrames;
-                Shot($"shuttles-designer-3d-{(show == null ? "iso" : tag)}");
+                Shot($"shuttles-designer-3d-{tag}");
                 yield return 2;
                 Log($"Shot designer-3d-{tag}: Shuttles preview {(show == null ? "not in this build" : "at " + at + " s")}");
             }
