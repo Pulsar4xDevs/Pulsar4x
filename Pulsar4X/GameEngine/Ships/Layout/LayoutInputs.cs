@@ -68,7 +68,7 @@ public enum SlotSide
 public sealed record ClearArcRequirement(LayoutFace Direction, double HalfAngleDeg, double RangeM);
 
 /// <summary>A fixed placement for a pinned slot.</summary>
-public sealed record PinnedPlacement(RectM RectM, int RotationDeg = 0, double ZM = 0);
+public sealed record PinnedPlacement(RectM RectM, int RotationDeg = 0, double ZM = 0, double TiltDeg = 0);
 
 /// <summary>
 /// One slot to lay out. A plain input record so the layout engine does not depend on ShipDesign or ComponentDesign.
@@ -111,6 +111,11 @@ public sealed record LayoutSlotInput
     public bool Pinned { get; init; }
     /// <summary>The placement to keep when <see cref="Pinned"/>. When null the previous layout's placement is kept.</summary>
     public PinnedPlacement? PinnedPlacement { get; init; }
+    /// <summary>
+    /// Held where the previous layout put it (<see cref="SlotPlacement.Held"/>): kept like a pinned slot, but reported as held,
+    /// not pinned. Ignored when <see cref="Pinned"/>.
+    /// </summary>
+    public bool Held { get; init; }
 }
 
 /// <summary>The hull the layout is wrapped to.</summary>

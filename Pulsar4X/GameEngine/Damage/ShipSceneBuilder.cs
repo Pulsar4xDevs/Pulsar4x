@@ -725,6 +725,22 @@ public static class ShipSceneBuilder
         var b = turn(u1, v1);
         var c = placement.RectM.Centre;
         double minX = Math.Min(a.X, b.X), minY = Math.Min(a.Y, b.Y);
+        if (placement.TiltDeg != 0)
+        {
+            // A part at a free angle (designer overhaul Q5): the zone's corners turned by the tilt about the part's centre; its box.
+            double rad = placement.TiltDeg * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);
+            double maxX = Math.Max(a.X, b.X), maxY = Math.Max(a.Y, b.Y);
+            double lo = double.MaxValue, hi = double.MinValue, loY = double.MaxValue, hiY = double.MinValue;
+            foreach (var (x, y) in new[] { (minX, minY), (maxX, minY), (maxX, maxY), (minX, maxY) })
+            {
+                double tx = x * cos - y * sin, ty = x * sin + y * cos;
+                lo = Math.Min(lo, tx);
+                hi = Math.Max(hi, tx);
+                loY = Math.Min(loY, ty);
+                hiY = Math.Max(hiY, ty);
+            }
+            return new Rect2d(c.X + lo, c.Y + loY, hi - lo, hiY - loY);
+        }
         return new Rect2d(c.X + minX, c.Y + minY, Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
     }
 

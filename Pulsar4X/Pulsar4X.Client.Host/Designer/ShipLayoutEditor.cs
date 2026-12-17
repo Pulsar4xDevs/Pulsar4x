@@ -232,34 +232,22 @@ namespace Pulsar4X.Client
         public bool Display(ShipDesign design, ModDataStore? data, Vector2 size, FactionInfoDB? faction = null, int factionId = 0,
             Action<GameCommand, Action<CommandResult>>? submit = null)
         {
-            bool edited = false;
-            var layout = design.Layout;
-            if (layout == null)
+            if (design.Layout == null)
             {
                 ImGui.TextDisabled("Add components to lay the ship out.");
                 return false;
             }
 
-            edited |= Toolbar(design, data, faction);
-            layout = design.Layout!;
-            Refresh(design, data, layout, faction);
+            float toolbarTop = ImGui.GetCursorPosY();
+            bool edited = DisplayToolbar(design, data, faction, compact: false);
 
             var style = ImGui.GetStyle();
-            float top = ImGui.GetFrameHeightWithSpacing();
+            float top = ImGui.GetCursorPosY() - toolbarTop;
             var avail = new Vector2(size.X, Math.Max(40f, size.Y - top));
             float checkWidth = _showRules ? Math.Clamp(avail.X * 0.4f, 260f, 440f) : Math.Clamp(avail.X * 0.3f, 160f, 360f);
             var canvasSize = new Vector2(Math.Max(80f, avail.X - checkWidth - style.ItemSpacing.X), avail.Y);
 
-            if (_show3D)
-            {
-                if (ImGui.BeginChild("##ship-layout-3d", canvasSize))
-                    Canvas3D(design, data, layout, canvasSize);
-                ImGui.EndChild();
-            }
-            else
-            {
-                edited |= Canvas(design, data, layout, canvasSize);
-            }
+            edited |= DisplayView(design, data, canvasSize);
             ImGui.SameLine();
             if (ImGui.BeginChild("##ship-layout-check", new Vector2(checkWidth, avail.Y), ImGuiChildFlags.Borders))
             {
@@ -269,26 +257,91 @@ namespace Pulsar4X.Client
                     ImGui.Spacing();
                 }
                 edited |= SnapPanel(design, data);
-                CheckPanel();
+                edited |= CheckPanel(design, data);
             }
             ImGui.EndChild();
             return edited;
         }
 
-        bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction)
+        // The pieces of the editor, for the designer's screen layouts (ShipDesignWindow.ScreenLayout). DisplayToolbar comes first
+        // each frame: it refreshes the check. The rest draw only when the design has a layout.
+
+        /// <summary>
+        /// The view's toolbar (2D/3D, style, Auto-Layout, Reset Pins, zoom), wrapping to a new line when the width runs out.
+        /// <paramref name="compact"/> leaves out Rules and Expand, for screen layouts that show the rules in a tab and give the view
+        /// its room already. True when the layout was edited.
+        /// </summary>
+        public bool DisplayToolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, bool compact)
+        {
+            if (design.Layout == null)
+            {
+                ImGui.TextDisabled("Add components to lay the ship out.");
+                return false;
+            }
+            bool edited = Toolbar(design, data, faction, compact);
+            Refresh(design, data, design.Layout!, faction);
+            return edited;
+        }
+
+        /// <summary>The plan, or the ship in 3D, in <paramref name="size"/> pixels. True when the layout was edited.</summary>
+        public bool DisplayView(ShipDesign design, ModDataStore? data, Vector2 size)
+        {
+            var layout = design.Layout;
+            if (layout == null)
+                return false;
+            DesignerUiHooks.Box("canvas", ImGui.GetCursorScreenPos(), ImGui.GetCursorScreenPos() + size);
+            if (!_show3D)
+                return Canvas(design, data, layout, size);
+            if (ImGui.BeginChild("##ship-layout-3d", size))
+                Canvas3D(design, data, layout, size);
+            ImGui.EndChild();
+            return false;
+        }
+
+        /// <summary>The selected part's controls (Fore, Aft, In, Out, turn, angle, pin), or the last move's message. True when it moved.</summary>
+        public bool DisplaySelected(ShipDesign design, ModDataStore? data) => design.Layout != null && SnapPanel(design, data);
+
+        /// <summary>The layout rules: nose, stern, gaps, faces. True when the layout was edited.</summary>
+        public bool DisplayRules(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, int factionId,
+            Action<GameCommand, Action<CommandResult>>? submit)
+            => design.Layout != null && _rules.Display(design, data, faction, factionId, submit);
+
+        /// <summary>The layout check's errors and warnings, with Fix and Fix all. True when a fix moved a part.</summary>
+        public bool DisplayCheck(ShipDesign design, ModDataStore? data) => design.Layout != null && CheckPanel(design, data);
+
+        /// <summary>Errors and warnings in the last check, for a tab's label.</summary>
+        public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count;
+
+        /// <summary>Whether a part is selected or a move has left a message: the selected-part strip has something to show.</summary>
+        public bool HasSelection => _selectedSlotId != null || _status != null;
+
+        bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, bool compact)
         {
             bool edited = false;
+            // Starts the next button on this line when it fits, else on a new line.
+            void Next(string label)
+            {
+                float width = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+                ImGui.SameLine();
+                if (ImGui.GetContentRegionAvail().X < width)
+                    ImGui.NewLine();
+            }
             if (ImGui.Button(_show3D ? "3D##layout-view" : "2D##layout-view"))
                 _show3D = !_show3D;
+            DesignerUiHooks.Item("view-toggle");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(_show3D ? "Showing the ship in 3D (view only). Click for the 2D plan, where parts can be moved."
                                          : "Showing the 2D plan. Click for the ship in 3D (view only: hull, armour and every part's solids).");
             ImGui.SameLine();
+            if (ImGui.GetContentRegionAvail().X < 170f)
+                ImGui.NewLine();
             var choices = ShipDesignLayout.StyleChoices(faction?.LayoutStyles);
             string current = ShipDesignLayout.StyleFor(design.LayoutStyleId, faction?.LayoutStyles).Id;
             int index = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
             ImGui.SetNextItemWidth(170f);
-            if (ImGui.BeginCombo("##layout-style", choices[index].Name))
+            bool styleOpen = ImGui.BeginCombo("##layout-style", choices[index].Name);
+            DesignerUiHooks.Item("style-combo");
+            if (styleOpen)
             {
                 for (int i = 0; i < choices.Count; i++)
                 {
@@ -304,29 +357,34 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("Layout style: the house style the auto-layout follows (shape, nose, spine order, spaced armour).\n" +
                                  "Rules sets this design's own rules on top, and saves house styles.");
 
-            ImGui.SameLine();
-            bool overridden = design.LayoutStyleOverrides != null;
-            if (overridden)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-            if (ImGui.Button(_showRules ? "Rules <" : "Rules >"))
-                _showRules = !_showRules;
-            if (overridden)
-                ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Show or hide the layout rules: nose and stern shape, gaps, spacing, faces; each inherits from\n" +
-                                 "the style unless set here. Highlighted when this design sets any of its own.");
+            if (!compact)
+            {
+                Next("Rules >");
+                bool overridden = design.LayoutStyleOverrides != null;
+                if (overridden)
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+                if (ImGui.Button(_showRules ? "Rules <" : "Rules >"))
+                    _showRules = !_showRules;
+                DesignerUiHooks.Item("rules");
+                if (overridden)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show or hide the layout rules: nose and stern shape, gaps, spacing, faces; each inherits from\n" +
+                                     "the style unless set here. Highlighted when this design sets any of its own.");
+            }
 
-            ImGui.SameLine();
+            Next("Auto-Layout");
             if (ImGui.Button("Auto-Layout"))
             {
                 var before = design.Layout!;
                 var after = design.Relayout(data);
                 edited |= !ShipDesignLayout.SamePlan(before, after);
             }
+            DesignerUiHooks.Item("auto-layout");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Lay the ship out again. Pinned slots stay where they are; the rest flow around them.");
 
-            ImGui.SameLine();
+            Next("Reset Pins");
             bool anyPinned = design.Layout!.Slots.Any(s => s.Pinned);
             if (!anyPinned)
                 ImGui.BeginDisabled();
@@ -341,12 +399,14 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip("Unpin every slot and lay the ship out again.");
 
-            ImGui.SameLine();
+            Next("(?)");
             ImGui.TextDisabled("(?)");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned.\n" +
+                ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned (click its pin to unpin).\n" +
+                                 "The other parts stay where they are; only a part the move overlaps is pushed aside along the ship.\n" +
                                  "Its mirror twin, if it has one, follows on the other side; a lone slot moves alone.\n" +
-                                 "On release it snaps flush against the slot it is next to; a weapon snaps onto the armour.\n" +
+                                 "On release it snaps flush against the slot it is next to; a weapon snaps onto the armour, and goes on to\n" +
+                                 "the nearest valid spot if it would have an error there (Layout Check: Fix, Fix all).\n" +
                                  "Hold Shift to place it freely: no twin, no snap.\n" +
                                  "Click a slot to select it; the arrow keys nudge it " + ShipLayoutView.NudgeM + " m (Ctrl: " +
                                  ShipLayoutView.FineNudgeM + " m), its twin mirrored (Shift: alone).\n" +
@@ -355,7 +415,7 @@ namespace Pulsar4X.Client
                                  "Mouse wheel zooms at the cursor; drag empty space (or the middle button) to pan; Fit resets the view.\n" +
                                  "Each component shows its zones (walls, tanks, cores, barrels) tinted by what they hold; hover for the zone.");
 
-            ImGui.SameLine();
+            Next("Fit - + 100%");
             if (ImGui.Button("Fit"))
                 _view = PlanViewport.Fit;
             if (ImGui.IsItemHovered())
@@ -367,12 +427,17 @@ namespace Pulsar4X.Client
             if (ImGui.Button("+##layout-zoom-in"))
                 _view = _view.Zoomed(1.5f);
             ImGui.SameLine();
-            ImGui.TextDisabled($"{_view.Percent}%");
-            ImGui.SameLine();
-            if (ImGui.Button(Expanded ? "Shrink" : "Expand"))
-                Expanded = !Expanded;
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Expanded ? "Give the layout view back its normal height." : "Give the layout view most of the designer window.");
+            // "%%": ImGui reads the text as a format string; a lone % printed whatever memory followed.
+            ImGui.TextDisabled($"{_view.Percent}%%");
+            if (!compact)
+            {
+                Next("Expand");
+                if (ImGui.Button(Expanded ? "Shrink" : "Expand"))
+                    Expanded = !Expanded;
+                DesignerUiHooks.Item("expand");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(Expanded ? "Give the layout view back its normal height." : "Give the layout view most of the designer window.");
+            }
             return edited;
         }
 
@@ -384,6 +449,16 @@ namespace Pulsar4X.Client
         }
 
         internal Model3DView AutotestView3D => _view3D;
+
+        /// <summary>Developer-only (designer play test): the plan canvas's last transform, the selected slot, and whether 3D shows.</summary>
+        internal PlanTransform? AutotestTransform { get; private set; }
+
+        internal string? AutotestSelectedSlotId => _selectedSlotId;
+
+        internal bool AutotestShowing3D => _show3D;
+
+        /// <summary>Developer-only (designer play test): the selected part's last message (what a snap, turn or pin did), or null.</summary>
+        internal string? AutotestStatus => _status;
 
         /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
         void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)
@@ -439,29 +514,56 @@ namespace Pulsar4X.Client
         {
             var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
             if (slot == null)
+            {
+                if (_status != null)
+                    StatusLine();
                 return false;
-            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to leave its twin and the copies beside it. The copies on its decks always go with it.");
-            bool mirror = !ImGui.GetIO().KeyShift;
+            }
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to leave its twin and the copies beside it. The copies on its decks always go with it. The other parts stay where they are unless the move overlaps them.");
+            var io = ImGui.GetIO();
+            bool mirror = !io.KeyShift;
             bool moved = false;
+            string message;
+            double endStep = io.KeyCtrl ? ShipDesignLayout.FineEndStepM : ShipDesignLayout.EndStepM;
             if (ImGui.Button("< Fore##snap"))
-                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror);
+            {
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror, endStep, out message);
+                SetStatus("Fore: " + message, moved);
+            }
+            DesignerUiHooks.Item("snap-fore");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump toward the nose, to the next spot against a part: just behind it, back edges in line,\n" +
-                                 "centres in line, front edges in line, just in front of it; or the middle of the hull.");
+                                 "centres in line, front edges in line, just in front of it; or the middle of the hull.\n" +
+                                 $"With no part further fore it steps {ShipDesignLayout.EndStepM} m past the end (Ctrl: {ShipDesignLayout.FineEndStepM} m); the armour follows.");
             ImGui.SameLine();
             if (ImGui.Button("Aft >##snap"))
-                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror);
+            {
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror, endStep, out message);
+                SetStatus("Aft: " + message, moved);
+            }
+            DesignerUiHooks.Item("snap-aft");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Jump toward the stern, to the next spot against a part (the same spots as Fore).");
+                ImGui.SetTooltip("Jump toward the stern, to the next spot against a part (the same spots as Fore).\n" +
+                                 $"With no part further aft it steps {ShipDesignLayout.EndStepM} m past the end (Ctrl: {ShipDesignLayout.FineEndStepM} m).");
             ImGui.SameLine();
             if (ImGui.Button("In##snap"))
-                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, false, data, mirror);
+            {
+                bool done = ShipDesignLayout.SnapAcross(design, slot.SlotId, false, data, mirror, out message);
+                moved |= done;
+                SetStatus("In: " + message, done);
+            }
+            DesignerUiHooks.Item("snap-in");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump toward the centreline: our inner edge on a part's outer edge, our outer edge in line with\n" +
                                  "a part's outer edge, the armour line the other parts give, touching the centreline, on it.");
             ImGui.SameLine();
             if (ImGui.Button("Out##snap"))
-                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror);
+            {
+                bool done = ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror, out message);
+                moved |= done;
+                SetStatus("Out: " + message, done);
+            }
+            DesignerUiHooks.Item("snap-out");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
             // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
@@ -482,29 +584,173 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("Engine cluster: three or more of one engine stand in a ring round the stern (Radial, the default)\n" +
                                      "or side by side across it (Side-by-side). Click to switch; the ship is laid out again.");
             }
+
+            // Turning (designer overhaul point 5, Q5): quarter turns for every part; free angles for outer parts only.
+            bool outer = IsOuter(design, data, slot);
+            if (ImGui.Button("Turn left##rotate"))
+            {
+                moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) + 90, data, mirror);
+                SetStatus(FormattableString.Invariant($"Turned left to {Normalised(design.Layout?.Find(slot.SlotId)?.AngleDeg ?? 0):0}°."), true);
+            }
+            DesignerUiHooks.Item("rotate-ccw");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Turn the part a quarter turn counter-clockwise (as seen on the plan); its mirror twin takes the mirror turn.");
+            ImGui.SameLine();
+            if (ImGui.Button("Turn right##rotate"))
+            {
+                moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) - 90, data, mirror);
+                SetStatus(FormattableString.Invariant($"Turned right to {Normalised(design.Layout?.Find(slot.SlotId)?.AngleDeg ?? 0):0}°."), true);
+            }
+            DesignerUiHooks.Item("rotate-cw");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Turn the part a quarter turn clockwise; its mirror twin takes the mirror turn.");
+            if (outer)
+            {
+                ImGui.SameLine();
+                float angle = (float)Normalised(slot.AngleDeg);
+                ImGui.SetNextItemWidth(70f);
+                if (ImGui.DragFloat("##angle", ref angle, 0.5f, -720f, 720f, "%.0f°"))
+                {
+                    moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, Math.Round(angle), data, mirror);
+                    SetStatus(FormattableString.Invariant($"Angle {Normalised(Math.Round(angle)):0}°."), true);
+                }
+                DesignerUiHooks.Item("angle");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Free angle (outer parts only: guns, launchers, sensors, panels): drag, or Ctrl-click to type.\n" +
+                                     "Inside parts keep quarter turns.");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("-15°"))
+                    moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, slot.AngleDeg - 15, data, mirror);
+                DesignerUiHooks.Item("angle-minus");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("+15°"))
+                    moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, slot.AngleDeg + 15, data, mirror);
+                DesignerUiHooks.Item("angle-plus");
+            }
+
+            // The pin: a moved part is pinned (Auto-Layout keeps it); one click lets it go.
+            slot = design.Layout?.Find(slot.SlotId) ?? slot;
+            if (slot.Pinned)
+            {
+                ImGui.TextColored(PinColour, "Pinned");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Unpin##selected"))
+                {
+                    design.UnpinSlot(slot.SlotId);
+                    design.RefreshLayout(data);
+                    SetStatus("Unpinned: Auto-Layout may move it now.", true);
+                    moved = true;
+                }
+                DesignerUiHooks.Item("unpin");
+            }
+            else
+            {
+                ImGui.TextDisabled(slot.Held ? "Not pinned (stays put while you move others)" : "Not pinned");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Pin##selected"))
+                {
+                    design.PinSlot(slot.SlotId, slot.RectM.Centre.X, slot.RectM.Centre.Y, slot.RotationDeg);
+                    SetStatus("Pinned: Auto-Layout keeps it here.", true);
+                    moved = true;
+                }
+                DesignerUiHooks.Item("pin");
+            }
+            StatusLine();
             ImGui.Spacing();
             return moved;
         }
 
-        void CheckPanel()
+        /// <summary>The last snap, turn or pin action's result, kept until the next one: what moved, or why nothing did.</summary>
+        string? _status;
+        bool _statusMoved;
+
+        void SetStatus(string text, bool moved)
         {
-            DisplayHelpers.Header("Layout Check", "Hard errors (red) make the layout unusable; warnings (yellow) say it goes against the style.");
-            if (_check == null)
+            _status = text;
+            _statusMoved = moved;
+        }
+
+        void StatusLine()
+        {
+            if (_status == null)
                 return;
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(_statusMoved ? Styles.DescriptiveColor : Styles.OkColor, (_statusMoved ? "" : "Nothing moved. ") + _status);
+            ImGui.PopTextWrapPos();
+        }
+
+        static double Normalised(double angle)
+        {
+            double a = angle % 360;
+            return a < 0 ? a + 360 : a;
+        }
+
+        /// <summary>An outer part (surface, external or straddling: guns, launchers, sensors, panels, engines), which may take a free angle.</summary>
+        static bool IsOuter(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        {
+            var component = ComponentOf(design, slot);
+            if (component == null)
+                return false;
+            return LayoutRules.ClassifyKind(ShipDesignLayout.SlotInput(slot.SlotId, component, data)) != LayoutMountKind.Internal;
+        }
+
+        static readonly Vector4 PinColour = new(1f, 0.85f, 0.3f, 1f);
+
+        /// <summary>
+        /// The layout check: errors and warnings. Each error has Fix, which moves its part (an outer one) to the nearest valid spot and
+        /// selects it, and Fix all does that for every error (designer overhaul point 6). True when a fix moved a part.
+        /// </summary>
+        bool CheckPanel(ShipDesign design, ModDataStore? data)
+        {
+            DisplayHelpers.Header("Layout Check", "Hard errors (red) make the layout unusable; warnings (yellow) say it goes against the style.\n" +
+                                                  "Fix moves the part to the nearest spot where it has no error (along the armour, on a face it may use, " +
+                                                  "turned up to 45° if need be); the other parts stay put. Fix all does every error.");
+            if (_check == null)
+                return false;
             if (_checkLines.Count == 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
                 ImGui.TextWrapped("No layout problems.");
                 ImGui.PopStyleColor();
-                return;
+                return false;
+            }
+            bool edited = false;
+            if (_check.Errors.Count > 0)
+            {
+                if (ImGui.SmallButton("Fix all##layout-check"))
+                {
+                    int moved = ShipDesignLayout.FixAll(design, data);
+                    SetStatus(moved == 0 ? "Fix all: no part with an error has a valid spot near it."
+                        : $"Fix all: moved {moved} part(s) to the nearest valid spot.", moved > 0);
+                    edited = moved > 0;
+                }
+                DesignerUiHooks.Item("fix-all");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Move every part with an error (and its mirror twin) to the nearest spot where it has none. The other parts stay put.");
+                ImGui.SameLine();
             }
             ImGui.Text($"{_check.Errors.Count} error(s), {_check.Warnings.Count} warning(s)");
-            foreach (var line in _checkLines)
+            for (int i = 0; i < _checkLines.Count && !edited; i++)
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, line.StartsWith("Error", StringComparison.Ordinal) ? Styles.BadColor : Styles.OkColor);
-                ImGui.TextWrapped(line);
+                if (i < _check.Errors.Count)
+                {
+                    string slotId = _check.Errors[i].SlotId;
+                    if (ImGui.SmallButton($"Fix##fix-{i}"))
+                    {
+                        bool moved = ShipDesignLayout.FixSlot(design, slotId, data);
+                        _selectedSlotId = slotId;
+                        SetStatus(moved ? "Fixed: moved to the nearest spot where it has no error." : "No valid spot near it: move it by hand, or change the rules.", moved);
+                        edited = moved;
+                    }
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Move this part (and its mirror twin) to the nearest spot where it has no error.");
+                    ImGui.SameLine();
+                }
+                ImGui.PushStyleColor(ImGuiCol.Text, _checkLines[i].StartsWith("Error", StringComparison.Ordinal) ? Styles.BadColor : Styles.OkColor);
+                ImGui.TextWrapped(_checkLines[i]);
                 ImGui.PopStyleColor();
             }
+            return edited;
         }
 
         string NameOf(SlotPlacement slot) => _names.TryGetValue(slot.SlotId, out var name) ? name : slot.SlotId;
@@ -541,6 +787,7 @@ namespace Pulsar4X.Client
             if (hovered && _dragSlotId == null && frameIo.MouseWheel != 0f)
                 _view = _view.ZoomAt(mouse, origin, size, PlanViewport.WheelFactor(frameIo.MouseWheel));
             var t = _dragSlotId != null ? _dragTransform : _view.Apply(fit, origin, size);
+            AutotestTransform = t;
             var plan = t.ToPlan(mouse);
             var hit = hovered ? ShipLayoutView.SlotAt(layout, plan) : null;
             // Dragging empty space or the middle button pans.
@@ -566,8 +813,24 @@ namespace Pulsar4X.Client
 
             // ---- input ----
             var io = ImGui.GetIO();
-            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            // A click on a pinned part's pin glyph unpins it (designer overhaul point 2: pins show, and go with one click).
+            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hit is { Pinned: true }
+                && Vector2.Distance(mouse, PinGlyphAt(t, hit)) <= PinGlyphRadius(t, hit) + 3f)
+            {
+                design.UnpinSlot(hit.SlotId);
+                design.RefreshLayout(data);
+                layout = design.Layout!;
+                SetStatus("Unpinned " + NameOf(hit) + ": Auto-Layout may move it now.", true);
+                _selectedSlotId = hit.SlotId;
+                edited = true;
+                activated = false;
+                hit = layout.Find(hit.SlotId);
+            }
+            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && _selectedSlotId != hit?.SlotId)
+            {
                 _selectedSlotId = hit?.SlotId;
+                _status = null;
+            }
             if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hit != null)
             {
                 _dragSlotId = hit.SlotId;
@@ -616,7 +879,13 @@ namespace Pulsar4X.Client
                     {
                         if (free)
                             RestoreDragTwin(design);
-                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, snap: !free, twinId: free ? null : _dragTwinId);
+                        // A part dropped where it has an error goes on to the nearest valid spot (designer overhaul Q6), and says so.
+                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage);
+                        if (dropMessage != null)
+                        {
+                            _selectedSlotId = dragged.SlotId;
+                            SetStatus(dropMessage, true);
+                        }
                         layout = design.Layout!;
                     }
                     _dragSlotId = null;
@@ -675,12 +944,19 @@ namespace Pulsar4X.Client
                     continue;
                 if (b.X - a.X < 2f) b.X = a.X + 2f;
                 if (b.Y - a.Y < 2f) b.Y = a.Y + 2f;
-                bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId;
+                bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId || ListHover.Contains(slot.SlotId);
                 bool isSelected = slot.SlotId == _selectedSlotId;
                 float minSide = Math.Min(b.X - a.X, b.Y - a.Y);
                 var spec = component != null ? ShapeOf(design, data, slot, component) : null;
-                bool detail = spec != null && ShipLayoutShapes.ShowDetail(minSide);
-                if (detail)
+                bool detail = spec != null && ShipLayoutShapes.ShowDetail(minSide) && slot.TiltDeg == 0;
+                if (slot.TiltDeg != 0)
+                {
+                    // A part at a free angle: its own box turned by the tilt about its centre (its zones are not drawn turned).
+                    var corners = TiltedCorners(t, slot);
+                    draw.AddQuadFilled(corners[0], corners[1], corners[2], corners[3], ImGui.GetColorU32(colour with { W = isHover ? 0.95f : 0.75f }));
+                    draw.AddRect(a, b, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.15f)));
+                }
+                else if (detail)
                 {
                     // The envelope faintly behind, then each zone of the shape (a later zone covers an earlier one), then the hardpoints.
                     draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = isHover ? 0.40f : 0.22f }));
@@ -705,12 +981,25 @@ namespace Pulsar4X.Client
                     : isSelected ? ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f))
                     : isHover ? ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 1f))
                     : ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.6f));
-                draw.AddRect(a, b, border, 0f, ImDrawFlags.None, isHover || isSelected || _errorSlots.Contains(slot.SlotId) ? 2f : 1f);
+                float edgeWidth = isHover || isSelected || _errorSlots.Contains(slot.SlotId) ? 2f : 1f;
+                if (slot.TiltDeg != 0)
+                {
+                    var corners = TiltedCorners(t, slot);
+                    draw.AddPolyline(ref corners[0], 4, border, ImDrawFlags.Closed, edgeWidth);
+                }
+                else
+                {
+                    draw.AddRect(a, b, border, 0f, ImDrawFlags.None, edgeWidth);
+                }
                 if (slot.Pinned)
                 {
-                    float r = Math.Clamp(Math.Min(b.X - a.X, b.Y - a.Y) * 0.18f, 2.5f, 5f);
-                    draw.AddCircleFilled(new Vector2(a.X + r + 2f, a.Y + r + 2f), r, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.95f)));
-                    draw.AddCircle(new Vector2(a.X + r + 2f, a.Y + r + 2f), r, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)));
+                    // A drawing pin: a yellow head with a dark rim and a short needle; click it to unpin.
+                    var head = PinGlyphAt(t, slot);
+                    float r = PinGlyphRadius(t, slot);
+                    draw.AddLine(head, head + new Vector2(r * 0.9f, r * 1.6f), ImGui.GetColorU32(new Vector4(0.1f, 0.1f, 0.1f, 0.95f)), 1.5f);
+                    draw.AddCircleFilled(head, r, ImGui.GetColorU32(PinColour));
+                    draw.AddCircle(head, r, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), 0, 1.2f);
+                    draw.AddCircleFilled(head - new Vector2(r * 0.3f, r * 0.3f), r * 0.3f, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.8f)));
                 }
                 string label = NameOf(slot);
                 var textSize = ImGui.CalcTextSize(label);
@@ -761,6 +1050,50 @@ namespace Pulsar4X.Client
             return edited;
         }
 
+        /// <summary>Slots the Current Design list's hovered row names this frame: outlined on the plan (set by the window).</summary>
+        public HashSet<string> ListHover { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The part selected on the plan (designer overhaul point 2: the list selects it too, and shows its row).</summary>
+        public string? SelectedSlotId
+        {
+            get => _selectedSlotId;
+            set
+            {
+                if (_selectedSlotId != value)
+                    _status = null;
+                _selectedSlotId = value;
+            }
+        }
+
+        static float PinGlyphRadius(PlanTransform t, SlotPlacement slot)
+        {
+            var (a, b) = t.ToScreen(slot.RectM);
+            return Math.Clamp(Math.Min(b.X - a.X, b.Y - a.Y) * 0.2f, 3.5f, 6f);
+        }
+
+        static Vector2 PinGlyphAt(PlanTransform t, SlotPlacement slot)
+        {
+            var (a, _) = t.ToScreen(slot.RectM);
+            float r = PinGlyphRadius(t, slot);
+            return new Vector2(a.X + r + 2f, a.Y + r + 2f);
+        }
+
+        /// <summary>The screen corners of a part at a free angle: its own box (the quarter-turned footprint) turned by its tilt about its centre.</summary>
+        static Vector2[] TiltedCorners(PlanTransform t, SlotPlacement slot)
+        {
+            var c = slot.RectM.Centre;
+            double hl = slot.RectM.Length / 2, hw = slot.RectM.Width / 2;
+            double rad = slot.TiltDeg * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);
+            var corners = new Vector2[4];
+            var local = new[] { (hl, hw), (-hl, hw), (-hl, -hw), (hl, -hw) };
+            for (int k = 0; k < 4; k++)
+            {
+                var (u, v) = local[k];
+                corners[k] = t.ToScreen(c.X + u * cos - v * sin, c.Y + u * sin + v * cos);
+            }
+            return corners;
+        }
+
         /// <summary>Puts the dragged slot's twin back where it was when the drag began (Shift: the slot moves alone).</summary>
         void RestoreDragTwin(ShipDesign design)
         {
@@ -792,25 +1125,27 @@ namespace Pulsar4X.Client
                 design.PinSlot(slot.SlotId, c.X, c.Y, slot.RotationDeg);
                 edited = true;
             }
+            DesignerUiHooks.Item("menu-pin");
             if (slot.Pinned && ImGui.MenuItem("Unpin"))
             {
                 design.UnpinSlot(slot.SlotId);
                 design.RefreshLayout(data);
                 edited = true;
             }
-            bool quarter = slot.RotationDeg % 180 != 0;
-            if (ImGui.MenuItem("Rotate 0°", "", !quarter) && quarter)
+            bool outer = IsOuter(design, data, slot);
+            bool mirror = !ImGui.GetIO().KeyShift;
+            if (ImGui.MenuItem("Turn left 90°"))
             {
-                design.PinSlot(slot.SlotId, c.X, c.Y, 0);
-                design.RefreshLayout(data);
+                ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) + 90, data, mirror);
                 edited = true;
             }
-            if (ImGui.MenuItem("Rotate 90°", "", quarter) && !quarter)
+            DesignerUiHooks.Item("menu-rotate0");
+            if (ImGui.MenuItem("Turn right 90°"))
             {
-                design.PinSlot(slot.SlotId, c.X, c.Y, 90);
-                design.RefreshLayout(data);
+                ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) - 90, data, mirror);
                 edited = true;
             }
+            DesignerUiHooks.Item("menu-rotate90");
             ImGui.EndPopup();
             return edited;
         }
@@ -823,10 +1158,10 @@ namespace Pulsar4X.Client
             ImGui.Text(NameOf(slot));
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
             ImGui.Text($"Category: {ShipLayoutView.LabelOf(ShipLayoutView.GroupOf(category))} ({category})");
-            ImGui.Text($"Size: {slot.RectM.Length:0.##} m x {slot.RectM.Width:0.##} m, turned {slot.RotationDeg}°");
+            ImGui.Text(FormattableString.Invariant($"Size: {slot.RectM.Length:0.##} m x {slot.RectM.Width:0.##} m, turned {Normalised(slot.AngleDeg):0.#}°"));
             ImGui.Text($"Centre: {slot.RectM.Centre.X:0.##} m fore, {slot.RectM.Centre.Y:0.##} m port");
             ImGui.Text($"Against the armour: {slot.Side}");
-            ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout" : "Not pinned: Auto-Layout may move it");
+            ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout (click the pin to unpin)" : "Not pinned: Auto-Layout may move it");
             if (component != null)
             {
                 var spec = ShapeOf(design, data, slot, component);

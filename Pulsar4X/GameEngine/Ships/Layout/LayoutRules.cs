@@ -183,6 +183,30 @@ public static class LayoutRules
         var v = outline.Vertices;
         if (v.Count < 3)
             return FaceOf(rect, outline);
+        // A part that crosses the outline faces the way its outside part pokes out, when that is clear: a long straddler on the
+        // centreline at a rounded nose's tip faces fore, not the slope beside it (designer overhaul phase 3, Q3).
+        const int Samples = 6;
+        var poke = new Vec2(0, 0);
+        int outside = 0;
+        for (int i = 0; i < Samples; i++)
+        {
+            for (int j = 0; j < Samples; j++)
+            {
+                var p = new Vec2(rect.MinX + (i + 0.5) * rect.Length / Samples, rect.MinY + (j + 0.5) * rect.Width / Samples);
+                if (outline.SignedDistanceInside(p) > 0)
+                    continue;
+                poke += p - rect.Centre;
+                outside++;
+            }
+        }
+        if (outside > 0 && outside < Samples * Samples)
+        {
+            double px = Math.Abs(poke.X), py = Math.Abs(poke.Y);
+            if (px > 2 * py)
+                return poke.X > 0 ? LayoutFace.Fore : LayoutFace.Aft;
+            if (py > 2 * px)
+                return poke.Y > 0 ? LayoutFace.Port : LayoutFace.Starboard;
+        }
         bool ccw = Polygon2.SignedArea(v) > 0;
         int best = -1;
         double bestGap = double.PositiveInfinity, bestCentre = double.PositiveInfinity;
@@ -258,9 +282,10 @@ public static class LayoutRules
 
     /// <summary>
     /// The region an arc must keep clear:a trapezoid starting at the rect's edge that faces the arc direction,
-    /// widening by tan(half angle) each side, <see cref="ResolvedArc.RangeM"/> long.
+    /// widening by tan(half angle) each side, <see cref="ResolvedArc.RangeM"/> long. A part at a free angle
+    /// (<paramref name="tiltDeg"/>, <see cref="SlotPlacement.TiltDeg"/>, counter-clockwise) has its arc turned by that much about its centre.
     /// </summary>
-    public static Polygon2 ArcPolygon(RectM rect, ResolvedArc arc)
+    public static Polygon2 ArcPolygon(RectM rect, ResolvedArc arc, double tiltDeg = 0)
     {
         var d = Direction(arc.Direction);
         var perp = new Vec2(-d.Y, d.X);
@@ -272,7 +297,12 @@ public static class LayoutRules
         double spread = arc.RangeM * Math.Tan(arc.HalfAngleDeg * Math.PI / 180.0);
         var far1 = e1 + d * arc.RangeM - perp * spread;
         var far2 = e2 + d * arc.RangeM + perp * spread;
-        return new Polygon2(new[] { e1, far1, far2, e2 });
+        if (tiltDeg == 0)
+            return new Polygon2(new[] { e1, far1, far2, e2 });
+        double rad = tiltDeg * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);
+        var c = rect.Centre;
+        Vec2 Turn(Vec2 p) => new(c.X + (p.X - c.X) * cos - (p.Y - c.Y) * sin, c.Y + (p.X - c.X) * sin + (p.Y - c.Y) * cos);
+        return new Polygon2(new[] { Turn(e1), Turn(far1), Turn(far2), Turn(e2) });
     }
 
     /// <summary>

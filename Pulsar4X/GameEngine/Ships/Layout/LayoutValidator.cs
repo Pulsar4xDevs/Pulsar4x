@@ -171,7 +171,7 @@ public sealed class LayoutValidator
             var arc = LayoutRules.EffectiveArc(slotInput, kind, rect, face, settings);
             if (arc != null)
             {
-                var region = LayoutRules.ArcPolygon(rect, arc.Value);
+                var region = LayoutRules.ArcPolygon(rect, arc.Value, slot.TiltDeg);
                 var blockers = new List<string>();
                 foreach (var other in slots)
                 {
