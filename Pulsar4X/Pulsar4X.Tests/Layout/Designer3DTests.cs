@@ -239,7 +239,8 @@ public class Designer3DTests
         foreach (var s in supports)
         {
             Assert.That(slots[s.ForeSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
-            Assert.That(slots[s.AftSlotId].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
+            if (!s.Radial)
+                Assert.That(slots[s.AftSlotId!].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
             Assert.That(s.StrutDiameterM, Is.GreaterThanOrEqualTo(ShipSupports.MinStrutDiameterM - 1e-9));
             Assert.That(s.LoadKg, Is.GreaterThanOrEqualTo(design.Components.Min(c => c.design.MassPerUnit)));
         }
@@ -252,7 +253,8 @@ public class Designer3DTests
             Assert.That(scene.Modules!.Single(m => m.SlotId == s.Id).Role, Is.EqualTo(ModuleRole.Structure));
             var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == s.Id).ToList();
             Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
-            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder && v.Solid.AxisM.X == 1), Is.True, "struts run along the ship");
+            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder && (s.Radial ? v.Solid.AxisM.Y == 1 : v.Solid.AxisM.X == 1)), Is.True,
+                "struts run along the ship (across it, a radial support's)");
         }
     }
 
@@ -355,12 +357,12 @@ public class Designer3DTests
                 own.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), own.Max(v => v.CenterM.Z + v.HalfExtentsM.Z));
         }
         int joined = 0;
-        foreach (var support in supports)
+        foreach (var support in supports.Where(s => !s.Radial)) // radial ones: TurretSupports_RunInTowardTheCentreline
         {
             var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == support.Id).ToList();
             Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
             var fore = Section(support.ForeSlotId);
-            var aft = Section(support.AftSlotId);
+            var aft = Section(support.AftSlotId!);
             double y0 = Math.Max(fore.MinY, aft.MinY), y1 = Math.Min(fore.MaxY, aft.MaxY), z0 = Math.Max(fore.MinZ, aft.MinZ), z1 = Math.Min(fore.MaxZ, aft.MaxZ);
             if (y1 - y0 < 2 * support.StrutDiameterM || z1 - z0 < 2 * support.StrutDiameterM)
                 continue; // the two share no section in 3D: the struts stand as in the plan

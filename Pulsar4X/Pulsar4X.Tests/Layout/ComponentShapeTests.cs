@@ -137,6 +137,43 @@ public class ComponentShapeTests
     }
 
     /// <summary>
+    /// Designer-fixes item 1: a turret or other part through the armour on the hull's side is held by struts running in toward the
+    /// centreline, not along the ship: in the plan they reach from its inboard edge in to the part it rests on (or the keel), and in
+    /// 3D they lie across the ship. No other part rests on it.
+    /// </summary>
+    [Test]
+    public void TurretSupports_RunInTowardTheCentreline()
+    {
+        int radial = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var layout = design.GetOrCreateLayout(data)!;
+            var supports = ShipSupports.Of(design, layout, design.LayoutFaction?.Data, data);
+            var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
+            foreach (var slot in layout.Slots.Where(s => ShipSupports.IsRadial(s, layout.ArmorOutlineM)))
+            {
+                string name = $"{scenario} {design.Name} {slot.SlotId}";
+                Assert.That(supports.Where(s => s.AftSlotId == slot.SlotId), Is.Empty, $"{name}: a part rests on it");
+                var own = supports.Where(s => s.ForeSlotId == slot.SlotId).ToList();
+                Assert.That(own, Has.Count.EqualTo(1), name);
+                var support = own[0];
+                Assert.That(support.Radial, name);
+                var r = support.PlanRect;
+                double inboardEdge = slot.RectM.Centre.Y >= 0 ? slot.RectM.MinY : slot.RectM.MaxY;
+                Assert.That(slot.RectM.Centre.Y >= 0 ? r.MaxY : -r.MinY, Is.EqualTo(Math.Abs(inboardEdge)).Within(1e-6), $"{name}: from its inboard edge");
+                Assert.That(Math.Abs(r.Centre.Y), Is.LessThan(Math.Abs(inboardEdge)), $"{name}: inward");
+                Assert.That(r.MinX, Is.GreaterThanOrEqualTo(slot.RectM.MinX - 1e-6), name);
+                Assert.That(r.MaxX, Is.LessThanOrEqualTo(slot.RectM.MaxX + 1e-6), name);
+                var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == support.Id).ToList();
+                Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport), name);
+                Assert.That(struts.All(v => v.Solid!.AxisM.Y == 1 && Math.Abs(v.Solid.LengthM - support.LengthM) < 1e-9), $"{name}: struts across the ship");
+                radial++;
+            }
+        }
+        Assert.That(radial, Is.GreaterThan(4), "the Expanse warships' side turrets");
+    }
+
+    /// <summary>
     /// Designer-fixes item 6: a passive sensor's aperture is a parabolic dish, not a flat disc. Its solid is a cylinder marked as a
     /// dish, and drawn it is a bowl: on the axis at its aft end (the vertex), as wide as the solid at its fore end (the rim).
     /// </summary>

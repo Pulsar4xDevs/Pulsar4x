@@ -713,16 +713,19 @@ namespace Pulsar4X.Client
             }
 
             // The structural supports over the parts: each a strip along both sides of the gap it spans (two of its four struts
-            // seen from above), at least 2 px wide so a strut of a few centimetres shows.
+            // seen from above; across the ship for a radial one), at least 2 px wide so a strut of a few centimetres shows.
             uint supportColour = ImGui.GetColorU32(SupportColour);
             foreach (var support in _supports)
             {
                 var r = support.PlanRect;
-                double d = Math.Min(support.StrutDiameterM, r.Width / 2);
-                double offset = Math.Max(0, r.Width / 2 - d / 2);
+                double spread = support.Radial ? r.Length : r.Width;
+                double d = Math.Min(support.StrutDiameterM, spread / 2);
+                double offset = Math.Max(0, spread / 2 - d / 2);
                 foreach (int side in new[] { 1, -1 })
                 {
-                    var (a, b) = t.ToScreen(new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
+                    var (a, b) = t.ToScreen(support.Radial
+                        ? new RectM(new Vec2(r.Centre.X + side * offset, r.Centre.Y), d, r.Width)
+                        : new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
                     var centre = (a + b) / 2;
                     var half = Vector2.Max((b - a) / 2, new Vector2(1f, 1f));
                     draw.AddRectFilled(centre - half, centre + half, supportColour);
