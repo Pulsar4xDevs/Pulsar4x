@@ -153,7 +153,18 @@ namespace Pulsar4X.Client.Rendering
         /// when there is no star, or the point is the star.</summary>
         public (double x, double y) DirectionFrom(Orbital.Vector3 worldM)
         {
-            double best = double.MaxValue, bx = 0, by = 0;
+            if (NearestStar(worldM) is not { } p)
+                return (0, 0);
+            double bx = p.X - worldM.X, by = p.Y - worldM.Y;
+            double len = Math.Sqrt(bx * bx + by * by);
+            return len > 0 ? (bx / len, by / len) : (0, 0);
+        }
+
+        /// <summary>The position of the star nearest <paramref name="worldM"/> in the map plane; null when there is no star.</summary>
+        public Orbital.Vector3? NearestStar(Orbital.Vector3 worldM)
+        {
+            double best = double.MaxValue;
+            Orbital.Vector3? nearest = null;
             foreach (var star in _stars.Values)
             {
                 var p = star.AbsolutePosition;
@@ -162,12 +173,10 @@ namespace Pulsar4X.Client.Rendering
                 if (d2 < best)
                 {
                     best = d2;
-                    bx = dx;
-                    by = dy;
+                    nearest = p;
                 }
             }
-            double len = Math.Sqrt(bx * bx + by * by);
-            return len > 0 ? (bx / len, by / len) : (0, 0);
+            return nearest;
         }
     }
 }
