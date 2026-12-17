@@ -119,10 +119,12 @@ public class MissileDamageBodyTests
         Assert.That(bare.Result.EngineId, Is.EqualTo(DamageEngineRegistry.DamageSim3DEngineId), bare.Result.Message);
         Assert.That(bare.Result.Status, Is.EqualTo(DamageStatus.Completed));
         Assert.That(bare.Result.Components, Is.Not.Empty, "the bare Dart is holed");
-        var skinned = On(Armoured("stainless-steel-armor", 5));
+        // The vendored DamageSim3D lets this fragment through up to 15 mm of steel, a 5 mm skin hardly slowing it; 20 mm
+        // stops it (agent-notes: "A thin missile skin hardly slows a fragment in DamageSim3D").
+        var skinned = On(Armoured("stainless-steel-armor", 20));
         Assert.That(skinned.Result.EngineId, Is.EqualTo(DamageEngineRegistry.DamageSim3DEngineId));
         Assert.That(skinned.Result.Components.Where(c => !c.SlotId.StartsWith(ShipSceneBuilder.ArmorPrefix, StringComparison.Ordinal)), Is.Empty,
-            "5 mm of steel stops it");
+            "20 mm of steel stops it");
     }
 
     [Test]
