@@ -342,7 +342,7 @@ namespace Pulsar4X.Client
             var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
             double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
             double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
-            var bounds = BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
+            var bounds = earthLike || !generated ? BodyDetailTiles.BoundsFor(lat, lon, halfAngle, EarthDetail.MaxHalfDeg) : BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
             var coast = _maskPath != null ? EarthDetail.TryCoast(_maskPath, surfaceParams.Seed) : null;
             if (!generated)
             {

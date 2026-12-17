@@ -98,6 +98,17 @@ public class EarthDetailTests
     }
 
     [Test]
+    public void EarthLikeTiles_StayNarrowEnoughForASharpCoast()
+    {
+        var wide = BodyDetailTiles.BoundsFor(30, 0, 28, EarthDetail.MaxHalfDeg);
+        Assert.That(wide.LatMaxDeg - wide.LatMinDeg, Is.LessThanOrEqualTo(2 * EarthDetail.MaxHalfDeg));
+        // A texel in longitude, as arc at the tile's middle, no more than twice one in latitude.
+        double lonTexel = 2 * wide.HalfLonDeg / EarthDetail.TileSize * Math.Cos(30 * Math.PI / 180);
+        Assert.That(lonTexel, Is.LessThan(2 * (wide.LatMaxDeg - wide.LatMinDeg) / EarthDetail.TileSize));
+        Assert.That(BodyDetailTiles.BoundsFor(30, 0, 28), Is.Not.EqualTo(wide), "a rocky body's tile keeps the old cap");
+    }
+
+    [Test]
     public void Clouds_FadeInWithTheZoom_AsTheDetailTiles()
     {
         // The whole-sphere cloud layer and the tiles both show by SysBodyIcon.DetailTileWeight: none at a mid zoom.

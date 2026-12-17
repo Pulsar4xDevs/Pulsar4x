@@ -57,10 +57,11 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>The tile bounds for a view centred at <paramref name="latDeg"/>, <paramref name="lonDeg"/> showing
         /// <paramref name="halfAngleDeg"/> of arc each way: the half span rounded up to a power of two (so a zoom within one
-        /// keeps the tile) and the centre snapped to a quarter of it (so a small pan keeps it too).</summary>
-        public static DetailBounds BoundsFor(double latDeg, double lonDeg, double halfAngleDeg)
+        /// keeps the tile) and the centre snapped to a quarter of it (so a small pan keeps it too). The half span is at most
+        /// <paramref name="maxHalfDeg"/>.</summary>
+        public static DetailBounds BoundsFor(double latDeg, double lonDeg, double halfAngleDeg, double maxHalfDeg = 45)
         {
-            double half = Math.Pow(2, Math.Ceiling(Math.Log2(Math.Clamp(halfAngleDeg * 1.5, 1e-4, 45))));
+            double half = Math.Pow(2, Math.Ceiling(Math.Log2(Math.Clamp(halfAngleDeg * 1.5, 1e-4, maxHalfDeg))));
             double step = half / 4;
             double lat = Math.Round(latDeg / step) * step;
             double lon = Math.Round(lonDeg / step) * step;

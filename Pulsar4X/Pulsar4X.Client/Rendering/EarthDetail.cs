@@ -20,6 +20,10 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>Texels across an Earth-like body's detail tile.</summary>
         public const int TileSize = 1024;
+        /// <summary>An Earth-like body's tile spans at most this far each way in latitude (<see cref="BodyDetailTiles.BoundsFor"/>,
+        /// a power of two; a rocky body's reaches 64): a wider one is so much wider in longitude that its texels show as steps
+        /// along a sharp coast.</summary>
+        public const double MaxHalfDeg = 32;
 
         static readonly ConcurrentDictionary<(string, int), Task<CoastField?>> s_coasts = new();
         static readonly ConcurrentDictionary<string, Task<SurfacePhoto?>> s_photos = new();
