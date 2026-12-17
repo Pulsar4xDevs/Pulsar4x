@@ -85,11 +85,42 @@ namespace Pulsar4X.Client
             var e = slice.Cinematic?.Section;
             Log($"Impact {(struck ? "made" : "refused")}: {slice.Summary}");
             if (e != null)
-                Log(FormattableString.Invariant($"   section: {e.EnergyMt:N0} Mt, sea {e.WaterDepthM:0} m, rock at the floor {e.RockImpactSpeedMs:0} m/s, crater {e.FinalDiameterM:0} m x {e.FinalDepthM:0} m, regolith {e.RegolithM:0.0} m; {e.Invalid}"));
+                Log(FormattableString.Invariant($"   section: {e.EnergyMt:N0} Mt, sea {e.WaterDepthM:0} m, rock at the floor {e.RockImpactSpeedMs:0} m/s, crater {e.FinalDiameterM:0} m x {e.FinalDepthM:0} m, regolith {e.RegolithM:0.0} m; water cavity {e.WaterTransientDiameterM:0} m x {e.WaterTransientDepthM:0} m{(e.WaterCavityReachesSeaFloor ? " (to the floor)" : "")}, rim wave {e.RimWaveAmplitudeM:0} m at {e.RimWavePeakRadiusM:0} m, collapse wave {e.CollapseWaveAmplitudeM:0} m; {e.Invalid}"));
             viewer.AutotestShowRecord(slice);
             viewer.AutotestShowTab("Section");
             yield return SettleFrames;
             Shot("b04-earth-slice");
+            yield return 2;
+
+            // 4. The same rock into the sea: the scenario's impact point is on land, so the cut is worked out again for the deepest
+            // sea point found on a grid of the target's generated surface (EarthImpactSlice.Section, the doom strike's own call), and
+            // put on the impact replay's cinematic for the Section tab. Dev autotest only: the game's outcome is unchanged.
+            var targetBody = game.Systems.SelectMany(sy => sy.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>()).First(b => b.Id == doom.TargetBodyId);
+            var surf = Pulsar4X.Colonies.Impact.ColonyImpact.SurfaceOf(targetBody);
+            double bestDepth = 0, bestLat = 0, bestLon = 0;
+            if (surf != null)
+                for (double lat = -80; lat <= 80; lat += 2)
+                    for (double lon = -180; lon < 180; lon += 2)
+                    {
+                        var u = Pulsar4X.Colonies.ColonySites.Up(lat, lon);
+                        double d = surf.SampleAt(u.X, u.Y, u.Z).WaterDepthM;
+                        if (d > bestDepth) { bestDepth = d; bestLat = lat; bestLon = lon; }
+                    }
+            double radius = targetBody.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM;
+            double gravity = targetBody.GetDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().Gravity;
+            var approach = Pulsar4X.DoomAsteroid.DoomAsteroidStrike.Approach(rock, targetBody, doom);
+            double density = doom.MassKg / (4.0 / 3.0 * Math.PI * doom.RadiusM * doom.RadiusM * doom.RadiusM);
+            var rockSpec = new Pulsar4X.Colonies.Impact.ColonyImpactSpec(NameOf(rock), 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, approach.AngleDeg, density);
+            var seaUp = Pulsar4X.Colonies.ColonySites.Up(bestLat, bestLon);
+            double seaRegolith = surf == null ? 0 : Math.Clamp(surf.SampleAt(seaUp.X, seaUp.Y, seaUp.Z).RegolithDepthM, 0, 1000);
+            var sea = Pulsar4X.DoomAsteroid.EarthImpactSlice.Section(rockSpec, approach.FromBearingDeg, radius, gravity, bestDepth, seaRegolith);
+            Log(FormattableString.Invariant($"Sea cut: {2 * doom.RadiusM / 1000:0.##} km rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {approach.AngleDeg:0} degrees, sea point lat {bestLat} lon {bestLon}, {bestDepth:0} m of sea; {sea.EnergyMt:N0} Mt, rock at the floor {sea.RockImpactSpeedMs:0} m/s, crater {sea.FinalDiameterM:0} m x {sea.FinalDepthM:0} m; water cavity {sea.WaterTransientDiameterM:0} m x {sea.WaterTransientDepthM:0} m{(sea.WaterCavityReachesSeaFloor ? " (to the floor)" : "")}, rim wave {sea.RimWaveAmplitudeM:0} m at {sea.RimWavePeakRadiusM:0} m, collapse wave {sea.CollapseWaveAmplitudeM:0} m"));
+            if (slice.Cinematic is { } cine)
+                typeof(Pulsar4X.Colonies.Impact.ImpactCinematic).GetProperty(nameof(Pulsar4X.Colonies.Impact.ImpactCinematic.Section))!.SetValue(cine, sea);
+            viewer.AutotestShowRecord(slice);
+            viewer.AutotestShowTab("Section");
+            yield return SettleFrames;
+            Shot("b05-earth-sea-slice");
             yield return 2;
         }
     }
