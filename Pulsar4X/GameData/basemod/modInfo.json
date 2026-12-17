@@ -24,6 +24,7 @@
     "TemplateFiles/weapons.json",
     "TemplateFiles/kinetics.json",
     "TemplateFiles/pointdefence.json",
-    "systemGenSettings.json"
+    "systemGenSettings.json",
+    "asteroidInterior.json"
   ]
 }

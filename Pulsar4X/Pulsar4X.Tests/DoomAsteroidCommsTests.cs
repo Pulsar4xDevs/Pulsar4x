@@ -185,22 +185,25 @@ public class DoomAsteroidCommsTests
         Assert.That(Message($"doom-countdown-10:{late.Id}"), Is.Null);
     }
 
+    // Was AShatteredRock_IsBriefed_ToFactionsThatKnewOfIt ("safe"): since the splitting doom asteroid (2026-12-18) a split is an
+    // alert that the pieces can still hit.
     [Test]
-    public void AShatteredRock_IsBriefed_ToFactionsThatKnewOfIt()
+    public void ASplitRock_IsBriefed_ToFactionsThatKnewOfIt()
     {
         var rock = Rock(30);
+        int id = rock.Id;
         DoomAsteroidComms.Detected(rock, _player.Id, Now);
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
 
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new BlastHit(impact, 4.184e15, 0, "nuke") });
-        _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new BlastHit(impact, 4.184e15, 0, "nuke") });
 
-        Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().State, Is.EqualTo(DoomAsteroidState.Shattered));
-        var report = Message($"doom-shattered:{rock.Id}");
+        Assert.That(rock.IsValid, Is.False, "split: the pieces carry on");
+        var report = Message($"doom-split:{id}");
         Assert.That(report, Is.Not.Null);
         Assert.That(report!.SpeakerEntityId, Is.EqualTo(Administrator));
-        Assert.That(report.Body, Does.Contain("safe"));
-        Assert.That(FactionComms.Of(_player).Messages.Count(m => m.DedupeKey!.StartsWith("doom-shattered")), Is.EqualTo(1));
+        Assert.That(report.Category, Is.EqualTo(CommsCategory.Alert));
+        Assert.That(report.Body, Does.Contain("pieces").And.Contain("can still hit"));
+        Assert.That(FactionComms.Of(_player).Messages.Count(m => m.DedupeKey!.StartsWith("doom-split")), Is.EqualTo(1));
     }
 
     [Test]

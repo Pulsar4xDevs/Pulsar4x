@@ -119,6 +119,8 @@ public static class CoreIds
     /// <summary>Earth's body id: its crust is known at start when its blueprint does not set <c>KnownCrust</c>.</summary>
     public const string EarthBody = "planet-earth";
     public const string NpcCompanySettings = "npc-company-settings";
+    /// <summary>The doom asteroid's interior and fracture data; else the only entry, else built-in defaults.</summary>
+    public const string AsteroidInterior = "asteroid-interior";
     public const string CeresDepotColony = "colony-ceres-depot";
 
     /// <summary>

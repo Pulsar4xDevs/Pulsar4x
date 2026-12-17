@@ -110,6 +110,16 @@ namespace Pulsar4X.Client
 
                 LockLine(fc);
 
+                // A doom body's chance of hitting: from tracking its orbit, never a forecast of this strike.
+                if (fc.TargetId is int doomId && system?.GetEntity(doomId)?.GetView<DoomBodyView>() is { } doom)
+                {
+                    ImGui.TextUnformatted($"Target's chance of hitting {doom.TargetName}:");
+                    ImGui.SameLine();
+                    DoomAsteroidDisplay.Coloured(DoomAsteroidDisplay.ColourOf(doom.Chance), doom.ChanceText);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(DoomAsteroidDisplay.ChanceTip);
+                }
+
                 var groundTarget = view.GroundTargets.FirstOrDefault(g => g.ColonyId == fc.TargetId);
                 if (groundTarget != null)
                     AimAt(ship, fc, groundTarget, submit);

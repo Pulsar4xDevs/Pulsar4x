@@ -34,6 +34,7 @@ namespace Pulsar4X.Modding
             BootstrapDefaults,
             NpcCompanyKit,
             NpcCompanySettings,
+            AsteroidInterior,
         }
         public enum OperationType { Default, Remove }
         public enum CollectionOperationType { Add, Remove, Overwrite }
@@ -140,6 +141,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.NpcCompanySettings:
                     instruction.Data = jObject["Payload"].ToObject<NpcCompanySettingsBlueprint>();
+                    break;
+                case ModInstruction.DataType.AsteroidInterior:
+                    instruction.Data = jObject["Payload"].ToObject<AsteroidInteriorBlueprint>();
                     break;
                 default:
                     // Left null for the loader to report with the mod and file it is reading.
