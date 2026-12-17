@@ -51,11 +51,19 @@ public class ComponentShapeMetrics
         Dump("expanse", designs, expanse.Game.StartingGameData, text, inv);
 
         text.AppendLine(string.Format(inv, "TOTAL|parts {0}|tall {1}|stretched {2}", _parts, _tall, _stretched));
+        text.Append(_slots);
+        text.AppendLine("PARTS (own L x W x H)");
+        foreach (var (name, size) in _partSizes)
+            text.AppendLine(name + "|" + size);
         string? path = Environment.GetEnvironmentVariable("METRICS_OUT");
         if (!string.IsNullOrEmpty(path))
             File.WriteAllText(path, text.ToString());
         TestContext.Out.Write(text.ToString());
     }
+
+    /// <summary>Every part of the dumped designs once: its own size and shape (for tuning the shape data).</summary>
+    readonly StringBuilder _slots = new();
+    readonly SortedDictionary<string, string> _partSizes = new(StringComparer.Ordinal);
 
     void Dump(string scenario, IEnumerable<ShipDesign> designs, ModDataStore data, StringBuilder text, IFormatProvider inv)
     {
@@ -82,6 +90,9 @@ public class ComponentShapeMetrics
                 var (l, w) = placement.RotationDeg is 90 or 270 ? (y, x) : (x, y);
                 var part = design.Components.First(c => c.design.UniqueID == placement.ComponentDesignId).design;
                 var (ol, ow, oh) = OwnProportions(part, data);
+                var shape = ShipDesignLayout.SizingShapeOf(part, data);
+                _partSizes[part.Name + " (" + part.TemplateID + ")"] = string.Format(inv, "{0:0.00} x {1:0.00} x {2:0.00} m, {3:0.#} m3, form {4}, aspect {5:0.##}, height {6}",
+                    ol, ow, oh, part.VolumePerUnit, shape.Form?.ToString() ?? "-", shape.Envelope.Aspect, shape.Envelope.Height?.ToString(inv) ?? "-");
                 double[] ratio = { l / ol, w / ow, h / oh };
                 double stretch = ratio.Max() / Math.Max(1e-9, ratio.Min());
                 if (stretch > 1.3)
@@ -92,17 +103,17 @@ public class ComponentShapeMetrics
             _parts += parts;
             _tall += tall.Count;
             _stretched += stretched;
+            if (Environment.GetEnvironmentVariable("METRICS_SLOTS") is { } which && which.Split(',').Contains(design.Name))
+                foreach (var slot in layout.Slots.OrderByDescending(p => p.RectM.MaxX))
+                    _slots.AppendLine(string.Format(inv, "  {0}: {1} x [{2:0.0},{3:0.0}] y [{4:0.0},{5:0.0}] z {6:0.0} h {7:0.0} {8} rot {9}", design.Name,
+                        names.GetValueOrDefault(slot.SlotId, slot.SlotId), slot.RectM.MinX, slot.RectM.MaxX, slot.RectM.MinY, slot.RectM.MaxY, slot.ZM, slot.HeightM, slot.Side, slot.RotationDeg));
             var model = DesignModel3D.From(scene);
             text.AppendLine(string.Format(inv, "{0}|{1}|{2:0.00}|{3:0.00}|{4:0.00}|{5}|{6}|{7}|{8}", scenario, design.Name, model.LengthM, model.BeamM,
                 model.HeightM, parts, tall.Count, stretched, string.Join("; ", tall)));
         }
     }
 
-    /// <summary>The part's own length : width : height, the template's plan aspect and as tall as wide.</summary>
-    static (double L, double W, double H) OwnProportions(ComponentDesign part, ModDataStore data)
-    {
-        var shape = ShipDesignLayout.ShapeOf(part, data);
-        double aspect = shape.Envelope.Aspect > 0 ? shape.Envelope.Aspect : 1;
-        return (aspect, 1, 1);
-    }
+    /// <summary>The part's own length : width : height (<see cref="ShipDesignLayout.OwnSizeOf"/>; before job component-shapes it
+    /// was taken as the template's plan aspect and as tall as wide, which is what OwnSizeOf gives a part with no Height).</summary>
+    static (double L, double W, double H) OwnProportions(ComponentDesign part, ModDataStore data) => ShipDesignLayout.OwnSizeOf(part, data);
 }
