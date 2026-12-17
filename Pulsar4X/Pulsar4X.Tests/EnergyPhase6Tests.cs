@@ -376,10 +376,11 @@ public class EnergyPhase6Tests
             {
                 Assert.That(WarpMath.WarpRefusal(warp.MaxSpeed, sustain, power.TotalOutputMax - lifeSupport, lifeSupport), Is.Empty, name + " can warp");
                 Assert.That(power.MaxOutputFromReactor, Is.GreaterThanOrEqualTo(1.1 * (sustain + lifeSupport)), name + " has 10% headroom over warp plus life support on its reactors alone");
-                // Lasers draw more than a small plant gives and recharge slower for it (the four-slider EMaser): the plant covers the rest.
-                double lasers = design.Components.Where(c => c.design.HasAttribute<Pulsar4X.Weapons.GenericBeamWeaponAtb>() && c.design.HasAttribute<PowerConsumerAtb>())
-                    .Sum(c => c.design.GetAttribute<PowerConsumerAtb>().Draw_kW * c.count);
-                Assert.That(power.AuxDemand - lasers, Is.LessThan(power.TotalOutputMax), name);
+                // Lasers draw only while engaged (Jon, 17 Dec 2026): idle, a stock ship carries none of their draw.
+                double lasers = LaserDraw(design);
+                Assert.That(power.AuxDemand, Is.LessThan(power.TotalOutputMax), name);
+                if (lasers > 0)
+                    Assert.That(power.AuxDemand, Is.LessThan(lasers), name + " idle lasers draw nothing");
             }
         }
         Assert.That(ships.Any(s => s.GetDataBlob<NameDB>().GetName(player.Id) == "Tanker I"), Is.True);
@@ -387,8 +388,35 @@ public class EnergyPhase6Tests
         var freighter = player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.Single(d => d.Name == "Freighter");
         Assert.That(WarpMath.DesignWarpWarnings(freighter.Components), Is.Empty);
         Assert.That(freighter.Components.Where(c => c.design.TemplateID == "steam-turbine-reactor").Sum(c => c.count), Is.GreaterThan(0));
+        // The laser ships (Jon, 17 Dec 2026): their plants sustain fire while engaged, on top of the other loads, life
+        // support and warp sustain, with margin. The Ob'enn Dropship is a design here, not a starting ship.
+        var designs = player.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        foreach (var id in new[] { "default-ship-design-gunship", "default-ship-design-dropship" })
+            AssertLaserShipSustainsFire(designs[id], id);
+        var qa = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345);
+        var qaShip = qa.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        AssertLaserShipSustainsFire(qaShip.GetDataBlob<ShipInfoDB>().Design, "QA Strike Frigate");
         TestContext.Out.WriteLine($"Freighter design: {freighter.Components.Where(c => c.design.TryGetAttribute<EnergyGenerationAtb>(out _)).Sum(c => c.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * c.count):0.###} kW,"
             + $" ship loads {freighter.Components.Where(c => c.design.TryGetAttribute<PowerConsumerAtb>(out _)).Sum(c => c.design.GetAttribute<PowerConsumerAtb>().Draw_kW * c.count):0.###} kW, crew {freighter.CrewReq}");
+    }
+
+    static double LaserDraw(ShipDesign design)
+        => design.Components.Where(c => c.design.HasAttribute<Pulsar4X.Weapons.GenericBeamWeaponAtb>() && c.design.HasAttribute<PowerConsumerAtb>())
+            .Sum(c => c.design.GetAttribute<PowerConsumerAtb>().Draw_kW * c.count);
+
+    /// <summary>Engaged, the design's plant covers its lasers, other loads, life support (1 kW a crew) and warp sustain, with 10% to spare.</summary>
+    static void AssertLaserShipSustainsFire(ShipDesign design, string label)
+    {
+        double lasers = LaserDraw(design);
+        Assert.That(lasers, Is.GreaterThan(0), label + " carries lasers");
+        double plant = design.Components.Where(c => c.design.TryGetAttribute<EnergyGenerationAtb>(out _)).Sum(c => c.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * c.count);
+        double loads = design.Components.Where(c => c.design.TryGetAttribute<PowerConsumerAtb>(out _)).Sum(c => c.design.GetAttribute<PowerConsumerAtb>().Draw_kW * c.count);
+        double life = design.CrewReq * 1.0;
+        double sustain = design.Components.Where(c => c.design.TryGetAttribute<WarpDriveAtb>(out _)).Sum(c => c.design.GetAttribute<WarpDriveAtb>().BubbleSustainCost * c.count);
+        double need = loads + life + sustain;
+        TestContext.Out.WriteLine($"{label}: plant {plant:0.#} kW, engaged loads {loads:0.#} kW (lasers {lasers:0.#}), life support {life:0.#} kW, warp sustain {sustain:0.#} kW, mass {design.MassPerUnit:N0} kg, volume {design.VolumePerUnit:N1} m3");
+        Assert.That(plant, Is.GreaterThanOrEqualTo(1.1 * need), label + " sustains fire while engaged, warping, with 10% margin");
     }
 
     // ---- helpers ----

@@ -40,6 +40,8 @@ namespace Pulsar4X.Weapons
         /// </summary>
         internal override void OnSetToEntity()
         {
+            if (OwningEntity != null)
+                Pulsar4X.Energy.LaserEngagement.EngagementChanged(OwningEntity);
             if (OwningEntity != null && OwningEntity.HasDataBlob<ShipInfoDB>() && !OwningEntity.HasDataBlob<OrbitUpdateCombatDB>())
                 OwningEntity.SetDataBlob(new OrbitUpdateCombatDB());
         }

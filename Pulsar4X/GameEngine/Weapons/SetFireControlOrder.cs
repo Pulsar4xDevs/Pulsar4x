@@ -133,6 +133,7 @@ namespace Pulsar4X.Weapons
                 var fcState = _fireControlComponent.GetAbilityState<FireControlAbilityState>();
 
                 fcState.SetChildren(_weaponsAssigned.ToArray());
+                Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
                 IsRunning = true;
             }
         }
@@ -246,6 +247,7 @@ namespace Pulsar4X.Weapons
                 _fireControlComponent.GetAbilityState<FireControlAbilityState>()
                     .SetTarget(_targetActualEntity, GroundStrike.IsGroundTarget(_targetActualEntity) ? AimSlotId : null,
                         GroundStrike.IsGroundTarget(_targetActualEntity) ? GroundStrikeAt : null);
+                Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
             }
 
         }
@@ -355,6 +357,7 @@ namespace Pulsar4X.Weapons
                 if (IsFiring == FireModes.OpenFire)
                 {
                     fcState.IsEngaging = true;
+                    Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
                     DateTime dateTimeNow = _entityCommanding.Manager.ManagerSubpulses.StarSysDateTime;
                     if(!_entityCommanding.TryGetDataBlob<GenericFiringWeaponsDB>(out var blob))
                     {
@@ -374,6 +377,7 @@ namespace Pulsar4X.Weapons
                     // Another fire control's cease fire may already have removed it.
                     if (_entityCommanding.HasDataBlob<GenericFiringWeaponsDB>())
                         _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
+                    Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
                     // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
                     SensorTools.ClearTorch(_entityCommanding, FireControlTracking.TorchKey(fcState));
                 }

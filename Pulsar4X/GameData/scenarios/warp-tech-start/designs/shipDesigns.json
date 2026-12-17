@@ -124,7 +124,7 @@
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design_solarpanel", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-5t", "Amount": 1 },
+        { "Id": "default-design-reactor-72t", "Amount": 1 },
         { "Id": "default-design-NTR1.8", "Amount": 4 }
       ]
     }
@@ -153,7 +153,7 @@
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-7t", "Amount": 1 },
+        { "Id": "default-design-reactor-72t", "Amount": 1 },
         { "Id": "default-design-NTR1.8", "Amount": 3 }
         
       ]

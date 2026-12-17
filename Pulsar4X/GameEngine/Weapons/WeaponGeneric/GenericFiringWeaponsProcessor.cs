@@ -30,6 +30,9 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
 
     private void UpdateWeapons(GenericFiringWeaponsDB db)
     {
+        // Lasers in the firing list are engaged and draw their recharge power (LaserEngagement).
+        if (db.OwningEntity != null)
+            LaserEngagement.RefreshAuxDemand(db.OwningEntity);
         //fire weapons that are able: each needs its fire control's lock (FireControlTracking), updated once a second.
         for (int i = 0; i < db.WpnIDs.Length; i++)
         {
