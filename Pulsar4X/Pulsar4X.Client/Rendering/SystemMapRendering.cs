@@ -340,10 +340,13 @@ namespace Pulsar4X.Client.Rendering
                 var shipView = entity.GetView<ShipView>()!;
                 var outline = shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray();
                 int shipId = entity.Id;
+                var shuttles = entity.GetView<CargoShuttleView>();
                 AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
                     shipView.ExternalParts, shipView.ArmorBreaches,
                     outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
-                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0));
+                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0,
+                    shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
+                    () => _state.GameClient?.Galaxy.Time.GameDateTime));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

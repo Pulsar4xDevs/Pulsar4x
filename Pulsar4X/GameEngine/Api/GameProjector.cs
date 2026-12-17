@@ -372,6 +372,8 @@ namespace Pulsar4X.Engine.Api
             // The views below expose an entity's internals (cargo, installations, mining economics),
             // so they are only projected for the owning faction.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<CargoStorageDB>(out var cs) ? ToCargoStorageView(cs, e) : null,
+            // Shuttle job: a ship's shuttles while it moves cargo (the map draws them; view data only).
+            (e, f) => e.FactionOwnerID == f ? CargoShuttles.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),

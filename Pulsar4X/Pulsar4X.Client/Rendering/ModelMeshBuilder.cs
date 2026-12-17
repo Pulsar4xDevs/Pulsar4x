@@ -133,6 +133,85 @@ namespace Pulsar4X.Client.Rendering
                 Tri(centre, first + j, first + (j + 1) % EnginePlume.Segments, part, x + 1, 0, 0);
         }
 
+        /// <summary>
+        /// A closed body through cross-sections along X: section k at <paramref name="xs"/>[k] has the corners
+        /// (<paramref name="ys"/>[k][j], <paramref name="zs"/>[k][j]), the same count in each, going round. The side between sections
+        /// k and k+1 from corner j to j+1 is part <paramref name="part"/>(k, j); the two ends are closed flat in part
+        /// <paramref name="endPart"/>. Each section must be convex round its corners' middle.
+        /// </summary>
+        public void Loft(double[] xs, double[][] ys, double[][] zs, Func<int, int, byte> part, byte endPart)
+        {
+            int m = ys[0].Length;
+            int start = _points.Count / 3;
+            var cy = new double[xs.Length];
+            var cz = new double[xs.Length];
+            for (int k = 0; k < xs.Length; k++)
+            {
+                for (int j = 0; j < m; j++)
+                {
+                    Point(xs[k], ys[k][j], zs[k][j]);
+                    cy[k] += ys[k][j] / m;
+                    cz[k] += zs[k][j] / m;
+                }
+            }
+            for (int k = 0; k + 1 < xs.Length; k++)
+            {
+                double mx = (xs[k] + xs[k + 1]) / 2, my = (cy[k] + cy[k + 1]) / 2, mz = (cz[k] + cz[k + 1]) / 2;
+                for (int j = 0; j < m; j++)
+                {
+                    int j2 = (j + 1) % m;
+                    int a = start + k * m + j, b = start + k * m + j2, c = start + (k + 1) * m + j, d = start + (k + 1) * m + j2;
+                    byte p = part(k, j);
+                    Tri(a, b, c, p, mx, my, mz);
+                    Tri(c, b, d, p, mx, my, mz);
+                }
+            }
+            // The ends: a fan from each end section's middle, facing away from the body.
+            int last = xs.Length - 1;
+            foreach (var (k, inward) in new[] { (0, xs[1] - xs[0]), (last, xs[last - 1] - xs[last]) })
+            {
+                int centre = Point(xs[k], cy[k], cz[k]);
+                for (int j = 0; j < m; j++)
+                    Tri(centre, start + k * m + j, start + k * m + (j + 1) % m, endPart, xs[k] + inward, cy[k], cz[k]);
+            }
+        }
+
+        /// <summary>
+        /// Adds <paramref name="mesh"/> turned so its +X lies along the unit <paramref name="forward"/> and its +Z as near up (+Z) as
+        /// that allows, scaled by <paramref name="scale"/>, its origin moved to (<paramref name="ox"/>, <paramref name="oy"/>,
+        /// <paramref name="oz"/>).
+        /// </summary>
+        public void AddPlaced(Mesh3D mesh, double ox, double oy, double oz, (double X, double Y, double Z) forward, double scale)
+        {
+            var (fx, fy, fz) = forward;
+            // Side = Z x forward (port for a nose along +X); up = forward x side.
+            double sx = -fy, sy = fx, sz = 0;
+            double sl = Math.Sqrt(sx * sx + sy * sy);
+            if (sl < 1e-9)
+                (sx, sy, sl) = (0, 1, 1);
+            sx /= sl;
+            sy /= sl;
+            double ux = fy * sz - fz * sy, uy = fz * sx - fx * sz, uz = fx * sy - fy * sx;
+            int offset = _points.Count / 3;
+            var p = mesh.Points;
+            for (int i = 0; i + 2 < p.Length; i += 3)
+            {
+                double x = p[i] * scale, y = p[i + 1] * scale, z = p[i + 2] * scale;
+                Point(ox + x * fx + y * sx + z * ux, oy + x * fy + y * sy + z * uy, oz + x * fz + y * sz + z * uz);
+            }
+            foreach (int t in mesh.Triangles)
+                _tris.Add(t + offset);
+            var n = mesh.Normals;
+            for (int i = 0; i + 2 < n.Length; i += 3)
+            {
+                double x = n[i], y = n[i + 1], z = n[i + 2];
+                _normals.Add((float)(x * fx + y * sx + z * ux));
+                _normals.Add((float)(x * fy + y * sy + z * uy));
+                _normals.Add((float)(x * fz + y * sz + z * uz));
+            }
+            _parts.AddRange(mesh.Parts);
+        }
+
         public void Add(Mesh3D mesh)
         {
             int offset = _points.Count / 3;

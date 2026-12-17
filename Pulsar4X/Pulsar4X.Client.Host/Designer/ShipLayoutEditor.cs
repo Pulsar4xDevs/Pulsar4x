@@ -475,6 +475,7 @@ namespace Pulsar4X.Client
                 long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 var scene = ShipSceneBuilder.BuildForDesign(design, data);
                 _model3D = scene != null ? DesignModel3D.From(scene) : null;
+                _view3D.ShuttleBays = Pulsar4X.Storage.CargoShuttles.BaysOf(design);
                 FrameStages.Add("designer.scene-build", stage);
                 _model3DLayout = layout;
                 _model3DArmor = armor;
