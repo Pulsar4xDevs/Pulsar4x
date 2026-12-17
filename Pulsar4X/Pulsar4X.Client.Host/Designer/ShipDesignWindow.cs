@@ -270,6 +270,14 @@ namespace Pulsar4X.Client
             return _layoutEditor.AutotestView3D;
         }
 
+        /// <summary>Developer-only (designer play test): the design being edited, and its layout editor.</summary>
+        internal ShipDesign? AutotestWorkingDesign => _workingDesign;
+
+        internal ShipLayoutEditor AutotestLayoutEditor => _layoutEditor;
+
+        /// <summary>Developer-only (designer play test): the next frame places the window at this spot and size.</summary>
+        internal (Vector2 Pos, Vector2 Size)? AutotestPlaceNext;
+
         internal override void Display()
         {
             if(!IsActive) return;
@@ -287,11 +295,18 @@ namespace Pulsar4X.Client
             ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(DesignerMargin, DesignerTop), ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSize(fit, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSizeConstraints(new Vector2(Math.Min(640f, fit.X), Math.Min(400f, fit.Y)), viewport.WorkSize);
+            if (AutotestPlaceNext is { } place)
+            {
+                ImGui.SetNextWindowPos(place.Pos, ImGuiCond.Always);
+                ImGui.SetNextWindowSize(place.Size, ImGuiCond.Always);
+                AutotestPlaceNext = null;
+            }
 
             using (var w = Window.Scope("Ship Design", ref IsActive, _flags))
             {
                 if (w.Visible)
                 {
+                    DesignerUiHooks.Box("window", ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
                     if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
                     {
                         RefreshExistingClasses();
@@ -550,6 +565,7 @@ namespace Pulsar4X.Client
 
             if(ImGui.Button("Create New Design", new Vector2(204f, 0f)))
                 RequestIfClean(CreateNewDesign);
+            DesignerUiHooks.Item("create-new");
 
             // Copy the selected design (as currently shown in the editor) into an unsaved draft.
             // Clearing SelectedExistingDesignID makes Save take the no-id create path, so the
@@ -759,6 +775,7 @@ namespace Pulsar4X.Client
                     if (prototype)
                         ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
                     ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i);
+                    DesignerUiHooks.Item("row-name:" + i);
                     if (prototype)
                         ImGui.PopStyleColor();
 
@@ -802,6 +819,7 @@ namespace Pulsar4X.Client
                         SelectedComponents[i] = (design, number + delta);
                         MarkEdited();
                     }
+                    DesignerUiHooks.Item("row-plus:" + i);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(DesignerModifierStep.Tooltip);
                     ImGui.SameLine();
@@ -810,6 +828,7 @@ namespace Pulsar4X.Client
                         SelectedComponents[i] = (design, Math.Max(0, number - delta));
                         MarkEdited();
                     }
+                    DesignerUiHooks.Item("row-minus:" + i);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(DesignerModifierStep.Tooltip);
 
@@ -842,6 +861,7 @@ namespace Pulsar4X.Client
                             if (ShipDesignUi.MoveRow(SelectedComponents, i, up: true, toEnd: io.KeyShift))
                                 MarkEdited();
                         }
+                        DesignerUiHooks.Item("row-up:" + i);
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
@@ -853,6 +873,7 @@ namespace Pulsar4X.Client
                             if (ShipDesignUi.MoveRow(SelectedComponents, i, up: false, toEnd: io.KeyShift))
                                 MarkEdited();
                         }
+                        DesignerUiHooks.Item("row-down:" + i);
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
@@ -886,6 +907,7 @@ namespace Pulsar4X.Client
 
             ImGui.SetNextItemWidth(availableSize.X);
             ImGui.InputTextWithHint("###component-search", "Search name...", ref _componentSearch, (uint)ShipDesignUi.NameBufferSize);
+            DesignerUiHooks.Item("component-search");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Filter by name, case-insensitive.");
             if (ObsoleteDesignUi.AnyObsolete(AvailableShipComponents, d => d.IsObsolete))
@@ -955,6 +977,7 @@ namespace Pulsar4X.Client
                         ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
                         MarkEdited();
                     }
+                    DesignerUiHooks.Item("add:" + design.Name);
                 }
 
                 ImGui.EndTable();
@@ -1592,6 +1615,7 @@ namespace Pulsar4X.Client
                     ImGui.CloseCurrentPopup();
                     action?.Invoke();
                 }
+                DesignerUiHooks.Item("discard");
                 ImGui.SameLine();
                 if (ImGui.Button("Cancel", new Vector2(120, 0)))
                 {
