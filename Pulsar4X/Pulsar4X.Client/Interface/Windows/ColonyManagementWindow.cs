@@ -85,7 +85,10 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             if(galaxy == null) return;
 
-            ImGui.SetNextWindowSize(new Vector2(1200, 780), ImGuiCond.FirstUseEver);
+            // 1200 x 780, but no bigger than fits below ImGui's first position (60, 60): at 1280 x 720 the bottom of the window,
+            // and the Production tab's Queue button with it, was below the screen, and the job pane had nothing to scroll.
+            var screen = ImGui.GetMainViewport().Size;
+            ImGui.SetNextWindowSize(new Vector2(Math.Min(1200, screen.X - 70), Math.Min(780, screen.Y - 70)), ImGuiCond.FirstUseEver);
             using (var w = Window.Scope("Manage Colonies", ref IsActive))
             {
                 if (w.Visible)
