@@ -20,6 +20,21 @@ public sealed record SlotPlacement
     public string? MountedOnSlotId { get; init; }
     public bool Pinned { get; init; }
     /// <summary>
+    /// Designer overhaul (Q4, stable layout): left where it is when another part was moved, so a refresh keeps it there as it keeps
+    /// a pinned part; unlike a pin it is not the player's own choice, shows no pin, and Auto-Layout or Reset Pins let it go.
+    /// Never set together with <see cref="Pinned"/>.
+    /// </summary>
+    public bool Held { get; init; }
+    /// <summary>
+    /// Designer overhaul (Q5, free angles for outer parts): a further turn, degrees counter-clockwise, on top of
+    /// <see cref="RotationDeg"/>, within -45..45. The part's whole angle is <see cref="AngleDeg"/>. <see cref="RectM"/> stays the
+    /// quarter-turned box the part is measured by; views and the 3D solids turn the part by the tilt about its centre.
+    /// </summary>
+    public double TiltDeg { get; init; }
+
+    /// <summary>The part's whole angle, degrees counter-clockwise: <see cref="RotationDeg"/> plus <see cref="TiltDeg"/>.</summary>
+    public double AngleDeg => RotationDeg + TiltDeg;
+    /// <summary>
     /// Height of the part's centre above the plan (Z, metres; job component-shapes). Parts stand at their own height
     /// (<see cref="HeightM"/>), so copies of a part can stand one above another in decks at one spot of the plan: their
     /// footprints overlap in the plan, their Z ranges do not. 0 on the centre plane.

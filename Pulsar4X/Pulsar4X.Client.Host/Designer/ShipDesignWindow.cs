@@ -436,9 +436,10 @@ namespace Pulsar4X.Client
                         .ToList();
                     var idsBefore = _factionInfoDB.ShipDesigns.Keys.ToList();
                     // The working layout is refreshed every recalculation, so its pins name the saved component rows.
+                    // Held slots (left where they were while others moved) go too, so the saved layout is the one on screen.
                     var pins = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
-                        .Where(s => s.Pinned)
-                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg))
+                        .Where(s => s.Pinned || s.Held)
+                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held))
                         .ToList();
                     string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign).Id;
                     // Always sent: rules with nothing set clear the design's overrides.
@@ -763,6 +764,14 @@ namespace Pulsar4X.Client
 
                 int selectedItem = -1;
                 var io = ImGui.GetIO();
+                // Designer overhaul point 2: the list and the plan are linked. The row of the part selected on the plan shows
+                // selected; clicking a row selects its first part on the plan; hovering a row outlines its parts there.
+                _layoutEditor.ListHover.Clear();
+                string? selectedSlot = _layoutEditor.SelectedSlotId;
+                int selectedRow = -1;
+                if (selectedSlot != null && selectedSlot.StartsWith('r') && selectedSlot.IndexOf('.') is > 1 and var dot
+                    && int.TryParse(selectedSlot.AsSpan(1, dot - 1), out int parsedRow))
+                    selectedRow = parsedRow;
                 int delta = DesignerModifierStep.Amount(1, io.KeyShift, io.KeyCtrl);
                 for (int i = 0; i < SelectedComponents.Count; i++)
                 {
@@ -774,12 +783,16 @@ namespace Pulsar4X.Client
                     // A selectable (not plain text) so the name has an id to drag from and drop onto.
                     if (prototype)
                         ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
-                    ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i);
+                    if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow) && number > 0)
+                        _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(i, 0, design);
                     DesignerUiHooks.Item("row-name:" + i);
                     if (prototype)
                         ImGui.PopStyleColor();
 
                     bool hovered = ImGui.IsItemHovered();
+                    if (hovered)
+                        for (int n = 0; n < number; n++)
+                            _layoutEditor.ListHover.Add(ShipFactory.SlotIdFor(i, n, design));
                     if (hovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                     {
                         selectedItem = i;

@@ -350,7 +350,8 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.TextDisabled("(?)");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned.\n" +
+                ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned (click its pin to unpin).\n" +
+                                 "The other parts stay where they are; only a part the move overlaps is pushed aside along the ship.\n" +
                                  "Its mirror twin, if it has one, follows on the other side; a lone slot moves alone.\n" +
                                  "On release it snaps flush against the slot it is next to; a weapon snaps onto the armour.\n" +
                                  "Hold Shift to place it freely: no twin, no snap.\n" +
@@ -453,32 +454,55 @@ namespace Pulsar4X.Client
         {
             var slot = _selectedSlotId != null ? design.Layout?.Find(_selectedSlotId) : null;
             if (slot == null)
+            {
+                if (_status != null)
+                    StatusLine();
                 return false;
-            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to leave its twin and the copies beside it. The copies on its decks always go with it.");
-            bool mirror = !ImGui.GetIO().KeyShift;
+            }
+            DisplayHelpers.Header("Selected: " + NameOf(slot), "Snap the selected part to an obvious spot. Its mirror twin follows, and Fore/Aft move its stack (copies at one station) with it; hold Shift to leave its twin and the copies beside it. The copies on its decks always go with it. The other parts stay where they are unless the move overlaps them.");
+            var io = ImGui.GetIO();
+            bool mirror = !io.KeyShift;
             bool moved = false;
+            string message;
+            double endStep = io.KeyCtrl ? ShipDesignLayout.FineEndStepM : ShipDesignLayout.EndStepM;
             if (ImGui.Button("< Fore##snap"))
-                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror);
+            {
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror, endStep, out message);
+                SetStatus("Fore: " + message, moved);
+            }
             DesignerUiHooks.Item("snap-fore");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump toward the nose, to the next spot against a part: just behind it, back edges in line,\n" +
-                                 "centres in line, front edges in line, just in front of it; or the middle of the hull.");
+                                 "centres in line, front edges in line, just in front of it; or the middle of the hull.\n" +
+                                 $"With no part further fore it steps {ShipDesignLayout.EndStepM} m past the end (Ctrl: {ShipDesignLayout.FineEndStepM} m); the armour follows.");
             ImGui.SameLine();
             if (ImGui.Button("Aft >##snap"))
-                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror);
+            {
+                moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror, endStep, out message);
+                SetStatus("Aft: " + message, moved);
+            }
             DesignerUiHooks.Item("snap-aft");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Jump toward the stern, to the next spot against a part (the same spots as Fore).");
+                ImGui.SetTooltip("Jump toward the stern, to the next spot against a part (the same spots as Fore).\n" +
+                                 $"With no part further aft it steps {ShipDesignLayout.EndStepM} m past the end (Ctrl: {ShipDesignLayout.FineEndStepM} m).");
             ImGui.SameLine();
             if (ImGui.Button("In##snap"))
-                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, false, data, mirror);
+            {
+                bool done = ShipDesignLayout.SnapAcross(design, slot.SlotId, false, data, mirror, out message);
+                moved |= done;
+                SetStatus("In: " + message, done);
+            }
             DesignerUiHooks.Item("snap-in");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump toward the centreline: our inner edge on a part's outer edge, our outer edge in line with\n" +
                                  "a part's outer edge, the armour line the other parts give, touching the centreline, on it.");
             ImGui.SameLine();
             if (ImGui.Button("Out##snap"))
-                moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror);
+            {
+                bool done = ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror, out message);
+                moved |= done;
+                SetStatus("Out: " + message, done);
+            }
             DesignerUiHooks.Item("snap-out");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
@@ -500,9 +524,117 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("Engine cluster: three or more of one engine stand in a ring round the stern (Radial, the default)\n" +
                                      "or side by side across it (Side-by-side). Click to switch; the ship is laid out again.");
             }
+
+            // Turning (designer overhaul point 5, Q5): quarter turns for every part; free angles for outer parts only.
+            bool outer = IsOuter(design, data, slot);
+            if (ImGui.Button("Turn left##rotate"))
+            {
+                moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) + 90, data, mirror);
+                SetStatus(FormattableString.Invariant($"Turned left to {Normalised(design.Layout?.Find(slot.SlotId)?.AngleDeg ?? 0):0}°."), true);
+            }
+            DesignerUiHooks.Item("rotate-ccw");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Turn the part a quarter turn counter-clockwise (as seen on the plan); its mirror twin takes the mirror turn.");
+            ImGui.SameLine();
+            if (ImGui.Button("Turn right##rotate"))
+            {
+                moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) - 90, data, mirror);
+                SetStatus(FormattableString.Invariant($"Turned right to {Normalised(design.Layout?.Find(slot.SlotId)?.AngleDeg ?? 0):0}°."), true);
+            }
+            DesignerUiHooks.Item("rotate-cw");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Turn the part a quarter turn clockwise; its mirror twin takes the mirror turn.");
+            if (outer)
+            {
+                ImGui.SameLine();
+                float angle = (float)Normalised(slot.AngleDeg);
+                ImGui.SetNextItemWidth(70f);
+                if (ImGui.DragFloat("##angle", ref angle, 0.5f, -720f, 720f, "%.0f°"))
+                {
+                    moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, Math.Round(angle), data, mirror);
+                    SetStatus(FormattableString.Invariant($"Angle {Normalised(Math.Round(angle)):0}°."), true);
+                }
+                DesignerUiHooks.Item("angle");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Free angle (outer parts only: guns, launchers, sensors, panels): drag, or Ctrl-click to type.\n" +
+                                     "Inside parts keep quarter turns.");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("-15°"))
+                    moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, slot.AngleDeg - 15, data, mirror);
+                DesignerUiHooks.Item("angle-minus");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("+15°"))
+                    moved |= ShipDesignLayout.TurnSlot(design, slot.SlotId, slot.AngleDeg + 15, data, mirror);
+                DesignerUiHooks.Item("angle-plus");
+            }
+
+            // The pin: a moved part is pinned (Auto-Layout keeps it); one click lets it go.
+            slot = design.Layout?.Find(slot.SlotId) ?? slot;
+            if (slot.Pinned)
+            {
+                ImGui.TextColored(PinColour, "Pinned");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Unpin##selected"))
+                {
+                    design.UnpinSlot(slot.SlotId);
+                    design.RefreshLayout(data);
+                    SetStatus("Unpinned: Auto-Layout may move it now.", true);
+                    moved = true;
+                }
+                DesignerUiHooks.Item("unpin");
+            }
+            else
+            {
+                ImGui.TextDisabled(slot.Held ? "Not pinned (stays put while you move others)" : "Not pinned");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Pin##selected"))
+                {
+                    design.PinSlot(slot.SlotId, slot.RectM.Centre.X, slot.RectM.Centre.Y, slot.RotationDeg);
+                    SetStatus("Pinned: Auto-Layout keeps it here.", true);
+                    moved = true;
+                }
+                DesignerUiHooks.Item("pin");
+            }
+            StatusLine();
             ImGui.Spacing();
             return moved;
         }
+
+        /// <summary>The last snap, turn or pin action's result, kept until the next one: what moved, or why nothing did.</summary>
+        string? _status;
+        bool _statusMoved;
+
+        void SetStatus(string text, bool moved)
+        {
+            _status = text;
+            _statusMoved = moved;
+        }
+
+        void StatusLine()
+        {
+            if (_status == null)
+                return;
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(_statusMoved ? Styles.DescriptiveColor : Styles.OkColor, (_statusMoved ? "" : "Nothing moved. ") + _status);
+            ImGui.PopTextWrapPos();
+        }
+
+        static double Normalised(double angle)
+        {
+            double a = angle % 360;
+            return a < 0 ? a + 360 : a;
+        }
+
+        /// <summary>An outer part (surface, external or straddling: guns, launchers, sensors, panels, engines), which may take a free angle.</summary>
+        static bool IsOuter(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        {
+            var component = ComponentOf(design, slot);
+            if (component == null)
+                return false;
+            return LayoutRules.ClassifyKind(ShipDesignLayout.SlotInput(slot.SlotId, component, data)) != LayoutMountKind.Internal;
+        }
+
+        static readonly Vector4 PinColour = new(1f, 0.85f, 0.3f, 1f);
 
         void CheckPanel()
         {
@@ -585,8 +717,24 @@ namespace Pulsar4X.Client
 
             // ---- input ----
             var io = ImGui.GetIO();
-            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            // A click on a pinned part's pin glyph unpins it (designer overhaul point 2: pins show, and go with one click).
+            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hit is { Pinned: true }
+                && Vector2.Distance(mouse, PinGlyphAt(t, hit)) <= PinGlyphRadius(t, hit) + 3f)
+            {
+                design.UnpinSlot(hit.SlotId);
+                design.RefreshLayout(data);
+                layout = design.Layout!;
+                SetStatus("Unpinned " + NameOf(hit) + ": Auto-Layout may move it now.", true);
+                _selectedSlotId = hit.SlotId;
+                edited = true;
+                activated = false;
+                hit = layout.Find(hit.SlotId);
+            }
+            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && _selectedSlotId != hit?.SlotId)
+            {
                 _selectedSlotId = hit?.SlotId;
+                _status = null;
+            }
             if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hit != null)
             {
                 _dragSlotId = hit.SlotId;
@@ -694,12 +842,19 @@ namespace Pulsar4X.Client
                     continue;
                 if (b.X - a.X < 2f) b.X = a.X + 2f;
                 if (b.Y - a.Y < 2f) b.Y = a.Y + 2f;
-                bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId;
+                bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId || ListHover.Contains(slot.SlotId);
                 bool isSelected = slot.SlotId == _selectedSlotId;
                 float minSide = Math.Min(b.X - a.X, b.Y - a.Y);
                 var spec = component != null ? ShapeOf(design, data, slot, component) : null;
-                bool detail = spec != null && ShipLayoutShapes.ShowDetail(minSide);
-                if (detail)
+                bool detail = spec != null && ShipLayoutShapes.ShowDetail(minSide) && slot.TiltDeg == 0;
+                if (slot.TiltDeg != 0)
+                {
+                    // A part at a free angle: its own box turned by the tilt about its centre (its zones are not drawn turned).
+                    var corners = TiltedCorners(t, slot);
+                    draw.AddQuadFilled(corners[0], corners[1], corners[2], corners[3], ImGui.GetColorU32(colour with { W = isHover ? 0.95f : 0.75f }));
+                    draw.AddRect(a, b, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.15f)));
+                }
+                else if (detail)
                 {
                     // The envelope faintly behind, then each zone of the shape (a later zone covers an earlier one), then the hardpoints.
                     draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = isHover ? 0.40f : 0.22f }));
@@ -724,12 +879,25 @@ namespace Pulsar4X.Client
                     : isSelected ? ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f))
                     : isHover ? ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 1f))
                     : ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.6f));
-                draw.AddRect(a, b, border, 0f, ImDrawFlags.None, isHover || isSelected || _errorSlots.Contains(slot.SlotId) ? 2f : 1f);
+                float edgeWidth = isHover || isSelected || _errorSlots.Contains(slot.SlotId) ? 2f : 1f;
+                if (slot.TiltDeg != 0)
+                {
+                    var corners = TiltedCorners(t, slot);
+                    draw.AddPolyline(ref corners[0], 4, border, ImDrawFlags.Closed, edgeWidth);
+                }
+                else
+                {
+                    draw.AddRect(a, b, border, 0f, ImDrawFlags.None, edgeWidth);
+                }
                 if (slot.Pinned)
                 {
-                    float r = Math.Clamp(Math.Min(b.X - a.X, b.Y - a.Y) * 0.18f, 2.5f, 5f);
-                    draw.AddCircleFilled(new Vector2(a.X + r + 2f, a.Y + r + 2f), r, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.95f)));
-                    draw.AddCircle(new Vector2(a.X + r + 2f, a.Y + r + 2f), r, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)));
+                    // A drawing pin: a yellow head with a dark rim and a short needle; click it to unpin.
+                    var head = PinGlyphAt(t, slot);
+                    float r = PinGlyphRadius(t, slot);
+                    draw.AddLine(head, head + new Vector2(r * 0.9f, r * 1.6f), ImGui.GetColorU32(new Vector4(0.1f, 0.1f, 0.1f, 0.95f)), 1.5f);
+                    draw.AddCircleFilled(head, r, ImGui.GetColorU32(PinColour));
+                    draw.AddCircle(head, r, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), 0, 1.2f);
+                    draw.AddCircleFilled(head - new Vector2(r * 0.3f, r * 0.3f), r * 0.3f, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.8f)));
                 }
                 string label = NameOf(slot);
                 var textSize = ImGui.CalcTextSize(label);
@@ -780,6 +948,50 @@ namespace Pulsar4X.Client
             return edited;
         }
 
+        /// <summary>Slots the Current Design list's hovered row names this frame: outlined on the plan (set by the window).</summary>
+        public HashSet<string> ListHover { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The part selected on the plan (designer overhaul point 2: the list selects it too, and shows its row).</summary>
+        public string? SelectedSlotId
+        {
+            get => _selectedSlotId;
+            set
+            {
+                if (_selectedSlotId != value)
+                    _status = null;
+                _selectedSlotId = value;
+            }
+        }
+
+        static float PinGlyphRadius(PlanTransform t, SlotPlacement slot)
+        {
+            var (a, b) = t.ToScreen(slot.RectM);
+            return Math.Clamp(Math.Min(b.X - a.X, b.Y - a.Y) * 0.2f, 3.5f, 6f);
+        }
+
+        static Vector2 PinGlyphAt(PlanTransform t, SlotPlacement slot)
+        {
+            var (a, _) = t.ToScreen(slot.RectM);
+            float r = PinGlyphRadius(t, slot);
+            return new Vector2(a.X + r + 2f, a.Y + r + 2f);
+        }
+
+        /// <summary>The screen corners of a part at a free angle: its own box (the quarter-turned footprint) turned by its tilt about its centre.</summary>
+        static Vector2[] TiltedCorners(PlanTransform t, SlotPlacement slot)
+        {
+            var c = slot.RectM.Centre;
+            double hl = slot.RectM.Length / 2, hw = slot.RectM.Width / 2;
+            double rad = slot.TiltDeg * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);
+            var corners = new Vector2[4];
+            var local = new[] { (hl, hw), (-hl, hw), (-hl, -hw), (hl, -hw) };
+            for (int k = 0; k < 4; k++)
+            {
+                var (u, v) = local[k];
+                corners[k] = t.ToScreen(c.X + u * cos - v * sin, c.Y + u * sin + v * cos);
+            }
+            return corners;
+        }
+
         /// <summary>Puts the dragged slot's twin back where it was when the drag began (Shift: the slot moves alone).</summary>
         void RestoreDragTwin(ShipDesign design)
         {
@@ -818,18 +1030,17 @@ namespace Pulsar4X.Client
                 design.RefreshLayout(data);
                 edited = true;
             }
-            bool quarter = slot.RotationDeg % 180 != 0;
-            if (ImGui.MenuItem("Rotate 0°", "", !quarter) && quarter)
+            bool outer = IsOuter(design, data, slot);
+            bool mirror = !ImGui.GetIO().KeyShift;
+            if (ImGui.MenuItem("Turn left 90°"))
             {
-                design.PinSlot(slot.SlotId, c.X, c.Y, 0);
-                design.RefreshLayout(data);
+                ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) + 90, data, mirror);
                 edited = true;
             }
             DesignerUiHooks.Item("menu-rotate0");
-            if (ImGui.MenuItem("Rotate 90°", "", quarter) && !quarter)
+            if (ImGui.MenuItem("Turn right 90°"))
             {
-                design.PinSlot(slot.SlotId, c.X, c.Y, 90);
-                design.RefreshLayout(data);
+                ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) - 90, data, mirror);
                 edited = true;
             }
             DesignerUiHooks.Item("menu-rotate90");
@@ -845,10 +1056,10 @@ namespace Pulsar4X.Client
             ImGui.Text(NameOf(slot));
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
             ImGui.Text($"Category: {ShipLayoutView.LabelOf(ShipLayoutView.GroupOf(category))} ({category})");
-            ImGui.Text($"Size: {slot.RectM.Length:0.##} m x {slot.RectM.Width:0.##} m, turned {slot.RotationDeg}°");
+            ImGui.Text(FormattableString.Invariant($"Size: {slot.RectM.Length:0.##} m x {slot.RectM.Width:0.##} m, turned {Normalised(slot.AngleDeg):0.#}°"));
             ImGui.Text($"Centre: {slot.RectM.Centre.X:0.##} m fore, {slot.RectM.Centre.Y:0.##} m port");
             ImGui.Text($"Against the armour: {slot.Side}");
-            ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout" : "Not pinned: Auto-Layout may move it");
+            ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout (click the pin to unpin)" : "Not pinned: Auto-Layout may move it");
             if (component != null)
             {
                 var spec = ShapeOf(design, data, slot, component);

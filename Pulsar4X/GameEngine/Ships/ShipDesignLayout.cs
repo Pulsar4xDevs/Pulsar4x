@@ -267,7 +267,12 @@ namespace Pulsar4X.Ships
         public static ShipLayout Solve(ShipDesign design, IReadOnlyList<LayoutSlotInput> slots, ShipLayout? previous)
         {
             var style = StyleFor(design);
-            var inputs = slots.Select(s => previous?.Find(s.SlotId) is { Pinned: true } ? s with { Pinned = true } : s).ToList();
+            var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
+            {
+                { Pinned: true } => s with { Pinned = true },
+                { Held: true } => s with { Held = true },
+                _ => s,
+            }).ToList();
             return new AutoLayoutSolver().Solve(inputs, HullFor(design, style), style, previous);
         }
 
@@ -290,7 +295,7 @@ namespace Pulsar4X.Ships
         /// turned to <paramref name="rotationDeg"/> and pinned. A quarter turn from the current rotation swaps the footprint's length and width.
         /// Nothing else moves. Null when the layout has no such slot.
         /// </summary>
-        public static ShipLayout? WithPinned(ShipLayout layout, string slotId, double x, double y, int rotationDeg)
+        public static ShipLayout? WithPinned(ShipLayout layout, string slotId, double x, double y, int rotationDeg, double? tiltDeg = null)
         {
             if (!LayoutRules.IsValidRotation(rotationDeg))
                 throw new ArgumentOutOfRangeException(nameof(rotationDeg), rotationDeg, "Rotation must be 0, 90, 180 or 270.");
@@ -307,8 +312,10 @@ namespace Pulsar4X.Ships
             {
                 RectM = rect,
                 RotationDeg = rotationDeg,
+                TiltDeg = tiltDeg ?? slot.TiltDeg,
                 Side = LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
                 Pinned = true,
+                Held = false,
             };
             return layout with { Slots = layout.Slots.Select(s => ReferenceEquals(s, slot) ? moved : s).ToList() };
         }
@@ -428,12 +435,13 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static bool NudgeSlot(ShipDesign design, string slotId, double dx, double dy, ModDataStore? data, bool mirror = true)
         {
-            var slot = design.Layout?.Find(slotId);
+            var before = design.Layout;
+            var slot = before?.Find(slotId);
             if (slot == null)
                 return false;
-            string? twin = mirror ? MirrorTwinOf(design.Layout!, slotId) : null;
+            string? twin = mirror ? MirrorTwinOf(before!, slotId) : null;
             MoveSlot(design, slotId, twin, slot.RectM.Centre.X + dx, slot.RectM.Centre.Y + dy);
-            design.RefreshLayout(data);
+            Settle(design, before!, new[] { slotId }, data);
             return true;
         }
 
@@ -462,7 +470,7 @@ namespace Pulsar4X.Ships
         /// <summary>
         /// The obvious spots along the ship for slot <paramref name="slotId"/>'s centre X, sorted aft to fore (designer snap buttons):
         /// against every other slot (its mirror twin, the rest of its stack (<see cref="StackOf"/>) and anything mounted on them left
-        /// out) just in front of it, our front edge in line
+        /// out; for a part inside the armour, only the other inside parts) just in front of it, our front edge in line
         /// with its front edge, our centre on its centre, our back edge in line with its back edge, and just behind it, the gap
         /// being the style's bulkhead gap; and the middle of the hull's length.
         /// </summary>
@@ -480,6 +488,10 @@ namespace Pulsar4X.Ships
             foreach (var other in layout.Slots)
             {
                 if (together.Contains(other.SlotId) || other.MountedOnSlotId != null && together.Contains(other.MountedOnSlotId))
+                    continue;
+                // A part inside the armour snaps against the other inside parts only: the guns and sensors on the armour move
+                // with the hull's shape, so chasing them would never end at the front (designer overhaul point 7).
+                if (slot.Side == SlotSide.Inside && other.Side != SlotSide.Inside)
                     continue;
                 var r = other.RectM;
                 stops.Add(r.MaxX + gap + half);
@@ -580,22 +592,50 @@ namespace Pulsar4X.Ships
         /// False when there is no further stop that way (nothing moves).
         /// </summary>
         public static bool SnapAlong(ShipDesign design, string slotId, bool fore, ModDataStore? data, bool mirror = true)
+            => SnapAlong(design, slotId, fore, data, mirror, EndStepM, out _);
+
+        /// <summary>How far Fore (Aft) moves the front (rear) part, with no part further that way (designer overhaul point 7), metres.</summary>
+        public const double EndStepM = 1.0;
+
+        /// <summary>The end step with Ctrl held, metres.</summary>
+        public const double FineEndStepM = 0.25;
+
+        /// <summary>
+        /// <see cref="SnapAlong(ShipDesign, string, bool, ModDataStore?, bool)"/>, saying what it did in <paramref name="message"/>. With
+        /// no stop further that way (the front part's Fore, the rear part's Aft) the part steps <paramref name="endStepM"/> further
+        /// instead, past the end, and the armour follows it (designer overhaul point 7); with a step of 0 nothing moves. The other
+        /// parts stay where they are unless the move overlaps them (<see cref="Settle"/>).
+        /// </summary>
+        public static bool SnapAlong(ShipDesign design, string slotId, bool fore, ModDataStore? data, bool mirror, double endStepM, out string message)
         {
             var layout = design.Layout;
             var slot = layout?.Find(slotId);
+            message = "";
             if (slot == null)
                 return false;
             double x = slot.RectM.Centre.X;
             var stops = AlongStops(design, layout!, slotId);
             double? next = fore ? stops.Where(s => s > x + SnapStepToleranceM).Cast<double?>().FirstOrDefault()
                 : stops.Where(s => s < x - SnapStepToleranceM).Cast<double?>().LastOrDefault();
-            if (next == null)
+            string way = fore ? "fore" : "aft";
+            if (next != null)
+                message = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Moved {0} {1:0.##} m to the next spot against a part.", way, Math.Abs(next.Value - x));
+            else if (endStepM > 0)
+            {
+                next = x + (fore ? endStepM : -endStepM);
+                message = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "No part further {0}: stepped {1:0.##} m past the {2}; the armour follows.", way, endStepM, fore ? "nose end" : "stern end");
+            }
+            else
+            {
+                message = $"No part further {way}: nothing to snap to.";
                 return false;
+            }
             MoveSlot(design, slotId, mirror ? MirrorTwinOf(layout!, slotId) : null, next.Value, slot.RectM.Centre.Y);
             if (mirror)
                 foreach (var other in StackOf(layout!, slotId).Where(id => id != slotId).Select(id => layout!.Find(id)!))
                     design.PinSlot(other.SlotId, next.Value, other.RectM.Centre.Y, other.RotationDeg);
-            design.RefreshLayout(data);
+            Settle(design, layout!, StackOf(layout!, slotId), data);
             return true;
         }
 
@@ -606,9 +646,14 @@ namespace Pulsar4X.Ships
         /// stop that way.
         /// </summary>
         public static bool SnapAcross(ShipDesign design, string slotId, bool outward, ModDataStore? data, bool mirror = true)
+            => SnapAcross(design, slotId, outward, data, mirror, out _);
+
+        /// <summary><see cref="SnapAcross(ShipDesign, string, bool, ModDataStore?, bool)"/>, saying what it did in <paramref name="message"/>.</summary>
+        public static bool SnapAcross(ShipDesign design, string slotId, bool outward, ModDataStore? data, bool mirror, out string message)
         {
             var layout = design.Layout;
             var slot = layout?.Find(slotId);
+            message = "";
             if (slot == null)
                 return false;
             double y = Math.Abs(slot.RectM.Centre.Y);
@@ -620,9 +665,14 @@ namespace Pulsar4X.Ships
             double? next = outward ? stops.Where(s => s > y + SnapStepToleranceM).Cast<double?>().FirstOrDefault()
                 : stops.Where(s => s < y - SnapStepToleranceM).Cast<double?>().LastOrDefault();
             if (next == null)
+            {
+                message = outward ? "Already at the outermost spot: nothing further out to snap to."
+                    : twin != null ? "Already as close to the centreline as its mirror twin allows." : "Already on the centreline.";
                 return false;
+            }
+            message = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Moved {0} {1:0.##} m.", outward ? "out" : "in", Math.Abs(next.Value - y));
             MoveSlot(design, slotId, twin, slot.RectM.Centre.X, side * next.Value);
-            design.RefreshLayout(data);
+            Settle(design, layout!, new[] { slotId }, data);
             return true;
         }
 
@@ -637,12 +687,13 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId = null)
         {
-            var dropped = design.Layout?.Find(slotId);
+            var before = design.Layout;
+            var dropped = before?.Find(slotId);
             if (dropped == null)
                 return false;
             if (twinId != null)
                 MoveSlot(design, slotId, twinId, dropped.RectM.Centre.X, dropped.RectM.Centre.Y);
-            design.RefreshLayout(data);
+            Settle(design, before!, new[] { slotId }, data);
             if (!snap)
                 return true;
             var inputs = SlotInputs(design, data);
@@ -668,7 +719,7 @@ namespace Pulsar4X.Ships
                         var twin = twinId != null ? design.Layout.Find(twinId) : null;
                         if (twin != null)
                             design.PinSlot(twin.SlotId, twin.RectM.Centre.X, twin.RectM.Centre.Y, LayoutRules.RotationFor(natural, LayoutRules.MirrorFace(face)));
-                        design.RefreshLayout(data);
+                        Settle(design, before!, new[] { slotId }, data);
                         slot = design.Layout.Find(slotId)!;
                     }
                 }
@@ -676,10 +727,158 @@ namespace Pulsar4X.Ships
                 if (to == null || to.Value.Centre == slot.RectM.Centre)
                     break;
                 MoveSlot(design, slotId, twinId, to.Value.Centre.X, to.Value.Centre.Y);
-                design.RefreshLayout(data);
+                Settle(design, before!, new[] { slotId }, data);
             }
             return true;
         }
+
+        /// <summary>
+        /// Designer overhaul Q4 (stable layout): after the player moved or turned a part, every other part stays where it is unless it
+        /// truly has to move. The moved parts are those named in <paramref name="movedIds"/> and every slot placed differently from
+        /// <paramref name="before"/> (its twin, its stack, the copies on its decks). A part one of them now overlaps is pushed along
+        /// the ship, away from it, just clear, with its twin, stack and the parts mounted on it (and in turn anything that push
+        /// overlaps); a pinned part is never pushed. Every part that was not moved is then held (<see cref="SlotPlacement.Held"/>) and
+        /// the armour wrapped round them all. An outer part the move leaves with a new error (buried by the armour that followed, or
+        /// its arc blocked) is let go and placed again by the solver, kept only when that gives fewer errors.
+        /// </summary>
+        public static void Settle(ShipDesign design, ShipLayout before, IEnumerable<string> movedIds, ModDataStore? data)
+        {
+            var layout = design.Layout;
+            if (layout == null)
+                return;
+            var style = StyleFor(design);
+            var settings = style.ApplyTo(LayoutSettings.Default);
+            double gap = Math.Max(0, settings.InternalSpacingM);
+            var slots = layout.Slots.ToDictionary(s => s.SlotId, StringComparer.Ordinal);
+            var moved = new HashSet<string>(movedIds.Where(slots.ContainsKey), StringComparer.Ordinal);
+            foreach (var s in layout.Slots)
+            {
+                var b = before.Find(s.SlotId);
+                if (b == null || !b.RectM.Equals(s.RectM) || b.RotationDeg != s.RotationDeg || b.TiltDeg != s.TiltDeg)
+                    moved.Add(s.SlotId);
+            }
+
+            // A part's group: its stack and deck copies, its mirror twin, and the parts mounted on any of them.
+            List<string> GroupOf(string id)
+            {
+                var current = layout with { Slots = slots.Values.ToList() };
+                var group = new HashSet<string>(StackOf(current, id), StringComparer.Ordinal) { id };
+                var self = slots[id];
+                foreach (var o in slots.Values.Where(o => o.ComponentDesignId == self.ComponentDesignId && (o.RectM.Centre - self.RectM.Centre).Length <= MirrorToleranceM))
+                    group.Add(o.SlotId);
+                if (MirrorTwinOf(current, id) is { } twin)
+                {
+                    group.Add(twin);
+                    foreach (var t in StackOf(current, twin))
+                        group.Add(t);
+                }
+                foreach (var o in slots.Values.Where(o => o.MountedOnSlotId != null && group.Contains(o.MountedOnSlotId)).ToList())
+                    group.Add(o.SlotId);
+                return group.ToList();
+            }
+            bool Overlap(SlotPlacement a, SlotPlacement b)
+                => a.RectM.OverlapArea(b.RectM) > settings.AreaToleranceM2 && a.SharesHeightWith(b)
+                   && a.MountedOnSlotId != b.SlotId && b.MountedOnSlotId != a.SlotId;
+
+            var pushers = new List<string>(moved.OrderBy(id => id, StringComparer.Ordinal));
+            var settled = new HashSet<string>(moved, StringComparer.Ordinal);
+            for (int round = 0; round < 4 * slots.Count + 8; round++)
+            {
+                SlotPlacement? by = null, hit = null;
+                foreach (var p in pushers)
+                {
+                    hit = slots.Values.Where(o => !settled.Contains(o.SlotId) && !o.Pinned && Overlap(slots[p], o))
+                        .OrderBy(o => o.SlotId, StringComparer.Ordinal).FirstOrDefault();
+                    if (hit != null)
+                    {
+                        by = slots[p];
+                        break;
+                    }
+                }
+                if (hit == null || by == null)
+                    break;
+                var group = GroupOf(hit.SlotId);
+                if (group.Any(id => slots[id].Pinned && !moved.Contains(id)))
+                {
+                    settled.UnionWith(group); // something in it is pinned: it stays, overlapping, and the check says so
+                    continue;
+                }
+                bool foreward = hit.RectM.Centre.X >= by.RectM.Centre.X;
+                double dx = foreward ? by.RectM.MaxX + gap - hit.RectM.MinX : by.RectM.MinX - gap - hit.RectM.MaxX;
+                foreach (var id in group.Where(id => !moved.Contains(id)))
+                {
+                    var o = slots[id];
+                    slots[id] = o with { RectM = new RectM(o.RectM.Centre.X + dx, o.RectM.Centre.Y, o.RectM.Length, o.RectM.Width) };
+                    settled.Add(id);
+                    pushers.Add(id);
+                }
+            }
+
+            // Everything not moved is held where it is now; the solve wraps the armour round them all.
+            design.Layout = layout with
+            {
+                Slots = layout.Slots.Select(s => slots[s.SlotId] is var o && (o.Pinned || moved.Contains(s.SlotId)) ? o with { Held = false } : o with { Held = true }).ToList(),
+            };
+            design.RefreshLayout(data);
+
+            // An outer part left with a new error is let go and placed again, when that helps.
+            var inputs = SlotInputs(design, data);
+            var validator = new LayoutValidator();
+            var old = validator.Validate(before, inputs, style).Errors.Select(e => (e.Code, e.SlotId)).ToHashSet();
+            var settledLayout = design.Layout!;
+            var now = validator.Validate(settledLayout, inputs, style).Errors;
+            var kinds = inputs.ToDictionary(i => i.SlotId, i => LayoutRules.ClassifyKind(i), StringComparer.Ordinal);
+            var release = now.Where(e => !old.Contains((e.Code, e.SlotId)) && settledLayout.Find(e.SlotId) is { Held: true }
+                                         && kinds.TryGetValue(e.SlotId, out var k) && k != LayoutMountKind.Internal)
+                .Select(e => e.SlotId).ToHashSet(StringComparer.Ordinal);
+            if (release.Count == 0)
+                return;
+            design.Layout = settledLayout with { Slots = settledLayout.Slots.Select(s => release.Contains(s.SlotId) ? s with { Held = false } : s).ToList() };
+            design.RefreshLayout(data);
+            if (validator.Validate(design.Layout!, inputs, style).Errors.Count >= now.Count)
+                design.Layout = settledLayout;
+        }
+
+        /// <summary>
+        /// Turns slot <paramref name="slotId"/> to <paramref name="angleDeg"/> (counter-clockwise; any angle, kept as a quarter turn
+        /// plus a tilt within -45..45, <see cref="SlotPlacement.TiltDeg"/>) about its centre and pins it; its mirror twin takes the mirror
+        /// angle unless <paramref name="mirror"/> is false. The other parts stay put unless it now overlaps them (<see cref="Settle"/>).
+        /// False when there is no such slot.
+        /// </summary>
+        public static bool TurnSlot(ShipDesign design, string slotId, double angleDeg, ModDataStore? data, bool mirror = true)
+        {
+            var before = design.Layout;
+            var slot = before?.Find(slotId);
+            if (slot == null)
+                return false;
+            var (quarter, tilt) = SplitAngle(angleDeg);
+            string? twin = mirror ? MirrorTwinOf(before!, slotId) : null;
+            design.PinSlot(slotId, slot.RectM.Centre.X, slot.RectM.Centre.Y, quarter, tilt);
+            if (twin != null && before!.Find(twin) is { } t)
+            {
+                var (tq, tt) = SplitAngle(-angleDeg);
+                design.PinSlot(twin, t.RectM.Centre.X, t.RectM.Centre.Y, tq, tt);
+            }
+            Settle(design, before!, new[] { slotId }, data);
+            return true;
+        }
+
+        /// <summary>An angle (degrees) as the nearest quarter turn (0, 90, 180 or 270) and the tilt left over (-45..45).</summary>
+        public static (int Quarter, double Tilt) SplitAngle(double angleDeg)
+        {
+            double a = angleDeg % 360;
+            if (a < 0)
+                a += 360;
+            int turns = (int)Math.Round(a / 90);
+            double tilt = a - turns * 90;
+            if (Math.Abs(tilt) < 1e-9)
+                tilt = 0;
+            return (turns % 4 * 90, tilt);
+        }
+
+        /// <summary><paramref name="layout"/> with every held slot (<see cref="SlotPlacement.Held"/>) let go (left where it is until the next solve).</summary>
+        public static ShipLayout WithUnheld(ShipLayout layout)
+            => layout.Slots.Any(s => s.Held) ? layout with { Slots = layout.Slots.Select(s => s.Held ? s with { Held = false } : s).ToList() } : layout;
 
         /// <summary><paramref name="layout"/> with the named slots unpinned (left where they are), or every slot when <paramref name="slotIds"/> is null.</summary>
         public static ShipLayout WithUnpinned(ShipLayout layout, IReadOnlyCollection<string>? slotIds)
