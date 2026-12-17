@@ -135,11 +135,14 @@ namespace Pulsar4X.Client.Rendering
         /// <paramref name="lightView"/> is the unit view direction toward the star ((0, 0, 0) lights it fully; a star itself passes
         /// the direction to the viewer, which gives its limb darkening). <paramref name="shade"/> darkens it further (the rings'
         /// shadow); <paramref name="haze"/> adds the air's haze over the ground near the limb and its glow above. With no <paramref name="texture"/> the sphere takes <paramref name="colour"/>;
-        /// <paramref name="textureWidth"/> is the texture's width in texels (for the detail noise).
+        /// <paramref name="textureWidth"/> is the texture's width in texels (for the detail noise). <paramref name="clouds"/> is a
+        /// whole-sphere cloud texture laid as the surface's (<see cref="CloudField"/>), drawn at <paramref name="cloudAlpha"/> over
+        /// the ground and under the detail tiles <paramref name="under"/> and <paramref name="over"/>.
         /// </summary>
         public void Draw(IntPtr renderer, IntPtr texture, int textureWidth, double cx, double cy, double radiusPx, int viewW, int viewH,
             in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, in SurfaceShade shade = default,
-            in LimbHaze haze = default, in DetailOverlay under = default, in DetailOverlay over = default)
+            in LimbHaze haze = default, in DetailOverlay under = default, in DetailOverlay over = default, IntPtr clouds = default,
+            float cloudAlpha = 0)
         {
             var inputs = new Inputs(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze);
             LastReused = inputs == _built;
@@ -156,6 +159,8 @@ namespace Pulsar4X.Client.Rendering
             SDL.RenderGeometry(renderer, texture, _verts, _vertexCount, _indices, _count);
             if (texture != IntPtr.Zero)
                 SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
+            if (clouds != IntPtr.Zero && cloudAlpha > 0)
+                DrawClouds(renderer, clouds, cloudAlpha);
             DrawOverlay(renderer, under);
             DrawOverlay(renderer, over);
             if (haze.Active)
@@ -192,6 +197,25 @@ namespace Pulsar4X.Client.Rendering
                 _overlay[v] = src;
             }
             SDL.RenderGeometry(renderer, overlay.Texture, _overlay, _vertexCount, _indices, _count);
+        }
+
+        /// <summary>The clouds over the grid drawn last: the same vertices, light and texture coordinates (wrapping in u, as the
+        /// surface's), see-through by <paramref name="alpha"/>.</summary>
+        void DrawClouds(IntPtr renderer, IntPtr clouds, float alpha)
+        {
+            if (_count == 0)
+                return;
+            if (_overlay.Length < _vertexCount)
+                _overlay = new SDL.Vertex[_verts.Length];
+            for (int v = 0; v < _vertexCount; v++)
+            {
+                var src = _verts[v];
+                src.Color.A = alpha;
+                _overlay[v] = src;
+            }
+            SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Clamp);
+            SDL.RenderGeometry(renderer, clouds, _overlay, _vertexCount, _indices, _count);
+            SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
         }
 
         // The haze over the grid (same positions, the air's colour, see-through) and the glow above the limb.

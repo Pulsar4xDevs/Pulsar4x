@@ -124,7 +124,7 @@ namespace Pulsar4X.Client
                     ship.SetDataBlob(orbit);
             }
 
-            IEnumerable<int> Both(string name, Entity focus, float zoom, int settle = 240)
+            IEnumerable<int> Both(string name, Entity focus, float zoom, int settle = 600)
             {
                 foreach (bool photo in new[] { true, false })
                 {

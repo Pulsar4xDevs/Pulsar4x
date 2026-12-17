@@ -35,7 +35,8 @@ namespace Pulsar4X.Client
         SphereDrawer? _drawer;
         SpherePatch? _patch;
         float[]? _lumps;
-        BodyDetailTiles? _detailTiles;
+        // The close-up detail tiles: of the generated look, and of the premade picture (an Earth-like body's only).
+        BodyDetailTiles? _detailTiles, _photoTiles;
         // A comet's coma and tails (null for other bodies), and whether its orbit runs retrograde (the dust tail bends the other way).
         readonly CometTail? _cometTail;
         readonly bool _retrograde;
@@ -322,19 +323,42 @@ namespace Pulsar4X.Client
             return t * t * (3 - 2 * t);
         }
 
-        // Map-zoom item 7: the generated surface's detail tile round the middle of the view, faded in with the zoom.
-        (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes)
+        // Map-zoom item 7: the surface's detail tile round the middle of the view, faded in with the zoom. A rocky or small body's
+        // generated look only; an Earth-like body's (clouds, or a land/sea mask) also of its premade picture, with a fine coast
+        // and clouds (Earth detail job).
+        (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
+            bool generated)
         {
             double weight = DetailTileWeight(radius);
             if (weight <= 0 || _surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surfaceParams)
                 return (default, default);
-            if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
+            var clouds = CloudField.Has(surfaceParams) ? CloudField.For(surfaceParams.Seed) : null;
+            bool earthLike = clouds != null || _maskPath != null;
+            if (!generated && (_maskPath == null || _texturePath == null))
                 return (default, default);
             var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
             double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
             double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
-            _detailTiles ??= new BodyDetailTiles();
-            return _detailTiles.Get(renderer, surface, BodyDetailTiles.BoundsFor(lat, lon, halfAngle), weight);
+            var bounds = BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
+            var coast = _maskPath != null ? EarthDetail.TryCoast(_maskPath, surfaceParams.Seed) : null;
+            if (!generated)
+            {
+                if (coast == null || EarthDetail.TryPhoto(_texturePath!) is not { } photo)
+                    return (default, default);
+                _photoTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, clouds, b), bounds, weight);
+            }
+            if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
+                return (default, default);
+            if (!earthLike)
+            {
+                _detailTiles ??= new BodyDetailTiles();
+                return _detailTiles.Get(renderer, surface, bounds, weight);
+            }
+            if (_maskPath != null && coast == null)
+                return (default, default);
+            _detailTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, clouds, b), bounds, weight);
         }
 
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
@@ -374,8 +398,12 @@ namespace Pulsar4X.Client
             if (!small && radius >= MapLod.PatchMinPx || radius >= HugeRadiusPx)
             {
                 _patch ??= new SpherePatch();
-                var (under, over) = generated ? DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes) : (default, default);
-                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over);
+                var (under, over) = DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes, generated);
+                // An Earth-like body's clouds over the whole sphere, faded in with the detail tiles (whose clouds are the same, finer).
+                double cloudAlpha = CloudField.Has(_surface) ? DetailTileWeight(radius) : 0;
+                var clouds = cloudAlpha > 0 ? cache.TryTexture(new BodySurfaceCache.Key(_surface, CloudField.TextureWidth, Clouds: true), renderer) : IntPtr.Zero;
+                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over,
+                    clouds, (float)cloudAlpha);
             }
             else
             {
