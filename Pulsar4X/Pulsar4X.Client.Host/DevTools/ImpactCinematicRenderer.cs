@@ -1020,7 +1020,7 @@ namespace Pulsar4X.Client
             }
             l.Y += fs + 3;
             Text(l, dim, help
-                ? "drag: orbit   right drag: pan   wheel: zoom (any of these turns the follow camera off)"
+                ? "drag: pan   right drag: orbit   wheel: zoom (any of these turns the follow camera off)"
                 : "Damage from DamageSim3D's closed-form model, unchanged; front timing worked out from it (see colony-impact.md 4.1).");
 
             // A scale bar for the distance at the target.

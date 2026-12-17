@@ -357,7 +357,12 @@ public sealed record NewtonMoveView(
     Vec3 CurrentVectorMps,
     Vec3 ManeuverDeltaVMps,
     double ThrustNewtons,
-    OrbitView Trajectory) : IComponentView;
+    OrbitView Trajectory) : IComponentView
+{
+    /// <summary>The engine is firing now (a manoeuvre is set and its time has come): the map draws the plume only then.
+    /// View data only.</summary>
+    public bool Burning { get; init; }
+}
 
 /// <summary>Simplified newtonian movement: the current trajectory around the SOI parent.</summary>
 public sealed record NewtonSimpleMoveView(
@@ -421,6 +426,10 @@ public sealed record BodyView(
 {
     /// <summary>Bond albedo, 0 to 1 (the share of starlight the body reflects); drives how bright the map draws it.</summary>
     public double Albedo { get; init; }
+
+    /// <summary>The direction the north pole leans toward, degrees in the map plane from +X (<see cref="Surfaces.BodySpin"/>),
+    /// worked out from the body's orbit; with the axial tilt and day length it sets how the map's globe turns.</summary>
+    public double PoleAzimuthDeg { get; init; }
 }
 
 /// <summary>
@@ -434,6 +443,9 @@ public sealed record BodySurfaceView(Surfaces.BodySurfaceParams Params) : ICompo
     public string? TexturePath { get; init; }
     /// <summary>A land/sea mask the generated surface follows (absolute path); null when the body has none.</summary>
     public string? MaskPath { get; init; }
+
+    /// <summary>The body's rings (map-zoom item 6), or null; visual only.</summary>
+    public Surfaces.BodyRings? Rings { get; init; }
 }
 
 /// <summary>A body's atmosphere; gas names are pre-resolved from game static data.</summary>
@@ -466,6 +478,12 @@ public sealed record StarView(
 
     /// <summary>Peak emission wavelength from Wien's law, nanometers.</summary>
     public double PeakWavelengthNm { get; init; }
+
+    /// <summary>A premade surface picture for the map's close-up (absolute path; null: generated from the star's type).</summary>
+    public string? TexturePath { get; init; }
+
+    /// <summary>The seed of the star's generated surface (granulation, spots).</summary>
+    public int SurfaceSeed { get; init; }
 }
 
 /// <summary>

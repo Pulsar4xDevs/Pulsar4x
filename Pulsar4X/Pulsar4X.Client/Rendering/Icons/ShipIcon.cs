@@ -150,7 +150,7 @@ namespace Pulsar4X.Client
             {
                 _outlineShapes = new[]
                 {
-                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY), Color = colour }
+                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY), Color = colour }
                 };
             }
             else
@@ -163,14 +163,14 @@ namespace Pulsar4X.Client
                     var runColour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend * run.Brightness) };
                     _outlineShapes[i] = new Shape
                     {
-                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
                         Color = runColour,
                     };
                 }
             }
 
-            _cos = Math.Cos(_lastHeading);
-            _sin = Math.Sin(_lastHeading);
+            _cos = Math.Cos(_lastHeading + camera.Azimuth);
+            _sin = Math.Sin(_lastHeading + camera.Azimuth);
             _ppm = ppm;
             _yScale = camera.TiltScaleY;
             _cx = centre.X;
@@ -197,10 +197,12 @@ namespace Pulsar4X.Client
                 && _modelSource?.Invoke() is { } model)
             {
                 _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
-                var (lx, ly) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+                var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
-                _model3D.Build(lengthPx >= MapLod.ShipFineMinPx ? model.Fine : model.Coarse, _lastHeading, ppm, centre.X, centre.Y,
+                _model3D.Build(lengthPx >= MapLod.ShipFineMinPx ? model.Fine : model.Coarse, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D);
+                // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
+                TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
 
             if (_breaches != null)
@@ -643,6 +645,13 @@ namespace Pulsar4X.Client
         List<double>? _spine;
         // Missile frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
         double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
+        // Map-zoom item 4: from MapLod.ShipModelMinPx long the missile is a 3D body (MissileModel), with its plume while the
+        // engine burns, fading in over the flat drawing.
+        MapLight? _light;
+        double _plumeLengthM;
+        Api.Mesh3D? _model;
+        ShipModelRenderer? _model3D;
+        double _blend3D;
 
         /// <summary>
         /// Snapshot constructor with the missile's body size in metres, tint, a nose-heading source and, when the snapshot has
@@ -651,8 +660,10 @@ namespace Pulsar4X.Client
         /// </summary>
         public ProjectileIcon(IPosition position, bool underThrust, double bodyLengthM, double bodyDiameterM,
             (byte r, byte g, byte b) tint, Func<double?>? headingSource, double[]? bodyOutlineM = null,
-            IReadOnlyList<double>? sectionSeamsM = null, IReadOnlyList<ExternalPartShape>? externalParts = null) : this(position, underThrust)
+            IReadOnlyList<double>? sectionSeamsM = null, IReadOnlyList<ExternalPartShape>? externalParts = null,
+            double thrustN = 0, MapLight? light = null) : this(position, underThrust)
         {
+            _light = light;
             if (bodyOutlineM != null && bodyOutlineM.Length >= 6)
             {
                 var (length, width) = TrueScaleOutline.Extent(bodyOutlineM);
@@ -672,6 +683,8 @@ namespace Pulsar4X.Client
             }
             _tint = tint;
             _headingSource = headingSource;
+            if (underThrust && _body != null)
+                _plumeLengthM = MissileModel.PlumeLengthM(TrueScaleOutline.Extent(_body).widthM, thrustN);
         }
 
         void BasicShape()
@@ -747,6 +760,7 @@ namespace Pulsar4X.Client
             _outlineShapes = null;
             _blend = 0;
             _detail = 0;
+            _blend3D = 0;
             if (_body == null)
                 return;
             double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
@@ -776,7 +790,7 @@ namespace Pulsar4X.Client
             {
                 new Shape
                 {
-                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
                     Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
                 },
             };
@@ -784,19 +798,32 @@ namespace Pulsar4X.Client
             {
                 outline.Add(new Shape
                 {
-                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
                     Color = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha(220, blend) },
                 });
             }
             _outlineShapes = outline.ToArray();
 
-            _cos = Math.Cos(_lastHeading);
-            _sin = Math.Sin(_lastHeading);
+            _cos = Math.Cos(_lastHeading + camera.Azimuth);
+            _sin = Math.Sin(_lastHeading + camera.Azimuth);
             _ppm = ppm;
             _yScale = camera.TiltScaleY;
             _cx = centre.X;
             _cy = centre.Y;
             _detail = HullDetail.Blend(_bodyLengthM * ppm);
+
+            double lengthPx = _bodyLengthM * ppm;
+            if (lengthPx >= MapLod.ShipModelMinPx
+                && camera.IsOnScreen((float)(centre.X - 2 * lengthPx), (float)(centre.Y - 2 * lengthPx), (float)(4 * lengthPx), (float)(4 * lengthPx), 0))
+            {
+                _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
+                _model ??= MissileModel.WithPlume(_body, _plumeLengthM);
+                var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
+                _model3D ??= new ShipModelRenderer();
+                _model3D.Build(_model, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly,
+                    (170, 174, 182), _tint, (float)_blend3D);
+                TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
+            }
 
             _mesh ??= HullMesh.For(_body);
             _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
@@ -861,14 +888,19 @@ namespace Pulsar4X.Client
                 return;
             SDL.GetRenderDrawBlendMode(renderer, out var oldMode);
             SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
-            SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
-            if (_detail > 0)
+            if (_blend3D < 1)
             {
-                double a = _blend * _detail;
-                DrawSegments(renderer, camera, _seams, (28, 30, 36), TrueScaleOutline.ScaleAlpha(140, a));
-                DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
-                DrawParts(renderer, camera);
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
+                if (_detail > 0)
+                {
+                    double a = _blend * _detail;
+                    DrawSegments(renderer, camera, _seams, (28, 30, 36), TrueScaleOutline.ScaleAlpha(140, a));
+                    DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
+                    DrawParts(renderer, camera);
+                }
             }
+            if (_blend3D > 0)
+                _model3D!.Draw(renderer);
             SDL.SetRenderDrawBlendMode(renderer, oldMode);
         }
 

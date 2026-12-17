@@ -21,6 +21,11 @@ namespace Pulsar4X.Client
         float _mouseY = 0;
 
         internal bool IsGrabbingMap = false;
+        /// <summary>True when the right button's last press turned the view (a drag past the click threshold, while the pinned
+        /// object was 3D): its release then opens no object menu.</summary>
+        internal bool LastRightWasDrag;
+        /// <summary>Set while the right button is down once a drag has turned the view.</summary>
+        internal bool RightDragTurned;
         internal float MouseFrameIncrementX;
         internal float MouseFrameIncrementY;
 
@@ -94,43 +99,150 @@ namespace Pulsar4X.Client
         /// <summary>Pixels per AU at maximum zoom-out. Prevents coordinates overflowing.</summary>
         public const double MinZoomLevel = 1e-2;
 
-        // ----- tilt (docs/plans/map-3d.md §2.7) -----
+        // ----- tilt and turn (docs/plans/map-3d.md §2.7; map-zoom items 1 and 2) -----
 
-        /// <summary>Zoom (pixels per AU) at which the camera starts to tilt: about where Earth turns from a disc into a sphere
-        /// (MapLod.BodySphereMinPx). First guess, tuned by eye.</summary>
-        public const double TiltStartZoom = 1e6;
-        /// <summary>Zoom at which the tilt is full: Earth is several screens across, and a ship is still an icon.</summary>
-        public const double TiltFullZoom = 1e8;
         /// <summary>The full tilt, degrees from straight down.</summary>
         public const double MaxTiltDegrees = 55;
+        /// <summary>The most the player can tilt the view by dragging, degrees from straight down.</summary>
+        public const double MaxUserTiltDegrees = 85;
+        /// <summary>How long the tilt takes to come in or go away when the pinned object turns 3D or stops being 3D (a pin
+        /// switch, or a zoom across its render distance), seconds.</summary>
+        public const double TiltEaseSeconds = 0.5;
+        /// <summary>Radians of view turn (and of tilt) per pixel of right drag.</summary>
+        public const double OrbitRadiansPerPixel = 0.006;
 
         /// <summary>When false the map stays straight top-down at every zoom (the "Tilt the map when zoomed in" setting).</summary>
         public bool AutoTilt { get; set; } = true;
 
         /// <summary>
-        /// The camera's tilt from straight down at a zoom: 0 up to <see cref="TiltStartZoom"/>, rising smoothly (a smoothstep in
-        /// log zoom) to <see cref="MaxTiltDegrees"/> at <see cref="TiltFullZoom"/>, radians. A view effect only: the world stays
-        /// on the z = 0 plane and nothing in the game changes.
+        /// The zoom (pixels per AU) from which the pinned object is drawn in 3D: its render distance (<see cref="Rendering.MapLod.RenderZoom"/>);
+        /// 0 when nothing is pinned or the pinned object has no 3D look. Set each frame by the map.
         /// </summary>
-        public static double TiltForZoom(double zoom)
-        {
-            if (!(zoom > TiltStartZoom))
-                return 0;
-            double t = Math.Clamp(Math.Log(zoom / TiltStartZoom) / Math.Log(TiltFullZoom / TiltStartZoom), 0, 1);
-            return t * t * (3 - 2 * t) * MaxTiltDegrees * Math.PI / 180;
-        }
+        public double RenderZoom { get; set; }
 
-        /// <summary>The tilt now, radians (0 when <see cref="AutoTilt"/> is off).</summary>
-        public double TiltRad => AutoTilt ? TiltForZoom(ZoomLevel) : 0;
+        /// <summary>True while the pinned object is within its render distance (drawn in 3D): the view tilts, and a right drag turns it.</summary>
+        public bool PinnedIs3D => IsPinnedToEntity && RenderZoom > 0 && ZoomLevel >= RenderZoom;
+
+        // The tilt's ease: from _easeFrom to _easeTo (0: top-down, 1: the 3D view) over TiltEaseSeconds.
+        double _easeFrom, _easeTo, _easeT = TiltEaseSeconds, _ease;
+        // The player's turn about the map's normal and their change to the tilt (right drag), radians.
+        double _azimuth, _userTilt;
+
+        /// <summary>How far the view is into its 3D look, 0 (top-down, north up) to 1 (tilted and turned), eased over
+        /// <see cref="TiltEaseSeconds"/>.</summary>
+        public double ViewBlend => AutoTilt ? _ease : 0;
+
+        /// <summary>The 3D look's tilt before easing: <see cref="MaxTiltDegrees"/> plus the player's change, radians.</summary>
+        public double FullTiltRad => Math.Clamp(MaxTiltDegrees * Math.PI / 180 + _userTilt, 0, MaxUserTiltDegrees * Math.PI / 180);
+
+        /// <summary>The tilt now, radians: 0 (straight down) unless the pinned object is drawn in 3D, then <see cref="FullTiltRad"/>,
+        /// eased in and out over <see cref="TiltEaseSeconds"/>. A view effect only: the world stays on the z = 0 plane.</summary>
+        public double TiltRad => ViewBlend * FullTiltRad;
 
         public double TiltDegrees => TiltRad * 180 / Math.PI;
 
+        /// <summary>The view's turn about the map's normal, radians (counter-clockwise on screen): the player's right-drag turn,
+        /// eased back to north-up with the tilt.</summary>
+        public double Azimuth => ViewBlend * _azimuth;
+
+        /// <summary>The player's turn and tilt change before easing (for tests and the autotest).</summary>
+        public (double Azimuth, double Tilt) UserOrbit => (_azimuth, _userTilt);
+
+        /// <summary>
+        /// Moves the tilt's ease on by <paramref name="dtSeconds"/> toward the 3D view when the pinned object is within its render
+        /// distance (<see cref="PinnedIs3D"/>), else toward top-down. Called once a frame by the map after <see cref="RenderZoom"/>.
+        /// </summary>
+        public void AdvanceView(double dtSeconds)
+        {
+            double target = PinnedIs3D ? 1 : 0;
+            if (target != _easeTo)
+            {
+                _easeFrom = _ease;
+                _easeTo = target;
+                _easeT = 0;
+            }
+            _easeT = Math.Min(TiltEaseSeconds, _easeT + Math.Max(0, dtSeconds));
+            double t = _easeT / TiltEaseSeconds;
+            _ease = _easeFrom + (_easeTo - _easeFrom) * t * t * (3 - 2 * t);
+        }
+
+        /// <summary>Sets the view straight to its eased end (no ease), as for a fresh view.</summary>
+        public void SnapView()
+        {
+            _easeTo = _ease = PinnedIs3D ? 1 : 0;
+            _easeT = TiltEaseSeconds;
+        }
+
+        /// <summary>A right drag of (dx, dy) pixels: turns the view (dx) and tilts it (dy) about the pinned object, only while it is
+        /// drawn in 3D. Returns whether the view turned. Zoomed out (or not pinned) it does nothing.</summary>
+        public bool Orbit(double dxPixels, double dyPixels)
+        {
+            if (!PinnedIs3D || !AutoTilt)
+                return false;
+            _azimuth = Math.IEEERemainder(_azimuth + dxPixels * OrbitRadiansPerPixel, 2 * Math.PI);
+            double full = MaxTiltDegrees * Math.PI / 180;
+            _userTilt = Math.Clamp(_userTilt - dyPixels * OrbitRadiansPerPixel, -full, MaxUserTiltDegrees * Math.PI / 180 - full);
+            PanOccured?.Invoke(this, _camWorldPos_m);
+            return true;
+        }
+
+        /// <summary>
+        /// How far toward the viewer a point in the map plane is, metres (larger is nearer; 0 for every point when not tilted):
+        /// the view-frame Z of <see cref="MapFrames.WorldToView"/>, -(y turned by the azimuth)·sin(tilt), from the camera's point.
+        /// The view is orthographic, so this orders the map's things for drawing: a point outside a sphere is in front of it
+        /// exactly when its depth is above the sphere centre's (map-zoom item 3).
+        /// </summary>
+        public double ViewDepth(Orbital.Vector3 worldM)
+        {
+            double tilt = TiltRad;
+            if (tilt == 0)
+                return 0;
+            var cam = CameraWorldPosition;
+            double dx = worldM.X - cam.X, dy = worldM.Y - cam.Y;
+            double a = Azimuth;
+            double ry = a == 0 ? dy : dx * Math.Sin(a) + dy * Math.Cos(a);
+            return -ry * Math.Sin(tilt);
+        }
+
+        /// <summary>A map-plane direction turned by the view's <see cref="Azimuth"/> (as everything on the map is drawn).</summary>
+        public (double x, double y) TurnByAzimuth((double x, double y) d)
+        {
+            double a = Azimuth;
+            if (a == 0)
+                return d;
+            double c = Math.Cos(a), s = Math.Sin(a);
+            return (d.x * c - d.y * s, d.x * s + d.y * c);
+        }
+
+        /// <summary>Puts the player's turn and tilt change back to none.</summary>
+        public void ResetOrbit()
+        {
+            _azimuth = 0;
+            _userTilt = 0;
+        }
+
         /// <summary>
         /// How much the tilt shortens the map's Y on screen: cos of the tilt. The camera looks down on the z = 0 plane at an angle
-        /// with no perspective, so the plane's Y shrinks by this about the window's middle and X is unchanged; a sphere stays a
-        /// circle of its full radius, and an orbit ring becomes an ellipse.
+        /// with no perspective, so the plane's Y (after the turn) shrinks by this about the window's middle and X is unchanged;
+        /// a sphere stays a circle of its full radius, and an orbit ring becomes an ellipse.
         /// </summary>
         public double TiltScaleY => Math.Cos(TiltRad);
+
+        /// <summary>A map-plane offset (world X, Y) as a screen offset in the same units: turned by <see cref="Azimuth"/>, Y
+        /// shortened by the tilt and flipped (screen Y runs down).</summary>
+        public (double x, double y) PlaneToScreen(double dx, double dy)
+        {
+            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
+            return (dx * ca - dy * sa, -(dx * sa + dy * ca) * TiltScaleY);
+        }
+
+        /// <summary>The inverse of <see cref="PlaneToScreen"/>: a screen offset back to a map-plane offset.</summary>
+        public (double x, double y) ScreenToPlane(double sx, double sy)
+        {
+            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
+            double rx = sx, ry = -sy / TiltScaleY;
+            return (rx * ca + ry * sa, -rx * sa + ry * ca);
+        }
 
         /// <summary>
         /// Construct a new Camera class within the Graphic Control Viewport.
@@ -194,6 +306,9 @@ namespace Pulsar4X.Client
             PinnedEntityGuid = -1;
         }
 
+        /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>
+        internal void SetPinnedForTest(bool pinned) => IsPinnedToEntity = pinned;
+
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
         {
@@ -252,9 +367,10 @@ namespace Pulsar4X.Client
         public Orbital.Vector2 ViewCoordinateV2_m(Orbital.Vector2 worldCoord_m)
         {
             //we're converting to AU here because zoom works best at AU...
-            double x = (Distance.MToAU( worldCoord_m.X - CameraWorldPosition.X) * ZoomLevel + ViewPortCenter.X);
-            double y = -(Distance.MToAU(worldCoord_m.Y - CameraWorldPosition.Y) * ZoomLevel * TiltScaleY - ViewPortCenter.Y);
-            Orbital.Vector2 viewCoord = new Orbital.Vector2( x, y );
+            var cam = CameraWorldPosition;
+            var (sx, sy) = PlaneToScreen(Distance.MToAU(worldCoord_m.X - cam.X) * ZoomLevel, Distance.MToAU(worldCoord_m.Y - cam.Y) * ZoomLevel);
+            var c = ViewPortCenter;
+            Orbital.Vector2 viewCoord = new Orbital.Vector2(sx + c.X, sy + c.Y);
 
             return viewCoord;
         }
@@ -329,9 +445,10 @@ namespace Pulsar4X.Client
         /// <returns></returns>
         public Orbital.Vector3 WorldCoordinate_m(double viewCoordinateX, double viewCoordinateY)
         {
-            double x = (Distance.AuToMt(viewCoordinateX - ViewPortCenter.X) / ZoomLevel) + CameraWorldPosition.X;
-            double y = -((Distance.AuToMt(viewCoordinateY - ViewPortCenter.Y) / (ZoomLevel * TiltScaleY)) - CameraWorldPosition.Y);
-            return new Orbital.Vector3(x, y, 0);
+            var c = ViewPortCenter;
+            var cam = CameraWorldPosition;
+            var (dx, dy) = ScreenToPlane(viewCoordinateX - c.X, viewCoordinateY - c.Y);
+            return new Orbital.Vector3(Distance.AuToMt(dx / ZoomLevel) + cam.X, Distance.AuToMt(dy / ZoomLevel) + cam.Y, 0);
         }
 
         /// <summary>
@@ -395,8 +512,9 @@ namespace Pulsar4X.Client
         /// </summary>
         public void WorldOffset_m(double xOffset, double yOffset)
         {
-            _camWorldPos_m.X += (float)(xOffset * UniversalConstants.Units.MetersPerAu / ZoomLevel);
-            _camWorldPos_m.Y += (float)(-yOffset * UniversalConstants.Units.MetersPerAu / (ZoomLevel * TiltScaleY));
+            var (dx, dy) = ScreenToPlane(xOffset, yOffset);
+            _camWorldPos_m.X += dx * UniversalConstants.Units.MetersPerAu / ZoomLevel;
+            _camWorldPos_m.Y += dy * UniversalConstants.Units.MetersPerAu / ZoomLevel;
             PanOccured?.Invoke(this, _camWorldPos_m);
         }
 
@@ -414,8 +532,8 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>Sets the zoom and pans so the map point under (x, y) stays under it. The tilt changes with the zoom, so the
-        /// pan is worked out from the point itself rather than from the zoom ratio.</summary>
+        /// <summary>Sets the zoom and pans so the map point under (x, y) stays under it, worked out from the point itself (the
+        /// view is tilted and turned).</summary>
         void ZoomKeepingPixel(float zoom, double x, double y)
         {
             var before = WorldCoordinate_m(x, y);
@@ -446,16 +564,25 @@ namespace Pulsar4X.Client
         /// <returns>The zoom matrix.</returns>
         public Matrix GetZoomMatrix()
         {
-            var mirrorMatrix = Matrix.IDMirror(true, false);
-            var scaleMtx = Matrix.IDScale(ZoomLevel, ZoomLevel * TiltScaleY);
-            return mirrorMatrix * scaleMtx;
+            // A world (AU) vector to a screen offset: turned by the azimuth, Y shortened by the tilt and flipped.
+            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a), z = ZoomLevel, zy = ZoomLevel * TiltScaleY;
+            return Matrix.FromLinear(z * ca, -zy * sa, -z * sa, -zy * ca);
+        }
+
+        /// <summary>
+        /// The zoom matrix for points already flipped in Y (screen-style, as some move icons keep theirs): at no turn, a plain
+        /// scale of zoom by zoom times <see cref="TiltScaleY"/>.
+        /// </summary>
+        public Matrix GetZoomMatrixFlippedY()
+        {
+            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a), z = ZoomLevel, zy = ZoomLevel * TiltScaleY;
+            return Matrix.FromLinear(z * ca, -zy * sa, z * sa, zy * ca);
         }
 
         public Matrix GetPanMatrix()
         {
-            double x = (0 - CameraWorldPosition_AU.X) * ZoomLevel + ViewPortCenter.X;
-            double y = -((0 - CameraWorldPosition_AU.Y) * ZoomLevel * TiltScaleY - ViewPortCenter.Y);
-            return Matrix.IDTranslate(x, y);
+            var origin = ViewCoordinateV2_m(new Orbital.Vector2(0, 0));
+            return Matrix.IDTranslate(origin.X, origin.Y);
         }
 
         /// <summary>
@@ -472,6 +599,8 @@ namespace Pulsar4X.Client
                 //hash = hash * 23 + _camWorldPos_m.Z.GetHashCode();
                 hash = hash * 23 + ZoomLevel.GetHashCode();
                 hash = hash * 23 + AutoTilt.GetHashCode();
+                hash = hash * 23 + TiltRad.GetHashCode();
+                hash = hash * 23 + Azimuth.GetHashCode();
                 return hash;
             }
         }

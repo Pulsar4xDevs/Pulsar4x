@@ -11,8 +11,11 @@ namespace Pulsar4X.Colonies
 {
     /// <summary>
     /// Each colony's own place on its body's surface (docs/plans/colony-impact.md §2). The place is a latitude and longitude kept on
-    /// <see cref="ColonyInfoDB"/> (star system frame: latitude from the system's XY plane, longitude from its +X axis; the game
-    /// models no spin axis), and the colony's <see cref="PositionDB"/> is the body's radius along it, relative to the body.
+    /// <see cref="ColonyInfoDB"/>, on the body's turning surface (map-zoom item 9: latitude from its equator, longitude east from
+    /// its prime meridian, <see cref="Pulsar4X.Api.Surfaces.BodySpin"/>), and the colony's <see cref="PositionDB"/> is the body's
+    /// radius along it as the body has turned at the game time (<see cref="UpAt"/>), relative to the body: refreshed with the
+    /// orbits (<see cref="RefreshAll"/>) and worked out exactly when a state at a time is asked for. So a strike or a ship at a
+    /// colony goes where the map's marker is.
     /// </summary>
     public static class ColonySites
     {
@@ -46,7 +49,51 @@ namespace Pulsar4X.Colonies
                 : Pick(colony);
             info.SiteLatitudeDeg = lat;
             info.SiteLongitudeDeg = lon;
-            colony.GetDataBlob<PositionDB>().RelativePosition = Up(lat, lon) * radius;
+            var at = colony.Manager?.ManagerSubpulses?.StarSysDateTime;
+            colony.GetDataBlob<PositionDB>().RelativePosition = (at is { } now ? UpAt(info.PlanetEntity, lat, lon, now) : Up(lat, lon)) * radius;
+        }
+
+        /// <summary>The system-frame unit vector from <paramref name="body"/>'s centre to a site at <paramref name="latitudeDeg"/>,
+        /// <paramref name="longitudeDeg"/> at <paramref name="at"/>, the body turned by its spin (<see cref="BodyOrientation.SiteUp"/>).</summary>
+        public static Vector3 UpAt(Entity body, double latitudeDeg, double longitudeDeg, DateTime at)
+            => BodyOrientation.SiteUp(body, latitudeDeg, longitudeDeg, at);
+
+        /// <summary>The colony's position relative to its body at <paramref name="at"/> (its site turned with the body), or null
+        /// when it has no site or no body with a size.</summary>
+        public static Vector3? RelativePositionAt(Entity colony, DateTime at)
+        {
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.SiteLatitudeDeg is not { } lat || info.SiteLongitudeDeg is not { } lon
+                || info.PlanetEntity is not { } body || !body.TryGetDataBlob<MassVolumeDB>(out var mv))
+                return null;
+            return UpAt(body, lat, lon, at) * mv.RadiusInM;
+        }
+
+        /// <summary>The colony's velocity relative to its body: the ground turning about the body's pole at its spin rate.</summary>
+        public static Vector3 GroundVelocity(Entity body, Vector3 relativePosition)
+        {
+            double w = BodyOrientation.SpinRate(body);
+            if (w == 0)
+                return Vector3.Zero;
+            var pole = BodyOrientation.Pole(body);
+            return new Vector3(pole.Y * relativePosition.Z - pole.Z * relativePosition.Y,
+                pole.Z * relativePosition.X - pole.X * relativePosition.Z,
+                pole.X * relativePosition.Y - pole.Y * relativePosition.X) * w;
+        }
+
+        /// <summary>Moves every sited colony in <paramref name="manager"/> to where its site has turned at <paramref name="at"/>.
+        /// Returns how many moved.</summary>
+        public static int RefreshAll(EntityManager manager, DateTime at)
+        {
+            int moved = 0;
+            foreach (var colony in manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            {
+                if (RelativePositionAt(colony, at) is { } p && colony.TryGetDataBlob<PositionDB>(out var pos))
+                {
+                    pos.RelativePosition = p;
+                    moved++;
+                }
+            }
+            return moved;
         }
 
         /// <summary>The unit vector from a body's centre to <paramref name="latitudeDeg"/>, <paramref name="longitudeDeg"/>.</summary>
@@ -74,10 +121,12 @@ namespace Pulsar4X.Colonies
             {
                 foreach (var other in colony.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                 {
-                    if (other.Id == colony.Id || other.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id != body.Id
-                        || !other.TryGetDataBlob<PositionDB>(out var pos) || pos.RelativePosition.Length() <= 0)
+                    var otherInfo = other.GetDataBlob<ColonyInfoDB>();
+                    if (other.Id == colony.Id || otherInfo.PlanetEntity?.Id != body.Id
+                        || otherInfo.SiteLatitudeDeg is not { } otherLat || otherInfo.SiteLongitudeDeg is not { } otherLon)
                         continue;
-                    others.Add(Vector3.Normalise(pos.RelativePosition));
+                    // Compared on the body's surface (its own latitude and longitude), not where the sites have turned to.
+                    others.Add(Up(otherLat, otherLon));
                 }
             }
 

@@ -95,13 +95,15 @@ public static class DoomAsteroidStrike
             .ToList();
         var results = new List<DoomColonyResult>(colonies.Count);
         // For the cinematic: the impact point's own east-north frame, and every colony's cells at the colony's bearing from it.
-        var impactPatch = ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up);
+        var pole = Pulsar4X.Galaxy.BodyOrientation.Pole(target);
+        var impactPatch = ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up, new Vec3d(pole.X, pole.Y, pole.Z));
         var cells = new List<CinematicCell>();
         foreach (var colony in colonies)
         {
             var info = colony.GetDataBlob<ColonyInfoDB>();
             long before = info.Population.Values.Sum();
-            var patch = ColonySurfacePatch.Of(colony);
+            // The colony's site as the body has turned at the impact, as the impact point is (map-zoom item 9).
+            var patch = ColonySurfacePatch.Of(colony, doom.PredictedImpactDate);
             double cos = Math.Clamp(patch.Up.Dot(up), -1, 1);
             double distance = Math.Acos(cos) * patch.BodyRadiusM;
             // The impact point in the colony's east-north frame: along the great circle towards it.
@@ -193,7 +195,7 @@ public static class DoomAsteroidStrike
         var up = ImpactPoint(asteroid, target, at);
         if (doom.ImpactLatitudeDeg is { } lat && doom.ImpactLongitudeDeg is { } lon)
         {
-            var site = ColonySites.Up(lat, lon);
+            var site = ColonySites.UpAt(target, lat, lon, at);
             up = new Vec3d(site.X, site.Y, site.Z);
         }
         double radius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;

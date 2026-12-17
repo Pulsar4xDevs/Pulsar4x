@@ -24,8 +24,9 @@ public sealed record ColonySurfacePatch(int BodyId, string BodyName, double Body
     /// <summary>Gravity used when the body gives none, m/s².</summary>
     public const double DefaultGravityMs2 = 9.81;
 
-    /// <summary>The patch of <paramref name="colony"/> on its body.</summary>
-    public static ColonySurfacePatch Of(Entity colony)
+    /// <summary>The patch of <paramref name="colony"/> on its body, its site where the body has turned it at <paramref name="at"/>
+    /// (the colony's time when null).</summary>
+    public static ColonySurfacePatch Of(Entity colony, DateTime? at = null)
     {
         var body = colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : null;
         if (body == null || !body.TryGetDataBlob<MassVolumeDB>(out var mv))
@@ -33,6 +34,13 @@ public sealed record ColonySurfacePatch(int BodyId, string BodyName, double Body
         double g = body.TryGetDataBlob<SystemBodyInfoDB>(out var bodyInfo) && bodyInfo.Gravity > 0 && double.IsFinite(bodyInfo.Gravity)
             ? bodyInfo.Gravity : DefaultGravityMs2;
         var up = new Vec3d(0, 0, 1);
+        // A sited colony: where its site has turned to now, east and north by the body's own pole (map-zoom item 9).
+        if (info!.SiteLatitudeDeg is { } lat && info.SiteLongitudeDeg is { } lon)
+        {
+            var site = Pulsar4X.Colonies.ColonySites.UpAt(body, lat, lon, at ?? colony.StarSysDateTime);
+            var pole = Pulsar4X.Galaxy.BodyOrientation.Pole(body);
+            return At(body.Id, body.GetOwnersName(), mv.RadiusInM, g, new Vec3d(site.X, site.Y, site.Z), new Vec3d(pole.X, pole.Y, pole.Z), lat, lon);
+        }
         if (colony.TryGetDataBlob<PositionDB>(out var pos) && body.TryGetDataBlob<PositionDB>(out var bodyPos))
         {
             var d = pos.AbsolutePosition - bodyPos.AbsolutePosition;
@@ -43,19 +51,21 @@ public sealed record ColonySurfacePatch(int BodyId, string BodyName, double Body
         return At(body.Id, body.GetOwnersName(), mv.RadiusInM, g, up);
     }
 
-    /// <summary>A patch at the place <paramref name="up"/> points to on a body of <paramref name="radiusM"/>.</summary>
-    public static ColonySurfacePatch At(int bodyId, string bodyName, double radiusM, double gravityMs2, Vec3d up)
+    /// <summary>A patch at the place <paramref name="up"/> points to on a body of <paramref name="radiusM"/>, east and north by
+    /// <paramref name="pole"/> (the system's Z when not given); its latitude and longitude as given, else from up in the system frame.</summary>
+    public static ColonySurfacePatch At(int bodyId, string bodyName, double radiusM, double gravityMs2, Vec3d up, Vec3d? pole = null,
+        double? latitudeDeg = null, double? longitudeDeg = null)
     {
         up = up.Normalized();
-        // East is the system's Z axis crossed with up; at a pole, the system's X axis stands in for east.
-        var pole = new Vec3d(0, 0, 1);
-        var east = Cross(pole, up);
+        // East is the pole crossed with up; at a pole, the system's X axis stands in for east.
+        var axis = pole ?? new Vec3d(0, 0, 1);
+        var east = Cross(axis, up);
         if (east.Length < 1e-9)
             east = new Vec3d(0, up.Z >= 0 ? 1 : -1, 0);
         east = east.Normalized();
         var north = Cross(up, east).Normalized();
-        double lat = Math.Asin(Math.Clamp(up.Z, -1, 1)) * 180 / Math.PI;
-        double lon = Math.Atan2(up.Y, up.X) * 180 / Math.PI;
+        double lat = latitudeDeg ?? Math.Asin(Math.Clamp(up.Z, -1, 1)) * 180 / Math.PI;
+        double lon = longitudeDeg ?? Math.Atan2(up.Y, up.X) * 180 / Math.PI;
         return new ColonySurfacePatch(bodyId, bodyName, radiusM, gravityMs2, up, east, north, lat, lon);
     }
 
@@ -112,18 +122,16 @@ public sealed record ColonySurfacePatch(int BodyId, string BodyName, double Body
     }
 
     /// <summary>
-    /// The ground's velocity at <paramref name="up"/> on <paramref name="body"/> from its spin, system frame, m/s. The game models no
-    /// spin axis, so the spin is taken about the system's +Z, prograde, once per <see cref="SystemBodyInfoDB.LengthOfDay"/>. That
-    /// is the axis <c>MoveMath.GetRelativeState</c> takes for a colony. Zero with no day length.
+    /// The ground's velocity at <paramref name="up"/> on <paramref name="body"/> from its spin, system frame, m/s: prograde about
+    /// the body's pole (its axial tilt leaning it, <see cref="Pulsar4X.Galaxy.BodyOrientation.Pole"/>), once per
+    /// <see cref="SystemBodyInfoDB.LengthOfDay"/>, as <c>MoveMath.GetRelativeState</c> takes for a colony and the map's globe
+    /// turns (map-zoom item 9). Zero with no day length.
     /// </summary>
     public static Vec3d GroundVelocity(Entity body, Vec3d up, double radiusM)
     {
-        double day = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) ? info.LengthOfDay.TotalSeconds : 0;
-        if (!(day > 0))
-            return Vec3d.Zero;
-        double w = 2 * Math.PI / day;
         var r = up.Normalized() * radiusM;
-        return new Vec3d(-w * r.Y, w * r.X, 0);
+        var v = Pulsar4X.Colonies.ColonySites.GroundVelocity(body, new Pulsar4X.Orbital.Vector3(r.X, r.Y, r.Z));
+        return new Vec3d(v.X, v.Y, v.Z);
     }
 
     static Vec3d Cross(Vec3d a, Vec3d b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);

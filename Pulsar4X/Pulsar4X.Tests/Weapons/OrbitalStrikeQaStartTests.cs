@@ -131,7 +131,9 @@ public class OrbitalStrikeQaStartTests
         double outpostLock = torch.LockRange_m(outpostEcho);
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"Outpost (1 warehouse, {ColonyEcho.Of(warehouse, game.StartingGameData).AreaM2:N0} m² at albedo {ColonyEcho.Of(warehouse, game.StartingGameData).Albedo}): σρ {outpostEcho:N1} m², lock range on noise alone {outpostLock / 1000:N0} km, {outpostRange / 1000:N0} km away"));
-        Assert.That(outpostEcho, Is.LessThan(echo / 10), "a tiny outpost gives back far less");
+        // A tenth before map-zoom item 9; the colony's site frame now follows Earth's tilted pole, which turns its layout
+        // under the spot a little.
+        Assert.That(outpostEcho, Is.LessThan(echo / 8), "a tiny outpost gives back far less");
         Assert.That(outpostLock, Is.LessThan(torch.LockRange_m(echo)), "and is locked only from closer");
 
         // Strike-3, item 4: ground clutter. The colony must stand out of the bare ground its spot lights round it.

@@ -5,6 +5,7 @@
       "UniqueID": "neptune",
       "Name": "Neptune",
       "Surface": { "Texture": "surfaces/neptune-2048.png" },
+      "Rings": { "InnerKm": 41000, "OuterKm": 63000, "Colour": "#706460", "Bands": [ { "InnerKm": 41000, "OuterKm": 43000, "Opacity": 0.03 }, { "InnerKm": 53150, "OuterKm": 53250, "Opacity": 0.12 }, { "InnerKm": 53250, "OuterKm": 57200, "Opacity": 0.02 }, { "InnerKm": 57150, "OuterKm": 57250, "Opacity": 0.05 }, { "InnerKm": 62880, "OuterKm": 62980, "Opacity": 0.15 } ] },
       "Colonizable": true,
       "GeoSurveyPointsRequired": 2500,
       "GenerateMinerals": "random",

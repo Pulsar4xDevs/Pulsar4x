@@ -109,6 +109,19 @@ namespace Pulsar4X.Client.Rendering
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
                 float r, g, bl;
                 byte part = mesh.Parts[k];
+                if (MissileModel.IsPlume(part))
+                {
+                    // Exhaust: self-lit, see-through.
+                    var hot = part == MissileModel.PlumeCore
+                        ? new SDL.FColor { R = 1f, G = 0.93f, B = 0.72f, A = alpha * 0.9f }
+                        : new SDL.FColor { R = 1f, G = 0.55f, B = 0.18f, A = alpha * 0.6f };
+                    for (int v = 0; v < 3; v++)
+                    {
+                        int corner = t[3 * k + v];
+                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = hot };
+                    }
+                    continue;
+                }
                 if (part == ShipMapModel.Hull)
                     (r, g, bl) = (hr, hg, hb);
                 else

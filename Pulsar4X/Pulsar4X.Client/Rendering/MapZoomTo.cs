@@ -78,12 +78,29 @@ namespace Pulsar4X.Client
             if (snapshot == null || system == null)
                 return;
 
-            double fitRadiusM = FitRadiusMetres(snapshot, system.Entities);
-            float shortSide = ShortSide(state.Camera);
-            if (ZoomLevelForWorldRadiusM(fitRadiusM, shortSide) is float zoom)
-                state.Camera.SetZoomLevel(zoom);
+            // Map-zoom item 2: an object with a 3D look is zoomed to its render distance (where it turns 3D and the view tilts);
+            // a colony to its body's. Anything else is framed as before.
+            if (RenderZoomFor(snapshot, system) is { } renderZoom)
+                state.Camera.SetZoomLevel((float)renderZoom);
+            else
+            {
+                double fitRadiusM = FitRadiusMetres(snapshot, system.Entities);
+                float shortSide = ShortSide(state.Camera);
+                if (ZoomLevelForWorldRadiusM(fitRadiusM, shortSide) is float zoom)
+                    state.Camera.SetZoomLevel(zoom);
+            }
 
             state.Camera.PinToEntity(entityState.Id, systemId, state);
+        }
+
+        /// <summary>The render distance zoom of <paramref name="snapshot"/> (<see cref="Rendering.MapLod.RenderZoom"/>), or of the
+        /// body a colony is on; null when it has no 3D look.</summary>
+        public static double? RenderZoomFor(EntitySnapshot snapshot, IClientSystem system)
+        {
+            if (snapshot.GetView<ColonyView>() is { PlanetEntityId: { } planetId } && system.GetEntity(planetId) is { } planet)
+                snapshot = planet;
+            double zoom = Rendering.MapLod.RenderZoom(snapshot);
+            return zoom > 0 && double.IsFinite(zoom) ? Math.Clamp(zoom, Camera.MinZoomLevel, Camera.MaxZoomLevel) : null;
         }
 
         public static float ShortSide(Camera camera)

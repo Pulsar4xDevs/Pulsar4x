@@ -68,6 +68,8 @@ namespace Pulsar4X.Client.Rendering
         int _syncedVersion;
 
         DateTime _lastPhysicsTime;
+        readonly System.Diagnostics.Stopwatch _viewClock = System.Diagnostics.Stopwatch.StartNew();
+        double _lastViewTime;
 
         // Per-body-type minimum camera zoom for the label to render. Lower-tier
         // bodies (moons, ships, asteroids, comets) only show labels once you've
@@ -141,6 +143,9 @@ namespace Pulsar4X.Client.Rendering
             };
             mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
                 if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
+                    return;
+                // A right drag turned the view (map-zoom item 1): no object menu on its release.
+                if (e.Button.Button == 3 && _camera.RightDragTurned)
                     return;
 
                 foreach (var i in _interactableGrouped)
@@ -345,9 +350,11 @@ namespace Pulsar4X.Client.Rendering
                 var projectile = entity.GetView<ProjectileView>()!;
                 var (bodyLength, bodyDiameter) = TrueScaleOutline.MissileDimensions(
                     projectile.BodyLengthM, projectile.BodyRadiusM, entity.GetView<MassVolumeView>()?.MassKg ?? 0);
-                AddEntityIcon(entity, new ProjectileIcon(position, underThrust: entity.HasView<NewtonMoveView>(),
+                var move = entity.GetView<NewtonMoveView>();
+                AddEntityIcon(entity, new ProjectileIcon(position, underThrust: move is { Burning: true },
                     bodyLength, bodyDiameter, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
-                    projectile.BodyOutlineM as double[] ?? projectile.BodyOutlineM?.ToArray(), projectile.SectionSeamsM, projectile.ExternalParts));
+                    projectile.BodyOutlineM as double[] ?? projectile.BodyOutlineM?.ToArray(), projectile.SectionSeamsM, projectile.ExternalParts,
+                    move?.ThrustNewtons ?? 0, _light));
             }
 
             if (entity.GetView<BeamView>() is { } beam)
@@ -473,6 +480,13 @@ namespace Pulsar4X.Client.Rendering
 
             s_MapUpdatePerfMark.Begin();
             _camera.AutoTilt = _state.GameSettings.MapAutoTilt;
+            // Map-zoom item 2: the view tilts (and a right drag turns it) only while the pinned object is drawn in 3D, easing in
+            // and out over half a second.
+            _camera.RenderZoom = _camera.IsPinnedToEntity && _state.GameClient?.Galaxy.GetSystem(_systemId)?.GetEntity(_camera.PinnedEntityGuid) is { } pinned
+                ? MapLod.RenderZoom(pinned) : 0;
+            double now = _viewClock.Elapsed.TotalSeconds;
+            _camera.AdvanceView(Math.Min(0.1, now - _lastViewTime));
+            _lastViewTime = now;
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
                 item.OnFrameUpdate(matrix, _camera);
@@ -577,35 +591,40 @@ namespace Pulsar4X.Client.Rendering
             DrawIcons(UIWidgets.Values);
             s_PerfMarkDrawUI.End();
 
-            // Everything on the map lies in one plane and the view is orthographic (tilted or not), so the order is by kind:
+            // Everything on the map lies in one plane and the view is orthographic. Seen from straight down the order is by kind:
             // the bodies' orbit rings and the stars, then the bodies, then ships, missiles and beams with their orbit and move
-            // lines on top. A ship over a planet's disc, and its low orbit, show in front of the planet; a planet's own ring,
-            // which runs through its centre, stays under its disc.
+            // lines on top; a planet's own ring, which runs through its centre, stays under its disc. Tilted (map-zoom item 3),
+            // stars, bodies and ships go far to near by Camera.ViewDepth, so a ship behind a planet is hidden where the disc
+            // covers it and one in front crosses it; ship orbit and move lines are split at the biggest sphere on screen.
             s_PerfMarkDrawOrbit.Begin();
             foreach (var (id, item) in _orbitRings)
                 if (_bodyIcons.ContainsKey(id))
                     item.Draw(_window.Renderer, _camera);
             s_PerfMarkDrawOrbit.End();
 
-            s_PerfMarkDrawBody.Begin();
-            foreach (var item in _entityIcons.Values)
-                if (item is StarIcon)
-                    item.Draw(_window.Renderer, _camera);
-            DrawIcons(_bodyIcons.Values);
-            s_PerfMarkDrawBody.End();
+            if (_camera.TiltRad > 1e-4)
+            {
+                DrawByDepth();
+            }
+            else
+            {
+                s_PerfMarkDrawBody.Begin();
+                foreach (var item in _entityIcons.Values)
+                    if (item is StarIcon)
+                        item.Draw(_window.Renderer, _camera);
+                DrawIcons(_bodyIcons.Values);
+                s_PerfMarkDrawBody.End();
 
-            s_PerfMarkDrawMoveIcons.Begin();
-            foreach (var (id, item) in _orbitRings)
-                if (!_bodyIcons.ContainsKey(id))
-                    item.Draw(_window.Renderer, _camera);
-            DrawIcons(_moveIcons.Values);
-            s_PerfMarkDrawMoveIcons.End();
+                s_PerfMarkDrawMoveIcons.Begin();
+                DrawShipLines();
+                s_PerfMarkDrawMoveIcons.End();
 
-            s_PerfMarkDrawEntity.Begin();
-            foreach (var item in _entityIcons.Values)
-                if (item is not StarIcon)
-                    item.Draw(_window.Renderer, _camera);
-            s_PerfMarkDrawEntity.End();
+                s_PerfMarkDrawEntity.Begin();
+                foreach (var item in _entityIcons.Values)
+                    if (item is not StarIcon)
+                        item.Draw(_window.Renderer, _camera);
+                s_PerfMarkDrawEntity.End();
+            }
 
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.
@@ -627,6 +646,109 @@ namespace Pulsar4X.Client.Rendering
             s_PerfMarkDrawLabels.End();
 
             s_DrawUpdatePerfMark.End();
+        }
+
+        // Ships' and missiles' orbit rings and move lines.
+        void DrawShipLines()
+        {
+            foreach (var (id, item) in _orbitRings)
+                if (!_bodyIcons.ContainsKey(id))
+                    item.Draw(_window.Renderer, _camera);
+            DrawIcons(_moveIcons.Values);
+        }
+
+        readonly List<(double depth, int kind, Icon icon)> _depthOrder = new();
+
+        /// <summary>The draw key of an icon under a tilt: its view depth, then kind (stars, bodies, the rest) for ties.</summary>
+        static int KindOrder(Icon icon) => icon switch { StarIcon => 0, SysBodyIcon => 1, _ => 2 };
+
+        void DrawByDepth()
+        {
+            var renderer = _window.Renderer;
+            _depthOrder.Clear();
+            Icon? big = null;
+            double bigR = 0;
+            foreach (var item in _entityIcons.Values)
+            {
+                _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
+                if (item is StarIcon star && star.TrueRadiusPx > bigR && OnScreen(item, star.TrueRadiusPx))
+                    (big, bigR) = (item, star.TrueRadiusPx);
+            }
+            foreach (var item in _bodyIcons.Values)
+            {
+                _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
+                if (item is SysBodyIcon body && body.TrueRadiusPx > bigR && OnScreen(item, body.TrueRadiusPx))
+                    (big, bigR) = (item, body.TrueRadiusPx);
+            }
+            _depthOrder.Sort((a, b) => a.depth != b.depth ? a.depth.CompareTo(b.depth) : a.kind.CompareTo(b.kind));
+
+            // Lines in the plane behind the biggest sphere are those drawn above its centre on screen: inside the box over its
+            // upper half they go before it (it covers them), everywhere else after it.
+            bool split = big != null && bigR >= MapLod.BodyDiscMinPx;
+            var behind = split ? ClipBox(big!.ViewScreenPos.X - bigR, big.ViewScreenPos.Y - bigR, 2 * bigR, bigR) : default;
+            s_PerfMarkDrawMoveIcons.Begin();
+            if (split && behind.W > 0 && behind.H > 0)
+            {
+                SDL.SetRenderClipRect(renderer, behind);
+                DrawShipLines();
+                SDL.SetRenderClipRect(renderer, IntPtr.Zero);
+            }
+            s_PerfMarkDrawMoveIcons.End();
+
+            s_PerfMarkDrawEntity.Begin();
+            bool linesDone = false;
+            foreach (var (_, _, icon) in _depthOrder)
+            {
+                icon.Draw(renderer, _camera);
+                if (ReferenceEquals(icon, big))
+                {
+                    DrawLinesOutside(big!, bigR);
+                    linesDone = true;
+                }
+            }
+            if (!linesDone)
+                DrawShipLines();
+            s_PerfMarkDrawEntity.End();
+        }
+
+        bool OnScreen(Icon icon, double r)
+        {
+            var v = _camera.ViewPortSize;
+            var p = icon.ViewScreenPos;
+            return p.X + r >= 0 && p.Y + r >= 0 && p.X - r <= v.X && p.Y - r <= v.Y;
+        }
+
+        // A screen rectangle cut to the window (a little past it), so huge spheres do not overflow ints.
+        SDL.Rect ClipBox(double x, double y, double w, double h)
+        {
+            var v = _camera.ViewPortSize;
+            double x0 = Math.Clamp(x, -2, v.X + 2), y0 = Math.Clamp(y, -2, v.Y + 2);
+            double x1 = Math.Clamp(x + w, -2, v.X + 2), y1 = Math.Clamp(y + h, -2, v.Y + 2);
+            return new SDL.Rect { X = (int)Math.Floor(x0), Y = (int)Math.Floor(y0), W = (int)Math.Ceiling(x1 - x0), H = (int)Math.Ceiling(y1 - y0) };
+        }
+
+        // The ship lines outside the box over the big sphere's upper half: four rectangles round it.
+        void DrawLinesOutside(Icon big, double r)
+        {
+            var renderer = _window.Renderer;
+            var v = _camera.ViewPortSize;
+            double cx = big.ViewScreenPos.X, cy = big.ViewScreenPos.Y;
+            double far = 4 * Math.Max(v.X, v.Y) + 10;
+            Span<SDL.Rect> rects = stackalloc SDL.Rect[]
+            {
+                ClipBox(-far, -far, 2 * far + v.X, cy - r + far),
+                ClipBox(-far, cy, 2 * far + v.X, far + v.Y - cy),
+                ClipBox(-far, cy - r, cx - r + far, r),
+                ClipBox(cx + r, cy - r, far + v.X - cx - r, r),
+            };
+            foreach (var rect in rects)
+            {
+                if (rect.W <= 0 || rect.H <= 0)
+                    continue;
+                SDL.SetRenderClipRect(renderer, rect);
+                DrawShipLines();
+            }
+            SDL.SetRenderClipRect(renderer, IntPtr.Zero);
         }
 
         void DrawIcons(IEnumerable<IDrawData> icons)

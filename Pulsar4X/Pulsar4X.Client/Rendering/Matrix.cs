@@ -27,6 +27,12 @@ namespace Pulsar4X.Client
             z0 = 0; z1 = 0; z2 = 1;
         }
 
+        /// <summary>A linear map (no translation): a point (x, y) goes to (x * x0 + y * y0, x * x1 + y * y1).</summary>
+        public static Matrix FromLinear(double x0, double x1, double y0, double y1)
+        {
+            return new Matrix { x0 = x0, x1 = x1, y0 = y0, y1 = y1 };
+        }
+
         public static Matrix IDScale(double scaleX, double scaleY)
         {
             return new Matrix { x0 = scaleX, y1 = scaleY };

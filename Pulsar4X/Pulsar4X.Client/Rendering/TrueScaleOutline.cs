@@ -116,6 +116,19 @@ namespace Pulsar4X.Client.Rendering
             };
         }
 
+        /// <summary>Scales the alpha of each shape in <paramref name="shapes"/> by <paramref name="factor"/> (in place).</summary>
+        public static void FadeShapes(Shape[]? shapes, double factor)
+        {
+            if (shapes == null || factor >= 1)
+                return;
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                var c = shapes[i].Color;
+                c.A = ScaleAlpha(c.A, factor);
+                shapes[i] = new Shape { Points = shapes[i].Points, Color = c };
+            }
+        }
+
         /// <summary>Length (X extent) and width (Y extent) of a flat x,y outline, metres.</summary>
         public static (double lengthM, double widthM) Extent(double[] flatOutline)
         {

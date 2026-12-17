@@ -27,17 +27,22 @@ namespace Pulsar4X.Client
         readonly string? _maskPath;
         readonly double _daySeconds;
         readonly double _axialTiltRad;
+        readonly double _poleAzimuthRad;
         readonly double _pressureAtm;
+        readonly LimbHaze _haze;
+        readonly RingDrawer? _rings;
         readonly (byte r, byte g, byte b) _rimColour;
         SphereDrawer? _drawer;
         SpherePatch? _patch;
         float[]? _lumps;
-        static readonly DateTime SpinEpoch = new(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
         /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
         public BodyLod LastLod { get; private set; }
 
         public byte Priority { get { return 100; } }
+
+        /// <summary>The body's true radius on screen last frame, pixels.</summary>
+        public double TrueRadiusPx => _viewRadius;
 
         public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
             : base(position)
@@ -53,8 +58,12 @@ namespace Pulsar4X.Client
             _maskPath = surfaceView?.MaskPath;
             _daySeconds = body?.DayLength.TotalSeconds ?? 0;
             _axialTiltRad = (body?.AxialTiltDegrees ?? 0) * Math.PI / 180;
+            _poleAzimuthRad = (body?.PoleAzimuthDeg ?? 0) * Math.PI / 180;
             _pressureAtm = air?.PressureAtm ?? 0;
             _rimColour = RimColour(_surface, air);
+            _haze = HazeFor(_surface, body, _pressureAtm, Distance.AuToMt(bodyRadiusAU), _rimColour);
+            if (surfaceView?.Rings is { } rings && bodyRadiusAU > 0)
+                _rings = new RingDrawer(rings, Distance.AuToMt(bodyRadiusAU));
             _bodyRadiusAU = bodyRadiusAU;
             _entityId = entity.Id;
             _sysId = systemId;
@@ -153,9 +162,9 @@ namespace Pulsar4X.Client
 
         /// <summary>The screen direction toward the star, from its world direction (lwx, lwy) in the map plane, under the camera
         /// tilt; unit length, (0, 0) with no star. Screen Y runs down.</summary>
-        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt)
+        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth)
         {
-            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt);
+            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth);
             double len = Math.Sqrt(vx * vx + vy * vy);
             return len > 0 ? (vx / len, -vy / len) : (0, 0);
         }
@@ -181,20 +190,34 @@ namespace Pulsar4X.Client
         /// <summary>Air thin enough to leave out of the rim (verify by eye).</summary>
         public const double RimMinPressureAtm = 0.01;
 
-        /// <summary>The body's spin now, radians, from game time and its day length; 0 with no day length.</summary>
-        double Spin()
+        /// <summary>Earth's air's scale height, km, at 288 K and 1 g; others scale by temperature over gravity.</summary>
+        public const double EarthScaleHeightKm = 8.5;
+
+        /// <summary>The air's haze at the limb for a rocky body with air enough for a rim (map-zoom item 8); none otherwise.</summary>
+        static LimbHaze HazeFor(BodySurfaceParams? surface, BodyView? body, double pressureAtm, double radiusM, (byte r, byte g, byte b) colour)
+        {
+            if (surface == null || surface.Style is SurfaceStyle.Small or SurfaceStyle.GasGiant or SurfaceStyle.IceGiant
+                || pressureAtm <= RimMinPressureAtm || body == null || !(radiusM > 0))
+                return default;
+            double g = body.GravityMetresPerSec2 > 0.1 ? body.GravityMetresPerSec2 : 9.81;
+            double kelvin = Math.Max(30, body.SurfaceTemperatureC + 273.15);
+            double heightKm = EarthScaleHeightKm * (kelvin / 288) / (g / 9.81);
+            float alpha = (float)Math.Clamp(0.45 + 0.15 * Math.Log10(pressureAtm), 0.1, 0.8);
+            return new LimbHaze(true, colour, heightKm * 1000 / radiusM, alpha);
+        }
+
+        /// <summary>The body's spin now, radians (<see cref="BodySpin.SpinAt"/>): its local clock against the star's direction
+        /// (<paramref name="lwx"/>, <paramref name="lwy"/>); 0 with no day length, game time or star.</summary>
+        double Spin(double lwx, double lwy)
         {
             if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time.GameDateTime is not { } now)
                 return 0;
-            return SpinAt(now, _daySeconds);
+            return BodySpin.SpinAt(now, _daySeconds, _axialTiltRad, _poleAzimuthRad, lwx, lwy);
         }
 
-        /// <summary>A body's spin at <paramref name="now"/>, radians, for a day of <paramref name="daySeconds"/> (positive).</summary>
-        public static double SpinAt(DateTime now, double daySeconds)
-        {
-            double turns = (now - SpinEpoch).TotalSeconds / daySeconds;
-            return 2 * Math.PI * (turns - Math.Floor(turns));
-        }
+        /// <summary>The body's axes in the view for this frame.</summary>
+        BodyAxes Axes(double lwx, double lwy, Camera camera)
+            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
 
         /// <summary>The colour for discs and dots: the surface's mean colour once worked out, else the colour rule's.</summary>
         (byte r, byte g, byte b) MeanColour()
@@ -223,14 +246,16 @@ namespace Pulsar4X.Client
             var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
             double viewTilt = camera.TiltRad;
 
-            if (lod >= BodyLod.Sphere && _surface != null && DrawSphere(rendererPtr, lod, cx, cy, radius, viewW, viewH, (lwx, lwy), viewTilt))
+            if (lod >= BodyLod.Sphere && _surface != null && DrawSphere(rendererPtr, lod, cx, cy, radius, viewW, viewH, (lwx, lwy), camera))
                 return;
 
             if (radius >= HugeRadiusPx)
             {
                 // No texture yet, or no surface: the patch in the mean colour (with the detail noise).
                 _patch ??= new SpherePatch();
-                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, Spin(), _axialTiltRad, viewTilt, (lwx, lwy, 0), MeanColour());
+                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth);
+                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, Axes(lwx, lwy, camera), lightView, MeanColour(),
+                    haze: _haze);
                 return;
             }
 
@@ -250,14 +275,23 @@ namespace Pulsar4X.Client
             }
 
             // A dot under BodyDiscMinPx is not worth shading: flat, in the day side's colour.
-            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt);
+            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth);
+            bool discRings = _rings != null && lod != BodyLod.Dot;
+            if (discRings)
+            {
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad);
+                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth));
+                _rings.DrawBack(rendererPtr);
+            }
             LitDisc.Fill(_discVertices, cx, cy, radius, lx, ly, MeanColour());
             SDL.RenderGeometry(rendererPtr, IntPtr.Zero, _discVertices, _discVertices.Length, LitDisc.Indices, LitDisc.Indices.Length);
+            if (discRings)
+                _rings!.DrawFront(rendererPtr);
         }
 
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
         bool DrawSphere(IntPtr renderer, BodyLod lod, double cx, double cy, double radius, int viewW, int viewH, (double x, double y) light,
-            double viewTilt)
+            Camera camera)
         {
             var cache = BodySurfaceCache.Shared;
             // The premade picture when the setting allows and the file loads; until it does, or without one, the generated look.
@@ -274,11 +308,24 @@ namespace Pulsar4X.Client
 
             bool small = _surface!.Style == SurfaceStyle.Small;
             _drawer ??= new SphereDrawer();
+            var axes = Axes(light.x, light.y, camera);
+            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth);
+            // Rings (item 6): the far half under the planet, the near half over it; their shadow on the planet, its on them.
+            var shade = default(SurfaceShade);
+            bool rings = _rings != null && radius < HugeRadiusPx;
+            if (rings)
+            {
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+                _rings!.Prepare(cx, cy, radius, ringAxes, lightView);
+                _rings.DrawBack(renderer);
+                if (lightView != (0, 0, 0))
+                    shade = new SurfaceShade(ringAxes.Z, lightView, _rings.Profile);
+            }
             // A lumpy small body keeps its mesh until it is huge on screen; then it is drawn round, a few km of ground filling the window.
             if (!small && radius >= MapLod.PatchMinPx || radius >= HugeRadiusPx)
             {
                 _patch ??= new SpherePatch();
-                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, Spin(), _axialTiltRad, viewTilt, (light.x, light.y, 0), (255, 255, 255));
+                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze);
             }
             else
             {
@@ -292,21 +339,22 @@ namespace Pulsar4X.Client
                         _lumps = mesh.LumpyRadii(surface);
                     radii = _lumps;
                 }
-                _drawer.Draw(renderer, texture, mesh, radii, cx, cy, radius, Spin(), _axialTiltRad, viewTilt, (light.x, light.y, 0), (255, 255, 255));
+                _drawer.Draw(renderer, texture, mesh, radii, cx, cy, radius, axes, lightView, (255, 255, 255), shade: shade);
             }
             if (radius < HugeRadiusPx && (!small && _pressureAtm > RimMinPressureAtm || _surface.Style is SurfaceStyle.GasGiant or SurfaceStyle.IceGiant))
             {
                 double width = Math.Max(1.5, radius * (0.02 + 0.01 * Math.Log10(1 + _pressureAtm)));
                 float alpha = (float)Math.Clamp(0.35 + 0.1 * Math.Log10(Math.Max(_pressureAtm, 0.01)), 0.15, 0.6);
-                _drawer.DrawRim(renderer, cx, cy, radius, width, _rimColour, alpha, viewTilt, (light.x, light.y, 0));
+                _drawer.DrawRim(renderer, cx, cy, radius, width, _rimColour, alpha, lightView);
             }
+            if (rings)
+                _rings!.DrawFront(renderer);
 
             // Designer-fixes item 7: each colony on the body as a small square at its site, turned with the surface (spin and
             // axial tilt), on the side facing the viewer.
             var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
             if (system != null)
             {
-                var axes = MapFrames.BodyAxesInView(Spin(), _axialTiltRad, viewTilt);
                 foreach (var entity in system.Entities)
                 {
                     if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)

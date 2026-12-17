@@ -86,9 +86,10 @@ namespace Pulsar4X.Client
             var io = ImGui.GetIO();
             if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
             {
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                // Map-zoom item 1: right drag orbits, left (and middle) drag pans, as on the system map.
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right))
                     _camera.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
                     _camera.Pan(io.MouseDelta.X, io.MouseDelta.Y);
             }
             if (hovered && io.MouseWheel != 0)
@@ -125,7 +126,7 @@ namespace Pulsar4X.Client
             }
             draw.AddText(origin + new Vector2(6, 4), XRayRenderer.Rgba(0.8f, 0.8f, 0.8f, 1), caption);
             draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1),
-                "View only. drag: orbit   right drag: pan   wheel: zoom   double-click: frame");
+                "View only. drag: pan   right drag: orbit   wheel: zoom   double-click: frame");
             draw.PopClipRect();
         }
     }

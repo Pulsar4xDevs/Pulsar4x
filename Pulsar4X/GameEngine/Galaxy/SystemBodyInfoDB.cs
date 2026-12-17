@@ -126,6 +126,11 @@ namespace Pulsar4X.Galaxy
         [JsonProperty]
         public string? SurfaceMask { get; internal set; }
 
+        /// <summary>The blueprint's rings (map-zoom item 6; null for none). A generated giant's rings are not stored: the
+        /// projector makes them from its surface seed (<c>BodyRings.Generated</c>). Visual only.</summary>
+        [JsonProperty]
+        public Pulsar4X.Api.Surfaces.BodyRings? Rings { get; internal set; }
+
         public SystemBodyInfoDB()
         {
         }
@@ -147,6 +152,7 @@ namespace Pulsar4X.Galaxy
             FromBlueprint = systemBodyDB.FromBlueprint;
             SurfaceTexture = systemBodyDB.SurfaceTexture;
             SurfaceMask = systemBodyDB.SurfaceMask;
+            Rings = systemBodyDB.Rings;
         }
 
         public override object Clone()

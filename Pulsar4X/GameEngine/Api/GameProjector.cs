@@ -345,10 +345,10 @@ namespace Pulsar4X.Engine.Api
                     TargetEntityId = wm.TargetEntity?.Id,
                 }
                 : null,
-            (e, _) => e.TryGetDataBlob<SystemBodyInfoDB>(out var b) ? ToBodyView(b) : null,
+            (e, _) => e.TryGetDataBlob<SystemBodyInfoDB>(out var b) ? ToBodyView(b, e) : null,
             (e, _) => e.TryGetDataBlob<SystemBodyInfoDB>(out var sb) && e.HasDataBlob<MassVolumeDB>()
-                ? new BodySurfaceView(BodySurfaces.ParamsFor(e)) { TexturePath = sb.SurfaceTexture, MaskPath = sb.SurfaceMask } : null,
-            (e, _) => e.TryGetDataBlob<StarInfoDB>(out var s) ? ToStarView(s) : null,
+                ? ToBodySurfaceView(e, sb) : null,
+            (e, _) => e.TryGetDataBlob<StarInfoDB>(out var s) ? ToStarView(s, e) : null,
             (e, f) => e.TryGetDataBlob<ColonyInfoDB>(out var c) ? ToColonyView(c, e, f) : null,
             (e, _) => e.TryGetDataBlob<AtmosphereDB>(out var a) ? ToAtmosphereView(a, a.OwningEntity?.Manager?.Game) : null,
             // Non-owners see a ship's class but not its internals (health, armor, crew).
@@ -761,7 +761,10 @@ namespace Pulsar4X.Engine.Api
                 ToVec3(n.CurrentVector_ms),
                 ToVec3(n.ManuverDeltaV),
                 thrust,
-                ToOrbitView(n.GetElements(), n.SOIParent?.Id));
+                ToOrbitView(n.GetElements(), n.SOIParent?.Id))
+            {
+                Burning = n.ManuverDeltaV.Length() > 0 && n.ActionOnDateTime <= entity.StarSysDateTime,
+            };
         }
 
         /// <summary>
@@ -796,7 +799,10 @@ namespace Pulsar4X.Engine.Api
                 ToVec3(velocity),
                 ToVec3(burn),
                 thrust,
-                ToOrbitView(orbit));
+                ToOrbitView(orbit))
+            {
+                Burning = true,
+            };
         }
 
         private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n)
@@ -804,10 +810,25 @@ namespace Pulsar4X.Engine.Api
                    n.SOIParent?.GetSOI_m() ?? 0,
                    ToOrbitView(n.CurrentTrajectory, n.SOIParent?.Id));
 
-        private static BodyView ToBodyView(SystemBodyInfoDB b)
+        /// <summary>The body's surface inputs and premade pictures, and its rings: the blueprint's, else (a generated giant) rings
+        /// from its surface seed now and then (map-zoom item 6).</summary>
+        private static BodySurfaceView ToBodySurfaceView(Entity e, SystemBodyInfoDB sb)
+        {
+            var p = BodySurfaces.ParamsFor(e);
+            var rings = sb.Rings;
+            if (rings == null && !sb.FromBlueprint && e.TryGetDataBlob<MassVolumeDB>(out var mv))
+                rings = Pulsar4X.Api.Surfaces.BodyRings.Generated(p.Seed, p.Style, mv.RadiusInM);
+            return new BodySurfaceView(p) { TexturePath = sb.SurfaceTexture, MaskPath = sb.SurfaceMask, Rings = rings };
+        }
+
+        private static BodyView ToBodyView(SystemBodyInfoDB b, Entity e)
             => new(b.BodyType.ToDescription(), b.Gravity, b.BaseTemperature, b.LengthOfDay,
                    b.AxialTilt, b.Tectonics.ToDescription(), b.MagneticField, b.SupportsPopulations,
-                   b.RadiationLevel, b.AtmosphericDust) { Albedo = b.Albedo.Percent };
+                   b.RadiationLevel, b.AtmosphericDust)
+            {
+                Albedo = b.Albedo.Percent,
+                PoleAzimuthDeg = Pulsar4X.Galaxy.BodyOrientation.PoleAzimuth(e) * 180 / Math.PI,
+            };
 
         private static AtmosphereView ToAtmosphereView(AtmosphereDB a, Game? game)
         {
@@ -1220,13 +1241,15 @@ namespace Pulsar4X.Engine.Api
                 && components.Count > 0;
         }
 
-        private static StarView ToStarView(StarInfoDB s)
+        private static StarView ToStarView(StarInfoDB s, Entity e)
             => new(s.SpectralType.ToDescription(), s.SpectralSubDivision, s.Class, s.LuminosityClass.ToString(),
                    s.Temperature, s.Luminosity, s.Age, s.MinHabitableRadius_AU, s.MaxHabitableRadius_AU,
                    s.LuminosityClass.ToDescription())
             {
                 SpectralTypeIndex = (int)s.SpectralType,
                 PeakWavelengthNm = SensorTools.StarPeakWavelengthNm(s.Temperature),
+                TexturePath = s.SurfaceTexture,
+                SurfaceSeed = e.TryGetDataBlob<NameDB>(out var name) ? Pulsar4X.Api.Surfaces.BodySurfaceSeeds.ByName(name.DefaultName) : e.Id,
             };
 
         // The seated captain of a ship: the captain's seed, and the role "captain" whatever their track. (0, "") when the chair is empty.
