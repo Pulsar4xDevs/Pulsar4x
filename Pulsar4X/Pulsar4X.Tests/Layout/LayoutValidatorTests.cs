@@ -263,7 +263,7 @@ public class LayoutValidatorTests
     [Test]
     public void Severity_SplitsHardAndSoftCodes()
     {
-        var soft = new[] { LayoutIssueCode.ProtectPriorityViolation, LayoutIssueCode.SymmetryViolation };
+        var soft = new[] { LayoutIssueCode.ProtectPriorityViolation, LayoutIssueCode.SymmetryViolation, LayoutIssueCode.PartDoesNotFit };
         foreach (var code in Enum.GetValues<LayoutIssueCode>())
             Assert.That(LayoutValidator.IsHard(code), Is.EqualTo(!soft.Contains(code)), code.ToString());
     }

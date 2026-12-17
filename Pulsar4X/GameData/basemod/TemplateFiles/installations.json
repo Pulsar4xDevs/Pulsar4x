@@ -3707,7 +3707,8 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 2.0
+          "Aspect": 2.0,
+          "Height": 0.6
         },
         "Placement": {
           "Exposure": "Internal",

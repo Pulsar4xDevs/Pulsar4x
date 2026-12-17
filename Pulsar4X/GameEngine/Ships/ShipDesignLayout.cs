@@ -83,7 +83,9 @@ namespace Pulsar4X.Ships
             double diameter = design.HullDiameterM is > 0 ? design.HullDiameterM.Value
                 : DiameterForVolume(design.Components.Sum(c => Math.Max(c.design.VolumePerUnit, 0) * c.count), style.TargetAspect);
             double armorM = design.Armor.type != null ? Math.Max(0, design.Armor.thickness) / 1000.0 : 0;
-            return new LayoutHullInput(diameter, null, armorM);
+            // A diameter worked out from the volume grows to hold the tallest part; one the design sets is kept, and a part too
+            // big for it is reported (job component-shapes).
+            return new LayoutHullInput(diameter, null, armorM, FixedDiameter: design.HullDiameterM is > 0);
         }
 
         // The resolved shape of a design is kept until its template's Shape block is replaced (the Shape Editor does that).
@@ -122,6 +124,51 @@ namespace Pulsar4X.Ships
             if (design.TryGetAttribute<CargoStorageAtb>(out var storage))
                 return ComponentShapes.Tank(design.ResourceCosts, storage.StoreTypeID == FuelStoreTypeId ? "fuel" : "cargo");
             return ComponentShapes.Default(design.ResourceCosts);
+        }
+
+        /// <summary>Plan aspect of the default box of a part with no shape of its own, at most 2:1 either way.</summary>
+        public const double MaxDefaultAspect = 2.0;
+
+        /// <summary>
+        /// The shape a part is sized by (job component-shapes): <see cref="ShapeOf"/>, and for a part with no Shape block of its own
+        /// its design's aspect (held to 1:2..2:1) on the default box or tank.
+        /// </summary>
+        public static ComponentShapeSpec SizingShapeOf(ComponentDesign design, ModDataStore? data)
+        {
+            var shape = ShapeOf(design, data);
+            if (shape.Zones.Count == 0)
+                shape = ComponentShapes.Default(design.ResourceCosts);
+            if (TemplateShapeOf(design, data) == null && design.AspectRatio > 0 && double.IsFinite(design.AspectRatio))
+                shape.Envelope = new ShapeEnvelope { Aspect = Math.Clamp(design.AspectRatio, 1 / MaxDefaultAspect, MaxDefaultAspect), Height = shape.Envelope.Height };
+            return shape;
+        }
+
+        /// <summary>
+        /// The part's own length, width and height (job component-shapes): its shape (<see cref="SizingShapeOf"/>) sized so its
+        /// solids hold its design volume (<see cref="Pulsar4X.Damage.ZoneSolids.OwnSize"/>). The layout gives it exactly this
+        /// footprint and height; it is never squashed or stretched to fit the ship.
+        /// </summary>
+        public static (double LengthM, double WidthM, double HeightM) OwnSizeOf(ComponentDesign design, ModDataStore? data)
+        {
+            var shape = SizingShapeOf(design, data);
+            bool thruster = design.HasAttribute<NewtonionThrustAtb>();
+            var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
+            return Pulsar4X.Damage.ZoneSolids.OwnSize(shape, forms, OwnVolumeOf(design, shape, forms));
+        }
+
+        /// <summary>
+        /// The volume a part's solids hold in a ship: its design volume (at least <see cref="MinSlotVolumeM3"/>), except a store
+        /// with a contents zone, which is built from the inside out (all-in-3d phase B): its contents solid holds the store's
+        /// volume and its walls stand round it, so a full tank's goods fill their solid at their own density.
+        /// </summary>
+        public static double OwnVolumeOf(ComponentDesign design, ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms)
+        {
+            double volume = Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
+            int contents = shape.Zones.FindIndex(z => z.Contents != null);
+            if (contents < 0 || !design.TryGetAttribute<CargoStorageAtb>(out var store) || !(store.MaxVolume > 0))
+                return volume;
+            double share = Pulsar4X.Damage.ZoneSolids.OwnShare(shape, forms, contents);
+            return share > 0 ? store.MaxVolume / share : volume;
         }
 
         /// <summary>What a component is for, from its attributes. The first match wins, in the order below.</summary>
@@ -188,6 +235,7 @@ namespace Pulsar4X.Ships
             var own = TemplateShapeOf(design, data);
             var category = CategoryOf(design);
             double arc = own?.Placement.ClearArcDeg ?? 0;
+            var (length, width, height) = OwnSizeOf(design, data);
             return new LayoutSlotInput
             {
                 SlotId = slotId,
@@ -195,8 +243,11 @@ namespace Pulsar4X.Ships
                 VolumeM3 = Math.Max(MinSlotVolumeM3, design.VolumePerUnit),
                 Category = category,
                 MountKind = MountKindOf(design, category, own),
-                AspectHint = own != null ? own.Envelope.Aspect : design.AspectRatio > 0 ? design.AspectRatio : 1.0,
-                // ComponentShapeSpec has no length of its own: the envelope aspect sets the footprint.
+                AspectHint = length / width,
+                // The part's own shape, sized from its volume: the footprint and height the layout gives it.
+                LengthM = length,
+                WidthM = width,
+                HeightM = height,
                 PreferredLengthM = null,
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,

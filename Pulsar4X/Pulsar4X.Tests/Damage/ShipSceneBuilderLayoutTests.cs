@@ -117,9 +117,11 @@ public class ShipSceneBuilderLayoutTests
     {
         var design = BiggestDesign();
         var scene = ShipSceneBuilder.Build(NewShip(design));
-        var hull = ShipDesignLayout.HullFor(design, ShipDesignLayout.StyleFor(design));
+        var layout = design.GetOrCreateLayout(_game.StartingGameData)!;
         var slice = scene.Slices.Single();
-        Assert.That(slice.DepthM, Is.EqualTo(Math.PI * hull.DiameterM / 4).Within(1e-12));
+        // Job component-shapes: the layout grows the diameter to hold its tallest part, and the slice is πD/4 of that diameter.
+        Assert.That(slice.DepthM, Is.EqualTo(layout.SliceDepthM).Within(1e-12));
+        Assert.That(scene.Hull!.DiameterM, Is.EqualTo(slice.DepthM * 4 / Math.PI).Within(1e-9));
         Assert.That(slice.ArmorOutlineM, Has.Count.GreaterThanOrEqualTo(4));
         Assert.That(scene.Geometry3D, Is.Not.Null);
         // A part's blocks are one solid each (and a warp drive has its ring's beads and spokes too); a structural support's two plan strips
@@ -337,8 +339,15 @@ public class ShipSceneBuilderLayoutTests
         // A shuttlebay's doors cut through the armour: no armour over them.
         var v = outline.Vertices;
         var doors = scene.Geometry3D!.Modules.Where(m => m.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
-        double doorsM = doors.Where(d => Enumerable.Range(0, v.Count).Any(i => v[i].Y == v[(i + 1) % v.Count].Y
-            && Math.Abs(Math.Abs(v[i].Y) - (Math.Abs(d.CenterM.Y) + d.HalfExtentsM.Y)) < 1e-9)).Sum(d => 2 * d.HalfExtentsM.X);
+        // (job component-shapes: the door keeps its own shape, inside the gap, so it is matched by the straight edge on its side
+        // that covers its whole span, as the builder cuts it.)
+        double doorsM = doors.Where(d => Enumerable.Range(0, v.Count).Any(i =>
+        {
+            var p = v[i];
+            var q = v[(i + 1) % v.Count];
+            return Math.Abs(p.Y - q.Y) <= 1e-9 && p.Y * d.CenterM.Y > 0 && Math.Min(p.X, q.X) <= d.CenterM.X - d.HalfExtentsM.X + 1e-9
+                && Math.Max(p.X, q.X) >= d.CenterM.X + d.HalfExtentsM.X - 1e-9;
+        })).Sum(d => 2 * d.HalfExtentsM.X);
         Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo((perimeter - doorsM) * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
         Assert.That(scene.Geometry3D!.Plates, Has.Count.GreaterThanOrEqualTo(outline.Vertices.Count), "a 3D plate per outline edge (an edge beside a door in pieces)");
     }
@@ -655,7 +664,9 @@ public class ShipSceneBuilderLayoutTests
         var outline = scene.Slices[0].ArmorOutlineM;
         Assert.That(hull.LengthM, Is.EqualTo(outline.Max(v => v.X) - outline.Min(v => v.X)).Within(1e-9));
         Assert.That(hull.Stations.Select(st => st.XM), Is.Ordered.And.Unique);
-        Assert.That(hull.Stations.All(st => st.HalfHeightM <= hull.DiameterM / 2 + 1e-9 && st.HalfHeightM <= st.HalfWidthM + 1e-9), Is.True);
+        // Job component-shapes: a station is never taller than the diameter, but may stand taller than it is wide where a part's
+        // own height needs it (the hull fits round the part).
+        Assert.That(hull.Stations.Select(st => st.HalfHeightM), Is.All.LessThanOrEqualTo(hull.DiameterM / 2 + 1e-9));
 
         var plates = scene.Geometry3D!.Plates;
         if (plates.Count > 0)

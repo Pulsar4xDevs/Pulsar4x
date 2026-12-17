@@ -49,6 +49,8 @@ public enum LayoutIssueCode
     ProtectPriorityViolation,
     /// <summary>The style is symmetric but an exposed slot off the centreline has no mirror twin.</summary>
     SymmetryViolation,
+    /// <summary>A part does not fit the hull at its own shape (<see cref="ShipLayout.Unfitted"/>): it is placed unsquashed anyway.</summary>
+    PartDoesNotFit,
 }
 
 public sealed record LayoutIssue(LayoutIssueCode Code, LayoutIssueSeverity Severity, string SlotId, string Message);
@@ -78,7 +80,7 @@ public sealed class LayoutValidator
     public LayoutSettings Settings { get; }
 
     public static bool IsHard(LayoutIssueCode code)
-        => code != LayoutIssueCode.ProtectPriorityViolation && code != LayoutIssueCode.SymmetryViolation;
+        => code != LayoutIssueCode.ProtectPriorityViolation && code != LayoutIssueCode.SymmetryViolation && code != LayoutIssueCode.PartDoesNotFit;
 
     public LayoutValidationResult Validate(ShipLayout layout, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style)
     {
@@ -197,10 +199,14 @@ public sealed class LayoutValidator
                 if (string.Equals(a.MountedOnSlotId, b.SlotId, StringComparison.Ordinal)
                     || string.Equals(b.MountedOnSlotId, a.SlotId, StringComparison.Ordinal))
                     continue;
-                if (a.RectM.OverlapArea(b.RectM) > areaTol)
+                // Parts in decks share a footprint at different heights.
+                if (a.RectM.OverlapArea(b.RectM) > areaTol && a.SharesHeightWith(b, distTol))
                     Report(LayoutIssueCode.OverlappingSlots, a.SlotId, $"Slot '{a.SlotId}' overlaps slot '{b.SlotId}'.");
             }
         }
+
+        foreach (var part in layout.Unfitted)
+            Report(LayoutIssueCode.PartDoesNotFit, part.SlotId, part.Message);
 
         CheckProtection(byId, inputById, style, outline, distTol, Report);
         if (style.Symmetric)

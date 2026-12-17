@@ -32,8 +32,10 @@ namespace Pulsar4X.Damage;
 /// short pieces so their boxes stay close to it. A plate's mass is its own length of armour, so the ring weighs what the outline does.</para>
 /// <para>Beside the slice: one <see cref="SceneModule"/> per live slot (<see cref="ShipScene.Modules"/>: name, role, mass, volume,
 /// crew, mount) and the hull body (<see cref="ShipScene.Hull"/>); the 3D plates carry their armour id and zone, and each block's
-/// 3D volume its zone's solid (<see cref="ZoneSolids"/>: the zone's form, its footprint as laid out, its height by the fit rule,
-/// none taller than the hull's diameter).</para>
+/// 3D volume its zone's solid (<see cref="ZoneSolids"/>: the zone's form, its footprint as laid out, its height by the fit rule).
+/// Each part keeps its own shape (job component-shapes): the layout gives it its own length and width
+/// (<see cref="ShipDesignLayout.OwnSizeOf"/>) and its deck height (<see cref="SlotPlacement.ZM"/>), so its solids stand in its own
+/// proportions, hold its design volume and are never squashed or stretched; the hull's stations rise round the parts.</para>
 /// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates. The hash covers the
 /// structure only: layout, slot ids, structural blocks, armour and the structural and armour materials. Component health and
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
@@ -130,8 +132,10 @@ public static class ShipSceneBuilder
                 continue; // lost or swapped since the layout was made
             placed.Add(placement.RectM);
             live.Add((placement.SlotId, part));
+            // Each part at its own shape (job component-shapes): as laid out, its solids in its own proportions, holding its design
+            // volume; no hull cap squashes it.
             AddComponent(blocks, stored, volumes, storedVolumes, materials, table, data, cargo, placement, part,
-                ShipDesignLayout.ShapeOf(part, data), depth);
+                ShipDesignLayout.ShapeOf(part, data), depth, double.PositiveInfinity);
         }
 
         var outline = layout.ArmorOutlineM;
@@ -192,12 +196,10 @@ public static class ShipSceneBuilder
         foreach (var s in supports.OrderBy(s => s.Id, StringComparer.Ordinal))
             modules.Add(new SceneModule(s.Id, SupportDesignId, "Support " + s.Id.Substring(ShipSupports.SlotPrefix.Length), ModuleRole.Structure,
                 s.MassKg, s.StrutAreaM2 * s.PlanRect.Length * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
-        var hull = HullOf(outlineM, depth);
+        var liveSlots = live.Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
+        var hull = HullOf(outlineM, depth, Tops(layout, liveSlots, t + Math.Max(0, ShipDesignLayout.StyleFor(design).BulkheadGapM)));
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
-        var stacked = StackRadially(volumes, storedVolumes, layout, liveParts, hull);
-        Proportion(volumes, storedVolumes, layout, hull, stacked, liveParts);
         RoundBalls(volumes, storedVolumes, liveParts, data);
-        DoorsToTheHull(volumes, doors);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
@@ -240,17 +242,30 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>
-    /// The hull body (<see cref="HullBody3D"/>): length and beam from the outline, the diameter the layout used (the slice is
-    /// πD/4 deep), and a station at each distinct outline X, its half-width the outline's widest |Y| there and its half-height the
-    /// same, capped at D/2.
+    /// How high the parts inside the hull or through its armour reach (job component-shapes): each live slot's fore-aft span and
+    /// the top of its own height above or below the plan (|ZM| + HeightM / 2), plus <paramref name="marginM"/> (the armour and the
+    /// bulkhead gap), for <see cref="HullOf"/>. Slots outside the hull are left out.
     /// </summary>
-    internal static HullBody3D HullOf(List<Vec2d> outline, double depth)
+    internal static List<(double MinX, double MaxX, double HalfHeightM)> Tops(ShipLayout layout, ISet<string> live, double marginM)
+        => layout.Slots.Where(s => live.Contains(s.SlotId) && s.Side != SlotSide.Outside && s.HeightM > 0)
+            .Select(s => (s.RectM.MinX, s.RectM.MaxX, Math.Abs(s.ZM) + s.HeightM / 2 + marginM)).ToList();
+
+    /// <summary>
+    /// The hull body (<see cref="HullBody3D"/>): length and beam from the outline, the diameter the layout used (the slice is
+    /// πD/4 deep), and a station at each distinct outline X (and at the ends of each part in <paramref name="tops"/>), its
+    /// half-width the outline's widest |Y| there and its half-height the same, capped at D/2; but never lower than the parts
+    /// there reach (<paramref name="tops"/>, <see cref="Tops"/>): the hull fits round each part's own height.
+    /// </summary>
+    internal static HullBody3D HullOf(List<Vec2d> outline, double depth, IReadOnlyList<(double MinX, double MaxX, double HalfHeightM)>? tops = null)
     {
         double diameter = depth * 4 / Math.PI;
         double minX = outline.Min(v => v.X), maxX = outline.Max(v => v.X);
         double minY = outline.Min(v => v.Y), maxY = outline.Max(v => v.Y);
         var stations = new List<HullStation>();
-        foreach (double x in outline.Select(v => v.X).Distinct().OrderBy(x => x))
+        var xs = outline.Select(v => v.X).ToList();
+        if (tops != null)
+            xs.AddRange(tops.SelectMany(t => new[] { t.MinX, t.MaxX }).Where(x => x > minX && x < maxX));
+        foreach (double x in xs.Distinct().OrderBy(x => x))
         {
             double half = 0;
             for (int i = 0; i < outline.Count; i++)
@@ -262,7 +277,12 @@ public static class ShipSceneBuilder
                 double y = p.X == q.X ? Math.Max(Math.Abs(p.Y), Math.Abs(q.Y)) : Math.Abs(p.Y + (q.Y - p.Y) * (x - p.X) / (q.X - p.X));
                 half = Math.Max(half, y);
             }
-            stations.Add(new HullStation(x, half, Math.Min(half, diameter / 2)));
+            double high = Math.Min(half, diameter / 2);
+            if (tops != null)
+                foreach (var top in tops)
+                    if (x >= top.MinX - 1e-9 && x <= top.MaxX + 1e-9)
+                        high = Math.Max(high, top.HalfHeightM);
+            stations.Add(new HullStation(x, half, high));
         }
         return new HullBody3D(maxX - minX, maxY - minY, diameter, stations);
     }
@@ -310,7 +330,8 @@ public static class ShipSceneBuilder
     /// <summary>
     /// The bay doors that cut through the armour (designer-fixes, Jon's answer): each side zone of a part laid across the ship, where
     /// one straight fore-aft edge of the armour outline covers the door's whole span on its side. Over that span the armour is left
-    /// out (<see cref="ArmorPieces"/>) and in 3D the door reaches out to the armour's outer face (<see cref="DoorsToTheHull"/>). A door
+    /// out (<see cref="ArmorPieces"/>); the door itself keeps its own shape (job component-shapes), a bulkhead gap and the armour in from
+    /// the hull's outer face. A door
     /// beside a slanted or broken stretch of armour stays inside it.
     /// </summary>
     static List<BayDoor> BayDoors(ShipLayout layout, List<(string SlotId, ComponentDesign Design)> live, ModDataStore data)
@@ -331,7 +352,7 @@ public static class ShipSceneBuilder
                 {
                     var p = v[i];
                     var q = v[(i + 1) % v.Count];
-                    if (p.Y != q.Y || p.Y * side <= 0 || Math.Min(p.X, q.X) > b.X || Math.Max(p.X, q.X) < b.MaxX)
+                    if (!Straight(p.Y, q.Y) || p.Y * side <= 0 || Math.Min(p.X, q.X) > b.X || Math.Max(p.X, q.X) < b.MaxX)
                         continue;
                     doors.Add(new BayDoor(slotId, zone.Id, b.X, b.MaxX, side, Math.Abs(p.Y)));
                     break;
@@ -342,6 +363,15 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>
+    /// Whether an outline edge from y0 to y1 runs straight fore-aft: the same |Y| to within <see cref="StraightToleranceM"/> (the
+    /// contoured outline's ends can differ by rounding).
+    /// </summary>
+    internal static bool Straight(double y0, double y1) => Math.Abs(y0 - y1) <= StraightToleranceM;
+
+    /// <summary>See <see cref="Straight"/>, m.</summary>
+    internal const double StraightToleranceM = 1e-9;
+
+    /// <summary>
     /// The stretches of a straight fore-aft armour edge from <paramref name="x0"/> to <paramref name="x1"/> at <paramref name="y"/>
     /// that stand (in the edge's direction): all of it but the spans of <paramref name="doors"/> on its side. A slanted edge (or one
     /// with no door) comes back whole.
@@ -349,7 +379,7 @@ public static class ShipSceneBuilder
     static List<(double From, double To)> ArmorPieces(double x0, double y0, double x1, double y1, List<BayDoor> doors)
     {
         var whole = new List<(double, double)> { (x0, x1) };
-        if (y0 != y1 || y0 == 0)
+        if (!Straight(y0, y1) || y0 == 0)
             return whole;
         var cuts = doors.Where(d => d.Side * y0 > 0 && Math.Abs(Math.Abs(y0) - d.OuterY) < 1e-9 && d.MaxX > Math.Min(x0, x1) && d.MinX < Math.Max(x0, x1))
             .OrderBy(d => d.MinX).ToList();
@@ -374,39 +404,6 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>
-    /// In 3D, each door that cuts through the armour reaches from where it stands out to the armour's outer face, so it closes
-    /// the hole as the hull there (its mass unchanged).
-    /// </summary>
-    static void DoorsToTheHull(List<ModuleVolume3D> volumes, List<BayDoor> doors)
-    {
-        for (int i = 0; i < volumes.Count; i++)
-        {
-            var v = volumes[i];
-            var door = doors.FirstOrDefault(d => d.SlotId == v.SlotId && d.ZoneId == v.ZoneId);
-            if (door == null)
-                continue;
-            double inner = door.Side > 0 ? v.CenterM.Y - v.HalfExtentsM.Y : -(v.CenterM.Y + v.HalfExtentsM.Y);
-            double outer = door.Side > 0 ? v.CenterM.Y + v.HalfExtentsM.Y : -(v.CenterM.Y - v.HalfExtentsM.Y);
-            if (door.OuterY <= outer)
-                continue;
-            double grow = (door.OuterY - inner) / (outer - inner);
-            double y = door.Side * (inner + door.OuterY) / 2;
-            volumes[i] = v with
-            {
-                CenterM = new Vec3d(v.CenterM.X, y, v.CenterM.Z),
-                HalfExtentsM = new Vec3d(v.HalfExtentsM.X, (door.OuterY - inner) / 2, v.HalfExtentsM.Z),
-                VolumeM3 = v.VolumeM3 * grow,
-                Solid = v.Solid == null ? null : v.Solid with
-                {
-                    CenterM = new Vec3d(v.Solid.CenterM.X, y, v.Solid.CenterM.Z),
-                    WidthM = v.Solid.WidthM * grow,
-                    VolumeM3 = v.Solid.VolumeM3 * grow,
-                },
-            };
-        }
-    }
-
-    /// <summary>
     /// The armour plates: each edge of the (counter-clockwise) outline lined with a plate <paramref name="t"/> thick on its inside.
     /// A slanted edge is cut into pieces; each piece is the box round its stretch of plate. A straight edge beside a bay door that cuts
     /// through the armour (<paramref name="doors"/>) is left out over the door; the stretches either side are its pieces.
@@ -424,9 +421,9 @@ public static class ShipSceneBuilder
                 continue;
             // Inward is to the left of a counter-clockwise edge.
             var inward = new Vec2(-edge.Y / length, edge.X / length);
-            bool slanted = edge.X != 0 && edge.Y != 0;
             // A fore-aft edge beside a bay door stands in the stretches either side of it.
-            bool alongX = edge.Y == 0;
+            bool alongX = Straight(p.Y, q.Y);
+            bool slanted = edge.X != 0 && !alongX;
             var stretches = ArmorPieces(p.X, p.Y, q.X, q.Y, doors);
             int pieces = slanted ? Math.Clamp((int)Math.Ceiling(length / SlantPieceM), 1, MaxSlantPieces) : alongX ? stretches.Count : 1;
             for (int k = 0; k < pieces; k++)
@@ -451,20 +448,24 @@ public static class ShipSceneBuilder
     /// </summary>
     internal static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes,
         IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
-        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape, double depth)
+        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape, double depth, double? capM = null)
     {
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
         var (lengthM, widthM) = Envelope(placement);
         bool thruster = component.HasAttribute<NewtonionThrustAtb>();
         var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
-        // No solid taller than the hull's diameter (the slice is πD/4 deep).
-        double cap = depth * 4 / Math.PI;
-        var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, component.VolumePerUnit, cap, depth);
-        // Inside out (all-in-3d phase B): a store's contents solid holds the store's volume and the walls stand round it, so the
-        // solids are sized from the contents, not the design volume; they hold less only where they meet the cap.
+        // A missile's sections: no solid taller than its body (the slice is πD/4 deep). A ship's parts: no cap (capM infinite), each
+        // part at its own shape, holding its design volume (job component-shapes; at least the smallest slot's volume).
+        double cap = capM ?? depth * 4 / Math.PI;
+        bool capped = !double.IsPositiveInfinity(cap);
+        double ownVolume = capped ? component.VolumePerUnit : ShipDesignLayout.OwnVolumeOf(component, shape, forms);
+        var heights = ZoneSolids.Heights(shape, forms, lengthM, widthM, ownVolume, cap, depth);
+        // Inside out (all-in-3d phase B), for a missile's stores: the contents solid holds the store's volume and the walls stand
+        // round it, so the solids are sized from the contents, not the design volume; they hold less only where they meet the cap.
+        // A ship's store is sized the same way, uncapped, by ShipDesignLayout.OwnVolumeOf (the layout gives it that size).
         int contentsZone = shape.Zones.FindIndex(z => z.Contents != null);
-        if (contentsZone >= 0 && component.TryGetAttribute<CargoStorageAtb>(out var store) && store.MaxVolume > 0)
+        if (capped && contentsZone >= 0 && component.TryGetAttribute<CargoStorageAtb>(out var store) && store.MaxVolume > 0)
         {
             double volume = component.VolumePerUnit > 0 ? component.VolumePerUnit : store.MaxVolume;
             for (int pass = 0; pass < 6; pass++)
@@ -911,312 +912,6 @@ public static class ShipSceneBuilder
                     st[i - 1].HalfHeightM + (st[i].HalfHeightM - st[i - 1].HalfHeightM) * t);
             }
         return (st[^1].HalfWidthM, st[^1].HalfHeightM);
-    }
-
-    /// <summary>
-    /// Radial stacking (job designer-3d item 6). The plan lays the copies of a component row side by side across the ship, and in 3D
-    /// each stands as tall as the plan slice is deep, so a row of copies is a line of tall slabs. In 3D, the copies of one row that sit
-    /// at one station inside the hull (same centre X) go round the ship's axis instead: copy k (port first) at angle 90° + 360°·k/N
-    /// from the beam (the first on top), at the least radius that keeps every pair of boxes apart, each made square in section.
-    /// Column zones take the change of section; round zones (cylinders, spheres, bells) beside them grow or shrink evenly, so they stay
-    /// round, and a part of round zones alone takes the new section too (which makes its stretched ellipses round). A
-    /// slab the hull's diameter capped below its design volume gets it back as far as the diameter lets it (a store keeps its own
-    /// rule). The plan and its blocks are
-    /// unchanged; only the solids and their boxes move.
-    /// </summary>
-    static HashSet<string> StackRadially(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, ShipLayout layout,
-        IReadOnlyDictionary<string, ComponentDesign> parts, HullBody3D hull)
-    {
-        var stacked = new HashSet<string>(StringComparer.Ordinal);
-        var bySlot = volumes.GroupBy(v => v.SlotId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        double cap = layout.SliceDepthM * 4 / Math.PI;
-        static string RowOf(string slotId)
-        {
-            int dot = slotId.IndexOf('.');
-            return dot > 0 ? slotId[..dot] : slotId;
-        }
-        var stacks = layout.Slots
-            .Where(p => p.Side == SlotSide.Inside && bySlot.ContainsKey(p.SlotId))
-            .GroupBy(p => (RowOf(p.SlotId), p.ComponentDesignId, Math.Round(p.RectM.Centre.X, 3)))
-            .Where(g => g.Count() >= 2)
-            .Select(g => g.ToList())
-            .ToList();
-        stacks.AddRange(TallNeighbours(layout, bySlot, stacks.SelectMany(g => g).Select(p => p.SlotId).ToHashSet(StringComparer.Ordinal)));
-        foreach (var stack in stacks)
-        {
-            var slots = stack.OrderByDescending(p => p.RectM.Centre.Y).ThenBy(p => p.SlotId, StringComparer.Ordinal).ToList();
-            int n = slots.Count;
-            // Each copy reshaped about its own centre first (Y and Z relative to it), then all placed on one ring.
-            var local = new List<List<(ModuleVolume3D Old, ModuleVolume3D New)>>();
-            double side = 0;
-            foreach (var slot in slots)
-            {
-                var blocks = bySlot[slot.SlotId];
-                double zMin = blocks.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), zMax = blocks.Max(v => v.CenterM.Z + v.HalfExtentsM.Z);
-                double w = slot.RectM.Width, h = zMax - zMin;
-                var solids = blocks.Select(x => x.Solid).Where(x => x != null).Distinct(ReferenceEqualityComparer.Instance).Cast<ZoneSolid3D>().ToList();
-                // Back toward the design volume when the hull's diameter capped the slab (not a store: its contents rule holds),
-                // as far as the hull's diameter lets the round zones grow.
-                double held = solids.Sum(x => x.VolumeM3);
-                double grow = 1;
-                if (parts.TryGetValue(slot.SlotId, out var component) && !component.HasAttribute<CargoStorageAtb>() && held > 0)
-                    grow = Math.Max(1, component.VolumePerUnit / held);
-                // Round zones stay round only beside Column zones (ZoneSolids' rule); a part of round zones alone is stretched to hold
-                // its volume and takes the new section like a Column, which makes it round.
-                bool hasColumns = solids.Any(x => x.Form == SolidForm.Column);
-                foreach (var round in solids.Where(x => hasColumns && x.Form != SolidForm.Column && x.HeightM > 0))
-                    grow = Math.Min(grow, Math.Max(1, Math.Pow(cap / round.HeightM, 2)));
-                double square = Math.Sqrt(w * h * grow);
-                if (w <= 0 || h <= 0 || square <= 0)
-                {
-                    local.Add(blocks.Select(x => (x, x)).ToList());
-                    continue;
-                }
-                double fy = square / w, fz = Math.Min(square / h, cap / h);
-                var copy = Reshape(blocks, slot.RectM.Centre.Y, (zMin + zMax) / 2, fy, fz, grow, hasColumns);
-                foreach (var (_, b) in copy)
-                    side = Math.Max(side, 2 * Math.Max(Math.Abs(b.CenterM.Y) + b.HalfExtentsM.Y, Math.Abs(b.CenterM.Z) + b.HalfExtentsM.Z));
-                local.Add(copy);
-            }
-
-            // The least radius at which every pair of copies (squares of the largest box) is apart along Y or Z.
-            double unitRadius = 0;
-            for (int i = 0; i < n; i++)
-                for (int j = i + 1; j < n; j++)
-                {
-                    double ai = Math.PI / 2 + 2 * Math.PI * i / n, aj = Math.PI / 2 + 2 * Math.PI * j / n;
-                    double apart = Math.Max(Math.Abs(Math.Cos(ai) - Math.Cos(aj)), Math.Abs(Math.Sin(ai) - Math.Sin(aj)));
-                    unitRadius = Math.Max(unitRadius, 1 / apart);
-                }
-            double radius = unitRadius * side * 1.02;
-            // Inside the hull, the ring must fit in it (copies of one part are laid out to; tall neighbours may not be, and stay
-            // as they are, for Proportion).
-            if (slots[0].Side == SlotSide.Inside && slots.Any(p => p.ComponentDesignId != slots[0].ComponentDesignId)
-                && radius + side / 2 > Math.Min(HullHalvesAt(hull, slots.Min(p => p.RectM.MinX)).HalfWidth, HullHalvesAt(hull, slots.Max(p => p.RectM.MaxX)).HalfWidth))
-                continue;
-            stacked.UnionWith(slots.Select(p => p.SlotId));
-            for (int k = 0; k < n; k++)
-            {
-                double angle = Math.PI / 2 + 2 * Math.PI * k / n;
-                double ringY = radius * Math.Cos(angle), ringZ = radius * Math.Sin(angle);
-                Vec3d Place(Vec3d c) => new(c.X, c.Y + ringY, c.Z + ringZ);
-                var placedSolids = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
-                foreach (var (old, shaped) in local[k])
-                {
-                    if (ReferenceEquals(old, shaped))
-                        continue;
-                    ZoneSolid3D? solid = null;
-                    if (shaped.Solid is { } s0 && !placedSolids.TryGetValue(s0, out solid))
-                        placedSolids[s0] = solid = s0 with { CenterM = Place(s0.CenterM) };
-                    var placed = shaped with { CenterM = Place(shaped.CenterM), Solid = solid ?? shaped.Solid };
-                    int index = volumes.IndexOf(old);
-                    volumes[index] = placed;
-                    if (storedVolumes.Remove(old))
-                        storedVolumes.Add(placed);
-                }
-            }
-        }
-        return stacked;
-    }
-
-    /// <summary>How far apart across the ship two tall parts may be in the plan and still go round the axis together (<see cref="TallNeighbours"/>), m.</summary>
-    const double NeighbourGapM = 0.5;
-
-    /// <summary>
-    /// Tall parts side by side (designer-fixes item 3): parts not already in a stack (<paramref name="grouped"/>), not mounted on
-    /// another, inside the hull, outside it or through the armour at the bow or the stern, each standing more than <see cref="TallRatio"/> times as tall as its plan width, that
-    /// overlap along the ship by at least half the shorter one's length and lie within <see cref="NeighbourGapM"/> of each other
-    /// across it, on the same side of the armour: each group (joined through neighbours) of two or more. A tall part alone can widen
-    /// into free room (<see cref="Proportion"/>); two side by side leave each other none, so they go round the axis together, as copies do.
-    /// </summary>
-    static List<List<SlotPlacement>> TallNeighbours(ShipLayout layout, Dictionary<string, List<ModuleVolume3D>> bySlot, ISet<string> grouped)
-    {
-        bool Tall(SlotPlacement p)
-        {
-            var b = bySlot[p.SlotId];
-            return b.Max(v => v.CenterM.Z + v.HalfExtentsM.Z) - b.Min(v => v.CenterM.Z - v.HalfExtentsM.Z) > TallRatio * p.RectM.Width;
-        }
-        bool Beside(SlotPlacement a, SlotPlacement b) => a.Side == b.Side
-            && Math.Min(a.RectM.MaxX, b.RectM.MaxX) - Math.Max(a.RectM.MinX, b.RectM.MinX) >= 0.5 * Math.Min(a.RectM.Length, b.RectM.Length)
-            && Math.Max(a.RectM.MinY, b.RectM.MinY) - Math.Min(a.RectM.MaxY, b.RectM.MaxY) <= NeighbourGapM;
-        // A straddler through the side armour stays on it; one through the bow's or the stern's (an engine, a nose sensor) may go round.
-        var bounds = layout.ArmorOutlineM.Bounds;
-        bool AtAnEnd(SlotPlacement p) => p.RectM.MinX < bounds.MinX + 1e-6 || p.RectM.MaxX > bounds.MaxX - 1e-6;
-        var tall = layout.Slots
-            .Where(p => (p.Side != SlotSide.Straddle || AtAnEnd(p)) && p.MountedOnSlotId == null && bySlot.ContainsKey(p.SlotId) && !grouped.Contains(p.SlotId) && Tall(p))
-            .ToList();
-        var groups = new List<List<SlotPlacement>>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var first in tall)
-        {
-            if (!seen.Add(first.SlotId))
-                continue;
-            var group = new List<SlotPlacement> { first };
-            for (int i = 0; i < group.Count; i++)
-                foreach (var other in tall.Where(o => !seen.Contains(o.SlotId) && Beside(group[i], o)).ToList())
-                {
-                    seen.Add(other.SlotId);
-                    group.Add(other);
-                }
-            if (group.Count >= 2)
-                groups.Add(group);
-        }
-        return groups;
-    }
-
-    /// <summary>
-    /// One part's blocks (<paramref name="blocks"/>) reshaped about its centre (Y <paramref name="slotY"/>, Z <paramref name="slotZ"/>),
-    /// the new centres relative to it: Column zones take the section scaled by <paramref name="fy"/> across and <paramref name="fz"/> up;
-    /// beside Column zones (<paramref name="hasColumns"/>) a round zone (cylinder, sphere, bell) keeps its shape and grows evenly
-    /// across its axis to hold <paramref name="grow"/> times its volume; a part of round zones alone takes the section like a Column.
-    /// Used by <see cref="StackRadially"/> and <see cref="Proportion"/>.
-    /// </summary>
-    static List<(ModuleVolume3D Old, ModuleVolume3D New)> Reshape(List<ModuleVolume3D> blocks, double slotY, double slotZ, double fy, double fz,
-        double grow, bool hasColumns)
-    {
-        double even = Math.Sqrt(grow);
-        var moved = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
-        Vec3d Move(Vec3d c) => new(c.X, (c.Y - slotY) * fy, (c.Z - slotZ) * fz);
-        var copy = new List<(ModuleVolume3D, ModuleVolume3D)>();
-        foreach (var part in blocks)
-        {
-            ZoneSolid3D? solid = null;
-            // Box scale along X, Y and Z: a Column zone takes the new section; a round one grows evenly across its axis.
-            double bx = 1, by = fy, bz = fz;
-            if (part.Solid is { } old)
-            {
-                bool alongX = Math.Abs(old.AxisM.X) >= Math.Abs(old.AxisM.Y);
-                bool round = hasColumns && old.Form != SolidForm.Column;
-                if (round)
-                    (bx, by, bz) = alongX ? (1.0, even, even) : (even, 1.0, even);
-                if (!moved.TryGetValue(old, out solid))
-                {
-                    solid = old with
-                    {
-                        CenterM = Move(old.CenterM),
-                        LengthM = round || alongX ? old.LengthM : old.LengthM * fy,
-                        WidthM = round ? old.WidthM * even : alongX ? old.WidthM * fy : old.WidthM,
-                        HeightM = old.HeightM * (round ? even : fz),
-                        HollowLengthM = round || alongX ? old.HollowLengthM : old.HollowLengthM * fy,
-                        HollowWidthM = round ? old.HollowWidthM * even : alongX ? old.HollowWidthM * fy : old.HollowWidthM,
-                        VolumeM3 = old.VolumeM3 * (round ? grow : fy * fz),
-                    };
-                    moved[old] = solid;
-                }
-            }
-            copy.Add((part, part with
-            {
-                CenterM = Move(part.CenterM),
-                HalfExtentsM = new Vec3d(part.HalfExtentsM.X * bx, part.HalfExtentsM.Y * by, part.HalfExtentsM.Z * bz),
-                Solid = solid ?? part.Solid,
-                VolumeM3 = part.VolumeM3 * (hasColumns && part.Solid != null && part.Solid.Form != SolidForm.Column ? grow : fy * fz),
-            }));
-        }
-        return copy;
-    }
-
-    /// <summary>A part (not a radial stack) taller in 3D than this many times its plan width is given a squarer section (<see cref="Proportion"/>).</summary>
-    public const double TallRatio = 1.25;
-
-    /// <summary>Passes of <see cref="Proportion"/> over the parts.</summary>
-    const int ProportionPasses = 3;
-
-    /// <summary>
-    /// Proper proportions (designer-fixes item 3). The plan slice is the hull's diameter deep, so a part's solids stand about as tall as
-    /// the hull is round whatever its plan width: a 20 cm sensor was a 11 m slab. In 3D, each part not in a radial stack that stands
-    /// more than <see cref="TallRatio"/> times as tall as it is wide is reshaped about its centre (<see cref="Reshape"/>) toward a square
-    /// section of the same area, so it holds the same volume: wider across and as much lower, as wide as it can be without meeting
-    /// another part's solids (their boxes in 3D, the parts already reshaped as they now stand) or, inside the hull, the hull's side;
-    /// a part the hull's diameter capped gets back toward its design volume as radial stacking does. Inside the hull a part is also no
-    /// taller than the hull's body is high over its length (as high as it is wide, up to the diameter), so it no longer stands out of
-    /// the hull above and below; there it holds less than its volume, as a part at the cap does. The plan, its blocks and the part's
-    /// length are unchanged.
-    /// </summary>
-    static void Proportion(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, ShipLayout layout, HullBody3D hull, ISet<string> stacked,
-        IReadOnlyDictionary<string, ComponentDesign> parts)
-    {
-        double cap = layout.SliceDepthM * 4 / Math.PI;
-        var bySlot = volumes.GroupBy(v => v.SlotId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        const double Tolerance = 1e-6;
-        // Tall neighbours hold each other back; a second and third pass let each widen as far as the others, lowered, now allow.
-        for (int pass = 0; pass < ProportionPasses; pass++)
-        {
-            foreach (var slot in layout.Slots)
-            {
-                if (stacked.Contains(slot.SlotId) || !bySlot.TryGetValue(slot.SlotId, out var blocks))
-                    continue;
-                var r = slot.RectM;
-                double zMin = blocks.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), zMax = blocks.Max(v => v.CenterM.Z + v.HalfExtentsM.Z);
-                // Its width as it stands in 3D (the plan's, until a pass has widened it).
-                double w = blocks.Max(v => v.CenterM.Y + v.HalfExtentsM.Y) - blocks.Min(v => v.CenterM.Y - v.HalfExtentsM.Y), h = zMax - zMin;
-                // Inside the hull, no taller than the hull is high over its length (its 3D body is as high as it is wide, up to the
-                // diameter), when it can widen enough to keep its volume under that roof; otherwise only the diameter caps it.
-                var xs = new[] { r.MinX, r.Centre.X, r.MaxX }.Concat(hull.Stations.Where(st => st.XM > r.MinX && st.XM < r.MaxX).Select(st => st.XM)).ToList();
-                double hullHalf = xs.Min(x => HullHalvesAt(hull, x).HalfWidth);
-                double roof = slot.Side == SlotSide.Inside ? Math.Min(cap, 2 * xs.Min(x => HullHalvesAt(hull, x).HalfHeight)) : cap;
-                if (!(w > 0) || (h <= TallRatio * w && h <= roof * (1 + 1e-6)))
-                    continue;
-                var solids = blocks.Select(x => x.Solid).Where(x => x != null).Distinct(ReferenceEqualityComparer.Instance).Cast<ZoneSolid3D>().ToList();
-                bool hasColumns = solids.Any(x => x.Form == SolidForm.Column);
-                // Back toward the design volume when the hull's diameter capped it, as radial stacking does (not a store). Beside Column
-                // zones the columns take it all, so round zones keep their shape (a turret's ball stays a ball): the section grows by
-                // the columns' share.
-                double held = solids.Sum(x => x.VolumeM3);
-                double grow = 1;
-                if (parts.TryGetValue(slot.SlotId, out var component) && !component.HasAttribute<CargoStorageAtb>() && held > 0)
-                    grow = Math.Max(1, component.VolumePerUnit / held);
-                double columns = solids.Where(x => x.Form == SolidForm.Column).Sum(x => x.VolumeM3);
-                if (hasColumns)
-                    grow = columns > 0 ? 1 + held * (grow - 1) / columns : 1;
-
-                // The widest section, from the square down, whose box meets no other part's box in 3D (other parts over its length, as
-                // they stand now) and, for a part inside the hull, stays within the hull's half-width over its length.
-                var others = bySlot.Where(kv => kv.Key != slot.SlotId)
-                    .Select(kv => (MinX: kv.Value.Min(v => v.CenterM.X - v.HalfExtentsM.X), MaxX: kv.Value.Max(v => v.CenterM.X + v.HalfExtentsM.X),
-                        MinY: kv.Value.Min(v => v.CenterM.Y - v.HalfExtentsM.Y), MaxY: kv.Value.Max(v => v.CenterM.Y + v.HalfExtentsM.Y),
-                        MinZ: kv.Value.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), MaxZ: kv.Value.Max(v => v.CenterM.Z + v.HalfExtentsM.Z)))
-                    .Where(o => o.MinX < r.MaxX - Tolerance && o.MaxX > r.MinX + Tolerance)
-                    .ToList();
-                double slotZ = (zMin + zMax) / 2;
-                double need = w * h * grow / roof;
-                double Top(double width) => width >= need * (1 - 1e-6) ? roof : cap;
-                bool Fits(double width)
-                {
-                    double y0 = r.Centre.Y - width / 2, y1 = r.Centre.Y + width / 2;
-                    double half = h * Math.Min(grow / (width / w), Top(width) / h) / 2;
-                    if (slot.Side == SlotSide.Inside && width > w && (y0 < Math.Min(-hullHalf, r.MinY) - Tolerance || y1 > Math.Max(hullHalf, r.MaxY) + Tolerance))
-                        return false;
-                    return others.All(o => o.MaxY <= y0 + Tolerance || o.MinY >= y1 - Tolerance || o.MaxZ <= slotZ - half + Tolerance || o.MinZ >= slotZ + half - Tolerance);
-                }
-                double target = Math.Max(Math.Sqrt(w * h * grow), need), width = w;
-                for (int k = 0; k <= 12; k++)
-                {
-                    double tryWidth = target * Math.Pow(w / target, k / 12.0);
-                    if (tryWidth > w * (1 + 1e-6) && Fits(tryWidth))
-                    {
-                        width = tryWidth;
-                        break;
-                    }
-                }
-                double fy = width / w, fz = Math.Min(grow / fy, Top(width) / h);
-                if (fy <= 1 + 1e-6 && fz >= 1 - 1e-6)
-                    continue;
-                Vec3d Back(Vec3d c) => new(c.X, c.Y + r.Centre.Y, c.Z + slotZ);
-                // Blocks that shared a solid (a tank's contents) still share it.
-                var placedSolids = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
-                foreach (var (old, shaped) in Reshape(blocks, r.Centre.Y, slotZ, fy, fz, 1, hasColumns))
-                {
-                    ZoneSolid3D? solid = null;
-                    if (shaped.Solid is { } s0 && !placedSolids.TryGetValue(s0, out solid))
-                        placedSolids[s0] = solid = s0 with { CenterM = Back(s0.CenterM) };
-                    var placed = shaped with { CenterM = Back(shaped.CenterM), Solid = solid ?? shaped.Solid };
-                    volumes[volumes.IndexOf(old)] = placed;
-                    blocks[blocks.IndexOf(old)] = placed;
-                    if (storedVolumes.Remove(old))
-                        storedVolumes.Add(placed);
-                }
-            }
-        }
     }
 
     /// <summary>

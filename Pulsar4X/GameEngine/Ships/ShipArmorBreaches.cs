@@ -30,7 +30,7 @@ namespace Pulsar4X.Ships
                 double length = Math.Sqrt(ex * ex + ey * ey);
                 if (!(length > 0))
                     continue;
-                bool slanted = ex != 0 && ey != 0;
+                bool slanted = ex != 0 && !ShipSceneBuilder.Straight(p.Y, q.Y);
                 int pieces = slanted ? Math.Clamp((int)Math.Ceiling(length / ShipSceneBuilder.SlantPieceM), 1, ShipSceneBuilder.MaxSlantPieces) : 1;
                 for (int k = 0; k < pieces; k++)
                 {

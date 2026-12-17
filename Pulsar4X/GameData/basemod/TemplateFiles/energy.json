@@ -178,7 +178,8 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 1.5
+          "Aspect": 1.5,
+          "Height": 0.6
         },
         "Placement": {
           "Exposure": "Internal",
@@ -554,7 +555,8 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 1.5
+          "Aspect": 1.5,
+          "Height": 0.8
         },
         "Placement": {
           "Exposure": "Internal",
@@ -978,7 +980,8 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 0.25
+          "Aspect": 0.25,
+          "Height": 0.05
         },
         "Placement": {
           "Exposure": "Surface",

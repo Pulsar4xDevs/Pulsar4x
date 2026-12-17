@@ -153,16 +153,22 @@ public class Designer3DTests
         Assert.That(ShipDesignLayout.SnapAcross(design, lone.SlotId, outward: true, _store), Is.True);
         double y1 = design.Layout!.Find(lone.SlotId)!.RectM.Centre.Y;
         Assert.That(y1, Is.EqualTo(stops.First(s => s > ShipDesignLayout.SnapStepToleranceM)).Within(1e-9), "on the centreline goes to port");
+        // Back in, a stop at a time (the rest laid out again round it can offer stops between), until it is on the centreline.
         Assert.That(ShipDesignLayout.SnapAcross(design, lone.SlotId, outward: false, _store), Is.True);
-        Assert.That(design.Layout!.Find(lone.SlotId)!.RectM.Centre.Y, Is.EqualTo(0).Within(1e-9), "back in onto the centreline");
-        Assert.That(ShipDesignLayout.SnapAcross(design, lone.SlotId, outward: false, _store), Is.False, "nothing further in");
+        Assert.That(Math.Abs(design.Layout!.Find(lone.SlotId)!.RectM.Centre.Y), Is.LessThan(y1 - ShipDesignLayout.SnapStepToleranceM), "it steps in");
+        int steps = 0;
+        while (ShipDesignLayout.SnapAcross(design, lone.SlotId, outward: false, _store))
+            Assert.That(++steps, Is.LessThan(10), "it gets there");
+        Assert.That(design.Layout!.Find(lone.SlotId)!.RectM.Centre.Y, Is.EqualTo(0).Within(1e-9), "back in onto the centreline, nothing further in");
 
         var pairs = design.Layout!.Slots.Where(s => s.RectM.Centre.Y > 1e-3 && ShipDesignLayout.MirrorTwinOf(design.Layout, s.SlotId) != null).ToList();
         if (pairs.Count == 0)
             Assert.Inconclusive("no mirrored pair on this design");
-        var port = pairs[0];
-        string twin = ShipDesignLayout.MirrorTwinOf(design.Layout!, port.SlotId)!;
-        Assert.That(ShipDesignLayout.SnapAcross(design, port.SlotId, outward: true, _store), Is.True);
+        // The first pair with a stop further out (one already at the armour has none).
+        var port = pairs.FirstOrDefault(p => ShipDesignLayout.SnapAcross(design, p.SlotId, outward: true, _store));
+        if (port == null)
+            Assert.Inconclusive("no mirrored pair with room further out on this design");
+        string twin = ShipDesignLayout.MirrorTwinOf(design.Layout!, port!.SlotId)!;
         var a = design.Layout!.Find(port.SlotId)!;
         var b = design.Layout.Find(twin)!;
         Assert.That(b.RectM.Centre.Y, Is.EqualTo(-a.RectM.Centre.Y).Within(1e-9));
@@ -170,49 +176,47 @@ public class Designer3DTests
     }
 
     /// <summary>
-    /// Item 6: the copies of one row at one station (the Gunship's three crew-quarters-1, its four 500 warp drives) go round the
-    /// ship's axis in 3D: one radius, angles 360°/N apart starting on top, boxes apart, each solid's volume kept.
+    /// Item 6, job component-shapes: the copies of one row (the Gunship's three crew-quarters-1, its four 500 warp drives) stack in
+    /// decks: copies at one spot in the plan stand one above another (distinct ZM, their own heights apart), each at its own size,
+    /// holding its own volume, and in 3D its solids sit at its deck's height, no part of it outside the hull's diameter.
     /// </summary>
     [TestCase("default-design-crew-quarters-1", 3)]
     [TestCase("default-design-alcubierre-500", 4)]
-    public void StackedCopies_GoRoundTheAxis_InsteadOfSideBySide(string designId, int count)
+    public void StackedCopies_StandInDecks_EachAtItsOwnSize(string designId, int count)
     {
         var design = Stock("Sanctum Adroit Gunship");
+        var layout = design.GetOrCreateLayout(_store)!;
         var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
-        var slots = design.Layout!.Slots.Where(s => s.ComponentDesignId == designId).ToList();
+        var slots = layout.Slots.Where(s => s.ComponentDesignId == designId).ToList();
         Assert.That(slots, Has.Count.EqualTo(count));
-        var centres = slots.Select(slot =>
-        {
-            // The drive's own solids; its warp ring (item 8) and the ring's spokes go round the ship's axis.
-            var blocks = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.ZoneId is not ("warp-ring" or "warp-spoke")).ToList();
-            double y0 = blocks.Min(b => b.CenterM.Y - b.HalfExtentsM.Y), y1 = blocks.Max(b => b.CenterM.Y + b.HalfExtentsM.Y);
-            double z0 = blocks.Min(b => b.CenterM.Z - b.HalfExtentsM.Z), z1 = blocks.Max(b => b.CenterM.Z + b.HalfExtentsM.Z);
-            return (Y: (y0 + y1) / 2, Z: (z0 + z1) / 2, W: y1 - y0, H: z1 - z0);
-        }).ToList();
-        var radii = centres.Select(c => Math.Sqrt(c.Y * c.Y + c.Z * c.Z)).ToList();
-        Assert.That(radii.Min(), Is.GreaterThan(0.1), "off the axis");
-        Assert.That(radii.Max() - radii.Min(), Is.LessThan(0.01 * radii.Max() + 1e-6), "on one ring");
-        Assert.That(centres.Max(c => c.Z), Is.EqualTo(radii[0]).Within(0.01 * radii[0] + 1e-6), "the first on top");
-        Assert.That(centres.Select(c => Math.Round(Math.Atan2(c.Z, c.Y), 3)).Distinct().Count(), Is.EqualTo(count), "each at its own angle");
-        for (int i = 0; i < count; i++)
-            for (int j = i + 1; j < count; j++)
-            {
-                bool apart = Math.Abs(centres[i].Y - centres[j].Y) >= (centres[i].W + centres[j].W) / 2 - 1e-6
-                             || Math.Abs(centres[i].Z - centres[j].Z) >= (centres[i].H + centres[j].H) / 2 - 1e-6;
-                Assert.That(apart, Is.True, $"copies {i} and {j} do not overlap");
-            }
-        // Square in section (not a tall slab), no taller than the hull, and at most the part's design volume.
-        double cap = scene.Hull!.DiameterM;
-        foreach (var c in centres)
-        {
-            Assert.That(c.H, Is.LessThan(2.5 * c.W), "not a tall slab");
-            Assert.That(c.H, Is.LessThanOrEqualTo(cap + 1e-9));
-        }
-        var volume = design.Components.Single(c => c.design.UniqueID == designId).design.VolumePerUnit;
+        var part = design.Components.Single(c => c.design.UniqueID == designId).design;
+        var own = ShipDesignLayout.OwnSizeOf(part, _store);
         foreach (var slot in slots)
         {
-            double held = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.Solid != null).Select(m => m.Solid!).Distinct().Sum(x => x.VolumeM3);
-            Assert.That(held, Is.LessThanOrEqualTo(volume * (1 + 1e-6)).And.GreaterThan(0.5 * volume));
+            Assert.That(Math.Max(slot.RectM.Length, slot.RectM.Width), Is.EqualTo(Math.Max(own.LengthM, own.WidthM)).Within(1e-6), slot.SlotId + " at its own length");
+            Assert.That(slot.HeightM, Is.EqualTo(own.HeightM).Within(1e-6), slot.SlotId + " at its own height");
+        }
+        var decks = slots.GroupBy(s => (Math.Round(s.RectM.Centre.X, 3), Math.Round(s.RectM.Centre.Y, 3))).ToList();
+        Assert.That(decks.Any(d => d.Count() > 1), Is.True, "some copies share a spot, one above another");
+        foreach (var deck in decks)
+        {
+            var z = deck.OrderBy(s => s.ZM).ToList();
+            for (int k = 1; k < z.Count; k++)
+                Assert.That(z[k].ZM - z[k - 1].ZM, Is.GreaterThanOrEqualTo((z[k].HeightM + z[k - 1].HeightM) / 2 - 1e-6), $"{z[k].SlotId} stands above {z[k - 1].SlotId}");
+        }
+        double radius = scene.Hull!.DiameterM / 2;
+        foreach (var slot in slots)
+        {
+            var solids = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId && m.ZoneId is not ("warp-ring" or "warp-spoke") && m.Solid != null)
+                .GroupBy(m => m.ZoneId).Select(g => g.First().Solid!).ToList();
+            Assert.That(solids, Is.Not.Empty);
+            double z0 = solids.Min(x => x.CenterM.Z - x.HeightM / 2), z1 = solids.Max(x => x.CenterM.Z + x.HeightM / 2);
+            Assert.That((z0 + z1) / 2, Is.EqualTo(slot.ZM).Within(1e-6), slot.SlotId + " at its deck");
+            Assert.That(Math.Max(Math.Abs(z0), Math.Abs(z1)), Is.LessThanOrEqualTo(radius + 1e-9), slot.SlotId + " inside the hull's diameter");
+            // Every block of it, the warp ring's beads and spokes too.
+            double held = scene.Geometry3D!.Modules.Where(m => m.SlotId == slot.SlotId).Sum(m => m.VolumeM3 ?? 0);
+            Assert.That(held, Is.EqualTo(Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)).Within(1e-6 * part.VolumePerUnit),
+                slot.SlotId + " holds its design volume");
         }
     }
 
@@ -678,7 +682,7 @@ public class Designer3DTests
 
     /// <summary>
     /// Jon's answer: a shuttlebay's doors cut through the armour. Over each door's span on its side there is no armour, in the plan
-    /// or in 3D (the edge stands in pieces either side), and in 3D the door reaches out to the armour's outer face.
+    /// or in 3D (the edge stands in pieces either side); the door, at its own shape, stands in that gap.
     /// </summary>
     [TestCase("Freighter")]
     [TestCase("Tanker")]
@@ -690,15 +694,21 @@ public class Designer3DTests
         var doors = scene.Geometry3D!.Modules.Where(v => v.SlotId == bay.SlotId && v.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
         Assert.That(doors.Select(v => v.ZoneId).Distinct().Count(), Is.EqualTo(2), "a door each side");
         var outline = design.Layout.ArmorOutlineM.Vertices;
+        var style = ShipDesignLayout.StyleFor(design);
+        double inset = ShipDesignLayout.HullFor(design, style).ArmorThicknessM + Math.Max(0, style.BulkheadGapM);
         foreach (var door in doors)
         {
             int side = door.CenterM.Y > 0 ? 1 : -1;
             double x0 = door.CenterM.X - door.HalfExtentsM.X, x1 = door.CenterM.X + door.HalfExtentsM.X;
             // The armour's outer face beside it: the straight edge on its side over its span.
             double outerY = outline.Select((p, i) => (p, q: outline[(i + 1) % outline.Count]))
-                .Where(e => e.p.Y == e.q.Y && e.p.Y * side > 0 && Math.Min(e.p.X, e.q.X) <= x0 && Math.Max(e.p.X, e.q.X) >= x1)
+                .Where(e => Math.Abs(e.p.Y - e.q.Y) <= 1e-9 && e.p.Y * side > 0 && Math.Min(e.p.X, e.q.X) <= x0 + 1e-9 && Math.Max(e.p.X, e.q.X) >= x1 - 1e-9)
                 .Select(e => Math.Abs(e.p.Y)).Single();
-            Assert.That(side * door.CenterM.Y + door.HalfExtentsM.Y, Is.EqualTo(outerY).Within(1e-9), door.ZoneId + " reaches the hull's outer face");
+            // Job component-shapes: the door keeps its own shape (it is not stretched out to the hull's face); it stands inside the
+            // gap the armour leaves, no more than the armour and a bulkhead gap in from the outer face.
+            double doorOuter = side * door.CenterM.Y + door.HalfExtentsM.Y;
+            Assert.That(doorOuter, Is.LessThanOrEqualTo(outerY + 1e-9), door.ZoneId + " inside the hull's outer face");
+            Assert.That(outerY - doorOuter, Is.LessThanOrEqualTo(inset + 1e-6), door.ZoneId + " at the armour's gap");
             foreach (var plate in scene.Geometry3D.Plates)
             {
                 bool besideIt = plate.VerticesM.All(v => v.Y * side > 0 && Math.Abs(Math.Abs(v.Y) - outerY) < 1e-9);

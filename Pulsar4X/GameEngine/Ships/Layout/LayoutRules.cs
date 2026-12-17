@@ -20,6 +20,27 @@ public static class LayoutRules
     public static double SliceAreaM2(double volumeM3, double sliceDepthM, double sliceAreaScale)
         => volumeM3 / sliceDepthM * sliceAreaScale;
 
+    /// <summary>
+    /// The part's own length, width and height (job component-shapes): its <see cref="LayoutSlotInput.LengthM"/>,
+    /// <see cref="LayoutSlotInput.WidthM"/> and <see cref="LayoutSlotInput.HeightM"/> when given; else the default box of its volume,
+    /// <see cref="LayoutSlotInput.AspectHint"/> long (or <see cref="LayoutSlotInput.PreferredLengthM"/>), as tall as wide.
+    /// </summary>
+    public static (double Length, double Width, double Height) OwnSize(LayoutSlotInput slot)
+    {
+        if (slot.LengthM is > 0 && slot.WidthM is > 0 && slot.HeightM is > 0)
+            return (slot.LengthM.Value, slot.WidthM.Value, slot.HeightM.Value);
+        double volume = Math.Max(0, slot.VolumeM3);
+        double preferred = slot.PreferredLengthM ?? 0;
+        if (preferred > 0)
+        {
+            double side = Math.Sqrt(volume / preferred);
+            return (preferred, side, side);
+        }
+        double aspect = slot.AspectHint > 0 ? slot.AspectHint : 1.0;
+        double k = Math.Cbrt(volume / aspect);
+        return (aspect * k, k, k);
+    }
+
     public static bool IsValidRotation(int rotationDeg)
         => rotationDeg == 0 || rotationDeg == 90 || rotationDeg == 180 || rotationDeg == 270;
 

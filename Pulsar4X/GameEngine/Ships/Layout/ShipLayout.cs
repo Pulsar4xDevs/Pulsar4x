@@ -19,15 +19,30 @@ public sealed record SlotPlacement
     public SlotSide Side { get; init; }
     public string? MountedOnSlotId { get; init; }
     public bool Pinned { get; init; }
+    /// <summary>
+    /// Height of the part's centre above the plan (Z, metres; job component-shapes). Parts stand at their own height
+    /// (<see cref="HeightM"/>), so copies of a part can stand one above another in decks at one spot of the plan: their
+    /// footprints overlap in the plan, their Z ranges do not. 0 on the centre plane.
+    /// </summary>
+    public double ZM { get; init; }
+    /// <summary>The part's own height (Z extent, metres), from its shape and design volume. 0: not known (a layout from before shapes).</summary>
+    public double HeightM { get; init; }
+
+    /// <summary>True when the two placements' Z ranges overlap (either height unknown counts as overlapping).</summary>
+    public bool SharesHeightWith(SlotPlacement other, double toleranceM = 1e-6)
+        => !(HeightM > 0 && other.HeightM > 0) || Math.Abs(ZM - other.ZM) < (HeightM + other.HeightM) / 2 - toleranceM;
 }
+
+/// <summary>A part the layout could not fit at its own shape (job component-shapes): placed anyway, never squashed, and reported.</summary>
+public sealed record UnfittedPart(string SlotId, string Message);
 
 /// <summary>
 /// A ship's plan-view layout.
 /// <para>Coordinates: top-down plan view in metres; +X = fore (nose), -X = aft, +Y = port, -Y = starboard.
 /// Ships are treated as roughly 4-way symmetric (there is no "up" in space).</para>
-/// <para>The plan is one slice of the ship, <see cref="SliceDepthM"/> deep. For a hull of diameter D the slice is PI * D / 4 deep,
-/// so a D-wide, L-long plan rectangle times the depth is the volume of the D-diameter, L-long cylinder.
-/// Each slot's footprint area is its volume divided by the slice depth, times <see cref="SliceAreaScale"/>.</para>
+/// <para>Each part keeps its own 3D shape (job component-shapes): its footprint is its own length and width, it stands its own
+/// height (<see cref="SlotPlacement.HeightM"/>) at <see cref="SlotPlacement.ZM"/>, and copies of a part may stand one above
+/// another in decks. The hull's diameter D (<see cref="SliceDepthM"/> = PI * D / 4) holds the tallest part.</para>
 /// </summary>
 public sealed record ShipLayout
 {
@@ -46,6 +61,16 @@ public sealed record ShipLayout
     /// cleanly (see <see cref="AutoLayoutSolver"/>). A layout saved before nose shapes has the default, the 45-degree cut it was made with.
     /// </summary>
     public HullEnds Ends { get; init; }
+    /// <summary>
+    /// Parts that do not fit the hull at their own shape (a hull of fixed diameter lower than a part): each is placed at its own
+    /// size anyway and named here; <see cref="LayoutValidator"/> reports each as a <see cref="LayoutIssueCode.PartDoesNotFit"/> warning.
+    /// </summary>
+    public IReadOnlyList<UnfittedPart> Unfitted { get; init; } = Array.Empty<UnfittedPart>();
+    /// <summary>
+    /// PI * D / 4 for the hull's diameter D, which the layout grows to hold its tallest part (unless the design fixes it). Since
+    /// job component-shapes a part's footprint is its own length and width, not its volume over this depth; parts stand at their
+    /// own height (<see cref="SlotPlacement.HeightM"/>) and copies may stand in decks.
+    /// </summary>
     public double SliceDepthM { get; init; }
     public double SliceAreaScale { get; init; } = 1.0;
 
