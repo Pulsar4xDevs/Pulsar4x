@@ -133,7 +133,68 @@ public class EMaserTests
 
         var ship = Ship(10_000);
         ship.AddComponent(new ComponentInstance(laser));
-        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().AuxDemand, Is.EqualTo(draw.Draw_kW).Within(1e-6), "installing it adds its draw to the ship's loads");
+        // Lasers draw only while engaged (Jon, 17 Dec 2026): newly installed, it is idle.
+        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().AuxDemand, Is.EqualTo(0).Within(1e-6), "installing it idle adds nothing to the ship's loads");
+    }
+
+    [Test]
+    public void IdleLasers_DrawNothing_EngagedLasers_DrawTheirRechargePower()
+    {
+        var laser = Laser();
+        double draw = laser.GetAttribute<PowerConsumerAtb>().Draw_kW;
+        var ship = Ship(10_000);
+        Data.Unlock("beam-fire-control");
+        ComponentDesigner.StartResearched = true;
+        ComponentDesign fcDesign;
+        try
+        {
+            fcDesign = ComponentDesignFromJson.Create(_faction, Data, new ComponentDesignBlueprint
+            {
+                UniqueID = "beam-fire-control-test", Name = "beam-fire-control", TemplateId = "beam-fire-control",
+            });
+        }
+        finally { ComponentDesigner.StartResearched = false; }
+        var fcInstance = new ComponentInstance(fcDesign);
+        ship.AddComponent(fcInstance);
+        var lasers = new[] { new ComponentInstance(laser), new ComponentInstance(laser) };
+        foreach (var l in lasers)
+            ship.AddComponent(l);
+        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        double sensors = power.AuxDemand;
+        double fcDraw = fcDesign.GetAttribute<PowerConsumerAtb>().Draw_kW;
+        Assert.That(sensors, Is.EqualTo(fcDraw).Within(1e-6), "idle lasers add nothing: only the fire control draws");
+
+        // Assigned to a fire control with no target: still idle.
+        var fc = fcInstance.GetAbilityState<FireControlAbilityState>();
+        fc.SetChildren(lasers.Select(l => (ComponentTreeHeirarchyAbilityState)l.GetAbilityState<WeaponState>()).ToArray());
+        LaserEngagement.RefreshAuxDemand(ship);
+        Assert.That(power.AuxDemand, Is.EqualTo(sensors).Within(1e-6), "assigned, no target: idle");
+
+        // The fire control has a target: both lasers draw their recharge power.
+        var target = Entity.Create(_faction.Id);
+        _sys.AddEntity(target, new BaseDataBlob[] { new Pulsar4X.Names.NameDB("Target") });
+        fc.SetTarget(target);
+        LaserEngagement.EngagementChanged(ship);
+        Assert.That(power.AuxDemand, Is.EqualTo(sensors + 2 * draw).Within(1e-6), "target set: both lasers draw");
+
+        // Target lost: idle again.
+        fc.SetTarget(null!);
+        LaserEngagement.EngagementChanged(ship);
+        Assert.That(power.AuxDemand, Is.EqualTo(sensors).Within(1e-6), "target lost: idle");
+
+        // Open fire with no target: engaged while firing.
+        fc.IsEngaging = true;
+        LaserEngagement.EngagementChanged(ship);
+        Assert.That(power.AuxDemand, Is.EqualTo(sensors + 2 * draw).Within(1e-6), "open fire: both lasers draw");
+        fc.IsEngaging = false;
+        LaserEngagement.EngagementChanged(ship);
+        Assert.That(power.AuxDemand, Is.EqualTo(sensors).Within(1e-6), "cease fire: idle");
+
+        // An engaged laser taken off the ship stops drawing.
+        fc.SetTarget(target);
+        LaserEngagement.EngagementChanged(ship);
+        ship.RemoveComponent(lasers[0]);
+        Assert.That(power.AuxDemand, Is.EqualTo(sensors + draw).Within(1e-6), "one engaged laser left");
     }
 
     [Test]

@@ -65,7 +65,11 @@ namespace Pulsar4X.Energy
             {
                 EnergyGenProcessor.CatchUp(parentEntity, genDB);
             }
-            genDB.AuxDemand += Draw_kW;
+            // A laser draws only while engaged (LaserEngagement): installing it idle adds nothing.
+            if (componentInstance != null && LaserEngagement.IsPoweredLaser(componentInstance.Design))
+                LaserEngagement.RefreshAuxDemand(parentEntity);
+            else
+                genDB.AuxDemand += Draw_kW;
         }
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
@@ -75,6 +79,11 @@ namespace Pulsar4X.Energy
             if (!parentEntity.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB))
                 return;
             EnergyGenProcessor.CatchUp(parentEntity, genDB);
+            if (componentInstance != null && LaserEngagement.IsPoweredLaser(componentInstance.Design))
+            {
+                LaserEngagement.RefreshAuxDemand(parentEntity, componentInstance);
+                return;
+            }
             genDB.AuxDemand = Math.Max(0, genDB.AuxDemand - Draw_kW);
             if (genDB.AuxDemand < 1e-12)
                 genDB.AuxDemand = 0;
