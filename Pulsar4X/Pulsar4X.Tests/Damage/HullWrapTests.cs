@@ -8,6 +8,7 @@ using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Modding;
+using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Tests.Damage;
@@ -67,6 +68,17 @@ public class HullWrapTests
     }
 
     [Test]
+    public void APartTallerThanTheDiameter_IsWrappedToo()
+    {
+        // The diameter is 4 m, but the part's own height has raised the stations to 2.3 m (ShipSceneBuilder.Tops).
+        var hull = new HullBody3D(10, 6, 4, new[] { new HullStation(-5, 3, 2.3), new HullStation(5, 3, 2.3) });
+        var block = new ZoneSolid3D(SolidForm.Column, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0), 4, 4, 4.4, 70.4);
+        var wrapped = ShipSceneBuilder.Wrap(hull, new[] { block }, 0.1);
+        Assert.That(HullPokeThrough.Outside(wrapped, new Vec3d(2, 2, 2.2)), Is.EqualTo(0));
+        Assert.That(HullPokeThrough.Outside(wrapped, new Vec3d(-2, -2, -2.2)), Is.EqualTo(0));
+    }
+
+    [Test]
     public void APartOnTheSideOfTheHull_StandsOnAPlateReachingInToTheSkin()
     {
         var hull = new HullBody3D(10, 4, 4, new[] { new HullStation(-5, 2, 2), new HullStation(5, 2, 2) });
@@ -117,6 +129,8 @@ public class HullWrapTests
                 int own = volumes.Count(v => v.Solid != null && v.ZoneId != "warp-ring")
                           + volumes.Where(v => v.ZoneId == "warp-ring").Select(v => Math.Round(v.CenterM.X, 3)).Distinct().Count();
                 int extra = (module.Solids?.Count ?? 0) - own;
+                if (ShipSupports.IsSupportSlot(module.SlotId))
+                    continue; // a support's truss (phase 6)
                 if (mounts[module.SlotId] is ModuleMount.Surface or ModuleMount.Straddle)
                     plates += extra;
                 else

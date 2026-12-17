@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Damage
 {
@@ -38,6 +39,11 @@ namespace Pulsar4X.Damage
                 var mounts = scene.Modules.ToDictionary(m => m.SlotId, m => m.Mount, StringComparer.Ordinal);
                 for (int i = 0; i < modules.Count; i++)
                 {
+                    if (ShipSupports.IsSupportSlot(modules[i].SlotId) && modules[i].Solids is { } struts)
+                    {
+                        modules[i] = modules[i] with { Solids = struts.Concat(Truss(struts)).ToList() };
+                        continue;
+                    }
                     if (mounts.GetValueOrDefault(modules[i].SlotId) is not (ModuleMount.Surface or ModuleMount.Straddle))
                         continue;
                     var plate = MountPlate(body, modules[i].Min, modules[i].Max, armourKey);
@@ -165,6 +171,66 @@ namespace Pulsar4X.Damage
                 return null;
             double thick = inner - from;
             return Slab(new Vec3d((min.X + max.X) / 2, side * (from + inner) / 2, (min.Z + max.Z) / 2), length, thick);
+        }
+
+        /// <summary>Most bays in one support's truss, so a long support stays cheap to draw.</summary>
+        const int MaxTrussBays = 8;
+
+        /// <summary>
+        /// A support drawn as a truss (designer overhaul Q8), for the view only: round its four struts (<paramref name="struts"/>,
+        /// cylinders along the support at the corners of its section), a rung across the top and the bottom and a post up each side
+        /// at the end of each bay (bays about as long as the truss is wide), a diagonal across the top and the bottom of each bay,
+        /// turned the other way each bay; down the middle a crew tube, and either side of it a thin power line and a thin fuel line.
+        /// Nothing where the struts stand too close to leave room. The support's mass and damage stay its four struts'.
+        /// </summary>
+        internal static List<ReplaySolid3D> Truss(IReadOnlyList<ReplaySolid3D> struts)
+        {
+            var result = new List<ReplaySolid3D>();
+            var rods = struts.Where(s => s.Solid.Form == SolidForm.Cylinder).ToList();
+            if (rods.Count < ShipSupports.StrutsPerSupport)
+                return result;
+            var first = rods[0].Solid;
+            double ax = first.AxisM.X, ay = first.AxisM.Y, alen = Math.Sqrt(ax * ax + ay * ay);
+            if (alen < 1e-9)
+                return result;
+            (ax, ay) = (ax / alen, ay / alen);
+            double ux = -ay, uy = ax;
+            double cx = rods.Average(r => r.Solid.CenterM.X), cy = rods.Average(r => r.Solid.CenterM.Y), cz = rods.Average(r => r.Solid.CenterM.Z);
+            double su = rods.Max(r => Math.Abs((r.Solid.CenterM.X - cx) * ux + (r.Solid.CenterM.Y - cy) * uy));
+            double sz = rods.Max(r => Math.Abs(r.Solid.CenterM.Z - cz));
+            double length = first.LengthM, d = first.WidthM;
+            if (su < d || sz < d || length < d)
+                return result;
+            string? material = rods[0].MaterialKey;
+            Vec3d At(double along, double across, double up) => new(cx + ax * along + ux * across, cy + ay * along + uy * across, cz + up);
+            void Bar(SolidForm form, Vec3d centre, double dx, double dy, double l, double w, double h)
+                => result.Add(new ReplaySolid3D(new ZoneSolid3D(form, centre, new Vec3d(dx, dy, 0), l, w, h, l * w * h), 0, 1, material, false));
+
+            double m = d / 2;
+            int bays = Math.Clamp((int)Math.Round(length / (2 * su)), 1, MaxTrussBays);
+            double bay = length / bays;
+            for (int k = 0; k <= bays; k++)
+            {
+                double along = -length / 2 + k * bay;
+                foreach (int up in new[] { 1, -1 })
+                    Bar(SolidForm.Column, At(along, 0, up * sz), ux, uy, 2 * su, m, m);
+                foreach (int side in new[] { 1, -1 })
+                    Bar(SolidForm.Column, At(along, side * su, 0), ax, ay, m, m, 2 * sz);
+                if (k == bays)
+                    continue;
+                // The diagonal runs from one side's strut to the other's across the bay, the other way in the next bay.
+                int turn = k % 2 == 0 ? 1 : -1;
+                double dx = ax * bay + ux * 2 * su * turn, dy = ay * bay + uy * 2 * su * turn, dl = Math.Sqrt(dx * dx + dy * dy);
+                foreach (int up in new[] { 1, -1 })
+                    Bar(SolidForm.Column, At(along + bay / 2, 0, up * sz), dx / dl, dy / dl, dl, m, m);
+            }
+            double tube = Math.Min(1.0, 0.35 * Math.Min(su, sz));
+            if (tube > 0.15)
+                Bar(SolidForm.Cylinder, At(0, 0, 0), ax, ay, length, 2 * tube, 2 * tube);
+            double line = Math.Min(0.15, m), offset = (Math.Max(tube, 0) + su) / 2;
+            foreach (int side in new[] { 1, -1 })
+                Bar(SolidForm.Cylinder, At(0, side * offset, 0), ax, ay, length, line, line);
+            return result;
         }
 
         /// <summary>The X-ray renderer's category word for a module role (its colours).</summary>

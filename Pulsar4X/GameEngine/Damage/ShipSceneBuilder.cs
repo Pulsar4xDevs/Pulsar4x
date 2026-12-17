@@ -301,7 +301,8 @@ public static class ShipSceneBuilder
     /// at the point first where one of them is a pointed end, so the nose and stern keep their points. A station grows taller to
     /// hold the point, so the hull keeps the plan armour's width; it grows wider only where the point lies more than 80% of the
     /// way out (then just enough that it lies 80% of the way), or where growing taller would take it past the hull's diameter
-    /// (no station is taller than that). A point too high to hold even so is left out. Stations only grow.
+    /// (no station is taller than that, unless a part's own height has raised it past already). A point too high to hold even so
+    /// is left out. Stations only grow.
     /// </summary>
     internal static HullBody3D Wrap(HullBody3D hull, IEnumerable<ZoneSolid3D> solids, double marginM, int segments = DesignModel3D.Segments)
     {
@@ -338,8 +339,9 @@ public static class ShipSceneBuilder
             // Taller first, so the hull stays as wide as the plan's armour: wider only where the point takes more than 80% of it.
             double w = Math.Max(hw, y / (0.8 * c));
             double h = z / Math.Sqrt(c * c - (y / w) * (y / w));
-            // Never taller than the hull's diameter (the slice's depth is sized to it): wider instead.
-            double top = Math.Max(hh, hull.DiameterM / 2);
+            // Never taller than the hull's diameter (the slice's depth is sized to it): wider instead. A station a part's own height
+            // has already raised past it (HullOf's tops) grows on up as it needs.
+            double top = hh > hull.DiameterM / 2 + 1e-9 ? double.MaxValue : hull.DiameterM / 2;
             if (h < hh || h > top)
             {
                 h = h < hh ? hh : top;
