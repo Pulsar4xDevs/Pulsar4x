@@ -66,6 +66,11 @@ public sealed record LayoutStyle
     public double? ExternalStandoffM { get; init; }
     /// <summary>Overrides <see cref="LayoutSettings.DefaultPlumeHalfAngleDeg"/>.</summary>
     public double? PlumeHalfAngleDeg { get; init; }
+    /// <summary>
+    /// Designer-fixes item 2: a cluster of one engine design at the stern stands side by side in one row across the ship, instead of
+    /// in a ring round the stern (the default).
+    /// </summary>
+    public bool? EnginesSideBySide { get; init; }
 
     /// <summary>Layer <paramref name="design"/> on <paramref name="faction"/>: every null field of the design falls back to the faction.</summary>
     public static LayoutStyle Merge(LayoutStyle faction, LayoutStyle? design)
@@ -95,6 +100,7 @@ public sealed record LayoutStyle
             MountSpacingM = design.MountSpacingM ?? faction.MountSpacingM,
             ExternalStandoffM = design.ExternalStandoffM ?? faction.ExternalStandoffM,
             PlumeHalfAngleDeg = design.PlumeHalfAngleDeg ?? faction.PlumeHalfAngleDeg,
+            EnginesSideBySide = design.EnginesSideBySide ?? faction.EnginesSideBySide,
         };
     }
 
@@ -126,6 +132,7 @@ public sealed record LayoutStyle
             MountSpacingM = merged.MountSpacingM ?? d.MountSpacingM,
             ExternalStandoffM = merged.ExternalStandoffM ?? d.ExternalStandoffM,
             PlumeHalfAngleDeg = merged.PlumeHalfAngleDeg ?? d.PlumeHalfAngleDeg,
+            EnginesSideBySide = merged.EnginesSideBySide ?? d.EnginesSideBySide,
         };
     }
 
@@ -134,7 +141,7 @@ public sealed record LayoutStyle
                            && SensorFace == null && BulkheadGapM == null && SpacedArmor == null && SpacedArmorGapM == null
                            && Symmetric == null && NoseShape == null && NoseFineness == null && SternShape == null
                            && SternFineness == null && SideSlopeDeg == null && StraddleInsideFraction == null && MountSpacingM == null
-                           && ExternalStandoffM == null && PlumeHalfAngleDeg == null;
+                           && ExternalStandoffM == null && PlumeHalfAngleDeg == null && EnginesSideBySide == null;
 
     /// <summary>A faction-scope style with every field of <paramref name="resolved"/> set, named <paramref name="id"/>.</summary>
     public static LayoutStyle From(ResolvedLayoutStyle resolved, string id, string? name) => new()
@@ -160,6 +167,7 @@ public sealed record LayoutStyle
         MountSpacingM = resolved.MountSpacingM,
         ExternalStandoffM = resolved.ExternalStandoffM,
         PlumeHalfAngleDeg = resolved.PlumeHalfAngleDeg,
+        EnginesSideBySide = resolved.EnginesSideBySide,
     };
 }
 
@@ -219,6 +227,8 @@ public sealed record ResolvedLayoutStyle
     public double? MountSpacingM { get; init; }
     public double? ExternalStandoffM { get; init; }
     public double? PlumeHalfAngleDeg { get; init; }
+    /// <summary>A cluster of one engine design stands side by side across the stern; false (the default): in a ring round it.</summary>
+    public bool EnginesSideBySide { get; init; }
 
     /// <summary>
     /// True when the design itself (a design override) or the faction's house style chose the nose or stern: the solver keeps

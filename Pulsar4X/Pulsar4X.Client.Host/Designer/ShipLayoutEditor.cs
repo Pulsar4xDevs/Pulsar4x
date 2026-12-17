@@ -464,6 +464,24 @@ namespace Pulsar4X.Client
                 moved |= ShipDesignLayout.SnapAcross(design, slot.SlotId, true, data, mirror);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+            // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
+            // button sets this design's layout rule and lays it out again.
+            var component = design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design;
+            if (component != null && ShipDesignLayout.CategoryOf(component) == CoreCategory.Engines)
+            {
+                var style = ShipDesignLayout.StyleFor(design);
+                ImGui.SameLine();
+                if (ImGui.Button((style.EnginesSideBySide ? "Side-by-side" : "Radial") + "##engine-cluster"))
+                {
+                    var o = design.LayoutStyleOverrides ?? new LayoutStyle { Id = style.Id, Scope = LayoutStyleScope.Design };
+                    design.LayoutStyleOverrides = o with { EnginesSideBySide = !style.EnginesSideBySide };
+                    design.Relayout(data);
+                    moved = true;
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Engine cluster: three or more of one engine stand in a ring round the stern (Radial, the default)\n" +
+                                     "or side by side across it (Side-by-side). Click to switch; the ship is laid out again.");
+            }
             ImGui.Spacing();
             return moved;
         }

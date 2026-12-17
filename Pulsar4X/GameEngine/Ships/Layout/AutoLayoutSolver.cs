@@ -744,6 +744,9 @@ public sealed class AutoLayoutSolver
         /// Aft or fore straddlers: one row across the belt line, centred on the centreline (a palindrome when Symmetric). With a rounded
         /// or blunt end the row crosses the armour where the cap round the internals is still as wide as the row, so it sits inside the
         /// curve, but at least the bulkhead gap clear of the internals behind each slot.
+        /// <para>Designer-fixes item 2: at the stern, three or more of one engine design stand in a ring round the ship's axis (one at
+        /// the top, the rest evenly round), unless the style puts them side by side (<see cref="ResolvedLayoutStyle.EnginesSideBySide"/>)
+        /// or the hull's fixed diameter cannot hold the ring. The ring takes the middle of the row, as wide as it is across.</para>
         /// </summary>
         private void PlaceRow(List<Item> exposed, LayoutFace face)
         {
@@ -753,6 +756,35 @@ public sealed class AutoLayoutSolver
                 .ToList();
             if (row.Count == 0)
                 return;
+
+            // The rings: each its members, its radius, and how wide it stands across the row.
+            var rings = new List<(List<Item> Members, double Radius, double Across)>();
+            if (face == LayoutFace.Aft && !_style.EnginesSideBySide)
+            {
+                double margin = 2 * (_armor + _gap);
+                foreach (var group in row.Where(i => i.Input.Category == CoreCategory.Engines)
+                             .GroupBy(i => (i.Input.ComponentDesignId, i.Length, i.Width, i.Height)))
+                {
+                    var members = group.ToList();
+                    if (members.Count < 3)
+                        continue;
+                    double radius = RingRadius(members.Count, members[0].Width, members[0].Height);
+                    double across = 2 * radius + Math.Max(members[0].Width, members[0].Height);
+                    if (_hull.FixedDiameter && across > _diameter - margin + _s.DistanceToleranceM)
+                        continue;
+                    rings.Add((members, radius, across));
+                    if (!_hull.FixedDiameter && across + margin > _diameter)
+                    {
+                        _diameter = across + margin;
+                        _sliceDepth = LayoutRules.SliceDepthM(_diameter);
+                    }
+                }
+            }
+            var ringed = rings.SelectMany(r => r.Members).ToHashSet();
+            row = row.Where(i => !ringed.Contains(i)).ToList();
+
+            // The row's entries left to right: a lone part (radius 0), or a whole ring.
+            var entries = new List<(List<Item> Members, double Radius, double Across)>();
             if (_style.Symmetric)
             {
                 var left = new List<Item>();
@@ -770,22 +802,30 @@ public sealed class AutoLayoutSolver
                         middle.Add(members[^1]);
                 }
                 right.Reverse();
-                row = left.Concat(middle).Concat(right).ToList();
+                entries.AddRange(left.Select(i => (new List<Item> { i }, 0.0, i.Width)));
+                entries.AddRange(rings);
+                entries.AddRange(middle.Concat(right).Select(i => (new List<Item> { i }, 0.0, i.Width)));
+            }
+            else
+            {
+                entries.AddRange(rings);
+                entries.AddRange(row.Select(i => (new List<Item> { i }, 0.0, i.Width)));
             }
 
             double f = Math.Clamp(_s.StraddleInsideFraction, 0, 1);
-            double total = row.Sum(i => i.Width) + _s.MountSpacingM * (row.Count - 1);
+            double total = entries.Sum(e => e.Across) + _s.MountSpacingM * (entries.Count - 1);
             double y = -total / 2;
             bool capped = face == LayoutFace.Fore ? _ends.Nose != HullEndShape.Cut45 : _ends.Stern != HullEndShape.Cut45;
             double? station = capped ? HullContour.CapStation(Parts(), _gap, _armor, f, _ends, face, -total / 2, total / 2) : null;
-            foreach (var item in row)
+            foreach (var (members, radius, width) in entries)
             {
+                var item = members[0];
                 double centreX = face == LayoutFace.Aft
                     ? _aftX + f * item.Length - item.Length / 2
                     : _foreX - f * item.Length + item.Length / 2;
                 if (station != null)
                 {
-                    var band = RectM.FromMinMax(-1e6, y - _gap, 1e6, y + item.Width + _gap);
+                    var band = RectM.FromMinMax(-1e6, y - _gap, 1e6, y + width + _gap);
                     var behind = _items.Where(i => i.Rect != null && i.Kind == LayoutMountKind.Internal && i.Rect.Value.OverlapArea(band) > 0)
                         .Select(i => i.Rect!.Value).ToList();
                     if (face == LayoutFace.Fore)
@@ -798,6 +838,22 @@ public sealed class AutoLayoutSolver
                         double clear = behind.Count > 0 ? behind.Min(r => r.MinX) - _gap - f * item.Length : double.PositiveInfinity;
                         centreX = Math.Min(station.Value, clear) + f * item.Length - item.Length / 2;
                     }
+                }
+                if (members.Count > 1)
+                {
+                    // A ring: one at the top, the rest evenly round, mirrored port and starboard.
+                    double middleY = y + width / 2;
+                    for (int k = 0; k < members.Count; k++)
+                    {
+                        double angle = Math.PI / 2 + 2 * Math.PI * k / members.Count;
+                        var member = members[k];
+                        var at = new RectM(centreX, middleY + radius * Math.Cos(angle), member.Length, member.Width);
+                        member.Z = radius * Math.Sin(angle);
+                        member.Rect = at;
+                        AddPlaced(member, at, face);
+                    }
+                    y += width + _s.MountSpacingM;
+                    continue;
                 }
                 var rect = new RectM(centreX, y + item.Width / 2, item.Length, item.Width);
                 y += item.Width + _s.MountSpacingM;
@@ -812,6 +868,32 @@ public sealed class AutoLayoutSolver
                 item.Rect = rect;
                 AddPlaced(item, rect, face);
             }
+        }
+
+        /// <summary>
+        /// The radius of a ring of <paramref name="count"/> parts <paramref name="width"/> wide (Y) and <paramref name="height"/> tall
+        /// (Z) round the axis: neighbours <see cref="LayoutSettings.MountSpacingM"/> apart, and wide enough that no two parts' boxes
+        /// overlap both across and up (the validator's overlap test).
+        /// </summary>
+        double RingRadius(int count, double width, double height)
+        {
+            double spacing = _s.MountSpacingM;
+            double radius = (Math.Max(width, height) + spacing) / (2 * Math.Sin(Math.PI / count));
+            for (int tries = 0; tries < 100; tries++)
+            {
+                bool clear = true;
+                for (int a = 0; a < count && clear; a++)
+                    for (int b = a + 1; b < count && clear; b++)
+                    {
+                        double ta = Math.PI / 2 + 2 * Math.PI * a / count, tb = Math.PI / 2 + 2 * Math.PI * b / count;
+                        double dy = Math.Abs(radius * (Math.Cos(ta) - Math.Cos(tb))), dz = Math.Abs(radius * (Math.Sin(ta) - Math.Sin(tb)));
+                        clear = dy >= width - _s.DistanceToleranceM || dz >= height - _s.DistanceToleranceM;
+                    }
+                if (clear)
+                    return radius;
+                radius *= 1.05;
+            }
+            return radius;
         }
 
         /// <summary>Port and starboard straddlers along the straight part of each side, fore first.</summary>

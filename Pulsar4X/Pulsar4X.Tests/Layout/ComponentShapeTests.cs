@@ -174,6 +174,51 @@ public class ComponentShapeTests
     }
 
     /// <summary>
+    /// Designer-fixes item 2: three or more of one engine at the stern stand in a ring round the ship's axis by default (each as far
+    /// from the ring's middle, one at the top, mirrored port and starboard, no two overlapping); the design's Side-by-side rule puts
+    /// them back in one row across the stern. Either way the layout has no errors.
+    /// </summary>
+    [Test]
+    public void AnEngineCluster_StandsInARing_OrSideBySide()
+    {
+        int rings = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var layout = design.GetOrCreateLayout(data)!;
+            var engines = layout.Slots.Where(s => ShipDesignLayout.CategoryOf(PartOf(design, s)) == CoreCategory.Engines && s.Side != SlotSide.Inside)
+                .GroupBy(s => s.ComponentDesignId).Where(g => g.Count() >= 3).ToList();
+            if (engines.Count == 0)
+                continue;
+            string name = $"{scenario} {design.Name}";
+            foreach (var cluster in engines)
+            {
+                var ring = cluster.ToList();
+                double middleY = ring.Average(s => s.RectM.Centre.Y), middleZ = ring.Average(s => s.ZM);
+                var radii = ring.Select(s => Math.Sqrt(Math.Pow(s.RectM.Centre.Y - middleY, 2) + Math.Pow(s.ZM - middleZ, 2))).ToList();
+                Assert.That(radii.Max() - radii.Min(), Is.LessThan(1e-6), $"{name}: one radius");
+                Assert.That(radii[0], Is.GreaterThan(0), name);
+                Assert.That(ring.Max(s => s.ZM), Is.EqualTo(radii[0]).Within(1e-6), $"{name}: one at the top");
+                Assert.That(ring.Select(s => s.RectM.Centre.X).Distinct().Count(), Is.EqualTo(1), $"{name}: one station");
+                rings++;
+            }
+            Assert.That(design.ValidateLayout(data).Errors, Is.Empty, name);
+
+            var copy = design.Clone(design.LayoutFaction!);
+            copy.LayoutStyleOverrides = new LayoutStyle { Id = ShipDesignLayout.StyleFor(design).Id, Scope = LayoutStyleScope.Design, EnginesSideBySide = true };
+            var row = copy.Relayout(data);
+            foreach (var cluster in engines)
+            {
+                var placed = cluster.Select(s => row.Find(s.SlotId)!).OrderBy(s => s.RectM.Centre.Y).ToList();
+                Assert.That(placed.All(s => s.ZM == 0), $"{name}: side by side, on the axis's level");
+                for (int k = 0; k + 1 < placed.Count; k++)
+                    Assert.That(placed[k].RectM.MaxY, Is.LessThanOrEqualTo(placed[k + 1].RectM.MinY + 1e-6), $"{name}: in one row");
+            }
+            Assert.That(copy.ValidateLayout(data).Errors, Is.Empty, $"{name} side by side");
+        }
+        Assert.That(rings, Is.GreaterThan(0), "the Expanse warships' engine clusters");
+    }
+
+    /// <summary>
     /// Designer-fixes item 6: a passive sensor's aperture is a parabolic dish, not a flat disc. Its solid is a cylinder marked as a
     /// dish, and drawn it is a bowl: on the axis at its aft end (the vertex), as wide as the solid at its fore end (the rim).
     /// </summary>

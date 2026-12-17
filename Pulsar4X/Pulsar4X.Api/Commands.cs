@@ -750,7 +750,8 @@ public sealed record SaveShipDesignCommand(
 /// or Taper. Fineness is the cap's length over the hull width (0.05 to 3; a taper's half-angle is atan(1 / (2 × fineness))). The
 /// next four are the solver's spacing knobs in metres (StraddleInsideFraction is the share of a gun or engine inside the armour,
 /// 0 to 1; the plume half-angle is in degrees). <see cref="SideSlopeDeg"/> is the angle to the axis at which the hull's side falls
-/// from a taller part to a lower one (10 to 80; 45 by default).
+/// from a taller part to a lower one (10 to 80; 45 by default). <see cref="EnginesSideBySide"/>: a cluster of one engine design
+/// stands side by side across the stern instead of in a ring round it (the default).
 /// </summary>
 public sealed record ShipLayoutRules(
     double? TargetAspect = null,
@@ -770,7 +771,8 @@ public sealed record ShipLayoutRules(
     double? MountSpacingM = null,
     double? ExternalStandoffM = null,
     double? PlumeHalfAngleDeg = null,
-    double? SideSlopeDeg = null);
+    double? SideSlopeDeg = null,
+    bool? EnginesSideBySide = null);
 
 /// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
 /// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>
