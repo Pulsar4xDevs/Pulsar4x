@@ -18,14 +18,16 @@ public static class ThrumbroodGrowth
     /// <summary>
     /// A meal of <paramref name="kg"/>: eating (asteroids, wrecks) calls this. It first tops up the biomass stores (the skin's and
     /// the gut's holds) as <see cref="ThrumbroodSettings.BiomassId"/> cargo, up to their free room, so a creature that eats can
-    /// always move and reload; the rest is growth (<see cref="Grow"/>), or a queen's spawn reserve. Returns the kg stored.
+    /// always move and reload. While the creature is injured the rest goes into its repair pool (slice F,
+    /// <see cref="ThrumbroodHealing"/>); otherwise it is growth (<see cref="Grow"/>), or a queen's spawn reserve. Returns the kg stored.
     /// </summary>
     public static double Feed(Entity creature, double kg)
     {
         if (!(kg > 0) || !double.IsFinite(kg))
             return 0;
         double stored = Store(creature, kg);
-        Grow(creature, kg - stored);
+        double pooled = ThrumbroodHealing.TakeIntoPool(creature, creature.GetDataBlob<ThrumbroodDB>(), kg - stored);
+        Grow(creature, kg - stored - pooled);
         return stored;
     }
 

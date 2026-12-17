@@ -261,6 +261,23 @@ public class ThrumbroodSettings
     public double CrownAperture_m = 0.5;
     public double CrownDraw_kWPerKg = 1;
 
+    // ----- slice F: healing (Jon's rule) -----
+
+    /// <summary>A damaged organ heals by at most this share of full health a day: a 50 % wound takes about 25 days.</summary>
+    public double HealFraction_perDay = 0.02;
+
+    /// <summary>A lost organ grows back by at most this share of its recorded mass a day: a whole organ takes about 200 days.</summary>
+    public double RegrowFraction_perDay = 0.005;
+
+    /// <summary>Food (kg) a lost organ costs per kg grown back: more than its mass.</summary>
+    public double RegrowCostFactor = 1.5;
+
+    /// <summary>Food (kg) per kg of organ (or carapace plate) healed.</summary>
+    public double HealCost_kgPerKg = 1;
+
+    /// <summary>Q15: nothing heals while a hostile armed ship is within this range (km). Shared with eating wrecks (slice D).</summary>
+    public double WreckSafeRange_km = 1_000;
+
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;
 }

@@ -211,8 +211,18 @@ public static class ThrumbroodBody
     /// design, not the ship: an organ that grew in since the last step is not in that layout yet.
     /// </summary>
     static Dictionary<string, float> PlateHealth(Entity creature)
-        => ShipSceneBuilder.BuildForDesign(BodyOf(creature)!, creature.Manager!.Game.StartingGameData)!.Slices.SelectMany(s => s.Blocks)
+        => Plates(creature).ToDictionary(p => p.Id, p => ShipArmor.GetArmorPlateHealth(creature, p.Id));
+
+    /// <summary>The body's armour plates and their mass (kg), from its saved layout; empty before the first step or with no carapace.</summary>
+    internal static List<(string Id, double MassKg)> Plates(Entity creature)
+    {
+        var body = BodyOf(creature);
+        if (body == null || !(body.Armor.thickness > 0))
+            return new List<(string, double)>();
+        return ShipSceneBuilder.BuildForDesign(body, creature.Manager!.Game.StartingGameData)!.Slices.SelectMany(s => s.Blocks)
             .Where(b => b.Contents == Pulsar4X.Damage.Abstractions.BlockContents.Armor)
-            .Select(b => b.SlotId).Distinct()
-            .ToDictionary(id => id, id => ShipArmor.GetArmorPlateHealth(creature, id));
+            .GroupBy(b => b.SlotId)
+            .Select(g => (g.Key, g.Sum(b => b.MassKg)))
+            .ToList();
+    }
 }

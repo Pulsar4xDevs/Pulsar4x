@@ -82,6 +82,12 @@ public class ThrumbroodProcessor : IHotloopProcessor
         if (!(days > 0))
             return;
         db.LastStepAt = at;
+        // Slice F: the pool pays for healing; a lost organ that grew back whole is installed, and that is a growth step.
+        if (ThrumbroodHealing.Heal(creature, db, settings, days))
+        {
+            ThrumbroodOrgans.Sync(creature, db, settings);
+            ThrumbroodBody.Step(creature, db, settings);
+        }
         if (db.IsQueen)
             db.SpawnReserve_kg += SolarKW(creature) * 24 * days * settings.ReserveKgPerKWh;
         Eat(creature, days, settings);

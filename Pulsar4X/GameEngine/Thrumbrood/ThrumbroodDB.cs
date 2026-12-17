@@ -27,6 +27,9 @@ public class ThrumbroodOrgan
     /// </summary>
     public bool Lost;
 
+    /// <summary>A lost organ's regrowth so far, kg of organ (slice F); it comes back when this reaches <see cref="Mass_kg"/>.</summary>
+    public double Regrown_kg;
+
     [JsonConstructor]
     public ThrumbroodOrgan() { }
 
@@ -76,6 +79,9 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>When the creature last bit (slice C): it bites again no sooner than <see cref="ThrumbroodSettings.BiteCycle_s"/> later.</summary>
     public DateTime LastBiteAt;
 
+    /// <summary>Food (kg) set aside for healing while the creature is injured (slice F). Once it is whole, what is left is growth.</summary>
+    public double RepairPool_kg;
+
     /// <summary>Growth steps taken (the body laid out again), for the logs and tests.</summary>
     public int StepsTaken;
 
@@ -99,7 +105,7 @@ public class ThrumbroodDB : BaseDataBlob
         Stage = db.Stage;
         GrowthMass_kg = db.GrowthMass_kg;
         TriggersFired = new List<int>(db.TriggersFired);
-        Organs = db.Organs.Select(o => new ThrumbroodOrgan(o.Id, o.Mass_kg, o.ComponentId, o.Lost)).ToList();
+        Organs = db.Organs.Select(o => new ThrumbroodOrgan(o.Id, o.Mass_kg, o.ComponentId, o.Lost) { Regrown_kg = o.Regrown_kg }).ToList();
         IsQueen = db.IsQueen;
         SpawnReserve_kg = db.SpawnReserve_kg;
         NextSpawnAt = db.NextSpawnAt;
@@ -108,6 +114,7 @@ public class ThrumbroodDB : BaseDataBlob
         OrganMassAtLastStep_kg = db.OrganMassAtLastStep_kg;
         StepsTaken = db.StepsTaken;
         LastBiteAt = db.LastBiteAt;
+        RepairPool_kg = db.RepairPool_kg;
     }
 
     public override object Clone()
