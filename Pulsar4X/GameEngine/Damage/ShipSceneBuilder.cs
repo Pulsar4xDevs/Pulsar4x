@@ -200,9 +200,12 @@ public static class ShipSceneBuilder
             modules.Add(new SceneModule(s.Id, SupportDesignId, "Support " + s.Id.Substring(ShipSupports.SlotPrefix.Length), ModuleRole.Structure,
                 s.MassKg, s.StrutAreaM2 * s.LengthM * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
         var liveSlots = live.Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
-        var hull = HullOf(outlineM, depth, Tops(layout, liveSlots, t + Math.Max(0, ShipDesignLayout.StyleFor(design).BulkheadGapM)));
+        double margin = t + Math.Max(0, ShipDesignLayout.StyleFor(design).BulkheadGapM);
+        var hull = HullOf(outlineM, depth, Tops(layout, liveSlots, margin));
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
         RoundBalls(volumes, storedVolumes, liveParts, data);
+        var insideSlots = layout.Slots.Where(s => liveSlots.Contains(s.SlotId) && s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+        hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid != null && v.ZoneId != "strut").Select(v => v.Solid!), margin);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
@@ -288,6 +291,76 @@ public static class ShipSceneBuilder
             stations.Add(new HullStation(x, half, high));
         }
         return new HullBody3D(maxX - minX, maxY - minY, diameter, stations);
+    }
+
+    /// <summary>
+    /// The hull wraps the parts inside it (designer overhaul Q7): each test point of <paramref name="solids"/> (a block's corners,
+    /// points round a round one: <see cref="HullPokeThrough"/>), <paramref name="marginM"/> further out each way (the armour and
+    /// the bulkhead gap), must lie inside the hull's <paramref name="segments"/>-sided section where it is. The two stations either
+    /// side of a point grow until it does (what lies between two stations that both hold a point holds it too); a station is added
+    /// at the point first where one of them is a pointed end, so the nose and stern keep their points. A station grows taller to
+    /// hold the point, so the hull keeps the plan armour's width; it grows wider only where the point lies more than 80% of the
+    /// way out (then just enough that it lies 80% of the way), or where growing taller would take it past the hull's diameter
+    /// (no station is taller than that). A point too high to hold even so is left out. Stations only grow.
+    /// </summary>
+    internal static HullBody3D Wrap(HullBody3D hull, IEnumerable<ZoneSolid3D> solids, double marginM, int segments = DesignModel3D.Segments)
+    {
+        if (hull.Stations.Count < 2)
+            return hull;
+        var points = solids.SelectMany(HullPokeThrough.Points)
+            .Where(p => p.X > hull.Stations[0].XM && p.X < hull.Stations[^1].XM)
+            .Select(p => (p.X, Y: Math.Abs(p.Y) + marginM, Z: Math.Abs(p.Z) + marginM)).ToList();
+        var st = hull.Stations.ToList();
+        bool Pointed(HullStation s) => s.HalfWidthM < 1e-6 || s.HalfHeightM < 1e-6;
+        int Above(double x)
+        {
+            int i = 1;
+            while (i < st.Count - 1 && st[i].XM < x)
+                i++;
+            return i;
+        }
+        foreach (var p in points)
+        {
+            int i = Above(p.X);
+            if (st[i].XM != p.X && (Pointed(st[i - 1]) || Pointed(st[i])))
+            {
+                var (w, h) = HullHalvesAt(new HullBody3D(hull.LengthM, hull.BeamM, hull.DiameterM, st), p.X);
+                st.Insert(i, new HullStation(p.X, w, h));
+            }
+        }
+        // Slightly inside the polygon's inscribed circle: a point exactly on it would sit on the skin.
+        double c = Math.Cos(Math.PI / segments) * 0.999;
+        HullStation Grow(HullStation s, double y, double z)
+        {
+            double hw = s.HalfWidthM, hh = s.HalfHeightM;
+            if (hw > 1e-9 && hh > 1e-9 && (y / hw) * (y / hw) + (z / hh) * (z / hh) <= c * c)
+                return s;
+            // Taller first, so the hull stays as wide as the plan's armour: wider only where the point takes more than 80% of it.
+            double w = Math.Max(hw, y / (0.8 * c));
+            double h = z / Math.Sqrt(c * c - (y / w) * (y / w));
+            // Never taller than the hull's diameter (the slice's depth is sized to it): wider instead.
+            double top = Math.Max(hh, hull.DiameterM / 2);
+            if (h < hh || h > top)
+            {
+                h = h < hh ? hh : top;
+                if (z >= c * h)
+                    return s;
+                w = Math.Max(hw, y / Math.Sqrt(c * c - (z / h) * (z / h)));
+            }
+            return s with { HalfWidthM = w, HalfHeightM = h };
+        }
+        foreach (var p in points)
+        {
+            int i = Above(p.X);
+            if (st[i].XM == p.X)
+                st[i] = Grow(st[i], p.Y, p.Z);
+            else
+            {
+                st[i - 1] = Grow(st[i - 1], p.Y, p.Z);
+                st[i] = Grow(st[i], p.Y, p.Z);
+            }
+        }
+        return hull with { Stations = st };
     }
 
     /// <summary>
@@ -959,7 +1032,7 @@ public static class ShipSceneBuilder
     public const double WarpSpokeDepth = 0.6;
 
     /// <summary>The hull's half-width and half-height at <paramref name="x"/>, straight between its stations (the nearest end outside them).</summary>
-    static (double HalfWidth, double HalfHeight) HullHalvesAt(HullBody3D hull, double x)
+    internal static (double HalfWidth, double HalfHeight) HullHalvesAt(HullBody3D hull, double x)
     {
         var st = hull.Stations;
         if (st.Count == 0)

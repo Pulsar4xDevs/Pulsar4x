@@ -90,7 +90,7 @@ namespace Pulsar4X.Damage
         }
 
         /// <summary>The test points of a solid: a block's 8 corners; points round each end and the middle of a round one.</summary>
-        static IEnumerable<Vec3d> Points(ZoneSolid3D s)
+        internal static IEnumerable<Vec3d> Points(ZoneSolid3D s)
         {
             double ax = s.AxisM.X, ay = s.AxisM.Y;
             double len = Math.Sqrt(ax * ax + ay * ay);
