@@ -137,6 +137,43 @@ public class ComponentShapeTests
     }
 
     /// <summary>
+    /// Designer-fixes item 6: a passive sensor's aperture is a parabolic dish, not a flat disc. Its solid is a cylinder marked as a
+    /// dish, and drawn it is a bowl: on the axis at its aft end (the vertex), as wide as the solid at its fore end (the rim).
+    /// </summary>
+    [Test]
+    public void APassiveSensorsAperture_IsAParabolicDish()
+    {
+        int dishes = 0;
+        foreach (var (scenario, design, data) in _designs)
+        {
+            var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
+            var layout = design.GetOrCreateLayout(data)!;
+            foreach (var pieces in scene.Geometry3D!.Modules.Where(m => m.ZoneId == "aperture" && m.Solid != null).GroupBy(m => m.SlotId))
+            {
+                if (PartOf(design, layout.Find(pieces.Key)!).TemplateID != "passive-sensor")
+                    continue;
+                // The dish is cut where its materials change; its pieces together make the bowl.
+                var solid = pieces.First().Solid!;
+                Assert.That(solid.Dish && solid.Form == SolidForm.Cylinder, $"{scenario} {design.Name}: the aperture is not a dish");
+                var tris = new List<SolidMeshes.SolidTri>();
+                foreach (var piece in pieces)
+                    SolidMeshes.Tessellate(new ReplaySolid3D(piece.Solid!, piece.SpanFrom, piece.SpanTo, null, false), 0, tris, new());
+                var axis = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3((float)solid.AxisM.X, (float)solid.AxisM.Y, 0));
+                var centre = new System.Numerics.Vector3((float)solid.CenterM.X, (float)solid.CenterM.Y, (float)solid.CenterM.Z);
+                var points = tris.SelectMany(t => new[] { t.A, t.B, t.C }).ToList();
+                float Along(System.Numerics.Vector3 p) => System.Numerics.Vector3.Dot(p - centre, axis);
+                float Off(System.Numerics.Vector3 p) => (p - centre - axis * Along(p)).Length();
+                float aftEnd = points.Min(Along), half = (float)solid.LengthM / 2;
+                Assert.That(aftEnd, Is.EqualTo(-half).Within(half * 0.01));
+                Assert.That(points.Where(p => Along(p) < aftEnd + half * 0.01).Max(Off), Is.LessThan(1e-3), "the vertex is on the axis");
+                Assert.That(points.Max(Off), Is.EqualTo(solid.WidthM / 2).Within(0.02 * solid.WidthM), "the rim is the solid's width");
+                dishes++;
+            }
+        }
+        Assert.That(dishes, Is.GreaterThan(0));
+    }
+
+    /// <summary>
     /// Test 3: a hull whose diameter the design fixes too small for a part: the layout still places the part at its own size, and the
     /// designer shows a warning (soft, the design stays valid) naming the part.
     /// </summary>

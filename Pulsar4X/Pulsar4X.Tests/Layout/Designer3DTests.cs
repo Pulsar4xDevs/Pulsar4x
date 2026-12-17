@@ -614,10 +614,9 @@ public class Designer3DTests
 
     /// <summary>
     /// designer-fixes item 8: the sensors' and the point-defence turrets' balls are true balls, as the EMaser's is: their zones are
-    /// Round, so square in the plan, and a stock ship's sensor (the Cargo Courier's passive sensor, the Surveyor's gradiometer)
-    /// stands in 3D as a ball.
+    /// Round, so square in the plan, and a stock ship's sensor (the Surveyor's gradiometer) stands in 3D as a ball. (The passive
+    /// sensor's aperture is now a dish: ComponentShapeTests.APassiveSensorsAperture_IsAParabolicDish.)
     /// </summary>
-    [TestCase("passive-sensor", "aperture", "Cargo Courier", "default-design-passive-sensor-s50")]
     [TestCase("active-sensor", "aperture", null, null)]
     [TestCase("ciws-turret", "turret", null, null)]
     [TestCase("point-defence-mount", "turret", null, null)]

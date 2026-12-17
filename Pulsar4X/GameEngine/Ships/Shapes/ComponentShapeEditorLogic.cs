@@ -237,6 +237,7 @@ namespace Pulsar4X.Ships.Shapes
                 Form = zone.Form,
                 Round = zone.Round,
                 Domed = zone.Domed,
+                Dish = zone.Dish,
                 ArmorLineX = zone.ArmorLineX,
                 DriveW = CopyDrive(zone.DriveW),
                 DriveH = CopyDrive(zone.DriveH),
@@ -406,6 +407,8 @@ namespace Pulsar4X.Ships.Shapes
                     z["Round"] = true;
                 if (zone.Domed)
                     z["Domed"] = true;
+                if (zone.Dish)
+                    z["Dish"] = true;
                 if (zone.ArmorLineX is double line)
                     z["ArmorLineX"] = Number(line);
                 if (zone.Bond != ZoneBond.Welded)

@@ -215,6 +215,13 @@ namespace Pulsar4X.Ships.Shapes
         /// </summary>
         public bool Domed { get; set; }
 
+        /// <summary>
+        /// A <see cref="ZoneForm.Cylinder"/> zone that is a dish (a sensor's aperture): the 3D views draw a parabolic bowl open toward
+        /// the component's fore end. A view hint only (<see cref="Pulsar4X.Damage.Abstractions.ZoneSolid3D.Dish"/>); its volume and
+        /// the damage engines' shape stay the plain cylinder's.
+        /// </summary>
+        public bool Dish { get; set; }
+
         /// <summary>For an External component, the X fraction where the hull armour line crosses this zone. Null if it does not.</summary>
         public double? ArmorLineX { get; set; }
 

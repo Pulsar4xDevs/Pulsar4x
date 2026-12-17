@@ -485,4 +485,11 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// plain cylinder's, and an engine that does not read it sees flat ends. Init-only.
     /// </summary>
     public bool Domed { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Cylinder"/> that is a dish (a sensor's aperture): views draw a parabolic bowl, its rim the cylinder's
+    /// width and height at the fore end, its vertex at the aft end, open toward the fore end. A view hint: <see cref="VolumeM3"/> is
+    /// the plain cylinder's, and an engine that does not read it sees the cylinder. Init-only.
+    /// </summary>
+    public bool Dish { get; init; }
 }
