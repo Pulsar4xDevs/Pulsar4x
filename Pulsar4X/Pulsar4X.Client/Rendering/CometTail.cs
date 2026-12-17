@@ -37,6 +37,8 @@ namespace Pulsar4X.Client.Rendering
 
         const int ComaSegments = 24;
         const int TailSections = 16;
+        // The share of a tail's length over which it fades in from the nucleus.
+        const double TailRise = 0.15;
 
         static readonly (byte r, byte g, byte b) ComaColour = (200, 255, 230);
         static readonly (byte r, byte g, byte b) IonColour = (110, 165, 255);
@@ -164,7 +166,7 @@ namespace Pulsar4X.Client.Rendering
         }
 
         // A tail along the screen curve c + s (ax, ay) + DustBend s² (tx, ty), s from 0 to 1, w0 to w1 wide each side, its middle
-        // alpha falling from peak by (1 - s)^fade and its edges clear.
+        // alpha rising from 0 over the first TailRise, then falling from peak by (1 - s)^fade, and its edges clear.
         static void Strip(SDL.Vertex[] v, double cx, double cy, double ax, double ay, double tx, double ty, double w0, double w1,
             (byte r, byte g, byte b) colour, float peak, double fade)
         {
@@ -178,7 +180,9 @@ namespace Pulsar4X.Client.Rendering
                 double dl = Math.Sqrt(dx * dx + dy * dy);
                 double nx = dl > 0 ? -dy / dl : 0, ny = dl > 0 ? dx / dl : 0;
                 double w = w0 + (w1 - w0) * s;
-                float a = peak * (float)Math.Pow(1 - s, fade);
+                // Faded in over the first stretch, so the tail has no hard edge where it starts at the nucleus.
+                double rise = Math.Min(1, s / TailRise);
+                float a = peak * (float)(Math.Pow(1 - s, fade) * rise * rise * (3 - 2 * rise));
                 v[3 * i] = Vertex(px + nx * w, py + ny * w, r, g, b, 0);
                 v[3 * i + 1] = Vertex(px, py, r, g, b, a);
                 v[3 * i + 2] = Vertex(px - nx * w, py - ny * w, r, g, b, 0);
