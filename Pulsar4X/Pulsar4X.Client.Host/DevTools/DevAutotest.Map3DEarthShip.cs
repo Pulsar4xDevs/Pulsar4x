@@ -18,7 +18,7 @@ namespace Pulsar4X.Client
     {
         /// <summary>With <see cref="Flag"/>: a ship in a polar low Earth orbit passing over Earth's disc, close up and tilted (Jon, 17 Dec 2026).</summary>
         public const string Map3DEarthShipFlag = "--dev-autotest-map3d-earthship";
-        public static bool Map3DEarthShipFrom(string[] args) => args.Any(a => string.Equals(a, Map3DEarthShipFlag, StringComparison.OrdinalIgnoreCase));
+        public static bool Map3DEarthShipFrom(string[] args) => args.Any(a => string.Equals(a, Map3DEarthShipFlag, StringComparison.OrdinalIgnoreCase) || string.Equals(a, Map3DEarthLimbFlag, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Warp Tech Start (Earth). A gunship is put in a polar circular orbit 600 km up in the map's x-z plane, so on the flat map
