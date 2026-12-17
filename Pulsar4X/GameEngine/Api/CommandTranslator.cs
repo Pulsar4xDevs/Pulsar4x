@@ -2787,7 +2787,7 @@ namespace Pulsar4X.Engine.Api
                 var slotIds = new HashSet<string>(StringComparer.Ordinal);
                 for (int row = 0; row < components.Count; row++)
                     for (int n = 0; n < components[row].count; n++)
-                        slotIds.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(row, n, components[row].design));
+                        slotIds.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n));
                 foreach (var pin in save.LayoutPins)
                 {
                     if (pin == null || !slotIds.Contains(pin.SlotId))

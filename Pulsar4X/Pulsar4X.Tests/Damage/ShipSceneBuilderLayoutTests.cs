@@ -97,7 +97,7 @@ public class ShipSceneBuilderLayoutTests
         var expected = new List<string>();
         for (int row = 0; row < design.Components.Count; row++)
             for (int n = 0; n < design.Components[row].count; n++)
-                expected.Add(ShipFactory.SlotIdFor(row, n, design.Components[row].design));
+                expected.Add(ShipFactory.SlotIdFor(design.Components, row, n));
         Assert.That(layout.Slots.Select(s => s.SlotId), Is.EquivalentTo(expected));
         Assert.That(layout.Slots.Select(s => s.SlotId), Is.EquivalentTo(Blob<ComponentInstancesDB>(ship).BySlot.Keys));
 

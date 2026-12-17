@@ -116,6 +116,11 @@ public sealed record LayoutSlotInput
     /// not pinned. Ignored when <see cref="Pinned"/>.
     /// </summary>
     public bool Held { get; init; }
+    /// <summary>
+    /// The slot's row in the design's component list (designer overhaul phase 4, Q2): inside the armour the spine runs fore to
+    /// aft in this order wherever the rules allow (engines always at the stern). Equal (zero) when the list order is not known.
+    /// </summary>
+    public int ListOrder { get; init; }
 }
 
 /// <summary>The hull the layout is wrapped to.</summary>

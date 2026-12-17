@@ -528,6 +528,9 @@ namespace Pulsar4X.Client
             if (ImGui.Button("< Fore##snap"))
             {
                 moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, true, data, mirror, endStep, out message);
+                // Designer overhaul phase 4: a part moved past another inside the armour moves its row in the list too.
+                if (ShipDesignLayout.ReorderRowByPlan(design, slot.SlotId, data))
+                    message += " Its row moved up the list.";
                 SetStatus("Fore: " + message, moved);
             }
             DesignerUiHooks.Item("snap-fore");
@@ -539,6 +542,8 @@ namespace Pulsar4X.Client
             if (ImGui.Button("Aft >##snap"))
             {
                 moved |= ShipDesignLayout.SnapAlong(design, slot.SlotId, false, data, mirror, endStep, out message);
+                if (ShipDesignLayout.ReorderRowByPlan(design, slot.SlotId, data))
+                    message += " Its row moved down the list.";
                 SetStatus("Aft: " + message, moved);
             }
             DesignerUiHooks.Item("snap-aft");
@@ -881,6 +886,8 @@ namespace Pulsar4X.Client
                             RestoreDragTwin(design);
                         // A part dropped where it has an error goes on to the nearest valid spot (designer overhaul Q6), and says so.
                         ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage);
+                        if (ShipDesignLayout.ReorderRowByPlan(design, dragged.SlotId, data))
+                            dropMessage = (dropMessage != null ? dropMessage + " " : "") + "Its row moved in the list to match the plan.";
                         if (dropMessage != null)
                         {
                             _selectedSlotId = dragged.SlotId;
@@ -905,6 +912,7 @@ namespace Pulsar4X.Client
                 if (nudge.X != 0 || nudge.Y != 0)
                 {
                     ShipDesignLayout.NudgeSlot(design, _selectedSlotId, nudge.X, nudge.Y, data, mirror: !io.KeyShift);
+                    ShipDesignLayout.ReorderRowByPlan(design, _selectedSlotId, data);
                     layout = design.Layout!;
                     edited = true;
                 }

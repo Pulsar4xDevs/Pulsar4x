@@ -151,7 +151,8 @@ public class Designer3DTests
     {
         var design = Copy("Sanctum Adroit Gunship");
         var layout = design.Layout!;
-        var lone = layout.Slots.First(s => s.Side == SlotSide.Inside && Math.Abs(s.RectM.Centre.Y) < 1e-6 && ShipDesignLayout.MirrorTwinOf(layout, s.SlotId) == null);
+        // The first in list order (slot ids no longer follow the rows, designer overhaul phase 4).
+        var lone = ShipDesignLayout.SlotInputs(design, _store).Select(i => layout.Find(i.SlotId)!).First(s => s.Side == SlotSide.Inside && Math.Abs(s.RectM.Centre.Y) < 1e-6 && ShipDesignLayout.MirrorTwinOf(layout, s.SlotId) == null);
         var stops = ShipDesignLayout.AcrossStops(design, layout, lone.SlotId, _store);
         Assert.That(stops[0], Is.EqualTo(0), "on the centreline");
         Assert.That(stops, Has.Some.EqualTo(lone.RectM.Width / 2).Within(1e-9), "inner edge on the centreline");

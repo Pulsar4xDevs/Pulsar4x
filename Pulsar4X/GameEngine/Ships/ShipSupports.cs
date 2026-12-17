@@ -218,7 +218,7 @@ public static class ShipSupports
         {
             var (component, count) = design.Components[row];
             for (int n = 0; n < count; n++)
-                masses[ShipFactory.SlotIdFor(row, n, component)] = Math.Max(0, component.MassPerUnit);
+                masses[ShipFactory.SlotIdFor(design.Components, row, n)] = Math.Max(0, component.MassPerUnit);
         }
         return For(layout, slot => masses.TryGetValue(slot, out var m) ? m : 0, density, yield, youngs);
     }

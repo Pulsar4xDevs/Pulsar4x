@@ -507,9 +507,18 @@ namespace Pulsar4X.Client
                     }
                     foreach (int w in Shoot($"{tag}-04-weapon-dragged"))
                         yield return w;
-                    if (Has("fix-all"))
+                    // Fix all, when the drags left errors (the button is on the Check tab in layouts A and C; Click opens it).
+                    if (Design().ValidateLayout(data).Errors.Count > 0)
+                    {
                         foreach (int w in Act("Fix all", () => Click("fix-all")))
                             yield return w;
+                        Log("    message: " + (Editor().AutotestStatus ?? "(none)"));
+                        foreach (int w in Shoot($"{tag}-04b-fix-all"))
+                            yield return w;
+                        if (Has("tab-design"))
+                            foreach (int w in Click("tab-design"))
+                                yield return w;
+                    }
                 }
 
                 // 5. The nose: what the default style wants and what the layout used; then Rounded set on the design's own rules.
