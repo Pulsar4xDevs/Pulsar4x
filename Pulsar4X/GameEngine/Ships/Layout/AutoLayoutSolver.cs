@@ -99,6 +99,13 @@ public sealed class AutoLayoutSolver
         public LayoutFace Faces;
         public double Length;
         public double Width;
+        /// <summary>The part's own height (Z), and the height of its centre (its deck).</summary>
+        public double Height;
+        public double Z;
+        /// <summary>On the bottom part of a stack of decks: the parts standing above it, at its spot of the plan.</summary>
+        public List<Item>? Deck;
+        /// <summary>A part standing on another's deck (placed with it).</summary>
+        public bool OnDeck;
         public int Rotation;
         public RectM? Rect;
         public bool IsPinned;
@@ -117,7 +124,10 @@ public sealed class AutoLayoutSolver
         private readonly ShipLayout? _previous;
         private readonly List<Item> _items;
         private readonly Dictionary<string, Item> _byId = new(StringComparer.Ordinal);
-        private readonly double _sliceDepth;
+        private double _sliceDepth;
+        // The hull's diameter: the input's, grown to hold the tallest part unless the input fixes it.
+        private double _diameter;
+        private readonly List<UnfittedPart> _unfitted = new();
         private readonly double _gap;
         private readonly double _armor;
         private readonly HullEnds _ends;
@@ -145,6 +155,7 @@ public sealed class AutoLayoutSolver
             _hull = hull;
             _style = style;
             _previous = previous;
+            _diameter = hull.DiameterM;
             _sliceDepth = LayoutRules.SliceDepthM(hull.DiameterM);
             _gap = Math.Max(0, style.BulkheadGapM);
             _armor = Math.Max(0, hull.ArmorThicknessM);
@@ -165,6 +176,7 @@ public sealed class AutoLayoutSolver
             Classify();
             Pin();
             MarkMounts();
+            FitDiameter();
 
             var internals = _items.Where(i => !i.IsPinned && !i.IsMount && i.Kind == LayoutMountKind.Internal).ToList();
             var exposed = _items.Where(i => !i.IsPinned && !i.IsMount && i.Kind != LayoutMountKind.Internal).ToList();
@@ -202,6 +214,8 @@ public sealed class AutoLayoutSolver
                 Side = LayoutRules.SideOf(i.Rect!.Value, outline, _s.AreaToleranceM2),
                 MountedOnSlotId = i.Input.MountedOnSlotId,
                 Pinned = i.Input.Pinned,
+                ZM = i.Z,
+                HeightM = i.Height,
             }).ToList();
 
             return new ShipLayout
@@ -214,6 +228,7 @@ public sealed class AutoLayoutSolver
                 Ends = _ends,
                 SliceDepthM = _sliceDepth,
                 SliceAreaScale = _s.SliceAreaScale,
+                Unfitted = _unfitted.OrderBy(u => u.SlotId, StringComparer.Ordinal).ToList(),
             };
         }
 
@@ -225,19 +240,7 @@ public sealed class AutoLayoutSolver
             {
                 item.Kind = LayoutRules.ClassifyKind(item.Input);
                 item.Faces = LayoutRules.AllowedFaces(item.Input, _style);
-                double area = LayoutRules.SliceAreaM2(item.Input.VolumeM3, _sliceDepth, _s.SliceAreaScale);
-                double preferred = item.Input.PreferredLengthM ?? 0;
-                if (preferred > 0)
-                {
-                    item.Length = preferred;
-                    item.Width = area / preferred;
-                }
-                else
-                {
-                    double aspect = item.Input.AspectHint > 0 ? item.Input.AspectHint : 1.0;
-                    item.Length = Math.Sqrt(area * aspect);
-                    item.Width = Math.Sqrt(area / aspect);
-                }
+                (item.Length, item.Width, item.Height) = LayoutRules.OwnSize(item.Input);
             }
         }
 
@@ -251,6 +254,7 @@ public sealed class AutoLayoutSolver
                     continue; // Nothing to keep yet: lay it out normally this time.
                 item.Rect = rect;
                 item.Rotation = item.Input.PinnedPlacement?.RotationDeg ?? previous!.RotationDeg;
+                item.Z = item.Input.PinnedPlacement?.ZM ?? previous!.ZM;
                 item.IsPinned = true;
                 AddPlaced(item, rect.Value, LayoutFace.None);
             }
@@ -280,6 +284,34 @@ public sealed class AutoLayoutSolver
             }
         }
 
+        /// <summary>
+        /// The hull's height holds the tallest part inside it or through its armour (job component-shapes): the diameter grows to
+        /// that part's height plus the armour and bulkhead gap each side. A hull whose diameter the design fixes keeps it; a part
+        /// too tall (or too wide every way) for it is reported (<see cref="ShipLayout.Unfitted"/>) and placed at its own size anyway.
+        /// </summary>
+        private void FitDiameter()
+        {
+            double margin = 2 * (_armor + _gap);
+            var held = _items.Where(i => !i.IsMount && i.Kind is LayoutMountKind.Internal or LayoutMountKind.Straddle).ToList();
+            double tallest = held.Select(i => i.Height + 2 * Math.Abs(i.Z)).DefaultIfEmpty(0).Max();
+            if (!_hull.FixedDiameter)
+                _diameter = Math.Max(_diameter, tallest + margin);
+            else
+            {
+                double inner = _diameter - margin;
+                foreach (var item in held)
+                {
+                    if (item.Height + 2 * Math.Abs(item.Z) > inner + _s.DistanceToleranceM)
+                        _unfitted.Add(new UnfittedPart(item.Id, string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            "Slot '{0}' does not fit: it is {1:0.##} m tall; the hull's fixed {2:0.##} m diameter leaves {3:0.##} m inside the armour.", item.Id, item.Height, _diameter, Math.Max(0, inner))));
+                    else if (item.Kind == LayoutMountKind.Internal && !item.Input.SpansBeam && Math.Min(item.Length, item.Width) > inner + _s.DistanceToleranceM)
+                        _unfitted.Add(new UnfittedPart(item.Id, string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            "Slot '{0}' does not fit: it is {1:0.##} m wide either way; the hull's fixed {2:0.##} m diameter leaves {3:0.##} m inside the armour.", item.Id, Math.Min(item.Length, item.Width), _diameter, Math.Max(0, inner))));
+                }
+            }
+            _sliceDepth = LayoutRules.SliceDepthM(_diameter);
+        }
+
         // ---- Stage 2: internal spine ----
 
         private int SectionRank(CoreCategory category)
@@ -298,10 +330,121 @@ public sealed class AutoLayoutSolver
             return index >= 0 ? index : 1000 + (int)category;
         }
 
-        private RectM? LayInternals(List<Item> internals)
+        /// <summary>
+        /// Decks (job component-shapes). Parts keep their own height, so the hull's inner height (<paramref name="budget"/>) holds
+        /// several one above another at one spot of the plan, centred on the plan (Z = 0):
+        /// <list type="number">
+        /// <item>the copies of one part in one section stand in stacks, as many to a stack as the height holds, the stacks as even
+        /// as can be (copies still pair port and starboard when there are two or more stacks);</item>
+        /// <item>then the parts that would stand alone on the centreline (a design's only stack or copy in its section), in spine
+        /// order, share a column while it is no higher than the budget: a column only ever takes the next lone part along the
+        /// spine, so the style's fore-to-aft order holds.</item>
+        /// </list>
+        /// Each stack or column is laid out as its first part (<see cref="Item.Deck"/> holds the rest, at its spot; the footprint is
+        /// the largest of theirs). A part laid across the ship (a shuttlebay) stands alone.
+        /// </summary>
+        private List<Item> StackDecks(List<Item> internals, double budget)
         {
-            double totalArea = internals.Sum(i => i.Length * i.Width);
-            double innerD = _hull.DiameterM - 2 * (_armor + _gap);
+            var stacks = new List<Item>();
+            double gapZ = Math.Max(0, _s.InternalSpacingM);
+            foreach (var group in internals
+                         .GroupBy(i => (i.Input.Category, i.Input.ComponentDesignId, i.Length, i.Width, i.Height,
+                             LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority, i.Input.SpansBeam))
+                         .OrderBy(g => g.Key.ComponentDesignId, StringComparer.Ordinal).ThenBy(g => g.First().Id, StringComparer.Ordinal))
+            {
+                var members = group.OrderBy(i => i.Id, StringComparer.Ordinal).ToList();
+                double h = members[0].Height;
+                int per = h > 0 && budget > 0 ? Math.Max(1, (int)Math.Floor((budget + gapZ + _s.DistanceToleranceM) / (h + gapZ))) : 1;
+                if (per < 2 || members.Count < 2 || group.Key.SpansBeam)
+                {
+                    stacks.AddRange(members);
+                    continue;
+                }
+                int count = (members.Count + per - 1) / per;
+                int next = 0;
+                for (int k = 0; k < count; k++)
+                {
+                    int n = members.Count / count + (k < members.Count % count ? 1 : 0);
+                    var deck = members.GetRange(next, n);
+                    next += n;
+                    deck[0].Deck = n > 1 ? deck.Skip(1).ToList() : null;
+                    Restack(deck[0], gapZ);
+                    stacks.Add(deck[0]);
+                }
+            }
+
+            // Lone parts share columns, next-fit along the spine.
+            var ordered = SpineOrder(stacks);
+            var lone = ordered.GroupBy(PairKey).Where(g => g.Count() == 1).Select(g => g.Single()).Where(i => !i.Input.SpansBeam).ToHashSet();
+            var spine = new List<Item>();
+            Item? column = null;
+            foreach (var item in ordered)
+            {
+                if (!lone.Contains(item))
+                {
+                    spine.Add(item);
+                    continue;
+                }
+                if (column != null && StackHeight(column) + gapZ + StackHeight(item) <= budget + _s.DistanceToleranceM)
+                {
+                    column.Deck ??= new List<Item>();
+                    column.Deck.Add(item);
+                    if (item.Deck != null)
+                        column.Deck.AddRange(item.Deck);
+                    item.Deck = null;
+                    Restack(column, gapZ);
+                    continue;
+                }
+                column = item;
+                spine.Add(item);
+            }
+            return spine;
+        }
+
+        /// <summary>Stands <paramref name="bottom"/> and its <see cref="Item.Deck"/> one above another, the whole centred on Z = 0.</summary>
+        static void Restack(Item bottom, double gapZ)
+        {
+            var all = Members(bottom).ToList();
+            double total = all.Sum(i => i.Height) + (all.Count - 1) * gapZ;
+            double at = -total / 2;
+            foreach (var part in all)
+            {
+                part.Z = at + part.Height / 2;
+                part.OnDeck = !ReferenceEquals(part, bottom);
+                at += part.Height + gapZ;
+            }
+        }
+
+        /// <summary>A spine item and the parts on its decks.</summary>
+        static IEnumerable<Item> Members(Item item) => item.Deck == null ? new[] { item } : item.Deck.Prepend(item);
+
+        /// <summary>A spine item's height: its own, or its stack's or column's.</summary>
+        static double StackHeight(Item item)
+            => item.Deck == null ? item.Height : Members(item).Max(d => d.Z + d.Height / 2) - Members(item).Min(d => d.Z - d.Height / 2);
+
+        /// <summary>A spine item's footprint: the largest length and width of its parts.</summary>
+        static double FootLength(Item item) => item.Deck == null ? item.Length : Members(item).Max(i => i.Length);
+
+        static double FootWidth(Item item) => item.Deck == null ? item.Width : Members(item).Max(i => i.Width);
+
+        /// <summary>Spine items that may pair port and starboard: one design, one footprint, one protection, one stack size.</summary>
+        (string, double, double, int, int, int) PairKey(Item i)
+            => (i.Input.ComponentDesignId, FootLength(i), FootWidth(i), LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority,
+                i.Deck?.Count ?? 0);
+
+        /// <summary>Sections fore to aft; inside a section, most protected first, then biggest, then by id.</summary>
+        List<Item> SpineOrder(IEnumerable<Item> items)
+            => items.OrderBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
+                .ThenBy(i => i, Comparer<Item>.Create((a, b) => LayoutRules.CompareProtection(a.Input, b.Input, _style)))
+                .ThenByDescending(i => FootLength(i) * FootWidth(i))
+                .ThenBy(i => i.Id, StringComparer.Ordinal)
+                .ToList();
+
+        private RectM? LayInternals(List<Item> parts)
+        {
+            double innerD = _diameter - 2 * (_armor + _gap);
+            var internals = StackDecks(parts, Math.Max(0, innerD));
+            double totalArea = internals.Sum(i => FootLength(i) * FootWidth(i));
             double width;
             if (_hull.LengthHintM is > 0)
                 width = totalArea / Math.Max(_hull.LengthHintM.Value - 2 * (_armor + _gap), 1e-9);
@@ -309,33 +452,30 @@ public sealed class AutoLayoutSolver
                 width = Math.Sqrt(totalArea / (_style.TargetAspect > 0 ? _style.TargetAspect : 1.0));
             if (innerD > 0)
                 width = Math.Min(width, innerD);
-            foreach (var item in internals.Where(i => !i.Input.SpansBeam))
-                width = Math.Max(width, Math.Min(item.Length, item.Width));
+            // About as wide as the tallest stack of decks is high, so the section is not a tall slot.
+            if (internals.Count > 0)
+                width = Math.Max(width, Math.Min(innerD > 0 ? innerD : double.PositiveInfinity, internals.Max(StackHeight)));
+            foreach (var item in internals)
+                width = Math.Max(width, item.Input.SpansBeam ? item.Width : Math.Min(FootLength(item), FootWidth(item)));
             foreach (var item in internals)
             {
+                // A part across the ship (a shuttlebay) keeps its own size, on the centreline (a lone slot in its row), never turned.
                 if (item.Input.SpansBeam)
-                {
-                    // Across the ship: as wide as the spine, on the centreline (a lone slot in its row), never turned.
-                    double area = item.Length * item.Width;
-                    item.Width = width;
-                    item.Length = area / width;
                     continue;
-                }
-                if (item.Width > width + _s.DistanceToleranceM && item.Length <= width + _s.DistanceToleranceM)
+                if (FootWidth(item) > width + _s.DistanceToleranceM && FootLength(item) <= width + _s.DistanceToleranceM)
                 {
-                    (item.Length, item.Width) = (item.Width, item.Length);
-                    item.Rotation = 90;
+                    foreach (var part in Members(item))
+                    {
+                        (part.Length, part.Width) = (part.Width, part.Length);
+                        part.Rotation = 90;
+                    }
                 }
             }
 
             // Sections in spine order; inside a section, most protected first, then biggest, then by id.
-            var sections = internals
+            var sections = SpineOrder(internals)
                 .GroupBy(i => (SectionRank(i.Input.Category), (int)i.Input.Category))
-                .OrderBy(g => g.Key.Item1).ThenBy(g => g.Key.Item2)
-                .Select(g => g.OrderBy(i => i, Comparer<Item>.Create((a, b) => LayoutRules.CompareProtection(a.Input, b.Input, _style)))
-                    .ThenByDescending(i => i.Length * i.Width)
-                    .ThenBy(i => i.Id, StringComparer.Ordinal)
-                    .ToList())
+                .Select(g => g.ToList())
                 .ToList();
 
             // Pack each section into rows no wider than the width budget. Each row: (items, y offsets, first row of its section).
@@ -350,7 +490,7 @@ public sealed class AutoLayoutSolver
                 Item? centre = null;
                 var pairs = new List<(Item Port, Item Starboard)>();
 
-                double RowWidth(double centreWidth) => centreWidth + pairs.Sum(p => 2 * (spacing + p.Port.Width));
+                double RowWidth(double centreWidth) => centreWidth + pairs.Sum(p => 2 * (spacing + FootWidth(p.Port)));
                 bool Fits(double rowWidth) => rowWidth <= width + _s.DistanceToleranceM;
 
                 void Close()
@@ -364,16 +504,16 @@ public sealed class AutoLayoutSolver
                     {
                         items.Add(centre);
                         ys.Add(0);
-                        edge = centre.Width / 2;
+                        edge = FootWidth(centre) / 2;
                     }
                     foreach (var (port, starboard) in pairs)
                     {
-                        double y = edge + spacing + port.Width / 2;
+                        double y = edge + spacing + FootWidth(port) / 2;
                         items.Add(port);
                         ys.Add(y);
                         items.Add(starboard);
                         ys.Add(-y);
-                        edge = y + port.Width / 2;
+                        edge = y + FootWidth(port) / 2;
                     }
                     rows.Add((items, ys, first));
                     first = false;
@@ -383,7 +523,7 @@ public sealed class AutoLayoutSolver
 
                 void AddSingle(Item item)
                 {
-                    if (centre != null || (pairs.Count > 0 && !Fits(RowWidth(item.Width))))
+                    if (centre != null || (pairs.Count > 0 && !Fits(RowWidth(FootWidth(item)))))
                         Close();
                     centre = item;
                 }
@@ -393,10 +533,10 @@ public sealed class AutoLayoutSolver
                     if (centre != null || pairs.Count > 0)
                     {
                         double now = RowWidth(centre?.Width ?? -spacing);
-                        if (!Fits(now + 2 * (spacing + port.Width)))
+                        if (!Fits(now + 2 * (spacing + FootWidth(port))))
                             Close();
                     }
-                    if (centre == null && pairs.Count == 0 && !Fits(2 * port.Width + spacing))
+                    if (centre == null && pairs.Count == 0 && !Fits(2 * FootWidth(port) + spacing))
                     {
                         AddSingle(port);
                         AddSingle(starboard);
@@ -406,8 +546,7 @@ public sealed class AutoLayoutSolver
                 }
 
                 // Only equally protected slots pair up: a more protected one keeps the centreline.
-                foreach (var group in section.GroupBy(i => (i.Input.ComponentDesignId, i.Length, i.Width,
-                             LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority)))
+                foreach (var group in section.GroupBy(PairKey))
                 {
                     var members = group.ToList();
                     int k = 0;
@@ -422,7 +561,7 @@ public sealed class AutoLayoutSolver
             double totalLength = 0;
             for (int r = 0; r < rows.Count; r++)
             {
-                totalLength += rows[r].Items.Max(i => i.Length);
+                totalLength += rows[r].Items.Max(FootLength);
                 if (r > 0)
                     totalLength += rows[r].NewSection ? _gap : _s.InternalSpacingM;
             }
@@ -435,14 +574,14 @@ public sealed class AutoLayoutSolver
                 var row = rows[r];
                 if (r > 0)
                     cursor -= row.NewSection ? _gap : _s.InternalSpacingM;
-                double rowLength = row.Items.Max(i => i.Length);
+                double rowLength = row.Items.Max(FootLength);
                 while (true)
                 {
                     double centreX = cursor - rowLength / 2;
                     double pushTo = double.PositiveInfinity;
                     for (int k = 0; k < row.Items.Count; k++)
                     {
-                        var rect = new RectM(centreX, row.Ys[k], row.Items[k].Length, row.Items[k].Width);
+                        var rect = new RectM(centreX, row.Ys[k], FootLength(row.Items[k]), FootWidth(row.Items[k]));
                         foreach (var pinned in pinnedRects)
                         {
                             if (pinned.Expanded(_gap).OverlapArea(rect) > _s.AreaToleranceM2)
@@ -455,10 +594,13 @@ public sealed class AutoLayoutSolver
                 }
                 for (int k = 0; k < row.Items.Count; k++)
                 {
-                    var item = row.Items[k];
-                    var rect = new RectM(cursor - rowLength / 2, row.Ys[k], item.Length, item.Width);
-                    item.Rect = rect;
-                    AddPlaced(item, rect, LayoutFace.None);
+                    // Each part of a stack or column at its own size, centred on the same spot.
+                    foreach (var part in Members(row.Items[k]))
+                    {
+                        var rect = new RectM(cursor - rowLength / 2, row.Ys[k], part.Length, part.Width);
+                        part.Rect = rect;
+                        AddPlaced(part, rect, LayoutFace.None);
+                    }
                 }
                 cursor -= rowLength;
             }

@@ -32,22 +32,30 @@ public class AutoLayoutSolverTests
         Assert.That(layout.SliceDepthM, Is.EqualTo(Math.PI * Hull.DiameterM / 4).Within(1e-12));
     }
 
+    /// <summary>
+    /// Job component-shapes: a part keeps its own size. Without one given, a slot is the default box of its volume (its aspect
+    /// long, as tall as wide), so its footprint times its height is its volume whatever the hull; with one given, exactly that.
+    /// </summary>
     [TestCase(1.0)]
-    [TestCase(1.5)]
     [TestCase(2.25)]
-    public void Footprints_TimesSliceDepth_AddBackToVolume_TimesScale(double scale)
+    public void Footprints_AreEachPartsOwnSize_FootprintTimesHeightIsItsVolume(double scale)
     {
         var slots = Warship();
+        slots[0] = slots[0] with { LengthM = 6, WidthM = 3, HeightM = 2.5 };
         var layout = Solve(slots, settings: new LayoutSettings { SliceAreaScale = scale });
-        double totalVolume = slots.Sum(s => s.VolumeM3);
-        double planVolume = layout.Slots.Sum(s => s.RectM.Area) * layout.SliceDepthM;
-        Assert.That(planVolume, Is.EqualTo(totalVolume * scale).Within(1e-9 * totalVolume));
         Assert.That(layout.SliceAreaScale, Is.EqualTo(scale));
-        foreach (var slot in slots)
+        foreach (var slot in slots.Skip(1))
         {
-            var area = layout.Find(slot.SlotId)!.RectM.Area;
-            Assert.That(area * layout.SliceDepthM, Is.EqualTo(slot.VolumeM3 * scale).Within(1e-9 * slot.VolumeM3), slot.SlotId);
+            var placed = layout.Find(slot.SlotId)!;
+            Assert.That(placed.RectM.Area * placed.HeightM, Is.EqualTo(slot.VolumeM3).Within(1e-9 * slot.VolumeM3), slot.SlotId);
+            double width = Math.Min(placed.RectM.Length, placed.RectM.Width);
+            Assert.That(placed.HeightM, Is.EqualTo(placed.RotationDeg % 180 == 0 ? placed.RectM.Width : placed.RectM.Length).Within(1e-9),
+                slot.SlotId + ": as tall as wide");
+            Assert.That(width, Is.GreaterThan(0));
         }
+        var own = layout.Find("s1")!;
+        Assert.That(new[] { own.RectM.Length, own.RectM.Width }.OrderBy(x => x), Is.EqualTo(new[] { 3.0, 6.0 }).Within(1e-9));
+        Assert.That(own.HeightM, Is.EqualTo(2.5));
     }
 
     [Test]
@@ -61,11 +69,11 @@ public class AutoLayoutSolverTests
         var layout = Solve(slots);
         var a = layout.Find("a")!;
         var b = layout.Find("b")!;
-        double area = 40 / layout.SliceDepthM;
         Assert.That(a.RotationDeg, Is.EqualTo(0));
         Assert.That(a.RectM.Length / a.RectM.Width, Is.EqualTo(4).Within(1e-9));
         Assert.That(b.RectM.Length, Is.EqualTo(5).Within(1e-12));
-        Assert.That(b.RectM.Width, Is.EqualTo(area / 5).Within(1e-12));
+        Assert.That(b.RectM.Width, Is.EqualTo(Math.Sqrt(40.0 / 5)).Within(1e-12), "a square section holding its volume");
+        Assert.That(b.HeightM, Is.EqualTo(Math.Sqrt(40.0 / 5)).Within(1e-12));
     }
 
     [Test]
@@ -105,12 +113,23 @@ public class AutoLayoutSolverTests
         {
             for (int j = i + 1; j < order.Count; j++)
             {
-                var fore = internals.Where(s => s.Category == order[i]).Select(s => layout.Find(s.SlotId)!.RectM).ToList();
-                var aft = internals.Where(s => s.Category == order[j]).Select(s => layout.Find(s.SlotId)!.RectM).ToList();
+                var fore = internals.Where(s => s.Category == order[i]).Select(s => layout.Find(s.SlotId)!).ToList();
+                var aft = internals.Where(s => s.Category == order[j]).Select(s => layout.Find(s.SlotId)!).ToList();
                 if (fore.Count == 0 || aft.Count == 0)
                     continue;
-                Assert.That(fore.Min(r => r.MinX), Is.GreaterThanOrEqualTo(aft.Max(r => r.MaxX) + style.BulkheadGapM - 1e-9),
-                    $"{style.Id}: {order[i]} must be fore of {order[j]}");
+                // Job component-shapes: lone parts of neighbouring sections may share a column of decks at one station; otherwise
+                // a section lies wholly fore of the next, the bulkhead gap between.
+                foreach (var f in fore)
+                    foreach (var a in aft)
+                    {
+                        if (Math.Abs(f.RectM.Centre.X - a.RectM.Centre.X) <= 1e-9 && Math.Abs(f.RectM.Centre.Y - a.RectM.Centre.Y) <= 1e-9)
+                        {
+                            Assert.That(f.SharesHeightWith(a), Is.False, $"{style.Id}: {f.SlotId} and {a.SlotId} share a column on different decks");
+                            continue;
+                        }
+                        Assert.That(f.RectM.MinX, Is.GreaterThanOrEqualTo(a.RectM.MaxX + style.BulkheadGapM - 1e-9),
+                            $"{style.Id}: {order[i]} must be fore of {order[j]}");
+                    }
             }
         }
     }
@@ -127,14 +146,15 @@ public class AutoLayoutSolverTests
         var s4 = layout.Find("s4")!.RectM;
         Assert.That(s4.Centre.Y, Is.EqualTo(0).Within(1e-12));
         Assert.That(s3.Centre.Y, Is.EqualTo(0).Within(1e-12));
-        Assert.That(s3.Centre.X, Is.LessThan(s4.Centre.X), "the less protected one is aft of it");
+        // Job component-shapes: the two lone crew modules share a column of decks (or the less protected one is aft of it).
+        Assert.That(s3.Centre.X, Is.LessThanOrEqualTo(s4.Centre.X + 1e-9), "the less protected one is not fore of it");
     }
 
     [Test]
     public void InternalRows_AreSymmetric_PairsMirroredAndTheOddOneCentred()
     {
-        // Three small reactors (one centred, a pair), three tiny fire controls (centred, a pair) and one battery. The two crew
-        // modules are too wide to sit side by side in this hull, so each takes the centreline of its own row.
+        // Three small reactors, three tiny fire controls and one battery (job component-shapes: copies stand in decks, one above
+        // another, before they pair up port and starboard). The two crew modules are too wide to sit side by side in this hull.
         var slots = Warship();
         for (int i = 0; i < 3; i++)
             slots.Add(Slot("aux" + i, "aux-reactor", 5, CoreCategory.Reactor));
@@ -153,10 +173,14 @@ public class AutoLayoutSolverTests
                 Is.True, $"{slot.SlotId} at {c} has a mirrored twin");
         }
         foreach (var row in internals.GroupBy(s => Math.Round(s.RectM.Centre.X, 6)))
-            Assert.That(row.Count(s => Math.Abs(s.RectM.Centre.Y) <= 1e-9), Is.LessThanOrEqualTo(1), $"one centred slot in the row at x = {row.Key}");
+        {
+            var centred = row.Where(s => Math.Abs(s.RectM.Centre.Y) <= 1e-9).ToList();
+            foreach (var a in centred)
+                Assert.That(centred.Count(b => b != a && b.SharesHeightWith(a)), Is.Zero, $"centred slots in the row at x = {row.Key} stand on separate decks");
+        }
         var aux = internals.Where(s => s.ComponentDesignId == "aux-reactor").ToList();
-        Assert.That(aux.Count(s => Math.Abs(s.RectM.Centre.Y) <= 1e-9), Is.EqualTo(1), "the odd one is centred, the other two pair up");
-        Assert.That(aux.Select(s => Math.Round(s.RectM.Centre.X, 6)).Distinct().Count(), Is.EqualTo(1), "all three in one row");
+        Assert.That(aux.Select(s => Math.Round(s.RectM.Centre.X, 6)).Distinct().Count(), Is.EqualTo(1), "all three at one station");
+        Assert.That(aux.Select(s => s.ZM).Distinct().Count(), Is.EqualTo(3), "one above another");
         Assert.That(Validate(layout, slots).Errors, Is.Empty, Describe(Validate(layout, slots)));
     }
 

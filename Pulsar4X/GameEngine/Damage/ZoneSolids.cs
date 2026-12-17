@@ -96,6 +96,59 @@ public static class ZoneSolids
         return heights;
     }
 
+    /// <summary>The height over width of the part's Column zones (<see cref="ShapeEnvelope.Height"/>; 1 when not given).</summary>
+    public static double ColumnHeightRatio(ComponentShapeSpec shape)
+        => shape.Envelope.Height is double h && h > 0 && double.IsFinite(h) ? h : 1.0;
+
+    /// <summary>
+    /// The part's own size (job component-shapes): its envelope's length and width (<see cref="ShapeEnvelope.Aspect"/> : 1) and the
+    /// height of its tallest solid, all scaled by one factor so its zones' solids hold exactly <paramref name="volumeM3"/>: each
+    /// Column zone <see cref="ColumnHeightRatio"/> times the width tall, each round form (Cylinder, Sphere, Bell) as tall as it is
+    /// wide. Laid out at this length and width, <see cref="Heights"/> gives the solids back in these proportions, holding the volume.
+    /// </summary>
+    public static (double LengthM, double WidthM, double HeightM) OwnSize(ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms, double volumeM3)
+    {
+        double aspect = shape.Envelope.Aspect > 0 && double.IsFinite(shape.Envelope.Aspect) ? shape.Envelope.Aspect : 1.0;
+        double ratio = ColumnHeightRatio(shape);
+        double volume = volumeM3 > 0 && double.IsFinite(volumeM3) ? volumeM3 : 0;
+        // At width 1: the volume the solids hold and the tallest one.
+        double unit = 0, tallest = 0;
+        for (int i = 0; i < shape.Zones.Count; i++)
+        {
+            var zone = shape.Zones[i];
+            double height = forms[i] == ZoneForm.Column ? ratio : Size(zone, aspect, 1).W;
+            unit += SectionM2(zone, forms[i], aspect, 1) * height;
+            tallest = Math.Max(tallest, height);
+        }
+        if (!(unit > 0))
+        {
+            unit = aspect * ratio;
+            tallest = ratio;
+        }
+        double k = Math.Cbrt(volume / unit);
+        return (aspect * k, k, tallest * k);
+    }
+
+    /// <summary>
+    /// The share of the part's volume in zone <paramref name="zone"/> at its own size (<see cref="OwnSize"/>): the same at any
+    /// volume, since every solid scales by one factor. 0 when the shape holds nothing.
+    /// </summary>
+    public static double OwnShare(ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms, int zone)
+    {
+        double aspect = shape.Envelope.Aspect > 0 && double.IsFinite(shape.Envelope.Aspect) ? shape.Envelope.Aspect : 1.0;
+        double ratio = ColumnHeightRatio(shape);
+        double unit = 0, own = 0;
+        for (int i = 0; i < shape.Zones.Count; i++)
+        {
+            var z = shape.Zones[i];
+            double held = SectionM2(z, forms[i], aspect, 1) * (forms[i] == ZoneForm.Column ? ratio : Size(z, aspect, 1).W);
+            unit += held;
+            if (i == zone)
+                own = held;
+        }
+        return unit > 0 ? own / unit : 0;
+    }
+
     /// <summary>
     /// The fit rule (see the class summary): the height of each zone's solid, metres, in a component <paramref name="lengthM"/> ×
     /// <paramref name="widthM"/> of <paramref name="volumeM3"/>, its zones in <paramref name="forms"/>, none taller than
@@ -132,7 +185,15 @@ public static class ZoneSolids
         }
         else
         {
-            // Round forms only: one scale for all of them, so they hold the volume, or all stand at the cap.
+            // Round forms only: one scale for all of them, so they hold the volume, or all stand at the cap. With no cap the
+            // volume is linear in the scale (1 for a part laid out at its own size: round).
+            if (double.IsPositiveInfinity(capM))
+            {
+                double atOne = RoundVolume(1);
+                scale = atOne > 0 ? volumeM3 / atOne : 1;
+            }
+            else
+            {
             double narrowest = Enumerable.Range(0, n).Where(i => width[i] > 0).Select(i => width[i]).DefaultIfEmpty(0).Min();
             double lo = 0, hi = narrowest > 0 ? Math.Max(1, capM / narrowest) : 1;
             if (RoundVolume(hi) <= volumeM3)
@@ -149,6 +210,7 @@ public static class ZoneSolids
                 }
                 scale = (lo + hi) / 2;
             }
+            }
         }
         var heights = new double[n];
         for (int i = 0; i < n; i++)
@@ -158,7 +220,8 @@ public static class ZoneSolids
 
     /// <summary>
     /// The solid of <paramref name="zone"/> in <paramref name="form"/>, ship frame: centred on the zone's plan box at Z 0, its axis
-    /// the component's own length turned by the placement, <paramref name="heightM"/> tall (from <see cref="Heights"/>).
+    /// the component's own length turned by the placement, <paramref name="heightM"/> tall (from <see cref="Heights"/>), at the
+    /// placement's height <see cref="SlotPlacement.ZM"/> (its deck).
     /// </summary>
     public static ZoneSolid3D Of(SlotPlacement placement, ShapeZone zone, ZoneForm form, double heightM)
     {
@@ -168,7 +231,7 @@ public static class ZoneSolids
         double volume = Factor(zone, form) * (l * w - hl * hw) * heightM;
         var centre = ShipSceneBuilder.ZoneBounds(placement, zone).Center;
         var (ax, ay) = Turn(placement.RotationDeg, 1, 0);
-        return new ZoneSolid3D(SolidFormOf(form), new Vec3d(centre.X, centre.Y, 0), new Vec3d(ax, ay, 0), l, w, heightM, volume)
+        return new ZoneSolid3D(SolidFormOf(form), new Vec3d(centre.X, centre.Y, placement.ZM), new Vec3d(ax, ay, 0), l, w, heightM, volume)
         {
             Elliptic = elliptic,
             HollowLengthM = hl,

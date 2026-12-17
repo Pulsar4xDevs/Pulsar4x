@@ -68,7 +68,7 @@ public enum SlotSide
 public sealed record ClearArcRequirement(LayoutFace Direction, double HalfAngleDeg, double RangeM);
 
 /// <summary>A fixed placement for a pinned slot.</summary>
-public sealed record PinnedPlacement(RectM RectM, int RotationDeg = 0);
+public sealed record PinnedPlacement(RectM RectM, int RotationDeg = 0, double ZM = 0);
 
 /// <summary>
 /// One slot to lay out. A plain input record so the layout engine does not depend on ShipDesign or ComponentDesign.
@@ -78,8 +78,16 @@ public sealed record LayoutSlotInput
     /// <summary>Persistent slot id, e.g. "s1". Kept across re-layouts; ties are broken by its ordinal order.</summary>
     public required string SlotId { get; init; }
     public required string ComponentDesignId { get; init; }
-    /// <summary>Component volume in cubic metres. Its plan footprint is VolumeM3 / SliceDepthM * SliceAreaScale.</summary>
+    /// <summary>Component volume in cubic metres. Without its own size (<see cref="LengthM"/>, <see cref="WidthM"/>, <see cref="HeightM"/>)
+    /// the part is the default box of this volume: <see cref="AspectHint"/> long, as tall as wide.</summary>
     public double VolumeM3 { get; init; }
+    /// <summary>The part's own length (along its X), from its shape and volume (job component-shapes). With <see cref="WidthM"/> and
+    /// <see cref="HeightM"/> it is the footprint and height the layout gives it: never squashed or stretched.</summary>
+    public double? LengthM { get; init; }
+    /// <summary>The part's own width (across, its Y).</summary>
+    public double? WidthM { get; init; }
+    /// <summary>The part's own height (out of the plan, Z).</summary>
+    public double? HeightM { get; init; }
     public CoreCategory Category { get; init; }
     public LayoutMountKind MountKind { get; init; } = LayoutMountKind.Auto;
     /// <summary>Preferred length:width (X:Y) of the footprint. Zero or less is treated as 1 (square).</summary>
@@ -106,10 +114,13 @@ public sealed record LayoutSlotInput
 }
 
 /// <summary>The hull the layout is wrapped to.</summary>
-/// <param name="DiameterM">Hull diameter D in metres. Sets the slice depth (PI * D / 4) and caps the internal width.</param>
+/// <param name="DiameterM">Hull diameter D in metres. Sets the slice depth (PI * D / 4), caps the internal width and the height of a
+/// stack of decks. The layout grows it to hold its tallest part, unless <paramref name="FixedDiameter"/>.</param>
 /// <param name="LengthHintM">Optional overall length; when set it, not the style's aspect, sets the internal width.</param>
 /// <param name="ArmorThicknessM">Thickness of the armor belt in metres.</param>
-public sealed record LayoutHullInput(double DiameterM, double? LengthHintM = null, double ArmorThicknessM = 0);
+/// <param name="FixedDiameter">The design fixes the diameter: a part too big for it is not squashed but reported
+/// (<see cref="ShipLayout.Unfitted"/>, <see cref="LayoutIssueCode.PartDoesNotFit"/>).</param>
+public sealed record LayoutHullInput(double DiameterM, double? LengthHintM = null, double ArmorThicknessM = 0, bool FixedDiameter = false);
 
 /// <summary>Tunables for the solver and validator.</summary>
 public sealed record LayoutSettings
@@ -117,8 +128,8 @@ public sealed record LayoutSettings
     public static LayoutSettings Default { get; } = new();
 
     /// <summary>
-    /// The single enlargement constant for footprints: slice area = VolumeM3 / SliceDepthM * SliceAreaScale.
-    /// At 1.0 the footprints times the slice depth add back up to the component volumes exactly.
+    /// Recorded in the layout (<see cref="ShipLayout.SliceAreaScale"/>). Since job component-shapes footprints are the parts' own
+    /// length and width, so it no longer scales them.
     /// </summary>
     public double SliceAreaScale { get; init; } = 1.0;
     /// <summary>Gap between neighbouring slots in one internal row.</summary>

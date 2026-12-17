@@ -91,6 +91,18 @@ namespace Pulsar4X.Client
                 var site = FacilityFootprints.Of(designer.VolumeM3Value, template.Shape, ShapeDrives.LookupOf(designer));
                 return new ComponentFootprint(site.LengthM, site.WidthM, site.HeightM);
             }
+            if (template.Shape != null && template.Shape.Zones.Count > 0 && !template.MountType.HasFlag(ComponentMountType.Missile))
+            {
+                // A missile part keeps the cube-ish footprint (a missile body still lays its parts into a capped slice). A ship
+                // part shows its own shape, sized from its volume as the ship's layout sizes it (job component-shapes): its length and
+                // width, and the height of its tallest solid as the depth.
+                var spec = ShapeFor(template, designer, out _);
+                bool thruster = designer.TryGetAttribute<Pulsar4X.Movement.NewtonionThrustAtb>(out _);
+                var forms = spec.Zones.Select(z => ComponentShapes.FormOf(spec, z, thruster)).ToList();
+                var (length, width, height) = Pulsar4X.Damage.ZoneSolids.OwnSize(spec, forms, designer.VolumeM3Value);
+                if (length > 0 && width > 0 && double.IsFinite(length) && double.IsFinite(width))
+                    return new ComponentFootprint(Math.Max(length, MinSizeM), Math.Max(width, MinSizeM), Math.Max(height, MinSizeM));
+            }
             return Footprint(designer.VolumeM3Value, AspectOf(template.Shape, 1.0));
         }
 

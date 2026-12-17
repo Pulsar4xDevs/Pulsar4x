@@ -204,7 +204,7 @@ namespace Pulsar4X.Ships.Shapes
         {
             return new ComponentShapeSpec
             {
-                Envelope = new ShapeEnvelope { Aspect = spec.Envelope.Aspect },
+                Envelope = new ShapeEnvelope { Aspect = spec.Envelope.Aspect, Height = spec.Envelope.Height },
                 Placement = new ShapePlacement
                 {
                     Exposure = spec.Placement.Exposure,
@@ -444,9 +444,12 @@ namespace Pulsar4X.Ships.Shapes
                     ["Faces"] = hardpoint.Faces.ToString(),
                 });
             }
+            var envelope = new JObject { ["Aspect"] = Number(spec.Envelope.Aspect) };
+            if (spec.Envelope.Height is double height)
+                envelope["Height"] = Number(height);
             var result = new JObject
             {
-                ["Envelope"] = new JObject { ["Aspect"] = Number(spec.Envelope.Aspect) },
+                ["Envelope"] = envelope,
                 ["Placement"] = new JObject
                 {
                     ["Exposure"] = spec.Placement.Exposure.ToString(),

@@ -65,6 +65,14 @@ namespace Pulsar4X.Ships.Shapes
     {
         /// <summary>Length (X, fore-aft) over width (Y, port-starboard) of the bounding rectangle.</summary>
         public double Aspect { get; set; } = 1.0;
+
+        /// <summary>
+        /// Height (Z, out of the plan) over width of the part's <see cref="ZoneForm.Column"/> zones: the part's own proportions in 3D,
+        /// with <see cref="Aspect"/>. Null: 1 (as tall as wide). Round forms (Cylinder, Sphere, Bell) are always as tall as they are
+        /// wide. The part is sized from its design volume with these proportions (<see cref="Pulsar4X.Damage.ZoneSolids.OwnSize"/>),
+        /// and the ship's layout fits round it: it is never squashed or stretched to fit the ship.
+        /// </summary>
+        public double? Height { get; set; }
     }
 
     public enum ShapeExposure
@@ -130,8 +138,9 @@ namespace Pulsar4X.Ships.Shapes
     }
 
     /// <summary>
-    /// How a ship component's zone stands up in 3D (the damage scene's solids, <c>ZoneSolids</c>). The zone's top-down footprint
-    /// stays as laid out; its height is worked out so the solid keeps the zone's share of the component's volume.
+    /// How a ship component's zone stands up in 3D (the damage scene's solids, <c>ZoneSolids</c>): the part's own shape type. A box is
+    /// a Column (with the envelope's Aspect and Height), a cylinder a Cylinder, a capsule a Cylinder with Domed ends, a ball a Round
+    /// Sphere; a warp drive's torus is its ring. The part is sized from its design volume in these proportions.
     /// </summary>
     public enum ZoneForm
     {

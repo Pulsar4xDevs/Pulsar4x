@@ -30,7 +30,7 @@ public sealed record SupportStrut(string Id, string ForeSlotId, string AftSlotId
 
 /// <summary>
 /// The structural supports of a laid-out design, worked out from its layout: every part inside the hull or through the armour (not
-/// the parts outside it) rests on the nearest such part aft of it whose width it shares, through four struts across the gap. A strut
+/// the parts outside it) rests on the nearest such part aft of it whose width it shares (or the nearest aft of it, <see cref="FarGapM"/> nearer), through four struts across the gap. A strut
 /// set is sized to hold its load at <see cref="DesignLoadG"/> with a <see cref="SafetyFactor"/>: each strut, a solid rod, neither
 /// yields (the material's yield strength) nor buckles (Euler, pinned ends: the material's Young's modulus), and is never thinner than
 /// <see cref="MinStrutDiameterM"/>; its mass is its volume at the material's density. The material is an armour
@@ -49,6 +49,12 @@ public static class ShipSupports
 
     /// <summary>A gap shorter than this (parts touching) still gets struts this long: brackets.</summary>
     public const double MinLengthM = 0.1;
+
+    /// <summary>
+    /// A part rests on the nearest part aft of it in its own width unless the nearest part aft of it at all is more than this nearer
+    /// (m); then on that one.
+    /// </summary>
+    public const double FarGapM = 2.0;
 
     /// <summary>The thinnest strut, m.</summary>
     public const double MinStrutDiameterM = 0.02;
@@ -102,7 +108,7 @@ public static class ShipSupports
 
     /// <summary>
     /// The supports of <paramref name="layout"/>: for each part inside the hull or through the armour, fore to aft, one to the nearest
-    /// such part aft of it that shares some of its width. Its load is the part's mass plus, of the mass of the parts wholly fore of it,
+    /// such part aft of it that shares some of its width (or the nearest aft of it at all, when that is <see cref="FarGapM"/> nearer). Its load is the part's mass plus, of the mass of the parts wholly fore of it,
     /// the share its width is of the widest row's. <paramref name="massOf"/> gives a slot's mass, kg.
     /// </summary>
     public static List<SupportStrut> For(ShipLayout layout, Func<string, double> massOf, double densityKgM3, double yieldPa, double youngsPa)
@@ -117,15 +123,23 @@ public static class ShipSupports
         foreach (var part in held)
         {
             var r = part.RectM;
-            var below = held.Where(o => o != part && o.RectM.MaxX <= r.MinX + Tolerance
-                                        && Math.Min(o.RectM.MaxY, r.MaxY) - Math.Max(o.RectM.MinY, r.MinY) > Tolerance)
+            var aft = held.Where(o => o != part && o.RectM.MaxX <= r.MinX + Tolerance)
                 .OrderByDescending(o => o.RectM.MaxX).ThenBy(o => Math.Abs(o.RectM.Centre.Y - r.Centre.Y)).ThenBy(o => o.SlotId, StringComparer.Ordinal)
-                .FirstOrDefault();
+                .ToList();
+            var below = aft.FirstOrDefault(o => Math.Min(o.RectM.MaxY, r.MaxY) - Math.Max(o.RectM.MinY, r.MinY) > Tolerance);
+            // Job component-shapes: parts keep their own width, so a narrow part off the centreline may have no part aft of it in its
+            // own width for a long way. It then rests on the nearest part aft of it (struts along the ship at its own width) when
+            // that is more than FarGapM nearer.
+            var nearest = aft.FirstOrDefault();
+            if (nearest != null && (below == null || nearest.RectM.MaxX - below.RectM.MaxX > FarGapM))
+                below = nearest;
             if (below == null)
                 continue;
             double fore = held.Where(o => o != part && o.RectM.MinX >= r.MaxX - Tolerance).Sum(o => massOf(o.SlotId));
             double load = massOf(part.SlotId) + fore * Math.Min(1, r.Width / beam);
             double minY = Math.Max(below.RectM.MinY, r.MinY), maxY = Math.Min(below.RectM.MaxY, r.MaxY);
+            if (maxY - minY <= Tolerance)
+                (minY, maxY) = (r.MinY, r.MaxY);
             double length = Math.Max(MinLengthM, r.MinX - below.RectM.MaxX);
             double centreX = (r.MinX + below.RectM.MaxX) / 2;
             var plan = new RectM(new Vec2(centreX, (minY + maxY) / 2), length, maxY - minY);
