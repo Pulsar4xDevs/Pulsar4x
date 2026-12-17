@@ -136,6 +136,9 @@ namespace Pulsar4X.Client
                     Shot(shot);
                     yield return 3;
                     Log(FormattableString.Invariant($"Shot {shot}: pinned {NameOf(focus)}, zoom {zoom:0.###e0}, Earth radius {R * zoom / AU:0} px, tilt {_state.Camera.TiltDegrees:0.0} deg, date {game.TimePulse.GameGlobalDateTime:u}"));
+                    if (name is "whole-1500px" or "limb-3e8" or "coast-3e9")
+                        foreach (var f in TimeFrames(shot))
+                            yield return f;
                 }
                 _state.GameSettings.MapPhotoTextures = true;
             }

@@ -154,15 +154,26 @@ namespace Pulsar4X.Client.Rendering
             LastTriangles = _count / 3;
             if (_count == 0)
                 return;
-            if (texture != IntPtr.Zero)
-                SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Clamp);
-            SDL.RenderGeometry(renderer, texture, _verts, _vertexCount, _indices, _count);
-            if (texture != IntPtr.Zero)
-                SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
-            if (clouds != IntPtr.Zero && cloudAlpha > 0)
-                DrawClouds(renderer, clouds, cloudAlpha);
-            DrawOverlay(renderer, under);
-            DrawOverlay(renderer, over);
+            // A detail tile opaque at every grid point hides all under it (the surface, the clouds, the tile it replaces): those
+            // passes are left out, the same picture for less work close up.
+            bool covered = OverlayVertices(over, ref _overVerts) >= 1;
+            if (!covered)
+            {
+                if (texture != IntPtr.Zero)
+                    SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Clamp);
+                SDL.RenderGeometry(renderer, texture, _verts, _vertexCount, _indices, _count);
+                if (texture != IntPtr.Zero)
+                    SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
+                if (clouds != IntPtr.Zero && cloudAlpha > 0)
+                    DrawClouds(renderer, clouds, cloudAlpha);
+                if (under.Texture != IntPtr.Zero && under.Alpha > 0)
+                {
+                    OverlayVertices(under, ref _overlay);
+                    SDL.RenderGeometry(renderer, under.Texture, _overlay, _vertexCount, _indices, _count);
+                }
+            }
+            if (over.Texture != IntPtr.Zero && over.Alpha > 0)
+                SDL.RenderGeometry(renderer, over.Texture, _overVerts, _vertexCount, _indices, _count);
             if (haze.Active)
             {
                 SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
@@ -172,19 +183,21 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
-        SDL.Vertex[] _overlay = Array.Empty<SDL.Vertex>();
+        SDL.Vertex[] _overlay = Array.Empty<SDL.Vertex>(), _overVerts = Array.Empty<SDL.Vertex>();
         /// <summary>How far in from a detail tile's edge (a share of its size) it fades from nothing to full.</summary>
         const double OverlayEdge = 0.08;
 
-        /// <summary>A detail tile (map-zoom item 7) over the grid drawn last: the same vertices and light, the tile's texture
-        /// coordinates from each vertex's latitude and longitude, faded out toward the tile's edges.</summary>
-        void DrawOverlay(IntPtr renderer, in DetailOverlay overlay)
+        /// <summary>A detail tile's (map-zoom item 7) vertices over the grid into <paramref name="buffer"/>: the same positions and
+        /// light, the tile's texture coordinates from each vertex's latitude and longitude, faded out toward the tile's edges.
+        /// Returns the least alpha over them, 0 with no tile.</summary>
+        float OverlayVertices(in DetailOverlay overlay, ref SDL.Vertex[] buffer)
         {
             if (overlay.Texture == IntPtr.Zero || !(overlay.Alpha > 0) || _count == 0)
-                return;
-            if (_overlay.Length < _vertexCount)
-                _overlay = new SDL.Vertex[_verts.Length];
+                return 0;
+            if (buffer.Length < _vertexCount)
+                buffer = new SDL.Vertex[_verts.Length];
             var b = overlay.Bounds;
+            float least = 1;
             for (int v = 0; v < _vertexCount; v++)
             {
                 var src = _verts[v];
@@ -194,9 +207,10 @@ namespace Pulsar4X.Client.Rendering
                 float a = overlay.Alpha * (float)Math.Clamp(edge / OverlayEdge, 0, 1);
                 src.TexCoord = new SDL.FPoint { X = (float)Math.Clamp(u, 0, 1), Y = (float)Math.Clamp(w, 0, 1) };
                 src.Color.A = a * src.Color.A;
-                _overlay[v] = src;
+                least = Math.Min(least, src.Color.A);
+                buffer[v] = src;
             }
-            SDL.RenderGeometry(renderer, overlay.Texture, _overlay, _vertexCount, _indices, _count);
+            return least;
         }
 
         /// <summary>The clouds over the grid drawn last: the same vertices, light and texture coordinates (wrapping in u, as the

@@ -6,8 +6,9 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// A premade land/sea mask's coastline made fine for the map's close-up detail (Earth detail job, 18 Dec 2026). The mask (a
     /// <see cref="SurfaceMask"/> picture, one pixel about 20 km on Earth) is smoothed a little and read between its pixels, so
-    /// the coast is a smooth line rather than pixel steps; then seeded noise, from about three mask pixels down to the size
-    /// asked for, moves the line by up to about a mask pixel either way, giving bays, headlands and small islands along it.
+    /// the coast is a smooth line rather than pixel steps; then seeded fractal noise, from about twelve mask pixels down to the
+    /// size asked for, moves the line by up to about a mask pixel either way: gentle at a mask pixel's scale (the coast keeps
+    /// the mask's shape) and rougher the closer the view, giving coves, headlands and small islands along it.
     /// Each mask pixel stays on its own side at its centre (a one-pixel island survives the smoothing), noise aside.
     /// Away from a coast (two or three mask pixels and more) the smoothed mask is all land or all sea and the noise is too weak
     /// to change it, so land stays land and sea stays sea there. Visual only: the engine keeps the plain mask. Thread-safe.
@@ -18,7 +19,9 @@ namespace Pulsar4X.Client.Rendering
         /// all-land or all-sea ground.</summary>
         public const double Amplitude = 0.42;
         /// <summary>The noise's longest wavelength, in mask pixels.</summary>
-        public const double LongestWavelengthPx = 3;
+        public const double LongestWavelengthPx = 12;
+        /// <summary>Each octave's weight against the last: over a half, so the coast grows rougher closer in, as real ones do.</summary>
+        const double Gain = 0.7;
 
         readonly int _width, _height;
         readonly float[] _land;
@@ -108,7 +111,7 @@ namespace Pulsar4X.Client.Rendering
         {
             double texelRad = (b.LatMaxDeg - b.LatMinDeg) / size * Math.PI / 180;
             double longest = LongestWavelengthPx * 2 * Math.PI / _width;
-            return Math.Clamp((int)Math.Floor(Math.Log2(longest / (2 * texelRad))) + 1, 1, 12);
+            return Math.Clamp((int)Math.Floor(Math.Log2(longest / (2 * texelRad))) + 1, 1, 14);
         }
 
         /// <summary>Land at the unit vector (x, y, z) with <paramref name="octaves"/> octaves of coast detail (0: the smoothed
@@ -120,7 +123,7 @@ namespace Pulsar4X.Client.Rendering
             if (land <= 0.5 - Amplitude || land >= 0.5 + Amplitude || octaves <= 0)
                 return land >= 0.5;
             double f = _width / (LongestWavelengthPx * 2 * Math.PI), w = 1, sum = 0, norm = 0;
-            for (int k = 0; k < octaves; k++, f *= 2, w *= 0.5)
+            for (int k = 0; k < octaves; k++, f *= 2, w *= Gain)
             {
                 sum += w * _noise.Noise(x * f + 13.7 * k, y * f - 7.3 * k, z * f + 2.9 * k);
                 norm += w;
