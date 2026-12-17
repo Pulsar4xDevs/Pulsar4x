@@ -90,7 +90,31 @@ namespace Pulsar4X.Client
             }
             IEnumerable<int> Click(string hook, int button = 0)
             {
-                for (int tries = 0; tries < 30 && !Has(hook); tries++)
+                for (int tries = 0; tries < 10 && !Has(hook); tries++)
+                    yield return 1;
+                // In screen layouts A and C a control can sit on a tab not shown, or in a closed drawer: open it as a player would.
+                string? tab = hook.StartsWith("add:") || hook == "component-search" ? "tab-parts"
+                    : hook == "create-new" ? "tab-designs"
+                    : hook.StartsWith("row-") ? "tab-design"
+                    : hook == "fix-all" ? "tab-check"
+                    : null;
+                if (!Has(hook) && tab != null)
+                {
+                    string drawer = tab is "tab-parts" or "tab-designs" ? "left-toggle" : "right-toggle";
+                    if (!Has(tab) && Has(drawer))
+                    {
+                        foreach (int w in ClickAt(Centre(drawer)))
+                            yield return w;
+                        yield return 15;
+                    }
+                    if (Has(tab))
+                    {
+                        foreach (int w in ClickAt(Centre(tab)))
+                            yield return w;
+                        yield return 3;
+                    }
+                }
+                for (int tries = 0; tries < 20 && !Has(hook); tries++)
                     yield return 1;
                 if (!Has(hook))
                 {
@@ -407,14 +431,17 @@ namespace Pulsar4X.Client
                     string name = names0[front.SlotId];
                     foreach (int w in Act("Fore on the front part", () => Run(Select(front), Click("snap-fore")), target: name))
                         yield return w;
+                    Log("    message: " + (Editor().AutotestStatus ?? "(none)"));
                     foreach (int w in Act("Fore again", () => Click("snap-fore"), target: name))
                         yield return w;
+                    Log("    message: " + (Editor().AutotestStatus ?? "(none)"));
                 }
                 if (RearPart() is { } rear)
                 {
                     string name = names0[rear.SlotId];
                     foreach (int w in Act("Aft on the rear part", () => Run(Select(rear), Click("snap-aft")), target: name))
                         yield return w;
+                    Log("    message: " + (Editor().AutotestStatus ?? "(none)"));
                 }
                 foreach (int w in Shoot($"{tag}-02-fore-aft"))
                     yield return w;
@@ -500,7 +527,10 @@ namespace Pulsar4X.Client
                     }
                     foreach (int w in Act("rules: nose Rounded (design rule)", SetRounded))
                         yield return w;
-                    foreach (int w in Run(Click("rules"), Shoot($"{tag}-05-rules-rounded"), Click("rules")))
+                    var showRules = ShipDesignWindow.ScreenLayout == ShipDesignWindow.DesignerScreenLayout.Columns
+                        ? Run(Click("rules"), Shoot($"{tag}-05-rules-rounded"), Click("rules"))
+                        : Run(Click("tab-rules"), Shoot($"{tag}-05-rules-rounded"), Click("tab-design"));
+                    foreach (int w in showRules)
                         yield return w;
                 }
 
@@ -538,14 +568,20 @@ namespace Pulsar4X.Client
                         yield return w;
                     view.Camera.Distance = distance;
                 }
-                foreach (int w in Click("expand"))
-                    yield return w;
-                view.Camera.SetView(215f, 25f);
-                yield return SettleFrames;
-                Measure("1280x720, 3D expanded");
-                foreach (int w in Shoot($"{tag}-08-3d-expanded-1280"))
-                    yield return w;
-                foreach (int w in Run(Click("expand"), Click("view-toggle")))
+                // Expand exists in screen layout B only; A and C give the view its room already.
+                if (ShipDesignWindow.ScreenLayout == ShipDesignWindow.DesignerScreenLayout.Columns)
+                {
+                    foreach (int w in Click("expand"))
+                        yield return w;
+                    view.Camera.SetView(215f, 25f);
+                    yield return SettleFrames;
+                    Measure("1280x720, 3D expanded");
+                    foreach (int w in Shoot($"{tag}-08-3d-expanded-1280"))
+                        yield return w;
+                    foreach (int w in Click("expand"))
+                        yield return w;
+                }
+                foreach (int w in Click("view-toggle"))
                     yield return w;
 
                 // 7. The full window at 1920x1080 (first and last ship).
@@ -562,6 +598,64 @@ namespace Pulsar4X.Client
                     yield return 10;
                 }
             }
+
+            // ---- each screen layout, with the last ship, at both sizes, in 2D and 3D ----
+            currentShip = "Screen layouts";
+            Log("==== Screen layouts ====");
+            var layoutHooks = new[] { ("A", "layout-A"), ("B", "layout-B"), ("C", "layout-C") };
+            foreach (var (size, w0, h0) in new[] { ("1280", 1280, 720), ("1920", 1920, 1080) })
+            {
+                _window.Size = new System.Drawing.Size(w0, h0);
+                yield return 10;
+                PlaceDesigner();
+                yield return SettleFrames;
+                foreach (var (letter, hook) in layoutHooks)
+                {
+                    if (!Has(hook))
+                    {
+                        Log($"  screen layout {letter}: no switch drawn");
+                        continue;
+                    }
+                    foreach (int w in Click(hook))
+                        yield return w;
+                    yield return SettleFrames;
+                    Measure($"{w0}x{h0}, layout {letter}, 2D");
+                    foreach (int w in Shoot($"layout-{letter}-{size}-2d"))
+                        yield return w;
+                    foreach (int w in Click("view-toggle"))
+                        yield return w;
+                    Editor().AutotestView3D.Camera.SetView(215f, 25f);
+                    yield return SettleFrames;
+                    Measure($"{w0}x{h0}, layout {letter}, 3D");
+                    foreach (int w in Shoot($"layout-{letter}-{size}-3d"))
+                        yield return w;
+                    foreach (int w in Click("view-toggle"))
+                        yield return w;
+                    if (letter == "B")
+                    {
+                        // Fold the upper panels away: the layout band takes the height.
+                        foreach (int w in Run(Click("show-list"), Click("show-stats"), Click("show-designs")))
+                            yield return w;
+                        yield return SettleFrames;
+                        Measure($"{w0}x{h0}, layout B, panels folded");
+                        foreach (int w in Run(Shoot($"layout-B-{size}-folded"), Click("show-list"), Click("show-stats"), Click("show-designs")))
+                            yield return w;
+                    }
+                    if (letter == "C")
+                    {
+                        foreach (int w in Run(Click("left-toggle"), Click("right-toggle")))
+                            yield return w;
+                        yield return 20;
+                        foreach (int w in Run(Shoot($"layout-C-{size}-drawers"), Click("left-toggle"), Click("right-toggle")))
+                            yield return w;
+                        yield return 20;
+                    }
+                }
+                foreach (int w in Click("layout-A"))
+                    yield return w;
+            }
+            _window.Size = new System.Drawing.Size(1280, 720);
+            yield return 10;
 
             // ---- the table ----
             using (var md = new StreamWriter(Path.Combine(_folder, "designer-play.md")))

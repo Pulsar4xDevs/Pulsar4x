@@ -232,35 +232,22 @@ namespace Pulsar4X.Client
         public bool Display(ShipDesign design, ModDataStore? data, Vector2 size, FactionInfoDB? faction = null, int factionId = 0,
             Action<GameCommand, Action<CommandResult>>? submit = null)
         {
-            bool edited = false;
-            var layout = design.Layout;
-            if (layout == null)
+            if (design.Layout == null)
             {
                 ImGui.TextDisabled("Add components to lay the ship out.");
                 return false;
             }
 
-            edited |= Toolbar(design, data, faction);
-            layout = design.Layout!;
-            Refresh(design, data, layout, faction);
+            float toolbarTop = ImGui.GetCursorPosY();
+            bool edited = DisplayToolbar(design, data, faction, compact: false);
 
             var style = ImGui.GetStyle();
-            float top = ImGui.GetFrameHeightWithSpacing();
+            float top = ImGui.GetCursorPosY() - toolbarTop;
             var avail = new Vector2(size.X, Math.Max(40f, size.Y - top));
             float checkWidth = _showRules ? Math.Clamp(avail.X * 0.4f, 260f, 440f) : Math.Clamp(avail.X * 0.3f, 160f, 360f);
             var canvasSize = new Vector2(Math.Max(80f, avail.X - checkWidth - style.ItemSpacing.X), avail.Y);
 
-            DesignerUiHooks.Box("canvas", ImGui.GetCursorScreenPos(), ImGui.GetCursorScreenPos() + canvasSize);
-            if (_show3D)
-            {
-                if (ImGui.BeginChild("##ship-layout-3d", canvasSize))
-                    Canvas3D(design, data, layout, canvasSize);
-                ImGui.EndChild();
-            }
-            else
-            {
-                edited |= Canvas(design, data, layout, canvasSize);
-            }
+            edited |= DisplayView(design, data, canvasSize);
             ImGui.SameLine();
             if (ImGui.BeginChild("##ship-layout-check", new Vector2(checkWidth, avail.Y), ImGuiChildFlags.Borders))
             {
@@ -276,9 +263,69 @@ namespace Pulsar4X.Client
             return edited;
         }
 
-        bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction)
+        // The pieces of the editor, for the designer's screen layouts (ShipDesignWindow.ScreenLayout). DisplayToolbar comes first
+        // each frame: it refreshes the check. The rest draw only when the design has a layout.
+
+        /// <summary>
+        /// The view's toolbar (2D/3D, style, Auto-Layout, Reset Pins, zoom), wrapping to a new line when the width runs out.
+        /// <paramref name="compact"/> leaves out Rules and Expand, for screen layouts that show the rules in a tab and give the view
+        /// its room already. True when the layout was edited.
+        /// </summary>
+        public bool DisplayToolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, bool compact)
+        {
+            if (design.Layout == null)
+            {
+                ImGui.TextDisabled("Add components to lay the ship out.");
+                return false;
+            }
+            bool edited = Toolbar(design, data, faction, compact);
+            Refresh(design, data, design.Layout!, faction);
+            return edited;
+        }
+
+        /// <summary>The plan, or the ship in 3D, in <paramref name="size"/> pixels. True when the layout was edited.</summary>
+        public bool DisplayView(ShipDesign design, ModDataStore? data, Vector2 size)
+        {
+            var layout = design.Layout;
+            if (layout == null)
+                return false;
+            DesignerUiHooks.Box("canvas", ImGui.GetCursorScreenPos(), ImGui.GetCursorScreenPos() + size);
+            if (!_show3D)
+                return Canvas(design, data, layout, size);
+            if (ImGui.BeginChild("##ship-layout-3d", size))
+                Canvas3D(design, data, layout, size);
+            ImGui.EndChild();
+            return false;
+        }
+
+        /// <summary>The selected part's controls (Fore, Aft, In, Out, turn, angle, pin), or the last move's message. True when it moved.</summary>
+        public bool DisplaySelected(ShipDesign design, ModDataStore? data) => design.Layout != null && SnapPanel(design, data);
+
+        /// <summary>The layout rules: nose, stern, gaps, faces. True when the layout was edited.</summary>
+        public bool DisplayRules(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, int factionId,
+            Action<GameCommand, Action<CommandResult>>? submit)
+            => design.Layout != null && _rules.Display(design, data, faction, factionId, submit);
+
+        /// <summary>The layout check's errors and warnings.</summary>
+        public void DisplayCheck() => CheckPanel();
+
+        /// <summary>Errors and warnings in the last check, for a tab's label.</summary>
+        public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count;
+
+        /// <summary>Whether a part is selected or a move has left a message: the selected-part strip has something to show.</summary>
+        public bool HasSelection => _selectedSlotId != null || _status != null;
+
+        bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, bool compact)
         {
             bool edited = false;
+            // Starts the next button on this line when it fits, else on a new line.
+            void Next(string label)
+            {
+                float width = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+                ImGui.SameLine();
+                if (ImGui.GetContentRegionAvail().X < width)
+                    ImGui.NewLine();
+            }
             if (ImGui.Button(_show3D ? "3D##layout-view" : "2D##layout-view"))
                 _show3D = !_show3D;
             DesignerUiHooks.Item("view-toggle");
@@ -286,6 +333,8 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(_show3D ? "Showing the ship in 3D (view only). Click for the 2D plan, where parts can be moved."
                                          : "Showing the 2D plan. Click for the ship in 3D (view only: hull, armour and every part's solids).");
             ImGui.SameLine();
+            if (ImGui.GetContentRegionAvail().X < 170f)
+                ImGui.NewLine();
             var choices = ShipDesignLayout.StyleChoices(faction?.LayoutStyles);
             string current = ShipDesignLayout.StyleFor(design.LayoutStyleId, faction?.LayoutStyles).Id;
             int index = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
@@ -308,20 +357,23 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("Layout style: the house style the auto-layout follows (shape, nose, spine order, spaced armour).\n" +
                                  "Rules sets this design's own rules on top, and saves house styles.");
 
-            ImGui.SameLine();
-            bool overridden = design.LayoutStyleOverrides != null;
-            if (overridden)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-            if (ImGui.Button(_showRules ? "Rules <" : "Rules >"))
-                _showRules = !_showRules;
-            DesignerUiHooks.Item("rules");
-            if (overridden)
-                ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Show or hide the layout rules: nose and stern shape, gaps, spacing, faces; each inherits from\n" +
-                                 "the style unless set here. Highlighted when this design sets any of its own.");
+            if (!compact)
+            {
+                Next("Rules >");
+                bool overridden = design.LayoutStyleOverrides != null;
+                if (overridden)
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+                if (ImGui.Button(_showRules ? "Rules <" : "Rules >"))
+                    _showRules = !_showRules;
+                DesignerUiHooks.Item("rules");
+                if (overridden)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show or hide the layout rules: nose and stern shape, gaps, spacing, faces; each inherits from\n" +
+                                     "the style unless set here. Highlighted when this design sets any of its own.");
+            }
 
-            ImGui.SameLine();
+            Next("Auto-Layout");
             if (ImGui.Button("Auto-Layout"))
             {
                 var before = design.Layout!;
@@ -332,7 +384,7 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Lay the ship out again. Pinned slots stay where they are; the rest flow around them.");
 
-            ImGui.SameLine();
+            Next("Reset Pins");
             bool anyPinned = design.Layout!.Slots.Any(s => s.Pinned);
             if (!anyPinned)
                 ImGui.BeginDisabled();
@@ -347,7 +399,7 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip("Unpin every slot and lay the ship out again.");
 
-            ImGui.SameLine();
+            Next("(?)");
             ImGui.TextDisabled("(?)");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned (click its pin to unpin).\n" +
@@ -362,7 +414,7 @@ namespace Pulsar4X.Client
                                  "Mouse wheel zooms at the cursor; drag empty space (or the middle button) to pan; Fit resets the view.\n" +
                                  "Each component shows its zones (walls, tanks, cores, barrels) tinted by what they hold; hover for the zone.");
 
-            ImGui.SameLine();
+            Next("Fit - + 100%");
             if (ImGui.Button("Fit"))
                 _view = PlanViewport.Fit;
             if (ImGui.IsItemHovered())
@@ -374,13 +426,17 @@ namespace Pulsar4X.Client
             if (ImGui.Button("+##layout-zoom-in"))
                 _view = _view.Zoomed(1.5f);
             ImGui.SameLine();
-            ImGui.TextDisabled($"{_view.Percent}%");
-            ImGui.SameLine();
-            if (ImGui.Button(Expanded ? "Shrink" : "Expand"))
-                Expanded = !Expanded;
-            DesignerUiHooks.Item("expand");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Expanded ? "Give the layout view back its normal height." : "Give the layout view most of the designer window.");
+            // "%%": ImGui reads the text as a format string; a lone % printed whatever memory followed.
+            ImGui.TextDisabled($"{_view.Percent}%%");
+            if (!compact)
+            {
+                Next("Expand");
+                if (ImGui.Button(Expanded ? "Shrink" : "Expand"))
+                    Expanded = !Expanded;
+                DesignerUiHooks.Item("expand");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(Expanded ? "Give the layout view back its normal height." : "Give the layout view most of the designer window.");
+            }
             return edited;
         }
 
@@ -399,6 +455,9 @@ namespace Pulsar4X.Client
         internal string? AutotestSelectedSlotId => _selectedSlotId;
 
         internal bool AutotestShowing3D => _show3D;
+
+        /// <summary>Developer-only (designer play test): the selected part's last message (what a snap, turn or pin did), or null.</summary>
+        internal string? AutotestStatus => _status;
 
         /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
         void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)

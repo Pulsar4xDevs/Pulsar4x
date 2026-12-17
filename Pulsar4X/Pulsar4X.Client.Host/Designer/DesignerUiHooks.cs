@@ -5,8 +5,8 @@ using ImGuiNET;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// Developer-only (the designer play test, --dev-autotest-designer-play): where the Ship Design window drew its controls last
-    /// frame, by name, so the autotest can click them through ImGui's input queue as a player would. Off (and empty) unless
+    /// Developer-only (the designer play test, --dev-autotest-designer-play): where the Ship Design window drew its controls in the
+    /// last two frames, by name, so the autotest can click them through ImGui's input queue as a player would. Off (and empty) unless
     /// <see cref="Recording"/> is set.
     /// </summary>
     public static class DesignerUiHooks
@@ -14,7 +14,8 @@ namespace Pulsar4X.Client
         /// <summary>Set by the autotest; nothing is recorded otherwise.</summary>
         public static bool Recording;
 
-        static readonly Dictionary<string, (Vector2 Min, Vector2 Max)> Rects = new();
+        // Each rectangle with the frame it was drawn in: one not drawn in the last two frames counts as missing (a hidden tab, a closed drawer).
+        static readonly Dictionary<string, (Vector2 Min, Vector2 Max, int Frame)> Rects = new();
         static readonly HashSet<string> Clipped = new();
 
         /// <summary>The last item ImGui drew, under <paramref name="name"/>, and whether it was clipped out of view (not clickable).</summary>
@@ -22,7 +23,7 @@ namespace Pulsar4X.Client
         {
             if (!Recording)
                 return;
-            Rects[name] = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            Rects[name] = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetFrameCount());
             // Wholly visible: inside the current clip rectangle (a column, a child window, the window).
             var clipMin = ImGui.GetWindowDrawList().GetClipRectMin();
             var clipMax = ImGui.GetWindowDrawList().GetClipRectMax();
@@ -40,21 +41,21 @@ namespace Pulsar4X.Client
         public static void Box(string name, Vector2 min, Vector2 max)
         {
             if (Recording)
-                Rects[name] = (min, max);
+                Rects[name] = (min, max, ImGui.GetFrameCount());
         }
 
         public static bool TryGet(string name, out Vector2 min, out Vector2 max)
         {
-            if (Rects.TryGetValue(name, out var r))
+            if (Rects.TryGetValue(name, out var r) && ImGui.GetFrameCount() - r.Frame <= 2)
             {
-                (min, max) = r;
+                (min, max, _) = r;
                 return true;
             }
             min = max = default;
             return false;
         }
 
-        /// <summary>Forgets every rectangle (a control not drawn this frame is then missing).</summary>
+        /// <summary>Forgets every rectangle.</summary>
         public static void Clear()
         {
             Rects.Clear();
