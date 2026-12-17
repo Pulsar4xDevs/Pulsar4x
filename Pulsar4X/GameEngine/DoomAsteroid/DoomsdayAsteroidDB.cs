@@ -11,10 +11,13 @@ public enum DoomAsteroidState
 {
     /// <summary>On course for its target.</summary>
     Inbound,
-    /// <summary>Pushed off course: it will miss the target.</summary>
+    /// <summary>Pushed off course (or, for a piece, flung off it at the split): it will miss the target.</summary>
     Deflected,
-    /// <summary>Broken up by weapons below <see cref="DoomsdayAsteroidDB.ShatterIntegrity"/>: the pieces are too small to matter.</summary>
-    Shattered,
+    /// <summary>
+    /// Broken up by a hit at or above its Q*D,eff (<see cref="DoomSplit"/>): its pieces are bodies of their own, each with its own
+    /// chance of hitting the target, and the rest is a debris cloud. It replaces the old "shattered = safe".
+    /// </summary>
+    Split,
     /// <summary>It reached the target.</summary>
     Impacted,
 }
@@ -26,9 +29,6 @@ public enum DoomAsteroidState
 /// </summary>
 public class DoomsdayAsteroidDB : BaseDataBlob
 {
-    /// <summary>Integrity at or below which the rock counts as shattered.</summary>
-    public const double ShatterIntegrity = 0.0;
-
     [JsonProperty] public int TargetBodyId { get; internal set; }
     [JsonProperty] public string TargetName { get; internal set; } = "";
     [JsonProperty] public DateTime PredictedImpactDate { get; internal set; }
@@ -51,10 +51,10 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     [JsonProperty] public double? ImpactLongitudeDeg { get; internal set; }
 
     /// <summary>
-    /// Catastrophic disruption threshold Q*D, J/kg: the energy per kilogram that leaves no fragment bigger than half the mass.
-    /// About 1e3 J/kg for a 1 km rubble-pile rock (Benz &amp; Asphaug 1999; Jutzi et al. 2010). Passed to DamageSim3D's
-    /// <c>AsteroidHit</c> as the body's fixed Q*D (<see cref="DoomAsteroidDamage.BodyOf"/>); its own Benz &amp; Asphaug basalt law would give
-    /// about 270 J/kg for the default rock.
+    /// Catastrophic disruption threshold Q*D,eff, J/kg: one hit coupling this much per kilogram splits the rock. Set from its interior
+    /// at creation (<see cref="AsteroidInteriorGenerator.EffectiveQStarD"/>: 250 J/kg stony, 115 icy, × 1.5 for a rubble pile,
+    /// × 0.7 with a weak seam); 1e3 J/kg without one. Passed to DamageSim3D's <c>AsteroidHit</c> as the body's fixed Q*D
+    /// (<see cref="DoomAsteroidDamage.BodyOf"/>).
     /// </summary>
     [JsonProperty] public double DisruptionEnergyJPerKg { get; internal set; } = 1e3;
 
@@ -64,7 +64,8 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     /// <summary>Speed change the hits gave the rock so far, m/s (DamageSim3D's Δv of each hit, ejecta recoil included, summed along the track).</summary>
     [JsonProperty] public double DeflectionDeltaVMs { get; internal set; }
 
-    /// <summary>What DamageSim3D said the last hit did to the whole rock (<c>AsteroidHitOutcome</c>: Intact, Cratered, Eroded, ...); "" before any hit.</summary>
+    /// <summary>What the last hit did to the whole rock: the fracture's <see cref="Fracture.SplitOutcome"/> (Cratered, Split), or for a
+    /// chemical blast or a beam DamageSim3D's <c>AsteroidHitOutcome</c> (Intact, Cratered, ...); "" before any hit.</summary>
     [JsonProperty] public string LastHitOutcome { get; internal set; } = "";
 
     [JsonProperty] public DoomAsteroidState State { get; internal set; } = DoomAsteroidState.Inbound;
@@ -98,8 +99,20 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     [JsonProperty] public bool AlienCoreDestroyed { get; internal set; }
 
     /// <summary>
-    /// 0..1: how much of the disruption energy the rock can still take. 1 untouched, 0 shattered.
-    /// 1 - delivered / (Q*D × current mass).
+    /// How far its own orbit passes from the target's centre at closest approach, m, before any later push: 0 for the rock aimed at
+    /// the target, a piece's closest approach worked out from its orbit when it was made (<see cref="DoomTracking.Encounter"/>).
+    /// </summary>
+    [JsonProperty] public double BaseMissM { get; internal set; }
+
+    /// <summary>When tracking of its present orbit began: first detection, or the last hit or split (which reset it).</summary>
+    [JsonProperty] public DateTime TrackedSince { get; internal set; }
+
+    /// <summary>Spread (1 σ) of its predicted miss distance when tracking began, m; 0: the data file's starting spread.</summary>
+    [JsonProperty] public double UncertaintyStartM { get; internal set; }
+
+    /// <summary>
+    /// 0..1: 1 - energy delivered so far / (Q*D,eff × current mass), floored at 0. Only a single hit at or above Q*D,eff splits the rock
+    /// (<see cref="DoomAsteroidDamage"/>); hits below it add up here as wear, for display.
     /// </summary>
     public double Integrity => MassKg <= 0 ? 0 : Math.Clamp(1 - DeliveredEnergyJ / (DisruptionEnergyJPerKg * MassKg), 0, 1);
 
@@ -136,6 +149,9 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         AlienTechFoundBy = new Dictionary<int, DateTime>(other.AlienTechFoundBy);
         DetectedBy = new Dictionary<int, DateTime>(other.DetectedBy);
         AlienCoreDestroyed = other.AlienCoreDestroyed;
+        BaseMissM = other.BaseMissM;
+        TrackedSince = other.TrackedSince;
+        UncertaintyStartM = other.UncertaintyStartM;
     }
 
     public override object Clone() => new DoomsdayAsteroidDB(this);

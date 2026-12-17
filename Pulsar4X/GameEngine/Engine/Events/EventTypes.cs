@@ -138,7 +138,7 @@ namespace Pulsar4X.Events
         #region Doom asteroid (appended so saved ordinals stay put)
         /// <summary>A survey or scan found the alien device in a doom asteroid, or weapons destroyed it (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidScan"/>).</summary>
         AlienTechDiscovered,
-        /// <summary>A doom asteroid was shattered or deflected and will not hit its target.</summary>
+        /// <summary>A doom asteroid (or a piece of one) was deflected and will not hit its target.</summary>
         DoomAsteroidAverted,
         /// <summary>A doom asteroid hit its target (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidProcessor"/>).</summary>
         DoomAsteroidImpact,
@@ -151,6 +151,13 @@ namespace Pulsar4X.Events
         ContactGained,
         /// <summary>Point defence or an interceptor shot down missiles (<see cref="Pulsar4X.Weapons.PointDefenceProcessor"/>, <see cref="Pulsar4X.Weapons.DamageMissileImpactSink"/>).</summary>
         MissileShotDown,
+        #endregion
+
+        #region Splitting doom asteroid (appended so saved ordinals stay put)
+        /// <summary>A doom asteroid or one of its pieces split into tracked pieces and a debris cloud (<see cref="Pulsar4X.DoomAsteroid.DoomSplit"/>).</summary>
+        DoomAsteroidSplit,
+        /// <summary>A doom asteroid's debris cloud passed its target, with a capped meteor shower if any of it fell (<see cref="Pulsar4X.DoomAsteroid.DebrisCloudProcessor"/>).</summary>
+        DoomMeteorShower,
         #endregion
     }
 }
