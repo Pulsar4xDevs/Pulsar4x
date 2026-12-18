@@ -332,6 +332,11 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Not yet: hauls and relocations (Colony Management's Shipping tab); a colony x good grid in wide mode; inline rule editing.
 
 6. **People**: posts, roster, chooser with skills, workforce and welfare, crew and training.
+   Progress, built 2026-12-17, not played:
+   - `PeoplePanel` ("People", docked), four sections in one row. Posts: every administrator, industry head, market head, captain (not automated ships) and lab scientist, empty ones first in red, each with Fill or Change opening where the post is filled (Colony Management Summary or Staffing, the fleet window on the ship, Research). Roster: the Commanders window's table and card (`CommanderWindow.DrawContent`). Workforce & welfare: each colony's staffed %, civilians, food and water days and supply state (red when short), with the colony's full workforce display under it. Crew & training: each colony, with candidates to recruit, opening its Staffing tab.
+   - The bar's People button opens it; the detail pane's People row still opens the colony's Staffing tab (that colony's posts).
+   - Not yet: choosing a person in the panel itself, with skills (the unused `PeopleChooser`); crew pool, academy and crew market in the panel rather than in Staffing.
+
 7. **Power, Defence, Mining & Survey**.
 8. **Research and Finance**.
 9. **Design**: the list and wide-mode hosting of the existing designers. Redesigning the designers' insides is a later plan.

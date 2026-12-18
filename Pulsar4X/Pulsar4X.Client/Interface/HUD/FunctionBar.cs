@@ -20,7 +20,7 @@ namespace Pulsar4X.Client
             (Function.Mining, "Mining & Survey", "Mines, deposits and survey (Colony Management)", null),
             (Function.Stock, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
             (Function.Market, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
-            (Function.People, "People", "Everyone in your service (Commanders)", null),
+            (Function.People, "People", "Posts and who holds them, the roster, workforce and welfare, crew and training", null),
             (Function.Power, "Power", "Generation, demand and the power priority order (Colony Management)", null),
             (Function.Defence, "Defence", "Fire controls: the selected ship's, else the colony's defences", null),
             (Function.Fleets, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
@@ -129,6 +129,7 @@ namespace Pulsar4X.Client
                 ("stock", () => StockPanel.GetInstance().GetActive(), () => StockPanel.GetInstance().SetActive(false)),
                 ("market", () => MarketPanel.GetInstance().GetActive(), () => MarketPanel.GetInstance().SetActive(false)),
                 ("colony", () => ColonyManagementWindow.GetInstance().GetActive(), () => ColonyManagementWindow.GetInstance().SetActive(false)),
+                ("people-panel", () => PeoplePanel.GetInstance().GetActive(), () => PeoplePanel.GetInstance().SetActive(false)),
                 ("people", () => CommanderWindow.GetInstance().GetActive(), () => CommanderWindow.GetInstance().SetActive(false)),
                 ("fleets", () => FleetWindow.GetInstance().GetActive(), () => FleetWindow.GetInstance().SetActive(false)),
                 ("research", () => ResearchWindow.GetInstance().GetActive(), () => ResearchWindow.GetInstance().SetActive(false)),
@@ -198,7 +199,7 @@ namespace Pulsar4X.Client
                 case Function.Stock: StockPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId ?? Navigation.SelectedOwnShip()); break;
                 case Function.Market: MarketPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId); break;
                 case Function.Power: OpenColonyTab("Power"); break;
-                case Function.People: CommanderWindow.GetInstance().SetActive(true); break;
+                case Function.People: PeoplePanel.GetInstance().Open(); break;
                 case Function.Defence:
                     if (Navigation.SelectedOwnShip() is { } armed)
                         FleetWindow.GetInstance().ShowFireControl(armed);
@@ -230,7 +231,7 @@ namespace Pulsar4X.Client
             Function.Mining or Function.Power
                 => ColonyManagementWindow.GetInstance().GetActive(),
             Function.Defence => ColonyManagementWindow.GetInstance().GetActive() || FleetWindow.GetInstance().GetActive(),
-            Function.People => CommanderWindow.GetInstance().GetActive(),
+            Function.People => PeoplePanel.GetInstance().GetActive(),
             Function.Fleets => FleetWindow.GetInstance().GetActive(),
             Function.Research => ResearchWindow.GetInstance().GetActive(),
             Function.Finance => LedgerWindow.GetInstance().GetActive(),
@@ -261,7 +262,7 @@ namespace Pulsar4X.Client
                     ColonyManagementWindow.GetInstance().SetActive(false);
                     FleetWindow.GetInstance().SetActive(false);
                     break;
-                case Function.People: CommanderWindow.GetInstance().SetActive(false); break;
+                case Function.People: PeoplePanel.GetInstance().SetActive(false); break;
                 case Function.Fleets: FleetWindow.GetInstance().SetActive(false); break;
                 case Function.Research: ResearchWindow.GetInstance().SetActive(false); break;
                 case Function.Finance: LedgerWindow.GetInstance().SetActive(false); break;

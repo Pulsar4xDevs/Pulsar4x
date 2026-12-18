@@ -146,6 +146,12 @@ namespace Pulsar4X.Client
             DockLayout.Wide = false;
             MarketPanel.GetInstance().SetActive(false);
 
+            PeoplePanel.GetInstance().Open();
+            yield return 30;
+            Shot("16-people-posts");
+            yield return 3;
+            PeoplePanel.GetInstance().SetActive(false);
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }
