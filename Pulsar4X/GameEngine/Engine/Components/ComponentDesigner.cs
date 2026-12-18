@@ -124,6 +124,14 @@ namespace Pulsar4X.Components
                     }
                 }
             }
+            // An attribute whose property is now disabled (a dropdown switched away from it, e.g. a prefab's Power Source from
+            // solar to RTG) leaves the design, unless an enabled property makes the same attribute type.
+            var enabledTypes = ComponentDesignProperties.Values.Where(p => p.AttributeType != null && p.IsEnabled).Select(p => p.AttributeType).ToHashSet();
+            foreach (var designAttribute in ComponentDesignProperties.Values)
+            {
+                if (designAttribute.AttributeType != null && !designAttribute.IsEnabled && !enabledTypes.Contains(designAttribute.AttributeType))
+                    _design.AttributesByType.Remove(designAttribute.AttributeType);
+            }
         }
 
         /// <summary>

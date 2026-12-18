@@ -387,6 +387,24 @@ public class ColonySeedingTests
                 Is.EqualTo(new[] { "Fold-out solar panels", "Fuel cell", "RTG" }), template);
     }
 
+    [Test]
+    public void SwitchingThePowerSource_InTheDesigner_DropsTheOldSourcesAttribute()
+    {
+        var techs = _faction.GetDataBlob<FactionTechDB>();
+        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["local-construction"], _info.Data, techs);
+        var source = designer.ComponentDesignProperties["Power Source"];
+        designer.SetAttributes(); // as the designer window does on opening
+        Assert.That(designer.Draft.HasAttribute<EnergySolarGenerationAtb>(), "solar by default");
+
+        source.SetValueFromDictionaryExpression("RTG");
+        Assert.That(designer.Draft.HasAttribute<EnergySolarGenerationAtb>(), Is.False, "no panels left on an RTG office");
+        Assert.That(designer.Draft.GetAttribute<PowerPlantAtb>().FuelId, Is.EqualTo(""));
+
+        source.SetValueFromDictionaryExpression("Fold-out solar panels");
+        Assert.That(designer.Draft.HasAttribute<EnergySolarGenerationAtb>());
+        Assert.That(designer.Draft.HasAttribute<PowerPlantAtb>(), Is.False, "nor an RTG on a solar office");
+    }
+
     // ---- task 5: colonists by drop pod ----
 
     [TestCase("Mars", 250_000)]
