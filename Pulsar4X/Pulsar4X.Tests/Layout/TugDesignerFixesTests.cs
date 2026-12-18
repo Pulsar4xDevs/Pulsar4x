@@ -47,6 +47,8 @@ public class TugDesignerFixesTests
         var design = _info.ShipDesigns.Values.Single(d => d.Name == "Newton Tug").Clone(_info);
         design.Recalculate(_info);
         design.GetOrCreateLayout(_data);
+        // Job solar-mounts-layout-1219: these fixes are to side-mounted panels; the panels stand on the hull's spine by default.
+        design.SetSideMountSlots(ShipDesignLayout.SlotInputs(design, _data).Where(i => i.Category == CoreCategory.Solar).Select(i => i.SlotId).ToList(), _data);
         return design;
     }
 

@@ -50,6 +50,13 @@ internal static class LayoutTestData
         Slot("s15", "antenna", 1, CoreCategory.Antenna) with { MountedOnSlotId = "s14" },
     };
 
+    /// <summary>
+    /// Job solar-mounts-layout-1219: the slots with every solar panel mounted on the sides, for the tests of side-mounted outer parts
+    /// (solar panels stand on the hull's spine by default).
+    /// </summary>
+    public static List<LayoutSlotInput> SideMounted(IEnumerable<LayoutSlotInput> slots)
+        => slots.Select(s => s.Category == CoreCategory.Solar ? s with { SideMount = true } : s).ToList();
+
     public static void AssertIdentical(ShipLayout expected, ShipLayout actual)
     {
         Assert.That(actual.LayoutVersion, Is.EqualTo(expected.LayoutVersion));

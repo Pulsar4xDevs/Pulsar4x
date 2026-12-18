@@ -56,7 +56,14 @@ public sealed class AutoLayoutSolver
         // Designer overhaul (Q3): the style's own ends are always kept. A rounded nose is no longer swapped quietly for a plainer
         // one when it adds a layout error; the error shows, and the designer moves the part in the way (LayoutFix).
         var layout = new Run(Settings, rest, hull, style, previous, style.Ends).Execute();
-        return SpineMounts.Place(layout, spine, slots, hull, style, style.ApplyTo(Settings), previous);
+        layout = SpineMounts.Place(layout, spine, slots, hull, style, style.ApplyTo(Settings), previous);
+        // A hull too small to hold a panel's root anywhere (a probe shorter than its wings): that panel, and its twin, go on the
+        // sides instead, as they would have been before the spine was the default.
+        var homeless = spine.Where(s => !s.Pinned && !s.Held && !SpineMounts.OverHull(layout.ArmorOutlineM, layout.Find(s.SlotId)!.RectM))
+            .Select(s => s.ComponentDesignId).ToHashSet(StringComparer.Ordinal);
+        if (homeless.Count == 0)
+            return layout;
+        return Solve(slots.Select(s => spine.Contains(s) && homeless.Contains(s.ComponentDesignId) ? s with { SideMount = true } : s).ToList(), hull, style, previous);
     }
 
     private sealed class Item
@@ -107,6 +114,9 @@ public sealed class AutoLayoutSolver
         private double _sternBase = double.NegativeInfinity, _noseBase = double.PositiveInfinity;
         // One large weapon on the bow centreline (AssignFaces): the side weapons then cluster toward the bow round it, not amidships.
         private bool _spinal;
+        // Job solar-mounts-layout-1219: the style puts the fuel last before the engines (the default style does), so the fuel tanks
+        // go right in front of the engines whatever the parts list's order. A style that orders the fuel elsewhere keeps its order.
+        private readonly bool _fuelAft;
 
         // Everything placed so far: footprints and clear-arc regions.
         private readonly List<RectM> _rects = new();
@@ -131,6 +141,7 @@ public sealed class AutoLayoutSolver
             _sliceDepth = LayoutRules.SliceDepthM(hull.DiameterM);
             _gap = Math.Max(0, style.BulkheadGapM);
             _armor = Math.Max(0, hull.ArmorThicknessM);
+            _fuelAft = style.CoreOrderForeToAft.Where(c => c != CoreCategory.Engines).Select(c => (CoreCategory?)c).LastOrDefault() == CoreCategory.Fuel;
             _items = slots.OrderBy(s => s.SlotId, StringComparer.Ordinal).Select(s => new Item(s)).ToList();
             foreach (var item in _items)
             {
@@ -380,8 +391,9 @@ public sealed class AutoLayoutSolver
 
         /// <summary>
         /// Spine items fore to aft: in the design's list order (designer overhaul phase 4, Q2), except that the rules come first:
-        /// engines always go aft, and the fuel tanks right in front of them (job solar-mounts-layout-1219: wherever they are in the
-        /// list; among themselves they keep its order). Then the style's sections, most protected first, biggest, and by id.
+        /// engines always go aft, and the fuel tanks right in front of them when the style has them there (job solar-mounts-layout-1219:
+        /// wherever they are in the list; among themselves they keep its order). Then the style's sections, most protected first,
+        /// biggest, and by id.
         /// </summary>
         List<Item> SpineOrder(IEnumerable<Item> items)
             => items.OrderBy(AftRank).ThenBy(i => i.Input.ListOrder)
@@ -391,11 +403,14 @@ public sealed class AutoLayoutSolver
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
                 .ToList();
 
-        /// <summary>Where the rules put a spine item: 2 for engines (aft-most), 1 for fuel tanks (just fore of them), 0 for the rest.</summary>
-        static int AftRank(Item item) => item.Input.Category switch
+        /// <summary>
+        /// Where the rules put a spine item: 2 for engines (aft-most), 1 for fuel tanks (just fore of them) when the style's own
+        /// order has them there (<see cref="_fuelAft"/>), 0 for the rest.
+        /// </summary>
+        int AftRank(Item item) => item.Input.Category switch
         {
             CoreCategory.Engines => 2,
-            CoreCategory.Fuel => 1,
+            CoreCategory.Fuel when _fuelAft => 1,
             _ => 0,
         };
 

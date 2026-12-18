@@ -97,10 +97,17 @@ public class DesignerListOrderTests
             design.Components[inside[k]] = items[k];
         design.Relayout(Data);
 
-        var stations = InsideRows(design);
+        // Job solar-mounts-layout-1219: the fuel tanks are the exception, right in front of the engines whatever the list says.
+        bool Fuel(int row) => ShipDesignLayout.CategoryOf(design.Components[row].design) == CoreCategory.Fuel;
+        var all = InsideRows(design);
+        var stations = all.Where(s => !Fuel(s.Row)).ToList();
         for (int k = 1; k < stations.Count; k++)
             Assert.That(stations[k].X, Is.LessThanOrEqualTo(stations[k - 1].X + 1e-6),
                 $"row {stations[k].Row} lies aft of (or level with) row {stations[k - 1].Row}, as in the list");
+        var tanks = all.Where(s => Fuel(s.Row)).ToList();
+        if (tanks.Count > 0 && stations.Count > 0)
+            Assert.That(tanks.Max(t => t.X), Is.LessThan(stations.Min(s => s.X)), "the fuel tanks lie aft of every other row inside");
+        stations = all;
         var engines = design.Layout!.Slots.Where(s => design.Components.First(c => c.design.UniqueID == s.ComponentDesignId).design is var d
                                                       && ShipDesignLayout.CategoryOf(d) == CoreCategory.Engines).ToList();
         if (engines.Count > 0)
