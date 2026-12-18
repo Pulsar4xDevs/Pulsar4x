@@ -1697,8 +1697,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The transfer partner has no cargo storage.");
             if (transfer.Items is not { Count: > 0 })
                 return CommandResult.Reject("Nothing to transfer.");
-            // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or drop shuttles.
-            // Prefab drop pods 1219: unless every item going down is a drop pod that can be dropped from here (checked below).
+            // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or shuttles that reach.
+            // Prefab drop pods 1219: unless every item going down is a drop pod (cargo drop pods 1219: packed cargo too) that can be dropped from here (checked below).
             string? blocked = SurfaceLaunch.BlockedReason(commanded, partner, faction.Id);
 
             // Items travel as cargo-item ids; resolve each against the source's stores (this also
@@ -1722,8 +1722,24 @@ namespace Pulsar4X.Engine.Api
                 if (cargoable == null)
                     return CommandResult.Reject($"Cargo item {cargoItemId} is not in the source's storage.");
 
+                long count = units;
+                // Cargo drop pods 1219: packed cargo is asked for in its goods' units, and moves in whole packs.
+                if (cargoable is PackedCargo held)
+                    count = (units + held.UnitsPerPack - 1) / held.UnitsPerPack;
+                else if (transfer.PackInDropPods && PackedCargo.CanPack(cargoable) && !partner.HasDataBlob<ColonyInfoDB>())
+                {
+                    long available = storage.TypeStores.TryGetValue(cargoable.CargoTypeID, out var source)
+                        && source.CurrentStoreInUnits.TryGetValue(cargoable.ID, out var there) ? there : 0;
+                    var (packs, _) = DropPodPacking.Packed(units, available, cargoable.MassPerUnit);
+                    if (packs <= 0)
+                        return CommandResult.Reject($"Too little {cargoable.Name} to pack in drop pods: a pack holds "
+                            + $"{DropPodPacking.UnitsPerPack(cargoable.MassPerUnit)}.");
+                    cargoable = PackedCargo.In(partner.GetDataBlob<CargoStorageDB>(), cargoable) ?? new PackedCargo(cargoable);
+                    count = packs;
+                }
+
                 // Negative = out of the primary (commanded) entity, per the engine's convention.
-                items.Add((cargoable, -units));
+                items.Add((cargoable, -count));
             }
             if (blocked != null
                 && DropPods.TransferRejection(commanded, partner, items.Select(i => i.Item1).ToList(), blocked, faction.Id) is { } refused)

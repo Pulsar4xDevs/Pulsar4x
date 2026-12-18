@@ -397,7 +397,7 @@ namespace Pulsar4X.Engine.Api
                 ? ToColonyLayoutView(cil, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<DropPodLandingsDB>(out var pods) && pods.Landings.Count > 0
                 ? new DropPodLandingsView(e.StarSysDateTime, pods.Landings
-                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed, l.People)).ToList())
+                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed, l.People, l.Cargo)).ToList())
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
@@ -2383,18 +2383,31 @@ namespace Pulsar4X.Engine.Api
                             break;
                     }
 
+                    // Cargo drop pods 1219: packed cargo is counted in its goods' units (a pack holds several), its mass and
+                    // volume per unit the goods' and their share of the pod shell.
+                    long perPack = 1;
+                    if (cargoable is PackedCargo packed)
+                    {
+                        perPack = packed.UnitsPerPack;
+                        kind = "Packed in drop pods";
+                        description = $"{packed.Contents.Name} packed in expendable drop pods: "
+                            + $"{DropPodPacking.KgPerPod:0} kg of goods to a pod, plus about {DropPodPacking.ShellShare:P0} for the pod shells. "
+                            + "Dropped from low orbit one way down onto a colony with no Spaceport, it unpacks into the colony's stores; "
+                            + "the shells are left on the ground. It unpacks the same way at any colony it is unloaded at.";
+                    }
+
                     items.Add(new CargoItemView(
                         cargoable.ID,
                         cargoable.Name,
                         kind,
                         description,
-                        units,
-                        CargoMath.GetUnitCountInEscro(storage, cargoable),
+                        units * perPack,
+                        CargoMath.GetUnitCountInEscro(storage, cargoable) * perPack,
                         storage.GetMassStored(cargoable, true),
-                        cargoable.MassPerUnit,
+                        cargoable.MassPerUnit / (double)perPack,
                         storage.GetVolumeStored(cargoable, true),
-                        cargoable.VolumePerUnit,
-                        storage.GetFreeUnitSpace(cargoable),
+                        cargoable.VolumePerUnit / perPack,
+                        storage.GetFreeUnitSpace(cargoable) * perPack,
                         canInstall)
                     {
                         MountCost = mountCost,
@@ -2402,8 +2415,10 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
-                        DropPods = cargoable is SpeciesCargo ? 1 : DropPods.PodsPerUnit(cargoable),
+                        DropPods = cargoable is SpeciesCargo or PackedCargo ? 1 : DropPods.PodsPerUnit(cargoable),
                         PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
+                        PackedGoodsKgPerUnit = cargoable is PackedCargo goods ? goods.Contents.MassPerUnit : 0,
+                        CanPack = PackedCargo.CanPack(cargoable),
                     });
                 }
 
@@ -2414,15 +2429,17 @@ namespace Pulsar4X.Engine.Api
                 });
             }
 
+            var dropPodColonies = isColony ? new List<Entity>() : DropPodColonies(holder);
             return new CargoStorageView(storage.TotalStoredMass, storage.TransferRate, storage.TransferRangeDv_mps)
             {
                 Stores = stores,
                 InstallColonyIds = installColonies.Select(colony => colony.Id).ToList(),
-                DropPodColonyIds = isColony ? Array.Empty<int>() : DropPodColonies(holder),
+                DropPodColonyIds = dropPodColonies.Select(colony => colony.Id).ToList(),
+                UnpackedCargoBlockedColonyIds = dropPodColonies
+                    .Where(colony => SurfaceLaunch.BlockedReason(holder, colony, holder.FactionOwnerID) != null).Select(colony => colony.Id).ToList(),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
-                DropShuttleRateKgPerSec = storage.DropBays?.Sum(b => b.RateKgS) ?? 0,
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
                     ? office.Listings.Values.Count(l => !l.Relocation) : 0,
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
@@ -2431,15 +2448,15 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>Prefab drop pods 1219: same-faction colonies on the body below that <paramref name="holder"/> can drop drop pods onto now.</summary>
-        private static IReadOnlyList<int> DropPodColonies(Entity holder)
+        private static List<Entity> DropPodColonies(Entity holder)
         {
+            var found = new List<Entity>();
             if (holder.Manager == null || holder.GetSOIParentEntity() is not { } body)
-                return Array.Empty<int>();
-            var found = new List<int>();
+                return found;
             foreach (var colony in holder.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                 if (colony.FactionOwnerID == holder.FactionOwnerID && colony.GetDataBlob<ColonyInfoDB>().PlanetEntity == body
                     && DropPods.CanDrop(holder, colony))
-                    found.Add(colony.Id);
+                    found.Add(colony);
             return found;
         }
 

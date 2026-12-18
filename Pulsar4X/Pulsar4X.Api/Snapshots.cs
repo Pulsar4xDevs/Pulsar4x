@@ -1111,8 +1111,12 @@ public sealed record DropPodLandingsView(DateTime Now, IReadOnlyList<DropPodLand
 /// <paramref name="At"/> (game time), aerobraking and on parachutes when <paramref name="Atmosphere"/>, else on retro-rockets;
 /// <paramref name="Deployed"/> when they set themselves up (installed) for want of warehouse room. <paramref name="Seq"/> is unique per colony.
 /// </summary>
-/// <summary>One drop-pod landing on a colony; <paramref name="Deployed"/> when it set itself up, <paramref name="People"/> when colonists came down.</summary>
-public sealed record DropPodLandingView(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed, bool People = false);
+/// <summary>
+/// One drop-pod landing on a colony; <paramref name="Deployed"/> when it set itself up, <paramref name="People"/> when colonists came
+/// down, <paramref name="Cargo"/> when cargo packed in drop pods came down and unpacked into the colony's stores.
+/// </summary>
+public sealed record DropPodLandingView(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed, bool People = false,
+    bool Cargo = false);
 
 /// <summary>
 /// The colony seen side-on, looking north (the engine's ColonySideCut, which is also its damage scene): every lot in one street
@@ -1693,12 +1697,6 @@ public sealed record CargoStorageView(
     /// <summary>True when the colony administrator manages the warehouse (<see cref="SetAdminManagesWarehouse"/>).</summary>
     public bool AdminManagesWarehouse { get; init; }
 
-    /// <summary>
-    /// Spaceport rework 1219: the drop-shuttle bays' rate (kg/s), 0 with none. Drop shuttles only carry cargo down onto a colony on
-    /// a world with an atmosphere, one way; they are not in <see cref="TransferRateKgPerSec"/>.
-    /// </summary>
-    public double DropShuttleRateKgPerSec { get; init; }
-
     /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
 
@@ -1719,6 +1717,12 @@ public sealed record CargoStorageView(
     /// where it is now, one way down, whether or not ordinary cargo can land there. Empty for a colony.
     /// </summary>
     public IReadOnlyList<int> DropPodColonyIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// Cargo drop pods 1219: those of <see cref="DropPodColonyIds"/> that unpacked cargo cannot reach from here (no Spaceport there, no
+    /// shuttles that reach): only drop pods, packed cargo among them, can go down.
+    /// </summary>
+    public IReadOnlyList<int> UnpackedCargoBlockedColonyIds { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>
@@ -1841,10 +1845,26 @@ public sealed record CargoItemView(
     /// <summary>Construction bay seeding 1219: colonists to a drop pod when the item is passengers (750 kg of people to a pod); 0 otherwise.</summary>
     public double PeoplePerPod { get; init; }
 
-    /// <summary>Drop pods <paramref name="units"/> of this item come down in: colonists <see cref="PeoplePerPod"/> to a pod, else <see cref="DropPods"/> each.</summary>
+    /// <summary>
+    /// Cargo drop pods 1219: the goods' own mass per unit (kg) when the item is cargo packed in drop pods (its <see cref="Units"/> are
+    /// the goods' units; <see cref="MassPerUnitKg"/> includes the pod shell); 0 otherwise.
+    /// </summary>
+    public double PackedGoodsKgPerUnit { get; init; }
+
+    /// <summary>True when the item is cargo packed in drop pods (<see cref="PackedGoodsKgPerUnit"/>).</summary>
+    public bool IsPacked => PackedGoodsKgPerUnit > 0;
+
+    /// <summary>Cargo drop pods 1219: true when the item can be packed into drop pods as it is loaded (ordinary goods and ship components).</summary>
+    public bool CanPack { get; init; }
+
+    /// <summary>
+    /// Drop pods <paramref name="units"/> of this item come down in: colonists <see cref="PeoplePerPod"/> to a pod, packed cargo
+    /// <see cref="DropPodPacking.KgPerPod"/> of goods to a pod, else <see cref="DropPods"/> each.
+    /// </summary>
     public long PodsFor(long units)
         => units <= 0 || DropPods <= 0 ? 0
             : PeoplePerPod > 0 ? Math.Max(1, (long)Math.Ceiling(units / PeoplePerPod - 1e-9))
+            : IsPacked ? DropPodPacking.Pods(units, PackedGoodsKgPerUnit)
             : units * DropPods;
 }
 

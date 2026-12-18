@@ -582,11 +582,20 @@ public sealed record CargoTransferItem(int CargoItemId, long Units);
 
 /// <summary>Order a cargo transfer from the commanded entity to a partner. Both need cargo storage
 /// and both must belong to the faction (the engine validates each side's order). The transfer
-/// itself runs over time, rate- and range-limited by the engine.</summary>
+/// itself runs over time, rate- and range-limited by the engine.
+/// Cargo drop pods 1219: units of cargo packed in drop pods (<see cref="CargoItemView.IsPacked"/>) are its goods' units.</summary>
 public sealed record TransferCargoCommand(
     int TargetEntityId,
     int PartnerEntityId,
-    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// Cargo drop pods 1219: pack the goods into expendable drop pods as they go aboard the partner (not a colony), so they can later
+    /// be dropped one way down onto a colony with no Spaceport (<see cref="DropPodPacking"/>). Items that cannot be packed
+    /// (<see cref="CargoItemView.CanPack"/>: colonists, prefab facilities) go as they are. Whole packs only, rounded up within what is there.
+    /// </summary>
+    public bool PackInDropPods { get; init; }
+}
 
 /// <summary>Order the ship <c>TargetEntityId</c> to collect with its shuttlebays everything in a cargo crate, or the cargo and
 /// fuel in a wreck (<paramref name="SourceEntityId"/>). Both are neutral: any faction's ship may collect them.</summary>
