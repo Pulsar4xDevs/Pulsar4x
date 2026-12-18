@@ -593,8 +593,10 @@ public class ShipSceneBuilderLayoutTests
     [Test]
     public void TurnedSolarWingsAndGuns_GiveBlocksInsideTheirPlacement_TurnedWithThem()
     {
-        var sat = _info.ShipDesigns.Values.Single(d => d.Name == "Sensor Sat");
+        // Side wings: the Sensor Sat's panels go on the spine by default, so mount them on the sides.
+        var sat = _info.ShipDesigns.Values.Single(d => d.Name == "Sensor Sat").Clone(_info);
         var names = ShipDesignLayout.SlotNames(sat);
+        sat.SetSideMountSlots(names.Where(kv => kv.Value.StartsWith("Solar Panel", StringComparison.Ordinal)).Select(kv => kv.Key).ToList(), _game.StartingGameData);
         var scene = ShipSceneBuilder.Build(NewShip(sat));
         var solar = sat.Layout!.Slots.Where(s => names[s.SlotId].StartsWith("Solar Panel", StringComparison.Ordinal)).ToList();
         Assert.That(solar.Select(s => s.RotationDeg), Has.Member(180), "a starboard wing is turned half way");

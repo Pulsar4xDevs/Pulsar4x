@@ -345,3 +345,7 @@ Look at the armoured missile scene (skin thickness or material reaching DamageSi
 ### Shuttlebays' own volume no longer matches their design volume
 
 2026-12-19, job solar-mounts-layout-1219. `ComponentShapeTests.EveryPlacedPart_HoldsItsDesignVolume` fails on the warp-tech shuttlebays: `ShipDesignLayout.OwnVolumeOf` gives 109.1 m³ for Shuttlebay 2 Light (design 160.6), 946.3 for Shuttlebay 4 Standard (995.9), 1383.1 for Shuttlebay 6 Standard (1486.4). It depends only on the part and its shape, not the layout, so it came in with the shuttlebay shape work (spaceport-shuttlebay-1219 step 1), not with the solar mounts. Not changed: the bay's shape is that job's.
+
+### Armour plates and the scene's armour blocks disagree over a bay door
+
+2026-12-19, job solar-mounts-layout-1219. `ArmorBreachProjectionTests.PlateIdsMatchTheScene_AndDestroyedExternalPartsDropOutOfTheView` fails on the MCRN Raptor (ExpanseFlashpoint) at the base commit 968606c92 too: `ShipSceneBuilder.AddArmor` leaves a bay door's stretch out of a slanted edge and cuts the rest into pieces (`BayDoorSpans.Stretches`), but `ShipArmorBreaches.Plates` cuts the whole edge, so plate `armor.N.0`'s midpoint is not inside the block of the same id. Breach damage on such a plate lands on the wrong stretch. Not changed: it is the bay-doors work's, not this job's.
