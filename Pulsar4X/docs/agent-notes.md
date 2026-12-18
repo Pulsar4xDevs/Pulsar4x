@@ -325,3 +325,7 @@ Look at the armoured missile scene (skin thickness or material reaching DamageSi
 ### Ship Design window crashes on a design whose armour the faction lacks
 
 2026-12-18, job thrumbrood-build-1218. `ShipDesignWindow.Select` sets `_armorIndex = _armorSelection.IndexOf(_armor)`, which is −1 when the design's armour is not in the faction's armour list; `DisplayComponents` then indexes `_armorSelection[-1]` (ShipDesignWindow.cs, the Density line) and the client dies. Seen by opening a Thrumbrood body design (chitin armour) in the player's designer from an autotest; no game path does that today (bodies are on no design list), but a captured or salvaged design would.
+
+### The pause-reason click centres the camera without clearing its pin
+
+2026-12-18, job entity-list-zoom-1218. `TimeControl.PauseReasonClicked` (Pulsar4X.Client/Interface/HUD/TimeControl.cs) centres with `Camera.CenterOnPosition`, which writes the camera offset but leaves an earlier pin in place, so while pinned (after a Zoom to this, or a restored pinned camera of another system) the view lands on the entity's position plus the pinned entity's: a blank bit of map. The right-hand entity list had the same bug and now zooms and pins by `MapZoomTo.ZoomAndPin(state, entityId, systemId)` (`EntityListZoomTests`). The same call would fix this one, but it also changes the zoom level, so ask Jon first.
