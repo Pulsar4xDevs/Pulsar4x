@@ -965,7 +965,7 @@ namespace Pulsar4X.Energy
         /// Share of sunlight that reaches the ground: 1 / (1 + 1.5 × pressure in atm).
         /// Airless 1; Earth 0.4 (with the day fraction that is about a 20 % capacity factor).
         /// </summary>
-        internal static double SolarAtmosphereFactor(Entity body)
+        public static double SolarAtmosphereFactor(Entity body)
         {
             if (body == null || !body.TryGetDataBlob<AtmosphereDB>(out var atmosphere))
                 return 1;
