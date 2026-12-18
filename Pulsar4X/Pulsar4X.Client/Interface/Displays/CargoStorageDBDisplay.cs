@@ -19,7 +19,10 @@ namespace Pulsar4X.Client
             foreach(var store in storage.Stores)
             {
                 double percent = ((store.MaxVolume - store.FreeVolume) / store.MaxVolume) * 100;
-                string header = store.TypeName + " Storage (" + percent.ToString("0.#") + "% full)";
+                // Cargo drop pods 1219: unpacked cargo can sit in a colony with no storage built.
+                string header = store.MaxVolume > 0
+                    ? store.TypeName + " Storage (" + percent.ToString("0.#") + "% full)"
+                    : store.TypeName + " Storage (no storage built)";
 
                 ImGui.PushID(holderId.ToString());
                 if(ImGui.CollapsingHeader(header + "###" + store.TypeId, flags))

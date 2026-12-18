@@ -44,12 +44,18 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         _leftId = entityId;
         _systemId = systemId;
         _leftSelected.Clear();
+        // A new target: the last answer was about something else.
+        _lastRejection = null;
+        _lastAccepted = null;
     }
 
     public void SetRight(int entityId)
     {
         _rightId = entityId;
         _rightSelected.Clear();
+        // A new target: the last answer was about something else.
+        _lastRejection = null;
+        _lastAccepted = null;
     }
 
     internal override void Display()
@@ -352,18 +358,18 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             ImGui.SetTooltip("Pack the goods loaded from " + GetName(from) + " into expendable drop pods.\n"
                 + $"Packed cargo can be dropped from low orbit one way down onto a colony with no Spaceport (parachutes in air,\n"
                 + "retro-rockets on low-gravity airless worlds), where it unpacks into the colony's stores.\n"
-                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare:P0} for its shell, in mass and in hold space.");
+                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent for its shell, in mass and in hold space.");
         if (!_packInDropPods)
             return;
         var (lines, goodsKg, pods, shellKg, others) = SelectedPacking(from, to, selected);
         ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
         if (lines.Count > 0)
             ImGui.TextWrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
-                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare:P0} more mass and hold space). "
+                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass and hold space). "
                 + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
         else
             ImGui.TextWrapped($"Goods loaded from {GetName(from)} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
-                + $"+{DropPodPacking.ShellShare:P0} for the shells). Add goods with +.");
+                + $"+{DropPodPacking.ShellShare * 100:0} per cent for the shells). Add goods with +.");
         if (others)
             ImGui.TextWrapped("Colonists and prefab facilities are drop pods already: they go aboard as they are.");
         ImGui.PopStyleColor();
@@ -476,17 +482,28 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                         _lastAccepted = null;
                     }
                     ImGui.SameLine();
-                    ImGui.Text(item.Name);
+                    string amount = item.Units.ToString();
+                    var amountSize = ImGui.CalcTextSize(amount);
+                    // Shorten a long name so it and its drop pod tag stop short of the amount.
+                    var spacing = ImGui.GetStyle().ItemSpacing.X;
+                    var room = contentSize.X - amountSize.X - spacing - ImGui.GetCursorPosX();
+                    if (item.DropPods > 0)
+                        room -= ImGui.CalcTextSize("[Drop pod]").X + spacing;
+                    var shown = item.Name;
+                    if (room > 0 && ImGui.CalcTextSize(shown).X > room)
+                    {
+                        while (shown.Length > 1 && ImGui.CalcTextSize(shown + "...").X > room)
+                            shown = shown[..^1];
+                        shown += "...";
+                    }
+                    ImGui.Text(shown);
                     if(ImGui.IsItemHovered() && item.Description.Length > 0)
                         DisplayHelpers.DescriptiveTooltip(item.Name, item.ItemKind, item.Description);
                     DropPodTag(item);
                     ImGui.SameLine();
 
-                    string amount = Stringify.Quantity(item.Units);
-                    var amountSize = ImGui.CalcTextSize(amount);
-
                     ImGui.SetCursorPosX(contentSize.X - amountSize.X);
-                    ImGui.Text(item.Units.ToString());
+                    ImGui.Text(amount);
 
                 }
             }
