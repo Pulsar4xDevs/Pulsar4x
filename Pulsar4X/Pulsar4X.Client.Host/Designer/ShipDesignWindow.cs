@@ -50,7 +50,7 @@ namespace Pulsar4X.Client
         private const string ComponentRowPayload = "SHIP_DESIGN_COMPONENT_ROW";
         private int _dragComponentRow = -1;
 
-        // The top-down ShipLayout editor in the band under the Current Design and Statistics panels.
+        // The top-down ShipLayout editor: the view in the middle of the window, its rules and check in the right-hand tabs.
         private readonly ShipLayoutEditor _layoutEditor = new();
 
         //TODO: armor, temporary, maybe density should be an "equvelent" and have a different mass? (damage calcs use density for penetration)
@@ -318,7 +318,6 @@ namespace Pulsar4X.Client
                         RefreshComponentDesigns();
                     }
 
-                    ScreenLayoutSwitch();
                     float top = ImGui.GetCursorPosY();
 
                     if(ShowNoDesigns)
@@ -336,151 +335,15 @@ namespace Pulsar4X.Client
                         ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
                         _jumpRows.Count > 0);
 
-                    if (ScreenLayout == DesignerScreenLayout.Columns)
-                        DisplayColumns(statSections, top);
-                    else if (ScreenLayout == DesignerScreenLayout.ViewFirst)
-                        DisplayViewFirst(statSections);
-                    else
-                        DisplayFullView(statSections);
+                    DisplayViewFirst(statSections);
 
                     DrawUnsavedPopup();
                 }
             }
         }
 
-        /// <summary>
-        /// The designer's screen layouts (designer overhaul point 9). ViewFirst (A): a slim parts list on the left, the view in the
-        /// middle, and Design / Stats / Rules / Check tabs on the right. Columns (B): today's panels, each of which can be folded away
-        /// so the view grows. FullView (C): the view fills the window, and the parts and the design slide out from the sides.
-        /// </summary>
-        public enum DesignerScreenLayout { ViewFirst, Columns, FullView }
-
-        /// <summary>The screen layout in use; kept while the game runs, not saved.</summary>
-        internal static DesignerScreenLayout ScreenLayout = DesignerScreenLayout.ViewFirst;
-
-        // Layout B: which panels are open.
-        bool _showDesignsPanel = true, _showPartsPanel = true, _showListPanel = true, _showStatsPanel = true;
-        // Layout C: whether each drawer is wanted open, and how far it is out (0 to 1).
-        bool _leftDrawer, _rightDrawer;
-        float _leftDrawerOut, _rightDrawerOut;
-
-        /// <summary>The first line of the window: the screen layout switch, then the chosen layout's own toggles.</summary>
-        void ScreenLayoutSwitch()
-        {
-            ImGui.TextDisabled("Screen:");
-            foreach (var (layout, label, hook, tip) in new[]
-            {
-                (DesignerScreenLayout.ViewFirst, "A##screen-a", "layout-A", "A: the view in the middle, a slim parts list on the left, and tabs on the right."),
-                (DesignerScreenLayout.Columns, "B##screen-b", "layout-B", "B: the panels side by side; fold any of them away to give the view more room."),
-                (DesignerScreenLayout.FullView, "C##screen-c", "layout-C", "C: the view fills the window; the parts and the design slide out from the sides."),
-            })
-            {
-                ImGui.SameLine();
-                if (ImGui.RadioButton(label, ScreenLayout == layout))
-                    ScreenLayout = layout;
-                DesignerUiHooks.Item(hook);
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(tip);
-            }
-            if (ScreenLayout == DesignerScreenLayout.Columns)
-            {
-                ImGui.SameLine();
-                ImGui.TextDisabled("  Show:");
-                ImGui.SameLine();
-                ImGui.Checkbox("Designs##show-designs", ref _showDesignsPanel);
-                DesignerUiHooks.Item("show-designs");
-                ImGui.SameLine();
-                ImGui.Checkbox("Parts##show-parts", ref _showPartsPanel);
-                DesignerUiHooks.Item("show-parts");
-                ImGui.SameLine();
-                ImGui.Checkbox("Design##show-list", ref _showListPanel);
-                DesignerUiHooks.Item("show-list");
-                ImGui.SameLine();
-                ImGui.Checkbox("Stats##show-stats", ref _showStatsPanel);
-                DesignerUiHooks.Item("show-stats");
-            }
-            else if (ScreenLayout == DesignerScreenLayout.FullView)
-            {
-                ImGui.SameLine();
-                ImGui.TextDisabled("  ");
-                ImGui.SameLine();
-                if (ImGui.Button(_leftDrawer ? "< Parts" : "Parts >"))
-                    _leftDrawer = !_leftDrawer;
-                DesignerUiHooks.Item("left-toggle");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Slide the parts and the existing designs out from the left, or back.");
-                ImGui.SameLine();
-                if (ImGui.Button(_rightDrawer ? "Design >" : "< Design"))
-                    _rightDrawer = !_rightDrawer;
-                DesignerUiHooks.Item("right-toggle");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Slide the design, its statistics, the rules and the check out from the right, or back.");
-            }
-        }
-
-        /// <summary>Layout B: today's panels, each of which can be folded away. The layout band fills the height when Design and Stats are both folded.</summary>
-        void DisplayColumns(IReadOnlyList<StatSectionRows> statSections, float top)
-        {
-            if (_showDesignsPanel)
-            {
-                DisplayExistingDesigns();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(top);
-            }
-
-            // Available Components runs the full height on the left. The Current Design and the
-            // Statistics + Details panels sit above the ship layout band that spans both of them.
-            Vector2 content = ImGui.GetContentRegionAvail();
-            var style = ImGui.GetStyle();
-            var shares = DesignerColumnShares(content.X);
-            bool upper = _showListPanel || _showStatsPanel;
-            float imageHeight = upper ? LayoutBandHeight(content.Y, _layoutEditor.Expanded) : content.Y;
-            float topHeight = content.Y - imageHeight - style.ItemSpacing.Y;
-            float partsWidth = _showPartsPanel ? content.X * shares.X : 0f;
-            float restWidth = content.X - partsWidth - (_showPartsPanel ? style.ItemSpacing.X : 0f);
-            float listWidth = !_showListPanel ? 0f : _showStatsPanel ? restWidth * shares.Y / (shares.Y + shares.Z) : restWidth;
-            float statsWidth = !_showStatsPanel ? 0f : restWidth - listWidth - (_showListPanel ? style.ItemSpacing.X : 0f);
-
-            if (_showPartsPanel)
-            {
-                if(ImGui.BeginChild("ShipDesign1", new Vector2(partsWidth, content.Y), ImGuiChildFlags.Borders))
-                    DisplayComponentSelection();
-                ImGui.EndChild();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(top);
-            }
-            float restX = ImGui.GetCursorPosX();
-            if (_showListPanel)
-            {
-                if(ImGui.BeginChild("ShipDesign2", new Vector2(listWidth, topHeight), ImGuiChildFlags.Borders))
-                    DisplayComponents();
-                ImGui.EndChild();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(top);
-            }
-            if (_showStatsPanel)
-            {
-                if(ImGui.BeginChild("ShipDesign3", new Vector2(statsWidth, topHeight), ImGuiChildFlags.Borders))
-                {
-                    DisplayStats(statSections);
-                    DisplayDetails();
-                }
-                ImGui.EndChild();
-            }
-            ImGui.SetCursorPos(new Vector2(restX, upper ? top + topHeight + style.ItemSpacing.Y : top));
-            if(ImGui.BeginChild("ShipDesignLayout", new Vector2(restWidth, imageHeight), ImGuiChildFlags.Borders))
-            {
-                var size = ImGui.GetContentRegionAvail();
-                // A layout edit changes no statistics, so it only marks the design unsaved.
-                if (size.X > 0 && size.Y > 0 && _workingDesign != null
-                    && _layoutEditor.Display(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), size, _factionInfoDB,
-                        _uiState.GameClient?.Session.FactionId ?? 0, (command, onResult) => SubmitCommand(command, onResult)))
-                    _dirty = true;
-            }
-            ImGui.EndChild();
-        }
-
-        /// <summary>Layout A: a slim parts list (and the designs) on the left, the view in the middle, tabs on the right.</summary>
+        /// <summary>The designer's layout: a slim parts list (and the designs) on the left, the view in the middle with the selected
+        /// part's controls under it, and Design / Stats / Rules / Check tabs on the right.</summary>
         void DisplayViewFirst(IReadOnlyList<StatSectionRows> statSections)
         {
             var content = ImGui.GetContentRegionAvail();
@@ -502,45 +365,7 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        /// <summary>Layout C: the view fills the window; the left and right drawers slide out over it.</summary>
-        void DisplayFullView(IReadOnlyList<StatSectionRows> statSections)
-        {
-            var content = ImGui.GetContentRegionAvail();
-            var origin = ImGui.GetCursorScreenPos();
-            var style = ImGui.GetStyle();
-            if (ImGui.BeginChild("designer-full", content))
-                ViewWithSelected();
-            ImGui.EndChild();
-
-            // Each drawer slides at about a fifth of a second for the whole way.
-            float step = ImGui.GetIO().DeltaTime * 5f;
-            _leftDrawerOut = Math.Clamp(_leftDrawerOut + (_leftDrawer ? step : -step), 0f, 1f);
-            _rightDrawerOut = Math.Clamp(_rightDrawerOut + (_rightDrawer ? step : -step), 0f, 1f);
-            float leftWidth = Math.Clamp(content.X * 0.28f, Styles.LeftColumnWidth + 2 * style.WindowPadding.X, 360f);
-            float rightWidth = Math.Clamp(content.X * 0.36f, 300f, 520f);
-            // Below the view's toolbar, so 2D/3D and Auto-Layout stay in reach with a drawer out.
-            float drawerTop = ImGui.GetFrameHeightWithSpacing() * 2;
-            var drawerSize = new Vector2(0, content.Y - drawerTop);
-            // Drawers are opaque: the view does not show through them.
-            ImGui.PushStyleColor(ImGuiCol.ChildBg, ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg] with { W = 1f });
-            if (_leftDrawerOut > 0f)
-            {
-                ImGui.SetCursorScreenPos(origin + new Vector2(-leftWidth * (1 - _leftDrawerOut), drawerTop));
-                if (ImGui.BeginChild("designer-left-drawer", drawerSize with { X = leftWidth }, ImGuiChildFlags.Borders))
-                    LeftTabs();
-                ImGui.EndChild();
-            }
-            if (_rightDrawerOut > 0f)
-            {
-                ImGui.SetCursorScreenPos(origin + new Vector2(content.X - rightWidth * _rightDrawerOut, drawerTop));
-                if (ImGui.BeginChild("designer-right-drawer", drawerSize with { X = rightWidth }, ImGuiChildFlags.Borders))
-                    RightTabs(statSections);
-                ImGui.EndChild();
-            }
-            ImGui.PopStyleColor();
-        }
-
-        /// <summary>The parts on offer and the existing designs, as two tabs (layouts A and C).</summary>
+        /// <summary>The parts on offer and the existing designs, as two tabs.</summary>
         void LeftTabs()
         {
             if (!ImGui.BeginTabBar("##designer-left-tabs"))
@@ -562,7 +387,7 @@ namespace Pulsar4X.Client
             ImGui.EndTabBar();
         }
 
-        /// <summary>The design's list and details, its statistics, the layout rules and the layout check, as tabs (layouts A and C).</summary>
+        /// <summary>The design's list and details, its statistics, the layout rules and the layout check, as tabs.</summary>
         void RightTabs(IReadOnlyList<StatSectionRows> statSections)
         {
             if (!ImGui.BeginTabBar("##designer-right-tabs"))
@@ -604,7 +429,7 @@ namespace Pulsar4X.Client
             ImGui.EndTabBar();
         }
 
-        /// <summary>The view's toolbar, the view, and under it a strip for the selected part (layouts A and C).</summary>
+        /// <summary>The view's toolbar, the view, and under it a strip for the selected part.</summary>
         void ViewWithSelected()
         {
             if (_workingDesign == null)
@@ -633,10 +458,6 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        /// <summary>Height of the ship layout band: 45% of the window's content, at least 180 px (less only when the window is that small); most of the window when the layout view is expanded.</summary>
-        internal static float LayoutBandHeight(float contentHeight, bool expanded = false)
-            => ShipLayoutView.BandHeight(contentHeight, expanded);
-
         internal const float SelectorWidth = 256f;
         internal const float DesignerMargin = 8f;
         internal const float DesignerTop = 48f;
@@ -652,14 +473,6 @@ namespace Pulsar4X.Client
             float h = Math.Min(PreferredDesignerSize.Y, workSize.Y - DesignerTop - DesignerMargin);
             return new Vector2(Math.Max(320f, w), Math.Max(240f, h));
         }
-
-        /// <summary>
-        /// Width shares of the Available Components, Current Design and Statistics panels (the ship image band spans
-        /// the last two). Equal thirds when there is room (1100 px or more of content); narrower, the Statistics panel
-        /// takes 42% so its rows and wrapped warnings fit.
-        /// </summary>
-        internal static Vector3 DesignerColumnShares(float contentWidth)
-            => contentWidth >= 1100f ? new Vector3(0.33f, 0.33f, 0.33f) : new Vector3(0.30f, 0.28f, 0.42f);
 
         internal void NewShipButton()
         {
