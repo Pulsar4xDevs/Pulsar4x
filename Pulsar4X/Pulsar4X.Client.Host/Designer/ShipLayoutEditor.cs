@@ -448,6 +448,13 @@ namespace Pulsar4X.Client
             Expanded = true;
         }
 
+        /// <summary>Developer-only (autotests): shows the plan (2D), expanded.</summary>
+        internal void AutotestShow2D()
+        {
+            _show3D = false;
+            Expanded = true;
+        }
+
         internal Model3DView AutotestView3D => _view3D;
 
         /// <summary>Developer-only (designer play test): the plan canvas's last transform, the selected slot, and whether 3D shows.</summary>
