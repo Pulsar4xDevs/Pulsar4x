@@ -370,7 +370,11 @@ public sealed record CargoShuttleView(
     double TotalKg,
     double RateKgPerSec,
     double OwnRateKgPerSec,
-    double BayVolumeM3) : IComponentView;
+    double BayVolumeM3) : IComponentView
+{
+    /// <summary>Shuttlebay rework 1219: true when the transfer moves only fuel (visiting shuttles hover at a fuel tank, not a cargo hatch).</summary>
+    public bool Fuel { get; init; }
+}
 
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
@@ -620,6 +624,41 @@ public static class CommandSpanLabels
     public const string Well = "Covers this well";
     public const string System = "Covers this system";
     public const string Neighbor = "Covers this system and one jump";
+    public const string Sector = "Covers this system and two jumps";
+}
+
+/// <summary>
+/// A ship's or fleet's command state from the engine's one gate (docs/plans/bridge-levels-review.md): its level, both reaches,
+/// who runs it, what limits it, and the gate's answer for each kind of order ("" when allowed, else the cause and the fix).
+/// The UI greys and explains from this and keeps no rules of its own.
+/// </summary>
+public sealed record CommandView
+{
+    /// <summary>Automated, Helm, Ship, Well, System or Sector.</summary>
+    public string Level { get; init; } = "";
+    /// <summary>Who runs the unit: "Ship. The captain runs this ship."</summary>
+    public string Line { get; init; } = "";
+    /// <summary>What limits the reach and what would widen it. "Fleet reach: Well, limited by Flag Officer rank 3; needs rank 6 for System."</summary>
+    public string Limit { get; init; } = "";
+    /// <summary>Survey and patrol reach, e.g. "this well".</summary>
+    public string SurveyReach { get; init; } = "";
+    /// <summary>Trade and haul reach, one step wider: e.g. "this system".</summary>
+    public string TradeReach { get; init; } = "";
+    public string PlottedRefusal { get; init; } = "";
+    public string ShipGoalRefusal { get; init; } = "";
+    public string FleetGoalRefusal { get; init; } = "";
+    /// <summary>The Flag Bridge this unit carries (a ship) or that runs it (a fleet: flagship, else HQ). None when there is none.</summary>
+    public string FlagRated { get; init; } = "None";
+    public bool FlagWorking { get; init; }
+    /// <summary>The ship or station that carries that Flag Bridge, where the Flag Officer and the autofill checkbox live.</summary>
+    public int? FlagHolderId { get; init; }
+    public string? FlagHolderName { get; init; }
+    public int? FlagOfficerId { get; init; }
+    public string? FlagOfficerName { get; init; }
+    public int FlagOfficerRank { get; init; }
+    public bool AutofillCaptains { get; init; }
+    public int? HeadquartersId { get; init; }
+    public string? HeadquartersName { get; init; }
 }
 
 public sealed record SpeciesPopulation(string SpeciesName, long Population);
@@ -1615,7 +1654,7 @@ public sealed record JumpPointView : IComponentView;
 /// owning faction (its presence also marks refuel targets for the fleet UI).</summary>
 public sealed record CargoStorageView(
     double TotalStoredMassKg,
-    double TransferRateKgPerHour,
+    double TransferRateKgPerSec,
     double TransferRangeDvMps)
     : IComponentView
 {
@@ -1626,6 +1665,12 @@ public sealed record CargoStorageView(
 
     /// <summary>True when the colony administrator manages the warehouse (<see cref="SetAdminManagesWarehouse"/>).</summary>
     public bool AdminManagesWarehouse { get; init; }
+
+    /// <summary>
+    /// Spaceport rework 1219: the drop-shuttle bays' rate (kg/s), 0 with none. Drop shuttles only carry cargo down onto a colony on
+    /// a world with an atmosphere, one way; they are not in <see cref="TransferRateKgPerSec"/>.
+    /// </summary>
+    public double DropShuttleRateKgPerSec { get; init; }
 
     /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
@@ -2914,6 +2959,9 @@ public sealed record ShipSnapshot(
     /// <summary>What to change to reach a system. Empty when the ship already does.</summary>
     public string ReachFixSystem { get; init; } = "";
 
+    /// <summary>The engine gate's command state for this ship.</summary>
+    public CommandView Command { get; init; } = new();
+
     /// <summary>Systems a haul or trade from this ship may use.</summary>
     public IReadOnlyList<string> LogisticsSystemIds { get; init; } = Array.Empty<string>();
 
@@ -3051,6 +3099,9 @@ public sealed class FleetSnapshot
 
     /// <summary>How far trade, freight, and a haul contract reach. One step wider than <see cref="CommandSpan"/>.</summary>
     public string LogisticsSpan { get; init; } = "";
+
+    /// <summary>The engine gate's command state for this fleet.</summary>
+    public CommandView Command { get; init; } = new();
 
     /// <summary>Systems a trade or haul order may use. The fleet's system, plus one jump when <see cref="LogisticsSpan"/> says so.</summary>
     public IReadOnlyList<string> LogisticsSystemIds { get; init; } = Array.Empty<string>();

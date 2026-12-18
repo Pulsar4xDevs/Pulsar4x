@@ -2,6 +2,11 @@
 
 Status: proposal 2026-12-18 (job salvage-thrumbrood-plan-1218, branch `thrumbrood-review-1218` from DamageBranch `4ed8d7a4c`). Planning only: no game code changed. Nothing here is to be built until Jon picks the slices and answers or accepts the open questions at the end.
 
+**Superseded in part (2026-12-19).** Jon finalized the spec on 18 Dec 2026, and slices S1 to S3 and S5 to S8 (with a basic S4) were built
+to it. See [wrecks-salvage-spec.md](wrecks-salvage-spec.md): the finalized spec, how it changed the answers below (the wreck rule,
+heat, crew and lifeboats, the strip order, decay, forced fire), what was built, and the defaults taken. Where the two differ, the spec
+file wins.
+
 Jon's direction (18 Dec 2026): every destroyed ship leaves a wreck, and salvage is expanded before the Thrumbrood wreck and eating work ("yes, you might want to expand on the salvage stuff first before tackling this part of the thrumbrood. the defaults sound good here."). The Thrumbrood side is slice D of [thrumbrood-combat-plan.md](thrumbrood-combat-plan.md), which builds on the slices here.
 
 Paths are relative to `Pulsar4X/`. "Read" means checked in the code. "Inferred" means reasoned from code that was read, not run.

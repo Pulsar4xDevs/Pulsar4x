@@ -211,6 +211,7 @@ namespace Pulsar4X.Ships.Shapes
                     Faces = spec.Placement.Faces,
                     ClearArcDeg = spec.Placement.ClearArcDeg,
                     SpansBeam = spec.Placement.SpansBeam,
+                    SideDoors = spec.Placement.SideDoors,
                 },
                 Form = spec.Form,
                 Zones = spec.Zones.Select(CopyZone).ToList(),
@@ -462,6 +463,8 @@ namespace Pulsar4X.Ships.Shapes
             };
             if (spec.Placement.SpansBeam)
                 ((JObject)result["Placement"]!)["SpansBeam"] = true;
+            if (spec.Placement.SideDoors)
+                ((JObject)result["Placement"]!)["SideDoors"] = true;
             if (spec.Form is ZoneForm shapeForm)
                 result["Form"] = shapeForm.ToString();
             if (spec.Site != null)

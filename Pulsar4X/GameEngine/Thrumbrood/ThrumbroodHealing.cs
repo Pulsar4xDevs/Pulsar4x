@@ -49,9 +49,7 @@ public static class ThrumbroodHealing
         {
             if (!MissileTargeting.IsHostileShip(game, creature.FactionOwnerID, ship))
                 continue;
-            bool armed = ship.HasDataBlob<GenericFiringWeaponsDB>()
-                         || (ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) && parts.TryGetComponentsByAttribute<GenericWeaponAtb>(out var weapons) && weapons.Count > 0);
-            if (armed && (Pulsar4X.Movement.MoveMath.GetAbsolutePosition(ship) - here).Length() <= range_m)
+            if (ThrumbroodAI.IsArmed(ship) && (Pulsar4X.Movement.MoveMath.GetAbsolutePosition(ship) - here).Length() <= range_m)
                 return true;
         }
         return false;

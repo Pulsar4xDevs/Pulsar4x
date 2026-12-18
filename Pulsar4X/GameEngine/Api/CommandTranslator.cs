@@ -98,6 +98,10 @@ namespace Pulsar4X.Engine.Api
                 [typeof(DetachShipCommand)] = TranslateDetachShip,
                 [typeof(SetFlagshipCommand)] = TranslateSetFlagship,
                 [typeof(AssignCaptainCommand)] = TranslateAssignCaptain,
+                [typeof(AssignFlagOfficerCommand)] = TranslateAssignFlagOfficer,
+                [typeof(SetFlagAutofillCommand)] = TranslateSetFlagAutofill,
+                [typeof(SetFleetHeadquartersCommand)] = TranslateSetFleetHeadquarters,
+                [typeof(FleetHubAndSpokeCommand)] = TranslateFleetHubAndSpoke,
                 [typeof(AssignAdministratorCommand)] = TranslateAssignAdministrator,
                 [typeof(SeatIndustryHeadCommand)] = TranslateSeatIndustryHead,
                 [typeof(UnseatIndustryHeadCommand)] = TranslateUnseatIndustryHead,
@@ -139,6 +143,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
+                [typeof(CollectCargoCommand)] = TranslateCollectCargo,
+                [typeof(SalvageCommand)] = TranslateSalvage,
                 [typeof(SetOrderPauseCommand)] = TranslateSetOrderPause,
                 [typeof(Pulsar4X.Api.CancelOrderCommand)] = TranslateCancelOrder,
                 [typeof(CancelGoalCommand)] = TranslateCancelGoal,
@@ -197,9 +203,11 @@ namespace Pulsar4X.Engine.Api
             if (!_translators.TryGetValue(command.GetType(), out var translate))
                 return CommandResult.Reject($"Unsupported command: {command.GetType().Name}");
 
-            // No bridge, no orders: an automated ship takes no plotted action of its own.
-            if (ShipActionCommands.Contains(command.GetType()) && RejectAutomated(commanded) is { } automated)
-                return automated;
+            // One gate (docs/plans/bridge-levels-review.md): Helm for plotted actions, a captain for ship goals, a Flag Bridge for
+            // fleet goals. Fire control and housekeeping always pass. The refusal names the cause and the fix.
+            var gate = CommandGate.Check(commanded, command);
+            if (!gate.Allowed)
+                return CommandResult.Reject(gate.Text);
 
             return translate(faction, commanded, command);
         }
@@ -461,7 +469,7 @@ namespace Pulsar4X.Engine.Api
             if (RejectUnlessFleet(commanded) is { } notFleet)
                 return notFleet;
             if (!InLogisticsReach(commanded, trade.BodyId))
-                return CommandResult.Reject("The target is outside this fleet's reach.");
+                return RejectTradeReach(commanded);
 
             var goal = new Goal(GoalType.FleetTrade) { TargetEntityID = trade.BodyId };
             AgentProcessor.AssignGoal(commanded, goal);
@@ -476,7 +484,7 @@ namespace Pulsar4X.Engine.Api
             if (RejectUnlessFleet(commanded) is { } notFleet)
                 return notFleet;
             if (!InLogisticsReach(commanded, haul.BodyId))
-                return CommandResult.Reject("The target is outside this fleet's reach.");
+                return RejectTradeReach(commanded);
 
             var goal = new Goal(GoalType.FleetFreighter) { TargetEntityID = haul.BodyId };
             AgentProcessor.AssignGoal(commanded, goal);
@@ -494,7 +502,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Cargo id is required.");
             if (!TryResolve(haul.SourceId, out var source) || !TryResolve(haul.DestId, out var dest)
                 || !LogisticsSpan.ContractReaches(commanded, source, dest))
-                return CommandResult.Reject("The target is outside this fleet's reach.");
+                return RejectTradeReach(commanded);
             if (source.Id == dest.Id
                 || !source.HasDataBlob<ColonyInfoDB>()
                 || !dest.HasDataBlob<ColonyInfoDB>())
@@ -529,7 +537,7 @@ namespace Pulsar4X.Engine.Api
             if (RejectOwnHaul(faction, commanded, cmd.SourceId, cmd.DestId, cmd.Items, out var lines) is { } bad)
                 return bad;
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
-                return CommandResult.Reject("The target is outside this ship's reach.");
+                return RejectTradeReach(commanded);
             var goal = new Goal(GoalType.MoveGoods)
             {
                 Name = "Move goods",
@@ -569,7 +577,7 @@ namespace Pulsar4X.Engine.Api
                 return crateBad;
 
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
-                return CommandResult.Reject("The target is outside this ship's reach.");
+                return RejectTradeReach(commanded);
             var goal = new Goal(GoalType.BootstrapColony)
             {
                 Name = "Bootstrap colony",
@@ -632,7 +640,7 @@ namespace Pulsar4X.Engine.Api
             }
 
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
-                return CommandResult.Reject("The target is outside this fleet's reach.");
+                return RejectTradeReach(commanded);
             var siteBuilds = new List<BootstrapCrateLine>();
             var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
             foreach (var request in cmd.SiteBuilds ?? Array.Empty<BootstrapCrateRequest>())
@@ -735,6 +743,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
 
             var actions = new List<EntityAction>();
+            if (SurfaceLaunch.NoSpaceportReason(source, commanded, faction.Id) is { } noLift)
+                return CommandResult.Reject(noLift);
             if (!MarketExchangeAction.InRange(commanded, source))
             {
                 if (!MoveGoodsPlan.TryMoveIntoRange(commanded, source, out var moves, out var reason))
@@ -756,8 +766,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
             if (RejectWarehouse(faction, colony) is { } bad)
                 return bad;
-            if (!MarketExchangeAction.InRange(commanded, colony))
-                return CommandResult.Reject("out of range");
+            if (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(colony, commanded) <= 0)
+                return CommandResult.Reject(SurfaceLaunch.BlockedReason(colony, commanded, faction.Id) ?? "out of range");
             if (RejectLines(colony, cmd.Items, aboard: false, out var lines) is { } linesBad)
                 return linesBad;
             return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false));
@@ -811,8 +821,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
             if (RejectWarehouse(faction, colony) is { } bad)
                 return bad;
-            if (!MarketExchangeAction.InRange(commanded, colony))
-                return CommandResult.Reject("out of range");
+            if (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(commanded, colony) <= 0)
+                return CommandResult.Reject(SurfaceLaunch.BlockedReason(commanded, colony, faction.Id) ?? "out of range");
             if (RejectLines(commanded, cmd.Items, aboard: true, out var lines) is { } linesBad)
                 return linesBad;
             return Dispatch(UnloadGoodsAction.Create(commanded, colony.Id, lines));
@@ -826,7 +836,7 @@ namespace Pulsar4X.Engine.Api
             if (RejectOwnHaul(faction, commanded, cmd.SourceId, cmd.DestId, cmd.Items, out var lines) is { } bad)
                 return bad;
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
-                return CommandResult.Reject("The target is outside this fleet's reach.");
+                return RejectTradeReach(commanded);
             var goal = new Goal(GoalType.FleetMoveGoods)
             {
                 Name = "Move goods",
@@ -995,7 +1005,7 @@ namespace Pulsar4X.Engine.Api
             if (!TryResolve(entityId, out var entity) || entity.Manager == null)
                 return false;
             var span = LogisticsSpan.Of(fleet);
-            if (span == CommandSpanKind.Neighbor)
+            if (CommandSpan.CrossesJumps(span))
                 return LogisticsSpan.ReachesManager(fleet, entity.Manager);
             if (entity.Manager != fleet.Manager)
                 return false;
@@ -1158,7 +1168,7 @@ namespace Pulsar4X.Engine.Api
                 || !book.Intel.TryGetValue(IntelBook.Key(IntelKind.Haul, claim.Subject ?? ""), out var row))
                 return CommandResult.Reject("That haul is not listed.");
             if (!PairReaches(carrier, row.SourceId, commanded.Id))
-                return CommandResult.Reject("The target is outside this ship's reach.");
+                return RejectTradeReach(carrier);
             if (!IntelBook.TryClaim(commanded, carrier, claim.Subject!, out var reason))
                 return CommandResult.Reject(reason);
 
@@ -1312,7 +1322,10 @@ namespace Pulsar4X.Engine.Api
             else if (root.Children.Contains(commanded))
                 root.RemoveChild(commanded);
 
-            return Dispatch(FleetOrder.AssignShip(faction.Id, toFleet, commanded));
+            var reassigned = Dispatch(FleetOrder.AssignShip(faction.Id, toFleet, commanded));
+            if (reassigned.Accepted)
+                AutofillUnder(toFleet);
+            return reassigned;
         }
 
         private CommandResult TranslateDetachShip(Entity faction, Entity commanded, GameCommand command)
@@ -1352,7 +1365,40 @@ namespace Pulsar4X.Engine.Api
             if (ShipCrew.Automated(ship))
                 return CommandResult.Reject("An automated ship (no bridge) cannot be a flagship. It may follow one.");
 
-            return Dispatch(FleetOrder.SetFlagShip(faction.Id, commanded, ship));
+            var result = Dispatch(FleetOrder.SetFlagShip(faction.Id, commanded, ship));
+            if (result.Accepted)
+                AutofillUnder(commanded);
+            return result;
+        }
+
+        /// <summary>The Flag Officer's "fills captains" checkbox runs again when a fleet's flagship or members change.</summary>
+        private static void AutofillUnder(Entity fleet)
+        {
+            if (!fleet.HasDataBlob<FleetDB>())
+                return;
+            foreach (var holder in new[] { CommandGate.FlagshipOf(fleet), CommandGate.HeadquartersOf(fleet) })
+            {
+                if (holder == null || !holder.HasDataBlob<FlagBridgeDB>())
+                    continue;
+                foreach (var ship in AutofilledBy(holder))
+                    PublishPersonnelChanged(ship);
+            }
+        }
+
+        private static List<Entity> AutofilledBy(Entity holder)
+        {
+            var before = new Dictionary<int, int>();
+            var chairs = new List<Entity>();
+            if (holder.HasDataBlob<ShipInfoDB>())
+                chairs.Add(holder);
+            foreach (var fleet in CommandGate.FleetsRunBy(holder))
+                foreach (var child in fleet.GetDataBlob<FleetDB>().Children)
+                    if (child.HasDataBlob<ShipInfoDB>())
+                        chairs.Add(child);
+            foreach (var ship in chairs)
+                before[ship.Id] = ship.GetDataBlob<ShipInfoDB>().CommanderID;
+            CommandGate.Autofill(holder);
+            return chairs.Where(ship => ship.GetDataBlob<ShipInfoDB>().CommanderID != before[ship.Id]).ToList();
         }
 
         // The standing-orders editor runs client-side; the whole list replaces in one validated
@@ -1431,25 +1477,21 @@ namespace Pulsar4X.Engine.Api
             };
 
         /// <summary>
-        /// A ship with no captain has no one to turn a goal into a plot. The player queues actions.
-        /// A fleet is still a valid goal target: the flagship's commander owns that order.
+        /// A goal needs Ship level (<see cref="CommandGate"/>): a ship's captain, or a fleet whose flagship is captained (or that runs
+        /// on a Flag Bridge). An empty chair is Helm: the player plots actions instead.
         /// </summary>
         private static CommandResult? RejectGoalWithoutCaptain(Entity commanded)
         {
-            if (commanded.HasDataBlob<FleetDB>())
-                return null;
-            if (RejectAutomated(commanded) is { } automated)
-                return automated;
-            if (!commanded.TryGetDataBlob<ShipInfoDB>(out var info) || info.CommanderID >= 0)
-                return null;
-            return CommandResult.Reject("This ship has no captain. Plot an action instead.");
+            var gate = CommandGate.Check(commanded, OrderKind.ShipGoal);
+            return gate.Allowed ? null : CommandResult.Reject(gate.Text);
         }
 
-        /// <summary>Reason an automated ship (no bridge) takes no order of its own; it may ride in a fleet and follow the flagship.</summary>
-        public const string AutomatedShipNoOrders = CrewText.AutomatedNoOrders;
+        /// <summary>The refusal for a target outside the unit's trade reach, with the reach and what would widen it.</summary>
+        private static CommandResult RejectTradeReach(Entity commanded)
+            => CommandResult.Reject(CommandGate.RefuseReach(commanded, trade: true).Text);
 
-        private static CommandResult? RejectAutomated(Entity commanded)
-            => ShipCrew.Automated(commanded) ? CommandResult.Reject(AutomatedShipNoOrders) : null;
+        /// <summary>Reason an automated ship (no bridge) takes no order of its own; it follows a Flag Bridge's fleet.</summary>
+        public const string AutomatedShipNoOrders = CrewText.AutomatedNoOrders;
 
         /// <summary>Fleet commands that issue no orders to the member ships, so a member queued for recycling does not block them.</summary>
         private static readonly HashSet<Type> FleetHousekeepingCommands = new()
@@ -1473,14 +1515,6 @@ namespace Pulsar4X.Engine.Api
             }
             return null;
         }
-
-        /// <summary>Plotted-action commands on one ship: an automated ship takes none of its own.</summary>
-        private static readonly HashSet<Type> ShipActionCommands = new()
-        {
-            typeof(Pulsar4X.Api.NewtonThrustCommand), typeof(Pulsar4X.Api.WarpMoveCommand), typeof(GoToBodyCommand),
-            typeof(WarpToBodyCommand), typeof(CirculariseCommand), typeof(ChangeAltitudeCommand), typeof(MatchOrbitCommand),
-            typeof(TransferFromWindowCommand),
-        };
 
         private CommandResult TranslateMoveToBody(Entity faction, Entity commanded, GameCommand command)
         {
@@ -1660,6 +1694,9 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The transfer partner has no cargo storage.");
             if (transfer.Items is not { Count: > 0 })
                 return CommandResult.Reject("Nothing to transfer.");
+            // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or drop shuttles.
+            if (SurfaceLaunch.BlockedReason(commanded, partner, faction.Id) is { } blocked)
+                return CommandResult.Reject(blocked);
 
             // Items travel as cargo-item ids; resolve each against the source's stores (this also
             // covers entity-specific cargoables like component instances, which aren't in the
@@ -1783,6 +1820,27 @@ namespace Pulsar4X.Engine.Api
                 || !destination.Manager.IsEntityVisibleToFaction(destination, faction.Id))
                 return CommandResult.Reject($"Entity {destination.Id} not found.");
             return null;
+        }
+
+        private CommandResult TranslateCollectCargo(Entity faction, Entity commanded, GameCommand command)
+        {
+            var collect = (CollectCargoCommand)command;
+            if (!TryResolve(collect.SourceEntityId, out var source) || !(CargoCrates.IsCrate(source) || Pulsar4X.Salvage.Wrecks.IsWreck(source)))
+                return CommandResult.Reject("That is not a crate or a wreck.");
+            if (Pulsar4X.Salvage.SalvageOps.ShuttleRangeOf(commanded) <= 0)
+                return CommandResult.Reject(Pulsar4X.Salvage.SalvageOps.NoShuttlebay);
+            if (CargoCrates.Contents(source).Count == 0)
+                return CommandResult.Reject("There is nothing in it to collect.");
+            return CargoTransferOrder.CreateCollectCommands(faction.Id, commanded, source)
+                ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
+                : CommandResult.Reject("Command rejected by engine validation.");
+        }
+
+        private CommandResult TranslateSalvage(Entity faction, Entity commanded, GameCommand command)
+        {
+            var salvage = (SalvageCommand)command;
+            string? refusal = Pulsar4X.Salvage.SalvageOrder.Give(_game, faction.Id, commanded, (Pulsar4X.Salvage.SalvageOrder.Kinds)salvage.Action, salvage.ObjectId);
+            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
         }
 
         CommandResult DispatchActions(List<EntityAction> actions, string emptyReason)
@@ -2147,6 +2205,7 @@ namespace Pulsar4X.Engine.Api
                 ClearOfficer(previousShip, officer.Id, commanded.Id, vacated);
             }
             ClearOfficerFromFleet(faction, officer.Id, commanded.Id, vacated);
+            vacated.AddRange(CommandGate.ClearFlagSeatsOf(_game, officer.Id));
 
             int leaving = shipInfo.CommanderID;
             bool alreadySeated = leaving == officer.Id;
@@ -2172,6 +2231,136 @@ namespace Pulsar4X.Engine.Api
                 PublishPersonnelChanged(ship);
 
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // ----- Flag Officer, autofill, HQ, hub-and-spoke (docs/plans/bridge-levels-review.md) -----
+
+        private CommandResult TranslateAssignFlagOfficer(Entity faction, Entity commanded, GameCommand command)
+        {
+            var assign = (AssignFlagOfficerCommand)command;
+            var (mounted, _) = CommandGate.FlagBridgeOf(commanded);
+            if (!commanded.HasDataBlob<ShipInfoDB>() || mounted == FlagReach.None)
+                return CommandResult.Reject("A Flag Officer sits a Flag Bridge / CIC. Fit one on this ship or station first.");
+            if (!commanded.TryGetDataBlob<FlagBridgeDB>(out var flag))
+            {
+                flag = new FlagBridgeDB { Rated = mounted };
+                commanded.SetDataBlob(flag);
+            }
+
+            if (assign.CommanderId < 0)
+            {
+                if (flag.FlagOfficerID >= 0 && TryResolve(flag.FlagOfficerID, out var sitting))
+                    ShipLogBook.NoteLeftPost(commanded, sitting, commanded.StarSysDateTime, "flag");
+                FlagBridgeDB.Unseat(commanded, flag);
+                PublishPersonnelChanged(commanded);
+                return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+            }
+
+            if (!TryResolve(assign.CommanderId, out var officer)
+                || officer.FactionOwnerID != faction.Id
+                || !officer.TryGetDataBlob<CommanderDB>(out var commanderDB))
+                return CommandResult.Reject($"Officer {assign.CommanderId} not found.");
+            if (commanderDB.Type != DataStructures.CommanderTypes.Navy)
+                return CommandResult.Reject("Only a navy officer can be a Flag Officer.");
+            if (NavalAcademyCourse.IsEnrolled(_game, officer.Id))
+                return CommandResult.Reject("This officer is already on a course.");
+            if (commanderDB.AssignedTo >= 0 && commanderDB.AssignedTo != commanded.Id
+                && (!TryResolve(commanderDB.AssignedTo, out var post) || !post.HasDataBlob<ShipInfoDB>()))
+                return CommandResult.Reject("This officer already holds a post.");
+
+            // A captain's chair or another flag seat this officer holds is left empty; any rank may sit (a low rank caps reach).
+            var vacated = new List<Entity>();
+            ClearOfficerFromFleet(faction, officer.Id, -1, vacated);
+            vacated.AddRange(CommandGate.ClearFlagSeatsOf(_game, officer.Id, commanded.Id));
+            if (commanded.TryGetDataBlob<ShipInfoDB>(out var info) && info.CommanderID == officer.Id)
+            {
+                info.CommanderID = -1;
+                vacated.Add(commanded);
+            }
+            int leaving = flag.FlagOfficerID;
+            if (leaving >= 0 && leaving != officer.Id && TryResolve(leaving, out var bumped))
+            {
+                if (bumped.TryGetDataBlob<CommanderDB>(out var bumpedDb) && bumpedDb.AssignedTo == commanded.Id)
+                    bumpedDb.AssignedTo = -1;
+                ShipLogBook.NoteLeftPost(commanded, bumped, commanded.StarSysDateTime, "flag");
+            }
+            flag.FlagOfficerID = officer.Id;
+            commanderDB.AssignedTo = commanded.Id;
+            if (leaving != officer.Id)
+                ShipLogBook.NoteTookPost(commanded, officer, commanded.StarSysDateTime, "flag");
+            foreach (var ship in AutofilledBy(commanded))
+                vacated.Add(ship);
+
+            PublishPersonnelChanged(commanded);
+            foreach (var ship in vacated)
+                if (ship.Id != commanded.Id)
+                    PublishPersonnelChanged(ship);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetFlagAutofill(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetFlagAutofillCommand)command;
+            var (mounted, _) = CommandGate.FlagBridgeOf(commanded);
+            if (mounted == FlagReach.None)
+                return CommandResult.Reject("Only a Flag Bridge / CIC has a Flag Officer to fill captains.");
+            if (!commanded.TryGetDataBlob<FlagBridgeDB>(out var flag))
+            {
+                flag = new FlagBridgeDB { Rated = mounted };
+                commanded.SetDataBlob(flag);
+            }
+            flag.AutofillCaptains = set.Autofill;
+            if (set.Autofill && flag.FlagOfficerID < 0)
+                return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+            foreach (var ship in AutofilledBy(commanded))
+                PublishPersonnelChanged(ship);
+            PublishPersonnelChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetFleetHeadquarters(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetFleetHeadquartersCommand)command;
+            if (!commanded.TryGetDataBlob<FleetDB>(out var fleetDB))
+                return CommandResult.Reject("The commanded entity is not a fleet.");
+            if (set.HeadquartersId < 0)
+            {
+                fleetDB.HeadquartersID = -1;
+                PublishOrdersChanged(commanded);
+                return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+            }
+            if (!TryResolve(set.HeadquartersId, out var hq) || hq.FactionOwnerID != faction.Id || !hq.HasDataBlob<ShipInfoDB>())
+                return CommandResult.Reject("The HQ must be one of your own ships or stations.");
+            if (CommandGate.FlagBridgeOf(hq).mounted == FlagReach.None)
+                return CommandResult.Reject("The HQ needs a Flag Bridge / CIC. Fit one on that station first.");
+            fleetDB.HeadquartersID = hq.Id;
+            AutofillUnder(commanded);
+            PublishOrdersChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateFleetHubAndSpoke(Entity faction, Entity commanded, GameCommand command)
+        {
+            var hub = (FleetHubAndSpokeCommand)command;
+            if (RejectUnlessFleet(commanded) is { } notFleet)
+                return notFleet;
+            if (!TryResolve(hub.HubId, out var colony) || !colony.TryGetDataBlob<ColonyInfoDB>(out var info))
+                return CommandResult.Reject("The hub must be a colony.");
+            if (colony.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            if (!InLogisticsReach(commanded, colony.Id))
+                return RejectTradeReach(commanded);
+            int anchor = info.PlanetEntity != null && info.PlanetEntity.IsValid ? info.PlanetEntity.Id : colony.Id;
+            var goal = new Goal(GoalType.FleetHubAndSpoke)
+            {
+                Name = "Hub and spoke",
+                SourceEntityId = colony.Id,
+                TargetEntityID = anchor,
+            };
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
         }
 
         // ----- administrator (commanded entity: the colony). One chair, the first post at colony level or wider. -----
@@ -2548,7 +2737,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Cargo id is required.");
             if (!TryResolve(haul.SourceId, out var source) || !TryResolve(haul.DestId, out var dest)
                 || !LogisticsSpan.ContractReaches(commanded, source, dest))
-                return CommandResult.Reject("The target is outside this ship's reach.");
+                return RejectTradeReach(commanded);
             if (source.Id == dest.Id
                 || !source.HasDataBlob<ColonyInfoDB>()
                 || !dest.HasDataBlob<ColonyInfoDB>())
@@ -2584,7 +2773,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Cargo id is required.");
             if (!TryResolve(trade.SourceId, out var source) || !TryResolve(trade.DestId, out var dest)
                 || !LogisticsSpan.ContractReaches(commanded, source, dest))
-                return CommandResult.Reject("The target is outside this ship's reach.");
+                return RejectTradeReach(commanded);
             if (source.Id == dest.Id
                 || !source.HasDataBlob<ColonyInfoDB>()
                 || !dest.HasDataBlob<ColonyInfoDB>())
@@ -2801,6 +2990,21 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
+            // Job solar-panels-1219: ventral mounts name solar panels of the saved component list.
+            if (save.VentralSlots != null)
+            {
+                var solarSlots = new HashSet<string>(StringComparer.Ordinal);
+                for (int row = 0; row < components.Count; row++)
+                    if (Pulsar4X.Ships.ShipDesignLayout.CategoryOf(components[row].design) == Pulsar4X.Ships.Layout.CoreCategory.Solar)
+                        for (int n = 0; n < components[row].count; n++)
+                            solarSlots.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n));
+                foreach (var slotId in save.VentralSlots)
+                {
+                    if (slotId == null || !solarSlots.Contains(slotId))
+                        return CommandResult.Reject($"Ventral mount names slot {slotId}, which is not a solar panel of the design.");
+                }
+            }
+
             // The design's own layout rules, checked on top of the style the design will have.
             Pulsar4X.Ships.Layout.LayoutStyle? overrides = null;
             if (save.LayoutOverrides != null)
@@ -2859,6 +3063,11 @@ namespace Pulsar4X.Engine.Api
                     design.SupportMaterialId = save.SupportMaterialId;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
+                if (save.VentralSlots != null)
+                {
+                    design.SetVentralSlots(save.VentralSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.Recalculate(factionInfo);
+                }
                 if (save.LayoutPins != null)
                 {
                     design.UnpinAllSlots();

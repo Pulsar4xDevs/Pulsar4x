@@ -17,6 +17,8 @@ namespace Pulsar4X.DoomAsteroid;
 /// The doom asteroid talks to the player through officer comms (<see cref="CommsBriefings"/>):
 /// <list type="bullet">
 /// <item><description>Detection: the home administrator's alert, with the impact date (<see cref="CheckDetection"/>, hourly from <see cref="DoomAsteroidProcessor"/>).</description></item>
+/// <item><description>Late discovery: in a campaign start, an NPC faction comes across a rock nobody else has seen and makes it public,
+/// <see cref="LateDiscoveryYears"/> before the impact (<see cref="CheckLateDiscovery"/>).</description></item>
 /// <item><description>Countdown: the administrator again at <see cref="CountdownYears"/> years to impact, while it is inbound.</description></item>
 /// <item><description>Alien tech: the surveying ship's captain reports the guidance core (<see cref="AlienTechFound"/>, from <see cref="DoomAsteroidScan"/>).</description></item>
 /// <item><description>Outcome: the administrator reports it deflected, split or impacted (<see cref="Outcome"/>).</description></item>
@@ -29,11 +31,38 @@ public static class DoomAsteroidComms
     public static readonly int[] CountdownYears = { 10, 1 };
 
     /// <summary>
+    /// Years before the impact at which an NPC faction makes a rock public that some faction has still not seen
+    /// (<see cref="CheckLateDiscovery"/>): late, but with time left to deflect or break it up.
+    /// </summary>
+    public const double LateDiscoveryYears = 5;
+
+    /// <summary>
+    /// The late discovery never comes before this share of the time from the start to the impact has passed, so a short
+    /// timeline keeps its last quarter for the player's own sensors (<see cref="LateDiscoveryDate"/>).
+    /// </summary>
+    public const double LateDiscoveryEarliestShare = 0.75;
+
+    /// <summary>
+    /// When an NPC makes the rock public, for a rock placed at <paramref name="start"/> to hit at <paramref name="impact"/>:
+    /// <see cref="LateDiscoveryYears"/> before the impact, or later when that is before <see cref="LateDiscoveryEarliestShare"/>
+    /// of the time has passed. The 50-year start's rock is made public 5 years out; a 10-year rock 2.5 years out.
+    /// </summary>
+    public static DateTime LateDiscoveryDate(DateTime start, DateTime impact)
+    {
+        var lead = TimeSpan.FromDays(365.25 * LateDiscoveryYears);
+        var lastShare = TimeSpan.FromTicks((long)((impact - start).Ticks * (1 - LateDiscoveryEarliestShare)));
+        return impact - (lead < lastShare ? lead : lastShare);
+    }
+
+    /// <summary>
     /// Records <paramref name="factionId"/> as knowing about the rock and posts the administrator's alert. Each faction
     /// is alerted once. True when this call was the first detection. Also publishes <see cref="EventType.DoomAsteroidDetected"/>
     /// for the faction, which stops the clock when its event log halts on it (the client turns that on for the player).
+    /// The faction tracks the rock from here (<see cref="DoomTracking.Track"/>): its contact is pushed to its clients, so the
+    /// alert's rock is on the map, and it is kept (<see cref="KeepTracked"/>). <paramref name="announcedBy"/>: the NPC that made
+    /// the rock public (<see cref="CheckLateDiscovery"/>), named in the alert; null when the faction found it itself.
     /// </summary>
-    public static bool Detected(Entity asteroid, int factionId, DateTime now)
+    public static bool Detected(Entity asteroid, int factionId, DateTime now, Entity? announcedBy = null)
     {
         var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
         if (doom.DetectedBy.ContainsKey(factionId) || !asteroid.Manager.Game.Factions.TryGetValue(factionId, out var faction))
@@ -42,11 +71,72 @@ public static class DoomAsteroidComms
         // Tracking of its orbit starts with the first sighting: its chance of hitting firms up from here (DoomTracking).
         if (doom.TrackedSince == default)
             doom.TrackedSince = now;
-        CommsBriefings.AsteroidAlert(faction, asteroid, now);
+        // A sensor scan's own contact is not pushed to the clients (agent-notes), so without this the alert came with no rock on the map.
+        DoomTracking.Track(asteroid, factionId, now);
+        CommsBriefings.AsteroidAlert(faction, asteroid, now, announcedBy: announcedBy);
+        string how = announcedBy == null ? "detected" : $"made public by {announcedBy.GetName(factionId)}";
         asteroid.Manager.Game.Events.Publish(Event.Create(EventType.DoomAsteroidDetected, now,
-            $"{asteroid.GetName(factionId)} detected on a collision course with {doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}",
+            $"{asteroid.GetName(factionId)} {how}: on a collision course with {doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}",
             factionId, asteroid.Manager.ManagerID, asteroid.Id));
         return true;
+    }
+
+    /// <summary>
+    /// Each faction that has found the rock keeps a contact on it: its observatories track the orbit from the first sighting on.
+    /// A passive sensor drops the rock when its faint reflection fades as it swings away (about three months after the Warp Tech
+    /// Start's first sighting); this puts it back (<see cref="DoomTracking.Track"/>).
+    /// </summary>
+    public static void KeepTracked(Entity asteroid, DoomsdayAsteroidDB doom, DateTime now)
+    {
+        foreach (int factionId in doom.DetectedBy.Keys)
+        {
+            if (!asteroid.Manager.HasSensorContact(factionId, asteroid.Id))
+                DoomTracking.Track(asteroid, factionId, now);
+        }
+    }
+
+    /// <summary>
+    /// On the rock's <see cref="DoomsdayAsteroidDB.LateDiscoveryDate"/>, an NPC faction comes across it by chance
+    /// (<see cref="LateDiscoverer"/>) and makes it public: every faction that has not seen it yet gets the administrator's alert
+    /// naming that NPC, and the rock on its map. A faction that already found it hears nothing more. Runs once; with no NPC in the
+    /// rock's system nothing happens and the rock stays unseen until a faction's own sensors find it. Returns the NPC, or null.
+    /// An NPC's own sighting earlier is kept to itself: only this date makes the rock public.
+    /// </summary>
+    public static Entity? CheckLateDiscovery(Entity asteroid, DoomsdayAsteroidDB doom, DateTime now)
+    {
+        if (!doom.IsThreat || doom.LateDiscoveryDate is not { } due || now < due)
+            return null;
+        doom.LateDiscoveryDate = null;
+        var finder = LateDiscoverer(asteroid, doom);
+        if (finder == null)
+            return null;
+        doom.LateDiscoveryBy = finder.Id;
+        var game = asteroid.Manager.Game;
+        Detected(asteroid, finder.Id, now);
+        foreach (var faction in game.Factions.Values.ToList())
+        {
+            if (faction != game.GameMasterFaction)
+                Detected(asteroid, faction.Id, now, finder);
+        }
+        return finder;
+    }
+
+    /// <summary>
+    /// The NPC faction that comes across the rock: one with a colony on the target, else anywhere in the rock's system; among those,
+    /// one whose colony there has a sensor first, then the lowest faction id. Not the player's faction (<see cref="Game.LocalHumanFactionId"/>)
+    /// or the game master. Null when there is none.
+    /// </summary>
+    public static Entity? LateDiscoverer(Entity asteroid, DoomsdayAsteroidDB doom)
+    {
+        var game = asteroid.Manager.Game;
+        return asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+            .Where(c => c.FactionOwnerID != game.LocalHumanFactionId && c.FactionOwnerID != game.GameMasterFaction.Id
+                        && game.Factions.ContainsKey(c.FactionOwnerID))
+            .OrderByDescending(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id == doom.TargetBodyId)
+            .ThenByDescending(c => c.HasDataBlob<SensorAbilityDB>())
+            .ThenBy(c => c.FactionOwnerID)
+            .Select(c => game.Factions[c.FactionOwnerID])
+            .FirstOrDefault();
     }
 
     /// <summary>Detects the inbound rock for each faction that has not seen it yet and now can (<see cref="CanSee"/>).</summary>

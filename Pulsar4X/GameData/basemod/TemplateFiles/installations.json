@@ -2687,8 +2687,8 @@
       "UniqueID": "planetary-spaceport-crate",
       "Name": "Prefab Spaceport",
       "Formulas": {
-        "Description": "A freightable cargo transfer point. It moves cargo and does not store it.",
-        "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)",
+        "Description": "A freightable launch pad with small ground-launched rockets: the colony end of cargo transfers, to and from ships in orbit, the climb to orbit included. Enough to lift cargo off Mars or Luna; a world like Earth needs a site-built Spaceport. It moves cargo and does not store it.",
+        "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "2 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)",
@@ -2806,13 +2806,14 @@
         },
         {
           "Name": "Transfer Range",
-          "DescriptionFormula": "'How much Dv can be expended to transfer cargo'",
+          "Units": "m/s",
+          "DescriptionFormula": "'Delta-v from the ground to a ship in orbit its rockets can make, the climb to orbit included (about 4600 m/s to low orbit round Mars, 1900 off Luna, a few hundred off Ceres). Heavier with more range.'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
-          "MaxFormula": "2000",
-          "MinFormula": "100",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
           "StepFormula": "100",
-          "PropertyFormula": "1000"
+          "PropertyFormula": "7000"
         },
         {
           "Name": "DBargsTransfer",

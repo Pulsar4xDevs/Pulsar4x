@@ -41,6 +41,10 @@ public static class LayoutRules
         return (aspect * k, k, k);
     }
 
+    /// <summary>Job solar-panels-1219: whether the slot may mount ventrally (<see cref="SlotPlacement.Ventral"/>): a solar panel outside the armour.</summary>
+    public static bool CanMountVentral(LayoutSlotInput slot)
+        => slot.Category == CoreCategory.Solar && slot.MountedOnSlotId == null && ClassifyKind(slot) is LayoutMountKind.External or LayoutMountKind.Surface;
+
     public static bool IsValidRotation(int rotationDeg)
         => rotationDeg == 0 || rotationDeg == 90 || rotationDeg == 180 || rotationDeg == 270;
 

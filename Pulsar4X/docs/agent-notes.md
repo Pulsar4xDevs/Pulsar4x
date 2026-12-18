@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Burn now runs out of memory when zoomed in on a ship
+
+2026-12-18, ui-work. `OrbitOrderIcon.Draw` (Pulsar4X.Client/Rendering/Icons/OrbitOrderIcon.cs) built a Bresenham point list for the SOI and target-body circles at their screen radius. After a zoom-and-pin on a ship, that radius is millions of pixels, and opening Change Orbit (Burn now) ended the process with "Out of memory.". The circles are now skipped above 20,000 px (`MaxCircleRadius`). The ellipse outline has a fixed number of segments and still draws. The same crash was reachable on DamageBranch from the entity card's zoom icon.
+
 ### Nav Control "+Apsis" moves the time back
 
 2026-12-17, UI slice 4: both "+Apsis" buttons in `NavWindow` now move the burn date forward half a period (they subtracted it); "Availible" typo fixed.
@@ -147,6 +151,8 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 5. Do not hold market stock for jobs blocked on a raw input that has no source. Also, the missing-inputs view could flag "no source" for a raw input that nothing on the colony mines or the market lists.
 
 2026-12-09 update: the Regolith loop is partly addressed. The Regolith Mine is retired, and in a new game the start iron, aluminium and copper mines bring up regolith at 0.25 as a by-product (`docs/plans/regolith-byproduct.md`, As built); saves made before that do not. The Silicon and Graphite loops are unchanged, so this item stays open.
+
+2026-12-19 update: Space-Crete is now Concrete (id `space-crete` kept), 95 regolith + 5 water per 100 at the refinery, no silicon, aluminium or iron. A mine's 10,000 Concrete now needs 9,500 regolith and 500 water and no silicon, so one Silicon Mine needs only its own 5,000 silicon (the start stock exactly), not 6,000; four still need 20,000. Graphite is unchanged. Not checked in a playthrough, so this item stays open.
 
 
 ### Off-Earth water industry is a later step
@@ -368,6 +374,7 @@ combat runs (AFewMinutesOfCombat, WithoutPointDefence_Hydra..., SolFlashpoint_La
 BothStarts_PlaceThreeBlocsOnEarth (both starts), EarthToMars_CapturesWithin450Days, EarthColony_RoundTripsTheSavedGame,
 EarthSlice_HasTheSeaOfTheImpactPoint, and four tech-tree tests (EveryStaticTech_IsInADefinedCategory, TheRoots_AreTheSevenFoundations,
 TheTree_HasNoCycle, RollWeights). Not looked into.
+2026-12-18, after merging DamageBranch `968606c92`: the full run fails 50 of 5389, and the same 50 fail on `968606c92` alone (5388 tests there), so again none come from the UI work.
 
 ### Most of a ship hit's time is rebuilding its damage scene
 
@@ -377,6 +384,22 @@ TheTree_HasNoCycle, RollWeights). Not looked into.
 
 2026-12-18, job asteroid-1218. `SensorScan` adds a contact with `SystemSensorContacts.AddContact`, which writes `EntityAdded` to the contacts' own `Changes` queue; nothing reads that queue, and no `EntityRevealed` is published (only `MissileContacts` calls `EntityManager.PublishContactChange`). So a body or ship first seen by sensors after the client connected is missing from the map until something else pushes it (an `EntityChanged` on the entity, or a reload). Seen with the Doom Asteroid Impact start: the home sensors see Ellie within a day, the engine reports her visible, the client's system snapshot never gets her. The split's pieces are pushed by `DoomTracking.Track`, and the doom split autotest pushes Ellie the same way. A general fix is to call `PublishContactChange` where `SensorScan` adds and removes contacts. Not changed: it touches every sensor contact, so ask Jon first.
 
+2026-12-18, job doom-alert-1218: the doom asteroid itself is now pushed when a faction detects it (`DoomAsteroidComms.Detected` calls `DoomTracking.Track`), so its alert comes with the rock on the map. Other contacts are unchanged; the general fix is still open.
+
 ### Ship Design window crashes on a design whose armour the faction lacks
 
 2026-12-18, job thrumbrood-build-1218. `ShipDesignWindow.Select` sets `_armorIndex = _armorSelection.IndexOf(_armor)`, which is −1 when the design's armour is not in the faction's armour list; `DisplayComponents` then indexes `_armorSelection[-1]` (ShipDesignWindow.cs, the Density line) and the client dies. Seen by opening a Thrumbrood body design (chitin armour) in the player's designer from an autotest; no game path does that today (bodies are on no design list), but a captured or salvaged design would.
+
+### The pause-reason click centres the camera without clearing its pin
+
+2026-12-18, job entity-list-zoom-1218. `TimeControl.PauseReasonClicked` (Pulsar4X.Client/Interface/HUD/TimeControl.cs) centres with `Camera.CenterOnPosition`, which writes the camera offset but leaves an earlier pin in place, so while pinned (after a Zoom to this, or a restored pinned camera of another system) the view lands on the entity's position plus the pinned entity's: a blank bit of map. The right-hand entity list had the same bug and now zooms and pins by `MapZoomTo.ZoomAndPin(state, entityId, systemId)` (`EntityListZoomTests`). The same call would fix this one, but it also changes the zoom level, so ask Jon first.
+
+2026-12-18, ui-work merge of DamageBranch 968606c92: ui-work replaced the entity list (`Selector`) with the Navigator, so the fix went into `Navigation.Focus` (Pulsar4X.Client/Interface/HUD/Navigation.cs), which now zooms and pins. That also covers what else calls it: status-strip alerts, the breadcrumb, the command palette, the entity card's colony links and the System window. A Navigator fleet row goes to its flagship (else its first ship) as the list's did. If the zoom change is unwanted on alerts, they can go back to centring once the pin is cleared.
+
+### Ordnance racks count as shuttlebays, and now pull a ship below the no-bay 1 kg/s
+
+2026-12-19, job ordnance-rack-rate-1219. The rack (`ordnance-cargo-hold`) carries a `CargoTransferAtb`, so everything that reads "a part with a CargoTransferAtb" as a shuttlebay counts it: `StorageSpaceProcessor.CalcRateAndRange` (its rate is added and its range can be the ship's longest), `SalvageOps.ShuttleRangeOf` (a rack-only ship gets a shuttle range), `CargoShuttles.BaysOf` (the map draws a plain bay for it), and `ShipCrew` (its crew is work crew). Since the rack rate is now kg/s (kg/h / 3600), a warship whose only transfer parts are two stock 2.5 t racks moves 0.056 kg/s at 100 m/s, where the same ship with no rack would get the bayless fallback of 1 kg/s. Options: drop the rack's `CargoTransferAtb`, or keep the fallback as a floor. Not changed: it changes behaviour, so ask Jon first.
+
+### Removing a component recalculates before the part is gone
+
+2026-12-19, job spaceport-shuttlebay-1219. `Entity.RemoveComponent` calls each attribute's `OnComponentUninstallation` before `ComponentInstancesDB.RemoveComponentInstance`. `CargoTransferAtb` and the storage attributes recalculate there (`StorageSpaceProcessor.RecalcVolumeCapacityAndRates`), so they still count the removed part. A colony whose Spaceport is scrapped or destroyed keeps its transfer rate and range, and a ship that loses a cargo hold keeps its capacity, until something else recalculates. Seen in the spaceport-shuttlebay autotest, which now recalculates again after removing Earth's Spaceport. The fix is to run the hooks after the instance is removed, but every attribute's uninstall hook would then see the part already gone. Not changed: ask Jon first.

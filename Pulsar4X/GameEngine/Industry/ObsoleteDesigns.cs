@@ -153,6 +153,16 @@ namespace Pulsar4X.Industry
                     if (ship.GetDataBlob<ShipInfoDB>().Design is { } design)
                         uses.Add(new Use(ship, design, design.UniqueID));
 
+                // A wreck keeps its dead ship's design and parts (docs/plans/wrecks-salvage-spec.md).
+                foreach (var wreck in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Salvage.WreckDB>())
+                {
+                    var db = wreck.GetDataBlob<Pulsar4X.Salvage.WreckDB>();
+                    if (db.Design != null)
+                        uses.Add(new Use(wreck, db.Design, db.Design.UniqueID));
+                    foreach (var part in db.Parts)
+                        AddPart(uses, wreck, part.Design);
+                }
+
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<ComponentInstancesDB>())
                     foreach (var instance in entity.GetDataBlob<ComponentInstancesDB>().AllComponents.Values)
                         AddPart(uses, entity, instance?.Design);

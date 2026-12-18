@@ -47,31 +47,52 @@ namespace Pulsar4X.Storage
         public void ProcessEntity(CargoTransferDB transferDB, int deltaSeconds)
         {
             var transferData = transferDB.TransferData;
-            var transferRange = transferDB.ParentStorageDB.TransferRangeDv_mps;
+            var primary = transferData.PrimaryEntity;
+            var secondary = transferData.SecondaryEntity;
+            var store = transferDB.ParentStorageDB;
+            var self = transferDB.OwningEntity;
+            // Shuttlebay rework 1219: only this end's bays whose own range covers the delta-v work the transfer.
+            // Spaceport rework 1219: between a colony on the ground and orbit each way has its own rate (SurfaceLaunch).
             // Crew plan phase 3: a ship's shuttlebays short of crew move cargo at F² (rate only, not range).
-            double transferRate = transferDB.ParentStorageDB.TransferRate
-                * (transferDB.ParentStorageDB.OwningEntity is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1);
-            double dv_mps = CalcDVDifference_m(transferData.PrimaryEntity, transferData.SecondaryEntity);
-
-
-            double massTransferable = transferRate * deltaSeconds;
-            if(dv_mps > transferRange || massTransferable <=0)
+            var leg = SurfaceLaunch.LegOf(primary, secondary);
+            double crew = self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1;
+            double toSecondary = SurfaceLaunch.EndRate(self!, store, primary, secondary, leg) * crew;
+            double toPrimary = leg.Surface == null ? toSecondary : SurfaceLaunch.EndRate(self!, store, secondary, primary, leg) * crew;
+            if (toSecondary <= 0 && toPrimary <= 0)
                 return;//early out if we're out of range or no more mass to move.
 
             // Work done on a unit that one pass could not pay for is kept for the next pass.
             // Without it a unit heavier than rate x pass length (a 2000 kg prefab on a 3 kg/s ship
             // gets 180 kg a minute) never moved, because only whole units move.
-            massTransferable += transferDB.CarriedWork_kg;
-
-            massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
-            massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable);
+            double heaviestPending;
+            double leftover;
+            if (toSecondary == toPrimary)
+            {
+                double massTransferable = toSecondary * deltaSeconds + transferDB.CarriedWork_kg;
+                massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
+                massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable);
+                heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
+                leftover = massTransferable;
+            }
+            else
+            {
+                // Each way its own budget; the carried work goes with the way that moves (down first).
+                double outward = toSecondary > 0 ? toSecondary * deltaSeconds + transferDB.CarriedWork_kg : 0;
+                double inward = toPrimary > 0 ? toPrimary * deltaSeconds + (toSecondary > 0 ? 0 : transferDB.CarriedWork_kg) : 0;
+                if (outward > 0)
+                    outward -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, outward);
+                if (inward > 0)
+                    inward -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, inward);
+                heaviestPending = Math.Max(toSecondary > 0 ? HeaviestPendingUnit(transferData.EscroHeldInPrimary) : 0,
+                    toPrimary > 0 ? HeaviestPendingUnit(transferData.EscroHeldInSecondary) : 0);
+                leftover = outward + inward;
+            }
 
             // Carry only what could still be part-way into one unit of what is left in escrow.
-            double heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
-            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(massTransferable, 0, heaviestPending) : 0;
+            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(leftover, 0, heaviestPending) : 0;
 
-            UpdateMassFuelAndDeltaV(transferData.PrimaryEntity);
-            UpdateMassFuelAndDeltaV(transferData.SecondaryEntity);
+            UpdateMassFuelAndDeltaV(primary);
+            UpdateMassFuelAndDeltaV(secondary);
 
         }
 
@@ -309,47 +330,14 @@ namespace Pulsar4X.Storage
 
         /// <summary>
         /// Calculates a simplified difference in DeltaV between two enties who have the same parent
-        /// for the purposes of calculating cargo transfer rate
+        /// for the purposes of calculating cargo transfer rate: a Hohmann between their radii, and the climb to orbit when one
+        /// of them is a colony on the parent's surface (<see cref="SurfaceLaunch.LegOf"/>); infinite with no shared parent.
         /// </summary>
         /// <param name="entity1"></param>
         /// <param name="entity2"></param>
         /// <returns></returns>
         public static double CalcDVDifference_m(Entity entity1, Entity entity2)
-        {
-            double dvDif = 0;
-
-            Entity parent;
-            double parentMass;
-            double sgp;
-            double r1;
-            double r2;
-
-            Entity? soi1 = entity1.GetSOIParentEntity();
-            Entity? soi2 = entity2.GetSOIParentEntity();
-
-
-            if(soi1 is not null && soi2 is not null && soi1 == soi2)
-            {
-                parent = soi1;
-                parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
-                sgp = GeneralMath.StandardGravitationalParameter(parentMass);
-
-                (Vector3 pos, Vector3 Velocity) state1 = MoveMath.GetRelativeState(entity1);
-                (Vector3 pos, Vector3 Velocity) state2 = MoveMath.GetRelativeState(entity2);
-                r1 = state1.pos.Length();
-                r2 = state2.pos.Length();
-            }
-            else
-            {
-                //StaticRefLib.EventLog.AddEvent(new Event("Cargo calc failed, entities must have same soi parent"));
-                return double.PositiveInfinity;
-            }
-
-            var hohmann = OrbitalMath.Hohmann(sgp, r1, r2);
-            dvDif = hohmann[0].deltaV.Length() + hohmann[1].deltaV.Length();
-            return dvDif;
-
-        }
+            => SurfaceLaunch.LegOf(entity1, entity2).Dv_mps;
 
 
 
@@ -371,91 +359,30 @@ namespace Pulsar4X.Storage
 
 
         /// <summary>
-        /// Calculates the transfer rate.
+        /// The two ends' combined transfer rate (kg/s, before crew) at a delta-v of <paramref name="dvDifference_mps"/>: each end adds
+        /// its bays whose own range covers it (<see cref="CargoStorageDB.RateAt"/>), as <see cref="ProcessEntity(CargoTransferDB, int)"/>
+        /// works it. Inside both ends' range that is both ends' rate; where only the longer-range end reaches, that end's rate (shuttlebay
+        /// rework 1219: it was the larger of the two rates); beyond both, 0.
         /// </summary>
-        /// <returns>The transfer rate.</returns>
-        /// <param name="dvDifference_mps">Dv difference in m/s</param>
-        /// <param name="from">From.</param>
-        /// <param name="to">To.</param>
-        public static int CalcTransferRate(double dvDifference_mps, CargoStorageDB from, CargoStorageDB to)
-        {
-            //var from = transferDB.CargoFromDB;
-            //var to = transferDB.CargoToDB;
-            var fromDVRange = from.TransferRangeDv_mps;
-            var toDVRange = to.TransferRangeDv_mps;
+        public static double CalcTransferRate(double dvDifference_mps, CargoStorageDB from, CargoStorageDB to)
+            => from.RateAt(dvDifference_mps) + to.RateAt(dvDifference_mps);
 
-            double maxRange;
-            double maxXferAtMaxRange;
-            double bestXferRange_ms = Math.Min(fromDVRange, toDVRange);
-            double maxXferAtBestRange = from.TransferRate + to.TransferRate;
-
-            double transferRate;
-
-            if (from.TransferRangeDv_mps > to.TransferRangeDv_mps)
-            {
-                maxRange = fromDVRange;
-                if (from.TransferRate > to.TransferRate)
-                    maxXferAtMaxRange = from.TransferRate;
-                else
-                    maxXferAtMaxRange = to.TransferRate;
-            }
-            else
-            {
-                maxRange = toDVRange;
-                if (to.TransferRate > from.TransferRate)
-                    maxXferAtMaxRange = to.TransferRate;
-                else
-                    maxXferAtMaxRange = from.TransferRate;
-            }
-
-            if (dvDifference_mps < bestXferRange_ms)
-                transferRate = (int)maxXferAtBestRange;
-            else if (dvDifference_mps < maxRange)
-                transferRate = (int)maxXferAtMaxRange;
-            else
-                transferRate = 0;
-            return (int)transferRate;
-        }
-
-
+        /// <summary>The range both ends reach (the shorter one's) and the combined rate there.</summary>
         public static (double bestDVRange, double bestRate) GetBestRangeRate(Entity from, Entity to)
         {
             var fromdb = from.GetDataBlob<CargoStorageDB>();
             var todb = to.GetDataBlob<CargoStorageDB>();
-            var fromDVRange = fromdb.TransferRangeDv_mps;
-            var toDVRange = todb.TransferRangeDv_mps;
-            double bestXferRange_ms = Math.Min(fromDVRange, toDVRange);
-            double maxXferAtBestRange = fromdb.TransferRate + todb.TransferRate;
-            return (maxXferAtBestRange, bestXferRange_ms);
+            double bestXferRange_ms = Math.Min(fromdb.TransferRangeDv_mps, todb.TransferRangeDv_mps);
+            return (bestXferRange_ms, CalcTransferRate(bestXferRange_ms, fromdb, todb));
         }
 
+        /// <summary>The longest range either end reaches and the rate there (only that end's bays that reach it).</summary>
         public static (double maxDVRange, double lowRate) GetMaxRangeRate(Entity from, Entity to)
         {
             var fromdb = from.GetDataBlob<CargoStorageDB>();
             var todb = to.GetDataBlob<CargoStorageDB>();
-            var fromDVRange = fromdb.TransferRangeDv_mps;
-            var toDVRange = todb.TransferRangeDv_mps;
-            double maxRange;
-            double maxXferAtMaxRange;
-
-            if (fromdb.TransferRangeDv_mps > todb.TransferRangeDv_mps)
-            {
-                maxRange = fromDVRange;
-                if (fromdb.TransferRate > todb.TransferRate)
-                    maxXferAtMaxRange = fromdb.TransferRate;
-                else
-                    maxXferAtMaxRange = todb.TransferRate;
-            }
-            else
-            {
-                maxRange = toDVRange;
-                if (todb.TransferRate > fromdb.TransferRate)
-                    maxXferAtMaxRange = todb.TransferRate;
-                else
-                    maxXferAtMaxRange = fromdb.TransferRate;
-            }
-
-            return(maxRange, maxXferAtMaxRange);
+            double maxRange = Math.Max(fromdb.TransferRangeDv_mps, todb.TransferRangeDv_mps);
+            return (maxRange, CalcTransferRate(maxRange, fromdb, todb));
         }
     }
 }

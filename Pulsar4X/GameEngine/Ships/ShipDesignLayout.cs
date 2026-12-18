@@ -98,19 +98,26 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// The template's own Shape block with the design's property values applied (see <see cref="ShapeDrives"/>: a calibre sets the
+        /// The template's own Shape block (a Thrumbrood organ's organic shape, <see cref="Pulsar4X.Thrumbrood.ThrumbroodShapes"/>) with the design's property values applied (see <see cref="ShapeDrives"/>: a calibre sets the
         /// barrel's width, a magazine its length), or null when it has none (or the template is unknown).
         /// </summary>
         public static ComponentShapeSpec? TemplateShapeOf(ComponentDesign design, ModDataStore? data)
         {
-            if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
-                return null;
-            var shape = template.Shape;
-            if (shape == null || !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
+            var shape = Pulsar4X.Thrumbrood.ThrumbroodShapes.Of(design); // a Thrumbrood organ's organic shape (slice H)
+            if (shape == null)
+            {
+                if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
+                    return null;
+                shape = template.Shape;
+            }
+            // Shuttlebay rework 1219: a shuttlebay's shape is its own shuttles' packing (rows, decks, side by side, a door per column),
+            // from its Shuttle Count and Shuttle Class alone, never from the hull it is in.
+            var pack = shape != null && shape.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design) : null;
+            if (shape == null || pack == null && !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
                 return shape;
             if (ResolvedShapes.TryGetValue(design, out var cached) && ReferenceEquals(cached.Source, shape))
                 return cached.Resolved;
-            var resolved = ShapeDrives.Resolve(shape, ShapeDrives.LookupOf(design));
+            var resolved = pack != null ? pack.Shape(shape) : ShapeDrives.Resolve(shape, ShapeDrives.LookupOf(design));
             ResolvedShapes.AddOrUpdate(design, new ResolvedShape { Source = shape, Resolved = resolved });
             return resolved;
         }
@@ -151,6 +158,8 @@ namespace Pulsar4X.Ships
         public static (double LengthM, double WidthM, double HeightM) OwnSizeOf(ComponentDesign design, ModDataStore? data)
         {
             var shape = SizingShapeOf(design, data);
+            if (ShuttlebayPackOf(design, shape) is { } pack)
+                return (pack.LengthM, pack.WidthM, pack.HeightM);
             bool thruster = design.HasAttribute<NewtonionThrustAtb>();
             var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
             return Pulsar4X.Damage.ZoneSolids.OwnSize(shape, forms, OwnVolumeOf(design, shape, forms));
@@ -161,7 +170,14 @@ namespace Pulsar4X.Ships
         /// volume too, walls and all; what it holds fills part of its contents zone (<see cref="Pulsar4X.Damage.ShipSceneBuilder"/>).
         /// </summary>
         public static double OwnVolumeOf(ComponentDesign design, ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms)
-            => Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
+            => ShuttlebayPackOf(design, shape) is { } pack ? pack.SolidVolumeM3(shape) : Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
+
+        /// <summary>
+        /// The shuttle packing of a shuttlebay laid out by its packed shape (<paramref name="shape"/> spans the beam), else null. Its
+        /// solids hold <see cref="Pulsar4X.Storage.ShuttlebayPack.SolidVolumeM3"/> so they stand the bay's height (shuttlebay rework 1219).
+        /// </summary>
+        static Pulsar4X.Storage.ShuttlebayPack? ShuttlebayPackOf(ComponentDesign design, ComponentShapeSpec shape)
+            => shape.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design) : null;
 
         /// <summary>What a component is for, from its attributes. The first match wins, in the order below.</summary>
         public static CoreCategory CategoryOf(ComponentDesign design)
@@ -244,7 +260,24 @@ namespace Pulsar4X.Ships
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
                 SpansBeam = own?.Placement.SpansBeam ?? false,
+                BayDoors = own != null ? (own.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design)?.Doors() : null) ?? BayDoorsOf(own, length) : null,
             };
+        }
+
+        /// <summary>
+        /// The doors of <paramref name="shape"/>: its door zones (ids starting "bay-doors", on its port or starboard side), or, with
+        /// none and <see cref="ShapePlacement.SideDoors"/>, a cargo hatch each side in its wall (<see cref="BayDoorSpans.CargoDoors"/>,
+        /// <see cref="BayDoorSpans.CargoDoorWidthM"/> wide in the middle of its <paramref name="lengthM"/>); null when it has none.
+        /// </summary>
+        public static IReadOnlyList<BayDoorInput>? BayDoorsOf(ComponentShapeSpec shape, double lengthM = 0)
+        {
+            var doors = shape.Zones
+                .Where(z => BayDoorSpans.IsDoorZone(z.Id) && z.Side is ShapeSide.Port or ShapeSide.Starboard && z.W > 0)
+                .Select(z => new BayDoorInput(z.Id, z.Side == ShapeSide.Port ? 1 : -1, z.X, z.X + z.W, z.H))
+                .ToList();
+            if (doors.Count == 0 && shape.Placement.SideDoors)
+                doors.AddRange(BayDoorSpans.CargoDoors(lengthM));
+            return doors.Count > 0 ? doors : null;
         }
 
         /// <summary>Every slot of the design, row by row, with the ids <see cref="ShipFactory.CreateShip"/> gives.</summary>
@@ -269,8 +302,9 @@ namespace Pulsar4X.Ships
             var style = StyleFor(design);
             var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
             {
-                { Pinned: true } => s with { Pinned = true },
-                { Held: true } => s with { Held = true },
+                { Pinned: true } p => s with { Pinned = true, Ventral = p.Ventral },
+                { Held: true } p => s with { Held = true, Ventral = p.Ventral },
+                { Ventral: true } => s with { Ventral = true },
                 _ => s,
             }).ToList();
             var hull = HullFor(design, style);
@@ -329,7 +363,8 @@ namespace Pulsar4X.Ships
         {
             var slot = layout.Find(slotId);
             var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
-            if (slot == null || input == null || input.MountedOnSlotId != null || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal)
+            if (slot == null || input == null || input.MountedOnSlotId != null || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal
+                || slot.Ventral)
                 return null;
             var validator = new LayoutValidator();
             var now = validator.Validate(layout, inputs, style).Errors;
@@ -367,7 +402,8 @@ namespace Pulsar4X.Ships
             var kind = LayoutRules.ClassifyKind(input);
             double inside = kind == LayoutMountKind.Straddle ? settings.StraddleInsideFraction : 0;
             var kinds = inputs.GroupBy(i => i.SlotId).ToDictionary(g => g.Key, g => LayoutRules.ClassifyKind(g.First()), StringComparer.Ordinal);
-            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId).ToList();
+            // A ventral panel hangs under the hull, out of the way of the plan's outer parts.
+            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId && !o.Ventral).ToList();
             var parts = others.Select(o =>
             {
                 var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
@@ -383,6 +419,9 @@ namespace Pulsar4X.Ships
                     ? LayoutRules.ArcPolygon(x.o.RectM, arc, x.o.TiltDeg) : null)
                 .OfType<Polygon2>()
                 .ToList();
+
+            // Open bay doors, which it must stay off (job bay-doors-1218).
+            var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM).Where(d => d.SlotId != slotId && d.SlotId != twinId).ToList();
 
             var seen = new HashSet<(long, long, int)>();
             int fullChecks = 0;
@@ -423,7 +462,8 @@ namespace Pulsar4X.Ships
                 if (twin != null && (Math.Abs(rect.Centre.Y) < rect.Width / 2 || Math.Sign(rect.Centre.Y) != Math.Sign(at.Y)))
                     continue;
                 if (others.Any(o => o.RectM.OverlapArea(rect) > settings.AreaToleranceM2 && slot.MountedOnSlotId != o.SlotId)
-                    || otherArcs.Any(a => a.IntersectionArea(rect) > settings.AreaToleranceM2))
+                    || otherArcs.Any(a => a.IntersectionArea(rect) > settings.AreaToleranceM2)
+                    || BayDoorSpans.Blocked(rect, doors, settings.AreaToleranceM2).Any())
                     continue;
                 var arc = LayoutRules.EffectiveArc(input, kind, rect, face, settings);
                 double? tilt = arc == null ? 0 : tilts.Cast<double?>().FirstOrDefault(t =>
@@ -537,7 +577,7 @@ namespace Pulsar4X.Ships
                 RectM = rect,
                 RotationDeg = rotationDeg,
                 TiltDeg = tiltDeg ?? slot.TiltDeg,
-                Side = LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
+                Side = slot.Ventral ? SlotSide.Outside : LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
                 Pinned = true,
                 Held = false,
             };
@@ -562,7 +602,8 @@ namespace Pulsar4X.Ships
             var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
             foreach (var input in inputs)
                 kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
-            var parts = layout.Slots.Select(s =>
+            // A ventral panel hangs under the hull and is left out of the armour.
+            var parts = layout.Slots.Where(s => !s.Ventral).Select(s =>
             {
                 // A slot the design no longer has is left out of the armour.
                 var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
@@ -574,12 +615,13 @@ namespace Pulsar4X.Ships
             var skin = style.SpacedArmor && style.SpacedArmorGapM > 0
                 ? HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, style.SpacedArmorGapM, layout.Ends)
                 : null;
-            return layout with
+            var wrapped = layout with
             {
                 ArmorOutlineM = outline,
                 SpacedArmorOutlineM = skin,
-                Slots = layout.Slots.Select(s => s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
+                Slots = layout.Slots.Select(s => s.Ventral ? s : s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
             };
+            return VentralMounts.Settle(wrapped, hull, style);
         }
 
         /// <summary>How many times a drop snaps and lays out again, at most, before it settles.</summary>
@@ -653,6 +695,31 @@ namespace Pulsar4X.Ships
                 foreach (var deck in twinDecks)
                     design.PinSlot(deck.SlotId, x, -y, deck.RotationDeg);
             }
+            return true;
+        }
+
+        /// <summary>
+        /// Job solar-panels-1219: the Ship Designer's mount switch. Solar panel <paramref name="slotId"/> (and, with
+        /// <paramref name="mirror"/>, its mirror twin, <see cref="MirrorTwinOf"/>) is mounted ventrally, under the hull, or back on the
+        /// sides (<see cref="ShipDesign.SetVentralSlots"/>); the other panels keep their mounts. False when the design has no layout,
+        /// no such slot, the slot may not mount ventrally, or it is mounted that way already.
+        /// </summary>
+        public static bool MountVentral(ShipDesign design, string slotId, bool ventral, ModDataStore? data, bool mirror = true)
+        {
+            var slot = design.Layout?.Find(slotId);
+            var component = slot != null ? design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design : null;
+            if (slot == null || component == null || slot.Ventral == ventral || !LayoutRules.CanMountVentral(SlotInput(slotId, component, data)))
+                return false;
+            var ids = design.Layout!.Slots.Where(s => s.Ventral).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            string? twin = mirror ? MirrorTwinOf(design.Layout, slotId) : null;
+            foreach (var id in new[] { slotId, twin }.OfType<string>())
+            {
+                if (ventral)
+                    ids.Add(id);
+                else
+                    ids.Remove(id);
+            }
+            design.SetVentralSlots(ids, data);
             return true;
         }
 

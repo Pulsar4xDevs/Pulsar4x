@@ -159,5 +159,19 @@ namespace Pulsar4X.Events
         /// <summary>A doom asteroid's debris cloud passed its target, with a capped meteor shower if any of it fell (<see cref="Pulsar4X.DoomAsteroid.DebrisCloudProcessor"/>).</summary>
         DoomMeteorShower,
         #endregion
+
+        #region Wrecks and salvage (appended so saved ordinals stay put)
+        /// <summary>A ship was wrecked: it left a wreck, and maybe lifeboats (<see cref="Pulsar4X.Salvage.Wrecks.WreckAndDestroy"/>).</summary>
+        ShipWrecked,
+        /// <summary>A wreck broke up: shot to pieces, decayed or stripped bare (<see cref="Pulsar4X.Salvage.Wrecks"/>).</summary>
+        WreckBrokenUp,
+        /// <summary>Salvage work: parts and materials recovered, a hull claimed, crew rescued or taken prisoner, a part studied (<see cref="Pulsar4X.Salvage.SalvageOps"/>).</summary>
+        SalvageReport,
+        #endregion
+
+        #region Thrumbrood (appended so saved ordinals stay put)
+        /// <summary>The Thrumbrood learned to grow a jump organ or a reactor organ from a part they ate (<see cref="Pulsar4X.Thrumbrood.ThrumbroodProcessor"/>).</summary>
+        ThrumbroodHarvest,
+        #endregion
     }
 }

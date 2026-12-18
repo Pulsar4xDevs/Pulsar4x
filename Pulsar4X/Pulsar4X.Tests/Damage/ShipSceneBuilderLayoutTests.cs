@@ -337,18 +337,25 @@ public class ShipSceneBuilderLayoutTests
         double perimeter = 0;
         for (int i = 0; i < outline.Vertices.Count; i++)
             perimeter += (outline.Vertices[(i + 1) % outline.Vertices.Count] - outline.Vertices[i]).Length;
-        // A shuttlebay's doors cut through the armour: no armour over them.
+        // A shuttlebay's or a cargo hold's doors cut through the armour: no armour over them (job bay-doors-1218: whatever the
+        // edges beside them, each cut over the door's span on its side).
         var v = outline.Vertices;
-        var doors = scene.Geometry3D!.Modules.Where(m => m.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
-        // (job component-shapes: the door keeps its own shape, inside the gap, so it is matched by the straight edge on its side
-        // that covers its whole span, as the builder cuts it.)
-        double doorsM = doors.Where(d => Enumerable.Range(0, v.Count).Any(i =>
+        var data = _game.StartingGameData;
+        var doors = BayDoorSpans.Of(design.Layout!, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+        double doorsM = 0;
+        for (int i = 0; i < v.Count; i++)
         {
             var p = v[i];
             var q = v[(i + 1) % v.Count];
-            return Math.Abs(p.Y - q.Y) <= 1e-9 && p.Y * d.CenterM.Y > 0 && Math.Min(p.X, q.X) <= d.CenterM.X - d.HalfExtentsM.X + 1e-9
-                && Math.Max(p.X, q.X) >= d.CenterM.X + d.HalfExtentsM.X - 1e-9;
-        })).Sum(d => 2 * d.HalfExtentsM.X);
+            if (Math.Abs(q.X - p.X) < 1e-12)
+                continue;
+            foreach (var d in doors.Where(d => d.Side * p.Y >= 0 && d.Side * q.Y >= 0 && (p.Y != 0 || q.Y != 0)))
+            {
+                double lo = Math.Max(Math.Min(p.X, q.X), d.MinX), hi = Math.Min(Math.Max(p.X, q.X), d.MaxX);
+                if (hi > lo)
+                    doorsM += (q - p).Length * (hi - lo) / Math.Abs(q.X - p.X);
+            }
+        }
         Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo((perimeter - doorsM) * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
         Assert.That(scene.Geometry3D!.Plates, Has.Count.GreaterThanOrEqualTo(outline.Vertices.Count), "a 3D plate per outline edge (an edge beside a door in pieces)");
     }

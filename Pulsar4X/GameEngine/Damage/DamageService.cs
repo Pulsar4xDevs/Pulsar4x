@@ -991,7 +991,8 @@ public sealed class DamageQueue
     {
         // A doom asteroid is not a ship: its hits go to its impact-site scene when the queue resolves. Nor is a missile: a beam or
         // gun hit on one goes to its own damage body (MissileDamage).
-        if ((ship.HasDataBlob<DoomAsteroid.DoomsdayAsteroidDB>() || Weapons.MissileDamage.IsMissile(ship)) && events.Count > 0)
+        // Nor is a wreck: forced fire on one cuts its hull and parts away (Salvage.Wrecks.Hit).
+        if ((ship.HasDataBlob<DoomAsteroid.DoomsdayAsteroidDB>() || Weapons.MissileDamage.IsMissile(ship) || Salvage.Wrecks.IsWreck(ship)) && events.Count > 0)
         {
             _bodyHits.Add((ship, events, attacker, source, onApplied));
             return;
@@ -1025,7 +1026,9 @@ public sealed class DamageQueue
                 continue;
             var applied = Weapons.MissileDamage.IsMissile(body)
                 ? Weapons.MissileDamage.ApplyHits(body, events, attacker, source)
-                : DoomAsteroid.DoomAsteroidDamage.Apply(body, events, attacker, source);
+                : Salvage.Wrecks.IsWreck(body)
+                    ? Salvage.Wrecks.Hit(body, events)
+                    : DoomAsteroid.DoomAsteroidDamage.Apply(body, events, attacker, source);
             onApplied?.Invoke(applied);
         }
     }

@@ -486,6 +486,9 @@ namespace Pulsar4X.Client
             bool open = ImGui.TreeNodeEx($"{fleet.Name}###nav-fleet-{fleet.Id}", flags);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left) && !ImGui.IsItemToggledOpen())
             {
+                var ship = fleet.Ships.FirstOrDefault(s => s.Id == fleet.FlagshipId) ?? fleet.Ships.OrderBy(s => s.Name).FirstOrDefault();
+                if (ship != null && !string.IsNullOrEmpty(ship.SystemId))
+                    Navigation.Focus(ship.Id, ship.SystemId);
                 FleetWindow.GetInstance().SelectFleet(fleet.Id);
                 FleetWindow.GetInstance().SetActive(true);
             }

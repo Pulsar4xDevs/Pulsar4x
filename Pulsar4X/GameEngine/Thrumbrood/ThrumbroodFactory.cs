@@ -11,8 +11,8 @@ using Pulsar4X.Ships;
 namespace Pulsar4X.Thrumbrood;
 
 /// <summary>
-/// Makes the Thrumbrood faction, its larvae and its queens (docs/plans/thrumbrood.md). Nothing calls this from a
-/// scenario yet, so a normal game has no Thrumbrood.
+/// Makes the Thrumbrood faction, its larvae and its queens (docs/plans/thrumbrood.md). A scenario start seeds them through
+/// <see cref="ThrumbroodStart"/>.
 /// </summary>
 public static class ThrumbroodFactory
 {
@@ -50,18 +50,30 @@ public static class ThrumbroodFactory
     {
         var factionDB = faction.GetDataBlob<ThrumbroodFactionDB>();
         var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns[factionDB.LarvaDesignId];
-        factionDB.Born++;
-        var larva = ShipFactory.CreateShip(design, faction, parentBody, factionDB.Settings.LarvaDesignName + " " + factionDB.Born);
+        var system = parentBody.Manager!;
+        string place = (system as StarSystem)?.NameDB?.DefaultName ?? system.ManagerID;
+        int born = factionDB.NextBorn(system.ManagerID);
+        var larva = ShipFactory.CreateShip(design, faction, parentBody, $"{factionDB.Settings.LarvaDesignName} {place}-{born}");
         var db = new ThrumbroodDB { LastStepAt = larva.StarSysDateTime };
         larva.SetDataBlob(db);
-        ThrumbroodGrowth.FireTrigger(db, factionDB.Settings, 1);
+        ThrumbroodGrowth.FireTrigger(factionDB, db, 1);
         ThrumbroodOrgans.Sync(larva, db, factionDB.Settings);
         ThrumbroodBody.Step(larva, db, factionDB.Settings); // its own body, from birth
         return larva;
     }
 
+    /// <summary>Grows the creature to the start of the last stage, firing every trigger on the way (a queen is always full size).</summary>
+    public static void GrowToFullSize(Entity creature)
+    {
+        var db = creature.GetDataBlob<ThrumbroodDB>();
+        var settings = FactionDBOf(creature).Settings;
+        double need = settings.StageThresholds_kg[settings.StageCount - 1] - db.GrowthMass_kg;
+        if (need > 0)
+            ThrumbroodGrowth.Grow(creature, need);
+    }
+
     /// <summary>
-    /// A new queen around <paramref name="parentBody"/>. Refused (an exception) when the faction already has a queen in
+    /// A new queen around <paramref name="parentBody"/>, grown to the last stage first (Q15). Refused (an exception) when the faction already has a queen in
     /// that system.
     /// </summary>
     public static Entity SeedQueen(Entity faction, Entity parentBody)
@@ -69,6 +81,7 @@ public static class ThrumbroodFactory
         if (QueenIn(parentBody.Manager!, faction.Id) != null)
             throw new InvalidOperationException("This system already has a Thrumbrood queen.");
         var queen = SpawnLarva(faction, parentBody);
+        GrowToFullSize(queen); // Q15: a placed queen is full size, every trigger fired
         TryMakeQueen(queen, queen.StarSysDateTime);
         return queen;
     }
@@ -96,6 +109,14 @@ public static class ThrumbroodFactory
         db.QueenGrowthStartedAt = null;
         db.LastStepAt = at;
         db.NextSpawnAt = at + TimeSpan.FromDays(settings.SpawnInterval_days);
+        // A jump organ (slice D) goes with the ability: she never jumps.
+        var jumpOrgan = db.Organs.FirstOrDefault(o => o.Id == ThrumbroodGrowth.JumpOrgan);
+        if (jumpOrgan != null)
+        {
+            if (ThrumbroodOrgans.ComponentOf(creature, jumpOrgan) is { } part)
+                creature.RemoveComponent(part);
+            db.Organs.Remove(jumpOrgan);
+        }
         if (creature.HasDataBlob<JumpDriveAbilityDB>())
             creature.RemoveDataBlob<JumpDriveAbilityDB>();
         return true;

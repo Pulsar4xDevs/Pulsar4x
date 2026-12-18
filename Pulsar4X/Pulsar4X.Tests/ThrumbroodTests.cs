@@ -46,11 +46,12 @@ public class ThrumbroodTests
 
     [TestCase(EarlyTech)]
     [TestCase(WarpTechStart)]
-    public void ANormalScenario_HasNoThrumbrood(string scenario)
+    public void ANormalScenario_HasTheThrumbroodFaction_ButNoCreatureUntilItsNestIsBuilt(string scenario)
     {
+        // The nest is seeded when its procedural system is built (ThrumbroodStart; QuickstartCanopusThrumbroodTests).
         var game = GameSetup.NewFromScenario("Data", scenario, 1800).Game;
         Assert.That(game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ThrumbroodDB>()), Is.Empty);
-        Assert.That(game.Factions.Values.Where(f => f.HasDataBlob<ThrumbroodFactionDB>()), Is.Empty);
+        Assert.That(game.Factions.Values.Where(f => f.HasDataBlob<ThrumbroodFactionDB>()).ToList(), Has.Count.EqualTo(1));
     }
 
     // ----- growth and the evolution triggers -----
@@ -102,7 +103,7 @@ public class ThrumbroodTests
         ThrumbroodGrowth.Grow(larva, 1_000_000);
         Assert.That(Db(larva).Stage, Is.EqualTo(12));
         Assert.That(Db(larva).Organs.Count, Is.EqualTo(12), "no organ past the last stage");
-        Assert.That(ThrumbroodGrowth.FireTrigger(Db(larva), s.Settings, 5), Is.False, "a fired trigger does not fire again");
+        Assert.That(ThrumbroodGrowth.FireTrigger(s.Brood.GetDataBlob<ThrumbroodFactionDB>(), Db(larva), 5), Is.False, "a fired trigger does not fire again");
         Assert.That(Db(larva).Organs.Count, Is.EqualTo(12));
     }
 
@@ -212,9 +213,10 @@ public class ThrumbroodTests
     {
         var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0, MaxPerSystem = 4 });
         var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        double grown = Db(queen).GrowthMass_kg;
         ThrumbroodGrowth.Grow(queen, 10 * s.Settings.SpawnMassCost_kg);
-        Assert.That(Db(queen).Stage, Is.EqualTo(1), "a queen's meal goes to spawning, not her growth");
-        Assert.That(Db(queen).GrowthMass_kg, Is.EqualTo(0));
+        Assert.That(Db(queen).Stage, Is.EqualTo(s.Settings.StageCount), "a queen's meal goes to spawning, not her growth");
+        Assert.That(Db(queen).GrowthMass_kg, Is.EqualTo(grown));
 
         for (int day = 1; day <= 10; day++)
             ThrumbroodProcessor.Step(s.System, s.Day(day));

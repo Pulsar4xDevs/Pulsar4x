@@ -47,6 +47,7 @@ namespace Pulsar4X.Client
         //sphere of influance radius, if the entity is outside this, then this is affected by the parent (or other) gravitational body
         double _soiWorldRadius_m;
         double _soiWorldRadius_AU;
+        const float MaxCircleRadius = 20000;
         float _soiViewRadius;
         //this is the size of the planet that we're trying to orbit,
         //if the entity is inside this... currently nothing happens,
@@ -306,17 +307,21 @@ namespace Pulsar4X.Client
             //DrawPrimitive.DrawEllipse(rendererPtr, ViewScreenPos.x, ViewScreenPos.y, _soiViewRadius, _soiViewRadius);
 
 
-            var soipnts = CreatePrimitiveShapes.BresenhamCircle(0, 0, (int)_soiViewRadius);
-
-            //SDL.SDL_RenderDrawPoints(rendererPtr, soipnts.ToArray(), soipnts.Count);
-            var lasty = 0;
-            for (int i = 0; i < soipnts.Count ; i+=2)
+            // Zoomed in close, the circles are millions of pixels across and their point lists run out of memory.
+            if (_soiViewRadius < MaxCircleRadius)
             {
-                var x = soipnts[i].X;
-                var y = soipnts[i].Y;
-                if(y != lasty)
-                    SDL.RenderLine(rendererPtr, ViewScreenPos.X -x, ViewScreenPos.Y -y, ViewScreenPos.X + x, ViewScreenPos.Y - y);
-                lasty = y;
+                var soipnts = CreatePrimitiveShapes.BresenhamCircle(0, 0, (int)_soiViewRadius);
+
+                //SDL.SDL_RenderDrawPoints(rendererPtr, soipnts.ToArray(), soipnts.Count);
+                var lasty = 0;
+                for (int i = 0; i < soipnts.Count ; i+=2)
+                {
+                    var x = soipnts[i].X;
+                    var y = soipnts[i].Y;
+                    if(y != lasty)
+                        SDL.RenderLine(rendererPtr, ViewScreenPos.X -x, ViewScreenPos.Y -y, ViewScreenPos.X + x, ViewScreenPos.Y - y);
+                    lasty = y;
+                }
             }
 
 
@@ -337,10 +342,13 @@ namespace Pulsar4X.Client
             //Planet Filled Circle
             SDL.SetRenderDrawColor(rendererPtr, 100, 0, 0, 255);
             DrawPrimitive.DrawEllipse(rendererPtr, ViewScreenPos.X, ViewScreenPos.Y, _targetViewRadius, _targetViewRadius);
-            var plntPts = CreatePrimitiveShapes.BresenhamCircle(ViewScreenPos.X, ViewScreenPos.Y, (int)_targetViewRadius);
-            for (int i = 0; i < plntPts.Count -1; i++)
+            if (_targetViewRadius < MaxCircleRadius)
             {
-                SDL.RenderLine(rendererPtr, plntPts[i].X, plntPts[i].Y, plntPts[i + 1].X, plntPts[i + 1].Y);
+                var plntPts = CreatePrimitiveShapes.BresenhamCircle(ViewScreenPos.X, ViewScreenPos.Y, (int)_targetViewRadius);
+                for (int i = 0; i < plntPts.Count -1; i++)
+                {
+                    SDL.RenderLine(rendererPtr, plntPts[i].X, plntPts[i].Y, plntPts[i + 1].X, plntPts[i + 1].Y);
+                }
             }
 
             /*

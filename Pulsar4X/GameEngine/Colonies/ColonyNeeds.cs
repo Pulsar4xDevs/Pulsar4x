@@ -571,7 +571,7 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to
         /// <see cref="LocalWaterCap"/>. A water stock rule's Make is not filled for free; industry or the market fills
-        /// that. Earth's farms and refineries (Space-Crete) draw from
+        /// that. Earth's farms and refineries (Concrete) draw from
         /// it; an Ice Mine is only needed for more. Returns kg added.
         /// </summary>
         public static long LocalWaterDays(Entity colony, int days)

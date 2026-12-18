@@ -9,6 +9,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Tests;
 
@@ -85,12 +86,16 @@ public class DoomAsteroidImpactScenarioTests
         game.Damage.ResetEngines();
         created.System.IncrementExternalObserver(priority: true);
         var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
-        Assert.That(created.System.HasSensorContact(created.Faction.Id, rock.Id), Is.False, "the start marks it detected, not seen");
+        // The start marks it detected, so it is tracked (a contact) from the start; the home sensors' own returns show they see it.
+        Assert.That(created.System.HasSensorContact(created.Faction.Id, rock.Id), Is.True, "the start's detection tracks it");
+        var home = created.Faction.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid && c.HasDataBlob<SensorAbilityDB>());
+        bool Seen() => home.GetDataBlob<SensorAbilityDB>().CurrentContacts?.Any(c => c.Item1.Id == rock.Id && c.Item2.SignalStrength_W > 0) == true;
+        Assert.That(Seen(), Is.False, "the start marks it detected, not seen");
 
         var limit = game.TimePulse.GameGlobalDateTime.AddHours(4);
-        while (!created.System.HasSensorContact(created.Faction.Id, rock.Id) && game.TimePulse.GameGlobalDateTime < limit)
+        while (!Seen() && game.TimePulse.GameGlobalDateTime < limit)
             game.TimePulse.TimeStep(limit);
 
-        Assert.That(created.System.HasSensorContact(created.Faction.Id, rock.Id), Is.True, "a sensor contact within 4 hours, about 3 days before impact");
+        Assert.That(Seen(), Is.True, "the home sensors see its reflection within 4 hours, about 3 days before impact");
     }
 }

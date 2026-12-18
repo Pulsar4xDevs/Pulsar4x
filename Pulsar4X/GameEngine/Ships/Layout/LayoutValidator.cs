@@ -43,6 +43,8 @@ public enum LayoutIssueCode
     UnknownSlot,
     /// <summary>Two placements share a slot id.</summary>
     DuplicateSlot,
+    /// <summary>An outer part (a gun, sensor, solar panel or anything else through or outside the armour) stands over a bay door.</summary>
+    BlocksBayDoor,
 
     // Soft warnings.
     /// <summary>A more protected internal slot sits shallower than a less protected one.</summary>
@@ -135,6 +137,15 @@ public sealed class LayoutValidator
             }
 
             var kind = LayoutRules.ClassifyKind(slotInput);
+            // Job solar-panels-1219: a ventral panel hangs under the hull; it has no face of the plan, and only must stay below the belly.
+            if (slot.Ventral)
+            {
+                if (!LayoutRules.CanMountVentral(slotInput))
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel may mount ventrally.");
+                else if (VentralMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
+                    Report(LayoutIssueCode.BuriedSolar, slot.SlotId, "Ventral solar panel reaches up into the hull.");
+                continue;
+            }
             double inside = outline.IntersectionArea(rect);
             if (kind == LayoutMountKind.Internal)
             {
@@ -180,6 +191,9 @@ public sealed class LayoutValidator
                         || string.Equals(other.MountedOnSlotId, slot.SlotId, StringComparison.Ordinal)
                         || string.Equals(slot.MountedOnSlotId, other.SlotId, StringComparison.Ordinal))
                         continue;
+                    // A ventral panel wholly under the armour is in the hull's shadow, below any side part's arc.
+                    if (other.Ventral && VentralMounts.UnderHull(outline, other.RectM))
+                        continue;
                     if (region.IntersectionArea(other.RectM) > areaTol)
                         blockers.Add(other.SlotId);
                 }
@@ -202,6 +216,22 @@ public sealed class LayoutValidator
                 // Parts in decks share a footprint at different heights.
                 if (a.RectM.OverlapArea(b.RectM) > areaTol && a.SharesHeightWith(b, distTol))
                     Report(LayoutIssueCode.OverlappingSlots, a.SlotId, $"Slot '{a.SlotId}' overlaps slot '{b.SlotId}'.");
+            }
+        }
+
+        // Job bay-doors-1218: nothing through or outside the armour stands over a bay door that opens through it.
+        var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM);
+        if (doors.Count > 0)
+        {
+            foreach (var slot in byId.Values)
+            {
+                if (!inputById.TryGetValue(slot.SlotId, out var slotInput) || LayoutRules.ClassifyKind(slotInput) == LayoutMountKind.Internal)
+                    continue;
+                // A ventral panel wholly under the armour hangs below the hull's side doors.
+                if (slot.Ventral && VentralMounts.UnderHull(outline, slot.RectM))
+                    continue;
+                foreach (var door in BayDoorSpans.Blocked(slot.RectM, doors, areaTol).Where(d => d.SlotId != slot.SlotId).Take(1))
+                    Report(LayoutIssueCode.BlocksBayDoor, slot.SlotId, $"Slot stands over the bay door of '{door.SlotId}'.");
             }
         }
 

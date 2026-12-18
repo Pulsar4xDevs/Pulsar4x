@@ -24,6 +24,26 @@ public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte H
     public const byte Hull = 255;
 
     /// <summary>
+    /// The part of a closed bay door's triangle (shuttlebay rework 1219): armour, drawn as the hull, set a little in from the skin.
+    /// The map draws these unless the ship's shuttles are flying.
+    /// </summary>
+    public const byte DoorClosed = 247;
+
+    /// <summary>The part of an open bay door leaf's triangle: drawn as the hull while the ship's shuttles fly, instead of <see cref="DoorClosed"/>.</summary>
+    public const byte DoorOpen = 246;
+
+    /// <summary>Whether a triangle of <paramref name="part"/> is drawn with the doors <paramref name="doorsOpen"/>.</summary>
+    public static bool Shown(byte part, bool doorsOpen) => part switch
+    {
+        DoorClosed => !doorsOpen,
+        DoorOpen => doorsOpen,
+        _ => true,
+    };
+
+    /// <summary>Whether a part is the hull or a door (both in the armour's colour).</summary>
+    public static bool IsArmour(byte part) => part is Hull or DoorClosed or DoorOpen;
+
+    /// <summary>
     /// The exhaust nozzles of the design's engines, ship frame like the meshes: where each plume leaves and which way it points.
     /// Empty when the design has none. The map draws a plume from each while the engines fire.
     /// </summary>
@@ -34,15 +54,41 @@ public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte H
     /// through their doors while the ship moves cargo.
     /// </summary>
     public IReadOnlyList<ShuttleBay> ShuttleBays { get; init; } = System.Array.Empty<ShuttleBay>();
+
+    /// <summary>
+    /// Shuttlebay rework 1219: where a visiting shuttle hovers to unload, ship frame: right outside each cargo hold's hatch
+    /// (<see cref="DockingPoint.Fuel"/> false) and beside each fuel tank (true). Empty when the design has none.
+    /// </summary>
+    public IReadOnlyList<DockingPoint> DockingPoints { get; init; } = System.Array.Empty<DockingPoint>();
 }
+
+/// <summary>
+/// A spot a visiting cargo shuttle hovers at to unload (<see cref="ShipMapModel.DockingPoints"/>), in a model's frame (metres): just
+/// outside a cargo hatch or a fuel tank on the port (<paramref name="Side"/> +1) or starboard (-1) side.
+/// </summary>
+public sealed record DockingPoint(double X, double Y, double Z, int Side, bool Fuel);
 
 /// <summary>
 /// A shuttlebay laid across the ship (a door on each side), in a model's frame (metres): the bay's centre
 /// (<paramref name="X"/>, <paramref name="Y"/>, <paramref name="Z"/>), its length along the ship, width across it and height,
 /// <paramref name="DoorY"/> the hull's outer face beside it (|Y| of the doors), its volume (m³) and its design's transfer rate (kg/s).
+/// Shuttlebay rework 1219: how many shuttles it carries and of which class (1 Light, 2 Standard, 3 Long-range; 0 for a bay with
+/// no shuttles of its own, a colony crate), each shuttle's length, its doors' size, and the X of each door column along the ship.
 /// </summary>
 public sealed record ShuttleBay(double X, double Y, double Z, double LengthM, double WidthM, double HeightM, double DoorY, double VolumeM3,
-    double RateKgS);
+    double RateKgS)
+{
+    public int ShuttleCount { get; init; }
+    public int ShuttleClass { get; init; }
+    /// <summary>A shuttle's length, metres (0: worked out from the bay's volume, as before).</summary>
+    public double ShuttleLengthM { get; init; }
+    public double DoorWidthM { get; init; }
+    public double DoorHeightM { get; init; }
+    /// <summary>Decks of shuttles (door leaves stacked in each door column).</summary>
+    public int Decks { get; init; } = 1;
+    /// <summary>The middle of each door column along the ship (X, model frame), aft to fore; empty: the bay's middle.</summary>
+    public IReadOnlyList<double> DoorXs { get; init; } = System.Array.Empty<double>();
+}
 
 /// <summary>
 /// One engine's exhaust nozzle, in a model's frame (metres): the centre of its lip (<paramref name="X"/>, <paramref name="Y"/>,

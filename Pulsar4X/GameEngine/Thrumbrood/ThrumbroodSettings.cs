@@ -67,7 +67,10 @@ public class ThrumbroodSettings
     /// <summary>Most Thrumbrood of one faction in one system, the queen included.</summary>
     public int MaxPerSystem = 30;
 
-    /// <summary>Days a candidate takes to grow into a queen in a system that has none.</summary>
+    /// <summary>
+    /// Q20 fallback: a candidate not yet at the last stage this many days after she was picked is grown to it at once and crowned, so a
+    /// system short of food is not left without a queen for ever. Before slice G this crowned her at whatever stage she had.
+    /// </summary>
     public double NewQueenGrowth_days = 365;
 
     /// <summary>Body density (kg/m³), for the creature's volume from its mass.</summary>
@@ -98,6 +101,9 @@ public class ThrumbroodSettings
         { "spine-launcher", "railgun" },
         { "heat-vents", "point-defence-mount" },
         { "resonance-crown", "laser-weapon" },
+        // slice D: organs grown from what the creatures ate
+        { "jump-organ", "jump-drive" },
+        { "reactor-organ", "reactor" },
     };
 
     /// <summary>Solar organ: panel area per kg of organ (m²/kg). Output scales with it.</summary>
@@ -277,6 +283,94 @@ public class ThrumbroodSettings
 
     /// <summary>Q15: nothing heals while a hostile armed ship is within this range (km). Shared with eating wrecks (slice D).</summary>
     public double WreckSafeRange_km = 1_000;
+
+    // ----- slice D: wrecks, eating and harvesting -----
+
+    /// <summary>Hours <see cref="NewOrganMass_kg"/> of mandibles take to eat a tonne of wreck; more mandibles eat faster.</summary>
+    public double WreckEatTime_hours = 24;
+
+    /// <summary>Growth (kg) from each kg of a wreck eaten (more than rock).</summary>
+    public double WreckGrowthYield = 0.6;
+
+    /// <summary>Growth (kg) from each kg of a dead sibling's wreck (one of its own faction).</summary>
+    public double SiblingGrowthYield = 0.8;
+
+    /// <summary>Chance that eating a whole jump drive (a reactor) teaches the faction to grow a jump organ (a reactor organ).</summary>
+    public double HarvestChance_Jump = 0.25;
+    public double HarvestChance_Reactor = 0.25;
+
+    /// <summary>The first stage whose trigger adds a jump organ (a reactor organ) once the faction can grow one.</summary>
+    public int JumpOrganMinStage = 6;
+    public int ReactorOrganMinStage = 5;
+
+    /// <summary>
+    /// Jump organ: hull mass (kg) it can jump per kg of organ (the jump-drive template has 100), and kJ a jump takes per tonne (the
+    /// template's 15 000 would need a store a creature never grows; a living drive is cheaper).
+    /// </summary>
+    public double JumpOrgan_MaxMassPerKg = 200;
+    public double JumpOrgan_EnergyPerTonne_kJ = 1_000;
+
+    /// <summary>Reactor organ: a biomass-fed cell, kW per kg of organ, and biomass (kg) it burns per kWh.</summary>
+    public double ReactorOrgan_kWPerKg = 1;
+    public double ReactorOrgan_BiomassKgPerKWh = 0.05;
+
+    // ----- slice E: combat AI (proposal section 5) -----
+
+    /// <summary>How often the combat pass runs while a creature is in a fight (static: the processor exists before any faction).</summary>
+    public static TimeSpan CombatPassFrequency = TimeSpan.FromSeconds(5);
+    public static TimeSpan CombatPassFirstRunOffset = TimeSpan.FromSeconds(2);
+
+    /// <summary>Hunt: prey whose mass (an armed ship's counted <see cref="ArmedPreyWeight"/> times) is at most this share of the pack's mass.</summary>
+    public double HuntMassRatio = 1.0;
+
+    /// <summary>An armed ship counts this many times its mass when a pack weighs it as prey.</summary>
+    public double ArmedPreyWeight = 2;
+
+    /// <summary>Hunt: how far (km) a creature looks for prey among its faction's sensor contacts.</summary>
+    public double HuntRange_km = 1_000_000;
+
+    /// <summary>A ship this close (km) is noticed without sensors (a larva has no sensor pits), and a hostile armed one starts a fight.</summary>
+    public double NoticeRange_km = 1_000;
+
+    /// <summary>Creatures within this distance (km) of each other are one pack: they weigh prey together and share a target (Q11).</summary>
+    public double PackRadius_km = 10_000;
+
+    /// <summary>Flee when this share of the organ mass is lost, or when armed enemies near outmass the pack by <see cref="FleeRatio"/>.</summary>
+    public double FleeAt = 0.4;
+    public double FleeRatio = 2;
+
+    /// <summary>Guard: a hostile ship this close (km) to the queen calls her guard; every creature within <see cref="GuardRadius_km"/> of her answers.</summary>
+    public double GuardRange_km = 10_000;
+    public double GuardRadius_km = 1_000_000;
+
+    /// <summary>Eat: a creature goes to a wreck within this distance (km) when it is safe to eat there (slice D eats it once within the bite range).</summary>
+    public double WreckReach_km = 1_000_000;
+
+    /// <summary>Migrate: a creature with a jump organ at or above this stage leaves when the system is full or its food is below <see cref="MigrateFoodFloor_kg"/>.</summary>
+    public int MigrateMinStage = 6;
+    public double MigrateFoodFloor_kg = 100_000;
+
+    /// <summary>A creature this close (km) to a jump point jumps through it.</summary>
+    public double JumpGateRange_km = 1_000;
+
+    // ----- slice G: queen rivalry, migration and the start setting (thrumbrood.md section 3, Q15-Q21) -----
+
+    /// <summary>Q19/Q21: the share of each meal a creature feeding the candidate sets aside for her; it grows from the rest.</summary>
+    public double CandidateShare = 0.5;
+
+    /// <summary>A creature feeding the candidate takes its load to her once it carries this much (kg).</summary>
+    public double CarryLoad_kg = 500;
+
+    /// <summary>It hands its load over within this distance (km) of her.</summary>
+    public double FeedRange_km = 100;
+
+    /// <summary>
+    /// The start setting (Q6, section 8): the scenario's nest is at least this many jumps from the starting system (a scenario's
+    /// <c>ThrumbroodJumps</c> sets it; 0 there means no Thrumbrood). The nearest distance with a procedural star is used, up to
+    /// <see cref="StartJumpsSearch"/> more.
+    /// </summary>
+    public int MinStartJumps = 3;
+    public int StartJumpsSearch = 5;
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

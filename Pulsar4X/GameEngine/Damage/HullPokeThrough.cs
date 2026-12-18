@@ -89,7 +89,7 @@ namespace Pulsar4X.Damage
             return r * (1 - 1 / inner);
         }
 
-        /// <summary>The test points of a solid: a block's 8 corners; points round each end and the middle of a round one.</summary>
+        /// <summary>The test points of a solid: a block's 8 corners; points round each end and the middle of a round one; the corners of its section at each end of one with its own (<see cref="ZoneSolid3D.Section"/>).</summary>
         internal static IEnumerable<Vec3d> Points(ZoneSolid3D s)
         {
             double ax = s.AxisM.X, ay = s.AxisM.Y;
@@ -101,6 +101,14 @@ namespace Pulsar4X.Damage
             Vec3d At(double along, double across, double up)
                 => new(s.CenterM.X + ax * along - ay * across, s.CenterM.Y + ay * along + ax * across, s.CenterM.Z + up);
             double l = s.LengthM / 2, w = s.WidthM / 2, h = s.HeightM / 2;
+            if (s.Section is { Count: >= 3 } section && s.Form is SolidForm.Column or SolidForm.Cylinder)
+            {
+                // A prism of its own section (a bay's lozenge): the section's corners at each end.
+                foreach (int i in new[] { -1, 1 })
+                    foreach (var p in section)
+                        yield return At(i * l, p.X, p.Y);
+                yield break;
+            }
             switch (s.Form)
             {
                 case SolidForm.Column when !s.Elliptic:

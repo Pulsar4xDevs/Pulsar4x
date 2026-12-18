@@ -51,11 +51,73 @@ public static class CargoShuttles
                         : Math.Abs(p.Y + (q.Y - p.Y) * (r.Centre.X - p.X) / (q.X - p.X));
                     doorY = Math.Max(doorY, y);
                 }
-                bays.Add(new ShuttleBay(r.Centre.X, r.Centre.Y, placement.ZM, r.Length, r.Width, placement.HeightM, doorY, component.VolumePerUnit,
-                    component.GetAttribute<CargoTransferAtb>().TransferRate_kgs));
+                var pack = ShuttlebayPack.Of(component);
+                var bay = new ShuttleBay(r.Centre.X, r.Centre.Y, placement.ZM, r.Length, r.Width, placement.HeightM, doorY, component.VolumePerUnit,
+                    component.GetAttribute<CargoTransferAtb>().TransferRate_kgs);
+                if (pack != null)
+                {
+                    // Shuttlebay rework 1219: the bay's real shuttles and doors (a door column per shuttle position along the ship).
+                    bool flipped = placement.RotationDeg == 180;
+                    var xs = new List<double>();
+                    for (int k = 0; k < pack.SideBySide; k++)
+                    {
+                        var (from, to) = pack.Column(k);
+                        double mid = (from + to) / 2;
+                        xs.Add(r.MinX + (flipped ? 1 - mid : mid) * r.Length);
+                    }
+                    xs.Sort();
+                    bay = bay with
+                    {
+                        ShuttleCount = pack.Count, ShuttleClass = (int)pack.Class, ShuttleLengthM = pack.ShuttleLengthM,
+                        DoorWidthM = pack.DoorWidthM, DoorHeightM = pack.DoorHeightM, Decks = pack.Decks, DoorXs = xs,
+                    };
+                }
+                bays.Add(bay);
             }
         }
         return bays;
+    }
+
+    /// <summary>How far out from the hull a visiting shuttle hovers to unload, metres (to its middle; the map adds its own size).</summary>
+    public const double DockStandOffM = 1.0;
+
+    /// <summary>
+    /// Shuttlebay rework 1219: where a visiting shuttle unloads, ship frame: outside each cargo hold's hatch (an opening of the scene's
+    /// hull that is not a shuttlebay's door) and beside each fuel tank (a store of the fuel type), on both sides, at the hull's face.
+    /// </summary>
+    public static IReadOnlyList<DockingPoint> DockingPointsOf(ShipDesign design, Pulsar4X.Damage.Abstractions.ShipScene scene, Pulsar4X.Modding.ModDataStore data)
+    {
+        var points = new List<DockingPoint>();
+        var hull = scene.Hull;
+        foreach (var o in hull?.Openings ?? Array.Empty<Pulsar4X.Damage.Abstractions.HullOpening>())
+        {
+            if (o.SplitDoor)
+                continue;
+            double y = Math.Max(Math.Abs(o.Lower.X), Math.Abs(o.Upper.X));
+            points.Add(new DockingPoint((o.MinXM + o.MaxXM) / 2, o.Side * (y + DockStandOffM), (o.Lower.Y + o.Upper.Y) / 2, o.Side, false));
+        }
+        var layout = design.Layout;
+        if (layout != null && hull is { Stations.Count: >= 2 } && design.Components != null)
+        {
+            for (int row = 0; row < design.Components.Count; row++)
+            {
+                var (component, count) = design.Components[row];
+                if (!component.TryGetAttribute<CargoStorageAtb>(out var store) || store.StoreTypeID != ShipDesignLayout.FuelStoreTypeId)
+                    continue;
+                for (int n = 0; n < count; n++)
+                {
+                    var placement = layout.Find(ShipFactory.SlotIdFor(design.Components, row, n));
+                    if (placement == null)
+                        continue;
+                    double x = placement.RectM.Centre.X;
+                    var (hw, _) = Pulsar4X.Damage.ShipSceneBuilder.HullHalvesAt(hull, x);
+                    double y = Math.Max(hw, Math.Max(Math.Abs(placement.RectM.MinY), Math.Abs(placement.RectM.MaxY)));
+                    foreach (int side in new[] { 1, -1 })
+                        points.Add(new DockingPoint(x, side * (y + DockStandOffM), placement.ZM, side, true));
+                }
+            }
+        }
+        return points;
     }
 
     /// <summary>
@@ -81,9 +143,9 @@ public static class CargoShuttles
         foreach (var bay in bays)
             bayVolume += bay.Design.VolumePerUnit;
 
-        double dv = CargoTransferProcessor.CalcDVDifference_m(data.PrimaryEntity, data.SecondaryEntity);
-        double ownRate = EndRate(ship, dv);
-        double rate = ownRate + EndRate(partner, dv);
+        var leg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
+        double ownRate = EndRate(ship, data, leg);
+        double rate = ownRate + EndRate(partner, data, leg);
 
         double totalKg = 0, leftKg = 0;
         foreach (var (item, amount) in data.OrderedToTransfer)
@@ -112,14 +174,22 @@ public static class CargoShuttles
             }
             radius = maxX > minX ? (maxX - minX) / 2 : 0;
         }
-        return new CargoShuttleView(partner.Id, positionId, radius, progress, Math.Max(totalKg, leftKg), rate, ownRate, bayVolume);
+        // Shuttlebay rework 1219: a fuel-only transfer docks at the partner's fuel tank, anything else at its cargo hatch.
+        bool fuel = data.OrderedToTransfer.Count > 0;
+        foreach (var (item, _) in data.OrderedToTransfer)
+            if (item == null || item.CargoTypeID != ShipDesignLayout.FuelStoreTypeId)
+                fuel = false;
+        return new CargoShuttleView(partner.Id, positionId, radius, progress, Math.Max(totalKg, leftKg), rate, ownRate, bayVolume) { Fuel = fuel };
     }
 
-    // One end's rate now (kg/s): its own transfer running, within its range, its bays at its crew's work rate.
-    static double EndRate(Entity end, double dv)
+    // One end's rate now (kg/s): its own transfer running, within its range (the faster way, down or up, from the ground),
+    // its bays at its crew's work rate.
+    static double EndRate(Entity end, CargoTransferDataDB data, SurfaceLaunch.Leg leg)
     {
-        if (!end.HasDataBlob<CargoTransferDB>() || !end.TryGetDataBlob<CargoStorageDB>(out var storage) || dv > storage.TransferRangeDv_mps)
+        if (!end.HasDataBlob<CargoTransferDB>() || !end.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
-        return Math.Max(0, storage.TransferRate * ShipCrew.WorkRate(end));
+        double rate = Math.Max(SurfaceLaunch.EndRate(end, storage, data.PrimaryEntity, data.SecondaryEntity, leg),
+            SurfaceLaunch.EndRate(end, storage, data.SecondaryEntity, data.PrimaryEntity, leg));
+        return Math.Max(0, rate * ShipCrew.WorkRate(end));
     }
 }

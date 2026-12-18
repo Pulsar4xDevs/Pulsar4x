@@ -230,7 +230,7 @@
       "LatentHeatFusion": 400000,
       "SoundSpeed": 3700,
       "Emissivity": 0.9,
-      "Source": "Space-crete as ordinary concrete. Density 2400, cp 880, conductivity 0.8: Engineering ToolBox 'Concrete'. Tensile 3 MPa, compressive 30 MPa, E 30 GPa (strain at break = 3 MPa / 30 GPa): Eurocode 2 class C30/37. Melting about 1873 K and heat of fusion about 400 kJ/kg as basalt-like silicate (approximate). Sound speed 3700 m/s (typical sound concrete, 3500-4000). Emissivity 0.9 (Engineering ToolBox)."
+      "Source": "The Concrete good (id space-crete) as ordinary concrete. Density 2400, cp 880, conductivity 0.8: Engineering ToolBox 'Concrete'. Tensile 3 MPa, compressive 30 MPa, E 30 GPa (strain at break = 3 MPa / 30 GPa): Eurocode 2 class C30/37. Melting about 1873 K and heat of fusion about 400 kJ/kg as basalt-like silicate (approximate). Sound speed 3700 m/s (typical sound concrete, 3500-4000). Emissivity 0.9 (Engineering ToolBox)."
     }
   },
   {

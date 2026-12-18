@@ -217,6 +217,7 @@ public class InterSystemRouteTests
             var admin = new AdminSpaceDB();
             admin.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.System, "command-bridge"));
             ship.SetDataBlob(admin);
+            BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.System); // reach from a Flag Bridge (bridge levels)
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(here.System, faction.Id, captain);
             ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;

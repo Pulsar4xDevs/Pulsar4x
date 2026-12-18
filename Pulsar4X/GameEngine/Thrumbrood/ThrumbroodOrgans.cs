@@ -7,6 +7,7 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
+using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
 using Pulsar4X.Sensors;
 using Pulsar4X.Storage;
@@ -58,7 +59,7 @@ public static class ThrumbroodOrgans
         foreach (var organ in db.Organs)
         {
             if (!organ.Lost && ComponentOf(creature, organ) is { } instance)
-                Resize(creature, instance.Design, organ.Id, organ.Mass_kg, settings);
+                Resize(creature, instance, organ.Id, organ.Mass_kg, settings);
         }
     }
 
@@ -165,6 +166,10 @@ public static class ThrumbroodOrgans
                 };
             case ThrumbroodSettings.MandiblesTemplate:
                 return new List<IComponentDesignAttribute> { new ThrumbroodMandiblesAtb(Bite(mass, settings)) };
+            case "jump-drive": // slice D: the jump organ, grown once the faction ate a jump drive
+                return new List<IComponentDesignAttribute> { JumpOrgan(mass, settings) };
+            case "reactor": // slice D: the reactor organ, a cell burning biomass from the stores
+                return new List<IComponentDesignAttribute> { ReactorOrgan(mass, settings) };
             default:
                 return new List<IComponentDesignAttribute> { new ThrumbroodOrganAtb(organ.Id) };
         }
@@ -175,8 +180,9 @@ public static class ThrumbroodOrgans
     /// sensitivity and bite rate follow the mass. The ion drive keeps the thrust it grew in with (its thrust ability
     /// sums thrust at install and has no uninstall, which is Movement code).
     /// </summary>
-    static void Resize(Entity creature, ComponentDesign design, string organId, double mass, ThrumbroodSettings settings)
+    static void Resize(Entity creature, ComponentInstance instance, string organId, double mass, ThrumbroodSettings settings)
     {
+        var design = instance.Design;
         // The install made the plant (EnergyGenAbilityDB); the energy so far is banked before the size changes.
         creature.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB);
         if (design.TryGetAttribute<EnergySolarGenerationAtb>(out var solar) && solar.Area_m2 != mass * settings.SolarArea_m2PerKg)
@@ -223,6 +229,19 @@ public static class ThrumbroodOrgans
             design.AttributesByType[typeof(PointDefenceAtb)] = HeatVents(mass, settings);
         if (design.TryGetAttribute<GenericBeamWeaponAtb>(out var crown))
             crown.Energy = (int)(mass * settings.CrownJoules_perKg);
+        // The jump organ's and the reactor organ's installs are symmetric: out at the old size, in at the new.
+        if (design.TryGetAttribute<JumpDriveAtb>(out var jump) && jump.MaxJumpMass_kg != JumpOrgan(mass, settings).MaxJumpMass_kg)
+        {
+            jump.OnComponentUninstallation(creature, instance);
+            design.AttributesByType[typeof(JumpDriveAtb)] = JumpOrgan(mass, settings);
+            design.GetAttribute<JumpDriveAtb>().OnComponentInstallation(creature, instance);
+        }
+        if (design.TryGetAttribute<EnergyGenerationAtb>(out var reactor) && reactor.PowerOutputMax != ReactorOrgan(mass, settings).PowerOutputMax)
+        {
+            reactor.OnComponentUninstallation(creature, instance);
+            design.AttributesByType[typeof(EnergyGenerationAtb)] = ReactorOrgan(mass, settings);
+            design.GetAttribute<EnergyGenerationAtb>().OnComponentInstallation(creature, instance);
+        }
         SetMass(design, organId, mass, settings);
     }
 
@@ -274,6 +293,16 @@ public static class ThrumbroodOrgans
 
     static double Bite(double mass, ThrumbroodSettings settings)
         => settings.NewOrganMass_kg > 0 ? settings.AsteroidBite_kgPerDay * mass / settings.NewOrganMass_kg : 0;
+
+    static JumpDriveAtb JumpOrgan(double mass, ThrumbroodSettings settings)
+        => new(mass * settings.JumpOrgan_MaxMassPerKg, "electricity", settings.JumpOrgan_EnergyPerTonne_kJ);
+
+    /// <summary>A cell (tank-fed) burning biomass from the stores: kW = mass × rate, biomass kg/s = kW × kg/kWh / 3600.</summary>
+    static EnergyGenerationAtb ReactorOrgan(double mass, ThrumbroodSettings settings)
+    {
+        double kW = mass * settings.ReactorOrgan_kWPerKg;
+        return new EnergyGenerationAtb(settings.BiomassId, kW * settings.ReactorOrgan_BiomassKgPerKWh / 3600, "electricity", kW, 0, 0, 1);
+    }
 
     /// <summary>As the ion-engine template: burn = mass × rate, thrust = ve × burn, power = thrust × ve / (2 × efficiency).</summary>
     static NewtonionThrustAtb IonDrive(double mass, ThrumbroodSettings settings)

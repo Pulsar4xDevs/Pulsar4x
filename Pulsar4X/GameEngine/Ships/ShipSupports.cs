@@ -140,7 +140,8 @@ public static class ShipSupports
         var supports = new List<SupportStrut>();
         // Designer-fixes-1218 item 4: the parts outside the armour are held too (they used to be left out, so a solar panel or a
         // sensor on the nose had no support); a part mounted on another part is held by that part.
-        var all = layout.Slots.Where(s => s.MountedOnSlotId == null)
+        // Job solar-panels-1219: a ventral solar panel lies flat under the hull's belly, held there by its own mount, not by struts.
+        var all = layout.Slots.Where(s => s.MountedOnSlotId == null && !s.Ventral)
             .OrderByDescending(s => s.RectM.Centre.X).ThenBy(s => s.SlotId, StringComparer.Ordinal).ToList();
         if (all.Count < 2)
             return supports;
@@ -153,8 +154,11 @@ public static class ShipSupports
             var r = part.RectM;
             int outward = r.Centre.Y >= 0 ? 1 : -1;
             double inboardEdge = outward > 0 ? r.MinY : r.MaxY;
+            // Job solar-panels-1219: only a part reaching this side of the centreline; a mirrored panel across it (a pair on a
+            // narrow nose) is not between this one and the keel.
             var inboard = all.Where(o => o != part && Math.Min(o.RectM.MaxX, r.MaxX) - Math.Max(o.RectM.MinX, r.MinX) > Tolerance
-                    && (outward > 0 ? o.RectM.MaxY <= inboardEdge + Tolerance : o.RectM.MinY >= inboardEdge - Tolerance))
+                    && (outward > 0 ? o.RectM.MaxY <= inboardEdge + Tolerance && o.RectM.MaxY > Tolerance
+                                    : o.RectM.MinY >= inboardEdge - Tolerance && o.RectM.MinY < -Tolerance))
                 .OrderBy(o => Math.Abs(inboardEdge - (outward > 0 ? o.RectM.MaxY : o.RectM.MinY))).ThenBy(o => o.SlotId, StringComparer.Ordinal)
                 .FirstOrDefault();
             double reach = inboard == null ? 0 : outward > 0 ? inboard.RectM.MaxY : inboard.RectM.MinY;

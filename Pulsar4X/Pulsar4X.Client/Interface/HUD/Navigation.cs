@@ -13,10 +13,13 @@ namespace Pulsar4X.Client
                 ? e.GetView<ColonyView>()?.PlanetEntityId ?? e.GetView<PositionView>()?.ParentId
                 : e.GetView<OrbitView>()?.ParentId ?? e.GetView<PositionView>()?.ParentId;
 
-        /// <summary>Selected and centred, with its detail pane open. Switches the map's system when needed.</summary>
+        /// <summary>Selected, zoomed to and pinned, with its detail pane open. Switches the map's system when needed.</summary>
         internal static void Select(EntitySnapshot e, string systemId) => Focus(e.Id, systemId);
 
-        /// <summary>Selects an entity as a map click would and centres the camera on it.</summary>
+        /// <summary>
+        /// Selects an entity as a map click would, then zooms and pins as the entity card's zoom icon does
+        /// (<see cref="MapZoomTo.ZoomAndPin(GlobalUIState, int, string)"/>).
+        /// </summary>
         internal static void Focus(int entityId, string systemId)
         {
             if (UiState.SelectedStarSystemId != systemId)
@@ -26,8 +29,7 @@ namespace Pulsar4X.Client
             if (snapshot == null) return;
 
             UiState.EntityClicked(entityId, systemId, MouseButtons.Primary);
-            if (snapshot.GetView<PositionView>() is { } pos)
-                UiState.Camera.CenterOnPosition(pos.AbsolutePosition.X, pos.AbsolutePosition.Y, pos.AbsolutePosition.Z);
+            MapZoomTo.ZoomAndPin(UiState, entityId, systemId);
         }
 
         /// <summary>

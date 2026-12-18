@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Pulsar4X.Ships.Layout;
 
@@ -107,6 +108,11 @@ public sealed record LayoutSlotInput
     /// never turned. A shuttlebay with a door on each side.
     /// </summary>
     public bool SpansBeam { get; init; }
+    /// <summary>
+    /// The part's door zones (a shuttlebay's, a cargo hold's), in its own frame; null or empty when it has none. A door that lies
+    /// against the armour opens through it (<see cref="BayDoorSpans"/>), and no outer part may stand over it.
+    /// </summary>
+    public IReadOnlyList<BayDoorInput>? BayDoors { get; init; }
     /// <summary>A pinned slot keeps its placement across re-layouts; everything else flows around it.</summary>
     public bool Pinned { get; init; }
     /// <summary>The placement to keep when <see cref="Pinned"/>. When null the previous layout's placement is kept.</summary>
@@ -116,6 +122,11 @@ public sealed record LayoutSlotInput
     /// not pinned. Ignored when <see cref="Pinned"/>.
     /// </summary>
     public bool Held { get; init; }
+    /// <summary>
+    /// Job solar-panels-1219: lay it flat under the hull's underside (-Z) instead of on a side (<see cref="SlotPlacement.Ventral"/>).
+    /// Honoured for a solar panel only (<see cref="LayoutRules.CanMountVentral"/>); ignored for anything else.
+    /// </summary>
+    public bool Ventral { get; init; }
     /// <summary>
     /// The slot's row in the design's component list (designer overhaul phase 4, Q2): inside the armour the spine runs fore to
     /// aft in this order wherever the rules allow (engines always at the stern). Equal (zero) when the list order is not known.

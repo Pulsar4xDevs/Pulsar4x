@@ -1369,7 +1369,9 @@ namespace Pulsar4X.Client
                        + $"delta-v {doom.DeflectionDeltaVMs * 1000:N3} mm/s, miss {Pulsar4X.DoomAsteroid.DoomAsteroidDamage.PredictedMissDistanceM(doom, entity.StarSysDateTime) / 1000:N0} km");
             ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits"
                        + (doom.LastHitOutcome.Length > 0 ? $" (last: {doom.LastHitOutcome})" : "") + "; "
-                       + $"detected by {doom.DetectedBy.Count} faction(s)");
+                       + $"detected by {doom.DetectedBy.Count} faction(s)"
+                       + (doom.LateDiscoveryDate is { } late ? $"; an NPC makes it public {late:yyyy-MM-dd}" : "")
+                       + (doom.LateDiscoveryBy is { } by ? $"; made public by faction {by}" : ""));
             var faction = GameLifecycle.Instance?.Faction;
             if (faction != null && ImGui.Button("Scan for alien tech"))
                 Pulsar4X.DoomAsteroid.DoomAsteroidScan.Scan(entity, faction.Id, entity.StarSysDateTime);

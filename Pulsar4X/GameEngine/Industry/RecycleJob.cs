@@ -143,26 +143,33 @@ public static class Recycling
     /// own resources, times <see cref="GameSettings.RecycleReturnFraction"/>, rounded down. Ids are cargo goods.
     /// </summary>
     public static Dictionary<string, long> ReturnsOf(FactionInfoDB info, IConstructableDesign design)
+        => ReturnsOf(info, design, GameSettings.RecycleReturnFraction);
+
+    /// <summary>
+    /// <see cref="ReturnsOf(FactionInfoDB, IConstructableDesign)"/> at <paramref name="fraction"/> of the resources (salvage takes
+    /// <see cref="Pulsar4X.Salvage.WreckRules.RawMaterialShare"/>). Without <paramref name="info"/> nested parts are not expanded.
+    /// </summary>
+    public static Dictionary<string, long> ReturnsOf(FactionInfoDB? info, IConstructableDesign design, double fraction)
     {
         var raw = new Dictionary<string, double>();
         Expand(info, design, 1, raw, 0);
         var returns = new Dictionary<string, long>();
         foreach (var (id, amount) in raw.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            long back = (long)Math.Floor(amount * GameSettings.RecycleReturnFraction + 1e-9);
+            long back = (long)Math.Floor(amount * fraction + 1e-9);
             if (back > 0)
                 returns[id] = back;
         }
         return returns;
     }
 
-    static void Expand(FactionInfoDB info, IConstructableDesign design, double count, Dictionary<string, double> into, int depth)
+    static void Expand(FactionInfoDB? info, IConstructableDesign design, double count, Dictionary<string, double> into, int depth)
     {
         if (design.ResourceCosts == null)
             return;
         foreach (var (id, amount) in design.ResourceCosts)
         {
-            if (depth < 8 && info.ComponentDesigns.TryGetValue(id, out var part) && part != null)
+            if (depth < 8 && info != null && info.ComponentDesigns.TryGetValue(id, out var part) && part != null)
                 Expand(info, part, count * amount, into, depth + 1);
             else
                 into[id] = into.GetValueOrDefault(id) + count * amount;

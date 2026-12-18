@@ -69,8 +69,12 @@ namespace Pulsar4X.Damage
         /// solids, named and coloured as <paramref name="module"/> says. For the Component Designer's 3D view.
         /// </summary>
         public static ReplayModel3D FromPart(IReadOnlyList<ModuleVolume3D> volumes, SceneModule module)
+            => FromParts(volumes, new[] { module });
+
+        /// <summary>As <see cref="FromPart"/>, its solids in several groups (one module each, by slot): a shuttlebay's bay, shuttles and doors.</summary>
+        public static ReplayModel3D FromParts(IReadOnlyList<ModuleVolume3D> volumes, IReadOnlyList<SceneModule> sceneModules)
         {
-            var modules = Modules(volumes, new[] { module });
+            var modules = Modules(volumes, sceneModules);
             double Extent(Func<ModuleVolume3D, double> centre, Func<ModuleVolume3D, double> half)
                 => volumes.Count > 0 ? volumes.Max(v => centre(v) + half(v)) - volumes.Min(v => centre(v) - half(v)) : 0;
             return new ReplayModel3D(new List<Vec3d>(), new List<ReplayPlate3D>(), modules,
@@ -256,20 +260,34 @@ namespace Pulsar4X.Damage
             _ => "Other",
         };
 
-        /// <summary>An ellipse at each station, joined to the next by quads (two triangles), and a fan at each end.</summary>
+        /// <summary>
+        /// An ellipse at each station, joined to the next by quads (two triangles), and a fan at each end. Each ring has
+        /// <paramref name="segments"/> even sides, and a corner more at each edge of each opening (<see cref="HullBody3D.Openings"/>:
+        /// a bay door through the armour, job bay-doors-1218), so the skin is left out cleanly over the door, between those edges and
+        /// over its span, round the oval section.
+        /// </summary>
         static void Loft(HullBody3D hull, int segments, double thicknessM, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
         {
             var stations = hull.Stations;
             double minX = stations[0].XM, lengthM = Math.Max(stations[^1].XM - minX, 1e-9);
             double mm = thicknessM * 1000;
+            var angles = Enumerable.Range(0, segments).Select(k => 2 * Math.PI * k / segments).ToList();
+            var cuts = Cuts(hull);
+            foreach (var cut in cuts)
+            {
+                angles.Add(Turn(cut.From));
+                angles.Add(Turn(cut.To));
+            }
+            angles.Sort();
+            for (int k = angles.Count - 1; k > 0; k--)
+                if (angles[k] - angles[k - 1] < 1e-6)
+                    angles.RemoveAt(k);
+            int n = angles.Count;
             int Ring(HullStation s)
             {
                 int first = vertices.Count;
-                for (int k = 0; k < segments; k++)
-                {
-                    double a = 2 * Math.PI * k / segments;
+                foreach (double a in angles)
                     vertices.Add(new Vec3d(s.XM, s.HalfWidthM * Math.Cos(a), s.HalfHeightM * Math.Sin(a)));
-                }
                 return first;
             }
             void Tri(int a, int b, int c, string zone)
@@ -299,16 +317,37 @@ namespace Pulsar4X.Damage
             for (int i = 1; i < stations.Count; i++)
             {
                 int ring = Ring(stations[i]);
-                double x = (stations[i - 1].XM + stations[i].XM) / 2;
-                for (int k = 0; k < segments; k++)
+                double x0 = stations[i - 1].XM, x1 = stations[i].XM, x = (x0 + x1) / 2;
+                for (int k = 0; k < n; k++)
                 {
-                    int k1 = (k + 1) % segments;
-                    string zone = ZoneAt(x, Math.Sin(2 * Math.PI * (k + 0.5) / segments));
+                    int k1 = (k + 1) % n;
+                    double mid = (angles[k] + (k1 == 0 ? angles[0] + 2 * Math.PI : angles[k1])) / 2;
+                    // Over a bay door: no skin.
+                    if (cuts.Any(c => x0 >= c.MinX - 1e-9 && x1 <= c.MaxX + 1e-9 && x1 > x0 && Turn(mid - c.From) < c.To - c.From))
+                        continue;
+                    string zone = ZoneAt(x, Math.Sin(mid));
                     // Counter-clockwise seen from outside: the normal points out.
                     Tri(previous + k, ring + k1, ring + k, zone);
                     Tri(previous + k, previous + k1, ring + k1, zone);
                 }
                 previous = ring;
+            }
+
+            // Shuttlebay rework 1219: each door closed, an armour plate set a little in from the skin over its opening.
+            foreach (var (a, b, c) in DoorTriangles(hull, open: false))
+            {
+                int first = vertices.Count;
+                vertices.Add(a);
+                vertices.Add(b);
+                vertices.Add(c);
+                var u = new Vec3d(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+                var v = new Vec3d(c.X - a.X, c.Y - a.Y, c.Z - a.Z);
+                var nn = new Vec3d(u.Y * v.Z - u.Z * v.Y, u.Z * v.X - u.X * v.Z, u.X * v.Y - u.Y * v.X);
+                double len = Math.Sqrt(nn.X * nn.X + nn.Y * nn.Y + nn.Z * nn.Z);
+                if (len < 1e-12)
+                    continue;
+                plates.Add(new ReplayPlate3D(first, first + 1, first + 2, new Vec3d(nn.X / len, nn.Y / len, nn.Z / len), DoorPlateName, "Door", false, 0,
+                    armourKey, mm, mm, null, 0));
             }
             // End caps, where a station is not a point.
             var aft = stations[0];
@@ -316,8 +355,8 @@ namespace Pulsar4X.Damage
             {
                 int centre = vertices.Count;
                 vertices.Add(new Vec3d(aft.XM, 0, 0));
-                for (int k = 0; k < segments; k++)
-                    Tri(centre, (k + 1) % segments, k, "Stern");
+                for (int k = 0; k < n; k++)
+                    Tri(centre, (k + 1) % n, k, "Stern");
             }
             var fore = stations[^1];
             if (fore.HalfWidthM > 1e-6 && fore.HalfHeightM > 1e-6)
@@ -325,9 +364,149 @@ namespace Pulsar4X.Damage
                 int first = previous;
                 int centre = vertices.Count;
                 vertices.Add(new Vec3d(fore.XM, 0, 0));
-                for (int k = 0; k < segments; k++)
-                    Tri(centre, first + k, first + (k + 1) % segments, "Bow");
+                for (int k = 0; k < n; k++)
+                    Tri(centre, first + k, first + (k + 1) % n, "Bow");
             }
+        }
+
+        /// <summary>The <see cref="ReplayPlate3D.Name"/> of a closed bay door's plates in the model (shuttlebay rework 1219).</summary>
+        public const string DoorPlateName = "door";
+
+        /// <summary>How far in from the skin a closed door sits, metres: it reads as a hatch in the hull.</summary>
+        public const double DoorInsetM = 0.12;
+
+        /// <summary>The slit left round each door leaf, metres.</summary>
+        public const double DoorSeamM = 0.06;
+
+        /// <summary>Facets across one door piece (round the hull's curve).</summary>
+        const int DoorFacets = 3;
+
+        /// <summary>How far past level a cargo hatch swings when open, degrees: it hangs a little down, like a ramp.</summary>
+        public const double RampDroopDeg = 10;
+
+        /// <summary>
+        /// The bay doors of <paramref name="hull"/> (<see cref="HullBody3D.Openings"/>) as triangles, ship frame, wound counter-clockwise
+        /// seen from outside (an open leaf has both faces). Closed: each leaf follows the hull's curve over its opening,
+        /// <see cref="DoorInsetM"/> in from the skin, a <see cref="DoorSeamM"/> slit round it. A shuttlebay's door (<see cref="HullOpening.SplitDoor"/>)
+        /// has a leaf per deck (<see cref="HullOpening.Leaves"/>), each split across its middle: open, the upper half swings up about its
+        /// top edge and the lower half down about its foot, each standing straight out from the hull. A cargo hold's hatch is one
+        /// plate hinged at its foot; open, it swings down and out, <see cref="RampDroopDeg"/> past level, like a ramp.
+        /// </summary>
+        public static List<(Vec3d A, Vec3d B, Vec3d C)> DoorTriangles(HullBody3D hull, bool open)
+        {
+            var tris = new List<(Vec3d, Vec3d, Vec3d)>();
+            foreach (var o in hull.Openings ?? Array.Empty<HullOpening>())
+            {
+                if (CutOf(hull, o) is not { } cut)
+                    continue;
+                // The opening's angles at its lower and upper edge (Cuts runs them from the lower edge to port, from the upper to starboard).
+                double lowerAngle = o.Side > 0 ? cut.From : cut.To, upperAngle = o.Side > 0 ? cut.To : cut.From;
+                double zLow = o.Lower.Y, zHigh = o.Upper.Y;
+                if (!(zHigh > zLow))
+                    continue;
+                double AngleAt(double z) => lowerAngle + (upperAngle - lowerAngle) * (z - zLow) / (zHigh - zLow);
+                double x0 = o.MinXM + DoorSeamM / 2, x1 = o.MaxXM - DoorSeamM / 2;
+                if (!(x1 > x0))
+                    continue;
+                Vec3d Skin(double x, double angle, double inset)
+                {
+                    var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, x);
+                    double sw = Math.Max(0, hw - inset), sh = Math.Max(0, hh - inset);
+                    return new Vec3d(x, sw * Math.Cos(angle), sh * Math.Sin(angle));
+                }
+                // The pieces bottom to top: (lower z, upper z, hinged at the top).
+                var pieces = new List<(double Za, double Zb, bool TopHinge)>();
+                if (o.SplitDoor)
+                {
+                    int leaves = Math.Max(1, o.Leaves);
+                    double deck = (zHigh - zLow) / leaves;
+                    for (int k = 0; k < leaves; k++)
+                    {
+                        double za = zLow + k * deck, zm = za + deck / 2, zb = za + deck;
+                        pieces.Add((za, zm, false));
+                        pieces.Add((zm, zb, true));
+                    }
+                }
+                else
+                    pieces.Add((zLow, zHigh, false));
+                foreach (var (za, zb, topHinge) in pieces)
+                {
+                    double a = za + DoorSeamM / 2, b = zb - DoorSeamM / 2;
+                    if (!(b > a))
+                        continue;
+                    if (!open)
+                    {
+                        for (int f = 0; f < DoorFacets; f++)
+                        {
+                            double z0 = a + (b - a) * f / DoorFacets, z1 = a + (b - a) * (f + 1) / DoorFacets;
+                            Vec3d p00 = Skin(x0, AngleAt(z0), DoorInsetM), p10 = Skin(x1, AngleAt(z0), DoorInsetM);
+                            Vec3d p01 = Skin(x0, AngleAt(z1), DoorInsetM), p11 = Skin(x1, AngleAt(z1), DoorInsetM);
+                            Quad(tris, p00, p10, p11, p01, new Vec3d(0, o.Side, 0), false);
+                        }
+                        continue;
+                    }
+                    // Open: the leaf turned about its hinge, out from the hull. The hinge is at the skin (no inset).
+                    double hingeZ = topHinge ? b : a, h = b - a;
+                    double tilt = o.SplitDoor ? 0 : RampDroopDeg * Math.PI / 180;
+                    double outY = o.Side * h * Math.Cos(tilt), outZ = -h * Math.Sin(tilt);
+                    Vec3d h0 = Skin(x0, AngleAt(hingeZ), DoorInsetM), h1 = Skin(x1, AngleAt(hingeZ), DoorInsetM);
+                    Vec3d e0 = new(h0.X, h0.Y + outY, h0.Z + outZ), e1 = new(h1.X, h1.Y + outY, h1.Z + outZ);
+                    Quad(tris, h0, h1, e1, e0, new Vec3d(0, 0, topHinge ? 1 : -1), true);
+                }
+            }
+            return tris;
+        }
+
+        /// <summary>A quad p0 p1 p2 p3 as two triangles facing <paramref name="outward"/> (and the other way too when <paramref name="twoSided"/>).</summary>
+        static void Quad(List<(Vec3d, Vec3d, Vec3d)> tris, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d p3, Vec3d outward, bool twoSided)
+        {
+            void Tri(Vec3d a, Vec3d b, Vec3d c)
+            {
+                var u = new Vec3d(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+                var v = new Vec3d(c.X - a.X, c.Y - a.Y, c.Z - a.Z);
+                double dot = (u.Y * v.Z - u.Z * v.Y) * outward.X + (u.Z * v.X - u.X * v.Z) * outward.Y + (u.X * v.Y - u.Y * v.X) * outward.Z;
+                tris.Add(dot >= 0 ? (a, b, c) : (a, c, b));
+                if (twoSided)
+                    tris.Add(dot >= 0 ? (a, c, b) : (a, b, c));
+            }
+            Tri(p0, p1, p2);
+            Tri(p0, p2, p3);
+        }
+
+        /// <summary>An angle turned into 0..2π.</summary>
+        static double Turn(double a)
+        {
+            a %= 2 * Math.PI;
+            return a < 0 ? a + 2 * Math.PI : a;
+        }
+
+        /// <summary>
+        /// Each opening of the hull (<see cref="HullBody3D.Openings"/>) as its span along the ship and the angles round the section
+        /// (as the loft's rings run: Y = half-width × cos, Z = half-height × sin) between its lower and upper edge, through its side;
+        /// the section's size at the opening's middle sets the angles.
+        /// </summary>
+        internal static List<(double MinX, double MaxX, double From, double To)> Cuts(HullBody3D hull)
+        {
+            var cuts = new List<(double, double, double, double)>();
+            foreach (var o in hull.Openings ?? Array.Empty<HullOpening>())
+                if (CutOf(hull, o) is { } cut)
+                    cuts.Add(cut);
+            return cuts;
+        }
+
+        /// <summary>One opening's cut (see <see cref="Cuts"/>), or null where it cuts nothing.</summary>
+        static (double MinX, double MaxX, double From, double To)? CutOf(HullBody3D hull, HullOpening o)
+        {
+            var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, (o.MinXM + o.MaxXM) / 2);
+            if (!(hw > 1e-9) || !(hh > 1e-9) || !(o.MaxXM > o.MinXM))
+                return null;
+            double lower = Math.Atan2(o.Lower.Y / hh, o.Lower.X / hw), upper = Math.Atan2(o.Upper.Y / hh, o.Upper.X / hw);
+            // To port the opening runs up from its lower edge through 0; to starboard down from its upper edge through π.
+            double from = o.Side > 0 ? lower : upper, to = o.Side > 0 ? upper : lower;
+            double span = Turn(to - from);
+            if (span > 1e-9 && span < 2 * Math.PI - 1e-9)
+                return (o.MinXM, o.MaxXM, Turn(from), Turn(from) + span);
+            return null;
         }
     }
 }

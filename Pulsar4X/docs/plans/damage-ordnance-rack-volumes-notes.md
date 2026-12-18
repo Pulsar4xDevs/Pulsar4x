@@ -79,4 +79,4 @@ Focused run (`OrdnanceRack`, `ComponentVolumeNormalizationTests`, `MirvCarrierTe
 4. Missile fuel adds mass but no volume (`OrdnanceDesign` sums part volumes only). Should fuel count toward stowage volume?
 5. `AddStartingCount` drops any part of a starting load that does not fit, and says nothing. Should a short starting load log or throw?
 6. Truman instead gets 4 magazines rather than a new 40 t "heavy magazine" design. Do you prefer a separate design?
-7. The Cargo Transfer Rate (default 50,000 kg/h) and Transfer Range defaults are unchanged. Do they need sizing to the new, smaller racks?
+7. The Cargo Transfer Rate (default 50,000 kg/h) and Transfer Range defaults are unchanged. Do they need sizing to the new, smaller racks? (19 Dec 2026, ordnance-rack-rate-1219: the rate is kg/h and the rack's transfer part now gets it / 3600 as kg/s; before, the kg/h number went in as kg/s. The defaults are still unsized.)

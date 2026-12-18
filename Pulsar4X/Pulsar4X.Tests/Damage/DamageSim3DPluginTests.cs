@@ -125,6 +125,16 @@ public class DamageSim3DPluginTests
         Assert.That(System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(engine.GetType().Assembly), Is.InstanceOf<DamagePluginLoadContext>());
     }
 
+    /// <summary>A ship that a hit does not wreck: a spare bridge and power supply off the design's layout stand in for any the hit
+    /// takes (a ship loses its last bridge or all its power and is wrecked, docs/plans/wrecks-salvage-spec.md).</summary>
+    Entity ShipThatOutlivesAHit(string name)
+    {
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, name);
+        foreach (var spare in _design.Components.Select(c => c.design).Where(d => ShipCrew.IsBridge(d) || Pulsar4X.Salvage.Wrecks.IsPowerSupply(d)))
+            ship.AddComponent(new ComponentInstance(spare));
+        return ship;
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void RealHits_AreResolvedByDamageSim3D_AndItsStateIsKeptOnTheShip(bool gas)
@@ -136,7 +146,7 @@ public class DamageSim3DPluginTests
         _game.Damage.ResetEngines();
         _game.Damage.Replays.Clear();
 
-        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Test");
+        var ship = ShipThatOutlivesAHit("DamageSim3D Test");
         var facing = ShipFacing.GetFacing(ship, ship.StarSysDateTime);
         var fromPort = facing.ImpactFrom(new Vector3(0, 1, 0));
         var fromFore = facing.ImpactFrom(new Vector3(1, 0, 0));
@@ -215,7 +225,7 @@ public class DamageSim3DPluginTests
         _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
         _game.Damage.ResetEngines();
 
-        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Elapsed");
+        var ship = ShipThatOutlivesAHit("DamageSim3D Elapsed");
         Assert.That(_game.Damage.BringUpToDate(ship), Is.Null, "nothing saved yet: nothing to bring up to date");
         var facing = ShipFacing.GetFacing(ship, ship.StarSysDateTime);
         var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { new KineticHit(facing.ImpactFrom(new Vector3(0, 1, 0)), 0.5, new Vec3d(0, -15000, 0)) });

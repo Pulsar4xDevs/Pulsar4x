@@ -54,6 +54,8 @@ public class MoveGoodsPlan : IGoalPlanner
 
     static PlanResult PlanLoad(Entity ship, Goal goal, Entity source)
     {
+        if (SurfaceLaunch.NoSpaceportReason(source, ship, ship.FactionOwnerID) is { } noLift)
+            return PlanResult.Fail(noLift);
         if (!MarketExchangeAction.InRange(ship, source))
         {
             if (!TryMoveIntoRange(ship, source, out var moves, out var reason, goal))
@@ -84,6 +86,8 @@ public class MoveGoodsPlan : IGoalPlanner
 
     static PlanResult PlanUnload(Entity ship, Goal goal, Entity dest)
     {
+        if (SurfaceLaunch.NoSpaceportReason(ship, dest, ship.FactionOwnerID) is { } noLanding)
+            return PlanResult.Fail(noLanding);
         if (!MarketExchangeAction.InRange(ship, dest))
         {
             if (!TryMoveIntoRange(ship, dest, out var moves, out var reason, goal))
@@ -355,7 +359,7 @@ public class FleetMoveGoodsPlan : IGoalPlanner
             if (!child.HasDataBlob<CargoStorageDB>() || !drive)
                 continue;
             anyCargoHull = true;
-            if (child.GetDataBlob<ShipInfoDB>().CommanderID < 0)
+            if (!CommandGate.TakesLogisticsHandDown(child, managedEntity))
                 continue;
             if (FleetChildDuty.WorkingThisGoal(child, goal) || FleetChildDuty.BusyWithOwnWork(child, goal))
                 continue;

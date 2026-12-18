@@ -23,23 +23,19 @@ namespace Pulsar4X.Tests;
 /// <summary>
 /// Backlog item 17 slice 1 (docs/plans/canopus-spice.md): Canopus 8 jumps from Sol, spice only on Arrakis and hidden
 /// until a Crust (L2) survey, the survey-gated Spice Harvesting tech and harvester, the worm hazard and the spice
-/// satisfaction bonus. Canopus is in no shipped scenario yet, so these tests add its pack to a Warp Tech Start store.
+/// satisfaction bonus. Warp Tech Start (and so Early Tech, the Quickstart) includes the Canopus pack.
 /// </summary>
 [TestFixture]
 public class CanopusSpiceTests
 {
     const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
-    const string CanopusPack = "Pulsar4x.System.Canopus";
     const string CanopusId = "system-canopus";
 
     static ModDataStore StoreWithCanopus()
     {
         var mods = GameSetup.FindMods("Data");
         var paths = mods.Where(m => m.Manifest.DefaultEnabled).Select(m => m.Path).ToList();
-        var store = GameSetup.LoadModStore(paths, mods.Select(m => m.Path), WarpTechStart);
-        var loader = new ModLoader();
-        loader.ApplySystemPack(loader.DiscoverSystems(GameSetup.SystemRoots(paths))[CanopusPack], store);
-        return store;
+        return GameSetup.LoadModStore(paths, mods.Select(m => m.Path), WarpTechStart);
     }
 
     internal static NewGameResult NewGame(int seed)

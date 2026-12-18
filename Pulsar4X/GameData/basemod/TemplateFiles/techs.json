@@ -46,7 +46,8 @@
           "tech-academy-larger-classes",
           "tech-academy-better-instruction",
           "tech-academy-candidate-search",
-          "tech-administration-level"
+          "tech-administration-level",
+          "tech-salvage-operations"
         ]
       }
     }
@@ -1480,6 +1481,23 @@
       "Unlocks": {
         "1": [
           "fuel-cell"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-salvage-operations",
+      "Name": "Salvage Operations",
+      "Description": "Stripping wrecks for their parts and materials. Unlocks the Salvage Module. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "500",
+      "Unlocks": {
+        "1": [
+          "salvage-module"
         ]
       }
     }

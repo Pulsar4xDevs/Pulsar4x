@@ -288,6 +288,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         }
         AdoptDesign(yard, ship, job);
+        // A refit at a yard is the repair (docs/plans/wrecks-salvage-spec.md): the hull's plates are whole again.
+        Pulsar4X.Damage.ShipArmor.RestoreAllArmorPlates(ship);
         // Crew plan phase 3: crew the refitted ship cannot berth (or no longer needs) go to the yard's pool.
         Pulsar4X.Ships.ShipCrew.AfterRefit(ship, yard);
         return true;
@@ -663,8 +665,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
     }
 
     /// <summary>
-    /// Cargo-transfer range: both sides have cargo storage, they share a parent with a mass, and
-    /// <see cref="CargoTransferProcessor.CalcTransferRate"/> is above zero.
+    /// Cargo-transfer range for cargo going from <paramref name="from"/> to <paramref name="to"/>: both sides have cargo storage,
+    /// they share a parent with a mass, and <see cref="SurfaceLaunch.Rate"/> that way is above zero.
     /// </summary>
     public static bool InTransferRange(Entity from, Entity to)
     {
@@ -682,7 +684,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
         double dv = CargoTransferProcessor.CalcDVDifference_m(from, to);
         if (double.IsNaN(dv) || double.IsInfinity(dv))
             return false;
-        return CargoTransferProcessor.CalcTransferRate(dv, fromCargo, toCargo) > 0;
+        // Spaceport rework 1219: cargo from from to to, so a colony on Earth with no Spaceport lifts nothing.
+        return SurfaceLaunch.Rate(from, to) > 0;
     }
 
     /// <summary>

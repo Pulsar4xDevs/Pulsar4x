@@ -317,12 +317,16 @@ public static class LayoutSnap
         var slot = layout.Find(slotId);
         if (slot == null)
             return null;
+        // Job solar-panels-1219: a ventral panel lies under the hull where it is dropped; nothing in the plan stops it.
+        if (slot.Ventral)
+            return slot.RectM;
         var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
         foreach (var input in inputs)
             kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
         var others = layout.Slots
             .Where(o => !string.Equals(o.SlotId, slotId, StringComparison.Ordinal)
                         && !string.Equals(o.SlotId, ignoreSlotId, StringComparison.Ordinal)
+                        && !o.Ventral
                         && !string.Equals(o.MountedOnSlotId, slotId, StringComparison.Ordinal)
                         && !string.Equals(slot.MountedOnSlotId, o.SlotId, StringComparison.Ordinal))
             .OrderBy(o => o.SlotId, StringComparer.Ordinal)

@@ -148,6 +148,10 @@ public enum GoalType
     // Colony administrator keeps its admin-set warehouse rules up to date (warehouse phase 2, E5). Run by Offer
     // stock, like RunIndustry. Appended so saved values stay put.
     ManageWarehouse,
+
+    // Hub-and-spoke logistics (docs/plans/bridge-levels-review.md): a Flag Bridge fleet freights between a hub colony
+    // (SourceEntityId) and every own colony in its trade reach. Appended so saved values stay put.
+    FleetHubAndSpoke,
 }
 
 public enum MoveGoodsLeg

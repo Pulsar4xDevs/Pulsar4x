@@ -291,15 +291,18 @@ public class DefaultStartTests
             EleStart = false,
             MaxSystems = included + 2,
         };
+        // So small a galaxy has no star 7 jumps from Sol, so Canopus (8 jumps out) is left out and its place goes back
+        // to the procedural stars (GameSetup.Create).
         var grown = GameLifecycle.CreateGameCore(store, request);
         Assert.That(grown, Is.Not.Null);
-        Assert.That(grown!.Value.game.Systems, Has.Count.EqualTo(included));
-        Assert.That(grown.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(2));
+        Assert.That(grown!.Value.game.Systems.Select(s => s.ManagerID), Does.Not.Contain("system-canopus"));
+        Assert.That(grown.Value.game.Systems, Has.Count.EqualTo(included - 1));
+        Assert.That(grown.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(3));
 
         var shrunkRequest = request with { MaxSystems = included - 1 };
         var shrunk = GameLifecycle.CreateGameCore(store, shrunkRequest);
         Assert.That(shrunk, Is.Not.Null);
-        Assert.That(shrunk!.Value.game.Systems, Has.Count.EqualTo(included));
+        Assert.That(shrunk!.Value.game.Systems, Has.Count.EqualTo(included - 1));
         Assert.That(shrunk.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(1), "the galaxy always has at least one procedural star");
     }
 

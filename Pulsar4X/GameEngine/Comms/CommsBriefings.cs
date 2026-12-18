@@ -19,14 +19,21 @@ public static class CommsBriefings
     /// <summary>
     /// An administrator warns that <paramref name="asteroid"/> is heading for <paramref name="colony"/> (the home colony
     /// when null). For a doom asteroid it names the target and the impact date. Posted once per asteroid unless another
-    /// <paramref name="dedupeKey"/> is given.
+    /// <paramref name="dedupeKey"/> is given. <paramref name="announcedBy"/>: the NPC faction that came across the rock and made
+    /// it public (<see cref="DoomAsteroidComms.CheckLateDiscovery"/>); null when the faction's own sensors found it.
     /// </summary>
-    public static CommsMessage AsteroidAlert(Entity faction, Entity asteroid, DateTime now, Entity? colony = null, string? dedupeKey = null)
+    public static CommsMessage AsteroidAlert(Entity faction, Entity asteroid, DateTime now, Entity? colony = null, string? dedupeKey = null,
+        Entity? announcedBy = null)
     {
         string rock = asteroid.GetName(faction.Id);
         string home = colony?.GetName(faction.Id) ?? HomeColonyName(faction);
+        string found = announcedBy != null
+            ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: one of their observatories caught {rock} by chance "
+              + "while looking for something else, and their tracking puts it on a collision course with "
+            : $"Our tracking stations have plotted {rock} on a collision course with ";
         string course = asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)
-            ? $"Our tracking stations have plotted {rock} on a collision course with {doom.TargetName}. "
+            ? $"{found}{doom.TargetName}. "
+              + (announcedBy != null ? "We had missed it. Our stations have it now. " : "")
               + $"Impact is predicted on {doom.PredictedImpactDate:yyyy-MM-dd}, {YearsLeft(doom, now)} from now. "
             : $"Our tracking stations have plotted {rock} on a course that brings it close to {home}. ";
         return FactionComms.PostFromAdministrator(faction, CommsCategory.Alert,

@@ -17,6 +17,9 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
     private readonly Dictionary<int, long> _leftSelected = new();
     private readonly Dictionary<int, long> _rightSelected = new();
 
+    // The engine's answer to the last Create: why a transfer was refused (a Spaceport needed to lift cargo off Earth), or null.
+    private string? _lastRejection;
+
     internal static CreateTransferWindow GetInstance()
     {
         if(_uiState.TryGetUniqueWindow<CreateTransferWindow>(out var window))
@@ -44,6 +47,8 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
     {
         if(!IsActive) return;
 
+        // Its panels fill whatever room it has, so with no size of its own it opened as a thin strip.
+        ImGui.SetNextWindowSize(new Vector2(1000, 520), ImGuiCond.FirstUseEver);
         using (var w = Window.Scope("Create Transfer Order", ref IsActive))
         {
             if (w.Visible)
@@ -84,6 +89,18 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
 
                     ImGui.Columns(1);
 
+                    // Spaceport rework 1219: drop shuttles are one way down; say so where the transfer is set up.
+                    if (DropShuttles(left) || DropShuttles(right))
+                        ImGui.TextWrapped("Drop shuttles (aerobraking) carry cargo one way down onto a colony on a world with an atmosphere. "
+                            + "Nothing goes back up to orbit from Earth or the like until that colony has a Spaceport.");
+
+                    if (_lastRejection != null)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                        ImGui.TextWrapped(_lastRejection);
+                        ImGui.PopStyleColor();
+                    }
+
                     if(_leftSelected.Count > 0 || _rightSelected.Count > 0)
                     {
                         ImGui.Separator();
@@ -117,9 +134,22 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             .Select(kvp => new CargoTransferItem(kvp.Key, kvp.Value))
             .ToList();
 
-        if(items.Count > 0)
-            _uiState.GameClient?.SubmitCommandAsync(new TransferCargoCommand(fromId, toId, items));
+        if(items.Count == 0 || _uiState.GameClient is not { } client)
+            return;
+        _lastRejection = null;
+        client.SubmitCommandAsync(new TransferCargoCommand(fromId, toId, items)).ContinueWith(task =>
+        {
+            if (task.IsCompletedSuccessfully && !task.Result.Accepted)
+                _lastRejection = task.Result.RejectionReason ?? "The transfer was refused.";
+        });
     }
+
+    /// <summary>Dev autotest: submits <paramref name="units"/> of item <paramref name="itemId"/> from one entity to the other, as Create does.</summary>
+    internal void AutotestSubmit(int fromId, int toId, int itemId, long units)
+        => SubmitTransfer(fromId, toId, new Dictionary<int, long> { [itemId] = units });
+
+    static bool DropShuttles(EntitySnapshot? entity)
+        => entity?.GetView<CargoStorageView>() is { DropShuttleRateKgPerSec: > 0 };
 
     private void DisplayTransferTarget(IClientSystem? system, EntitySnapshot? entity, EntitySnapshot? other, bool isLeft)
     {

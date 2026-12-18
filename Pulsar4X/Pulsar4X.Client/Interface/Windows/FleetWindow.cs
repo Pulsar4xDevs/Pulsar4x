@@ -126,6 +126,9 @@ namespace Pulsar4X.Client
         private ShipSnapshot? orderShip = null;
         // The ship whose captain chair the assign modal is editing. A fleet commander is the flagship's captain.
         private int? captainChooserShipId = null;
+        private int? flagChooserHolderId = null;
+        // The last refused submit from this window (cause and fix from the engine's CommandGate), for the unit it targeted.
+        private readonly CommandRefusalNotice submitNotice = new();
         private ColonyConstructionDisplay? _shipConstruction;
         private readonly ShipFireControlDisplay _fireControl = new();
         // Set by ShowFireControl: the Fire Control tab is selected on the next frame.
@@ -405,6 +408,7 @@ namespace Pulsar4X.Client
                         DisplayTabs(galaxy);
 
                     DisplayCaptainChooser(galaxy);
+                    DisplayFlagOfficerChooser(galaxy);
                 }
             }
         }
@@ -415,6 +419,13 @@ namespace Pulsar4X.Client
 
             if(ImGui.BeginChild("FleetTabs"))
             {
+                // The result of the last submit for this unit (or its flagship / Flag Bridge holder): the gate's cause and fix.
+                if (orderShip != null)
+                    submitNotice.Draw(orderShip.Id);
+                else if (selectedFleet != null && !submitNotice.Draw(selectedFleet.Id)
+                         && !(selectedFleet.FlagshipId is int flagshipNoticeId && submitNotice.Draw(flagshipNoticeId))
+                         && selectedFleet.Command.FlagHolderId is int holderNoticeId)
+                    submitNotice.Draw(holderNoticeId);
                 ImGui.BeginTabBar("FleetTabBar", ImGuiTabBarFlags.None);
 
                 if(ImGui.BeginTabItem("Summary"))
@@ -435,8 +446,7 @@ namespace Pulsar4X.Client
                                 DisplayHelpers.PrintRow("Name", selectedFleet.Name);
                                 DisplayHelpers.PrintRow("Flagship", selectedFleet.FlagshipName ?? "-");
                                 DisplayFleetCommanderRow();
-                                DisplayHelpers.PrintRow("Command span", SpanLine(),
-                                    tooltipTwo: "The narrower of the flagship's bridge and its captain's rank.");
+                                DisplayCommandRows(selectedFleet.Command);
 
                                 // Current system
                                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
@@ -714,6 +724,7 @@ namespace Pulsar4X.Client
                     DisplayCaptainButton(ship.Id, CaptainLabel(ship), CaptainTooltip(ship), ship);
                     ImGui.NextColumn();
                     ImGui.Separator();
+                    DisplayCommandRows(ship.Command);
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                     ImGui.Text("Current System");
                     ImGui.PopStyleColor();
@@ -3695,7 +3706,80 @@ namespace Pulsar4X.Client
             return double.IsFinite(dv) && dv >= 0 ? dv : double.NaN;
         }
 
-        private void SubmitFleetCommand(GameCommand command) => _uiState.GameClient?.SubmitCommandAsync(command);
+        /// <summary>Every submit's result is shown: a refusal (cause and fix) appears under the orders for the unit it targeted.</summary>
+        private void SubmitFleetCommand(GameCommand command)
+            => submitNotice.Watch(command.TargetEntityId, _uiState.GameClient?.SubmitCommandAsync(command));
+
+        /// <summary>
+        /// The command block (docs/plans/bridge-levels-review.md): level and who runs the unit, survey vs trade reach side by side,
+        /// what limits the reach, and the Flag Bridge with its Flag Officer and the "fills captains" checkbox. All from the engine gate.
+        /// </summary>
+        private void DisplayCommandRows(CommandView? command)
+        {
+            if (command == null || string.IsNullOrEmpty(command.Level))
+                return;
+            DisplayHelpers.PrintRow("Command", command.Line,
+                tooltipTwo: "Automated: no Ship Bridge. Helm: empty chair, plot actions. Ship: a captain takes ship goals. "
+                    + "Well, System, Sector: a Flag Officer on a Flag Bridge / CIC takes fleet goals.");
+            DisplayHelpers.PrintRow("Reach", "Survey: " + command.SurveyReach + "   Trade: " + command.TradeReach,
+                tooltipTwo: "Trade and haul reach one step further than survey: a trade joins two ends.");
+            if (!string.IsNullOrEmpty(command.Limit))
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.Text("Limited by");
+                ImGui.PopStyleColor();
+                ImGui.NextColumn();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+                ImGui.TextWrapped(command.Limit);
+                ImGui.PopStyleColor();
+                ImGui.NextColumn();
+                ImGui.Separator();
+            }
+            if (command.FlagHolderId is not int holderId)
+                return;
+
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.Text("Flag Bridge");
+            ImGui.PopStyleColor();
+            ImGui.NextColumn();
+            string where = command.HeadquartersId == holderId ? " at HQ " : " on ";
+            ImGui.Text(command.FlagRated + (command.FlagWorking ? "" : " (disabled)") + where + (command.FlagHolderName ?? "#" + holderId));
+            string officer = command.FlagOfficerId == null ? "Seat a Flag Officer" : "Flag Officer: " + command.FlagOfficerName + " (rank " + command.FlagOfficerRank + ")";
+            if (ImGui.SmallButton(officer + "###flag-officer-" + holderId))
+                flagChooserHolderId = holderId;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The Flag Officer runs fleet goals. Any navy rank may sit; below rank 6 the reach stops at Well, below rank 8 at System.");
+            bool autofill = command.AutofillCaptains;
+            if (ImGui.Checkbox("Flag Officer fills captains###flag-autofill-" + holderId, ref autofill))
+                SubmitFleetCommand(new SetFlagAutofillCommand(holderId, autofill));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Fills every empty captain chair under the Flag Officer (the flagship's and the fleet's ships) from free navy officers, highest rank first. Never unseats anyone.");
+            ImGui.NextColumn();
+            ImGui.Separator();
+        }
+
+        private void DisplayFlagOfficerChooser(IClientGalaxy galaxy)
+        {
+            if (flagChooserHolderId is not int holderId)
+                return;
+            var navy = galaxy.Commanders
+                .Where(commander => commander.Kind == CommanderKind.Navy)
+                .OrderBy(commander => commander.Name, StringComparer.Ordinal)
+                .ToList();
+            var holder = FindShip(galaxy, holderId);
+            int current = (selectedFleet?.Command.FlagHolderId == holderId ? selectedFleet.Command.FlagOfficerId : null)
+                ?? (holder?.Command.FlagOfficerId) ?? -1;
+            string post = holder == null || string.IsNullOrEmpty(holder.Name) ? "Flag Officer" : "Flag Officer on " + holder.Name;
+            PersonAssignmentWindow.GetInstance().Present(
+                "Assign Flag Officer",
+                post,
+                () => navy,
+                current,
+                selected => SubmitFleetCommand(new AssignFlagOfficerCommand(holderId, selected)),
+                () => SubmitFleetCommand(new AssignFlagOfficerCommand(holderId, -1)),
+                () => flagChooserHolderId = null,
+                OfficerRow);
+        }
 
         private void DisplayOrders()
         {

@@ -1,6 +1,8 @@
-# The Thrumbrood, tooled up: build plan (slices A–D, healing)
+# The Thrumbrood, tooled up: build plan (slices A–H, healing)
 
 Status: build plan 2026-12-18 (job salvage-thrumbrood-plan-1218, branch `thrumbrood-review-1218`). Planning only: no game code changed. It turns [thrumbrood-combat-proposal.md](thrumbrood-combat-proposal.md) (the review and the reasons) into file-level steps, with Jon's answers of 18 Dec 2026 applied. The creature basics are in [thrumbrood.md](thrumbrood.md). Wrecks and salvage, which slice D builds on, are in [wrecks-salvage-proposal.md](wrecks-salvage-proposal.md). Nothing here is to be built until Jon says go.
+
+Built (job thrumbrood-degh-1219, branch `thrumbrood-degh-1219`, 19 Dec 2026): slices **D**, **E**, **G** and **H**, on top of A, B, C and F. See [Build status of D, E, G and H](#build-status-of-d-e-g-and-h) and the full [settings list](#every-setting-tweaker).
 
 Paths are relative to `Pulsar4X/`. "Read" means checked in the code. "Inferred" means reasoned from code that was read, not run. Section numbers (§) point to the proposal.
 
@@ -279,7 +281,7 @@ A, B and C change no other faction's behaviour. Every new number is a placeholde
 
 ---
 
-## Later slices (unchanged from the proposal, with Jon's answers)
+## Later slices (as planned; the build status follows)
 
 - **E. Combat AI** (§5). The daily modes (graze, hunt, eat, guard, flee, feed the candidate, migrate) and the 5 s combat pass. Settled for E:
   - packs share a target and are not fleets (Q11);
@@ -292,13 +294,130 @@ A, B and C change no other faction's behaviour. Every new number is a placeholde
 - **G. Queen rivalry, migration and the start setting** (thrumbrood.md §3, Q15–Q21). Rival candidates fight, using C and E, and the winner eats the dead, using D.
 - **H. Look and numbers.** Organic Shape templates (Bonestell) and every setting above (Tweaker).
 
-## New Tweaker flags (all placeholders, all in `ThrumbroodSettings`)
+## Build status of D, E, G and H
 
-- A: `KillLostOrganShare` 0.5, `OrganChitinShare`, and the chitin and tissue PartMat numbers.
-- B: `RelayoutGrowth_pct` 25, `CarapaceThicknessFloor_mm` 2, `CarapaceThicknessCap_mm` 60, `BodyStyle`.
-- C: `SkinStore_m3PerKg`, `GutStore_m3PerKg`, `SpineChitin_kgPerDay`, and the bite, fire-control, spine, vent and crown numbers.
-- F: `HealFraction_perDay` 0.02, `RegrowFraction_perDay` 0.005, `RegrowCostFactor` 1.5, `HealCost_kgPerKg` 1, `WreckSafeRange_km` 1 000.
-- D: `WreckEatTime_hours`, `WreckGrowthYield` 0.6, `SiblingGrowthYield` 0.8, `HarvestChance_Jump`/`_Reactor` 0.25, `JumpOrganMinStage` 6, `ReactorOrganMinStage` 5, `JumpOrgan_MaxMassPerKg`, `ReactorOrgan_kWPerKg`.
+- **D. Built** (commit 8da761b1d). `WreckTakeOrder.Eat` in `Wrecks.Take`: scrap, then hull, then parts with life in them, lightest first (a partial bite is kept as `WreckPart.EatenKg`), then a Thrumbrood wreck's biomass and chitin; other cargo stays for salvors. A creature eats the nearest wreck within `BiteRange_m`, at `WreckGrowthYield` or `SiblingGrowthYield`, never with an armed enemy near. Eating a whole jump drive or a fuelled reactor may (`HarvestChance_Jump`/`_Reactor`) teach the faction the jump organ or reactor organ (`ThrumbroodHarvest` event), grown at the next trigger at or above `JumpOrganMinStage`/`ReactorOrganMinStage`, never by a queen. Tests: `ThrumbroodSliceDTests` (11).
+- **E. Built** (commit d951ab9d0). `ThrumbroodAI.Plan` gives each creature a daily mode (guard, rival fight, flee, migrate, feed the candidate, eat, hunt, graze); `ThrumbroodCombatProcessor` runs the 5 s pass (`CombatPassFrequency`) only while a creature holds `ThrumbroodCombatDB`, at full rate in background systems. Packs within `PackRadius_km` share a target (Q11), prefer prey with a jump drive or fuelled reactor (Q12), weigh armed prey ×`ArmedPreyWeight` against `HuntMassRatio`, never target colonies (Q13). A hit creature joins the fight; a hit queen calls her guard. Moves go through the engine's `MovePlanner`, `ThrustToTargetCmd` and `ShipJumpAction`, with biomass as propellant; the player still cannot order a creature (Q17). Tests: `ThrumbroodSliceETests` (14). **Movement caveat:** Kepler requests 1 and 4 (go to and stay by a small body; hold station at a distance) are not in the engine, so an intercept is a collision course that may overshoot, and a move `MovePlanner` refuses is noted in `ThrumbroodDB.MoveNote` and not retried until the target changes. Out-of-view fights follow the engine's `UseSimpleForOutOfViewNpcCombat` (Q16) through the ordinary weapons path.
+- **G. Built** (commit c93ff19fa). With no queen, the others feed the candidate: `CandidateShare` of each meal is carried and handed over within `FeedRange_km` (a full load of `CarryLoad_kg` sends the carrier to her); she is crowned at the last stage (Q15), and after `NewQueenGrowth_days` she is grown to full size and crowned anyway. `SeedQueen` seeds a full-size queen. Two or more top-stage creatures that can fight are rival candidates and hunt each other; the winner eats the dead at `SiblingGrowthYield`. A creature with a jump organ at `MigrateMinStage` or more leaves a full system (`MaxPerSystem`) or one with less than `MigrateFoodFloor_kg` of food through the nearest jump point its faction knows; the queen and the candidate never jump. The start setting puts the nest at least `MinStartJumps` (the scenario's `ThrumbroodJumps`) from the start, searching `StartJumpsSearch` further; the test starts keep `ThrumbroodJumps` 0. Larvae are counted per system (`ThrumbroodFactionDB.BornIn`) and named `Thrumbrood Larva <system>-<n>`. Tests: `ThrumbroodSliceGTests` (10).
+- **H. Built.** `ThrumbroodShapes`: an organic Shape for every organ (including `jump-organ` and `reactor-organ`), in engine code, picked by `ShipDesignLayout.TemplateShapeOf` for an organ design. Each keeps its template's placement and envelope, so slice B's layout, carapace and step behaviour are unchanged; only the zones are organic (sacs, domed tubes, pits, membranes). Not basemod templates: a start that unlocks every template would offer them to players. No art: portraits stay as they were. Every setting is a named placeholder, listed with its default in [Every setting (Tweaker)](#every-setting-tweaker). Tests: `ThrumbroodSliceHTests` (4), including one that reads the table below and checks each setting and default against `ThrumbroodSettings`.
+
+## Every setting (Tweaker)
+
+All placeholders, all in `ThrumbroodSettings` (per faction; the two pairs marked static are engine-wide timings). `ThrumbroodSliceHTests.EverySettingInThePlan_ExistsWithItsDefault` reads this table: every row must be a setting with that default, and every setting must have a row. A table or style is written out in the code. The slice column says which slice added it ("core" is the creature basics of thrumbrood.md). The chitin and tissue PartMat numbers (A) are in basemod `particleMaterials.json`, not here.
+
+| Setting | Default | Slice |
+|---|---|---|
+| `ProcessorRunFrequency` (static) | `TimeSpan.FromDays(1)` | core |
+| `ProcessorFirstRunOffset` (static) | `TimeSpan.FromHours(12)` | core |
+| `FactionName` | `"The Thrumbrood"` | core |
+| `Abbreviation` | `"THB"` | core |
+| `LarvaDesignName` | `"Thrumbrood Larva"` | core |
+| `ArmorId` | `"thrumbrood-chitin-armor"` | core |
+| `ArmorThickness` | `0f` | core |
+| `StageThresholds_kg` | `0, 500, 1_500, 3_500, 7_000, 12_000, 20_000, 32_000, 50_000, 75_000, 110_000, 160_000` (list) | core |
+| `EvolutionOrgans` | `(list, see code)` | core |
+| `NewOrganMass_kg` | `100` | core |
+| `EnlargeChunk_kg` | `100` | core |
+| `SpawnInterval_days` | `30` | core |
+| `SpawnMassCost_kg` | `400` | core |
+| `ReserveKgPerKWh` | `0.05` | core |
+| `MaxPerSystem` | `30` | core |
+| `NewQueenGrowth_days` | `365` | core |
+| `Density_kgm3` | `1_000` | core |
+| `OrganTemplates` | `(table, see code)` | core |
+| `SolarArea_m2PerKg` | `1` | core |
+| `SolarPeakWavelength_nm` | `550` | core |
+| `SolarBandwidth_nm` | `300` | core |
+| `SolarBestEfficiency_pct` | `12` | core |
+| `SolarWorstEfficiency_pct` | `6` | core |
+| `StoreKJPerKg` | `500` | core |
+| `StoreCRate` | `1` | core |
+| `StoreEfficiency` | `0.9` | core |
+| `IonExhaustVelocity_ms` | `40_000` | core |
+| `IonFuelBurn_kgPerSPerKg` | `0.000004` | core |
+| `IonFuelType` | `"thrumbrood-biomass"` | core |
+| `IonEfficiency` | `0.7` | core |
+| `SensorArea_m2PerKg` | `0.05` | core |
+| `SensorSensitivity_W` | `8e-12` | core |
+| `SensorPeakWavelength_nm` | `600` | core |
+| `SensorBandwidth_nm` | `250` | core |
+| `AsteroidBite_kgPerDay` | `50` | core |
+| `AsteroidGrowthYield` | `0.2` | core |
+| `EatRange_km` | `100` | core |
+| `EdibleBodyTypes` | `(list, see code)` | core |
+| `KillLostOrganShare` | `0.5` | A |
+| `ChitinId` | `"thrumbrood-chitin"` | A |
+| `TissueId` | `"thrumbrood-tissue"` | A |
+| `OrganChitinShare` | `(table, see code)` | A |
+| `DefaultChitinShare` | `0.2` | A |
+| `RelayoutGrowth_pct` | `25` | B |
+| `CarapaceThicknessFloor_mm` | `2` | B |
+| `CarapaceThicknessCap_mm` | `60` | B |
+| `BodyStyle` | `(see code)` | B |
+| `BiomassId` | `"thrumbrood-biomass"` | C |
+| `SkinStore_m3PerKg` | `0.0005` | C |
+| `GutStore_m3PerKg` | `0.005` | C |
+| `SpineChitin_kgPerDay` | `0.5` | C |
+| `BiteRange_m` | `2_000` | C |
+| `BiteCycle_s` | `10` | C |
+| `BiteSlugShare` | `0.05` | C |
+| `BiteJawSpeed_ms` | `50` | C |
+| `FireControlRange_mPerKg` | `10_000` | C |
+| `FireControlTracking_ms` | `5_000` | C |
+| `SpineSlugMass_kg` | `2` | C |
+| `SpineMuzzle_ms` | `4_000` | C |
+| `SpineCaliber_mm` | `30` | C |
+| `SpineMagazine_perKg` | `0.1` | C |
+| `SpineCycle_s` | `5` | C |
+| `SpineReload_s` | `60` | C |
+| `SpineDispersion_mrad` | `0.1` | C |
+| `SpineChargeEfficiency` | `0` | C |
+| `SpineRange_m` | `100_000` | C |
+| `VentRange_m` | `5_000` | C |
+| `VentTracking_ms` | `10_000` | C |
+| `VentShots_perSPerKg` | `0.01` | C |
+| `VentEffectiveness` | `0.3` | C |
+| `CrownRange_m` | `200_000` | C |
+| `CrownWavelength_nm` | `700` | C |
+| `CrownJoules_perKg` | `1_000` | C |
+| `CrownAperture_m` | `0.5` | C |
+| `CrownDraw_kWPerKg` | `1` | C |
+| `HealFraction_perDay` | `0.02` | F |
+| `RegrowFraction_perDay` | `0.005` | F |
+| `RegrowCostFactor` | `1.5` | F |
+| `HealCost_kgPerKg` | `1` | F |
+| `WreckSafeRange_km` | `1_000` | F |
+| `WreckEatTime_hours` | `24` | D |
+| `WreckGrowthYield` | `0.6` | D |
+| `SiblingGrowthYield` | `0.8` | D |
+| `HarvestChance_Jump` | `0.25` | D |
+| `HarvestChance_Reactor` | `0.25` | D |
+| `JumpOrganMinStage` | `6` | D |
+| `ReactorOrganMinStage` | `5` | D |
+| `JumpOrgan_MaxMassPerKg` | `200` | D |
+| `JumpOrgan_EnergyPerTonne_kJ` | `1_000` | D |
+| `ReactorOrgan_kWPerKg` | `1` | D |
+| `ReactorOrgan_BiomassKgPerKWh` | `0.05` | D |
+| `CombatPassFrequency` (static) | `TimeSpan.FromSeconds(5)` | E |
+| `CombatPassFirstRunOffset` (static) | `TimeSpan.FromSeconds(2)` | E |
+| `HuntMassRatio` | `1.0` | E |
+| `ArmedPreyWeight` | `2` | E |
+| `HuntRange_km` | `1_000_000` | E |
+| `NoticeRange_km` | `1_000` | E |
+| `PackRadius_km` | `10_000` | E |
+| `FleeAt` | `0.4` | E |
+| `FleeRatio` | `2` | E |
+| `GuardRange_km` | `10_000` | E |
+| `GuardRadius_km` | `1_000_000` | E |
+| `WreckReach_km` | `1_000_000` | E |
+| `MigrateMinStage` | `6` | E |
+| `MigrateFoodFloor_kg` | `100_000` | E |
+| `JumpGateRange_km` | `1_000` | E |
+| `CandidateShare` | `0.5` | G |
+| `CarryLoad_kg` | `500` | G |
+| `FeedRange_km` | `100` | G |
+| `MinStartJumps` | `3` | G |
+| `StartJumpsSearch` | `5` | G |
 
 ## Defaults picked in this plan (not asked)
 

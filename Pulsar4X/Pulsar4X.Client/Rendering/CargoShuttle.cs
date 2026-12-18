@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Rendering
@@ -55,6 +56,44 @@ namespace Pulsar4X.Client.Rendering
         public const double RoundTripS = 3600;
         /// <summary>The most round trips one shuttle flies in a transfer (a longer transfer has longer trips).</summary>
         public const int MaxTripsPerShuttle = 100;
+
+        /// <summary>
+        /// Shuttlebay rework 1219: the most shuttles drawn from one bay (a big bay's shuttles take turns): one per door column and deck of
+        /// the stock bays (6 Standard: 2 columns x 2 decks x 2 rows = 6, 4 Standard 4, 2 Light 2), at most this many.
+        /// </summary>
+        public const int MaxDrawnPerBay = 12;
+
+        /// <summary>
+        /// Shuttles drawn flying from <paramref name="bay"/>: its real shuttle count (<see cref="ShuttleBay.ShuttleCount"/>), at most
+        /// <see cref="MaxDrawnPerBay"/>; for a bay that does not say (a colony crate, an old bay), by its rate and volume (<see cref="Count"/>).
+        /// </summary>
+        public static int CountFor(ShuttleBay bay, double ownRateKgS)
+        {
+            if (!(ownRateKgS > 0))
+                return 0;
+            return bay.ShuttleCount > 0 ? Math.Clamp(bay.ShuttleCount, 1, MaxDrawnPerBay) : Count(ownRateKgS, bay.VolumeM3);
+        }
+
+        /// <summary>A shuttle's length from <paramref name="bay"/>: its class's (<see cref="ShuttleBay.ShuttleLengthM"/>), else by the bay's volume.</summary>
+        public static double LengthOf(ShuttleBay bay) => bay.ShuttleLengthM > 0 ? bay.ShuttleLengthM : LengthM(bay.VolumeM3);
+
+        /// <summary>
+        /// Where shuttle <paramref name="i"/> of a bay sits and which door it uses: its door column's X (the bay's door columns, in turn),
+        /// its deck's middle Z (stacked from the bay's floor), and its row's side (+1 port, -1 starboard; 0: either, a one-row bay).
+        /// </summary>
+        public static (double X, double Z, int Side) Station(ShuttleBay bay, int i)
+        {
+            int columns = Math.Max(1, bay.DoorXs.Count), decks = Math.Max(1, bay.Decks);
+            bool twoRows = bay.ShuttleCount >= 4;
+            int perColumn = decks * (twoRows ? 2 : 1);
+            int column = (i / perColumn) % columns, within = i % perColumn;
+            int deck = twoRows ? within / 2 : within;
+            int side = twoRows ? (within % 2 == 0 ? 1 : -1) : 0;
+            double x = bay.DoorXs.Count > 0 ? bay.DoorXs[column] : bay.X;
+            double deckHeight = bay.DoorHeightM > 0 ? bay.DoorHeightM : bay.HeightM / decks;
+            double z = bay.Z - deckHeight * decks / 2 + (deck + 0.5) * deckHeight;
+            return (x, z, side);
+        }
 
         /// <summary>Shuttles a ship flies for its own transfer rate (kg/s) and its shuttlebays' volume (m³); 0 with no rate or no bay.</summary>
         public static int Count(double ownRateKgS, double bayVolumeM3)
@@ -177,14 +216,17 @@ namespace Pulsar4X.Client.Rendering
         public static int AddFleet(ModelMeshBuilder b, ShuttleBay bay, double progress, int count, int trips,
             (double X, double Y, double Z) target, bool landsAtTarget)
         {
-            double length = LengthM(bay.VolumeM3);
+            double length = LengthOf(bay);
             int added = 0;
             for (int i = 0; i < count; i++)
             {
                 if (Phase(progress, i, count, trips) is not { } phase)
                     continue;
-                int side = Math.Abs(target.Y - bay.Y) > bay.DoorY ? Math.Sign(target.Y - bay.Y) : (i % 2 == 0 ? 1 : -1);
-                var (at, heading, visible) = Pose(phase, (bay.X, bay.Y, bay.Z), bay.DoorY + length, side, target, 0.35 * length, landsAtTarget);
+                // Shuttlebay rework 1219: each shuttle leaves by its own door (its column, its deck; a two-row bay's row its side).
+                var (sx, sz, rowSide) = Station(bay, i);
+                int side = rowSide != 0 ? rowSide
+                    : Math.Abs(target.Y - bay.Y) > bay.DoorY ? Math.Sign(target.Y - bay.Y) : (i % 2 == 0 ? 1 : -1);
+                var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, bay.ShuttleCount > 0 ? 0.15 * length : 0.35 * length, landsAtTarget);
                 if (!visible)
                     continue;
                 b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
@@ -200,7 +242,7 @@ namespace Pulsar4X.Client.Rendering
         /// </summary>
         public static (double X, double Y, double Z) Target(ShuttleBay bay, double offsetX, double offsetY, double standOffM)
         {
-            double length = LengthM(bay.VolumeM3);
+            double length = LengthOf(bay);
             double dx = offsetX - bay.X, dy = offsetY - bay.Y;
             double dist = Math.Sqrt(dx * dx + dy * dy);
             double reach = dist - standOffM - length;
@@ -208,6 +250,38 @@ namespace Pulsar4X.Client.Rendering
                 return (bay.X + dx / dist * reach, bay.Y + dy / dist * reach, bay.Z);
             int side = dy < 0 ? -1 : 1;
             return (bay.X, bay.Y + side * (bay.DoorY + 4 * length), bay.Z);
+        }
+
+        /// <summary>
+        /// Shuttlebay rework 1219: where a shuttle from <paramref name="bay"/> hovers at a partner ship to unload, in this ship's frame: the
+        /// partner's docking point (<see cref="ShipMapModel.DockingPoints"/>: outside a cargo hatch for cargo, beside a fuel tank for fuel;
+        /// any when it has none of that kind) nearest this ship, half a shuttle further out. The partner is at
+        /// (<paramref name="offsetX"/>, <paramref name="offsetY"/>) in this ship's frame and turned <paramref name="relativeHeading"/>
+        /// (radians) from it. Null when the partner has no docking point.
+        /// </summary>
+        public static (double X, double Y, double Z)? DockTarget(ShuttleBay bay, IReadOnlyList<DockingPoint> points, bool fuel,
+            double offsetX, double offsetY, double relativeHeading)
+        {
+            if (points.Count == 0)
+                return null;
+            double c = Math.Cos(relativeHeading), s = Math.Sin(relativeHeading), half = LengthOf(bay) / 2;
+            (double X, double Y, double Z)? best = null;
+            double bestDistance = double.MaxValue;
+            bool any = !points.Any(p => p.Fuel == fuel);
+            foreach (var p in points)
+            {
+                if (!any && p.Fuel != fuel)
+                    continue;
+                double px = p.X, py = p.Y + p.Side * half;
+                double x = offsetX + px * c - py * s, y = offsetY + px * s + py * c;
+                double d = (x - bay.X) * (x - bay.X) + (y - bay.Y) * (y - bay.Y);
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = (x, y, p.Z);
+                }
+            }
+            return best;
         }
 
         static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);

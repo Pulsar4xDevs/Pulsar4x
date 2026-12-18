@@ -91,6 +91,8 @@ namespace Pulsar4X.Client
                 var site = FacilityFootprints.Of(designer.VolumeM3Value, template.Shape, ShapeDrives.LookupOf(designer));
                 return new ComponentFootprint(site.LengthM, site.WidthM, site.HeightM);
             }
+            if (PackOf(designer, template) is { } pack)
+                return new ComponentFootprint(pack.LengthM, pack.WidthM, pack.HeightM);
             if (template.Shape != null && template.Shape.Zones.Count > 0 && !template.MountType.HasFlag(ComponentMountType.Missile))
             {
                 // A missile part keeps the cube-ish footprint (a missile body still lays its parts into a capped slice). A ship
@@ -226,9 +228,31 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>The shape the preview draws: the template's own, a tank for storage without one, else one solid block.</summary>
+        /// <summary>
+        /// The pack of the shuttlebay being designed (its Shuttle Count, Shuttle Class and volume), or null for any other part:
+        /// the preview then draws its shuttles, doors and handling as the ship's layout lays them out (spaceport rework 1219).
+        /// </summary>
+        public static ShuttlebayPack? PackOf(ComponentDesigner designer, ComponentTemplateBlueprint template)
+        {
+            if (template.Shape?.Placement.SpansBeam != true
+                || !designer.TryGetProperty("Shuttle Count", out var count) || !designer.TryGetProperty("Shuttle Class", out var cls))
+                return null;
+            try
+            {
+                var shuttleClass = (ShuttleClass)Math.Clamp((int)Math.Round(cls.Value), 0, 3);
+                return ShuttlebayPack.Of((int)Math.Round(count.Value), shuttleClass, designer.VolumeM3Value > 0 ? designer.VolumeM3Value : null);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         public static ComponentShapeSpec ShapeFor(ComponentTemplateBlueprint template, ComponentDesigner designer, out bool ownShape)
         {
             ownShape = template.Shape != null;
+            if (template.Shape != null && PackOf(designer, template) is { } pack)
+                return pack.Shape(template.Shape);
             if (template.Shape != null)
                 return ShapeDrives.Resolve(template.Shape, ShapeDrives.LookupOf(designer));
             if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))

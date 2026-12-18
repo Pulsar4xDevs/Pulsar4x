@@ -15,6 +15,7 @@
     "colonies.json"
   ],
   "DefaultStart": {
+    "ThrumbroodJumps": 0,
     "EleStart": false
   }
 }

@@ -340,6 +340,28 @@ public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCo
 public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
+/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge / CIC, or clear the flag seat when
+/// <see cref="CommanderId"/> is negative. Targets the ship or station that carries the Flag Bridge. An officer of any rank may sit;
+/// a rank below the bridge's rating caps the fleet's reach (docs/plans/bridge-levels-review.md).
+/// </summary>
+public sealed record AssignFlagOfficerCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The "Flag Officer fills captains" checkbox on the Flag Bridge of this ship or station (the target). When on, the Flag Officer
+/// fills every empty captain chair under them (the flagship's own and the member ships') from free navy officers, highest rank first.
+/// </summary>
+public sealed record SetFlagAutofillCommand(int TargetEntityId, bool Autofill) : GameCommand(TargetEntityId);
+
+/// <summary>Names an own ship or station with a Flag Bridge as the fleet's HQ (the target is the fleet); a negative id clears it.</summary>
+public sealed record SetFleetHeadquartersCommand(int TargetEntityId, int HeadquartersId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hub-and-spoke logistics: the fleet (the target) runs its freighters between the hub colony and every own colony in its trade reach.
+/// A fleet goal: it needs a working Flag Bridge with a Flag Officer.
+/// </summary>
+public sealed record FleetHubAndSpokeCommand(int TargetEntityId, int HubId) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// Seat a civilian as this colony's administrator, or clear the chair when <see cref="CommanderId"/>
 /// is negative. Targets the colony. The chair is the first post at colony level or wider.
 /// A civilian already posted elsewhere leaves that post first. A navy officer or a scientist is rejected.
@@ -566,6 +588,29 @@ public sealed record TransferCargoCommand(
     int PartnerEntityId,
     IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
 
+/// <summary>Order the ship <c>TargetEntityId</c> to collect with its shuttlebays everything in a cargo crate, or the cargo and
+/// fuel in a wreck (<paramref name="SourceEntityId"/>). Both are neutral: any faction's ship may collect them.</summary>
+public sealed record CollectCargoCommand(int TargetEntityId, int SourceEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>What a <see cref="SalvageCommand"/> does (docs/plans/wrecks-salvage-spec.md).</summary>
+public enum SalvageAction : byte
+{
+    /// <summary>Strip the wreck with the ship's salvage modules, daily, until it is bare.</summary>
+    Salvage,
+    /// <summary>Stop the ship's salvage job.</summary>
+    StopSalvage,
+    /// <summary>Claim the wreck's hull (60 % whole or more) with a prize crew from the ship.</summary>
+    Claim,
+    /// <summary>Pick up lifeboats with the ship's shuttlebays: own crew are rescued, others taken prisoner.</summary>
+    Rescue,
+    /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
+    Study,
+}
+
+/// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
+/// the wreck or lifeboats, or the part to study; unused for <see cref="SalvageAction.StopSalvage"/>. A refused order says why.</summary>
+public sealed record SalvageCommand(int TargetEntityId, SalvageAction Action, int ObjectId) : GameCommand(TargetEntityId);
+
 #endregion
 
 // ----- order queue (commanded entity: the entity holding the order) -----
@@ -727,7 +772,9 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <see cref="LayoutPins"/> null keeps the design's pinned slots, else replaces them (empty unpins every slot); the server then
 /// lays the design out again around the pins. <see cref="LayoutOverrides"/> null keeps the design's own layout rules, else
 /// replaces them (rules with nothing set clear them). A layout-only change is applied in place.</para>
-/// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para></summary>
+/// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para>
+/// <para><see cref="VentralSlots"/> (job solar-panels-1219): the layout slot ids of the solar panels mounted ventrally, flat under the
+/// hull; null keeps the design's, else replaces them (empty mounts every panel on the sides). A slot that is not a solar panel is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -740,7 +787,8 @@ public sealed record SaveShipDesignCommand(
     string? LayoutStyleId = null,
     IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
     ShipLayoutRules? LayoutOverrides = null,
-    string? SupportMaterialId = null) : GameCommand(TargetEntityId);
+    string? SupportMaterialId = null,
+    IReadOnlyList<string>? VentralSlots = null) : GameCommand(TargetEntityId);
 
 /// <summary>
 /// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from

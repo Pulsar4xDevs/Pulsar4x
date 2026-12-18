@@ -73,7 +73,7 @@ public class EmbodiedEnergyTests
         ["plastic"] = Plastic,
         ["fissile-fuels"] = (400 + 100 * X("fissionables") + 10 * X("hydrocarbons")) / 1,
         ["electronics"] = (1000 + 2 * X("copper") + 2 * Plastic + 1 * X("aluminium") + 1 * X("silicon")) / 5,
-        ["space-crete"] = (50 + 70 * X("regolith") + 10 * X("silicon") + 10 * X("aluminium") + 5 * X("iron") + 5 * X("water")) / 100,
+        ["space-crete"] = (50 + 95 * X("regolith") + 5 * X("water")) / 100, // Concrete
     };
 
     static double Hand(string id) => HandE.TryGetValue(id, out var e) ? e : X(id);

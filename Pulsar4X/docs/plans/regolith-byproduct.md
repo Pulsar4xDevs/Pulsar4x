@@ -35,6 +35,17 @@ Jon's answers 1–11 (9 Dec 2026) are incorporated: S1, A2, delete the kit, M1, 
 
 Tests: `RetiredDesignTests`, `DedicatedMineTests`, `LayerMiningTests`, `RegolithSiftingTests`, `EarthWaterTests`, plus the power and rate tests the 0.25 by-product moves (`MineRateDictTests`, `MiningTechCurveTests`, `MineDesignerDropdownTests`, `ColonyPowerTests`, `FacilityIdleStateTests`, `EarlyTechPowerSizingTests`, `MultiFactionEarthPhase4Tests`).
 
+## Concrete (built 2026-12-19)
+
+Jon's decision of 9 Dec 2026: "Space-Crete: rename to 'Concrete'; new recipe regolith + water + power at the refinery, no silicon."
+
+- `materials.json`: the good shows as **Concrete** (Name and Description). The id stays `space-crete`, so installation costs, scenario `StartingItems`, NPC kits, tests and saves keep working unchanged.
+- Recipe: **95 regolith + 5 water = 100 Concrete**, industry type `refining`. Silicon, aluminium and iron are gone. Unchanged: 25 IP, 50 kWh (`EnergyCost`), `FuelEnergyCost` 30, `MassPerUnit` 1, `VolumePerUnit` 0.000417, `PartMatUniqueID` `concrete`.
+- Defaults: 95/5 keeps the old 5 water per 100 and keeps input mass equal to output mass. Starting stocks unchanged (no colony starts with Concrete).
+- Effect: Concrete is now the main regolith sink (9.5 t regolith per 10 t, where Space-Crete took 7 t). A dedicated mine's 10 t of Concrete no longer needs 1 t silicon, 1 t aluminium and 0.5 t iron, which eases the EarlyTech silicon loop (agent-notes "Silicon is a second loop").
+- Shown name updated in the `earlytech-crust-extend` (stock rule item) and `earlytech-market-charter` playthrough scripts, and in docs that describe the current game.
+- Tests: `ConcreteTests` (name, recipe, made from regolith and water on an EarlyTech Earth refinery, the name resolves for scripts); `EmbodiedEnergyTests` hand value updated.
+
 ## Current stock flows
 
 ### Regolith
@@ -400,9 +411,9 @@ Defaults picked during the 2026-12-09 build. Each is built as stated; change any
 - Refining cost: 10 / 25 / 50 IP and 20 / 50 / 100 kWh per batch.
 - By-product cap: 50 / 200 / 1,000 t, or 30 / 90 / 180 days of output.
 - Earth local water: `LocalWaterPerDay` 10,000, `LocalWaterStock` 30,000 (unchanged unless decision 11).
-- Space-Crete recipe: 70 regolith per 100 (unchanged; it is now the second sink).
+- Concrete (was Space-Crete) recipe: 95 regolith + 5 water per 100 (2026-12-19; was 70 regolith + 10 silicon + 10 aluminium + 5 iron + 5 water).
 - Regolith VolumePerUnit 0.0004 m³ (unchanged; it sets how fast a store floods).
-- Water use: 1 kg/person/day off-world, 1 kg per kg of food, 5 per 100 Space-Crete (all unchanged).
+- Water use: 1 kg/person/day off-world, 1 kg per kg of food, 5 per 100 Concrete (all unchanged).
 - Luna water: 16 t/day use (12 t people + 4 t farms), `GapPerDay` 16,000, Min and start stock 2,880 t (180 days). These are unchanged; they are listed because the shortage is sized from them.
 - Ceres water: 0.8 t/day, 145 t start stock; W5 adds `GapPerDay` 800, Min 144 t.
 - W2a: `LocalWaterPerDay` 10 → 20 t/day, `LocalWaterStock` 30 → 60 t.

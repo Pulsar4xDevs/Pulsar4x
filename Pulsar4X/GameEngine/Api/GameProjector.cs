@@ -362,6 +362,14 @@ namespace Pulsar4X.Engine.Api
             // The splitting doom asteroid: each tracked body's chance of hitting, the debris cloud, and what a crust survey found inside.
             (e, _) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>(out var doom) ? ToDoomBodyView(doom, e) : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DebrisCloudDB>(out var cloud) ? ToDebrisCloudView(cloud) : null,
+            // Wrecks, lifeboats and crates (docs/plans/wrecks-salvage-spec.md): neutral, seen by whoever sees them.
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Salvage.WreckDB>(out var wreck) ? ToWreckView(wreck, e) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Salvage.LifeboatDB>(out var boat) ? new LifeboatView(boat.Crew, boat.FactionId, boat.ShipName, boat.LaunchedAt) : null,
+            (e, _) => e.TryGetDataBlob<CargoCrateDB>(out var crate)
+                ? new CrateView(Pulsar4X.Salvage.Wrecks.CargoMassKg(e), crate.CreatedAt.AddDays(Pulsar4X.Salvage.WreckRules.CrateLifetimeDays)) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Salvage.SalvageJobDB>(out var job)
+                ? new SalvageJobView(job.WreckId, e.Manager.Game.GlobalManager.TryGetGlobalEntityById(job.WreckId, out var jw) ? jw.GetName(f) : "", job.WaitReason) : null,
+            (e, f) => e.FactionOwnerID == f ? ToForeignPartsView(e, f) : null,
             (e, f) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.AsteroidInteriorDB>(out var inside) && Pulsar4X.DoomAsteroid.DoomAsteroidScan.FeaturesKnownTo(e, f)
                 ? new AsteroidInteriorView(inside.Structure.ToString(), inside.DominantClass.ToString(),
                     inside.Features.Select(x => new InteriorFeatureRow(x.Kind.ToString(), x.Material.ToString(), x.SizeM, x.Strength)).ToList())
@@ -935,6 +943,24 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>A doom body's chance of hitting its target now (<see cref="Pulsar4X.DoomAsteroid.DoomTracking.ChanceOf"/>).</summary>
+        private static WreckView ToWreckView(Pulsar4X.Salvage.WreckDB wreck, Entity e)
+            => new(wreck.FormerShipName, wreck.Design?.Name ?? "", wreck.FormerOwnerId, wreck.DiedAt, Pulsar4X.Salvage.Wrecks.MassKg(e),
+                wreck.HullIntegrity, wreck.Parts.Count(p => p.Intact), wreck.Parts.Count(p => !p.Intact), Pulsar4X.Salvage.Wrecks.CargoMassKg(e),
+                wreck.CrewAboard, wreck.Heat, wreck.Organic);
+
+        /// <summary>The foreign parts in the entity's hold or warehouse, with why each cannot be studied; null when it holds none.</summary>
+        private static ForeignPartsView? ToForeignPartsView(Entity e, int factionId)
+        {
+            if (!e.TryGetDataBlob<CargoStorageDB>(out var store) || !e.Manager.Game.Factions.TryGetValue(factionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return null;
+            var rows = new List<ForeignPartRow>();
+            foreach (var part in store.TypeStores.Values.SelectMany(t => t.Cargoables.Values).OfType<ComponentInstance>())
+                if (part.Design != null && Pulsar4X.Salvage.ReverseEngineering.IsForeign(info, part.Design))
+                    rows.Add(new ForeignPartRow(part.ID, part.Design.Name, Pulsar4X.Salvage.ReverseEngineering.StudyRefusal(e, part)));
+            return rows.Count == 0 ? null : new ForeignPartsView(rows);
+        }
+
         private static DoomBodyView ToDoomBodyView(Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB doom, Entity e)
         {
             var chance = Pulsar4X.DoomAsteroid.DoomTracking.ChanceOf(e, e.StarSysDateTime);
@@ -1757,6 +1783,7 @@ namespace Pulsar4X.Engine.Api
             CommandSpanKind.Well => CommandSpanLabels.Well,
             CommandSpanKind.System => CommandSpanLabels.System,
             CommandSpanKind.Neighbor => CommandSpanLabels.Neighbor,
+            CommandSpanKind.Sector => CommandSpanLabels.Sector,
             _ => CommandSpanLabels.Body,
         };
 
@@ -2387,6 +2414,7 @@ namespace Pulsar4X.Engine.Api
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
+                DropShuttleRateKgPerSec = storage.DropBays?.Sum(b => b.RateKgS) ?? 0,
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
                     ? office.Listings.Values.Count(l => !l.Relocation) : 0,
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
@@ -3782,6 +3810,7 @@ namespace Pulsar4X.Engine.Api
                 SpanLine = CommandSpan.Describe(fleet),
                 LogisticsSpan = SpanLabel(LogisticsSpan.Of(fleet)),
                 LogisticsSystemIds = LogisticsSpan.SystemIds(fleet),
+                Command = ProjectCommand(fleet, factionId),
                 Goal = ProjectGoals(fleet),
                 Orders = ProjectOrders(fleet),
                 StandingOrders = ProjectStandingOrders(fleetDB),
@@ -3901,6 +3930,7 @@ namespace Pulsar4X.Engine.Api
                 ReachFixWell = CommandSpan.Fix(ship, CommandSpanKind.Well) ?? "",
                 ReachFixSystem = CommandSpan.Fix(ship, CommandSpanKind.System) ?? "",
                 LogisticsSystemIds = LogisticsSpan.SystemIds(ship),
+                Command = ProjectCommand(ship, factionId),
                 CrewRequired = ShipCrew.Tracked(ship) ? ShipCrew.SplitOf(ship).Required : shipInfo?.Design?.CrewReq ?? 0,
                 CrewBerths = ShipCrew.Tracked(ship) ? ShipCrew.SplitOf(ship).Berths : shipInfo?.Design?.CrewBerths ?? 0,
                 OfficerSlots = ShipCrew.Tracked(ship) ? ShipCrew.SplitOf(ship).OfficerSlots : shipInfo?.Design?.OfficerSlots ?? 0,
@@ -3910,6 +3940,59 @@ namespace Pulsar4X.Engine.Api
                 Automated = ShipCrew.Tracked(ship) ? ShipCrew.SplitOf(ship).Automated : shipInfo?.Design is { NeedsCaptain: false },
                 NoCaptain = ShipCrew.NoCaptain(ship),
                 UnderCrewed = ShipCrew.IsUnderCrewed(ship),
+            };
+        }
+
+        /// <summary>The one gate's answer for a ship or fleet (docs/plans/bridge-levels-review.md): the same call the translator makes.</summary>
+        internal static CommandView ProjectCommand(Entity unit, int factionId)
+        {
+            var state = CommandGate.StateOf(unit);
+            Entity? holder = state.FlagHolder;
+            if (holder == null)
+            {
+                if (unit.HasDataBlob<FleetDB>())
+                    holder = CommandGate.FlagshipOf(unit) is { } flagship && CommandGate.FlagBridgeOf(flagship).mounted != FlagReach.None
+                        ? flagship
+                        : CommandGate.HeadquartersOf(unit) is { } hq && CommandGate.FlagBridgeOf(hq).mounted != FlagReach.None ? hq : null;
+                else if (CommandGate.FlagBridgeOf(unit).mounted != FlagReach.None)
+                    holder = unit;
+            }
+            int? officerId = null;
+            string? officerName = null;
+            bool autofill = false;
+            if (holder != null && holder.TryGetDataBlob<FlagBridgeDB>(out var flag))
+            {
+                autofill = flag.AutofillCaptains;
+                if (CommandGate.TryGetFlagOfficer(holder, out var officer, out var officerDb))
+                {
+                    officerId = officer.Id;
+                    officerName = officerDb.Name;
+                }
+            }
+            Entity? headquarters = unit.HasDataBlob<FleetDB>() && unit.GetDataBlob<FleetDB>().HeadquartersID >= 0
+                && unit.Manager != null && unit.Manager.TryGetGlobalEntityById(unit.GetDataBlob<FleetDB>().HeadquartersID, out var hqEntity)
+                ? hqEntity
+                : null;
+            return new CommandView
+            {
+                Level = CommandGate.Word(state.Level),
+                Line = state.Line,
+                Limit = state.Limit,
+                SurveyReach = state.Level >= CommandLevel.Ship ? CommandGate.ReachWords(state.SurveyReach) : "-",
+                TradeReach = state.Level >= CommandLevel.Ship ? CommandGate.ReachWords(state.TradeReach) : "-",
+                PlottedRefusal = CommandGate.Check(unit, OrderKind.Plotted).Text,
+                ShipGoalRefusal = CommandGate.Check(unit, OrderKind.ShipGoal).Text,
+                FleetGoalRefusal = CommandGate.Check(unit, OrderKind.FleetGoal).Text,
+                FlagRated = holder == null ? "None" : CommandGate.Word(CommandGate.FlagBridgeOf(holder).mounted),
+                FlagWorking = holder != null && CommandGate.FlagBridgeOf(holder).working != FlagReach.None,
+                FlagHolderId = holder?.Id,
+                FlagHolderName = holder?.GetName(factionId),
+                FlagOfficerId = officerId,
+                FlagOfficerName = officerName,
+                FlagOfficerRank = state.FlagOfficerRank,
+                AutofillCaptains = autofill,
+                HeadquartersId = headquarters?.Id,
+                HeadquartersName = headquarters?.GetName(factionId),
             };
         }
 
