@@ -152,7 +152,9 @@ namespace Pulsar4X.Client
         /// <summary>After Begin: keep the width the player dragged the function panel to.</summary>
         internal static void Placed(string title, ImGuiWindowFlags dockFlags)
         {
-            if (dockFlags == ImGuiWindowFlags.None || Wide || title == LogTitle || Array.IndexOf(_wideTitles, title) >= 0
+            // Wide placements (wide mode, the wide-only windows, the Design panel with a designer open) and the log come with
+            // NoResize: their width is not the panel width the player dragged.
+            if (dockFlags == ImGuiWindowFlags.None || (dockFlags & ImGuiWindowFlags.NoResize) != 0
                 || Array.Exists(_toolTitlePrefixes, p => title.StartsWith(p, StringComparison.Ordinal)))
                 return;
             _panelWidth = ImGui.GetWindowWidth();

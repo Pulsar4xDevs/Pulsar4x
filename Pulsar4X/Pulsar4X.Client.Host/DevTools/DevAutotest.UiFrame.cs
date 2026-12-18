@@ -216,6 +216,9 @@ namespace Pulsar4X.Client
             Shot("24-design-missile");
             yield return 3;
             DesignPanel.GetInstance().CloseDesigner();
+            yield return 10;
+            Shot("24-design-closed");
+            yield return 3;
             DesignPanel.GetInstance().SetActive(false);
 
             CommandPalette.GetInstance().Open();
