@@ -1069,7 +1069,7 @@
       "UniqueID": "ship-command",
       "Name": "Ship Bridge",
       "Formulas": {
-        "Description": "Primary command space for ships",
+        "Description": "Ship Bridge: the captain's chair that runs this ship. With no captain the ship is at Helm (plotted actions only). A rated Flag Deck adds a Flag Bridge for a Flag Officer.",
         "Mass": "PropertyValue('Console Space') * 100",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
@@ -1173,10 +1173,10 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Command Span",
-          "DescriptionFormula": "'How far this bridge can see. Body is this ship, Well is that body and its moons, System is the star.'",
+          "Name": "Flag Deck",
+          "DescriptionFormula": "'None is a plain Ship Bridge: a captain runs this ship. Well, System or Sector adds a Flag Bridge for a Flag Officer, who runs fleet goals over a well, a system, or a system and its neighbours (System needs a rank 6 officer, Sector rank 8).'",
           "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "GameEngine.People.ShipCommandSpan",
+          "EnumTypeName" : "GameEngine.People.FlagReach",
           "MaxFormula": "3",
           "MinFormula": "0",
           "StepFormula": "1",
@@ -1194,8 +1194,14 @@
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs((8 * PropertyValue('Command Span')) - (2 * PropertyValue('Command Span') * PropertyValue('Command Span')), PropertyValue('Console Space'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Console Space'))",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
+          "Name": "DBargsFlag",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Flag Deck'), PropertyValue('Console Space'))",
+          "AttributeType": "GameEngine.People.FlagBridgeAtb"
         },
         {
           "Name": "Officer Slots",
@@ -1215,6 +1221,143 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Officer Slots'))",
           "AttributeType": "Pulsar4X.Ships.OfficerSlotsAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "flag-bridge",
+      "Name": "Flag Bridge / CIC",
+      "Formulas": {
+        "Description": "Flag Bridge / CIC: plot tables and comms for a Flag Officer, who runs fleet goals (Well, System or Sector) and hub-and-spoke logistics for the fleet whose flagship or HQ carries it. It does not run the ship: the ship still needs its own Ship Bridge, and losing a Flag Bridge never wrecks a ship.",
+        "Mass": "PropertyValue('Console Space') * 100",
+        "Volume": "[Mass] * 0.1",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "200 * Pow(PropertyValue('Console Space') / 5, 1.1) * (1 + PropertyValue('Flag Reach'))",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.5",
+        "aluminium": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.1",
+        "plastic": "[Mass] * 0.1",
+        "stainless-steel": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "pressure-hull",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.06,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 0.5
+            }
+          },
+          {
+            "Id": "bridge",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.06,
+            "W": 0.5,
+            "H": 0.88,
+            "Resources": {
+              "plastic": 0.6,
+              "aluminium": 0.6,
+              "iron": 0.2
+            },
+            "Contents": "crew"
+          },
+          {
+            "Id": "computer-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.56,
+            "W": 0.2,
+            "H": 0.6,
+            "Resources": {
+              "copper": 1.0,
+              "plastic": 0.3,
+              "aluminium": 0.2
+            }
+          },
+          {
+            "Id": "life-support",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.76,
+            "W": 0.18,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "aluminium": 0.2,
+              "plastic": 0.1
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.66,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
+      "ComponentType": "Admin",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Flag Reach",
+          "DescriptionFormula": "'How far the Flag Officer can run the fleet. Well: a body and its moons (any rank). System: the star system (rank 6+). Sector: the system and its neighbours one known jump away (rank 8+). Trade reaches one step further.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.FlagReach",
+          "MaxFormula": "3",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Console Space",
+          "DescriptionFormula": "'Provides console space for the flag staff'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "DBargsFlag",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Flag Reach'), PropertyValue('Console Space'))",
+          "AttributeType": "GameEngine.People.FlagBridgeAtb"
         }
       ]
     }
