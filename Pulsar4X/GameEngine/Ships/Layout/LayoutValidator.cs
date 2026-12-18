@@ -137,6 +137,15 @@ public sealed class LayoutValidator
             }
 
             var kind = LayoutRules.ClassifyKind(slotInput);
+            // Job solar-panels-1219: a ventral panel hangs under the hull; it has no face of the plan, and only must stay below the belly.
+            if (slot.Ventral)
+            {
+                if (!LayoutRules.CanMountVentral(slotInput))
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel may mount ventrally.");
+                else if (VentralMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
+                    Report(LayoutIssueCode.BuriedSolar, slot.SlotId, "Ventral solar panel reaches up into the hull.");
+                continue;
+            }
             double inside = outline.IntersectionArea(rect);
             if (kind == LayoutMountKind.Internal)
             {
@@ -182,6 +191,9 @@ public sealed class LayoutValidator
                         || string.Equals(other.MountedOnSlotId, slot.SlotId, StringComparison.Ordinal)
                         || string.Equals(slot.MountedOnSlotId, other.SlotId, StringComparison.Ordinal))
                         continue;
+                    // A ventral panel wholly under the armour is in the hull's shadow, below any side part's arc.
+                    if (other.Ventral && VentralMounts.UnderHull(outline, other.RectM))
+                        continue;
                     if (region.IntersectionArea(other.RectM) > areaTol)
                         blockers.Add(other.SlotId);
                 }
@@ -214,6 +226,9 @@ public sealed class LayoutValidator
             foreach (var slot in byId.Values)
             {
                 if (!inputById.TryGetValue(slot.SlotId, out var slotInput) || LayoutRules.ClassifyKind(slotInput) == LayoutMountKind.Internal)
+                    continue;
+                // A ventral panel wholly under the armour hangs below the hull's side doors.
+                if (slot.Ventral && VentralMounts.UnderHull(outline, slot.RectM))
                     continue;
                 foreach (var door in BayDoorSpans.Blocked(slot.RectM, doors, areaTol).Where(d => d.SlotId != slot.SlotId).Take(1))
                     Report(LayoutIssueCode.BlocksBayDoor, slot.SlotId, $"Slot stands over the bay door of '{door.SlotId}'.");

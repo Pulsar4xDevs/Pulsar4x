@@ -43,6 +43,14 @@ public sealed record SlotPlacement
     /// <summary>The part's own height (Z extent, metres), from its shape and design volume. 0: not known (a layout from before shapes).</summary>
     public double HeightM { get; init; }
 
+    /// <summary>
+    /// Job solar-panels-1219: mounted ventrally, flat under the hull's underside (-Z) instead of on a side of the plan. Only a solar
+    /// panel may be (<see cref="LayoutRules.CanMountVentral"/>). Its <see cref="RectM"/> is where it lies under the hull in the plan,
+    /// its <see cref="ZM"/> below the hull's belly there (<see cref="VentralMounts"/>); it is always <see cref="SlotSide.Outside"/>.
+    /// The player's choice, kept with the layout: a re-layout keeps it ventral.
+    /// </summary>
+    public bool Ventral { get; init; }
+
     /// <summary>True when the two placements' Z ranges overlap (either height unknown counts as overlapping).</summary>
     public bool SharesHeightWith(SlotPlacement other, double toleranceM = 1e-6)
         => !(HeightM > 0 && other.HeightM > 0) || Math.Abs(ZM - other.ZM) < (HeightM + other.HeightM) / 2 - toleranceM;

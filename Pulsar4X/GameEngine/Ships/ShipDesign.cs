@@ -346,6 +346,29 @@ namespace Pulsar4X.Ships
             return count;
         }
 
+        /// <summary>
+        /// Job solar-panels-1219: mounts the solar panels named in <paramref name="slotIds"/> ventrally, flat under the hull
+        /// (<see cref="SlotPlacement.Ventral"/>), and every other solar panel on the plan's sides; a slot that may not mount ventrally
+        /// (<see cref="LayoutRules.CanMountVentral"/>) stays as it is. A panel whose mount changes is let go (unpinned, unheld) so it
+        /// is placed afresh; then the design is laid out again round the other pins. Auto-Layout and Reset Pins keep the choice.
+        /// </summary>
+        public ShipLayout SetVentralSlots(IReadOnlyCollection<string> slotIds, ModDataStore? data)
+        {
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            var layout = GetOrCreateLayout(data);
+            var mountable = slots.Where(LayoutRules.CanMountVentral).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            Layout = layout with
+            {
+                Slots = layout.Slots.Select(s =>
+                {
+                    bool ventral = mountable.Contains(s.SlotId) ? slotIds.Contains(s.SlotId) : s.Ventral;
+                    return ventral == s.Ventral ? s : s with { Ventral = ventral, Pinned = false, Held = false };
+                }).ToList(),
+            };
+            Layout = ShipDesignLayout.Solve(this, slots, Layout);
+            return Layout;
+        }
+
         /// <summary>Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again.</summary>
         public ShipLayout SetLayoutStyle(string? styleId, ModDataStore? data)
         {

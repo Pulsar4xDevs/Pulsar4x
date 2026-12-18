@@ -40,7 +40,8 @@ namespace Pulsar4X.Ships
                 if (!inputs.TryGetValue(slot.SlotId, out var input) || !components.TryGetValue(slot.ComponentDesignId, out var component))
                     continue;
                 var mount = LayoutRules.ClassifyKind(input);
-                if (mount == LayoutMountKind.Internal)
+                // A ventral solar panel (job solar-panels-1219) hangs under the hull, hidden in the top-down drawing.
+                if (mount == LayoutMountKind.Internal || slot.Ventral)
                     continue;
                 var kind = KindOf(input.Category);
                 var spec = ShipDesignLayout.ShapeOf(component, data);

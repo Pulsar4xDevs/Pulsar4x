@@ -727,7 +727,9 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <see cref="LayoutPins"/> null keeps the design's pinned slots, else replaces them (empty unpins every slot); the server then
 /// lays the design out again around the pins. <see cref="LayoutOverrides"/> null keeps the design's own layout rules, else
 /// replaces them (rules with nothing set clear them). A layout-only change is applied in place.</para>
-/// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para></summary>
+/// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para>
+/// <para><see cref="VentralSlots"/> (job solar-panels-1219): the layout slot ids of the solar panels mounted ventrally, flat under the
+/// hull; null keeps the design's, else replaces them (empty mounts every panel on the sides). A slot that is not a solar panel is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -740,7 +742,8 @@ public sealed record SaveShipDesignCommand(
     string? LayoutStyleId = null,
     IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
     ShipLayoutRules? LayoutOverrides = null,
-    string? SupportMaterialId = null) : GameCommand(TargetEntityId);
+    string? SupportMaterialId = null,
+    IReadOnlyList<string>? VentralSlots = null) : GameCommand(TargetEntityId);
 
 /// <summary>
 /// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from

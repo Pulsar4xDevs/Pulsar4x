@@ -2801,6 +2801,21 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
+            // Job solar-panels-1219: ventral mounts name solar panels of the saved component list.
+            if (save.VentralSlots != null)
+            {
+                var solarSlots = new HashSet<string>(StringComparer.Ordinal);
+                for (int row = 0; row < components.Count; row++)
+                    if (Pulsar4X.Ships.ShipDesignLayout.CategoryOf(components[row].design) == Pulsar4X.Ships.Layout.CoreCategory.Solar)
+                        for (int n = 0; n < components[row].count; n++)
+                            solarSlots.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n));
+                foreach (var slotId in save.VentralSlots)
+                {
+                    if (slotId == null || !solarSlots.Contains(slotId))
+                        return CommandResult.Reject($"Ventral mount names slot {slotId}, which is not a solar panel of the design.");
+                }
+            }
+
             // The design's own layout rules, checked on top of the style the design will have.
             Pulsar4X.Ships.Layout.LayoutStyle? overrides = null;
             if (save.LayoutOverrides != null)
@@ -2859,6 +2874,11 @@ namespace Pulsar4X.Engine.Api
                     design.SupportMaterialId = save.SupportMaterialId;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
+                if (save.VentralSlots != null)
+                {
+                    design.SetVentralSlots(save.VentralSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.Recalculate(factionInfo);
+                }
                 if (save.LayoutPins != null)
                 {
                     design.UnpinAllSlots();

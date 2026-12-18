@@ -49,9 +49,13 @@ public sealed class AutoLayoutSolver
         ArgumentNullException.ThrowIfNull(style);
         if (!(hull.DiameterM > 0))
             throw new ArgumentOutOfRangeException(nameof(hull), hull.DiameterM, "Hull diameter must be above zero.");
+        // Job solar-panels-1219: ventral solar panels hang under the hull, so the rest is laid out without them and they go under it after.
+        var ventral = slots.Where(s => s.Ventral && LayoutRules.CanMountVentral(s)).ToList();
+        var rest = ventral.Count == 0 ? slots : slots.Where(s => !ventral.Contains(s)).ToList();
         // Designer overhaul (Q3): the style's own ends are always kept. A rounded nose is no longer swapped quietly for a plainer
         // one when it adds a layout error; the error shows, and the designer moves the part in the way (LayoutFix).
-        return new Run(Settings, slots, hull, style, previous, style.Ends).Execute();
+        var layout = new Run(Settings, rest, hull, style, previous, style.Ends).Execute();
+        return VentralMounts.Place(layout, ventral, hull, style, style.ApplyTo(Settings), previous);
     }
 
     private sealed class Item

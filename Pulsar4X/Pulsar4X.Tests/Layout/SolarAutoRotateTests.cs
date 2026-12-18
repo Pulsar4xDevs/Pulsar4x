@@ -273,6 +273,10 @@ public class SolarAutoRotateTests
     public void DroppedSolarPanel_OnTheStarboardFlank_TurnsHalfWay()
     {
         var design = DesignNamed("Sensor Sat");
+        // Job solar-panels-1219 gave the Sensor Sat mirrored pairs; this needs a lone panel, so it gets its three old panels back.
+        var panelDesign = design.Components.First(c => c.design.UniqueID == "default-design_solarpanel").design;
+        design.Components = design.Components.Where(c => ShipDesignLayout.CategoryOf(c.design) != CoreCategory.Solar).Append((panelDesign, 3)).ToList();
+        design.Recalculate(_info);
         var names = ShipDesignLayout.SlotNames(design);
         string panel = names.First(kv => kv.Value == "Solar Panel #3").Key; // the odd one, no twin
         Assert.That(ShipDesignLayout.MirrorTwinOf(design.Layout!, panel), Is.Null);

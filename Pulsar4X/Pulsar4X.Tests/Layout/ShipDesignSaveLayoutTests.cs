@@ -167,4 +167,45 @@ public class ShipDesignSaveLayoutTests : ApiTestBase
         Assert.That(bad.Accepted, Is.False);
         Assert.That(Info(session).ShipDesigns.Values.Any(d => d.Name == "Bad Rules"), Is.False);
     }
+    /// <summary>Job solar-panels-1219: the save sends the solar panels mounted ventrally; null keeps them, empty mounts them on the
+    /// sides again, and a slot that is not a solar panel is refused.</summary>
+    [Test]
+    public void Save_StoresTheVentralSolarPanels_NullKeepsThem_AndRefusesOtherParts()
+    {
+        var session = Connect();
+        var (componentId, armorId) = SetUpDesignData(session);
+        var info = Info(session);
+        var made = _server.SubmitCommand(session, new CreateComponentDesignCommand(session.FactionId, "solarArray", "Belly Panel", Array.Empty<DesignerInput>()));
+        if (!made.Accepted)
+            Assert.Inconclusive("the test mod data has no solar array template: " + made.RejectionReason);
+        string panelId = info.ComponentDesigns.Values.First(d => d.Name == "Belly Panel").UniqueID;
+        var parts = new[] { new ShipComponentCount(componentId, 2), new ShipComponentCount(panelId, 2) };
+
+        var create = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, null, "Belly Class", parts, armorId, 3, false));
+        Assert.That(create.Accepted, Is.True, create.RejectionReason);
+        var design = info.ShipDesigns.Values.Single(d => d.Name == "Belly Class");
+        var panels = design.Layout!.Slots.Where(s => s.ComponentDesignId == panelId).Select(s => s.SlotId).ToList();
+        Assert.That(panels, Has.Count.EqualTo(2));
+        Assert.That(design.Layout.Slots.Any(s => s.Ventral), Is.False, "panels start on the sides");
+
+        var ventral = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, "Belly Class", parts, armorId, 3, false,
+            VentralSlots: panels));
+        Assert.That(ventral.Accepted, Is.True, ventral.RejectionReason);
+        Assert.That(panels.All(id => design.Layout!.Find(id)!.Ventral), Is.True);
+        Assert.That(design.Layout!.Slots.Where(s => !panels.Contains(s.SlotId)).Any(s => s.Ventral), Is.False);
+
+        var keep = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, "Belly Class", parts, armorId, 3, false));
+        Assert.That(keep.Accepted, Is.True, keep.RejectionReason);
+        Assert.That(panels.All(id => design.Layout!.Find(id)!.Ventral), Is.True, "null keeps them");
+
+        string other = design.Layout!.Slots.First(s => s.ComponentDesignId == componentId).SlotId;
+        var bad = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, "Belly Class", parts, armorId, 3, false,
+            VentralSlots: new[] { other }));
+        Assert.That(bad.Accepted, Is.False, "only a solar panel mounts ventrally");
+
+        var sides = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, "Belly Class", parts, armorId, 3, false,
+            VentralSlots: Array.Empty<string>()));
+        Assert.That(sides.Accepted, Is.True, sides.RejectionReason);
+        Assert.That(design.Layout!.Slots.Any(s => s.Ventral), Is.False, "empty mounts them on the sides again");
+    }
 }

@@ -289,8 +289,9 @@ namespace Pulsar4X.Ships
             var style = StyleFor(design);
             var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
             {
-                { Pinned: true } => s with { Pinned = true },
-                { Held: true } => s with { Held = true },
+                { Pinned: true } p => s with { Pinned = true, Ventral = p.Ventral },
+                { Held: true } p => s with { Held = true, Ventral = p.Ventral },
+                { Ventral: true } => s with { Ventral = true },
                 _ => s,
             }).ToList();
             var hull = HullFor(design, style);
@@ -349,7 +350,8 @@ namespace Pulsar4X.Ships
         {
             var slot = layout.Find(slotId);
             var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
-            if (slot == null || input == null || input.MountedOnSlotId != null || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal)
+            if (slot == null || input == null || input.MountedOnSlotId != null || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal
+                || slot.Ventral)
                 return null;
             var validator = new LayoutValidator();
             var now = validator.Validate(layout, inputs, style).Errors;
@@ -387,7 +389,8 @@ namespace Pulsar4X.Ships
             var kind = LayoutRules.ClassifyKind(input);
             double inside = kind == LayoutMountKind.Straddle ? settings.StraddleInsideFraction : 0;
             var kinds = inputs.GroupBy(i => i.SlotId).ToDictionary(g => g.Key, g => LayoutRules.ClassifyKind(g.First()), StringComparer.Ordinal);
-            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId).ToList();
+            // A ventral panel hangs under the hull, out of the way of the plan's outer parts.
+            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId && !o.Ventral).ToList();
             var parts = others.Select(o =>
             {
                 var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
@@ -561,7 +564,7 @@ namespace Pulsar4X.Ships
                 RectM = rect,
                 RotationDeg = rotationDeg,
                 TiltDeg = tiltDeg ?? slot.TiltDeg,
-                Side = LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
+                Side = slot.Ventral ? SlotSide.Outside : LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
                 Pinned = true,
                 Held = false,
             };
@@ -586,7 +589,8 @@ namespace Pulsar4X.Ships
             var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
             foreach (var input in inputs)
                 kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
-            var parts = layout.Slots.Select(s =>
+            // A ventral panel hangs under the hull and is left out of the armour.
+            var parts = layout.Slots.Where(s => !s.Ventral).Select(s =>
             {
                 // A slot the design no longer has is left out of the armour.
                 var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
@@ -598,12 +602,13 @@ namespace Pulsar4X.Ships
             var skin = style.SpacedArmor && style.SpacedArmorGapM > 0
                 ? HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, style.SpacedArmorGapM, layout.Ends)
                 : null;
-            return layout with
+            var wrapped = layout with
             {
                 ArmorOutlineM = outline,
                 SpacedArmorOutlineM = skin,
-                Slots = layout.Slots.Select(s => s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
+                Slots = layout.Slots.Select(s => s.Ventral ? s : s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
             };
+            return VentralMounts.Settle(wrapped, hull, style);
         }
 
         /// <summary>How many times a drop snaps and lays out again, at most, before it settles.</summary>

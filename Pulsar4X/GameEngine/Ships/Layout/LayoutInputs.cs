@@ -123,6 +123,11 @@ public sealed record LayoutSlotInput
     /// </summary>
     public bool Held { get; init; }
     /// <summary>
+    /// Job solar-panels-1219: lay it flat under the hull's underside (-Z) instead of on a side (<see cref="SlotPlacement.Ventral"/>).
+    /// Honoured for a solar panel only (<see cref="LayoutRules.CanMountVentral"/>); ignored for anything else.
+    /// </summary>
+    public bool Ventral { get; init; }
+    /// <summary>
     /// The slot's row in the design's component list (designer overhaul phase 4, Q2): inside the armour the spine runs fore to
     /// aft in this order wherever the rules allow (engines always at the stern). Equal (zero) when the list order is not known.
     /// </summary>
