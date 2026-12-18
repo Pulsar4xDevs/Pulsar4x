@@ -415,7 +415,9 @@ public class CargoTransferOrder : EntityAction
         // ActionQueueProcessor queries IsFinished more than once per pass (status, then
         // queue removal). The first true result detaches the transfer; later queries must
         // not look the blob up again.
-        if(_isFinished && _entityCommanding.HasDataBlob<CargoTransferDB>())
+        // Prefab drop pods 1219: only this order's own transfer. A finished order asked again after the next transfer on the same
+        // entity started took that one's blob away, and the next transfer sat in escrow for ever.
+        if(_isFinished && _entityCommanding.TryGetDataBlob<CargoTransferDB>(out var running) && running.TransferData == TransferData)
         {
             //TransferData.PrimaryStorageDB.EscroItems.Remove(TransferData);
             //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);

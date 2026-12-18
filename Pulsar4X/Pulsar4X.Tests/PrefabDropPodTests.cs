@@ -16,6 +16,9 @@ using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
 using Pulsar4X.Storage;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Tests;
 
@@ -340,5 +343,77 @@ public class PrefabDropPodTests
         }
         Assert.That(Installed(colony, office), $"{office.MassPerUnit} kg at {rate:0.##} kg/s");
         Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Single().Pods, Is.EqualTo(DropPods.PodsPerUnit(office)));
+    }
+
+    // ---- the whole game: a stock Freighter, the cargo command, two drops in a row ----
+
+    /// <summary>
+    /// The Warp Tech quickstart: a bare new colony on Mars and a stock Freighter (Shuttlebay 6 Standard) in low orbit carrying a stock
+    /// Prefab Auto Mine and Prefab Spaceport. The cargo command takes each drop; the mine (six pods) comes down, then the Spaceport
+    /// straight after, which then lifts cargo off Mars. The second transfer used to stall: the first order, finished, took the
+    /// second transfer's blob away when it was asked again.
+    /// </summary>
+    [Test]
+    public void WholeGame_AStockFreighter_DropsAMineThenASpaceport_OntoBareMars()
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = new[] { ModsState.AvailableMods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var catalog = GameLifecycle.BuildCatalog(store);
+        var request = GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345);
+        var result = GameLifecycle.CreateGameCore(store, request);
+        Assert.That(result, Is.Not.Null);
+        var game = result!.Value.game;
+        var faction = result.Value.faction;
+        game.Settings.EnforceSingleThread = true;
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var sol = game.Systems.Single(s => s.ID == "system-sol");
+        var mars = Body(sol, "Mars");
+        var colony = ColonyFactory.CreateColony(faction, info.Species[0], mars, 1000);
+        var freighter = info.ShipDesigns.Values.Single(d => d.Name == "Freighter");
+        freighter.GetOrCreateLayout(game.StartingGameData);
+        var ship = ShipFactory.CreateShip(freighter, faction, new Vector3(mars.GetDataBlob<MassVolumeDB>().RadiusInM + 250_000, 0, 0), mars, "Ares");
+        // A ship made here has no crew aboard yet; a full crew works its shuttlebays at full rate.
+        if (ship.TryGetDataBlob<ShipCrewDB>(out var crew))
+        {
+            var split = ShipCrew.SplitOf(ship);
+            crew.Aboard = split.Engine + split.Bridge + split.Work;
+        }
+        Assert.That(ShipCrew.WorkRate(ship), Is.EqualTo(1));
+        ComponentInstance Crate(string name)
+        {
+            var design = info.ComponentDesigns.Values.Single(d => d.Name == name);
+            CargoTransferProcessor.AddStartingCount(ship, design, 1);
+            return ship.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>().Last(c => c.Design == design);
+        }
+        var mine = Crate("Prefab Auto Mine");
+        var port = Crate("Prefab Spaceport");
+        Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(0), "the stock Freighter's shuttles cannot land on Mars");
+        Assert.That(DropPods.CanDrop(ship, colony));
+        Assert.That(DropPods.Rate(ship, colony), Is.GreaterThan(10), "six Standard shuttles push the pods out at about 16.7 kg/s");
+
+        DateTime Now() => game.TimePulse.GameGlobalDateTime;
+        bool Has(ComponentInstance crate) => colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.TryGetValue(crate.Design.UniqueID, out var l) && l.Count > 0;
+        void RunUntil(Func<bool> done, TimeSpan limit)
+        {
+            var end = Now() + limit;
+            while (!done() && Now() < end)
+            {
+                game.TimePulse.TimeStep(Now() + TimeSpan.FromMinutes(1));
+                game.TimePulse.WaitUntilStopped();
+                Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
+            }
+        }
+
+        Assert.That(CargoTransferOrder.CreateCommands(faction.Id, ship, colony, new List<(ICargoable, long)> { (mine, -1) }));
+        // Generous: with no one watching, a system's hotloops run a tenth as often.
+        RunUntil(() => Has(mine), TimeSpan.FromHours(4));
+        Assert.That(Has(mine), "the mine came down and set itself up");
+        Assert.That(CargoTransferOrder.CreateCommands(faction.Id, ship, colony, new List<(ICargoable, long)> { (port, -1) }));
+        RunUntil(() => Has(port), TimeSpan.FromHours(4));
+        Assert.That(Has(port), "the Spaceport came down straight after");
+        var landings = colony.GetDataBlob<DropPodLandingsDB>().Landings;
+        Assert.That(landings.Select(l => (l.Name, l.Pods)), Is.EqualTo(new[] { ("Prefab Auto Mine", 6), ("Prefab Spaceport", 2) }));
+        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.GreaterThan(0), "Mars now lifts cargo through its Prefab Spaceport");
     }
 }
