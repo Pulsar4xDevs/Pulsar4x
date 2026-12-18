@@ -7,6 +7,7 @@ using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Industry;
 using Pulsar4X.Names;
@@ -44,6 +45,39 @@ namespace Pulsar4X.Client
             var info = faction.GetDataBlob<FactionInfoDB>();
             var sol = game.Systems.Single(s => s.ID == activation.SystemId);
             var mars = sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => b.GetDataBlob<NameDB>().DefaultName == "Mars");
+
+            // ---- the scene (before the UI starts, so the fleet tree has the new ships): bare Mars, a loaded Freighter and the Colony Ship over it ----
+            var colony = ColonyFactory.CreateColony(faction, info.Species[0], mars, 0);
+            colony.GetDataBlob<NameDB>().SetName(faction.Id, "Mars Landing");
+            Entity ShipOver(string design, string name)
+            {
+                var shipDesign = info.ShipDesigns.Values.First(d => d.Name == design);
+                shipDesign.GetOrCreateLayout(game.StartingGameData);
+                return ShipFactory.CreateShip(shipDesign, faction, new Orbital.Vector3(mars.GetDataBlob<MassVolumeDB>().RadiusInM + 250_000, 0, 0), mars, name);
+            }
+            var freighter = ShipOver("Freighter", "Freighter Ares");
+            var colonyShip = ShipOver("Colony Ship", "Colony Ship Hope");
+            // Into the Freight Fleet, so the fleet window lists them.
+            var freightFleet = sol.GetAllEntitiesWithDataBlob<FleetDB>().First(f => f.FactionOwnerID == faction.Id && f.GetDataBlob<NameDB>().DefaultName == "Freight Fleet");
+            foreach (var ship in new[] { freighter, colonyShip })
+                game.OrderHandler.HandleOrder(FleetOrder.AssignShip(faction.Id, freightFleet, ship));
+            ComponentInstance Crate(ComponentDesign design)
+            {
+                CargoTransferProcessor.AddStartingCount(freighter, design, 1);
+                return freighter.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>()
+                    .Last(c => c.Design == design);
+            }
+            ComponentDesign Named(string name) => info.ComponentDesigns.Values.First(d => d.Name == name);
+            var office = info.ComponentDesigns["default-design-local-construction"];
+            var infra = info.ComponentDesigns["default-design-infrastructure-mars"];
+            var officeCrate = Crate(office);
+            var infraCrate = Crate(infra);
+            var packed = new[] { "Prefab Spaceport", "Prefab Factory", "Prefab Auto Mine" }.Select(n => Crate(Named(n))).ToList();
+            var people = new SpeciesCargo(info.Species[0]);
+            CargoTransferProcessor.AddStartingCount(freighter, people, 30);
+            long boarded = freighter.GetDataBlob<CargoStorageDB>().GetUnitsStored(people, false);
+            Log($"Freighter Ares: {boarded} colonists aboard; office {office.MassPerUnit} kg, infrastructure {infra.MassPerUnit} kg");
+            Log($"Colony Ship bay over Mars Landing: {LocalConstructionProcessor.MountBlockedReason(colonyShip, colony, faction.Id) ?? "(in range)"}");
 
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
@@ -93,34 +127,6 @@ namespace Pulsar4X.Client
             }
             ComponentDesignWindow.GetInstance().SetActive(false);
 
-            // ---- the scene: bare Mars, a loaded Freighter and the Colony Ship over it ----
-            var colony = ColonyFactory.CreateColony(faction, info.Species[0], mars, 0);
-            colony.GetDataBlob<NameDB>().SetName(faction.Id, "Mars Landing");
-            Entity ShipOver(string design, string name)
-            {
-                var shipDesign = info.ShipDesigns.Values.First(d => d.Name == design);
-                shipDesign.GetOrCreateLayout(game.StartingGameData);
-                return ShipFactory.CreateShip(shipDesign, faction, new Orbital.Vector3(mars.GetDataBlob<MassVolumeDB>().RadiusInM + 250_000, 0, 0), mars, name);
-            }
-            var freighter = ShipOver("Freighter", "Freighter Ares");
-            var colonyShip = ShipOver("Colony Ship", "Colony Ship Hope");
-            ComponentInstance Crate(ComponentDesign design)
-            {
-                CargoTransferProcessor.AddStartingCount(freighter, design, 1);
-                return freighter.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>()
-                    .Last(c => c.Design == design);
-            }
-            ComponentDesign Named(string name) => info.ComponentDesigns.Values.First(d => d.Name == name);
-            var office = info.ComponentDesigns["default-design-local-construction"];
-            var infra = info.ComponentDesigns["default-design-infrastructure-mars"];
-            var officeCrate = Crate(office);
-            var infraCrate = Crate(infra);
-            var packed = new[] { "Prefab Spaceport", "Prefab Factory", "Prefab Auto Mine" }.Select(n => Crate(Named(n))).ToList();
-            var people = new SpeciesCargo(info.Species[0]);
-            CargoTransferProcessor.AddStartingCount(freighter, people, 30);
-            long boarded = freighter.GetDataBlob<CargoStorageDB>().GetUnitsStored(people, false);
-            Log($"Freighter Ares: {boarded} colonists aboard; office {office.MassPerUnit} kg, infrastructure {infra.MassPerUnit} kg");
-            Log($"Colony Ship bay over Mars Landing: {LocalConstructionProcessor.MountBlockedReason(colonyShip, colony, faction.Id) ?? "(in range)"}");
             StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
             yield return SettleFrames;
 
@@ -183,7 +189,7 @@ namespace Pulsar4X.Client
             var ground = colony.GetDataBlob<CargoStorageDB>();
             Log("Packed on Mars Landing: " + string.Join(", ", packed.Select(c => $"{c.Design.Name} {ground.GetUnitsStored(c, false)}")));
             colonies.OpenLayout(colony.Id, activation.SystemId);
-            foreach (var shot in AnimationShots("cs-c-factory-packed", new[] { (7.4, "touchdown"), (11.0, "landed") }))
+            foreach (var shot in AnimationShots("cs-c-packed-auto-mine", new[] { (7.4, "touchdown"), (11.0, "landed") }))
                 yield return shot;
             foreach (var crate in packed)
             {

@@ -82,6 +82,17 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        // Set by OpenConstruction so the Construction tab is brought forward once.
+        private bool _focusConstructionTab;
+
+        /// <summary>Open this window on a colony with its Construction tab selected.</summary>
+        public void OpenConstruction(int colonyId, string systemId)
+        {
+            SelectColony(colonyId, systemId);
+            _focusConstructionTab = true;
+            SetActive(true);
+        }
+
         public void OpenRecruitment(int colonyId, string systemId)
         {
             SelectColony(colonyId, systemId);
@@ -258,8 +269,9 @@ namespace Pulsar4X.Client
                         selectedColony.GetView<CargoStorageView>(), _uiState.GameClient?.Galaxy, ref _industrySeatRefusal);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Construction) && ImGui.BeginTabItem("Construction"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Construction) && Tab("Construction", _focusConstructionTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
+                    _focusConstructionTab = false;
                     _constructionDisplay ??= new ColonyConstructionDisplay();
                     _constructionDisplay.Display(selectedColony.Id, selectedColony.GetView<ConstructionView>(), _uiState);
                     ImGui.EndTabItem();
