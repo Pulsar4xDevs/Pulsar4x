@@ -1502,5 +1502,16 @@
         { "Key": "Size", "Value": 1010000 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-recycler",
+      "Name": "Recycler",
+      "TemplateId": "recycler",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
   }
 ]

@@ -58,6 +58,11 @@
         { "Id": "hydrolox", "Amount": 9000000, "Type": "byCount" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -195,6 +200,7 @@
         "tech-power-conversion"
       ],
       "ComponentDesigns": [
+        "default-design-recycler",
         "default-design-water-works-site",
         "default-design-water-works",
         "default-design-ice-harvester",
@@ -439,6 +445,11 @@
         { "Id": "methalox", "Amount": 2000, "Type": "byCount" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -531,6 +542,11 @@
         { "Id": "methalox", "Amount": 500, "Type": "byCount" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -559,7 +575,6 @@
       "StartingFunds": 100000,
       "SeatAdministrator": true,
       "Market": [
-        { "CargoId": "water", "Role": "Buy", "HoldDays": 180, "BidFactor": 0.75, "GapPerDay": 800 },
         { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.0533 },
         { "CargoId": "medical-supplies", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.0267 },
         { "CargoId": "luxury-goods", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.0133 },
@@ -591,6 +606,11 @@
         { "Id": "water", "Amount": 145000 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -690,6 +710,11 @@
         { "CargoId": "hydrocarbons", "Role": "Sell" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -928,6 +953,11 @@
         { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -1167,6 +1197,11 @@
         { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",

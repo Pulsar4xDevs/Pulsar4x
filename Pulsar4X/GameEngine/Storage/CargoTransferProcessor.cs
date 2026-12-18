@@ -134,7 +134,11 @@ namespace Pulsar4X.Storage
                 }
                 else
                 {
+                    long before = moveTo.GetUnitsStored(cargoItem, false);
                     long added = moveTo.AddCargoByUnit(cargoItem, countToXfer);
+                    // A blended good (scrap, food, luxuries) carries the source pile's shares (a proportional slice).
+                    if (Blends.IsBlended(cargoItem))
+                        Blends.Received(moveTo, cargoItem, before, added, Blends.Of(moveFrom, cargoItem));
                     long staying = countToXfer - added;
                     if (staying > 0)
                     {

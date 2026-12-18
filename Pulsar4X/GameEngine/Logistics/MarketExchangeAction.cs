@@ -259,8 +259,10 @@ public class MarketExchangeAction : EntityAction
             return;
         }
 
+        var mix = Blends.IsBlended(sourceGood) ? new System.Collections.Generic.Dictionary<string, double>(Blends.Of(sourceStore, sourceGood)) : null;
         long removed = MarketBook.Take(source, sourceStore, sourceGood, quantity);
-        long added = destStore.AddCargoByUnit(destGood, removed);
+        // A blended good's lot carries the seller's shares into the buyer's pile.
+        long added = Blends.Add(destStore, destGood, removed, mix);
         if (added < removed)
             sourceStore.AddCargoByUnit(sourceGood, removed - added);
         long moved = added;

@@ -207,6 +207,11 @@
         }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -300,6 +305,7 @@
         "tech-crust-survey"
       ],
       "ComponentDesigns": [
+        "default-design-recycler",
         "default-design-water-works-site",
         "default-design-water-works",
         "default-design-ice-harvester",
@@ -486,6 +492,11 @@
         { "CargoId": "hydrocarbons", "Role": "Sell" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -687,6 +698,11 @@
         { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",
@@ -883,6 +899,11 @@
         { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
         "waste-water",
         "water-works-site",
         "water-works",

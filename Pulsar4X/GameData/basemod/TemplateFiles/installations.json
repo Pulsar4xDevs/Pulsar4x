@@ -5796,5 +5796,228 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "recycler",
+      "Name": "Recycler",
+      "Formulas": {
+        "Description": "A freightable scrap recycler: sorts, shreds and smelts scrap and returns 60 % of it as the materials in the colony's scrap mix (Scrap Recycling). The generalist Refinery only gets 25 % (Scrap Smelting).",
+        "Mass": "PropertyValue('Size') * 0.4",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.15",
+        "aluminium": "[Mass] * 0.25",
+        "titanium": "[Mass] * 0.35",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "Albedo": 0.6,
+          "Hardness": "Light",
+          "HeightM": 25,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "pipe-rack",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.6,
+            "H": 0.06,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "copper": 0.3
+            },
+            "Rise": {
+              "Form": "Mast",
+              "Top": 0.3
+            }
+          },
+          {
+            "Id": "tank-nw",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.5
+            }
+          },
+          {
+            "Id": "tank-sw",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.45
+            }
+          },
+          {
+            "Id": "tank-ne",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.5
+            }
+          },
+          {
+            "Id": "tank-se",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.45
+            }
+          },
+          {
+            "Id": "distillation-tower",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.52,
+            "W": 0.07,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "cracker-unit",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.64,
+            "W": 0.33,
+            "H": 0.6,
+            "Resources": {
+              "iron": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 144 kWh per recycling point per day (shredders, furnaces, sorting), drawn in full while a batch runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 144 / 7"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the recycler can turn into work: 7 kWh per recycling point. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Recycling Points') * 7 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Recycling Points",
+          "Better": "Higher",
+          "DescriptionFormula": "'Recycles at a rate of'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "RecycleAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "recycling": "PropertyValue('Recycling Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1.5"
+        }
+      ]
+    }
   }
 ]

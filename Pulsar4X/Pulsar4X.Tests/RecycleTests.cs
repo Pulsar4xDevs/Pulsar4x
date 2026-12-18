@@ -22,8 +22,8 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Recycling: a ship at a colony with a shipyard, or components and installations at a factory that builds them, is
-/// taken apart by a normal industry job and returns <see cref="GameSettings.RecycleReturnFraction"/> of its build
-/// resources (components broken down). A scrapped ship's cargo is unloaded, its crew go to the pool.
+/// taken apart by a normal industry job and returns its build mass (components broken down) as scrap that carries the
+/// build composition (industry-water slice 3; a Recycler or Refinery then melts it). A scrapped ship's cargo is unloaded, its crew go to the pool.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -99,22 +99,26 @@ public class RecycleTests
         return into;
     }
 
-    void AssertHalf(IConstructableDesign design, IReadOnlyDictionary<string, long> returned, int items)
+    /// <summary>
+    /// The scrap returned is the design's build mass, rounded down per item, and no raw material comes back directly;
+    /// the warehouse scrap pile carries the build materials in its blend.
+    /// </summary>
+    void AssertScrap(IConstructableDesign design, IReadOnlyDictionary<string, long> returned, int items)
     {
         var raw = Raw(design);
         Assert.That(raw, Is.Not.Empty);
-        foreach (var (id, amount) in raw)
-        {
-            long expected = items * (long)Math.Floor(amount * Pulsar4X.Engine.GameSettings.RecycleReturnFraction + 1e-9);
-            Assert.That(returned.GetValueOrDefault(id), Is.EqualTo(expected), $"{id}: half of {amount} x{items}");
-        }
-        Assert.That(Pulsar4X.Engine.GameSettings.RecycleReturnFraction, Is.EqualTo(0.5));
+        double kg = raw.Sum(r => r.Value * (double)Info.Data.CargoGoods.GetAny(r.Key)!.MassPerUnit);
+        Assert.That(returned[ScrapRecycling.ScrapId], Is.EqualTo(items * (long)Math.Floor(kg + 1e-9)));
+        foreach (var id in raw.Keys)
+            Assert.That(returned.GetValueOrDefault(id), Is.EqualTo(0), id + " comes back inside the scrap");
+        var scrap = Info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId)!;
+        Assert.That(Blends.Of(Storage, scrap).Keys, Does.Contain(raw.OrderByDescending(r => r.Value * (double)Info.Data.CargoGoods.GetAny(r.Key)!.MassPerUnit).First().Key));
     }
 
     Dictionary<string, long> Snapshot(IEnumerable<string> ids) => ids.Distinct().ToDictionary(id => id, Units);
 
     [Test]
-    public void ScrappingAShip_ReturnsHalfItsResources_UnloadsItsCargo_AndSendsTheCrewToThePool()
+    public void ScrappingAShip_ReturnsItsMassAsScrap_UnloadsItsCargo_AndSendsTheCrewToThePool()
     {
         var ship = NewShip();
         var shipCargo = ship.GetDataBlob<CargoStorageDB>();
@@ -127,7 +131,7 @@ public class RecycleTests
         int captainId = ship.GetDataBlob<ShipInfoDB>().CommanderID;
         int poolBefore = ShipCrew.Available(_colony, int.MaxValue);
         var design = ship.GetDataBlob<ShipInfoDB>().Design;
-        var ids = Raw(design).Keys.Concat(aboard.Keys).ToList();
+        var ids = Raw(design).Keys.Concat(aboard.Keys).Append(ScrapRecycling.ScrapId).ToList();
         var before = Snapshot(ids);
 
         var result = Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id));
@@ -145,7 +149,7 @@ public class RecycleTests
         RunUntil(() => !ship.IsValid);
 
         var returned = ids.ToDictionary(id => id, id => Units(id) - before[id] - aboard.GetValueOrDefault(id));
-        AssertHalf(design, returned, 1);
+        AssertScrap(design, returned, 1);
         if (loaded)
             Assert.That(aboard.ContainsKey(fuel!.UniqueID), Is.True, "the fuel aboard was unloaded to the colony");
         Assert.That(ShipCrew.Available(_colony, int.MaxValue), Is.EqualTo(poolBefore + crew), "the crew went to the pool");
@@ -164,12 +168,12 @@ public class RecycleTests
             .OrderBy(d => d.UniqueID, StringComparer.Ordinal).First();
 
     [Test]
-    public void RecyclingStoredComponents_ReturnsHalfTheirResources()
+    public void RecyclingStoredComponents_ReturnTheirMassAsScrap()
     {
         var part = Recyclable(ShipRefitJob.IsShipPart);
         Assert.That(Storage.AddCargoByUnit(new ComponentInstance(part), 1), Is.EqualTo(1));
         Assert.That(Storage.AddCargoByUnit(part, 1), Is.EqualTo(1), "a stack of the design counts too");
-        var ids = Raw(part).Keys.ToList();
+        var ids = Raw(part).Keys.Append(ScrapRecycling.ScrapId).ToList();
         var before = Snapshot(ids);
 
         var result = Send(_colony, new RecycleComponentCommand(_colony.Id, part.UniqueID, 2));
@@ -179,15 +183,15 @@ public class RecycleTests
         RunUntil(() => !Recycling.JobsOf(_colony).Any());
 
         Assert.That(Recycling.Available(_colony, Storage, part), Is.EqualTo(0), "both taken apart");
-        AssertHalf(part, ids.ToDictionary(id => id, id => Units(id) - before[id]), 2);
+        AssertScrap(part, ids.ToDictionary(id => id, id => Units(id) - before[id]), 2);
     }
 
     [Test]
-    public void RecyclingAStoredInstallation_ReturnsHalfItsResources()
+    public void RecyclingAStoredInstallation_ReturnsItsMassAsScrap()
     {
         var installation = Recyclable(ShipRefitJob.IsColonyInstallation);
         Assert.That(Storage.AddCargoByUnit(installation, 1), Is.EqualTo(1));
-        var ids = Raw(installation).Keys.ToList();
+        var ids = Raw(installation).Keys.Append(ScrapRecycling.ScrapId).ToList();
         var before = Snapshot(ids);
 
         var result = Send(_colony, new RecycleComponentCommand(_colony.Id, installation.UniqueID, 1));
@@ -196,7 +200,7 @@ public class RecycleTests
         Assert.That(candidates.ProductionLines.SelectMany(l => l.Jobs).Single().Recycle!.Kind, Is.EqualTo("Component"));
         RunUntil(() => !Recycling.JobsOf(_colony).Any());
 
-        AssertHalf(installation, ids.ToDictionary(id => id, id => Units(id) - before[id]), 1);
+        AssertScrap(installation, ids.ToDictionary(id => id, id => Units(id) - before[id]), 1);
     }
 
     [Test]

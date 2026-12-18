@@ -393,7 +393,9 @@ public static class StockRules
                 {
                     CargoId = rule.CargoId,
                     // A warehouse-held part is priced from its build cost (the goods-only seed ask is 0 for a design).
-                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
+                    // Scrap starts at the melt value of the colony's own pile (industry-water slice 3).
+                    Ask = rule.CargoId == ScrapRecycling.ScrapId && ScrapRecycling.MeltAsk(colony) is > 0 and var melt
+                        ? melt : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
                     AutoPriced = true,
                 };
                 policy.Rows[rule.CargoId] = row;

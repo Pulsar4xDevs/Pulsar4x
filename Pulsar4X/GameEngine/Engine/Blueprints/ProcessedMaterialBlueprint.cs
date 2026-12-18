@@ -53,5 +53,28 @@ namespace Pulsar4X.Blueprints
         /// everything else.
         /// </summary>
         public Dictionary<string, double> Composition { get; set; }
+
+        /// <summary>
+        /// Optional. Marks a blended good (industry-water plan §6, §6A): one fungible cargo whose pile in each store keeps a
+        /// small share map (<see cref="Pulsar4X.Storage.Blends"/>). Null for every plain good.
+        /// </summary>
+        public BlendSpec? Blend { get; set; }
+
+        /// <summary>
+        /// Optional. A recycling recipe: a finished batch adds nothing of itself; instead each constituent of the store's
+        /// scrap blend comes back as input mass x its share x this yield (<see cref="Pulsar4X.Industry.ScrapRecycling"/>).
+        /// </summary>
+        public double? ScrapRecoveryYield { get; set; }
+    }
+
+    /// <summary>How a blended good keeps its share map.</summary>
+    public class BlendSpec
+    {
+        /// <summary>"Composition" (scrap: constituent material ids) or "Origin" (food, luxuries: variety / origin tags).</summary>
+        public string Kind { get; set; } = "Origin";
+        /// <summary>The blend of a pile whose source is unknown (starting cargo, a plain add into an empty store).</summary>
+        public Dictionary<string, double>? Default { get; set; }
+        /// <summary>Generic staple tags (food): they count toward Basic grade.</summary>
+        public List<string>? Staples { get; set; }
     }
 }

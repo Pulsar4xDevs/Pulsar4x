@@ -266,14 +266,16 @@ public class WaterSectorTests
     }
 
     [Test]
-    public void Ceres_HasAPinnedDeposit_AnIceHarvester_AndAWaterBuyRow()
+    public void Ceres_HasAPinnedDeposit_AnIceHarvester_AndStillSellsWater()
     {
         Start(WarpTechStart);
         var ceres = Named("Ceres Depot");
         var deposit = WaterSector.IceDeposit(ceres);
         Assert.That(deposit, Is.Not.Null, "pinned in dwarfPlanets.json");
         Assert.That(WaterSector.Capacity(ceres, WaterPlantKind.Ice), Is.EqualTo(10_000), "a size-20 Prefab Ice Harvester");
-        Assert.That(ceres.GetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>().Rows.ContainsKey("water"), Is.True, "the water Buy row fallback");
+        var row = ceres.GetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>().Rows["water"];
+        Assert.That(row.Ask, Is.GreaterThan(0), "the depot still sells water to miners at its energy-priced ask");
+        Assert.That(row.Bid, Is.EqualTo(0));
 
         long amount = deposit!.Amount.Actual;
         SetStock(ceres, ColonyNeeds.WaterId, 0);

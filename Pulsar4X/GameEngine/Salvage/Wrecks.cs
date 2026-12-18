@@ -451,16 +451,16 @@ public static class Wrecks
 
     // ---------------- taking from a wreck (salvage, decay; later the Thrumbrood) ----------------
 
-    /// <summary>Raw materials of one part (or any design): its build resources, parts expanded, times <see cref="WreckRules.RawMaterialShare"/>.</summary>
-    public static Dictionary<string, long> RawOf(Entity wreckEntity, Pulsar4X.Interfaces.IConstructableDesign design, double count = 1)
+    /// <summary>Build composition of one part (or any design) as the former owner built it: its resources, parts expanded, as mass shares.</summary>
+    public static Dictionary<string, double> CompositionOf(Entity wreckEntity, Pulsar4X.Interfaces.IConstructableDesign design)
     {
         var game = wreckEntity.Manager.Game;
         var wreck = wreckEntity.GetDataBlob<WreckDB>();
         var info = game.Factions.TryGetValue(wreck.FormerOwnerId, out var owner) && owner.TryGetDataBlob<FactionInfoDB>(out var i) ? i : null;
-        return Pulsar4X.Industry.Recycling.ReturnsOf(info, design, WreckRules.RawMaterialShare * count);
+        return Pulsar4X.Industry.ScrapRecycling.CompositionOf(info, design);
     }
 
-    /// <summary>Raw materials of the whole hull (armour and supports), before <see cref="WreckRules.RawMaterialShare"/>, by cargo id.</summary>
+    /// <summary>Raw materials of the whole hull (armour and supports), by cargo id: the hull scrap's composition.</summary>
     static Dictionary<string, double> HullResources(WreckDB wreck, Func<string, ICargoable?> find)
     {
         var design = wreck.Design;
@@ -493,7 +493,7 @@ public static class Wrecks
     /// <summary>
     /// Takes up to <paramref name="kg"/> from the wreck in <paramref name="order"/>, the one call salvage, decay and (later) the
     /// Thrumbrood share. With a <paramref name="salvor"/>, what is taken goes into its holds (intact parts as components at their
-    /// health, the rest as raw materials, spec item 5) and the take stops when they are full. Without one, it is lost. The wreck's
+    /// health, the rest as scrap with its build composition, industry-water slice 3) and the take stops when they are full. Without one, it is lost. The wreck's
     /// mass is refreshed; a spent wreck is not removed here (<see cref="RemoveIfSpent"/>).
     /// </summary>
     public static WreckTake Take(Entity wreckEntity, double kg, WreckTakeOrder order, Entity? salvor = null)
@@ -506,20 +506,18 @@ public static class Wrecks
         var ownerInfo = wreckEntity.Manager.Game.Factions.TryGetValue(wreck.FormerOwnerId, out var o) && o.TryGetDataBlob<FactionInfoDB>(out var oi) ? oi : null;
         var find = GoodsOf(salvorInfo, ownerInfo);
 
-        // Stores raw materials when they all fit; false (and nothing stored) when they do not.
-        bool StoreRaw(Dictionary<string, long> raw)
+        // Stores scrap (kg, rounded down) with its composition when it fits; false (and nothing stored) when it does not.
+        // With no scrap good known to the salvor or the former owner the scrap is lost.
+        var scrapGood = find(Pulsar4X.Industry.ScrapRecycling.ScrapId);
+        bool StoreScrap(double kg, IReadOnlyDictionary<string, double> composition)
         {
-            if (hold == null)
+            long units = scrapGood is { MassPerUnit: > 0 } ? (long)Math.Floor(kg / scrapGood.MassPerUnit + 1e-9) : 0;
+            if (hold == null || units <= 0)
                 return true;
-            var items = raw.Where(r => r.Value > 0).Select(r => (good: find(r.Key), units: r.Value)).Where(r => r.good != null).ToList();
-            foreach (var (good, units) in items)
-                if (hold.GetFreeUnitSpace(good!) < units)
-                    return false;
-            foreach (var (good, units) in items)
-            {
-                hold.AddCargoByUnit(good!, units);
-                take.Resources[good!.UniqueID] = take.Resources.GetValueOrDefault(good.UniqueID) + units;
-            }
+            if (hold.GetFreeUnitSpace(scrapGood!) < units)
+                return false;
+            Blends.Add(hold, scrapGood!, units, composition);
+            take.Resources[scrapGood!.UniqueID] = take.Resources.GetValueOrDefault(scrapGood.UniqueID) + units;
             return true;
         }
 
@@ -555,7 +553,7 @@ public static class Wrecks
                     Finish();
                     return take;
                 }
-                if (!StoreRaw(RawOf(wreckEntity, part.Design, part.Health > 0 ? 1 : part.ScrapShare)))
+                if (!StoreScrap(cost * WreckRules.SalvageScrapShare, CompositionOf(wreckEntity, part.Design)))
                     return Stop();
                 budget -= cost;
                 take.TakenKg += cost;
@@ -568,16 +566,8 @@ public static class Wrecks
                 double before = wreck.HullMassKg, after = before - cut;
                 if (after < 1)
                     after = 0;
-                var raw = new Dictionary<string, long>(StringComparer.Ordinal);
-                foreach (var (id, units) in HullResources(wreck, find))
-                {
-                    double whole = units * WreckRules.RawMaterialShare;
-                    long got = (long)Math.Floor(whole * (wreck.DesignHullMassKg - after) / wreck.DesignHullMassKg + 1e-9)
-                               - (long)Math.Floor(whole * (wreck.DesignHullMassKg - before) / wreck.DesignHullMassKg + 1e-9);
-                    if (got > 0)
-                        raw[id] = got;
-                }
-                if (!StoreRaw(raw))
+                var hullMix = HullResources(wreck, find).ToDictionary(kv => kv.Key, kv => kv.Value * (double)(find(kv.Key)?.MassPerUnit ?? 1));
+                if (!StoreScrap((before - after) * WreckRules.SalvageScrapShare, Pulsar4X.Api.BlendMath.Cap(hullMix)))
                     return Stop();
                 budget -= before - after;
                 take.TakenKg += before - after;

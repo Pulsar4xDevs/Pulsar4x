@@ -410,6 +410,11 @@ namespace Pulsar4X.Colonies
             var game = colony.Manager?.Game;
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
+            // Food variety (slice 3): a colony that eats from its stores gains up to +10 for a varied pantry, with diminishing returns.
+            if (!SelfSupplied(colony) && Cargo(colony, FoodId) is { } food && colony.TryGetDataBlob<CargoStorageDB>(out var pantry)
+                && pantry.GetUnitsStored(food, false) > 0
+                && Math.Round(BlendMath.VarietyBonus(Blends.Of(pantry, food)), 1) is double variety && variety >= 0.5)
+                parts.Add(("Food variety", variety));
             if (game != null && Pulsar4X.Factions.FactionSpending.PaysWages(game, colony.FactionOwnerID)
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
@@ -423,7 +428,7 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), food variety up to +10, wages +5 / −15, overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 
@@ -555,7 +560,7 @@ namespace Pulsar4X.Colonies
                 return 0;
             long used = storage.RemoveCargoByUnit(water, grow);
             WaterSector.AddWaste(colony, used * WaterSector.FarmWasteShare);
-            return storage.AddCargoByUnit(food, used);
+            return Blends.Add(storage, food, used, new Dictionary<string, double> { [Blends.FoodOrigin(colony)] = 1 });
         }
 
         /// <summary>The colony's farm points: kg of food (and of water) its agriculture lines can turn over a day at full share.</summary>

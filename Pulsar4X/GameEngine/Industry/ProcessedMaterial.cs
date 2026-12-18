@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Api;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Industry
@@ -33,6 +34,8 @@ namespace Pulsar4X.Industry
             EnergyCost = blueprint.EnergyCost;
             FuelEnergyCost = blueprint.FuelEnergyCost;
             SiftReturnFraction = blueprint.SiftReturnFraction;
+            Blend = blueprint.Blend;
+            ScrapRecoveryYield = blueprint.ScrapRecoveryYield;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>
@@ -52,6 +55,10 @@ namespace Pulsar4X.Industry
             ProcessedMaterial material = (ProcessedMaterial)designInfo;
             if (Sifting.IsSifting(material))
                 Sifting.AddReturns(industryEntity, storage, material);
+            else if (ScrapRecycling.IsRecycling(material))
+                ScrapRecycling.AddReturns(industryEntity, storage, material);
+            else if (material.UniqueID == BlendMath.LuxuryId)
+                Blends.Add(storage, material, (long)OutputAmount, new Dictionary<string, double> { [Blends.LuxuryOrigin(industryEntity)] = 1 });
             else
                 storage.AddCargoByUnit(material, (long)OutputAmount);
             // Water-using industry gives back part of its process water dirty (industry-water slice 1: 50 %).
