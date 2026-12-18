@@ -1,8 +1,15 @@
+using System.Linq;
 using GameEngine.People;
+using Newtonsoft.Json.Linq;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Factories;
+using Pulsar4X.Fleets;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
+using Pulsar4X.Tests.Salvage;
 
 namespace Pulsar4X.Tests;
 
@@ -58,4 +65,64 @@ static class BridgeTestKit
         else if (holder.HasDataBlob<FlagBridgeDB>())
             holder.RemoveDataBlob<FlagBridgeDB>(); // a plain Ship Bridge again
     }
+}
+
+/// <summary>
+/// Real Early Tech ships for the bridge-level tests: the Starship (one Ship Bridge), the Starship with a Flag Bridge / CIC part, the
+/// automated drone, and a bridgeless hull with a Flag Bridge (a station HQ stand-in).
+/// </summary>
+public abstract class BridgeShipsBase : SalvageTestBase
+{
+    int _designs;
+
+    /// <summary>A Flag Bridge / CIC part rated <paramref name="reach"/> (1 Well, 2 System, 3 Sector).</summary>
+    protected ComponentDesign FlagPart(FlagReach reach)
+    {
+        var blueprint = new ComponentDesignBlueprint
+        {
+            UniqueID = "test-flag-bridge-" + (++_designs),
+            Name = "Test CIC " + reach,
+            TemplateId = "flag-bridge",
+            Properties = new()
+            {
+                new ComponentDesignBlueprint.Property { Key = "Flag Reach", Value = new JValue((int)reach) },
+                new ComponentDesignBlueprint.Property { Key = "Console Space", Value = new JValue(8) },
+            },
+        };
+        ComponentDesigner.StartResearched = true;
+        try { return ComponentDesignFromJson.Create(_faction, _info.Data, blueprint); }
+        finally { ComponentDesigner.StartResearched = false; }
+    }
+
+    /// <summary>The Starship with a Flag Bridge / CIC part added: a flagship with a Ship Bridge and a Flag Bridge.</summary>
+    protected Entity Flagship(string name, FlagReach reach = FlagReach.System)
+    {
+        var parts = _design.Components.ToList();
+        parts.Add((FlagPart(reach), 1));
+        return NewShip(_faction, name, design: new ShipDesign(_info, name + " design", parts, _design.Armor));
+    }
+
+    /// <summary>A hull with no Ship Bridge and a Flag Bridge: an automated station that can be a fleet's HQ.</summary>
+    protected Entity Station(string name, FlagReach reach = FlagReach.System)
+    {
+        var parts = DroneDesign().Components.ToList();
+        parts.Add((FlagPart(reach), 1));
+        return NewShip(_faction, name, 300, new ShipDesign(_info, name + " design", parts, _design.Armor));
+    }
+
+    protected static ComponentInstance[] FlagBridges(Entity ship) => Parts(ship, GameEngine.Engine.Orders.CommandGate.IsFlagBridge).ToArray();
+
+    /// <summary>A fleet of <paramref name="ships"/>, the first as flagship.</summary>
+    protected Entity FleetOf(params Entity[] ships)
+    {
+        var fleet = FleetFactory.Create(_sol, _faction.Id, "Fleet");
+        var db = fleet.GetDataBlob<FleetDB>();
+        foreach (var ship in ships)
+            db.AddChild(ship);
+        if (ships.Length > 0)
+            db.FlagShipID = ships[0].Id;
+        return fleet;
+    }
+
+    protected static void EmptyChair(Entity ship) => ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
 }
