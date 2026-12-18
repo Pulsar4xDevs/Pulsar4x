@@ -256,20 +256,34 @@ namespace Pulsar4X.Damage
             _ => "Other",
         };
 
-        /// <summary>An ellipse at each station, joined to the next by quads (two triangles), and a fan at each end.</summary>
+        /// <summary>
+        /// An ellipse at each station, joined to the next by quads (two triangles), and a fan at each end. Each ring has
+        /// <paramref name="segments"/> even sides, and a corner more at each edge of each opening (<see cref="HullBody3D.Openings"/>:
+        /// a bay door through the armour, job bay-doors-1218), so the skin is left out cleanly over the door, between those edges and
+        /// over its span, round the oval section.
+        /// </summary>
         static void Loft(HullBody3D hull, int segments, double thicknessM, string armourKey, List<Vec3d> vertices, List<ReplayPlate3D> plates)
         {
             var stations = hull.Stations;
             double minX = stations[0].XM, lengthM = Math.Max(stations[^1].XM - minX, 1e-9);
             double mm = thicknessM * 1000;
+            var angles = Enumerable.Range(0, segments).Select(k => 2 * Math.PI * k / segments).ToList();
+            var cuts = Cuts(hull);
+            foreach (var cut in cuts)
+            {
+                angles.Add(Turn(cut.From));
+                angles.Add(Turn(cut.To));
+            }
+            angles.Sort();
+            for (int k = angles.Count - 1; k > 0; k--)
+                if (angles[k] - angles[k - 1] < 1e-6)
+                    angles.RemoveAt(k);
+            int n = angles.Count;
             int Ring(HullStation s)
             {
                 int first = vertices.Count;
-                for (int k = 0; k < segments; k++)
-                {
-                    double a = 2 * Math.PI * k / segments;
+                foreach (double a in angles)
                     vertices.Add(new Vec3d(s.XM, s.HalfWidthM * Math.Cos(a), s.HalfHeightM * Math.Sin(a)));
-                }
                 return first;
             }
             void Tri(int a, int b, int c, string zone)
@@ -299,11 +313,15 @@ namespace Pulsar4X.Damage
             for (int i = 1; i < stations.Count; i++)
             {
                 int ring = Ring(stations[i]);
-                double x = (stations[i - 1].XM + stations[i].XM) / 2;
-                for (int k = 0; k < segments; k++)
+                double x0 = stations[i - 1].XM, x1 = stations[i].XM, x = (x0 + x1) / 2;
+                for (int k = 0; k < n; k++)
                 {
-                    int k1 = (k + 1) % segments;
-                    string zone = ZoneAt(x, Math.Sin(2 * Math.PI * (k + 0.5) / segments));
+                    int k1 = (k + 1) % n;
+                    double mid = (angles[k] + (k1 == 0 ? angles[0] + 2 * Math.PI : angles[k1])) / 2;
+                    // Over a bay door: no skin.
+                    if (cuts.Any(c => x0 >= c.MinX - 1e-9 && x1 <= c.MaxX + 1e-9 && x1 > x0 && Turn(mid - c.From) < c.To - c.From))
+                        continue;
+                    string zone = ZoneAt(x, Math.Sin(mid));
                     // Counter-clockwise seen from outside: the normal points out.
                     Tri(previous + k, ring + k1, ring + k, zone);
                     Tri(previous + k, previous + k1, ring + k1, zone);
@@ -316,8 +334,8 @@ namespace Pulsar4X.Damage
             {
                 int centre = vertices.Count;
                 vertices.Add(new Vec3d(aft.XM, 0, 0));
-                for (int k = 0; k < segments; k++)
-                    Tri(centre, (k + 1) % segments, k, "Stern");
+                for (int k = 0; k < n; k++)
+                    Tri(centre, (k + 1) % n, k, "Stern");
             }
             var fore = stations[^1];
             if (fore.HalfWidthM > 1e-6 && fore.HalfHeightM > 1e-6)
@@ -325,9 +343,39 @@ namespace Pulsar4X.Damage
                 int first = previous;
                 int centre = vertices.Count;
                 vertices.Add(new Vec3d(fore.XM, 0, 0));
-                for (int k = 0; k < segments; k++)
-                    Tri(centre, first + k, first + (k + 1) % segments, "Bow");
+                for (int k = 0; k < n; k++)
+                    Tri(centre, first + k, first + (k + 1) % n, "Bow");
             }
+        }
+
+        /// <summary>An angle turned into 0..2π.</summary>
+        static double Turn(double a)
+        {
+            a %= 2 * Math.PI;
+            return a < 0 ? a + 2 * Math.PI : a;
+        }
+
+        /// <summary>
+        /// Each opening of the hull (<see cref="HullBody3D.Openings"/>) as its span along the ship and the angles round the section
+        /// (as the loft's rings run: Y = half-width × cos, Z = half-height × sin) between its lower and upper edge, through its side;
+        /// the section's size at the opening's middle sets the angles.
+        /// </summary>
+        internal static List<(double MinX, double MaxX, double From, double To)> Cuts(HullBody3D hull)
+        {
+            var cuts = new List<(double, double, double, double)>();
+            foreach (var o in hull.Openings ?? Array.Empty<HullOpening>())
+            {
+                var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, (o.MinXM + o.MaxXM) / 2);
+                if (!(hw > 1e-9) || !(hh > 1e-9) || !(o.MaxXM > o.MinXM))
+                    continue;
+                double lower = Math.Atan2(o.Lower.Y / hh, o.Lower.X / hw), upper = Math.Atan2(o.Upper.Y / hh, o.Upper.X / hw);
+                // To port the opening runs up from its lower edge through 0; to starboard down from its upper edge through π.
+                double from = o.Side > 0 ? lower : upper, to = o.Side > 0 ? upper : lower;
+                double span = Turn(to - from);
+                if (span > 1e-9 && span < 2 * Math.PI - 1e-9)
+                    cuts.Add((o.MinXM, o.MaxXM, Turn(from), Turn(from) + span));
+            }
+            return cuts;
         }
     }
 }

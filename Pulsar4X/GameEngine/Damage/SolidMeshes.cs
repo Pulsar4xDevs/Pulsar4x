@@ -45,6 +45,11 @@ namespace Pulsar4X.Damage
                 TessellateDish(centre, axis, across, length, halfW, halfH, from, to, contents, tris, rims, segments);
                 return;
             }
+            if (z.Section is { Count: >= 3 } section && z.Form is SolidForm.Column or SolidForm.Cylinder && length > 0)
+            {
+                TessellateSection(centre, axis, across, length, section, from, to, contents, tris, rims);
+                return;
+            }
             if (z.Form == SolidForm.Torus)
             {
                 TessellateTorus(centre, axis, across, length / 2, halfW - length / 2, contents, tris,
@@ -152,6 +157,78 @@ namespace Pulsar4X.Damage
                     rims.Add((a, b));
                 }
             }
+        }
+
+        /// <summary>
+        /// A prism of its own section (<see cref="ZoneSolid3D.Section"/>: a bay's lozenge, a door's band) between <paramref name="from"/>
+        /// and <paramref name="to"/> along its axis: a wall per side of the section, each facing out of it, and each end the section
+        /// cut into triangles (it need not be convex).
+        /// </summary>
+        static void TessellateSection(Vector3 centre, Vector3 axis, Vector3 across, float length, IReadOnlyList<Vec2d> section, float from, float to,
+            int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims)
+        {
+            int n = section.Count;
+            Vector3 Point(float s, int k) => centre + axis * ((s - 0.5f) * length) + across * (float)section[k].X + Vector3.UnitZ * (float)section[k].Y;
+            void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                var normal = Vector3.Cross(b - a, c - a);
+                if (normal.LengthSquared() < 1e-12f)
+                    return;
+                normal = Vector3.Normalize(normal);
+                tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, outward) < 0 ? -normal : normal, contents));
+            }
+            for (int k = 0; k < n; k++)
+            {
+                int k1 = (k + 1) % n;
+                // Counter-clockwise: out of the section is to the right of each side.
+                float du = (float)(section[k1].X - section[k].X), dv = (float)(section[k1].Y - section[k].Y);
+                var outward = across * dv - Vector3.UnitZ * du;
+                Vector3 p00 = Point(from, k), p01 = Point(from, k1), p10 = Point(to, k), p11 = Point(to, k1);
+                Add(p00, p01, p11, outward);
+                Add(p00, p11, p10, outward);
+                rims.Add((p00, p01));
+                rims.Add((p10, p11));
+            }
+            foreach (var (a, b, c) in EarClip(section))
+            {
+                Add(Point(from, a), Point(from, b), Point(from, c), -axis);
+                Add(Point(to, a), Point(to, b), Point(to, c), axis);
+            }
+        }
+
+        /// <summary>A simple counter-clockwise polygon cut into triangles (ear clipping), as index triples.</summary>
+        internal static List<(int A, int B, int C)> EarClip(IReadOnlyList<Vec2d> polygon)
+        {
+            var result = new List<(int, int, int)>();
+            var left = Enumerable.Range(0, polygon.Count).ToList();
+            double Cross(Vec2d o, Vec2d a, Vec2d b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+            int guard = polygon.Count * polygon.Count;
+            while (left.Count > 3 && guard-- > 0)
+            {
+                bool cut = false;
+                for (int i = 0; i < left.Count; i++)
+                {
+                    int ia = left[(i + left.Count - 1) % left.Count], ib = left[i], ic = left[(i + 1) % left.Count];
+                    var a = polygon[ia];
+                    var b = polygon[ib];
+                    var c = polygon[ic];
+                    if (Cross(a, b, c) <= 1e-12)
+                        continue; // a reflex corner is no ear
+                    bool inside = left.Any(j => j != ia && j != ib && j != ic
+                                                && Cross(a, b, polygon[j]) >= 0 && Cross(b, c, polygon[j]) >= 0 && Cross(c, a, polygon[j]) >= 0);
+                    if (inside)
+                        continue;
+                    result.Add((ia, ib, ic));
+                    left.RemoveAt(i);
+                    cut = true;
+                    break;
+                }
+                if (!cut)
+                    break;
+            }
+            if (left.Count == 3)
+                result.Add((left[0], left[1], left[2]));
+            return result;
         }
 
         /// <summary>Rings along a dish (<see cref="ZoneSolid3D.Dish"/>), vertex to rim.</summary>

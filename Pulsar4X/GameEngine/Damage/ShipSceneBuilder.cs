@@ -139,7 +139,9 @@ public static class ShipSceneBuilder
         }
 
         var outline = layout.ArmorOutlineM;
-        var doors = BayDoors(layout, live, data);
+        double gap = Math.Max(0, ShipDesignLayout.StyleFor(design).BulkheadGapM);
+        // Bay doors through the armour (job bay-doors-1218): the doors that lie against it, by the rule the layout and the designer use.
+        var doors = BayDoorSpans.Of(layout, live.Select(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data)).ToList(), gap);
         var (armorType, thicknessMm) = design.Armor;
         double t = armorType != null ? Math.Max(0, thicknessMm) / 1000.0 : 0;
         MaterialProfile? armor = null;
@@ -200,12 +202,19 @@ public static class ShipSceneBuilder
             modules.Add(new SceneModule(s.Id, SupportDesignId, "Support " + s.Id.Substring(ShipSupports.SlotPrefix.Length), ModuleRole.Structure,
                 s.MassKg, s.StrutAreaM2 * s.LengthM * ShipSupports.StrutsPerSupport, 0, ModuleMount.Internal, Array.Empty<ModuleRole>()));
         var liveSlots = live.Select(l => l.SlotId).ToHashSet(StringComparer.Ordinal);
-        double margin = t + Math.Max(0, ShipDesignLayout.StyleFor(design).BulkheadGapM);
-        var hull = HullOf(outlineM, depth, Tops(layout, liveSlots, margin));
+        double margin = t + gap;
+        var tops = Tops(layout, liveSlots, margin);
+        // A station at each end of each open door, so the views' skin can leave its span out.
+        tops.AddRange(doors.Select(d => (d.MinX, d.MaxX, 0.0)));
+        var lozenges = Lozenges(layout, doors, volumes, outlineM, depth, tops, margin);
+        var hull = HullOf(outlineM, depth, tops);
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
         RoundBalls(volumes, storedVolumes, liveParts, data);
+        ShapeBays(volumes, storedVolumes, lozenges, doors);
         var insideSlots = layout.Slots.Where(s => liveSlots.Contains(s.SlotId) && s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
-        hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid != null && v.ZoneId != "strut").Select(v => v.Solid!), margin);
+        // A bay's lozenge solids are fitted inside the hull already (Lozenges): the rest of the parts inside wrap it.
+        hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid is { Section: null } && v.ZoneId != "strut").Select(v => v.Solid!), margin);
+        hull = hull with { Openings = Openings(doors, lozenges, margin) };
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
@@ -399,45 +408,224 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>
-    /// A shuttlebay's door through the armour: a Port or Starboard zone of a part laid across the ship (<see cref="ShapePlacement.SpansBeam"/>)
-    /// where the armour beside it runs straight along the ship. <see cref="Side"/> is +1 port, -1 starboard; <see cref="OuterY"/> the
-    /// armour's outer face there (|Y|); the door's zone is <see cref="ZoneId"/> of slot <see cref="SlotId"/>.
+    /// A bay with doors through the armour, seen from the front (job bay-doors-1218): a lozenge about (<see cref="CentreY"/>,
+    /// <see cref="CentreZ"/>), its points <see cref="HalfWidth"/> out to port and starboard at mid-height, its top and bottom flat
+    /// <see cref="K"/> of that wide either side and <see cref="HalfHeight"/> up and down; its doors slope from the points to the
+    /// flats' ends, with the hull.
     /// </summary>
-    sealed record BayDoor(string SlotId, string ZoneId, double MinX, double MaxX, int Side, double OuterY);
+    internal sealed record Lozenge(string SlotId, double CentreY, double CentreZ, double HalfWidth, double HalfHeight, double K)
+    {
+        /// <summary>The lozenge, (Y, Z) ship frame, counter-clockwise from its port point.</summary>
+        public List<Vec2d> Outline() => new()
+        {
+            new(CentreY + HalfWidth, CentreZ), new(CentreY + K * HalfWidth, CentreZ + HalfHeight), new(CentreY - K * HalfWidth, CentreZ + HalfHeight),
+            new(CentreY - HalfWidth, CentreZ), new(CentreY - K * HalfWidth, CentreZ - HalfHeight), new(CentreY + K * HalfWidth, CentreZ - HalfHeight),
+        };
+
+        /// <summary>The band of the lozenge's <paramref name="side"/> (+1 port) a door <paramref name="depthM"/> deep fills (measured across the ship), (Y, Z), counter-clockwise.</summary>
+        public List<Vec2d> Door(int side, double depthM)
+        {
+            double tip = CentreY + side * HalfWidth, flat = CentreY + side * K * HalfWidth, d = side * Math.Min(depthM, HalfWidth / 2);
+            var band = new List<Vec2d>
+            {
+                new(tip, CentreZ), new(flat, CentreZ + HalfHeight), new(flat - d, CentreZ + HalfHeight),
+                new(tip - d, CentreZ), new(flat - d, CentreZ - HalfHeight), new(flat, CentreZ - HalfHeight),
+            };
+            return CounterClockwise(band);
+        }
+    }
+
+    /// <summary>The least share of a bay's half-width its lozenge's top and bottom keep, and the most (<see cref="Lozenge.K"/>).</summary>
+    public const double LozengeMinFlat = 0.25, LozengeMaxFlat = 0.6;
 
     /// <summary>
-    /// The bay doors that cut through the armour (designer-fixes, Jon's answer): each side zone of a part laid across the ship, where
-    /// one straight fore-aft edge of the armour outline covers the door's whole span on its side. Over that span the armour is left
-    /// out (<see cref="ArmorPieces"/>); the door itself keeps its own shape (job component-shapes), a bulkhead gap and the armour in from
-    /// the hull's outer face. A door
-    /// beside a slanted or broken stretch of armour stays inside it.
+    /// The lozenge of each part with a door that opens through the armour (job bay-doors-1218, Jon: a bay lozenge-shaped looking
+    /// front-on, so its doors are angled with the oval hull rather than flat): as wide as the part's plan, as tall as its solids, its
+    /// top and bottom as wide (up to <see cref="LozengeMaxFlat"/> of it) as lets its corners, with the armour and the bulkhead gap
+    /// (<paramref name="marginM"/>) round them, lie inside the hull <see cref="HullOf"/> makes over its length, so the hull need not
+    /// grow round it. Where even <see cref="LozengeMinFlat"/> does not fit, the hull is raised there just enough (an entry added to
+    /// <paramref name="tops"/>), as for a tall part. Its points lie in the plan's armour already.
     /// </summary>
-    static List<BayDoor> BayDoors(ShipLayout layout, List<(string SlotId, ComponentDesign Design)> live, ModDataStore data)
+    internal static List<Lozenge> Lozenges(ShipLayout layout, List<BayDoorSpan> doors, List<ModuleVolume3D> volumes, List<Vec2d> outline, double depth,
+        List<(double MinX, double MaxX, double HalfHeightM)> tops, double marginM)
     {
-        var doors = new List<BayDoor>();
-        var v = layout.ArmorOutlineM.Vertices;
-        foreach (var (slotId, part) in live)
+        var result = new List<Lozenge>();
+        if (doors.Count == 0)
+            return result;
+        var hull = HullOf(outline, depth, tops);
+        // As Wrap's test, a little further in, so Wrap and the poke-through check find them inside.
+        double c = Math.Cos(Math.PI / DesignModel3D.Segments) * 0.98;
+        foreach (string slotId in doors.Select(d => d.SlotId).Distinct(StringComparer.Ordinal))
         {
-            var shape = ShipDesignLayout.ShapeOf(part, data);
-            var placement = layout.Find(slotId);
-            if (placement == null || !shape.Placement.SpansBeam)
+            var slot = layout.Find(slotId);
+            var solids = volumes.Where(v => v.SlotId == slotId && v.Solid != null).Select(v => v.Solid!).ToList();
+            if (slot == null || solids.Count == 0)
                 continue;
-            foreach (var zone in shape.Zones.Where(z => z.Side is ShapeSide.Port or ShapeSide.Starboard))
+            var r = slot.RectM;
+            double cy = r.Centre.Y, cz = slot.ZM, half = r.Width / 2;
+            double high = solids.Max(z => Math.Abs(z.CenterM.Z - cz) + z.HeightM / 2);
+            if (!(half > 0) || !(high > 0))
+                continue;
+            double a = double.MaxValue, b = double.MaxValue;
+            foreach (double x in hull.Stations.Select(st => st.XM).Where(x => x > r.MinX && x < r.MaxX).Append(r.MinX).Append(r.MaxX))
             {
-                var b = ZoneBounds(placement, zone);
-                int side = b.Center.Y > 0 ? 1 : -1;
-                for (int i = 0; i < v.Count; i++)
+                var (hw, hh) = HullHalvesAt(hull, x);
+                a = Math.Min(a, hw);
+                b = Math.Min(b, hh);
+            }
+            if (!(a > 0) || !(b > 0))
+                continue;
+            double y0 = Math.Abs(cy) + marginM, z = Math.Abs(cz) + high + marginM;
+            double room = c * c - (z / b) * (z / b);
+            double k = room > 0 ? (a * Math.Sqrt(room) - y0) / half : double.NegativeInfinity;
+            k = Math.Min(k, LozengeMaxFlat);
+            if (k < LozengeMinFlat)
+            {
+                // Taller there, as a tall part raises it: as much as the flats at their least need (or a point, where those cannot fit).
+                k = LozengeMinFlat;
+                double across = (y0 + k * half) / a;
+                if (c * c - across * across <= 0)
                 {
-                    var p = v[i];
-                    var q = v[(i + 1) % v.Count];
-                    if (!Straight(p.Y, q.Y) || p.Y * side <= 0 || Math.Min(p.X, q.X) > b.X || Math.Max(p.X, q.X) < b.MaxX)
-                        continue;
-                    doors.Add(new BayDoor(slotId, zone.Id, b.X, b.MaxX, side, Math.Abs(p.Y)));
-                    break;
+                    k = 0;
+                    across = y0 / a;
+                }
+                if (c * c - across * across > 0)
+                    tops.Add((r.MinX, r.MaxX, z / Math.Sqrt(c * c - across * across)));
+            }
+            result.Add(new Lozenge(slotId, cy, cz, half, high, k));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Each lozenge bay's solids take its section (<see cref="ZoneSolid3D.Section"/>): a door zone the band of its side (as deep as
+    /// in the plan), any other box zone the part of its own section inside the lozenge (the whole lozenge for the bay's hull).
+    /// Round solids (a shuttle) keep theirs; the hull wraps them as before.
+    /// </summary>
+    static void ShapeBays(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, List<Lozenge> lozenges, List<BayDoorSpan> doors)
+    {
+        if (lozenges.Count == 0)
+            return;
+        var byId = lozenges.ToDictionary(l => l.SlotId, StringComparer.Ordinal);
+        var shaped = new Dictionary<ZoneSolid3D, ZoneSolid3D>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < volumes.Count; i++)
+        {
+            var v = volumes[i];
+            if (v.Solid is not { } solid || !byId.TryGetValue(v.SlotId, out var lozenge)
+                || solid.Form is not (SolidForm.Column or SolidForm.Cylinder) || Math.Abs(solid.AxisM.X) < 0.999)
+                continue;
+            if (!shaped.TryGetValue(solid, out var done))
+            {
+                done = solid;
+                bool door = BayDoorSpans.IsDoorZone(v.ZoneId);
+                List<Vec2d>? section = null;
+                if (door)
+                {
+                    int side = solid.CenterM.Y >= lozenge.CentreY ? 1 : -1;
+                    section = lozenge.Door(side, solid.WidthM);
+                }
+                else if (solid.Form == SolidForm.Column && !solid.Elliptic)
+                {
+                    double y = solid.CenterM.Y, z = solid.CenterM.Z, w = solid.WidthM / 2, h = solid.HeightM / 2;
+                    var box = new List<Vec2d> { new(y + w, z - h), new(y + w, z + h), new(y - w, z + h), new(y - w, z - h) };
+                    var cut = ClipConvex(box, lozenge.Outline());
+                    // Wholly inside, the box stays a box.
+                    if (cut.Count >= 3 && Math.Abs(PolygonArea(cut) - 4 * w * h) > 1e-9 * Math.Max(1, 4 * w * h))
+                        section = cut;
+                }
+                if (section != null)
+                {
+                    // To the solid's own frame: across is to port of its axis (its axis aft to fore, -Y across when turned about).
+                    double sign = solid.AxisM.X > 0 ? 1 : -1;
+                    var own = CounterClockwise(section.Select(p => new Vec2d((p.X - solid.CenterM.Y) * sign, p.Y - solid.CenterM.Z)).ToList());
+                    done = solid with { Section = own };
+                }
+                shaped[solid] = done;
+            }
+            if (ReferenceEquals(done, solid))
+                continue;
+            var next = v with { Solid = done };
+            volumes[i] = next;
+            if (storedVolumes.Remove(v))
+                storedVolumes.Add(next);
+        }
+    }
+
+    /// <summary>
+    /// The opening each open door leaves in the hull's skin (<see cref="HullBody3D.Openings"/>): its span along the ship, round the
+    /// side from below its lower edge to above its upper one (the lozenge's flats' ends with the armour and the bulkhead gap round
+    /// them). A door of a part with no lozenge opens over the part's height.
+    /// </summary>
+    static List<HullOpening>? Openings(List<BayDoorSpan> doors, List<Lozenge> lozenges, double marginM)
+    {
+        if (doors.Count == 0)
+            return null;
+        var byId = lozenges.ToDictionary(l => l.SlotId, StringComparer.Ordinal);
+        var openings = new List<HullOpening>();
+        foreach (var d in doors)
+        {
+            if (!byId.TryGetValue(d.SlotId, out var l))
+                continue;
+            double y = l.CentreY + d.Side * (l.K * l.HalfWidth + marginM);
+            openings.Add(new HullOpening(d.SlotId, d.ZoneId, d.MinX, d.MaxX, d.Side,
+                new Vec2d(y, l.CentreZ - l.HalfHeight - marginM), new Vec2d(y, l.CentreZ + l.HalfHeight + marginM)));
+        }
+        return openings;
+    }
+
+    /// <summary><paramref name="polygon"/> clipped to the convex counter-clockwise <paramref name="clip"/> (Sutherland-Hodgman).</summary>
+    internal static List<Vec2d> ClipConvex(List<Vec2d> polygon, List<Vec2d> clip)
+    {
+        var result = polygon;
+        for (int i = 0; i < clip.Count && result.Count > 0; i++)
+        {
+            var a = clip[i];
+            var b = clip[(i + 1) % clip.Count];
+            double Side(Vec2d p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            var input = result;
+            result = new List<Vec2d>();
+            for (int j = 0; j < input.Count; j++)
+            {
+                var p = input[j];
+                var q = input[(j + 1) % input.Count];
+                double sp = Side(p), sq = Side(q);
+                if (sp >= 0)
+                    result.Add(p);
+                if ((sp >= 0) != (sq >= 0))
+                {
+                    double f = sp / (sp - sq);
+                    result.Add(new Vec2d(p.X + (q.X - p.X) * f, p.Y + (q.Y - p.Y) * f));
                 }
             }
         }
-        return doors;
+        // A corner of the polygon on a side of the clip comes out twice.
+        for (int i = result.Count - 1; i >= 0 && result.Count > 1; i--)
+        {
+            var next = result[(i + 1) % result.Count];
+            if (Math.Abs(result[i].X - next.X) < 1e-9 && Math.Abs(result[i].Y - next.Y) < 1e-9)
+                result.RemoveAt(i);
+        }
+        return result;
+    }
+
+    /// <summary>The signed area of a polygon, positive counter-clockwise.</summary>
+    internal static double PolygonArea(IReadOnlyList<Vec2d> polygon)
+    {
+        double sum = 0;
+        for (int i = 0; i < polygon.Count; i++)
+        {
+            var p = polygon[i];
+            var q = polygon[(i + 1) % polygon.Count];
+            sum += p.X * q.Y - q.X * p.Y;
+        }
+        return sum / 2;
+    }
+
+    static List<Vec2d> CounterClockwise(List<Vec2d> polygon)
+    {
+        if (PolygonArea(polygon) < 0)
+            polygon.Reverse();
+        return polygon;
     }
 
     /// <summary>
@@ -450,43 +638,12 @@ public static class ShipSceneBuilder
     internal const double StraightToleranceM = 1e-9;
 
     /// <summary>
-    /// The stretches of a straight fore-aft armour edge from <paramref name="x0"/> to <paramref name="x1"/> at <paramref name="y"/>
-    /// that stand (in the edge's direction): all of it but the spans of <paramref name="doors"/> on its side. A slanted edge (or one
-    /// with no door) comes back whole.
-    /// </summary>
-    static List<(double From, double To)> ArmorPieces(double x0, double y0, double x1, double y1, List<BayDoor> doors)
-    {
-        var whole = new List<(double, double)> { (x0, x1) };
-        if (!Straight(y0, y1) || y0 == 0)
-            return whole;
-        var cuts = doors.Where(d => d.Side * y0 > 0 && Math.Abs(Math.Abs(y0) - d.OuterY) < 1e-9 && d.MaxX > Math.Min(x0, x1) && d.MinX < Math.Max(x0, x1))
-            .OrderBy(d => d.MinX).ToList();
-        if (cuts.Count == 0)
-            return whole;
-        var pieces = new List<(double, double)>();
-        double at = Math.Min(x0, x1);
-        foreach (var d in cuts)
-        {
-            if (d.MinX > at + 1e-9)
-                pieces.Add((at, d.MinX));
-            at = Math.Max(at, d.MaxX);
-        }
-        if (Math.Max(x0, x1) > at + 1e-9)
-            pieces.Add((at, Math.Max(x0, x1)));
-        if (x1 < x0)
-        {
-            pieces.Reverse();
-            pieces = pieces.Select(r => (r.Item2, r.Item1)).ToList();
-        }
-        return pieces;
-    }
-
-    /// <summary>
     /// The armour plates: each edge of the (counter-clockwise) outline lined with a plate <paramref name="t"/> thick on its inside.
-    /// A slanted edge is cut into pieces; each piece is the box round its stretch of plate. A straight edge beside a bay door that cuts
-    /// through the armour (<paramref name="doors"/>) is left out over the door; the stretches either side are its pieces.
+    /// A slanted edge is cut into pieces; each piece is the box round its stretch of plate. Over an open bay door
+    /// (<paramref name="doors"/>, <see cref="BayDoorSpans.Stretches"/>) an edge on the door's side is left out, straight, slanted or
+    /// curved alike; the stretches either side stand (a slanted one cut into its pieces).
     /// </summary>
-    static void AddArmor(List<SceneBlock> blocks, Polygon2 outline, double t, double depth, MaterialProfile armor, List<BayDoor> doors)
+    static void AddArmor(List<SceneBlock> blocks, Polygon2 outline, double t, double depth, MaterialProfile armor, List<BayDoorSpan> doors)
     {
         var v = outline.Vertices;
         for (int i = 0; i < v.Count; i++)
@@ -499,19 +656,23 @@ public static class ShipSceneBuilder
                 continue;
             // Inward is to the left of a counter-clockwise edge.
             var inward = new Vec2(-edge.Y / length, edge.X / length);
-            // A fore-aft edge beside a bay door stands in the stretches either side of it.
-            bool alongX = Straight(p.Y, q.Y);
-            bool slanted = edge.X != 0 && !alongX;
-            var stretches = ArmorPieces(p.X, p.Y, q.X, q.Y, doors);
-            int pieces = slanted ? Math.Clamp((int)Math.Ceiling(length / SlantPieceM), 1, MaxSlantPieces) : alongX ? stretches.Count : 1;
-            for (int k = 0; k < pieces; k++)
+            bool slanted = edge.X != 0 && !Straight(p.Y, q.Y);
+            var pieces = new List<(Vec2 A, Vec2 B)>();
+            foreach (var (from, to) in BayDoorSpans.Stretches(p, q, doors))
             {
-                var a = alongX ? new Vec2(stretches[k].From, p.Y) : p + edge * ((double)k / pieces);
-                var b = alongX ? new Vec2(stretches[k].To, p.Y) : p + edge * ((double)(k + 1) / pieces);
+                var a0 = p + edge * from;
+                var b0 = p + edge * to;
+                int n = slanted ? Math.Clamp((int)Math.Ceiling((to - from) * length / SlantPieceM), 1, MaxSlantPieces) : 1;
+                for (int k = 0; k < n; k++)
+                    pieces.Add((a0 + (b0 - a0) * ((double)k / n), a0 + (b0 - a0) * ((double)(k + 1) / n)));
+            }
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                var (a, b) = pieces[k];
                 var corners = new[] { a, b, a + inward * t, b + inward * t };
                 double minX = corners.Min(c => c.X), minY = corners.Min(c => c.Y);
                 var bounds = new Rect2d(minX, minY, corners.Max(c => c.X) - minX, corners.Max(c => c.Y) - minY);
-                string id = pieces > 1 ? $"{ArmorPrefix}{i}.{k}" : $"{ArmorPrefix}{i}";
+                string id = pieces.Count > 1 ? $"{ArmorPrefix}{i}.{k}" : $"{ArmorPrefix}{i}";
                 blocks.Add(new SceneBlock(id, BlockShape.Rectangle, bounds, armor.Key, BondKind.Welded, BlockContents.Armor,
                     (b - a).Length * t * depth * armor.DensityKgM3, t));
             }
@@ -1095,7 +1256,7 @@ public static class ShipSceneBuilder
     /// armour as one plate per outline edge, DepthM tall about Z = 0, with its edge's armour id ("armor.&lt;edge&gt;"; a slanted edge's
     /// blocks are its pieces "armor.&lt;edge&gt;.&lt;k&gt;"), its zone (<see cref="ZoneOf"/>) and layer 0 (Pulsar has one armour layer).
     /// </summary>
-    static Scene3D Geometry3D(SceneSlice slice, List<ModuleVolume3D> modules, MaterialProfile? armor, double thicknessM, List<BayDoor> doors)
+    static Scene3D Geometry3D(SceneSlice slice, List<ModuleVolume3D> modules, MaterialProfile? armor, double thicknessM, List<BayDoorSpan> doors)
     {
         double hz = slice.DepthM / 2;
         var plates = new List<ArmorPlate3D>();
@@ -1107,12 +1268,13 @@ public static class ShipSceneBuilder
             {
                 var p = o[i];
                 var q = o[(i + 1) % o.Count];
-                // A straight edge beside a bay door through the armour stands in pieces either side of it, as in the plan.
-                var stretches = ArmorPieces(p.X, p.Y, q.X, q.Y, doors);
+                // An edge beside an open bay door stands in pieces either side of it, as in the plan.
+                var stretches = BayDoorSpans.Stretches(new Vec2(p.X, p.Y), new Vec2(q.X, q.Y), doors);
+                Vec2d At(double f) => f <= 0 ? p : f >= 1 ? q : new Vec2d(p.X + (q.X - p.X) * f, p.Y + (q.Y - p.Y) * f);
                 for (int k = 0; k < stretches.Count; k++)
                 {
-                    var a = stretches.Count > 1 || stretches[0].From != p.X ? new Vec2d(stretches[k].From, p.Y) : p;
-                    var b = stretches.Count > 1 || stretches[0].To != q.X ? new Vec2d(stretches[k].To, q.Y) : q;
+                    var a = At(stretches[k].From);
+                    var b = At(stretches[k].To);
                     string id = ArmorPrefix + i.ToString(CultureInfo.InvariantCulture) + (stretches.Count > 1 ? "." + k.ToString(CultureInfo.InvariantCulture) : "");
                     plates.Add(new ArmorPlate3D(new[] { new Vec3d(a.X, a.Y, -hz), new Vec3d(b.X, b.Y, -hz), new Vec3d(b.X, b.Y, hz), new Vec3d(a.X, a.Y, hz) },
                         thicknessM, armor.Key)
@@ -1143,11 +1305,17 @@ public static class ShipSceneBuilder
         text.Append(inv, $"|hull:{hull.LengthM:R},{hull.BeamM:R},{hull.DiameterM:R}");
         foreach (var st in hull.Stations)
             text.Append(inv, $";{st.XM:R},{st.HalfWidthM:R},{st.HalfHeightM:R}");
+        foreach (var o in hull.Openings ?? Array.Empty<HullOpening>())
+            text.Append(inv, $"|o:{o.SlotId},{o.ZoneId},{o.MinXM:R},{o.MaxXM:R},{o.Side},{o.Lower.X:R},{o.Lower.Y:R},{o.Upper.X:R},{o.Upper.Y:R}");
         foreach (var plate in geometry.Plates)
             text.Append(inv, $"|p:{plate.SlotId},{plate.Zone},{plate.Layer},{plate.StandoffM:R},{plate.ThicknessM:R},{plate.MaterialKey}");
         // The structural blocks' solids (contract 1.6.0); a tank's contents follow its fill and stay out.
         foreach (var v in geometry.Modules.Where(v => !storedVolumes.Contains(v) && v.Solid != null))
+        {
             text.Append(inv, $"|v:{v.SlotId},{v.ZoneId},{v.Solid!.Form},{v.Solid.LengthM:R},{v.Solid.WidthM:R},{v.Solid.HeightM:R},{v.Solid.VolumeM3:R},{v.Solid.HollowLengthM:R},{v.Solid.HollowWidthM:R}");
+            foreach (var p in v.Solid.Section ?? Array.Empty<Vec2d>())
+                text.Append(inv, $";{p.X:R},{p.Y:R}");
+        }
         return StructureHash(text, slice, materials, stored);
     }
 

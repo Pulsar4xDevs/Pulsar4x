@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Pulsar4X.Ships.Layout;
 
@@ -107,6 +108,11 @@ public sealed record LayoutSlotInput
     /// never turned. A shuttlebay with a door on each side.
     /// </summary>
     public bool SpansBeam { get; init; }
+    /// <summary>
+    /// The part's door zones (a shuttlebay's, a cargo hold's), in its own frame; null or empty when it has none. A door that lies
+    /// against the armour opens through it (<see cref="BayDoorSpans"/>), and no outer part may stand over it.
+    /// </summary>
+    public IReadOnlyList<BayDoorInput>? BayDoors { get; init; }
     /// <summary>A pinned slot keeps its placement across re-layouts; everything else flows around it.</summary>
     public bool Pinned { get; init; }
     /// <summary>The placement to keep when <see cref="Pinned"/>. When null the previous layout's placement is kept.</summary>

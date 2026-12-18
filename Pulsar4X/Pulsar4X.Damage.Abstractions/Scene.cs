@@ -126,7 +126,23 @@ public enum HullZone
 /// station is the outline's half-width across Y, and the same half-height across Z (ships are four-way symmetric), capped at D/2.
 /// </summary>
 /// <param name="Stations">One per distinct X of the armour outline, aft to fore.</param>
-public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, IReadOnlyList<HullStation> Stations);
+public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, IReadOnlyList<HullStation> Stations)
+{
+    /// <summary>
+    /// The openings in the hull's skin: a bay door through the armour on a side of the hull (a shuttlebay's, a cargo hold's). The
+    /// views leave the skin out there; the plan and 3D armour plates already have the gap. Null or empty: none. Init-only, a view
+    /// hint: an engine that does not read it sees the plates as they are.
+    /// </summary>
+    public IReadOnlyList<HullOpening>? Openings { get; init; }
+}
+
+/// <summary>
+/// A bay door's opening in the hull's skin (<see cref="HullBody3D.Openings"/>): from <paramref name="MinXM"/> to
+/// <paramref name="MaxXM"/> along the ship, on the port (<paramref name="Side"/> +1) or starboard (-1) side, between the
+/// section points <paramref name="Lower"/> and <paramref name="Upper"/> (Y, Z in metres, the door's lower and upper edge with the
+/// armour round it; ship frame), round the side through the widest point of the section.
+/// </summary>
+public sealed record HullOpening(string SlotId, string ZoneId, double MinXM, double MaxXM, int Side, Vec2d Lower, Vec2d Upper);
 
 /// <summary>A cross-section of the hull at <paramref name="XM"/>, metres.</summary>
 public sealed record HullStation(double XM, double HalfWidthM, double HalfHeightM);
@@ -492,4 +508,14 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// the plain cylinder's, and an engine that does not read it sees the cylinder. Init-only.
     /// </summary>
     public bool Dish { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Column"/> or <see cref="SolidForm.Cylinder"/> whose section across its axis is this polygon instead of
+    /// its box or ellipse: points (across, up), metres from <see cref="CenterM"/>, across along the plan perpendicular to
+    /// <see cref="AxisM"/> (to port of it) and up along Z, counter-clockwise, star-shaped about the axis. A bay with doors in the
+    /// hull (a shuttlebay, a cargo hold) is a lozenge seen from the front so its doors slope with the hull, and each door the
+    /// band of that lozenge's side. A view hint: <see cref="VolumeM3"/> and the box are the zone's, and an engine that does not
+    /// read it sees the box. Null for the rest. Init-only.
+    /// </summary>
+    public IReadOnlyList<Vec2d>? Section { get; init; }
 }

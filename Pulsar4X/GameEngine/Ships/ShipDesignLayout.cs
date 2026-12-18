@@ -244,7 +244,18 @@ namespace Pulsar4X.Ships
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
                 SpansBeam = own?.Placement.SpansBeam ?? false,
+                BayDoors = own != null ? BayDoorsOf(own) : null,
             };
+        }
+
+        /// <summary>The door zones of <paramref name="shape"/> (ids starting "bay-doors", on its port or starboard side), or null.</summary>
+        public static IReadOnlyList<BayDoorInput>? BayDoorsOf(ComponentShapeSpec shape)
+        {
+            var doors = shape.Zones
+                .Where(z => BayDoorSpans.IsDoorZone(z.Id) && z.Side is ShapeSide.Port or ShapeSide.Starboard && z.W > 0)
+                .Select(z => new BayDoorInput(z.Id, z.Side == ShapeSide.Port ? 1 : -1, z.X, z.X + z.W, z.H))
+                .ToList();
+            return doors.Count > 0 ? doors : null;
         }
 
         /// <summary>Every slot of the design, row by row, with the ids <see cref="ShipFactory.CreateShip"/> gives.</summary>
