@@ -35,7 +35,7 @@ public static class CargoShuttles
                 continue;
             for (int n = 0; n < count; n++)
             {
-                var placement = layout.Find(ShipFactory.SlotIdFor(row, n, component));
+                var placement = layout.Find(ShipFactory.SlotIdFor(design.Components, row, n));
                 if (placement == null)
                     continue;
                 var r = placement.RectM;

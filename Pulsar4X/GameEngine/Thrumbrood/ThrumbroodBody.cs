@@ -129,7 +129,7 @@ public static class ThrumbroodBody
 
         // Each living part takes its body slot id.
         for (int row = 0; row < living.Count; row++)
-            living[row].SlotId = ShipFactory.SlotIdFor(row, 0, living[row].Design);
+            living[row].SlotId = ShipFactory.SlotIdFor(body.Components, row, 0);
         instances.ReKeySlots();
 
         var shipInfo = creature.GetDataBlob<ShipInfoDB>();
@@ -164,7 +164,7 @@ public static class ThrumbroodBody
         int row = living.FindIndex(p => p.Design.HasAttribute<ThrumbroodMandiblesAtb>());
         if (row < 0 || body.Layout == null)
             return;
-        string slot = ShipFactory.SlotIdFor(row, 0, living[row].Design);
+        string slot = ShipFactory.SlotIdFor(body.Components, row, 0);
         var mandibles = body.Layout.Find(slot);
         if (mandibles == null)
             return;
