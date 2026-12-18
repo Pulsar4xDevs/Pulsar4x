@@ -6,6 +6,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Names;
+using Pulsar4X.Thrumbrood;
 
 namespace Pulsar4X.Galaxy;
 
@@ -194,6 +195,7 @@ public sealed class LazyGalaxy
         int seed = SeedTree.ToInt(Graph.SystemSeed(star));
         var system = _game.GalaxyGen.GenerateSystem(_game, name, seed);
         Attach(system, star);
+        ThrumbroodStart.SeedNestsAt(_game, system, star);
         return system;
     }
 

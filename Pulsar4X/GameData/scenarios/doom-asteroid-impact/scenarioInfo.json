@@ -13,6 +13,7 @@
   ],
   "DataFiles": [],
   "DefaultStart": {
+    "ThrumbroodJumps": 0,
     "EleStart": true,
     "DoomAsteroidDays": 3,
     "DoomAsteroidImpactLatitudeDeg": 45.0,

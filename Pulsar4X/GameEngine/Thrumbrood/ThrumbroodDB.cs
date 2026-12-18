@@ -140,6 +140,15 @@ public class ThrumbroodFactionDB : BaseDataBlob
     /// </summary>
     public Dictionary<int, ShipDesign> Bodies = new();
 
+    /// <summary>
+    /// The procedural star (graph id) whose system gets this faction's scenario nest when it is first built (<see cref="ThrumbroodStart"/>);
+    /// null once seeded, or when there is none.
+    /// </summary>
+    public int? NestStar;
+
+    /// <summary>Stage-1 larvae seeded beside the nest's queen.</summary>
+    public int NestLarvae;
+
     [JsonConstructor]
     public ThrumbroodFactionDB() { }
 
@@ -149,6 +158,8 @@ public class ThrumbroodFactionDB : BaseDataBlob
         LarvaDesignId = db.LarvaDesignId;
         Born = db.Born;
         Bodies = new Dictionary<int, ShipDesign>(db.Bodies);
+        NestStar = db.NestStar;
+        NestLarvae = db.NestLarvae;
     }
 
     public override object Clone()

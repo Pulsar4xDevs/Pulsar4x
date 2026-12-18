@@ -11,8 +11,8 @@ using Pulsar4X.Ships;
 namespace Pulsar4X.Thrumbrood;
 
 /// <summary>
-/// Makes the Thrumbrood faction, its larvae and its queens (docs/plans/thrumbrood.md). Nothing calls this from a
-/// scenario yet, so a normal game has no Thrumbrood.
+/// Makes the Thrumbrood faction, its larvae and its queens (docs/plans/thrumbrood.md). A scenario start seeds them through
+/// <see cref="ThrumbroodStart"/>.
 /// </summary>
 public static class ThrumbroodFactory
 {

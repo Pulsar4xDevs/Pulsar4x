@@ -18,6 +18,7 @@
     "colonies.json"
   ],
   "DefaultStart": {
+    "ThrumbroodJumps": 0,
     "Species": "species-human",
     "Colony": "colony-flashpoint-unn-earth",
     "System": "system-sol",

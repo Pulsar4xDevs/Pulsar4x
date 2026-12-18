@@ -9,6 +9,7 @@ using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Thrumbrood;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
@@ -436,6 +437,12 @@ public static class GameSetup
         // After the starting people, so the administrator gives the alert.
         if (doomAsteroid != null && doomDays != null)
             DoomAsteroidComms.Detected(doomAsteroid, playerFaction.Id, game.TimePulse.GameGlobalDateTime);
+
+        // The scenario's Thrumbrood (Warp Tech Start, and so Early Tech): their nest is a procedural system some jumps out,
+        // seeded when it is first built, so the start system stays quiet until the player explores.
+        int thrumbroodJumps = modDataStore.ScenarioDefaultStart?.ThrumbroodJumps ?? 0;
+        if (thrumbroodJumps > 0)
+            ThrumbroodStart.Apply(game, startingSystem, thrumbroodJumps, modDataStore.ScenarioDefaultStart!.ThrumbroodLarvae ?? 0);
 
         game.PostNewGameInitialization();
 

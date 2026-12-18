@@ -78,6 +78,15 @@ namespace Pulsar4X.Modding
             /// <inheritdoc cref="DoomAsteroidImpactLatitudeDeg"/>
             public double? DoomAsteroidImpactLongitudeDeg { get; set; }
 
+            /// <summary>
+            /// Thrumbrood: their nest (a queen and <see cref="ThrumbroodLarvae"/> larvae) is a procedural system exactly this many
+            /// jumps from the starting system, seeded when that system is first built (ThrumbroodStart). Null or 0: no Thrumbrood.
+            /// </summary>
+            public int? ThrumbroodJumps { get; set; }
+
+            /// <summary>Stage-1 larvae seeded beside the nest's queen. Null: none.</summary>
+            public int? ThrumbroodLarvae { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -128,6 +137,10 @@ namespace Pulsar4X.Modding
                         merged.DoomAsteroidImpactLatitudeDeg = start.DoomAsteroidImpactLatitudeDeg;
                     if (start.DoomAsteroidImpactLongitudeDeg != null)
                         merged.DoomAsteroidImpactLongitudeDeg = start.DoomAsteroidImpactLongitudeDeg;
+                    if (start.ThrumbroodJumps != null)
+                        merged.ThrumbroodJumps = start.ThrumbroodJumps;
+                    if (start.ThrumbroodLarvae != null)
+                        merged.ThrumbroodLarvae = start.ThrumbroodLarvae;
                 }
 
                 return merged;

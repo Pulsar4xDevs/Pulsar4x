@@ -46,11 +46,12 @@ public class ThrumbroodTests
 
     [TestCase(EarlyTech)]
     [TestCase(WarpTechStart)]
-    public void ANormalScenario_HasNoThrumbrood(string scenario)
+    public void ANormalScenario_HasTheThrumbroodFaction_ButNoCreatureUntilItsNestIsBuilt(string scenario)
     {
+        // The nest is seeded when its procedural system is built (ThrumbroodStart; QuickstartCanopusThrumbroodTests).
         var game = GameSetup.NewFromScenario("Data", scenario, 1800).Game;
         Assert.That(game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ThrumbroodDB>()), Is.Empty);
-        Assert.That(game.Factions.Values.Where(f => f.HasDataBlob<ThrumbroodFactionDB>()), Is.Empty);
+        Assert.That(game.Factions.Values.Where(f => f.HasDataBlob<ThrumbroodFactionDB>()).ToList(), Has.Count.EqualTo(1));
     }
 
     // ----- growth and the evolution triggers -----
