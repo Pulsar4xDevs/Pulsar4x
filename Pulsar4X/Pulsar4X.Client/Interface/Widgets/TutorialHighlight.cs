@@ -128,7 +128,10 @@ public static class TutorialHighlight
         drawList.AddRect(min, max, colour, 4f, ImDrawFlags.None, 2.5f);
         drawList.PopClipRect();
 
-        if (ImGui.IsItemClicked() && TutorialTargets.IsFinal(_levels, id))
+        // On the release, not the press: the next briefing takes focus, and a button pressed but not yet released would
+        // lose its click.
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Left) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
+            && TutorialTargets.IsFinal(_levels, id))
             FinalClicked = true;
     }
 

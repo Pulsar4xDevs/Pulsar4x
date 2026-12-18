@@ -69,9 +69,6 @@ public static class TutorialDirector
     /// <summary>The Make target the warehouse step asks for on <see cref="TutorialItemId"/>: enough Plastic for the sensor, with some to spare.</summary>
     public const long TutorialMakeTarget = 50;
 
-    // Every way to open Colony Management on the home colony: Production on the left-hand bar, the planet's card, the Navigator.
-    const string OpenColony = "toolbar:colony | card-colony:{colony} | selector-colony:{colony}";
-
     public static readonly IReadOnlyList<TutorialStep> Steps = new[]
     {
         new TutorialStep("welcome", CommsSpeakerRole.Administrator,
@@ -84,98 +81,99 @@ public static class TutorialDirector
         new TutorialStep("find-home", CommsSpeakerRole.Administrator,
             "Find {planet}",
             "First, find home. The Navigator on the right of the screen holds every star, planet, colony and ship you know of, "
-            + "with a search box at the top. Click {planet} under its star: the map centres on it and its card opens at the bottom of the screen. "
+            + "with a search box at the top. Click {planet} under its star: the map centres on it and its details open beside the Navigator. "
             + "You can also click a name on the map itself.",
             TutorialFocus.HomeColony, TutorialTrigger.FocusSelected,
             "Click {planet} in the Navigator.",
             "selector-section:Celestial Bodies > selector-body:{planet}"),
         new TutorialStep("pin-zoom", CommsSpeakerRole.Administrator,
             "Pin and zoom",
-            "Planets move, so the map can follow one for you. At the top right of {planet}'s card, "
+            "Planets move, so the map can follow one for you. At the top of {planet}'s details, "
             + "Zoom to this frames {planet} and keeps the camera on it; Pin keeps the camera on it at the zoom you have. "
             + "The mouse wheel zooms in and out, and dragging the map lets go of the pin.",
             TutorialFocus.HomeColony, TutorialTrigger.CameraPinned,
-            "Press Zoom to this or Pin on {planet}'s card.",
+            "Press Zoom to this or Pin on {planet}'s details.",
             "selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"),
         new TutorialStep("colony", CommsSpeakerRole.Administrator,
-            "Our colony and its industry",
-            "{colony} is our base: population, stockpiles, mines and factories. "
-            + "The Colony Management window lists what we hold, what we make and what the industry queue is building.",
+            "Our colony",
+            "{colony} is our base: population, stockpiles, mines and factories. Select it to see its figures, "
+            + "and the links to everything it runs.",
             TutorialFocus.HomeColony, TutorialTrigger.ColonyWindowOpened,
-            "Open Colony Management: Production on the left-hand bar, {planet}'s card and {colony} in the Navigator all lead there.",
-            "toolbar:colony | card-colony:{colony} | selector-colony:{colony}"),
+            "Click {colony} in the Navigator, or under Colonies in {planet}'s details.",
+            "selector-colony:{colony} | card-colony:{colony}"),
         new TutorialStep("colony-tour", CommsSpeakerRole.Administrator,
-            "Colony Management",
-            "This is where I work. Summary has our people, power and stockpile. Production has the factory, refinery "
-            + "and shipyard lines and their job queues. Warehouse sets how much of each good we keep, Market what we trade, "
-            + "and Staffing who runs what. Let us start with Production.",
+            "The function bar",
+            "The bar on the left is where the work is done, one button per job: Production, Mining, Stock, Market, People and the rest. "
+            + "Each opens a panel listing every colony and ship at once, so nothing hides inside one colony's window. "
+            + "The number keys open them too. Let us start with Production.",
             TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
-            "Open the Production tab.",
-            OpenColony + " > colony-tab:Production"),
+            "Press Production on the left-hand bar.",
+            "function:Production"),
         new TutorialStep("first-job", CommsSpeakerRole.Administrator,
             "Our first job",
-            "Each line in Production works through its own queue. Let us build something small: a {facility}, a sensor we "
-            + "can mount on {planet}. On the {facility-line} line press + New Job, choose {facility}, and queue it. "
-            + "It needs some {item}, and we have none.",
+            "Production lists each colony's lines, and each line works through its own queue. Let us build something small: "
+            + "a {facility}, a sensor we can mount on {planet}. Press + Job on {colony}'s {facility-line} line, pick {facility} "
+            + "in the list beside it, and press Queue. It needs some {item}, and we have none.",
             TutorialFocus.HomeColony, TutorialTrigger.JobQueued,
             "Queue a {facility} job on the {facility-line} line.",
-            OpenColony + " > colony-tab:Production > production-new-job:{facility-line} > production-design-combo"
-            + " > production-design:{facility} > production-queue:{facility}"),
+            "function:Production > production-new-job:{facility-line} > production-design:{facility} > production-queue:{facility}"),
         new TutorialStep("industry-head", CommsSpeakerRole.Administrator,
             "Appoint an industry head",
             "Look at the {line} line: nothing was queued for the {item} the sensor needs. The {line} could make it, but "
             + "nobody asked; the job just waits. I can mind one queue, not the whole of our industry. An industry head can: "
-            + "they queue the parts a job is short of and work the warehouse targets I will show you. "
-            + "Two of our civilians are free. Press Seat beside Industry head, pick one, and Assign.",
+            + "they queue the parts a job is short of and work the stock targets I will show you. "
+            + "Two of our civilians are free. Click {colony} itself in Production, press Seat beside Industry head, pick one, and Assign. "
+            + "People on the bar lists every post too.",
             TutorialFocus.HomeColony, TutorialTrigger.IndustryHeadSeated,
             "Seat an industry head.",
-            OpenColony + " > colony-tab:Production | colony-tab:Staffing > industry-seat:{colony} > assign-person | assign-confirm"),
+            "function:Production > production-location:{colony} > industry-seat:{colony} > assign-person | assign-confirm"),
         new TutorialStep("warehouse", CommsSpeakerRole.Administrator,
-            "The warehouse",
-            "The Warehouse tab has a row for each good we hold or have a rule for: stock, what is queued, and one slider. "
-            + "The yellow mark on the slider is what we hold now. The slider's handles are orders to the heads, "
-            + "so a handle only shows while its head is seated.",
+            "Stock",
+            "Stock & Logistics lists what every colony and ship holds. Click {colony} there: beside the table, each good we hold "
+            + "or have a rule for gets one slider. The yellow mark on the slider is what we hold now. The slider's handles are "
+            + "orders to the heads, so a handle only shows while its head is seated.",
             TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
-            "Open the Warehouse tab.",
-            OpenColony + " > colony-tab:Warehouse"),
+            "Open Stock & Logistics and click {colony}.",
+            "function:Stock > stock-location:{colony}"),
         new TutorialStep("warehouse-industry", CommsSpeakerRole.Administrator,
             "Keep some {item} in stock",
             "Our industry head works two handles. Make is a production target: while stock and what is queued are below it, "
             + "the head queues jobs to reach it. It never buys; that is the market's work. Recycle, on components and "
             + "installations only, is a ceiling: the head breaks down anything above it into materials. "
             + "Set {item}'s Make to {make}: drag the handle and let go, or double-click it and type {make}. "
+            + "The Rule column in the table takes the numbers too. "
             + "The head will keep that much {item} on hand, for the sensor and whatever needs it next.",
             TutorialFocus.HomeColony, TutorialTrigger.MakeTargetSet,
             "Set {item}'s Make handle to {make}.",
-            OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
+            "function:Stock > stock-location:{colony} > warehouse-slider:iron > warehouse-slider:{item}"),
         new TutorialStep("market-head", CommsSpeakerRole.Administrator,
             "Appoint a market head",
             "Trade is the other half. A market head lists our goods on the market, bids for what we are short of and sells "
-            + "what we hold too much of. Seat our other free civilian: Seat on the Market tab (or under Market on Staffing), "
+            + "what we hold too much of. Seat our other free civilian: Market on the bar, click {colony}'s office, press Seat, "
             + "pick them, and Assign.",
             TutorialFocus.HomeColony, TutorialTrigger.MarketHeadSeated,
             "Seat a market head.",
-            OpenColony + " > colony-tab:Market | colony-tab:Staffing > market-seat:{colony} > assign-person | assign-confirm"),
+            "function:Market > market-office:{colony} > market-seat:{colony} > assign-person | assign-confirm"),
         new TutorialStep("warehouse-market", CommsSpeakerRole.Administrator,
             "The market head's handles",
-            "Back on the Warehouse tab, each slider now has two more handles, for the market head. Buy: while stock is below it, "
+            "Back in Stock & Logistics, each slider now has two more handles, for the market head. Buy: while stock is below it, "
             + "the head bids for the good. Sell: the head offers whatever we hold above it; it is a threshold, not a cap on stock. "
             + "Buy what we cannot make and let Make cover what we can. The market slots line shows how many goods the head "
             + "can list at once. That is the colony; your captain is waiting.",
             TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
             "Look over the Buy and Sell handles, then press Next.",
-            OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
+            "function:Stock > stock-location:{colony} > warehouse-slider:iron > warehouse-slider:{item}"),
         new TutorialStep("ship", CommsSpeakerRole.Captain,
             "Reporting for duty",
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
-            + "Select us to see our status card; the Fleet window gives us orders.",
+            + "Select us to see our status; Fleets & Orders gives us orders.",
             TutorialFocus.CaptainedShip, TutorialTrigger.FocusSelected,
             "Click the {ship} in the Navigator on the right (it sits under the body it orbits), or on the map.",
             "selector-section:Fleets > selector-ship:{ship}"),
         new TutorialStep("survey", CommsSpeakerRole.Captain,
             "Survey {moon}",
             "Nobody has surveyed {moon} properly yet, and our geo surveyor can. Give us the order: "
-            + "Fleet & Ship Management on our card, then the Orders tab, then Geo Survey under This ship, "
+            + "Fleet & Ship Management in our details, then the Orders tab, then Geo Survey under This ship, "
             + "then {moon}. {moon} sits under {planet} in the target list; open {planet} with its arrow if it is closed. "
             + "I plan the trip myself once the order is in.",
             TutorialFocus.CaptainedShip, TutorialTrigger.SurveyOrdered,

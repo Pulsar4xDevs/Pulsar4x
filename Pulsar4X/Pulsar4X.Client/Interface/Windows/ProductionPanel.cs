@@ -257,6 +257,8 @@ namespace Pulsar4X.Client
                     if (_entityId == location.Entity.Id && _pick == Pick.Location)
                         nodeFlags |= ImGuiTreeNodeFlags.Selected;
                     locationOpen = ImGui.TreeNodeEx($"{location.Name}###prod-loc-{location.Entity.Id}", nodeFlags);
+                    if (TutorialHighlight.On)
+                        TutorialHighlight.Item("production-location", location.Entity.Id);
                     if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
                         SelectLocation(location);
                     if (ImGui.IsItemHovered())
@@ -347,6 +349,8 @@ namespace Pulsar4X.Client
             bool selected = _entityId == location.Entity.Id && _pick == Pick.Location;
             if (ImGui.Selectable($"{location.Name}###prod-loc-{location.Entity.Id}", selected, ImGuiSelectableFlags.SpanAllColumns))
                 SelectLocation(location);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("production-location", location.Entity.Id);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Click for the industry head, recycling and launch pads");
             LocationSummary(location, wide);

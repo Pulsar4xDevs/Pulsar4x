@@ -110,7 +110,7 @@ public class TutorialEarlyTechTests
         var step = comms.Messages.Single(m => m.TutorialStepId == "warehouse-industry");
         Assert.That(step.Body, Does.Contain("Make").And.Contain("Recycle").And.Contain("50").And.Not.Contain("{"));
         Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.MakeTargetSet), "no Next: the slider finishes the step");
-        Assert.That(comms.TutorialTargets, Does.Contain("colony-tab:Warehouse").And.EndWith("warehouse-slider:plastic"));
+        Assert.That(comms.TutorialTargets, Does.Contain("stock-location:" + earth.Id).And.EndWith("warehouse-slider:plastic"));
         Assert.That(MarketSeat.HasHead(earth), Is.False, "the start has no market head");
 
         if (!IndustrySeat.HasHead(earth))

@@ -81,6 +81,7 @@ namespace Pulsar4X.Client
                         ImGui.PopStyleColor();
                     if (tutorialId != null)
                         TutorialHighlight.Item(tutorialId);
+                    TutorialHighlight.Item("function:" + function);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip((lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.")
                             + $"\nKey: {Keys[index]} (Shift+{Keys[index]} wide)");

@@ -54,7 +54,8 @@ namespace Pulsar4X.Client
             }
         }
 
-        static float RightEdge
+        /// <summary>Screen x of the Navigator's left edge: the right edge of the map area.</summary>
+        internal static float RightEdge
         {
             get
             {

@@ -256,7 +256,7 @@ public class OfficerCommsTests
         TutorialDirector.Advance(_player, "find-home", Now);
         Assert.That(Projected().TutorialTargets, Does.Contain("card-zoom:" + planet.Id).And.Contain("card-pin:" + planet.Id));
         TutorialDirector.Advance(_player, "pin-zoom", Now);
-        Assert.That(Projected().TutorialTargets, Does.Contain("toolbar:colony").And.Contain("card-colony:" + HomeColony.Id));
+        Assert.That(Projected().TutorialTargets, Does.Contain("selector-colony:" + HomeColony.Id).And.Contain("card-colony:" + HomeColony.Id));
     }
 
     [Test]

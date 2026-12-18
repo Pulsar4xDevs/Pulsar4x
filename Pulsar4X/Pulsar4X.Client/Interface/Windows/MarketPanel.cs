@@ -197,6 +197,8 @@ namespace Pulsar4X.Client
                     ? $"{office.Name}  ({goods.Count} / {office.Market.Capacity})"
                     : $"{office.Name}  ({goods.Count})";
                 bool open = ImGui.TreeNodeEx($"{label}###mkt-office-{office.Entity.Id}", flags);
+                if (TutorialHighlight.On)
+                    TutorialHighlight.Item("market-office", office.Entity.Id);
                 if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
                     _officeId = office.Entity.Id;
                 if (ImGui.IsItemHovered())

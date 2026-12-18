@@ -68,9 +68,10 @@ namespace Pulsar4X.Client
                 return;
 
             ImGui.SetNextWindowSize(new Vector2(560, 0), ImGuiCond.FirstUseEver);
-            // Bottom left, clear of the toolbar down the left edge and of the window tabs at the top: the tutorial points at both.
+            // Bottom right of the map, clear of the function bar and its docked panel on the left and of the Navigator and
+            // detail pane on the right: the tutorial points at all of them.
             var work = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X + 140, work.WorkPos.Y + work.WorkSize.Y - 20), ImGuiCond.FirstUseEver, new Vector2(0, 1));
+            ImGui.SetNextWindowPos(new Vector2(DockLayout.RightEdge - 20, work.WorkPos.Y + work.WorkSize.Y - 20), ImGuiCond.FirstUseEver, new Vector2(1, 1));
             // A new briefing comes to the front, over the window the last step opened.
             if (_raise)
             {

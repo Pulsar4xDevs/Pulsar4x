@@ -291,6 +291,8 @@ namespace Pulsar4X.Client
                 else
                     ImGui.SetNextItemOpen(!group || locations.Count <= 6 ? location.IsColony : false, ImGuiCond.Once);
                 open = ImGui.TreeNodeEx($"{location.Name}###stock-loc-{location.Entity.Id}", nodeFlags);
+                if (TutorialHighlight.On)
+                    TutorialHighlight.Item("stock-location", location.Entity.Id);
                 if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
                 {
                     _entityId = location.Entity.Id;
