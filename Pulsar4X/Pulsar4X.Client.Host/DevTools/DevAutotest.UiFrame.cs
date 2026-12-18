@@ -152,6 +152,20 @@ namespace Pulsar4X.Client
             yield return 3;
             PeoplePanel.GetInstance().SetActive(false);
 
+            MiningPanel.GetInstance().Open(colony?.Id);
+            yield return 30;
+            Shot("17-mining");
+            yield return 3;
+            PowerPanel.GetInstance().Open(colony?.Id);
+            yield return 30;
+            Shot("18-power");
+            yield return 3;
+            DefencePanel.GetInstance().Open(null);
+            yield return 30;
+            Shot("19-defence");
+            yield return 3;
+            DefencePanel.GetInstance().SetActive(false);
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }

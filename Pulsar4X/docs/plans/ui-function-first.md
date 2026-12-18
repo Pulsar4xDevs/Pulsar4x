@@ -338,6 +338,12 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Not yet: choosing a person in the panel itself, with skills (the unused `PeopleChooser`); crew pool, academy and crew market in the panel rather than in Staffing.
 
 7. **Power, Defence, Mining & Survey**.
+   Progress, built 2026-12-17, not played:
+   - `MiningPanel` ("Mining & Survey"): every body you mine or know deposits on, by system: mines, output a year, survey state; show All, Mined, Deposits not mined, Not surveyed; a filter. Beside it: the colony's mining table and the body's deposits.
+   - `PowerPanel` ("Power"): every colony and ship of yours, short ones first: generation, demand, balance (red when short). Beside it: the colony's or ship's power display (history, priority order, plants, storage).
+   - `DefencePanel` ("Defence"): every armed colony and ship, engaging first, each fire control's target, firing or holding, and weapons assigned. Beside it: the fire-control display.
+   - The bar's Mining & Survey, Power and Defence buttons and the detail pane's Mining, Power and ship Defence rows open these panels. Colony Management's tabs for them stay until slice 11.
+
 8. **Research and Finance**.
 9. **Design**: the list and wide-mode hosting of the existing designers. Redesigning the designers' insides is a later plan.
 10. **Palette, alerts linked to their fix, pinning.**

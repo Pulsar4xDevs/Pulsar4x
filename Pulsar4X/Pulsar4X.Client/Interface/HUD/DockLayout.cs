@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _panelTitles =
         {
-            "Production", "Stock & Logistics", "Market", "People", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
+            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
         };
 
         /// <summary>Ship plotting tools: they open in the detail pane's place, wider, and the card waits under them.</summary>

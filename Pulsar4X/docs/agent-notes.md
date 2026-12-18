@@ -335,3 +335,8 @@ puts the old value back before it ends; the others do not. Not changed.
 
 2026-12-17, seen on `ui-work` (engine unchanged from DamageBranch `785c83114` but for tutorial text). The test expects one lab entity
 owned by the company and gets 2. The other cases of the test pass. Not looked into.
+
+### EverythingWorking_IsCovered_WithASensibleMargin is just over its range
+
+2026-12-17, seen on `ui-work` (engine unchanged from DamageBranch `785c83114` but for tutorial text). "lab + factory + refinery + yard +
+working mines + idle offices": expected in range (9200, 9600), was 9637.11. Not looked into.

@@ -610,7 +610,7 @@ namespace Pulsar4X.Client
             if (colony.GetView<ColonyMiningView>() is { } mining)
             {
                 if (LinkRow("Mining & Survey", mining.NumberOfMines == 1 ? "1 mine" : $"{mining.NumberOfMines:N0} mines", false))
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Mining", colony.Id, SystemId);
+                    MiningPanel.GetInstance().Open(colony.GetView<ColonyView>()?.PlanetEntityId);
             }
             if (colony.GetView<CargoStorageView>() is { } cargo && cargo.Stores.Count > 0)
             {
@@ -639,7 +639,7 @@ namespace Pulsar4X.Client
             {
                 double balance = power.Generation_kW - power.Demand_kW;
                 if (LinkRow("Power", (balance >= 0 ? "+" : "") + Stringify.Power(balance), balance < 0))
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Power", colony.Id, SystemId);
+                    PowerPanel.GetInstance().Open(colony.Id);
             }
             ImGui.EndTable();
         }
@@ -657,7 +657,7 @@ namespace Pulsar4X.Client
             if (ship.GetView<FireControlView>() is { FireControls.Count: > 0 } fire)
             {
                 if (LinkRow("Defence", fire.FireControls.Count == 1 ? "1 fire control" : $"{fire.FireControls.Count} fire controls", false))
-                    FleetWindow.GetInstance().ShowFireControl(ship.Id);
+                    DefencePanel.GetInstance().Open(ship.Id);
             }
             if (ship.GetView<IndustryView>() is { ProductionLines.Count: > 0 } || ship.GetView<ConstructionView>() != null)
             {
