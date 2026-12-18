@@ -1612,7 +1612,7 @@ public sealed record JumpPointView : IComponentView;
 /// owning faction (its presence also marks refuel targets for the fleet UI).</summary>
 public sealed record CargoStorageView(
     double TotalStoredMassKg,
-    double TransferRateKgPerHour,
+    double TransferRateKgPerSec,
     double TransferRangeDvMps)
     : IComponentView
 {

@@ -63,6 +63,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-crew-quarters-1",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-geo-surveyor-early",
           "Amount": 1
         },
@@ -72,6 +76,10 @@
         },
         {
           "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-shuttlebay-light-2",
           "Amount": 1
         },
         {

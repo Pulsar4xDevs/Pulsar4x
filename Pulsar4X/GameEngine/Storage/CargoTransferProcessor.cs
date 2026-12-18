@@ -47,15 +47,15 @@ namespace Pulsar4X.Storage
         public void ProcessEntity(CargoTransferDB transferDB, int deltaSeconds)
         {
             var transferData = transferDB.TransferData;
-            var transferRange = transferDB.ParentStorageDB.TransferRangeDv_mps;
-            // Crew plan phase 3: a ship's shuttlebays short of crew move cargo at F² (rate only, not range).
-            double transferRate = transferDB.ParentStorageDB.TransferRate
-                * (transferDB.ParentStorageDB.OwningEntity is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1);
             double dv_mps = CalcDVDifference_m(transferData.PrimaryEntity, transferData.SecondaryEntity);
+            // Shuttlebay rework 1219: only this end's bays whose own range covers the delta-v work the transfer.
+            // Crew plan phase 3: a ship's shuttlebays short of crew move cargo at F² (rate only, not range).
+            double transferRate = transferDB.ParentStorageDB.RateAt(dv_mps)
+                * (transferDB.ParentStorageDB.OwningEntity is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1);
 
 
             double massTransferable = transferRate * deltaSeconds;
-            if(dv_mps > transferRange || massTransferable <=0)
+            if(massTransferable <=0)
                 return;//early out if we're out of range or no more mass to move.
 
             // Work done on a unit that one pass could not pay for is kept for the next pass.
@@ -371,91 +371,30 @@ namespace Pulsar4X.Storage
 
 
         /// <summary>
-        /// Calculates the transfer rate.
+        /// The two ends' combined transfer rate (kg/s, before crew) at a delta-v of <paramref name="dvDifference_mps"/>: each end adds
+        /// its bays whose own range covers it (<see cref="CargoStorageDB.RateAt"/>), as <see cref="ProcessEntity(CargoTransferDB, int)"/>
+        /// works it. Inside both ends' range that is both ends' rate; where only the longer-range end reaches, that end's rate (shuttlebay
+        /// rework 1219: it was the larger of the two rates); beyond both, 0.
         /// </summary>
-        /// <returns>The transfer rate.</returns>
-        /// <param name="dvDifference_mps">Dv difference in m/s</param>
-        /// <param name="from">From.</param>
-        /// <param name="to">To.</param>
-        public static int CalcTransferRate(double dvDifference_mps, CargoStorageDB from, CargoStorageDB to)
-        {
-            //var from = transferDB.CargoFromDB;
-            //var to = transferDB.CargoToDB;
-            var fromDVRange = from.TransferRangeDv_mps;
-            var toDVRange = to.TransferRangeDv_mps;
+        public static double CalcTransferRate(double dvDifference_mps, CargoStorageDB from, CargoStorageDB to)
+            => from.RateAt(dvDifference_mps) + to.RateAt(dvDifference_mps);
 
-            double maxRange;
-            double maxXferAtMaxRange;
-            double bestXferRange_ms = Math.Min(fromDVRange, toDVRange);
-            double maxXferAtBestRange = from.TransferRate + to.TransferRate;
-
-            double transferRate;
-
-            if (from.TransferRangeDv_mps > to.TransferRangeDv_mps)
-            {
-                maxRange = fromDVRange;
-                if (from.TransferRate > to.TransferRate)
-                    maxXferAtMaxRange = from.TransferRate;
-                else
-                    maxXferAtMaxRange = to.TransferRate;
-            }
-            else
-            {
-                maxRange = toDVRange;
-                if (to.TransferRate > from.TransferRate)
-                    maxXferAtMaxRange = to.TransferRate;
-                else
-                    maxXferAtMaxRange = from.TransferRate;
-            }
-
-            if (dvDifference_mps < bestXferRange_ms)
-                transferRate = (int)maxXferAtBestRange;
-            else if (dvDifference_mps < maxRange)
-                transferRate = (int)maxXferAtMaxRange;
-            else
-                transferRate = 0;
-            return (int)transferRate;
-        }
-
-
+        /// <summary>The range both ends reach (the shorter one's) and the combined rate there.</summary>
         public static (double bestDVRange, double bestRate) GetBestRangeRate(Entity from, Entity to)
         {
             var fromdb = from.GetDataBlob<CargoStorageDB>();
             var todb = to.GetDataBlob<CargoStorageDB>();
-            var fromDVRange = fromdb.TransferRangeDv_mps;
-            var toDVRange = todb.TransferRangeDv_mps;
-            double bestXferRange_ms = Math.Min(fromDVRange, toDVRange);
-            double maxXferAtBestRange = fromdb.TransferRate + todb.TransferRate;
-            return (maxXferAtBestRange, bestXferRange_ms);
+            double bestXferRange_ms = Math.Min(fromdb.TransferRangeDv_mps, todb.TransferRangeDv_mps);
+            return (bestXferRange_ms, CalcTransferRate(bestXferRange_ms, fromdb, todb));
         }
 
+        /// <summary>The longest range either end reaches and the rate there (only that end's bays that reach it).</summary>
         public static (double maxDVRange, double lowRate) GetMaxRangeRate(Entity from, Entity to)
         {
             var fromdb = from.GetDataBlob<CargoStorageDB>();
             var todb = to.GetDataBlob<CargoStorageDB>();
-            var fromDVRange = fromdb.TransferRangeDv_mps;
-            var toDVRange = todb.TransferRangeDv_mps;
-            double maxRange;
-            double maxXferAtMaxRange;
-
-            if (fromdb.TransferRangeDv_mps > todb.TransferRangeDv_mps)
-            {
-                maxRange = fromDVRange;
-                if (fromdb.TransferRate > todb.TransferRate)
-                    maxXferAtMaxRange = fromdb.TransferRate;
-                else
-                    maxXferAtMaxRange = todb.TransferRate;
-            }
-            else
-            {
-                maxRange = toDVRange;
-                if (todb.TransferRate > fromdb.TransferRate)
-                    maxXferAtMaxRange = todb.TransferRate;
-                else
-                    maxXferAtMaxRange = fromdb.TransferRate;
-            }
-
-            return(maxRange, maxXferAtMaxRange);
+            double maxRange = Math.Max(fromdb.TransferRangeDv_mps, todb.TransferRangeDv_mps);
+            return (maxRange, CalcTransferRate(maxRange, fromdb, todb));
         }
     }
 }

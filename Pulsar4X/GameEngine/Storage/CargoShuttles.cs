@@ -118,8 +118,8 @@ public static class CargoShuttles
     // One end's rate now (kg/s): its own transfer running, within its range, its bays at its crew's work rate.
     static double EndRate(Entity end, double dv)
     {
-        if (!end.HasDataBlob<CargoTransferDB>() || !end.TryGetDataBlob<CargoStorageDB>(out var storage) || dv > storage.TransferRangeDv_mps)
+        if (!end.HasDataBlob<CargoTransferDB>() || !end.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
-        return Math.Max(0, storage.TransferRate * ShipCrew.WorkRate(end));
+        return Math.Max(0, storage.RateAt(dv) * ShipCrew.WorkRate(end));
     }
 }

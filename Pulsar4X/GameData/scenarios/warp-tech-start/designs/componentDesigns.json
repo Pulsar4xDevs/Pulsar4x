@@ -167,26 +167,39 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-shuttlebay",
-      "Name": "Cargo Shuttlebay",
+      "Name": "Shuttlebay 6 Standard",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
-        { "Key": "Size", "Value": 5000 },
-        { "Key": "Rate vs Range", "Value": 2 }
+        { "Key": "Shuttle Count", "Value": 6 },
+        { "Key": "Shuttle Class", "Value": 2 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-shuttlebay-2500",
-      "Name": "Cargo Shuttlebay 2500",
+      "UniqueId": "default-design-shuttlebay-standard-4",
+      "Name": "Shuttlebay 4 Standard",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
-        { "Key": "Size", "Value": 2500 },
-        { "Key": "Rate vs Range", "Value": 1 }
+        { "Key": "Shuttle Count", "Value": 4 },
+        { "Key": "Shuttle Class", "Value": 2 }
       ]
     }
   },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-shuttlebay-light-2",
+      "Name": "Shuttlebay 2 Light",
+      "TemplateId": "cargo-Shuttlebay",
+      "Properties": [
+        { "Key": "Shuttle Count", "Value": 2 },
+        { "Key": "Shuttle Class", "Value": 1 }
+      ]
+    }
+  },
+
   {
     "Type": "ComponentDesign",
     "Payload": {

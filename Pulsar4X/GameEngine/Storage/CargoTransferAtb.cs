@@ -12,7 +12,7 @@ public class CargoTransferAtb : IComponentDesignAttribute
     /// Gets or sets the transfer rate.
     /// </summary>
     /// <value>The transfer rate in Kg/s</value>
-    public int TransferRate_kgs { get; internal set; }
+    public double TransferRate_kgs { get; internal set; }
     /// <summary>
     /// Gets or sets the transfer range.
     /// </summary>
@@ -21,7 +21,7 @@ public class CargoTransferAtb : IComponentDesignAttribute
 
     public CargoTransferAtb(double rate_kgs, double rangeDV_ms)
     {
-        TransferRate_kgs = (int)rate_kgs;
+        TransferRate_kgs = rate_kgs;
         TransferRange_ms = rangeDV_ms;
     }
 
@@ -48,6 +48,7 @@ public class CargoTransferAtb : IComponentDesignAttribute
 
     public string AtbDescription()
     {
-        return "Adds " + TransferRate_kgs + " kg per hour at " + TransferRange_ms + " m/s Dv";
+        return "Adds " + TransferRate_kgs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " kg/s at up to "
+            + TransferRange_ms.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m/s Dv";
     }
 }

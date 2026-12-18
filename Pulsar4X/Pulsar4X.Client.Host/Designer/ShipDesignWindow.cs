@@ -1513,7 +1513,7 @@ namespace Pulsar4X.Client
                 ImGui.Text(Stringify.Volume(store.Volume));
             }
 
-            string transferTip = "How quickly this design can move cargo when it is doing the handling.\nRange: " + Stringify.Velocity(_trnge);
+            string transferTip = "How quickly this design can move cargo when it is doing the handling (all its shuttlebays, per second).\nRange: " + Stringify.Velocity(_trnge) + " (its longest-range shuttlebay; a bay only works transfers within its own range)";
             bool noHandling = _trate == 0 || _trnge == 0;
             ImGui.TableNextColumn();
             ImGui.Text("Cargo Transfer Rate");
@@ -1522,7 +1522,7 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             if (noHandling)
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-            ImGui.Text(Stringify.Mass(_trate));
+            ImGui.Text(Stringify.Mass(_trate) + "/s");
             if (noHandling)
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
@@ -1827,11 +1827,10 @@ namespace Pulsar4X.Client
             }
 
             _estor = estor;
-            _trate = cargoTransfer.rate;
-            if(double.IsNaN(cargoTransfer.range))
-                _trnge = 0;
-            else
-                _trnge = cargoTransfer.range;
+            // No shuttlebay: no handling of its own (a built ship falls back to CargoStorageDB's 1 kg/s at 100 m/s).
+            bool hasBay = _workingDesign != null && StorageSpaceProcessor.DesignBays(_workingDesign).Count > 0;
+            _trate = hasBay ? cargoTransfer.rate : 0;
+            _trnge = hasBay ? cargoTransfer.range : 0;
             //double fuelMass = 0;
             // Reset first, so removing the last tank (or engine) doesn't leave the old capacity showing.
             _fuelType = null;

@@ -51,7 +51,7 @@ public class CrewFormulaTests
     [TestCase("alcubierre-warp-drive", "Mass", new[] { 500.0, 2000, 8000, 32000 }, new[] { 1, 2, 5, 14 })]
     [TestCase("general-cargo-hold", "Storage Volume", new[] { 1000.0, 5000, 50000, 500000 }, new[] { 1, 5, 25, 128 })]
     [TestCase("passenger-hold", "Berths", new[] { 100.0, 1000, 10000, 100000 }, new[] { 1, 7, 37, 189 })]
-    [TestCase("cargo-Shuttlebay", "Size", new[] { 5000.0, 100000, 1000000 }, new[] { 5, 31, 158 })]
+    [TestCase("cargo-Shuttlebay", "Shuttle Count", new[] { 1.0, 6, 20, 60 }, new[] { 1, 2, 6, 16 })]
     [TestCase("geo-surveyor", "Survey Speed", new[] { 1.0, 2, 5, 10 }, new[] { 2, 3, 6, 10 })]
     [TestCase("gravitational-surveyor", "Survey Speed", new[] { 1.0, 2, 5, 10 }, new[] { 3, 6, 12, 20 })]
     public void Crew_GrowsSubLinearly(string templateId, string property, double[] sizes, int[] crew)
