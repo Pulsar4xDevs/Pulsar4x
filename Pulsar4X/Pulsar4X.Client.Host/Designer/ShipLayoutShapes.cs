@@ -15,6 +15,12 @@ namespace Pulsar4X.Client
     /// </summary>
     public sealed record ZonePiece(ShapeZone Zone, RectM Bounds, double RimM, double[]? OutlineM = null);
 
+    /// <summary>The members of a support's truss on the plan (<see cref="ShipLayoutShapes.Truss"/>).</summary>
+    public enum TrussMember { Chord, Rung, Diagonal }
+
+    /// <summary>One member of a support's truss on the plan, from <see cref="A"/> to <see cref="B"/> (metres, ship frame).</summary>
+    public readonly record struct TrussLine(Vec2 A, Vec2 B, TrussMember Member);
+
     /// <summary>A hardpoint of a placed component, in the ship's plan frame.</summary>
     public sealed record HardpointPiece(ShapeHardpoint Hardpoint, Vec2 Point);
 
@@ -104,9 +110,10 @@ namespace Pulsar4X.Client
         public static Vector4? ContentsColour(string? contents) => contents switch
         {
             null => null,
-            "fuel" => new Vector4(1.00f, 0.62f, 0.12f, 1f),
+            // Fuel as the 3D view draws a tank's contents: its colour (green) paler (designer-fixes-1218 item 2).
+            "fuel" => new Vector4(PartColours.Contents(PartColours.Of("FuelTank")!.Value), 1f),
             "cargo" => new Vector4(0.72f, 0.55f, 0.30f, 1f),
-            "crew" => new Vector4(0.35f, 0.85f, 0.45f, 1f),
+            "crew" => new Vector4(PartColours.Contents(PartColours.Of("Bridge")!.Value), 1f),
             "coolant" => new Vector4(0.30f, 0.70f, 1.00f, 1f),
             "explosive" or "ordnance" => new Vector4(0.95f, 0.25f, 0.25f, 1f),
             "electronics" => new Vector4(0.30f, 0.90f, 0.90f, 1f),
@@ -133,6 +140,39 @@ namespace Pulsar4X.Client
             if (zone.Op == ZoneOp.Shell)
                 shade *= 0.8f;
             return new Vector4(Math.Min(1f, category.X * shade), Math.Min(1f, category.Y * shade), Math.Min(1f, category.Z * shade), 1f);
+        }
+
+        /// <summary>
+        /// Designer-fixes-1218 item 1: a structural support seen from above as a truss, in the plan frame (metres), as the 3D view
+        /// draws it (<see cref="Pulsar4X.Damage.DesignModel3D.Truss"/>): its two chords (two of its four struts, along the gap it spans,
+        /// across the ship for a radial one), a rung across at the end of each bay, and a diagonal across each bay, turned the other way
+        /// each bay. As many bays as the 3D truss (<see cref="Pulsar4X.Damage.DesignModel3D.TrussBays"/>).
+        /// </summary>
+        public static List<TrussLine> Truss(SupportStrut support)
+        {
+            var r = support.PlanRect;
+            double spread = support.Radial ? r.Length : r.Width;
+            double length = support.Radial ? r.Width : r.Length;
+            double d = Math.Min(support.StrutDiameterM, spread / 2);
+            double offset = Math.Max(0, spread / 2 - d / 2);
+            var c = r.Centre;
+            // (along, across) in the truss's own frame, from its middle, to the plan.
+            Vec2 At(double along, double across) => support.Radial ? new Vec2(c.X + across, c.Y + along) : new Vec2(c.X + along, c.Y + across);
+            var lines = new List<TrussLine>();
+            foreach (int side in new[] { 1, -1 })
+                lines.Add(new TrussLine(At(-length / 2, side * offset), At(length / 2, side * offset), TrussMember.Chord));
+            int bays = Pulsar4X.Damage.DesignModel3D.TrussBays(length, offset);
+            double bay = length / bays;
+            for (int k = 0; k <= bays; k++)
+            {
+                double along = -length / 2 + k * bay;
+                lines.Add(new TrussLine(At(along, -offset), At(along, offset), TrussMember.Rung));
+                if (k == bays)
+                    continue;
+                int turn = k % 2 == 0 ? 1 : -1;
+                lines.Add(new TrussLine(At(along, -turn * offset), At(along + bay, turn * offset), TrussMember.Diagonal));
+            }
+            return lines;
         }
 
         /// <summary>Whether a component whose smaller side is <paramref name="minSidePx"/> pixels wide is big enough to draw its zones.</summary>
