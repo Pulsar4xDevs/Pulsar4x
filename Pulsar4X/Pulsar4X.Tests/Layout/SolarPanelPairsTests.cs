@@ -118,7 +118,8 @@ public class SolarPanelPairsTests
         using var scope = GameOf(scenario).EnterScope();
         var (design, data) = Starter(scenario, name);
         var ids = Panels(design, data).Select(p => p.SlotId).ToList();
-        design.SetVentralSlots(ids, data);
+        // The designer's Mount switch on one panel: its mirror twin follows.
+        Assert.That(ShipDesignLayout.MountVentral(design, ids[0], true, data), Is.True);
 
         var panels = Panels(design, data);
         Assert.That(panels.All(p => p.Ventral && p.Side == SlotSide.Outside), Is.True, "both panels ventral, outside the armour");
@@ -153,8 +154,8 @@ public class SolarPanelPairsTests
                 Assert.That(top, Is.LessThan(guns.Min(g => g.CenterM.Z - g.HalfExtentsM.Z)), $"3D: {p.SlotId} is below every gun");
         }
 
-        // Back on the sides: mirrored as before, no errors.
-        design.SetVentralSlots(Array.Empty<string>(), data);
+        // Back on the sides (the switch again, on the other panel): mirrored as before, no errors.
+        Assert.That(ShipDesignLayout.MountVentral(design, ids[1], false, data), Is.True);
         var back = Panels(design, data);
         Assert.That(back.Any(p => p.Ventral), Is.False);
         AssertMirroredPairs(back, name + " (sides again)");
@@ -187,7 +188,9 @@ public class SolarPanelPairsTests
     [Test]
     public void VentralMount_SurvivesARelayout_ADrag_AndAGameSave()
     {
-        var game = GameOf("Pulsar4x.Scenario.WarpTechStart");
+        // Its own game: this edits the faction's stored design, which the other tests clone.
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 503).Game;
+        game.Settings.EnforceSingleThread = true;
         using var scope = game.EnterScope();
         var info = InfoOf(game);
         var data = game.StartingGameData;
