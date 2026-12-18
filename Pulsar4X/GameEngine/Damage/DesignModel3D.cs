@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Damage
 {
@@ -33,6 +34,31 @@ namespace Pulsar4X.Damage
                 Loft(hull, segments, thicknessM, armourKey, vertices, plates);
 
             var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>());
+            if (scene.Hull is { Stations.Count: >= 2 } body && scene.Modules != null)
+            {
+                var mounts = scene.Modules.ToDictionary(m => m.SlotId, m => m.Mount, StringComparer.Ordinal);
+                for (int i = 0; i < modules.Count; i++)
+                {
+                    if (ShipSupports.IsSupportSlot(modules[i].SlotId) && modules[i].Solids is { } struts)
+                    {
+                        modules[i] = modules[i] with { Solids = struts.Concat(Truss(struts)).ToList() };
+                        continue;
+                    }
+                    if (mounts.GetValueOrDefault(modules[i].SlotId) is not (ModuleMount.Surface or ModuleMount.Straddle))
+                        continue;
+                    var plate = MountPlate(body, modules[i].Min, modules[i].Max, armourKey);
+                    if (plate == null)
+                        continue;
+                    var m = modules[i];
+                    var s = plate.Solid;
+                    modules[i] = m with
+                    {
+                        Min = new Vec3d(m.Min.X, Math.Min(m.Min.Y, s.CenterM.Y - s.WidthM / 2), m.Min.Z),
+                        Max = new Vec3d(m.Max.X, Math.Max(m.Max.Y, s.CenterM.Y + s.WidthM / 2), m.Max.Z),
+                        Solids = (m.Solids ?? Array.Empty<ReplaySolid3D>()).Append(plate).ToList(),
+                    };
+                }
+            }
 
             double length = scene.Hull?.LengthM ?? 0, beam = scene.Hull?.BeamM ?? 0, height = scene.Hull?.DiameterM ?? 0;
             return new ReplayModel3D(vertices, plates, modules, length, beam, height);
@@ -90,6 +116,121 @@ namespace Pulsar4X.Damage
                 });
             }
             return modules;
+        }
+
+        /// <summary>How far a mount plate reaches in under the hull's skin, metres, so no seam shows.</summary>
+        const double PlateSinkM = 0.05;
+
+        /// <summary>
+        /// The attachment plate under a part mounted on the hull (designer overhaul Q7), for the view only: a slab the size of the
+        /// part's inner face (its box from <paramref name="min"/> to <paramref name="max"/>, seen from the way it faces), reaching
+        /// from that face in to the hull's skin. On the side of the hull it reaches to where the skin falls furthest away under the
+        /// part (the hull is round, the part's back flat); off the nose or the stern it reaches back along the ship until the hull
+        /// is as broad as the part's face (a pointed nose meets the part in a point), at most a quarter of the hull's length. Null
+        /// where the part's back already lies in the skin, or the part sits across the centre line inside the hull's ends. The
+        /// damage model has no plate: it adds no mass and stops nothing.
+        /// </summary>
+        internal static ReplaySolid3D? MountPlate(HullBody3D hull, Vec3d min, Vec3d max, string armourKey)
+        {
+            var st = hull.Stations;
+            double length = max.X - min.X, width = max.Y - min.Y, height = max.Z - min.Z;
+            ReplaySolid3D Slab(Vec3d centre, double l, double w)
+                => new(new ZoneSolid3D(SolidForm.Column, centre, new Vec3d(1, 0, 0), l, w, height, l * w * height), 0, 1, armourKey, false);
+
+            int end = min.X >= st[^1].XM - 1e-6 ? 1 : max.X <= st[0].XM + 1e-6 ? -1 : 0;
+            if (end != 0)
+            {
+                // Back along the ship from the part's inner face until the hull holds the face's four corners.
+                double face = end > 0 ? min.X : max.X;
+                double reach = Math.Max(1, hull.LengthM / 4), step = 0.05;
+                double depth = 0;
+                bool Holds(double x) => new[] { min.Y, max.Y }.All(y => new[] { min.Z, max.Z }.All(z => HullPokeThrough.Outside(hull, new Vec3d(x, y, z)) == 0));
+                while (depth < reach && !Holds(face - end * depth))
+                    depth += step;
+                if (depth <= step)
+                    return null;
+                depth += PlateSinkM;
+                return Slab(new Vec3d(face - end * depth / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2), depth, width);
+            }
+
+            double cy = (min.Y + max.Y) / 2;
+            if (min.Y < 0 && max.Y > 0)
+                return null;
+            int side = Math.Sign(cy);
+            double inner = side > 0 ? min.Y : -max.Y;
+            double skin = double.MaxValue;
+            foreach (double x in new[] { Math.Max(min.X, st[0].XM), (min.X + max.X) / 2, Math.Min(max.X, st[^1].XM) })
+                foreach (double z in new[] { min.Z, max.Z })
+                {
+                    var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, x);
+                    double f = hh > 1e-9 ? z / hh : 1;
+                    skin = Math.Min(skin, f >= 1 || f <= -1 ? 0 : hw * Math.Sqrt(1 - f * f) * Math.Cos(Math.PI / Segments));
+                }
+            double from = skin - PlateSinkM;
+            if (inner <= skin)
+                return null;
+            double thick = inner - from;
+            return Slab(new Vec3d((min.X + max.X) / 2, side * (from + inner) / 2, (min.Z + max.Z) / 2), length, thick);
+        }
+
+        /// <summary>Most bays in one support's truss, so a long support stays cheap to draw.</summary>
+        const int MaxTrussBays = 8;
+
+        /// <summary>
+        /// A support drawn as a truss (designer overhaul Q8), for the view only: round its four struts (<paramref name="struts"/>,
+        /// cylinders along the support at the corners of its section), a rung across the top and the bottom and a post up each side
+        /// at the end of each bay (bays about as long as the truss is wide), a diagonal across the top and the bottom of each bay,
+        /// turned the other way each bay; down the middle a crew tube, and either side of it a thin power line and a thin fuel line.
+        /// Nothing where the struts stand too close to leave room. The support's mass and damage stay its four struts'.
+        /// </summary>
+        internal static List<ReplaySolid3D> Truss(IReadOnlyList<ReplaySolid3D> struts)
+        {
+            var result = new List<ReplaySolid3D>();
+            var rods = struts.Where(s => s.Solid.Form == SolidForm.Cylinder).ToList();
+            if (rods.Count < ShipSupports.StrutsPerSupport)
+                return result;
+            var first = rods[0].Solid;
+            double ax = first.AxisM.X, ay = first.AxisM.Y, alen = Math.Sqrt(ax * ax + ay * ay);
+            if (alen < 1e-9)
+                return result;
+            (ax, ay) = (ax / alen, ay / alen);
+            double ux = -ay, uy = ax;
+            double cx = rods.Average(r => r.Solid.CenterM.X), cy = rods.Average(r => r.Solid.CenterM.Y), cz = rods.Average(r => r.Solid.CenterM.Z);
+            double su = rods.Max(r => Math.Abs((r.Solid.CenterM.X - cx) * ux + (r.Solid.CenterM.Y - cy) * uy));
+            double sz = rods.Max(r => Math.Abs(r.Solid.CenterM.Z - cz));
+            double length = first.LengthM, d = first.WidthM;
+            if (su < d || sz < d || length < d)
+                return result;
+            string? material = rods[0].MaterialKey;
+            Vec3d At(double along, double across, double up) => new(cx + ax * along + ux * across, cy + ay * along + uy * across, cz + up);
+            void Bar(SolidForm form, Vec3d centre, double dx, double dy, double l, double w, double h)
+                => result.Add(new ReplaySolid3D(new ZoneSolid3D(form, centre, new Vec3d(dx, dy, 0), l, w, h, l * w * h), 0, 1, material, false));
+
+            double m = d / 2;
+            int bays = Math.Clamp((int)Math.Round(length / (2 * su)), 1, MaxTrussBays);
+            double bay = length / bays;
+            for (int k = 0; k <= bays; k++)
+            {
+                double along = -length / 2 + k * bay;
+                foreach (int up in new[] { 1, -1 })
+                    Bar(SolidForm.Column, At(along, 0, up * sz), ux, uy, 2 * su, m, m);
+                foreach (int side in new[] { 1, -1 })
+                    Bar(SolidForm.Column, At(along, side * su, 0), ax, ay, m, m, 2 * sz);
+                if (k == bays)
+                    continue;
+                // The diagonal runs from one side's strut to the other's across the bay, the other way in the next bay.
+                int turn = k % 2 == 0 ? 1 : -1;
+                double dx = ax * bay + ux * 2 * su * turn, dy = ay * bay + uy * 2 * su * turn, dl = Math.Sqrt(dx * dx + dy * dy);
+                foreach (int up in new[] { 1, -1 })
+                    Bar(SolidForm.Column, At(along + bay / 2, 0, up * sz), dx / dl, dy / dl, dl, m, m);
+            }
+            double tube = Math.Min(1.0, 0.35 * Math.Min(su, sz));
+            if (tube > 0.15)
+                Bar(SolidForm.Cylinder, At(0, 0, 0), ax, ay, length, 2 * tube, 2 * tube);
+            double line = Math.Min(0.15, m), offset = (Math.Max(tube, 0) + su) / 2;
+            foreach (int side in new[] { 1, -1 })
+                Bar(SolidForm.Cylinder, At(0, side * offset, 0), ax, ay, length, line, line);
+            return result;
         }
 
         /// <summary>The X-ray renderer's category word for a module role (its colours).</summary>

@@ -597,6 +597,43 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // Designer overhaul phase 6: the frame time with the supports drawn as trusses and as their four struts alone, on the
+            // stock design with the most supports, orbiting.
+            var braced = info.ShipDesigns.Values
+                .Select(d => (Design: d, Scene: ShipSceneBuilder.BuildForDesign(d, data)))
+                .Where(x => x.Scene != null)
+                .OrderByDescending(x => x.Scene!.Modules!.Count(m => ShipSupports.IsSupportSlot(m.SlotId))).FirstOrDefault();
+            if (braced.Scene != null)
+            {
+                var withTrusses = DesignModel3D.From(braced.Scene);
+                var strutsOnly = withTrusses with
+                {
+                    Modules = withTrusses.Modules.Select(m => ShipSupports.IsSupportSlot(m.SlotId) && m.Solids != null
+                        ? m with { Solids = m.Solids.Take(ShipSupports.StrutsPerSupport).ToList() } : m).ToList(),
+                };
+                foreach (var (label, model) in new[] { ("struts only", strutsOnly), ("trusses", withTrusses) })
+                {
+                    window.Show(model, $"{braced.Design.Name} ({label})");
+                    window.View.HullAlpha = 0.5f;
+                    yield return SettleFrames;
+                    window.DisplayMs = 0;
+                    window.DisplayFrames = 0;
+                    var frames = Stopwatch.StartNew();
+                    const int Frames = 120;
+                    for (int f = 0; f < Frames; f++)
+                    {
+                        window.View.Camera.Orbit(4f, 0);
+                        yield return 0;
+                    }
+                    Log(FormattableString.Invariant($"Frame time, {braced.Design.Name} 3D ({model.Modules.Where(m => ShipSupports.IsSupportSlot(m.SlotId)).Sum(m => m.Solids?.Count ?? 0)} support solids), {label}: {frames.Elapsed.TotalMilliseconds / Frames:0.00} ms a frame, the view's Display {window.DisplayMs / System.Math.Max(1, window.DisplayFrames):0.00} ms ({window.DisplayFrames} frames)"));
+                }
+                window.View.Camera.SetView(215f, 25f);
+                window.View.HullAlpha = 0.08f;
+                yield return SettleFrames;
+                Shot("trusses-" + FileSafe(braced.Design.Name.Split(' ')[0]).ToLowerInvariant());
+                yield return 2;
+            }
+
             foreach (var name in new[] { "Cargo Courier", "Sanctum Adroit Gunship", "Tanker", "Freighter", "Colony Ship", "Ob'enn Dropship" })
             {
                 var design = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == name);

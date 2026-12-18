@@ -191,12 +191,14 @@ public class ShipDesignLayoutEditTests
     {
         var design = BigDesign();
         var slots = design.Layout!.Slots;
-        var a = slots[0];
-        var b = slots.First(s => s.SlotId != a.SlotId);
+        // The first part in list order (slot ids no longer follow the rows, designer overhaul phase 4).
+        var a = design.Layout.Find(ShipDesignLayout.SlotInputs(design, Data)[0].SlotId)!;
+        var b = slots.First(s => s.ComponentDesignId != a.ComponentDesignId && s.Side == SlotSide.Inside && s.MountedOnSlotId == null);
         design.PinSlot(a.SlotId, b.RectM.Centre.X, b.RectM.Centre.Y, a.RotationDeg);
         var result = design.ValidateLayout(Data);
+        // It overlaps b, or a copy on b's decks (one at its own height).
         Assert.That(result.Errors.Any(e => e.Code == LayoutIssueCode.OverlappingSlots
-            && (e.SlotId == a.SlotId && e.Message.Contains(b.SlotId) || e.SlotId == b.SlotId && e.Message.Contains(a.SlotId))), Is.True);
+            && (e.SlotId == a.SlotId && e.Message.Contains(b.ComponentDesignId) || e.SlotId.EndsWith(b.ComponentDesignId) && e.Message.Contains(a.SlotId))), Is.True);
 
         var lines = design.LayoutProblems(Data);
         Assert.That(lines, Has.Some.StartsWith("Error: ").And.Contains("overlaps"));

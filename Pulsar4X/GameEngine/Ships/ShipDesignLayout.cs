@@ -255,7 +255,7 @@ namespace Pulsar4X.Ships
             {
                 var (component, count) = design.Components[row];
                 for (int n = 0; n < count; n++)
-                    slots.Add(SlotInput(ShipFactory.SlotIdFor(row, n, component), component, data));
+                    slots.Add(SlotInput(ShipFactory.SlotIdFor(design.Components, row, n), component, data) with { ListOrder = row });
             }
             return slots;
         }
@@ -675,22 +675,17 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// The stack slot <paramref name="slotId"/> is in: the copies of one component in one row at one station (same row, same
-        /// design, centres the same distance along the ship), which the 3D scene stands round the ship's axis as one unit; the slot
-        /// alone when it has no copies there.
+        /// The stack slot <paramref name="slotId"/> is in: the copies of one component at one station (same design, centres the
+        /// same distance along the ship), which the 3D scene stands round the ship's axis as one unit; the slot alone when it has
+        /// no copies there.
         /// </summary>
         public static List<string> StackOf(ShipLayout layout, string slotId)
         {
             var slot = layout.Find(slotId);
             if (slot == null)
                 return new List<string>();
-            static string RowOf(string id)
-            {
-                int dot = id.IndexOf('.');
-                return dot > 0 ? id[..dot] : id;
-            }
             return layout.Slots
-                .Where(o => o.SlotId == slotId || RowOf(o.SlotId) == RowOf(slotId) && o.ComponentDesignId == slot.ComponentDesignId
+                .Where(o => o.SlotId == slotId || o.ComponentDesignId == slot.ComponentDesignId
                             && Math.Abs(o.RectM.Centre.X - slot.RectM.Centre.X) <= MirrorToleranceM)
                 .Select(o => o.SlotId)
                 .ToList();
@@ -992,6 +987,61 @@ namespace Pulsar4X.Ships
             return true;
         }
 
+        /// <summary>How far (metres, centre to centre) a moved part must pass a neighbour along the ship before its row moves past
+        /// that neighbour's in the list (<see cref="ReorderRowByPlan"/>), so a part dropped level with another does not flip the order.</summary>
+        public const double ReorderMarginM = 0.1;
+
+        /// <summary>
+        /// Designer overhaul phase 4 (plan to list, Q2): after slot <paramref name="slotId"/>, a part inside the armour, was moved along
+        /// the ship, its row moves in the design's component list so the rows inside the armour run fore to aft as on the plan: it goes
+        /// just before the first other such row (in list order) whose parts sit aft of it, by their centres, or after the last of them.
+        /// Engines (always aft) and outer parts keep their rows. Nothing moves on the plan: slot ids do not depend on the order of
+        /// other designs' rows. False when the row stayed where it was.
+        /// </summary>
+        public static bool ReorderRowByPlan(ShipDesign design, string? slotId, ModDataStore? data)
+        {
+            var layout = design.Layout;
+            if (layout == null || slotId == null)
+                return false;
+            var rows = design.Components;
+            var kinds = SlotInputs(design, data).ToDictionary(i => i.SlotId, i => LayoutRules.ClassifyKind(i), StringComparer.Ordinal);
+            // Each row's slots on the plan, and whether it lies inside the armour (and is not an engine).
+            var station = new double?[rows.Count];
+            int moved = -1;
+            for (int row = 0; row < rows.Count; row++)
+            {
+                var ids = Enumerable.Range(0, rows[row].count).Select(n => ShipFactory.SlotIdFor(rows, row, n)).ToList();
+                if (ids.Contains(slotId))
+                    moved = row;
+                var placed = ids.Select(layout.Find).OfType<SlotPlacement>().ToList();
+                bool inside = placed.Count > 0 && CategoryOf(rows[row].design) != CoreCategory.Engines
+                              && ids.All(id => kinds.TryGetValue(id, out var k) && k == LayoutMountKind.Internal);
+                if (inside)
+                    station[row] = placed.Average(p => p.RectM.Centre.X);
+            }
+            if (moved < 0 || station[moved] == null)
+                return false;
+            double at = station[moved]!.Value;
+            int target = -1;
+            for (int row = 0; row < rows.Count && target < 0; row++)
+            {
+                if (row != moved && station[row] is { } other && other < at - ReorderMarginM)
+                    target = row;
+            }
+            if (target < 0)
+                target = Enumerable.Range(0, rows.Count).LastOrDefault(row => row != moved && station[row] != null, -1) + 1;
+            if (target <= 0 && station.Count(x => x != null) < 2)
+                return false;
+            // Already in place: the rows before it are all fore of it (or level), and the next inside row is aft.
+            int insertAt = target > moved ? target - 1 : target;
+            if (insertAt == moved)
+                return false;
+            var item = rows[moved];
+            rows.RemoveAt(moved);
+            rows.Insert(insertAt, item);
+            return true;
+        }
+
         /// <summary>
         /// Designer overhaul Q4 (stable layout): after the player moved or turned a part, every other part stays where it is unless it
         /// truly has to move. The moved parts are those named in <paramref name="movedIds"/> and every slot placed differently from
@@ -1162,7 +1212,7 @@ namespace Pulsar4X.Ships
             {
                 var (component, count) = design.Components[row];
                 for (int n = 0; n < count; n++)
-                    names[ShipFactory.SlotIdFor(row, n, component)] = count > 1 ? $"{component.Name} #{n + 1}" : component.Name;
+                    names[ShipFactory.SlotIdFor(design.Components, row, n)] = count > 1 ? $"{component.Name} #{n + 1}" : component.Name;
             }
             return names;
         }
@@ -1175,7 +1225,7 @@ namespace Pulsar4X.Ships
         {
             string Named(string text)
             {
-                // Longest ids first so "r1.10:x" is not half-replaced by "r1.1:x".
+                // Longest ids first so "s10:x" is not half-replaced by "s1:x".
                 foreach (var (id, name) in slotNames.OrderByDescending(kv => kv.Key.Length))
                     text = text.Replace(id, name, StringComparison.Ordinal);
                 return text;

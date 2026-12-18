@@ -373,9 +373,13 @@ public sealed class AutoLayoutSolver
             => (i.Input.ComponentDesignId, FootLength(i), FootWidth(i), LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority,
                 i.Deck?.Count ?? 0);
 
-        /// <summary>Sections fore to aft; inside a section, most protected first, then biggest, then by id.</summary>
+        /// <summary>
+        /// Spine items fore to aft: in the design's list order (designer overhaul phase 4, Q2), except that the rules come first:
+        /// engines always go aft. Then the style's sections, most protected first, biggest, and by id.
+        /// </summary>
         List<Item> SpineOrder(IEnumerable<Item> items)
-            => items.OrderBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
+            => items.OrderBy(i => i.Input.Category == CoreCategory.Engines ? 1 : 0).ThenBy(i => i.Input.ListOrder)
+                .ThenBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
                 .ThenBy(i => i, Comparer<Item>.Create((a, b) => LayoutRules.CompareProtection(a.Input, b.Input, _style)))
                 .ThenByDescending(i => FootLength(i) * FootWidth(i))
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
@@ -413,9 +417,10 @@ public sealed class AutoLayoutSolver
                 }
             }
 
-            // Sections in spine order; inside a section, most protected first, then biggest, then by id.
+            // Sections in spine order (a list row, or a category where the list order is not known); inside a section, most
+            // protected first, then biggest, then by id.
             var sections = SpineOrder(internals)
-                .GroupBy(i => (SectionRank(i.Input.Category), (int)i.Input.Category))
+                .GroupBy(i => (i.Input.Category == CoreCategory.Engines ? 1 : 0, i.Input.ListOrder, SectionRank(i.Input.Category), (int)i.Input.Category))
                 .Select(g => g.ToList())
                 .ToList();
 

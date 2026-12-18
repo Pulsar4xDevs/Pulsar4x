@@ -121,6 +121,8 @@ namespace Pulsar4X.Client
 
         private bool existingdesignsstatus = true;
         bool DesignChanged = false;
+        // The list's rows were reordered: the next update lays the unpinned parts out in the new order.
+        bool _listReordered;
         // DesignChanged only means "recalculate stats this frame". Unsaved user edits
         // are tracked separately so switching or creating a design can ask first.
         private bool _dirty;
@@ -1021,9 +1023,10 @@ namespace Pulsar4X.Client
                 _layoutEditor.ListHover.Clear();
                 string? selectedSlot = _layoutEditor.SelectedSlotId;
                 int selectedRow = -1;
-                if (selectedSlot != null && selectedSlot.StartsWith('r') && selectedSlot.IndexOf('.') is > 1 and var dot
-                    && int.TryParse(selectedSlot.AsSpan(1, dot - 1), out int parsedRow))
-                    selectedRow = parsedRow;
+                for (int row = 0; row < SelectedComponents.Count && selectedSlot != null && selectedRow < 0; row++)
+                    for (int n = 0; n < SelectedComponents[row].count; n++)
+                        if (ShipFactory.SlotIdFor(SelectedComponents, row, n) == selectedSlot)
+                            selectedRow = row;
                 int delta = DesignerModifierStep.Amount(1, io.KeyShift, io.KeyCtrl);
                 for (int i = 0; i < SelectedComponents.Count; i++)
                 {
@@ -1036,7 +1039,7 @@ namespace Pulsar4X.Client
                     if (prototype)
                         ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
                     if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow) && number > 0)
-                        _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(i, 0, design);
+                        _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
                     DesignerUiHooks.Item("row-name:" + i);
                     if (prototype)
                         ImGui.PopStyleColor();
@@ -1044,7 +1047,7 @@ namespace Pulsar4X.Client
                     bool hovered = ImGui.IsItemHovered();
                     if (hovered)
                         for (int n = 0; n < number; n++)
-                            _layoutEditor.ListHover.Add(ShipFactory.SlotIdFor(i, n, design));
+                            _layoutEditor.ListHover.Add(ShipFactory.SlotIdFor(SelectedComponents, i, n));
                     if (hovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                     {
                         selectedItem = i;
@@ -1071,7 +1074,10 @@ namespace Pulsar4X.Client
                     if (dropTo >= 0)
                     {
                         if (ShipDesignUi.MoveItem(SelectedComponents, _dragComponentRow, dropTo))
+                        {
+                            _listReordered = true;
                             MarkEdited();
+                        }
                         _dragComponentRow = -1;
                     }
 
@@ -1124,7 +1130,10 @@ namespace Pulsar4X.Client
                         {
                             // Shift jumps to the top; it is not the +/- 10x step used on the count buttons.
                             if (ShipDesignUi.MoveRow(SelectedComponents, i, up: true, toEnd: io.KeyShift))
+                            {
+                                _listReordered = true;
                                 MarkEdited();
+                            }
                         }
                         DesignerUiHooks.Item("row-up:" + i);
                         if (ImGui.IsItemHovered())
@@ -1136,7 +1145,10 @@ namespace Pulsar4X.Client
                         if (ImGui.SmallButton("v##" + i)) //todo: imagebutton
                         {
                             if (ShipDesignUi.MoveRow(SelectedComponents, i, up: false, toEnd: io.KeyShift))
+                            {
+                                _listReordered = true;
                                 MarkEdited();
+                            }
                         }
                         DesignerUiHooks.Item("row-down:" + i);
                         if (ImGui.IsItemHovered())
@@ -1644,7 +1656,13 @@ namespace Pulsar4X.Client
             {
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
-                _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                // Designer overhaul phase 4 (list to plan, Q2): a reordered list lays the parts that are not pinned out again in
+                // its order (the parts held by earlier moves are let go); pinned parts stay.
+                if (_listReordered)
+                    _workingDesign.Relayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                else
+                    _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                _listReordered = false;
             }
 
             long mass = 0;
