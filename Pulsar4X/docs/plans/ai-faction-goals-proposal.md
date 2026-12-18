@@ -240,4 +240,18 @@ Difficulty (`GameSettings.FactionAiDifficulty`, default Normal) changes pace and
 
 ## 9. Build status
 
-Filled in when the build lands (see the job report `/home/se5a/grokbot-jobs/ai-faction-goals-1219/REPORT.md`).
+Built 19 Dec 2026 on branch ai-faction-goals-1219 (job report `/home/se5a/grokbot-jobs/ai-faction-goals-1219/REPORT.md`).
+
+- **Code**: `GameEngine/Factions/Ai/`: `FactionGoalType`, `FactionAiSettings` (profiles), `FactionAiDB`, `FactionSituation`, `FactionAiContext.Issue` (the only way out: `CommandGate.Check` for ship and fleet targets, then `CommandTranslator.Translate`), planners `SurvivePlanner`, `EconomyPlanner`, `ResearchPlanner`, `FleetGoalPlanners` (Explore, Expand, Defend, Raid), `AiShipDesignSource`, `PirateSpawner`, `FactionAi` (the tick, called from `MasterTimePulse.AdvanceOneStep` after transfers). Dev panel: `Pulsar4X.Client.Host/DevTools/FactionAiWindow.cs`.
+- **NpcGeoPlan** steps aside for a faction with a brain (it still settles construction holds); with `GameSettings.FactionAiEnabled` off it runs as before. Its station and mine choice is shared with the Economy planner.
+- **Data**: warp-tech-start only (scenario files, not basemod): `AiProfile` on the blocs, companies, Luna and Ceres; Luna and Ceres `NpcEconomy`; Luna gets one stock freighter with a captain. Ceres has none: a ship-level freighter's trade reach is its own well, so Ceres to Earth is refused by the gate.
+- **Tests**: `FactionAiTests`, `FactionAiYearTests`.
+- **Measured** (one year headless, seed 12345): every pass together about 17 ms; the year ran 23.3 s with the brain and 23.8 s without (noise).
+- **Not reached**: Luna and Ceres do not stabilise. Their staff wages exceed their tax, and a broke bloc posts no bids (agent-notes, "Luna Concord and Ceres Depot go broke on the NPC economy").
+- **Left for later**:
+  - a runtime ship designer behind `IAiShipDesignSource`;
+  - a Flag Bridge or Flag Officer for interplanetary freight;
+  - export trade runs;
+  - pirate raids that attack (they only move today);
+  - the Creature profile (a stub);
+  - Expand beyond `CreateColonyCommand` on a surveyed body.
