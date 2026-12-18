@@ -20,6 +20,12 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
     // The engine's answer to the last Create: why a transfer was refused (a Spaceport needed to lift cargo off Earth), or null.
     private string? _lastRejection;
 
+    // Prefab drop pods 1219: the engine took the last Create and it dropped drop pods; said in green until the next Create.
+    private string? _lastAccepted;
+
+    /// <summary>The drop pods' colour: a warm orange, the colour of their reentry trail.</summary>
+    static readonly Vector4 DropPodColour = new(1.0f, 0.62f, 0.25f, 1f);
+
     internal static CreateTransferWindow GetInstance()
     {
         if(_uiState.TryGetUniqueWindow<CreateTransferWindow>(out var window))
@@ -94,6 +100,17 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                         ImGui.TextWrapped("Drop shuttles (aerobraking) carry cargo one way down onto a colony on a world with an atmosphere. "
                             + "Nothing goes back up to orbit from Earth or the like until that colony has a Spaceport.");
 
+                    // Prefab drop pods 1219: prefab facilities drop one way down onto a colony with no Spaceport.
+                    DisplayDropPodNotes(left, right, _leftSelected);
+                    DisplayDropPodNotes(right, left, _rightSelected);
+
+                    if (_lastAccepted != null && _lastRejection == null)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
+                        ImGui.TextWrapped(_lastAccepted);
+                        ImGui.PopStyleColor();
+                    }
+
                     if (_lastRejection != null)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
@@ -106,8 +123,9 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                         ImGui.Separator();
                         if(ImGui.Button("Create") && left != null && right != null)
                         {
-                            SubmitTransfer(left.Id, right.Id, _leftSelected);
-                            SubmitTransfer(right.Id, left.Id, _rightSelected);
+                            _lastAccepted = null;
+                            SubmitTransfer(left.Id, right.Id, _leftSelected, DropNote(left, right, _leftSelected));
+                            SubmitTransfer(right.Id, left.Id, _rightSelected, DropNote(right, left, _rightSelected));
                             _leftSelected.Clear();
                             _rightSelected.Clear();
                         }
@@ -127,7 +145,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         }
     }
 
-    private void SubmitTransfer(int fromId, int toId, Dictionary<int, long> selected)
+    private void SubmitTransfer(int fromId, int toId, Dictionary<int, long> selected, string? acceptedNote = null)
     {
         var items = selected
             .Where(kvp => kvp.Value > 0)
@@ -141,12 +159,110 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         {
             if (task.IsCompletedSuccessfully && !task.Result.Accepted)
                 _lastRejection = task.Result.RejectionReason ?? "The transfer was refused.";
+            else if (task.IsCompletedSuccessfully && acceptedNote != null)
+                _lastAccepted = acceptedNote;
         });
     }
 
     /// <summary>Dev autotest: submits <paramref name="units"/> of item <paramref name="itemId"/> from one entity to the other, as Create does.</summary>
     internal void AutotestSubmit(int fromId, int toId, int itemId, long units)
-        => SubmitTransfer(fromId, toId, new Dictionary<int, long> { [itemId] = units });
+    {
+        _lastAccepted = null;
+        var selected = new Dictionary<int, long> { [itemId] = units };
+        var system = _systemId != null ? _uiState.GameClient?.Galaxy.GetSystem(_systemId) : null;
+        SubmitTransfer(fromId, toId, selected, DropNote(system?.GetEntity(fromId), system?.GetEntity(toId), selected));
+    }
+
+    /// <summary>Dev autotest: selects <paramref name="units"/> of item <paramref name="itemId"/> on the left (or right) side, as the + button and the count do.</summary>
+    internal void AutotestSelect(bool left, int itemId, long units)
+        => (left ? _leftSelected : _rightSelected)[itemId] = units;
+
+    /// <summary>
+    /// Prefab drop pods 1219: true when <paramref name="from"/> (a ship in orbit) can drop drop pods onto <paramref name="to"/> (a colony on
+    /// the body below) from where it is now.
+    /// </summary>
+    static bool CanDrop(EntitySnapshot? from, EntitySnapshot? to)
+        => from != null && to != null && from.GetView<CargoStorageView>() is { } store && store.DropPodColonyIds.Contains(to.Id);
+
+    /// <summary>
+    /// The drop pods among <paramref name="selected"/> going from <paramref name="from"/> to <paramref name="to"/>, as "1 Prefab Spaceport
+    /// (2 drop pods)", and the pods in all; empty when none would drop.
+    /// </summary>
+    static (List<string> Lines, long Units, long Pods, bool Others) SelectedPods(EntitySnapshot? from, EntitySnapshot? to, Dictionary<int, long> selected)
+    {
+        var lines = new List<string>();
+        long units = 0, pods = 0;
+        bool others = false;
+        if (from == null || to == null || !CanDrop(from, to))
+            return (lines, 0, 0, false);
+        var items = ItemsById(from);
+        foreach (var group in selected.Where(s => s.Value > 0 && items.ContainsKey(s.Key)).GroupBy(s => items[s.Key].Name))
+        {
+            var item = items[group.First().Key];
+            long n = group.Sum(s => s.Value);
+            if (item.DropPods <= 0)
+            {
+                others = true;
+                continue;
+            }
+            units += n;
+            pods += n * item.DropPods;
+            lines.Add($"{n} {item.Name}");
+        }
+        return (lines, units, pods, others);
+    }
+
+    /// <summary>What the green line says once the engine takes a transfer of drop pods; null when none drop.</summary>
+    static string? DropNote(EntitySnapshot? from, EntitySnapshot? to, Dictionary<int, long> selected)
+    {
+        var (lines, _, pods, _) = SelectedPods(from, to, selected);
+        if (lines.Count == 0)
+            return null;
+        return $"Drop pods away: {string.Join(", ", lines)} dropping onto {GetName(to)} ({pods} drop {(pods == 1 ? "pod" : "pods")}, one way down).";
+    }
+
+    /// <summary>
+    /// Prefab drop pods 1219: under the trade lists, what <paramref name="from"/> can drop onto <paramref name="to"/>: the selected drop pods
+    /// and their pod count, else the drop pods it carries; and that nothing comes back up without a Spaceport.
+    /// </summary>
+    void DisplayDropPodNotes(EntitySnapshot? from, EntitySnapshot? to, Dictionary<int, long> selected)
+    {
+        if (!CanDrop(from, to))
+            return;
+        string colony = GetName(to) ?? "the colony";
+        var (lines, _, pods, others) = SelectedPods(from, to, selected);
+        ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
+        if (lines.Count > 0)
+        {
+            ImGui.TextWrapped($"Drop pods: {string.Join(", ", lines)} can be dropped onto {colony} "
+                + $"(one way down, {pods} drop {(pods == 1 ? "pod" : "pods")}). No Spaceport or drop shuttles needed; "
+                + "they cannot be lifted off again without a Spaceport.");
+            if (others)
+                ImGui.TextWrapped("Only the drop pods drop: other cargo needs a way down to " + colony + " of its own (a Spaceport there, or shuttles that reach).");
+        }
+        else
+        {
+            var carried = ItemsById(from!).Values.Where(i => i.DropPods > 0 && i.Units > 0).GroupBy(i => i.Name)
+                .Select(g => $"{g.Sum(i => i.Units)} {g.Key}").ToList();
+            if (carried.Count > 0)
+                ImGui.TextWrapped($"Drop pods: {GetName(from)} can drop prefab facilities onto {colony} from this orbit, one way down "
+                    + $"({string.Join(", ", carried)}). Add them with +.");
+        }
+        ImGui.PopStyleColor();
+    }
+
+    /// <summary>A small orange "Drop pod" tag after an item's name, with its pod count on hover.</summary>
+    static void DropPodTag(CargoItemView item)
+    {
+        if (item.DropPods <= 0)
+            return;
+        ImGui.SameLine();
+        ImGui.TextColored(DropPodColour, "[Drop pod]");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip($"Drop pod: one {item.Name} comes down as {item.DropPods} drop {(item.DropPods == 1 ? "pod" : "pods")}.\n"
+                + "Dropped from low orbit one way down onto a colony with no Spaceport: aerobraking and parachutes where there is air,\n"
+                + "retro-rockets on low-gravity airless worlds such as Luna or Ceres. It cannot be lifted off again without a Spaceport.");
+    }
 
     static bool DropShuttles(EntitySnapshot? entity)
         => entity?.GetView<CargoStorageView>() is { DropShuttleRateKgPerSec: > 0 };
@@ -220,6 +336,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                     ImGui.Text(item.Name);
                     if(ImGui.IsItemHovered() && item.Description.Length > 0)
                         DisplayHelpers.DescriptiveTooltip(item.Name, item.ItemKind, item.Description);
+                    DropPodTag(item);
                     ImGui.SameLine();
 
                     string amount = Stringify.Quantity(item.Units);
@@ -256,6 +373,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             }
             ImGui.SameLine();
             ImGui.Text(item.Name);
+            DropPodTag(item);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(96);
             ImGui.SetCursorPosX(currentX + contentSize.X - 96);
