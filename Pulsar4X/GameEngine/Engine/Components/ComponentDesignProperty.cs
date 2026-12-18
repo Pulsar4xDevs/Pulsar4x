@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -142,8 +143,8 @@ namespace Pulsar4X.Components
                 //don't allow a value less than 0
                 if (MinValue < 0)
                     MinValue = 0;
-                //Dont set a max value above the max length of the enum list.
-                MaxValue = Math.Min(MaxValue , Enum.GetNames(EnumType).Length);
+                //Dont set a max value above the enum's largest value.
+                MaxValue = Math.Min(MaxValue, Enum.GetValues(EnumType).Cast<object>().Max(v => Convert.ToInt32(v)));
 
                 ListSelection = (int)Value - (int)MinValue;
                 //string[] names = Enum.GetNames(EnumType);

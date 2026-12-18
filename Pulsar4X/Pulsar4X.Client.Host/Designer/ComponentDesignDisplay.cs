@@ -46,6 +46,9 @@ namespace Pulsar4X.Client
 
         private NoTemplateState NoTemplateState = NoTemplateState.PleaseSelect;
         private ComponentDesigner? _componentDesigner;
+
+        /// <summary>Dev autotest: the part being designed, or null.</summary>
+        internal ComponentDesigner? AutotestDesigner => _componentDesigner;
         public ComponentTemplateBlueprint? Template { get; private set;}
         // Set when the server rejects a submitted design; shown so a failed save isn't silent.
         private string? _saveError;
@@ -1199,29 +1202,43 @@ namespace Pulsar4X.Client
 
         private void GuiHintEnumSelection(ComponentDesignProperty property)
         {
-            _listNames = Enum.GetNames(property.EnumType);
-
-            int maxValue = Math.Min((int)property.MaxValue, _listNames.Length);
+            // Every value from the property's min to its max, both ends included, that the enum names (a Flag Deck's Sector,
+            // a shuttlebay's Standard without Composite Materials); each shown by its [Description] if it has one.
             int minValue = Math.Max((int)property.MinValue, 0);
-            int length = maxValue - minValue;
-
-            _listNames = new string[length];
-            for (int i = 0; i < length; i++)
+            int maxValue = (int)property.MaxValue;
+            var values = new List<int>();
+            var labels = new List<string>();
+            for (int v = minValue; v <= maxValue; v++)
             {
-                _listNames[i] = Enum.GetName(property.EnumType, i + minValue) ?? string.Empty;
+                if (!Enum.IsDefined(property.EnumType, v))
+                    continue;
+                values.Add(v);
+                labels.Add(EnumLabel(property.EnumType, v));
             }
+            _listNames = labels.ToArray();
+            int selection = values.IndexOf((int)Math.Round(property.Value));
 
             Title(property.Name, property.Description);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, length))
+            if (ImGui.Combo("###Select", ref selection, _listNames, _listNames.Length) && selection >= 0)
             {
-                int enumVal = (int)Enum.Parse(property.EnumType, _listNames[property.ListSelection]);
-                property.SetValueFromInput(enumVal);
+                property.ListSelection = values[selection] - minValue;
+                property.SetValueFromInput(values[selection]);
             }
 
             ImGui.NewLine();
+        }
+
+        /// <summary>An enum value's label: its [Description], else its name with spaces before inner capitals ("LongRange" "Long Range").</summary>
+        internal static string EnumLabel(Type enumType, int value)
+        {
+            string name = Enum.GetName(enumType, value) ?? value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var field = enumType.GetField(name);
+            if (field?.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false).FirstOrDefault() is System.ComponentModel.DescriptionAttribute described)
+                return described.Description;
+            return System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ");
         }
 
         private void GuiHintOrdnanceSelection(ComponentDesignProperty property, FactionInfoDB designInfo)

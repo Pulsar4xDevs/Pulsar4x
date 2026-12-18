@@ -98,6 +98,28 @@ namespace Pulsar4X.Storage
             return rate;
         }
 
+        /// <summary>
+        /// Each working drop-shuttle bay's (rate kg/s, range m/s), or null with none. Not in <see cref="TransferBays"/>, the rate or the
+        /// range: drop shuttles only carry cargo down onto a colony on a world with an atmosphere, their range the deorbit burn
+        /// (<see cref="SurfaceLaunch"/>).
+        /// </summary>
+        [JsonProperty]
+        public List<(double RateKgS, double RangeDv_mps)>? DropBays { get; internal set; }
+
+        /// <summary>The drop-shuttle bays' rate (kg/s, before crew) for a deorbit burn of <paramref name="deorbitDv_mps"/>; 0 with none that reach.</summary>
+        public double DropRateAt(double deorbitDv_mps)
+        {
+            if (DropBays == null)
+                return 0;
+            if (double.IsNaN(deorbitDv_mps))
+                deorbitDv_mps = 0;
+            double rate = 0;
+            foreach (var (r, d) in DropBays)
+                if (deorbitDv_mps <= d)
+                    rate += r;
+            return rate;
+        }
+
         [JsonConstructor]
         internal CargoStorageDB()
         {
@@ -119,6 +141,7 @@ namespace Pulsar4X.Storage
             _transferRange = db._transferRange;
             _transferRate = db._transferRate;
             TransferBays = db.TransferBays == null ? null : new List<(double, double)>(db.TransferBays);
+            DropBays = db.DropBays == null ? null : new List<(double, double)>(db.DropBays);
         }
 
         public override object Clone()

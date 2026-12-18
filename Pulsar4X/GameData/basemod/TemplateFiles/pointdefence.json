@@ -164,7 +164,7 @@
         {
           "Name": "Accuracy",
           "Units": "%",
-          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is the damage engine's: a hit through the simple model is a kill'",
+          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is up to the damage engine: a hit through the simple model is a kill'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
           "PropertyFormula": "5"
@@ -409,7 +409,7 @@
         {
           "Name": "Accuracy",
           "Units": "%",
-          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is the damage engine's: a hit through the simple model is a kill'",
+          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is up to the damage engine: a hit through the simple model is a kill'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
           "PropertyFormula": "25"

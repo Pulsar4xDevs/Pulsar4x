@@ -1605,7 +1605,7 @@
         },
         {
           "Name": "Parent Data Link",
-          "DescriptionFormula": "'A data link to the launching ship: while within the link range, and while the launcher's fire control holds its track, the missile steers on that track. Its mass grows with the square of the range. With no box ticked the missile is dumbfire: it flies to the intercept point worked out at launch.'",
+          "DescriptionFormula": "'A data link to the launching ship: while within the link range, and while the fire control of the launcher holds its track, the missile steers on that track. Its mass grows with the square of the range. With no box ticked the missile is dumbfire: it flies to the intercept point worked out at launch.'",
           "GuiHint": "GuiCheckbox",
           "MinFormula": "0",
           "MaxFormula": "1",
@@ -1614,7 +1614,7 @@
         },
         {
           "Name": "Passive Seeker",
-          "DescriptionFormula": "'The missile's own receiver (the band and antenna below): it steers on its own detections of the target from where it is, hearing what the target emits and reflects. Silent. Combines with the data link.'",
+          "DescriptionFormula": "'The own receiver of the missile (the band and antenna below): it steers on its own detections of the target from where it is, hearing what the target emits and reflects. Silent. Combines with the data link.'",
           "GuiHint": "GuiCheckbox",
           "MinFormula": "0",
           "MaxFormula": "1",
@@ -1842,7 +1842,7 @@
           "Name": "Seeker Torch Power",
           "Units": "W",
           "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
-          "DescriptionFormula": "'Power of the active seeker's torch, W, at the middle of its band. The acquisition range grows as its fourth root; the target hears it as its square root.'",
+          "DescriptionFormula": "'Power of the torch of the active seeker, W, at the middle of its band. The acquisition range grows as its fourth root; the target hears it as its square root.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000000",
           "MinFormula": "1",

@@ -591,7 +591,7 @@
       "UniqueID": "spaceport",
       "Name": "Spaceport",
       "Formulas": {
-        "Description": "A site-built port. It transfers cargo and stores half its size. Assembled in place. It cannot be freighted.",
+        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. Launch Pads sets the rate and the size; Launch Vehicle sets the payload and the reach. It stores half its size. Assembled in place. It cannot be freighted.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -712,7 +712,7 @@
           "Name": "Power Draw",
           "Better": "Lower",
           "Units": "kW",
-          "DescriptionFormula": "'Port cranes and transfer handling, 2.5 W per unit of size.'",
+          "DescriptionFormula": "'Pad services, cranes and transfer handling, 2.5 W per m3 of the port.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(PropertyValue('Size') * 0.0025) * Pow(PropertyValue('Size') / 100000, -0.15)"
         },
@@ -724,39 +724,70 @@
           "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
-          "Name": "Size",
-          "DescriptionFormula": "'(Volume) - Larger facility transports more goods'",
+          "Name": "Launch Pads",
+          "DescriptionFormula": "'How many launch pads, each flying one launch vehicle at a time. Each adds its payload every turnaround, and the port grows by one pad lot.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
-          "MaxFormula": "2000000",
-          "MinFormula": "50000",
-          "StepFormula": "100",
-          "PropertyFormula": "100000"
-        },
-        {
-          "Name": "Rate vs Range",
-          "DescriptionFormula": "'How much shuttle space should be used for cargo vs fuel'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "DataDict": {},
-          "MaxFormula": "9",
+          "MaxFormula": "40",
           "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "5"
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "Launch Vehicle",
+          "DescriptionFormula": "'Which rockets fly from the pads. Super-heavy lifter: 100 t a launch, 10500 m/s (to low orbit round Earth), 30000 m3 a pad. Heavy lifter: 50 t, 14000 m/s (any orbit round Earth), 22500 m3 a pad. High-energy (hydrolox upper stage): 20 t, 18000 m/s, 15000 m3 a pad.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "Pulsar4X.Storage.LaunchVehicle",
+          "MaxFormula": "3",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "Vehicle Payload",
+          "Units": "t",
+          "DescriptionFormula": "'Cargo one launch carries.'",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 100.0, if(PropertyValue('Launch Vehicle') < 2.5, 50.0, 20.0))"
+        },
+        {
+          "Name": "Vehicle Range",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 10500, if(PropertyValue('Launch Vehicle') < 2.5, 14000, 18000))"
+        },
+        {
+          "Name": "Vehicle Exhaust Velocity",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 2.5, 3615, 4462)"
+        },
+        {
+          "Name": "Pad Volume",
+          "Units": "m^3",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 30000, if(PropertyValue('Launch Vehicle') < 2.5, 22500, 15000))"
+        },
+        {
+          "Name": "Size",
+          "Units": "m^3",
+          "DescriptionFormula": "'(Volume) 10000 m3 of control, fuel farm and cargo halls, and a lot for each pad.'",
+          "GuiHint": "None",
+          "PropertyFormula": "10000 + PropertyValue('Launch Pads') * PropertyValue('Pad Volume')"
         },
         {
           "Name": "Transfer Rate",
           "Better": "Higher",
           "Units": "kg/s",
-          "DescriptionFormula": "'The rate at which cargo can be loaded an unloaded from this facility to a target'",
+          "DescriptionFormula": "'Cargo the pads move a second: a payload from each pad every turnaround, an hour at first. Construction Automation (faster handling) shortens the turnaround.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.00075 * (PropertyValue('Size') * 0.5 + PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
+          "PropertyFormula": "PropertyValue('Launch Pads') * PropertyValue('Vehicle Payload') * 1000 / (3600 * (0.5 + 0.5 * TechData('tech-construction-automation')))"
         },
         {
           "Name": "Transfer Range",
           "Better": "Higher",
-          "DescriptionFormula": "'How much deltaV can the shuttles housed by this facility expend to get a cargo load to a target'",
+          "Units": "m/s",
+          "DescriptionFormula": "'Delta-v from the ground to a ship in orbit the launch vehicles can make, the climb to orbit included (about 9400 m/s to low orbit round Earth, 4600 round Mars, 1900 off Luna). Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption raise it.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1.0 * (PropertyValue('Size') * 0.5 - PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
+          "PropertyFormula": "PropertyValue('Vehicle Range') * (PropertyValue('Vehicle Exhaust Velocity') + TechData('tech-conventional-engine-exhaust-velocity')) / PropertyValue('Vehicle Exhaust Velocity') / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "DBArgsXfer",
@@ -793,7 +824,7 @@
       "UniqueID": "cargo-Shuttlebay",
       "Name": "Cargo Shuttlebay",
       "Formulas": {
-        "Description": "A shuttlebay across the ship carrying its own cargo shuttles, a shuttle-sized armoured door for each shuttle position on each side, for moving cargo and fuel to and from other ships and colonies. Shuttle Count sets how many shuttles (the rate and the bay's size); Shuttle Class sets which: 1 Light (3 t payload, 500 m/s), 2 Standard (10 t, 1500 m/s), 3 Long-range (12 t, 3000 m/s; needs Composite Materials). The shuttles are chemical rockets (Chemical Rocketry): Rocket Engine Exhaust Velocity lengthens their reach, Rocket Engine Fuel Consumption and Construction Automation shorten their round trips. Composite Materials also lightens the bay and the shuttles by 15%.",
+        "Description": "A shuttlebay across the ship carrying its own cargo shuttles, a shuttle-sized armoured door for each shuttle position on each side, for moving cargo and fuel to and from other ships and colonies. Shuttle Count sets how many shuttles (the rate and the bay's size); Shuttle Class sets which: Light (3 t payload, 500 m/s), Standard (10 t, 1500 m/s), Long-range (12 t, 3000 m/s; needs Composite Materials), or Drop shuttle (aerobraking, 8 t): one way down onto a world with an atmosphere, nothing comes back up. Lifting cargo off the surface of a world with an atmosphere, or one that takes more than 2.5 km/s to reach orbit, needs a Spaceport on that colony. The shuttles are chemical rockets (Chemical Rocketry): Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption lengthen their reach, Construction Automation shortens their round trips. Composite Materials also lightens the bay and the shuttles by 15%.",
         "Mass": "1.5 * PropertyValue('Bay Volume') * PropertyValue('Composite Factor') + PropertyValue('Door Count') * PropertyValue('Door Width') * PropertyValue('Door Height') * 20 + PropertyValue('Shuttle Count') * PropertyValue('Shuttle Dry Mass') * 1000 * PropertyValue('Composite Factor') * 1.10",
         "Volume": "PropertyValue('Bay Volume')",
         "HTK": "0.5",
@@ -921,15 +952,15 @@
           "MaxFormula": "60",
           "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "2"
+          "PropertyFormula": "1"
         },
         {
           "Name": "Shuttle Class",
-          "DescriptionFormula": "'Which shuttles: 1 Light (1.6 t dry, 3 t payload, 500 m/s, 5.0 x 2.4 x 2.0 m), 2 Standard (4.5 t, 10 t, 1500 m/s, 8.0 x 3.6 x 3.0 m), 3 Long-range (10 t, 12 t, 3000 m/s, 12.0 x 4.5 x 4.0 m, hydrolox; needs Composite Materials).'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "DataDict": {},
+          "DescriptionFormula": "'Which shuttles. Drop shuttle (aerobraking): 2 t dry, 8 t payload, 6.0 x 3.0 x 2.6 m, a heat-shielded glider that only goes down, onto a world with an atmosphere, from up to 1500 m/s of deorbit burn; it cannot lift anything back up or work between ships. Light: 1.6 t dry, 3 t payload, 500 m/s, 5.0 x 2.4 x 2.0 m. Standard: 4.5 t, 10 t, 1500 m/s, 8.0 x 3.6 x 3.0 m. Long-range: 10 t, 12 t, 3000 m/s, 12.0 x 4.5 x 4.0 m, hydrolox; needs Composite Materials.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "Pulsar4X.Storage.ShuttleClass",
           "MaxFormula": "if(TechLevel('tech-composite-materials') > 0, 3, 2)",
-          "MinFormula": "1",
+          "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "2"
         },
@@ -937,20 +968,20 @@
           "Name": "Shuttle Dry Mass",
           "Units": "t",
           "DescriptionFormula": "'Each shuttle, empty: carried dry, its propellant not modelled.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 1.6, if(PropertyValue('Shuttle Class') < 2.5, 4.5, 10.0))"
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 2.0, if(PropertyValue('Shuttle Class') < 1.5, 1.6, if(PropertyValue('Shuttle Class') < 2.5, 4.5, 10.0)))"
         },
         {
           "Name": "Shuttle Payload",
           "Units": "t",
           "DescriptionFormula": "'Cargo one shuttle carries each round trip.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 3.0, if(PropertyValue('Shuttle Class') < 2.5, 10.0, 12.0))"
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 8.0, if(PropertyValue('Shuttle Class') < 1.5, 3.0, if(PropertyValue('Shuttle Class') < 2.5, 10.0, 12.0)))"
         },
         {
           "Name": "Class Range",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 500, if(PropertyValue('Shuttle Class') < 2.5, 1500, 3000))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 1500, if(PropertyValue('Shuttle Class') < 1.5, 500, if(PropertyValue('Shuttle Class') < 2.5, 1500, 3000)))"
         },
         {
           "Name": "Shuttle Exhaust Velocity",
@@ -961,40 +992,40 @@
           "Name": "Shuttle Length",
           "Units": "m",
           "DescriptionFormula": "'Each shuttle, nose to tail: it lies across the ship, nose inboard, so its tail faces its door.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 5.0, if(PropertyValue('Shuttle Class') < 2.5, 8.0, 12.0))"
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 6.0, if(PropertyValue('Shuttle Class') < 1.5, 5.0, if(PropertyValue('Shuttle Class') < 2.5, 8.0, 12.0)))"
         },
         {
           "Name": "Shuttle Width",
           "Units": "m",
           "DescriptionFormula": "'Each shuttle, across its wings: along the ship in the bay.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 2.4, if(PropertyValue('Shuttle Class') < 2.5, 3.6, 4.5))"
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 3.0, if(PropertyValue('Shuttle Class') < 1.5, 2.4, if(PropertyValue('Shuttle Class') < 2.5, 3.6, 4.5)))"
         },
         {
           "Name": "Shuttle Height",
           "Units": "m",
           "DescriptionFormula": "'Each shuttle, high.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 2.0, if(PropertyValue('Shuttle Class') < 2.5, 3.0, 4.0))"
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 2.6, if(PropertyValue('Shuttle Class') < 1.5, 2.0, if(PropertyValue('Shuttle Class') < 2.5, 3.0, 4.0)))"
         },
         {
           "Name": "Shuttle Gap",
           "Units": "m",
           "DescriptionFormula": "'Clearance round each shuttle in its cell.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 0.6, if(PropertyValue('Shuttle Class') < 2.5, 0.8, 1.0))"
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 0.6, if(PropertyValue('Shuttle Class') < 1.5, 0.6, if(PropertyValue('Shuttle Class') < 2.5, 0.8, 1.0)))"
         },
         {
           "Name": "Cell Volume",
           "Units": "m^3",
           "DescriptionFormula": "'The room one shuttle takes in the bay: its envelope and the gap round it.'",
-          "GuiHint": "GuiTextDisplay",
+          "GuiHint": "None",
           "PropertyFormula": "(PropertyValue('Shuttle Width') + PropertyValue('Shuttle Gap')) * (PropertyValue('Shuttle Length') + PropertyValue('Shuttle Gap')) * (PropertyValue('Shuttle Height') + PropertyValue('Shuttle Gap'))"
         },
         {
           "Name": "Rows",
-          "DescriptionFormula": "'Rows of shuttles across the ship: 1 under 4 shuttles, else 2 back to back (one to each side's doors).'",
+          "DescriptionFormula": "'Rows of shuttles across the ship: 1 under 4 shuttles, else 2 back to back (one to the doors on each side).'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "if(PropertyValue('Shuttle Count') < 4, 1, 2)"
         },
@@ -1007,34 +1038,34 @@
         {
           "Name": "Side by Side",
           "DescriptionFormula": "'Shuttles side by side along the ship.'",
-          "GuiHint": "GuiTextDisplay",
+          "GuiHint": "None",
           "PropertyFormula": "Ceiling(PropertyValue('Shuttle Count') * 1.0 / (PropertyValue('Rows') * PropertyValue('Decks')))"
         },
         {
           "Name": "Door Width",
           "Units": "m",
           "DescriptionFormula": "'Each door, along the ship: the shuttle and its clearance.'",
-          "GuiHint": "GuiTextDisplay",
+          "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Shuttle Width') + PropertyValue('Shuttle Gap')"
         },
         {
           "Name": "Door Height",
           "Units": "m",
           "DescriptionFormula": "'Each door, high: the shuttle and its clearance; split across the middle, the top half swings up and the bottom half down.'",
-          "GuiHint": "GuiTextDisplay",
+          "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Shuttle Height') + PropertyValue('Shuttle Gap')"
         },
         {
           "Name": "Door Count",
           "DescriptionFormula": "'Armoured doors: one per shuttle position on each side, each deck.'",
-          "GuiHint": "GuiTextDisplay",
+          "GuiHint": "None",
           "PropertyFormula": "2 * PropertyValue('Side by Side') * PropertyValue('Decks')"
         },
         {
           "Name": "Bay Volume",
           "Units": "m^3",
           "DescriptionFormula": "'15 m3 of doors, control and airlock, and the shuttle cells taking 60% of the rest.'",
-          "GuiHint": "GuiTextDisplay",
+          "GuiHint": "None",
           "PropertyFormula": "15 + PropertyValue('Shuttle Count') * PropertyValue('Cell Volume') / 0.6"
         },
         {
@@ -1046,22 +1077,22 @@
           "Name": "Transfer Rate",
           "Better": "Higher",
           "Units": "kg/s",
-          "DescriptionFormula": "'Cargo the shuttles move a second: their payloads every round trip, an hour at first. Construction Automation (faster handling) and Rocket Engine Fuel Consumption (quicker burns) shorten the trip.'",
+          "DescriptionFormula": "'Cargo the shuttles move a second: their payloads every round trip, an hour at first. Construction Automation (faster handling) shortens the trip.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Shuttle Count') * PropertyValue('Shuttle Payload') * 1000 / (3600 * (0.5 + 0.5 * TechData('tech-construction-automation')) * TechData('tech-conventional-engine-fuel-consumption'))"
+          "PropertyFormula": "PropertyValue('Shuttle Count') * PropertyValue('Shuttle Payload') * 1000 / (3600 * (0.5 + 0.5 * TechData('tech-construction-automation')))"
         },
         {
           "Name": "Transfer Range",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Delta-v between the two ends the shuttles can bridge. Rocket Engine Exhaust Velocity raises it in step with their exhaust velocity (3615 m/s methalox, 4462 m/s hydrolox for Long-range).'",
+          "DescriptionFormula": "'Delta-v between the two ends the shuttles can bridge. Rocket Engine Exhaust Velocity raises it in step with their exhaust velocity (3615 m/s methalox, 4462 m/s hydrolox for Long-range), and Rocket Engine Fuel Consumption raises it as it cuts the propellant a burn takes. For drop shuttles it is the deorbit burn they can make; the atmosphere does the rest.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Class Range') * (PropertyValue('Shuttle Exhaust Velocity') + TechData('tech-conventional-engine-exhaust-velocity')) / PropertyValue('Shuttle Exhaust Velocity')"
+          "PropertyFormula": "PropertyValue('Class Range') * (PropertyValue('Shuttle Exhaust Velocity') + TechData('tech-conventional-engine-exhaust-velocity')) / PropertyValue('Shuttle Exhaust Velocity') / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'), if(PropertyValue('Shuttle Class') < 0.5, 1.0, 0.0))",
           "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         }
       ]

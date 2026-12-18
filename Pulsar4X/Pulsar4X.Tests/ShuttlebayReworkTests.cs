@@ -98,9 +98,11 @@ public class ShuttlebayReworkTests
 
         Assert.That(Display(bay, "Rows"), Is.EqualTo(rows));
         Assert.That(Display(bay, "Decks"), Is.EqualTo(decks));
-        Assert.That(Display(bay, "Side by Side"), Is.EqualTo(side));
-        Assert.That(Display(bay, "Door Width"), Is.EqualTo(doorW).Within(1e-9));
-        Assert.That(Display(bay, "Door Height"), Is.EqualTo(doorH).Within(1e-9));
+        // Spaceport rework 1219: side by side and the door size are no longer shown; the pack works them out the same way.
+        var pack = ShuttlebayPack.Of(bay)!;
+        Assert.That(pack.SideBySide, Is.EqualTo(side));
+        Assert.That(pack.DoorWidthM, Is.EqualTo(doorW).Within(1e-9));
+        Assert.That(pack.DoorHeightM, Is.EqualTo(doorH).Within(1e-9));
     }
 
     [Test]
@@ -130,14 +132,14 @@ public class ShuttlebayReworkTests
             property.SetMax();
             return property.MaxValue;
         }
-        Assert.That(MaxClass(), Is.EqualTo(2), "without Composite Materials the class slider stops at Standard");
+        Assert.That(MaxClass(), Is.EqualTo(2), "without Composite Materials the class dropdown stops at Standard");
 
         Research("tech-composite-materials", 1);
         var light = Bay(2, 1);
         var longRange = Bay(4, 3);
         Assert.That(MaxClass(), Is.EqualTo(3), "Composite Materials opens Long-range");
-        Assert.That(Display(longRange, "Door Width"), Is.EqualTo(5.5).Within(1e-9));
-        Assert.That(Display(longRange, "Door Height"), Is.EqualTo(5.0).Within(1e-9));
+        Assert.That(ShuttlebayPack.Of(longRange)!.DoorWidthM, Is.EqualTo(5.5).Within(1e-9));
+        Assert.That(ShuttlebayPack.Of(longRange)!.DoorHeightM, Is.EqualTo(5.0).Within(1e-9));
         var transfer = longRange.GetAttribute<CargoTransferAtb>();
         Assert.That(transfer.TransferRange_ms, Is.EqualTo(3000).Within(1e-6));
         Assert.That(transfer.TransferRate_kgs, Is.EqualTo(4 * 12000 / 3600.0).Within(1e-6));
@@ -148,7 +150,7 @@ public class ShuttlebayReworkTests
     }
 
     [Test]
-    public void TechScaling_ConstructionAutomation_FuelConsumption_ExhaustVelocity()
+    public void TechScaling_ConstructionAutomation_FuelConsumptionAndExhaustVelocityRaiseRange()
     {
         var baseline = Bay(6, 2).GetAttribute<CargoTransferAtb>();
 
@@ -162,8 +164,10 @@ public class ShuttlebayReworkTests
         Research("tech-conventional-engine-fuel-consumption", 20);
         Research("tech-conventional-engine-exhaust-velocity", 10);
         var tuned = Bay(6, 2).GetAttribute<CargoTransferAtb>();
-        Assert.That(tuned.TransferRate_kgs, Is.EqualTo(60000 / (3600 * (0.5 + 0.5 * ca) * 0.8)).Within(1e-6), "fuel consumption level 20: trips x0.8");
-        Assert.That(tuned.TransferRange_ms, Is.EqualTo(1500 * (3615 + 1000) / 3615.0).Within(1e-6), "exhaust velocity +1000 m/s on methalox");
+        Assert.That(tuned.TransferRate_kgs, Is.EqualTo(60000 / (3600 * (0.5 + 0.5 * ca))).Within(1e-6),
+            "spaceport rework 1219: fuel consumption no longer shortens the round trip");
+        Assert.That(tuned.TransferRange_ms, Is.EqualTo(1500 * (3615 + 1000) / 3615.0 / 0.8).Within(1e-6),
+            "exhaust velocity +1000 m/s on methalox, and fuel consumption level 20 (x0.8 propellant) lengthens the reach");
         Assert.That(tuned.TransferRange_ms, Is.GreaterThan(baseline.TransferRange_ms));
     }
 

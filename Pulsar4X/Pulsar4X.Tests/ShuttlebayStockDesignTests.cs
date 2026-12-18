@@ -60,7 +60,7 @@ public class ShuttlebayStockDesignTests
         }
         var (rate, range) = StorageSpaceProcessor.CalcRateAndRange(design);
         var bay = design.Components.Where(c => c.design.HasAttribute<CargoTransferAtb>()).ToList();
-        int shuttles = bay.Sum(c => (int)Math.Round(c.design.DisplayProperties.GetValueOrDefault("Side by Side") > 0
+        int shuttles = bay.Sum(c => (int)Math.Round(c.design.DisplayProperties.GetValueOrDefault("Rows") > 0
             ? Convert.ToDouble(c.design.TemplatePropertyValues.First(p => p.propName == "Shuttle Count").propValue) * c.count : 0));
         return (dry, dv, ShipCrew.PartCrew(design.Components), ShipCrew.Berths(design.Components), rate, range, shuttles,
             string.Join(",", bay.Select(c => c.design.UniqueID)));
