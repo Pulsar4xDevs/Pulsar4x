@@ -54,16 +54,16 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>A glow part's colour and opacity.</summary>
         public static (float R, float G, float B, float A) GlowColour(byte part) => part switch
         {
-            ReentryCore => (1f, 0.92f, 0.65f, 0.9f),
+            ReentryCore => (1f, 0.92f, 0.65f, 0.85f),
             Retro => (0.72f, 0.86f, 1f, 0.85f),
-            _ => (1f, 0.42f, 0.10f, 0.6f),
+            _ => (1f, 0.45f, 0.12f, 0.38f),
         };
 
         /// <summary>A drop pod's real length (heat shield across), metres.</summary>
         public const double LengthM = 2.6;
 
         /// <summary>The least a pod is drawn on screen, pixels.</summary>
-        public const double MinPx = 16;
+        public const double MinPx = 24;
 
         /// <summary>
         /// Pods are drawn only when the planet's surface is at least this far from the ship on screen (pixels): closer than that the
@@ -76,6 +76,16 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>How far out of the hatch the push takes a pod, in pod lengths.</summary>
         public const double EjectLengths = 3;
+
+        /// <summary>How far apart pods come down, at most, as a share of the fall's height either side of the straight line.</summary>
+        public const double SpreadShare = 0.18;
+
+        /// <summary>Pod <paramref name="pod"/>'s side of the line down (-1..1), the same each time: the pods of a drop fan out.</summary>
+        public static double Spread(int pod)
+        {
+            double golden = pod * 0.6180339887;
+            return 2 * (golden - Math.Floor(golden)) - 1;
+        }
 
         /// <summary>Share of the fall at the end over which the pod shrinks away into the air or onto the ground.</summary>
         public const double FadeShare = 0.08;
@@ -104,7 +114,7 @@ namespace Pulsar4X.Client.Rendering
         /// </summary>
         public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Heading, double Size, double Glow) Pose(double fall,
             (double X, double Y, double Z) hatch, (double X, double Y, double Z) outward, (double X, double Y, double Z) planet, double radiusM,
-            double lengthM)
+            double lengthM, double spread = 0)
         {
             fall = Math.Clamp(fall, 0, 1);
             var pushed = Add(hatch, Scale(outward, EjectLengths * lengthM));
@@ -121,10 +131,14 @@ namespace Pulsar4X.Client.Rendering
                 return (Lerp(hatch, pushed, Ease(t)), Unit(Lerp(outward, down, Smooth(t)), down), 1, 0);
             }
             double u = (fall - EjectShare) / (1 - EjectShare);
-            // Slow off the ship, ever faster toward the planet (a fall, not a cruise).
-            var at = Lerp(pushed, ground, u * u);
+            // Slow off the ship, ever faster toward the planet (a fall, not a cruise); each pod drifts to its own side of the line
+            // (spread, -1..1) as it goes, so they come down apart, not in single file.
+            double along = Math.Pow(u, 1.6);
+            var side = Unit((-down.Y, down.X, 0), (0, 1, 0));
+            double drift = spread * Math.Max(4 * lengthM, SpreadShare * (distance - radiusM)) * Smooth(u * 1.5);
+            var at = Add(Lerp(pushed, ground, along), Scale(side, drift));
             double size = fall > 1 - FadeShare ? Math.Clamp((1 - fall) / FadeShare, 0, 1) : 1;
-            double glow = Smooth((u - 0.5) / 0.4);
+            double glow = Smooth((u - 0.55) / 0.35);
             return (at, down, size, glow);
         }
 
@@ -143,7 +157,7 @@ namespace Pulsar4X.Client.Rendering
                     continue;
                 // Pods leave a little apart along the hatch, so a quick stream is not one blob.
                 var from = Add(hatch, (0, 0, ((i % 3) - 1) * 0.4 * lengthM));
-                var (at, heading, size, glow) = Pose(fall, from, outward, planet, stream.PlanetRadiusM, lengthM);
+                var (at, heading, size, glow) = Pose(fall, from, outward, planet, stream.PlanetRadiusM, lengthM, Spread(i));
                 if (size <= 0.02)
                     continue;
                 double scale = lengthM * size;
@@ -204,11 +218,11 @@ namespace Pulsar4X.Client.Rendering
         {
             var b = new ModelMeshBuilder();
             double g = Math.Clamp(glow, 0, 1);
-            // The shock layer ahead of the shield.
-            b.Revolve(new[] { 0.40, 0.50 + 0.12 * g, 0.56 + 0.20 * g }, new[] { 0.55 + 0.05 * g, 0.40, 0.0 }, ReentryCore);
-            // The wake, from the shield's rim back past the canister.
-            double tail = 0.9 + 3.2 * g;
-            b.Revolve(new[] { 0.30, -0.2, -0.2 - 0.5 * tail, -0.2 - tail }, new[] { 0.56 + 0.08 * g, 0.50, 0.30 * (0.5 + 0.5 * g), 0.0 }, ReentryOuter);
+            // The shock layer: a hot rounded cap over the shield.
+            b.Revolve(new[] { 0.36, 0.46, 0.50 + 0.04 * g, 0.52 + 0.05 * g }, new[] { 0.56 + 0.06 * g, 0.50 + 0.04 * g, 0.32, 0.0 }, ReentryCore);
+            // The wake, from the shield's rim back past the canister, longer as it heats up.
+            double tail = 0.6 + 1.6 * g;
+            b.Revolve(new[] { 0.34, -0.1, -0.1 - 0.5 * tail, -0.1 - tail }, new[] { 0.60 + 0.08 * g, 0.52, 0.32, 0.0 }, ReentryOuter);
             return b.ToMesh();
         }
 
@@ -217,9 +231,9 @@ namespace Pulsar4X.Client.Rendering
         {
             var b = new ModelMeshBuilder();
             double g = Math.Clamp(glow, 0, 1);
-            double length = 0.5 + 2.0 * g;
-            foreach (double y in new[] { 0.22, -0.22 })
-                b.RevolveAlong(0.40, y, 0, 1, 0, 0, new[] { 0, 0.15 * length, length }, new[] { 0.07, 0.12, 0.0 }, Retro);
+            double length = 0.3 + 1.0 * g;
+            foreach (double y in new[] { 0.24, -0.24 })
+                b.RevolveAlong(0.36, y, 0, 1, 0, 0, new[] { 0, 0.2 * length, length }, new[] { 0.08, 0.15, 0.0 }, Retro);
             return b.ToMesh();
         }
 

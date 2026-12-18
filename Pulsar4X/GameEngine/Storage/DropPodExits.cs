@@ -154,17 +154,16 @@ public class DropPodDropsDB : BaseDataBlob
         public bool Done => Progress >= 1;
 
         /// <summary>
-        /// The drop's time, seconds: start to finish once done; while it runs the time so far over the progress once that says much
-        /// (past 2 %), else the first guess.
+        /// The drop's time, seconds: start to finish once done; while it runs the first guess at its rate, or longer when the time so
+        /// far over the progress (past 2 %) says so.
         /// </summary>
         public double DurationS()
         {
             double sofar = Math.Max(0, (LastAt - StartedAt).TotalSeconds);
             if (Done)
                 return sofar;
-            if (Progress >= 0.02)
-                return sofar / Progress;
-            return double.IsFinite(EstimateS) ? Math.Max(EstimateS, sofar) : sofar;
+            double estimate = double.IsFinite(EstimateS) ? EstimateS : 0;
+            return Math.Max(estimate, Progress >= 0.02 ? sofar / Progress : sofar);
         }
     }
 

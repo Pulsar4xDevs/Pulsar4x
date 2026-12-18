@@ -441,16 +441,21 @@ public class PrefabDropPodTests
         var outward = (0.0, 1.0, 0.0);
         var planet = (0.0, 3_640_000.0, 0.0);
         const double radius = 3_390_000, length = 2.6;
-        double last = double.MaxValue;
-        for (double f = 0; f < 1; f += 0.01)
+        foreach (int pod in new[] { 0, 1, 2 })
         {
-            var (at, heading, size, _) = Pulsar4X.Client.Rendering.DropPodCapsule.Pose(f, hatch, outward, planet, radius, length);
-            double toPlanet = Math.Sqrt(at.X * at.X + (planet.Item2 - at.Y) * (planet.Item2 - at.Y) + at.Z * at.Z);
-            Assert.That(toPlanet, Is.LessThanOrEqualTo(last + 1e-6), $"at {f:0.00} it only ever gets nearer the planet");
-            Assert.That(toPlanet, Is.GreaterThanOrEqualTo(radius - 1e-3), "never inside the planet");
-            Assert.That(heading.Y, Is.GreaterThan(0), "heading away from the ship, toward the planet");
-            last = toPlanet;
-            Assert.That(size, Is.InRange(0.0, 1.0));
+            double spread = Pulsar4X.Client.Rendering.DropPodCapsule.Spread(pod);
+            Assert.That(spread, Is.InRange(-1.0, 1.0));
+            double last = double.MaxValue;
+            for (double f = 0; f < 1; f += 0.01)
+            {
+                var (at, heading, size, _) = Pulsar4X.Client.Rendering.DropPodCapsule.Pose(f, hatch, outward, planet, radius, length, spread);
+                double toPlanet = Math.Sqrt(at.X * at.X + (planet.Item2 - at.Y) * (planet.Item2 - at.Y) + at.Z * at.Z);
+                Assert.That(toPlanet, Is.LessThanOrEqualTo(last + 1e-6), $"at {f:0.00} it only ever gets nearer the planet");
+                Assert.That(toPlanet, Is.GreaterThanOrEqualTo(radius - 1e-3), "never inside the planet");
+                Assert.That(heading.Y, Is.GreaterThan(0), "heading away from the ship, toward the planet");
+                last = toPlanet;
+                Assert.That(size, Is.InRange(0.0, 1.0));
+            }
         }
         var end = Pulsar4X.Client.Rendering.DropPodCapsule.Pose(0.999, hatch, outward, planet, radius, length);
         Assert.That(end.Size, Is.LessThan(0.05), "gone into the air at the end");
