@@ -107,7 +107,8 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
             Vector2 avail = ImGui.GetContentRegionAvail();
             float buttons = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y * 2;
             float footerReserve = _footer == null ? 0f : 140f;
-            float listHeight = Math.Max(120f, avail.Y - buttons - footerReserve);
+            float summaryReserve = ImGui.GetTextLineHeightWithSpacing() * 4;
+            float listHeight = Math.Max(120f, avail.Y - buttons - footerReserve - summaryReserve);
 
             if (ImGui.BeginChild(ChildId, new Vector2(0, listHeight), ImGuiChildFlags.Borders))
             {
@@ -128,8 +129,13 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
                             _selectedId = person.Id;
                         TutorialHighlight.Item("assign-person");
                         bool nameDouble = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
-                        if (ImGui.IsItemHovered() && person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
-                            ImGui.SetTooltip("Currently " + person.AssignmentName + ". Choosing them moves them.");
+                        if (ImGui.IsItemHovered())
+                        {
+                            string summary = Summary(person);
+                            if (person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
+                                summary = "Currently " + person.AssignmentName + ". Choosing them moves them.\n" + summary;
+                            DisplayHelpers.SetTooltipUnformatted(summary);
+                        }
                         if (portraitDouble || nameDouble)
                         {
                             _selectedId = person.Id;
@@ -141,6 +147,20 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
                     {
                         ImGui.PopID();
                     }
+                }
+            }
+            ImGui.EndChild();
+
+            var picked = System.Linq.Enumerable.FirstOrDefault(people, p => p.Id == _selectedId);
+            if (ImGui.BeginChild("##person-assignment-summary", new Vector2(0, summaryReserve)))
+            {
+                if (picked == null)
+                    ImGui.TextDisabled("Pick someone to see their skills. Double-click assigns at once.");
+                else
+                {
+                    ImGui.PushTextWrapPos(0f);
+                    ImGui.TextUnformatted(picked.Name + ": " + Summary(picked).Replace("\n", "; "));
+                    ImGui.PopTextWrapPos();
                 }
             }
             ImGui.EndChild();
@@ -177,6 +197,18 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
 
         if (!IsActive)
             CloseSession();
+    }
+
+    /// <summary>Experience, then each skill's line and each bonus, one per line.</summary>
+    static string Summary(CommanderSnapshot person)
+    {
+        var lines = new List<string> { $"Experience {person.Experience} of {person.ExperienceCap}" };
+        foreach (var skill in person.Skills)
+            lines.Add(string.IsNullOrEmpty(skill.Line) ? skill.Name : skill.Line);
+        foreach (var bonus in person.Bonuses)
+            lines.Add(bonus.Name + " " + (bonus.IsPercentage ? $"{bonus.Value * 100:+0.#;-0.#}%" : $"{bonus.Value:+0.#;-0.#}")
+                + (string.IsNullOrEmpty(bonus.FilterName) ? "" : " (" + bonus.FilterName + ")"));
+        return string.Join("\n", lines);
     }
 
     static string FilterText(byte[] buffer)

@@ -651,9 +651,9 @@ namespace Pulsar4X.Client
             if (colony.GetView<ColonyView>() is { } colonyView)
             {
                 int empty = 0;
-                if (colonyView.AdministratorId < 0) empty++;
-                if ((colony.GetView<IndustryView>()?.IndustryHeadId ?? 0) < 0) empty++;
-                if (colonyView.MarketHeadId < 0) empty++;
+                if (colonyView.HasAdministrativePost && colonyView.AdministratorId < 0) empty++;
+                if (colony.GetView<IndustryView>() is { IndustryHeadId: < 0 }) empty++;
+                if (colony.GetView<MarketView>() != null && colonyView.MarketHeadId < 0) empty++;
                 string people = empty == 0 ? "all posts held" : empty == 1 ? "1 post empty" : $"{empty} posts empty";
                 if (LinkRow("People", people, empty > 0))
                     PeoplePanel.GetInstance().Open(workforce: false);

@@ -356,6 +356,16 @@ namespace Pulsar4X.Client
             bool open = ImGui.TreeNodeEx($"{label}###nav-{systemId}-{id}", flags);
             if (dim)
                 ImGui.PopStyleColor();
+            string? trouble = owned ? Trouble(e) : null;
+            if (trouble != null)
+            {
+                // A red "!" at the row's right edge; hovering the row says what is wrong.
+                var max = ImGui.GetItemRectMax();
+                var min = ImGui.GetItemRectMin();
+                float width = ImGui.CalcTextSize("!").X;
+                ImGui.GetWindowDrawList().AddText(new System.Numerics.Vector2(max.X - width - 4f, min.Y + (max.Y - min.Y - ImGui.GetTextLineHeight()) * 0.5f),
+                    ImGui.ColorConvertFloat4ToU32(Styles.BadColor), "!");
+            }
 
             switch (e.Kind)
             {
@@ -373,7 +383,7 @@ namespace Pulsar4X.Client
                 _uiState.RequestMapContextMenu(id);
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Tooltip(e));
+                ImGui.SetTooltip(trouble == null ? Tooltip(e) : Tooltip(e) + "\n" + trouble);
 
             if (open && hasChildren)
             {
@@ -383,6 +393,22 @@ namespace Pulsar4X.Client
         }
 
         private static bool IsSelected(EntitySnapshot e) => _uiState.LastClickedEntity?.Id == e.Id;
+
+        /// <summary>What is wrong with a colony or ship of yours, one line each, or null when nothing is: short of food, water or power.</summary>
+        private static string? Trouble(EntitySnapshot e)
+        {
+            var lines = new List<string>();
+            if (e.GetView<ColonyNeedsView>() is { } needs)
+            {
+                if (needs.FoodShort) lines.Add("Short of food");
+                if (needs.WaterShort) lines.Add("Short of water");
+            }
+            if (e.GetView<ColonyPowerView>() is { } colonyPower && colonyPower.Demand_kW > colonyPower.Generation_kW)
+                lines.Add("Short of power");
+            if (e.GetView<ShipPowerView>() is { } shipPower && shipPower.Demand_kW > shipPower.Generation_kW)
+                lines.Add("Short of power");
+            return lines.Count == 0 ? null : string.Join("\n", lines);
+        }
 
         private static string Tooltip(EntitySnapshot e)
         {

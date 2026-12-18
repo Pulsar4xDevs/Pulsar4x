@@ -2396,40 +2396,60 @@ namespace Pulsar4X.Client
             ImGui.TextWrapped("Top of the list ships first. Up and down change the priority.");
             // Built obsolete crates at the source may ship, with the amber warning; new ones are never built.
             var cratesInStock = ObsoleteDesignUi.CratesAtSource(pickedSource);
-            for(int i = 0; i < bootList.Entries.Count; i++)
+            if(bootList.Entries.Count > 0 && ImGui.BeginTable("##fleet-bootstrap-crates", 3,
+                ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
             {
-                var entry = bootList.Entries[i];
-                string id = entry.DesignId;
-                bool entryObsolete = designs.Designs.Any(d => d.Id == id && d.IsObsolete);
-                if(entryObsolete)
-                    ImGui.TextColored(PowerRing.PartialColour, (i + 1) + ". " + ObsoleteDesignUi.Label(entry.Name, true));
-                else
-                    ImGui.Text((i + 1) + ". " + entry.Name);
-                if(entryObsolete && ImGui.IsItemHovered())
-                    ImGui.SetTooltip(ObsoleteDesignUi.InStockWarning);
-                ImGui.SameLine();
-                int count = entry.Count;
-                ImGui.SetNextItemWidth(110);
-                if(ImGui.InputInt("###fleet-bootstrap-count-" + id, ref count))
-                    bootList.SetCount(i, count);
-                ImGui.SameLine();
-                if(ImGui.SmallButton("Up###fleet-bootstrap-up-" + id))
+                ImGui.TableSetupColumn("Crate", ImGuiTableColumnFlags.None, 0.55f);
+                ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.WidthFixed, 120f);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("^ v x").X + ImGui.GetStyle().FramePadding.X * 6 + 8f);
+                ImGui.TableHeadersRow();
+                for(int i = 0; i < bootList.Entries.Count; i++)
                 {
-                    bootList.MoveUp(i);
-                    break;
+                    var entry = bootList.Entries[i];
+                    string id = entry.DesignId;
+                    bool entryObsolete = designs.Designs.Any(d => d.Id == id && d.IsObsolete);
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    if(entryObsolete)
+                        ImGui.TextColored(PowerRing.PartialColour, (i + 1) + ". " + ObsoleteDesignUi.Label(entry.Name, true));
+                    else
+                        ImGui.Text((i + 1) + ". " + entry.Name);
+                    if(entryObsolete && ImGui.IsItemHovered())
+                        ImGui.SetTooltip(ObsoleteDesignUi.InStockWarning);
+                    ImGui.TableNextColumn();
+                    int count = entry.Count;
+                    ImGui.SetNextItemWidth(-1);
+                    if(ImGui.InputInt("###fleet-bootstrap-count-" + id, ref count))
+                        bootList.SetCount(i, count);
+                    ImGui.TableNextColumn();
+                    bool changed = false;
+                    if(ImGui.SmallButton("^###fleet-bootstrap-up-" + id))
+                    {
+                        bootList.MoveUp(i);
+                        changed = true;
+                    }
+                    if(ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Ship it earlier");
+                    ImGui.SameLine();
+                    if(!changed && ImGui.SmallButton("v###fleet-bootstrap-down-" + id))
+                    {
+                        bootList.MoveDown(i);
+                        changed = true;
+                    }
+                    if(ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Ship it later");
+                    ImGui.SameLine();
+                    if(!changed && ImGui.SmallButton("x###fleet-bootstrap-remove-" + id))
+                    {
+                        bootList.Remove(i);
+                        changed = true;
+                    }
+                    if(ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Remove from the list");
+                    if(changed)
+                        break;
                 }
-                ImGui.SameLine();
-                if(ImGui.SmallButton("Down###fleet-bootstrap-down-" + id))
-                {
-                    bootList.MoveDown(i);
-                    break;
-                }
-                ImGui.SameLine();
-                if(ImGui.SmallButton("Remove###fleet-bootstrap-remove-" + id))
-                {
-                    bootList.Remove(i);
-                    break;
-                }
+                ImGui.EndTable();
             }
             if(bootList.Entries.Count == 0)
                 ImGui.Text("The list is empty.");
@@ -3968,10 +3988,15 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             bool isTreeOpen = ImGui.TreeNodeEx(name, flags);
             if(ImGui.IsItemHovered())
-                DisplayHelpers.DescriptiveTooltip(name, "Fleet", description);
+                DisplayHelpers.DescriptiveTooltip(name, "Fleet", description + "\nDouble-click to rename.");
 
             if(ImGui.IsItemClicked())
                 SelectFleet(fleet.Id);
+            if(ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            {
+                RenameWindow.GetInstance().SetTarget(fleet.Id, fleet.Name);
+                RenameWindow.GetInstance().SetActive(true);
+            }
             DisplayContextMenu(fleet);
             DisplayDropSource(fleet.Id, name);
             DisplayFleetDropTarget(fleet);
@@ -4479,11 +4504,39 @@ namespace Pulsar4X.Client
                             bool isSelected = selectedOrderIndex == i;
                             string name = Utils.StringFromBytes(orders[i].NameBuffer);
                             if(string.IsNullOrEmpty(name)) name = "<un-named>";
-                            if(ImGui.Selectable((i + 1) + ". " + name, ref isSelected))
+                            float rowButtons = ImGui.CalcTextSize("^v x").X + ImGui.GetStyle().FramePadding.X * 6 + ImGui.GetStyle().ItemSpacing.X * 2;
+                            if(ImGui.Selectable((i + 1) + ". " + name, ref isSelected, ImGuiSelectableFlags.None, new Vector2(Math.Max(1f, ImGui.GetContentRegionAvail().X - rowButtons), 0)))
                             {
                                 selectedOrderIndex = i;
                             }
-                            if(ImGui.BeginPopupContextItem())
+                            ImGui.OpenPopupOnItemClick("##order-menu", ImGuiPopupFlags.MouseButtonRight);
+                            ImGui.SameLine();
+                            if(ImGui.SmallButton("^") && i > 0)
+                            {
+                                (orders[i - 1], orders[i]) = (orders[i], orders[i - 1]);
+                                if(selectedOrderIndex == i) selectedOrderIndex = i - 1;
+                                else if(selectedOrderIndex == i - 1) selectedOrderIndex = i;
+                                standingOrdersDirty = true;
+                            }
+                            ImGui.SameLine();
+                            if(ImGui.SmallButton("v") && i < orders.Count - 1)
+                            {
+                                (orders[i + 1], orders[i]) = (orders[i], orders[i + 1]);
+                                if(selectedOrderIndex == i) selectedOrderIndex = i + 1;
+                                else if(selectedOrderIndex == i + 1) selectedOrderIndex = i;
+                                standingOrdersDirty = true;
+                            }
+                            ImGui.SameLine();
+                            if(ImGui.SmallButton("x"))
+                            {
+                                orders.RemoveAt(i);
+                                if(selectedOrderIndex == i) selectedOrderIndex = -1;
+                                else if(selectedOrderIndex > i) selectedOrderIndex--;
+                                standingOrdersDirty = true;
+                                ImGui.PopID();
+                                break;
+                            }
+                            if(ImGui.BeginPopup("##order-menu"))
                             {
                                 if(i > 0 && ImGui.MenuItem("Move Up"))
                                 {

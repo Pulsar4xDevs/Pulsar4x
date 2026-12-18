@@ -242,7 +242,7 @@ namespace Pulsar4X.Client
                         shortJobs += industry.ProductionLines.Sum(l => l.Jobs.Count(j => j.MissingResources || j.MissingInputs.Count > 0));
                     if (e.Kind == BodyKind.Colony && e.GetView<ColonyView>() is { } colony)
                     {
-                        if (colony.AdministratorId < 0) emptyPosts++;
+                        if (colony.HasAdministrativePost && colony.AdministratorId < 0) emptyPosts++;
                         if (e.GetView<IndustryView>() is { IndustryHeadId: < 0 }) emptyPosts++;
                         if (e.GetView<MarketView>() != null && colony.MarketHeadId < 0) emptyPosts++;
                         if (e.GetView<ColonyNeedsView>() is { FoodShort: true } or { WaterShort: true }) hungry++;

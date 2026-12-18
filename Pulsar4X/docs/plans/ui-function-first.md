@@ -412,6 +412,9 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - The detail pane's Keep button holds it on its entity while others are selected; closing the pane lets it follow again. (The pin icon beside it still pins the camera.)
    - Status strip: "Labs busy/all" (amber with an idle lab), hovering lists what each lab is on, a click opens Research.
    - Log: "Follow selection" (on by default) sets the log's entity filter to the selected colony or ship when it has events, and clears it when it has none.
+   - Fleets & Orders: double-click a fleet in the table to rename it. Standing orders rows have ^ v x inline (the right-click menu stays). The fleet Bootstrap crate list is a table: crate, count, ^ v x. (Folding the plotting tools into Move to is still not done: see the slice 4 note.)
+   - Navigator: a red "!" at the right of a colony or ship of yours that is short of food, water or power; hovering says which. The alerts, the pane's People row and People's Posts now all count an administrator post only where the colony has one, and a market head only where there is a market.
+   - The person chooser (administrator, heads, captains) shows each person's experience, skills and bonuses on hover and under the list for the one picked.
 
 Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.
 
