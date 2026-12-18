@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
@@ -56,7 +57,7 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.SetTooltip(exactBalance);
             // The galaxy's faction is the player's own; NPC factions pay no wages and have no books here.
             Finances.Draw(faction);
-            if (ImGui.CollapsingHeader(AssetsValuationLines.Heading + "###assets-valuation"))
+            if (ImGui.CollapsingHeader(AssetsValuationLines.Heading + "###assets-valuation", ImGuiTreeNodeFlags.DefaultOpen))
             {
                 if (faction.AssetsValuation == null)
                     ImGui.TextDisabled(AssetsValuationLines.Unavailable);
@@ -68,7 +69,12 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             var years = LedgerTree.Build(faction.Transactions);
             if (ImGui.BeginTabBar("LedgerTabs"))
             {
-                if (ImGui.BeginTabItem("Statement"))
+                if (ImGui.BeginTabItem("Transactions"))
+                {
+                    DrawTransactions(faction.Transactions, _uiState.GameClient?.Galaxy.Time.GameDateTime ?? DateTime.MaxValue);
+                    ImGui.EndTabItem();
+                }
+                if (ImGui.BeginTabItem("By month"))
                 {
                     DrawStatement(years);
                     ImGui.EndTabItem();
@@ -81,6 +87,94 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.EndTabBar();
             }
         }
+    }
+
+    enum Period { Days30, Year, All }
+
+    Period _period = Period.Days30;
+    string _search = "";
+
+    /// <summary>
+    /// Every transaction in one table, newest first, for the last 30 days, this calendar year or all time, matching the search
+    /// on description or category; the period's income, spending and net above it.
+    /// </summary>
+    void DrawTransactions(IReadOnlyList<LedgerEntrySnapshot> all, DateTime now)
+    {
+        foreach (var (period, label) in new[] { (Period.Days30, "Last 30 days"), (Period.Year, "This year"), (Period.All, "All") })
+        {
+            if (ImGui.RadioButton(label + "##ledger-period", _period == period))
+                _period = period;
+            ImGui.SameLine();
+        }
+        ImGui.SetNextItemWidth(Math.Min(220f, ImGui.GetContentRegionAvail().X));
+        ImGui.InputTextWithHint("##ledger-search", "Search", ref _search, 64);
+
+        DateTime from = _period switch
+        {
+            Period.Days30 => now.AddDays(-30),
+            Period.Year => new DateTime(now.Year, 1, 1),
+            _ => DateTime.MinValue,
+        };
+        string search = _search.Trim();
+        var rows = all
+            .Where(e => e.Date >= from)
+            .Where(e => search.Length == 0
+                || e.Description.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || e.Category.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .OrderByDescending(e => e.Date)
+            .ToList();
+
+        decimal income = rows.Where(e => e.Amount > 0).Sum(e => e.Amount);
+        decimal spent = rows.Where(e => e.Amount < 0).Sum(e => e.Amount);
+        ImGui.TextUnformatted($"{rows.Count:N0} {(rows.Count == 1 ? "transaction" : "transactions")}   in {LedgerTree.Money(income)}   out {LedgerTree.Money(-spent)}   net ");
+        ImGui.SameLine(0, 0);
+        if (income + spent < 0)
+            Finances.ColouredText(Finances.BannerColour, LedgerTree.Money(income + spent));
+        else
+            ImGui.TextUnformatted(LedgerTree.Money(income + spent));
+
+        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY
+            | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##ledger-rows", 4, flags))
+            return;
+        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableSetupColumn("Date", ImGuiTableColumnFlags.None, 0.16f);
+        ImGui.TableSetupColumn("Category", ImGuiTableColumnFlags.None, 0.18f);
+        ImGui.TableSetupColumn("Description", ImGuiTableColumnFlags.None, 0.48f);
+        ImGui.TableSetupColumn("Amount", ImGuiTableColumnFlags.None, 0.18f);
+        ImGui.TableHeadersRow();
+
+        // Only the rows on screen are drawn; a long ledger stays cheap.
+        unsafe
+        {
+            var clipper = new ImGuiListClipperPtr(ImGuiNative.ImGuiListClipper_ImGuiListClipper());
+            clipper.Begin(rows.Count);
+            while (clipper.Step())
+            {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                {
+                    var entry = rows[i];
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(DateDisplay.FormatDate(entry.Date));
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(entry.Category);
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(entry.Description);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(entry.Count > 1 ? $"{entry.Description} ({entry.Count} trades)" : entry.Description);
+                    ImGui.TableNextColumn();
+                    string amount = LedgerTree.Money(entry.Amount);
+                    if (entry.Amount < 0)
+                        Finances.ColouredText(Finances.BannerColour, amount);
+                    else
+                        ImGui.TextUnformatted(amount);
+                }
+            }
+            clipper.End();
+            clipper.Destroy();
+        }
+        ImGui.EndTable();
     }
 
     /// <summary>The categories and Total in a table (build cost, then market price in brackets; the bank's

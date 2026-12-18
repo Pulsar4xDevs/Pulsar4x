@@ -23,6 +23,7 @@ namespace Pulsar4X.Client
         // Derived lookups, rebuilt only when a new ResearchSnapshot is pushed (reference change).
         private ResearchSnapshot? _research;
         private string[] _categoryNames = Array.Empty<string>();
+        private string _techSearch = "";
         private string[] _categoryIds = Array.Empty<string>();
         private Dictionary<string, TechSnapshot> _techsById = new ();
         private List<TechSnapshot> _researchableTechs = new ();
@@ -92,12 +93,12 @@ namespace Pulsar4X.Client
                         if (!ReferenceEquals(research, _research))
                             RefreshDerivedData(research);
 
-                        // Labs are the faction's researcher entities in the viewed system (the server only
+                        // Labs are the faction's researcher entities in every known system (the server only
                         // projects ResearcherView for the owning faction).
-                        var system = galaxy.GetSystem(_uiState.SelectedStarSystemId);
-                        var labs = system == null
-                            ? new List<EntitySnapshot>()
-                            : system.Entities.Where(e => e.HasView<ResearcherView>()).ToList();
+                        var labs = galaxy.KnownSystems
+                            .SelectMany(k => galaxy.GetSystem(k.SystemId)?.Entities ?? Enumerable.Empty<EntitySnapshot>())
+                            .Where(e => e.HasView<ResearcherView>())
+                            .ToList();
 
                         // Keep the selection valid, defaulting to the first lab so the
                         // window is immediately usable without an extra click.
@@ -125,7 +126,7 @@ namespace Pulsar4X.Client
                             if(selectedLab != null)
                                 DisplayLabDetail(selectedLab, research);
                             else
-                                ImGui.TextColored(Styles.DescriptiveColor, "No research labs in this system.");
+                                ImGui.TextColored(Styles.DescriptiveColor, "No research labs yet.");
                         }
                         ImGui.EndChild();
                     }
@@ -309,7 +310,7 @@ namespace Pulsar4X.Client
             }
             else
             {
-                ImGui.ProgressBar(0f, barSize, "Idle — double click a tech to begin research");
+                ImGui.ProgressBar(0f, barSize, "Idle — queue a tech to begin research");
             }
             ImGui.Spacing();
 
@@ -327,7 +328,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             if(ImGui.BeginChild("AvailableTechs", techsSize, ImGuiChildFlags.Borders))
             {
-                DisplayHelpers.Header("Available Techs", "Double click a tech to add it to this lab's queue");
+                DisplayHelpers.Header("Available Techs", "Queue adds a tech to this lab's queue (double-clicking it does too)");
 
                 var availableSize = ImGui.GetContentRegionAvail();
                 ImGui.SetNextItemWidth(availableSize.X);
@@ -335,6 +336,8 @@ namespace Pulsar4X.Client
                 {
                     RefreshTechs();
                 }
+                ImGui.SetNextItemWidth(availableSize.X);
+                ImGui.InputTextWithHint("##tech-search", "Search techs", ref _techSearch, 64);
                 DisplayTechs(lab.Id);
             }
             ImGui.EndChild();
@@ -344,7 +347,7 @@ namespace Pulsar4X.Client
         {
             if(researcher.TechQueue.Count == 0)
             {
-                ImGui.TextColored(Styles.DescriptiveColor, "Queue is empty. Double click a tech on the right to add it.");
+                ImGui.TextColored(Styles.DescriptiveColor, "Queue is empty. Queue a tech from the list on the right.");
                 return;
             }
 
@@ -385,13 +388,19 @@ namespace Pulsar4X.Client
 
         private void DisplayTechs(int labId)
         {
-            if(ImGui.BeginTable("ResearchableTechs", 1, ImGuiTableFlags.BordersInnerV))
+            string search = _techSearch.Trim();
+            if(ImGui.BeginTable("ResearchableTechs", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
             {
+                ImGui.TableSetupColumn("Tech", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Queue").X + ImGui.GetStyle().FramePadding.X * 2);
                 for (int i = 0; i < _researchableTechs.Count; i++)
                 {
                     var tech = _researchableTechs[i];
+                    if (search.Length > 0 && !tech.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+                        continue;
                     if (tech.ResearchCost > 0) //could happen if bad json data?
                     {
+                        ImGui.TableNextRow();
                         ImGui.TableNextColumn();
 
                         float frac = (float)tech.ResearchProgress / tech.ResearchCost;
@@ -430,6 +439,12 @@ namespace Pulsar4X.Client
                         {
                             SubmitCommand(new AddTechToQueueCommand(labId, tech.Id));
                         }
+
+                        ImGui.TableNextColumn();
+                        if (ImGui.SmallButton("Queue##tech-" + tech.Id))
+                            SubmitCommand(new AddTechToQueueCommand(labId, tech.Id));
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip("Add " + tech.DisplayName + " to this lab's queue");
                     }
                 }
 

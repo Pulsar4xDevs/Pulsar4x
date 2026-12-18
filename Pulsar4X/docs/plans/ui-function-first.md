@@ -345,6 +345,10 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - The bar's Mining & Survey, Power and Defence buttons and the detail pane's Mining, Power and ship Defence rows open these panels. Colony Management's tabs for them stay until slice 11.
 
 8. **Research and Finance**.
+   Progress, built 2026-12-17, not played:
+   - Research lists the labs in every known system (it listed only the system on the map). Available techs have a search box and a Queue button on each row (double-click still queues); the empty-queue and idle hints say so.
+   - Finance (the ledger) opens on a Transactions tab: one table, newest first, for the last 30 days, this year or all, with a search on description and category, and the period's count, income, spending and net above it; only the rows on screen are drawn. The Year › Month › Category tree stays as "By month"; Flow is unchanged. Assets valuation starts open.
+
 9. **Design**: the list and wide-mode hosting of the existing designers. Redesigning the designers' insides is a later plan.
 10. **Palette, alerts linked to their fix, pinning.**
 11. **Remove the old windows and the HUD toolbar and Selector.**

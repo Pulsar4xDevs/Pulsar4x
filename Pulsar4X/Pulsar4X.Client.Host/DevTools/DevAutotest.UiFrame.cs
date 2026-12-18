@@ -166,6 +166,16 @@ namespace Pulsar4X.Client
             yield return 3;
             DefencePanel.GetInstance().SetActive(false);
 
+            ResearchWindow.GetInstance().SetActive(true);
+            yield return 30;
+            Shot("20-research");
+            yield return 3;
+            LedgerWindow.GetInstance().SetActive(true);
+            yield return 30;
+            Shot("21-finance");
+            yield return 3;
+            LedgerWindow.GetInstance().SetActive(false);
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }
