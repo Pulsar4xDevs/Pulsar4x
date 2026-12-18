@@ -355,7 +355,7 @@ public class FleetMoveGoodsPlan : IGoalPlanner
             if (!child.HasDataBlob<CargoStorageDB>() || !drive)
                 continue;
             anyCargoHull = true;
-            if (child.GetDataBlob<ShipInfoDB>().CommanderID < 0)
+            if (!CommandGate.TakesLogisticsHandDown(child, managedEntity))
                 continue;
             if (FleetChildDuty.WorkingThisGoal(child, goal) || FleetChildDuty.BusyWithOwnWork(child, goal))
                 continue;

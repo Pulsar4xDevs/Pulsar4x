@@ -340,6 +340,28 @@ public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCo
 public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
+/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge / CIC, or clear the flag seat when
+/// <see cref="CommanderId"/> is negative. Targets the ship or station that carries the Flag Bridge. An officer of any rank may sit;
+/// a rank below the bridge's rating caps the fleet's reach (docs/plans/bridge-levels-review.md).
+/// </summary>
+public sealed record AssignFlagOfficerCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The "Flag Officer fills captains" checkbox on the Flag Bridge of this ship or station (the target). When on, the Flag Officer
+/// fills every empty captain chair under them (the flagship's own and the member ships') from free navy officers, highest rank first.
+/// </summary>
+public sealed record SetFlagAutofillCommand(int TargetEntityId, bool Autofill) : GameCommand(TargetEntityId);
+
+/// <summary>Names an own ship or station with a Flag Bridge as the fleet's HQ (the target is the fleet); a negative id clears it.</summary>
+public sealed record SetFleetHeadquartersCommand(int TargetEntityId, int HeadquartersId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hub-and-spoke logistics: the fleet (the target) runs its freighters between the hub colony and every own colony in its trade reach.
+/// A fleet goal: it needs a working Flag Bridge with a Flag Officer.
+/// </summary>
+public sealed record FleetHubAndSpokeCommand(int TargetEntityId, int HubId) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// Seat a civilian as this colony's administrator, or clear the chair when <see cref="CommanderId"/>
 /// is negative. Targets the colony. The chair is the first post at colony level or wider.
 /// A civilian already posted elsewhere leaves that post first. A navy officer or a scientist is rejected.

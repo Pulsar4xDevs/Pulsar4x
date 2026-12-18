@@ -50,8 +50,11 @@ namespace Pulsar4X.Tests
             _epoch = _sys.StarSysDateTime;
         }
 
+        // Reach now comes from the command level (docs/plans/bridge-levels-review.md): a captain is Ship (this body), and a Flag
+        // Bridge with a Flag Officer gives Well, System or Sector. These tests were rewritten from the old bridge-span rules.
+
         [Test]
-        public void Of_NoAdmin_IsBody()
+        public void Of_NoFlagBridge_IsBody()
         {
             var ship = BareShip();
             Assert.AreEqual(CommandSpanKind.Body, CommandSpan.Of(ship));
@@ -61,23 +64,27 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void Of_PlanetSeat_IsWell_SystemSeat_IsSystem()
+        public void Of_FlagBridge_IsItsRating()
         {
             var ship = BareShip();
-            AttachBridge(ship, AdminLevel.Planet);
+            BridgeTestKit.AttachFlagBridge(ship, FlagReach.Well, officerRank: 0);
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Of(ship));
-            AttachBridge(ship, AdminLevel.System);
+            BridgeTestKit.AttachFlagBridge(ship, FlagReach.System, officerRank: 0);
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Of(ship));
+            BridgeTestKit.AttachFlagBridge(ship, FlagReach.Sector, officerRank: 0);
+            Assert.AreEqual(CommandSpanKind.Neighbor, CommandSpan.Of(ship), "Sector surveys the system and one jump");
         }
 
         [Test]
         public void Of_Fleet_UsesFlagshipNotOtherChild()
         {
+            var faction = SpanFaction();
             var flag = BareShip();
             var other = BareShip();
-            AttachBridge(flag, AdminLevel.Planet);
-            AttachBridge(other, AdminLevel.System);
-            var faction = FactionFactory.CreateFaction(Game, "span-" + Guid.NewGuid().ToString("N"));
+            flag.FactionOwnerID = faction.Id;
+            other.FactionOwnerID = faction.Id;
+            BridgeTestKit.AttachFlagBridge(flag, FlagReach.Well);
+            BridgeTestKit.AttachFlagBridge(other, FlagReach.System);
             var fleet = FleetFactory.Create(_sys, faction.Id, "flotilla");
             var fdb = fleet.GetDataBlob<FleetDB>();
             fdb.AddChild(flag);
@@ -87,13 +94,14 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void CreateShip_FromBridgeDesign_SetsSpan()
+        public void CreateShip_FromBridgeDesigns_ShipBridgeAndFlagDeck()
         {
             var faction = FactionFactory.CreateFaction(Game, "span-bp-" + Guid.NewGuid().ToString("N"));
             var info = faction.GetDataBlob<FactionInfoDB>();
             var data = info.Data;
-            if (data.LockedComponentTemplates.ContainsKey("ship-command"))
-                data.Unlock("ship-command");
+            foreach (var template in new[] { "ship-command", "flag-bridge" })
+                if (data.LockedComponentTemplates.ContainsKey(template))
+                    data.Unlock(template);
             if (data.LockedArmor.ContainsKey("plastic-armor"))
                 data.Unlock("plastic-armor");
             foreach (var uniqueId in data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
@@ -101,17 +109,29 @@ namespace Pulsar4X.Tests
             foreach (var id in data.LockedTechs.Keys.ToList())
                 data.Unlock(id);
 
-            var well = ComponentDesignFromJson.Create(faction, data, BridgeBlueprint(
-                "default-design-bridge-well", "Ship Command Bridge", span: 1, consoles: 8));
-            var system = ComponentDesignFromJson.Create(faction, data, BridgeBlueprint(
-                "default-design-bridge-system", "Fleet Command Bridge", span: 2, consoles: 12));
+            var plain = ComponentDesignFromJson.Create(faction, data, Blueprint(
+                "test-ship-bridge", "Ship Command Bridge", "ship-command", "Flag Deck", 0, consoles: 8));
+            var combined = ComponentDesignFromJson.Create(faction, data, Blueprint(
+                "test-fleet-command", "Fleet Command Bridge", "ship-command", "Flag Deck", 2, consoles: 12));
+            var cic = ComponentDesignFromJson.Create(faction, data, Blueprint(
+                "test-cic", "Fleet CIC", "flag-bridge", "Flag Reach", 2, consoles: 8));
+
+            Assert.That(ShipCrew.IsBridge(plain), Is.True);
+            Assert.That(CommandGate.IsFlagBridge(plain), Is.False, "Flag Deck None is a plain Ship Bridge");
+            Assert.That(ShipCrew.IsBridge(combined) && CommandGate.IsFlagBridge(combined), Is.True, "a rated Flag Deck is both");
+            Assert.That(ShipCrew.IsBridge(cic), Is.False, "a CIC is no Ship Bridge");
+            Assert.That(CommandGate.IsFlagBridge(cic), Is.True);
 
             var sol = TestingUtilities.BasicSol(_sys);
-            var wellShip = SpawnWithBridge(faction, info, well, sol, "well-flag");
-            var systemShip = SpawnWithBridge(faction, info, system, sol, "sys-flag");
+            var plainShip = SpawnWith(faction, info, new[] { plain }, sol, "plain");
+            var combinedShip = SpawnWith(faction, info, new[] { combined }, sol, "combined");
+            var cicShip = SpawnWith(faction, info, new[] { plain, cic }, sol, "cic");
 
-            Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Of(wellShip));
-            Assert.AreEqual(CommandSpanKind.System, CommandSpan.Of(systemShip));
+            Assert.AreEqual(CommandSpanKind.Body, CommandSpan.Of(plainShip));
+            Assert.AreEqual(CommandSpanKind.System, CommandSpan.Of(combinedShip));
+            Assert.AreEqual(CommandSpanKind.System, CommandSpan.Of(cicShip));
+            Assert.That(combinedShip.GetDataBlob<FlagBridgeDB>().Rated, Is.EqualTo(FlagReach.System));
+            Assert.That(plainShip.HasDataBlob<FlagBridgeDB>(), Is.False);
         }
 
         [Test]
@@ -172,93 +192,47 @@ namespace Pulsar4X.Tests
             Assert.That(system.Select(e => e.Id), Does.Contain(luna.Id));
         }
 
-        static string Title(int rank) => rank switch { 4 => "Lieutenant Commander", 6 => "Captain", _ => null };
-
         [Test]
-        public void Fix_BridgeLimited_SaysFitABridge()
+        public void Fix_NamesTheFlagBridgeAndRank()
         {
-            var well = CommandSpan.Fix(CommandSpanKind.Body, seated: true, rank: 6, CommandSpanKind.Well, Title);
-            Assert.That(well, Does.Contain("The bridge limits reach."));
-            Assert.That(well, Does.Contain("Fit a Ship Command Bridge"));
-            Assert.That(well, Does.Not.Contain("Seat"));
+            var faction = SpanFaction();
+            var captained = BareShip();
+            captained.FactionOwnerID = faction.Id;
+            BridgeTestKit.SeatCaptain(captained);
+            Assert.That(CommandSpan.Fix(captained, CommandSpanKind.Body), Is.Null, "a captain already covers this body");
+            Assert.That(CommandSpan.Fix(captained, CommandSpanKind.Well), Does.Contain("Flag Bridge / CIC rated Well"));
+            Assert.That(CommandSpan.Fix(captained, CommandSpanKind.System), Does.Contain("rank 6+"));
 
-            var system = CommandSpan.Fix(CommandSpanKind.Well, seated: true, rank: 6, CommandSpanKind.System, Title);
-            Assert.That(system, Does.Contain("Fit a Fleet Command Bridge"));
+            var chairless = BareShip();
+            Assert.That(CommandSpan.Fix(chairless, CommandSpanKind.Well), Does.StartWith("Seat a captain first"));
+
+            var flagship = BareShip();
+            flagship.FactionOwnerID = faction.Id;
+            BridgeTestKit.SeatCaptain(flagship);
+            BridgeTestKit.AttachFlagBridge(flagship, FlagReach.System, officerRank: 3);
+            Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(flagship));
+            Assert.That(CommandSpan.Fix(flagship, CommandSpanKind.System),
+                Is.EqualTo("Reach: Well, limited by Flag Officer rank 3; needs rank 6 for System."));
         }
 
         [Test]
-        public void Fix_RankLimited_SaysWhichRankToSeat()
-        {
-            var well = CommandSpan.Fix(CommandSpanKind.Well, seated: true, rank: 2, CommandSpanKind.Well, Title);
-            Assert.That(well, Does.Contain("The captain's rank limits reach."));
-            Assert.That(well, Does.Contain("rank 4+ (Lieutenant Commander)"));
-            Assert.That(well, Does.Not.Contain("Fit a"));
-
-            var system = CommandSpan.Fix(CommandSpanKind.System, seated: true, rank: 4, CommandSpanKind.System, Title);
-            Assert.That(system, Does.Contain("rank 6+ (Captain)"));
-        }
-
-        [Test]
-        public void Fix_EmptyChair_SaysSeatAnOfficer()
-        {
-            var fix = CommandSpan.Fix(CommandSpanKind.Well, seated: false, rank: 0, CommandSpanKind.Well, Title);
-            Assert.That(fix, Does.StartWith("The chair is empty."));
-            Assert.That(fix, Does.Contain("Seat an officer of rank 4+ (Lieutenant Commander)"));
-            Assert.That(fix, Does.Not.Contain("Fit a"));
-        }
-
-        [Test]
-        public void Fix_BothLimit_NamesBoth_AndNothingWhenReachIsEnough()
-        {
-            var both = CommandSpan.Fix(CommandSpanKind.Body, seated: true, rank: 1, CommandSpanKind.Well, Title);
-            Assert.That(both, Does.Contain("Fit a Ship Command Bridge"));
-            Assert.That(both, Does.Contain("rank 4+"));
-            var emptyBoth = CommandSpan.Fix(CommandSpanKind.Body, seated: false, rank: 0, CommandSpanKind.Well, null);
-            Assert.That(emptyBoth, Does.Contain("empty chair"));
-            Assert.That(emptyBoth, Does.Contain("Seat an officer of rank 4+."));
-
-            Assert.That(CommandSpan.Fix(CommandSpanKind.Well, true, 4, CommandSpanKind.Well, Title), Is.Null);
-            Assert.That(CommandSpan.Fix(CommandSpanKind.System, true, 6, CommandSpanKind.System, Title), Is.Null);
-            Assert.That(CommandSpan.Fix(CommandSpanKind.Body, false, 0, CommandSpanKind.Body, Title), Is.Null);
-        }
-
-        [Test]
-        public void LimiterOf_NamesTheCappingPart()
-        {
-            Assert.That(CommandSpan.LimiterOf(CommandSpanKind.System, true, 6), Is.EqualTo(CommandSpan.SpanLimiter.None));
-            Assert.That(CommandSpan.LimiterOf(CommandSpanKind.Well, true, 6), Is.EqualTo(CommandSpan.SpanLimiter.Bridge));
-            Assert.That(CommandSpan.LimiterOf(CommandSpanKind.System, true, 4), Is.EqualTo(CommandSpan.SpanLimiter.Rank));
-            Assert.That(CommandSpan.LimiterOf(CommandSpanKind.Well, true, 4), Is.EqualTo(CommandSpan.SpanLimiter.Bridge | CommandSpan.SpanLimiter.Rank));
-            Assert.That(CommandSpan.LimiterOf(CommandSpanKind.System, false, 0), Is.EqualTo(CommandSpan.SpanLimiter.EmptyChair));
-            Assert.That(CommandSpan.LimiterOf(CommandSpanKind.Body, false, 0),
-                Is.EqualTo(CommandSpan.SpanLimiter.Bridge | CommandSpan.SpanLimiter.EmptyChair));
-            Assert.That(CommandSpan.LimitClause(CommandSpan.SpanLimiter.Bridge), Is.EqualTo("The bridge limits reach."));
-            Assert.That(CommandSpan.LimitClause(CommandSpan.SpanLimiter.Rank), Is.EqualTo("The captain's rank limits reach."));
-            Assert.That(CommandSpan.LimitClause(CommandSpan.SpanLimiter.EmptyChair), Is.EqualTo("The empty chair limits reach."));
-            Assert.That(CommandSpan.LimitClause(CommandSpan.SpanLimiter.None), Is.Empty);
-        }
-
-        [Test]
-        public void Describe_NamesTheLimitingPart()
+        public void Describe_NamesWhoRunsTheUnitAndTheLimit()
         {
             var ship = BareShip();
-            AttachBridge(ship, AdminLevel.Planet);
-            // The empty chair holds a well bridge back to this ship.
-            Assert.That(CommandSpan.Describe(ship), Does.EndWith("The empty chair limits reach."));
-            Assert.That(CommandSpan.Describe(ship), Does.StartWith("Body. This bridge can cover a well. No officer is seated."));
-            Assert.That(CommandSpan.Fix(ship, CommandSpanKind.Well), Does.Contain("Seat an officer of rank 4+"));
-
-            var plain = BareShip();
-            Assert.That(CommandSpan.Describe(plain), Does.Contain("The bridge and the empty chair limit reach."));
-            Assert.That(CommandSpan.Fix(plain, CommandSpanKind.Well), Does.Contain("Fit a Ship Command Bridge"));
+            Assert.That(CommandSpan.Describe(ship), Is.EqualTo("Helm. Empty chair: plot actions."));
+            BridgeTestKit.SeatCaptain(ship);
+            Assert.That(CommandSpan.Describe(ship), Is.EqualTo("Ship. The captain runs this ship."));
+            BridgeTestKit.AttachFlagBridge(ship, FlagReach.System, officerRank: 4);
+            Assert.That(CommandSpan.Describe(ship), Does.StartWith("Well. Flag Officer"));
+            Assert.That(CommandSpan.Describe(ship), Does.EndWith("limited by Flag Officer rank 4; needs rank 6 for System."));
         }
 
         [Test]
         public void Effective_ShipInFleet_IsCappedByTheFlagship()
         {
             var faction = SpanFaction();
-            var flag = SeatedShip(faction, AdminLevel.Planet, rank: 6);
-            var wide = SeatedShip(faction, AdminLevel.System, rank: 6);
+            var flag = SeatedShip(faction, FlagReach.Well, rank: 6);
+            var wide = SeatedShip(faction, FlagReach.System, rank: 6);
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(wide), "alone, nothing caps it");
 
             var fleet = FleetFactory.Create(_sys, faction.Id, "flotilla");
@@ -269,18 +243,19 @@ namespace Pulsar4X.Tests
 
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(wide));
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(flag));
+            Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(fleet));
         }
 
         [Test]
         public void Effective_ParentCeiling_CapsFlagshipAndSubFleet()
         {
             var faction = SpanFaction();
-            var parentFlag = SeatedShip(faction, AdminLevel.Planet, rank: 6);
+            var parentFlag = SeatedShip(faction, FlagReach.Well, rank: 6);
             var parent = FleetFactory.Create(_sys, faction.Id, "parent");
             parent.GetDataBlob<FleetDB>().AddChild(parentFlag);
             parent.GetDataBlob<FleetDB>().FlagShipID = parentFlag.Id;
 
-            var childFlag = SeatedShip(faction, AdminLevel.System, rank: 6);
+            var childFlag = SeatedShip(faction, FlagReach.System, rank: 6);
             var child = FleetFactory.Create(_sys, faction.Id, "child");
             child.GetDataBlob<FleetDB>().AddChild(childFlag);
             child.GetDataBlob<FleetDB>().FlagShipID = childFlag.Id;
@@ -296,33 +271,53 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void Effective_ParentCeiling_LowRankOfTheParentCaptainCaps()
+        public void Effective_ParentCeiling_LowRankOfTheParentFlagOfficerCaps()
         {
             var faction = SpanFaction();
-            var parentFlag = SeatedShip(faction, AdminLevel.System, rank: 1);
+            var parentFlag = SeatedShip(faction, FlagReach.System, rank: 1);
             var parent = FleetFactory.Create(_sys, faction.Id, "parent");
             parent.GetDataBlob<FleetDB>().AddChild(parentFlag);
             parent.GetDataBlob<FleetDB>().FlagShipID = parentFlag.Id;
 
-            var ship = SeatedShip(faction, AdminLevel.System, rank: 6);
+            var ship = SeatedShip(faction, FlagReach.System, rank: 6);
             parent.GetDataBlob<FleetDB>().AddChild(ship);
 
-            Assert.AreEqual(CommandSpanKind.Body, CommandSpan.Effective(ship));
-            Assert.That(CommandSpan.Describe(ship), Does.Contain("The parent fleet limits reach."));
-            Assert.That(CommandSpan.Fix(ship, CommandSpanKind.Well), Does.Contain("The parent fleet limits reach."));
+            Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(ship));
+            Assert.That(CommandSpan.Describe(ship), Does.Contain("limited by the fleet above"));
+        }
+
+        [Test]
+        public void Effective_FleetWithoutFlag_CapsAtShip_NeverBelow()
+        {
+            var faction = SpanFaction();
+            var flagship = BareShip();
+            flagship.FactionOwnerID = faction.Id; // a Ship Bridge with an empty chair: Helm
+            var fleet = FleetFactory.Create(_sys, faction.Id, "helm");
+            fleet.GetDataBlob<FleetDB>().AddChild(flagship);
+            fleet.GetDataBlob<FleetDB>().FlagShipID = flagship.Id;
+            var wide = SeatedShip(faction, FlagReach.System, rank: 6);
+            var captain = BareShip();
+            captain.FactionOwnerID = faction.Id;
+            BridgeTestKit.SeatCaptain(captain);
+            fleet.GetDataBlob<FleetDB>().AddChild(wide);
+            fleet.GetDataBlob<FleetDB>().AddChild(captain);
+
+            Assert.That(CommandGate.LevelOf(fleet), Is.EqualTo(CommandLevel.Helm));
+            Assert.That(CommandGate.LevelOf(wide), Is.EqualTo(CommandLevel.Ship), "the fleet caps reach at Ship");
+            Assert.That(CommandGate.LevelOf(captain), Is.EqualTo(CommandLevel.Ship), "but never takes a captain below Ship");
         }
 
         [Test]
         public void Effective_FlagshipLessFleet_ImposesNoCeiling_ButItsAncestorsStillCap()
         {
             var faction = SpanFaction();
-            var topFlag = SeatedShip(faction, AdminLevel.Planet, rank: 6);
+            var topFlag = SeatedShip(faction, FlagReach.Well, rank: 6);
             var top = FleetFactory.Create(_sys, faction.Id, "top");
             top.GetDataBlob<FleetDB>().AddChild(topFlag);
             top.GetDataBlob<FleetDB>().FlagShipID = topFlag.Id;
 
             var middle = FleetFactory.Create(_sys, faction.Id, "middle");
-            var leafFlag = SeatedShip(faction, AdminLevel.System, rank: 6);
+            var leafFlag = SeatedShip(faction, FlagReach.System, rank: 6);
             var leaf = FleetFactory.Create(_sys, faction.Id, "leaf");
             leaf.GetDataBlob<FleetDB>().AddChild(leafFlag);
             leaf.GetDataBlob<FleetDB>().FlagShipID = leafFlag.Id;
@@ -340,7 +335,7 @@ namespace Pulsar4X.Tests
         public void Effective_ShipDirectlyInAFlagshipLessFleet_IsNotCapped()
         {
             var faction = SpanFaction();
-            var ship = SeatedShip(faction, AdminLevel.System, rank: 6);
+            var ship = SeatedShip(faction, FlagReach.System, rank: 6);
             var fleet = FleetFactory.Create(_sys, faction.Id, "empty-chair");
             fleet.GetDataBlob<FleetDB>().AddChild(ship);
 
@@ -351,11 +346,11 @@ namespace Pulsar4X.Tests
         public void Effective_CycleInTheFleetTree_Terminates()
         {
             var faction = SpanFaction();
-            var aFlag = SeatedShip(faction, AdminLevel.Planet, rank: 6);
+            var aFlag = SeatedShip(faction, FlagReach.Well, rank: 6);
             var a = FleetFactory.Create(_sys, faction.Id, "a");
             a.GetDataBlob<FleetDB>().AddChild(aFlag);
             a.GetDataBlob<FleetDB>().FlagShipID = aFlag.Id;
-            var bFlag = SeatedShip(faction, AdminLevel.System, rank: 6);
+            var bFlag = SeatedShip(faction, FlagReach.System, rank: 6);
             var b = FleetFactory.Create(_sys, faction.Id, "b");
             b.GetDataBlob<FleetDB>().AddChild(bFlag);
             b.GetDataBlob<FleetDB>().FlagShipID = bFlag.Id;
@@ -368,56 +363,52 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void Effective_Colony_IsNotCappedByAFleet()
+        public void Effective_Colony_KeepsItsAdminOffice()
         {
             var colony = Entity.Create();
             _sys.AddEntity(colony, new BaseDataBlob[] { new NameDB("c") });
-            AttachBridge(colony, AdminLevel.Planet);
+            var admin = new AdminSpaceDB();
+            admin.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.Planet, "admin"));
+            colony.SetDataBlob(admin);
 
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(colony));
-            Assert.AreEqual(CommandSpanKind.System, CommandSpan.ParentCeiling(colony));
+            Assert.AreEqual(CommandLevel.Sector, CommandGate.ParentCeiling(colony));
         }
 
         Entity SpanFaction() => FactionFactory.CreateFaction(Game, "span-" + Guid.NewGuid().ToString("N"));
 
-        Entity SeatedShip(Entity faction, AdminLevel bridge, int rank)
+        /// <summary>A captained ship with its own Flag Bridge and a Flag Officer of <paramref name="rank"/>.</summary>
+        Entity SeatedShip(Entity faction, FlagReach flag, int rank)
         {
             var ship = BareShip();
             ship.FactionOwnerID = faction.Id;
-            AttachBridge(ship, bridge);
-            var officer = CommanderFactory.Create(_sys, faction.Id, new CommanderDB("O", rank, CommanderTypes.Navy));
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            BridgeTestKit.SeatCaptain(ship);
+            BridgeTestKit.AttachFlagBridge(ship, flag, rank);
             return ship;
         }
 
-        static ComponentDesignBlueprint BridgeBlueprint(string id, string name, int span, int consoles)
+        static ComponentDesignBlueprint Blueprint(string id, string name, string template, string flagKey, int flag, int consoles)
         {
             return new ComponentDesignBlueprint
             {
                 UniqueID = id,
                 Name = name,
-                TemplateId = "ship-command",
+                TemplateId = template,
                 Properties = new List<ComponentDesignBlueprint.Property>
                 {
-                    new() { Key = "Command Span", Value = new JValue(span) },
+                    new() { Key = flagKey, Value = new JValue(flag) },
                     new() { Key = "Console Space", Value = new JValue(consoles) },
                 },
             };
         }
 
-        Entity SpawnWithBridge(Entity faction, FactionInfoDB info, Pulsar4X.Components.ComponentDesign bridge, Entity parent, string name)
+        Entity SpawnWith(Entity faction, FactionInfoDB info, Pulsar4X.Components.ComponentDesign[] parts, Entity parent, string name)
         {
             var armor = info.Data.Armor["plastic-armor"];
-            var design = new ShipDesign(info, name, new List<(Pulsar4X.Components.ComponentDesign, int)> { (bridge, 1) }, (armor, 1f));
+            var list = parts.Select(p => (p, 1)).ToList();
+            var design = new ShipDesign(info, name, list, (armor, 1f));
             design.Initialise(info);
             return ShipFactory.CreateShip(design, faction, parent, name);
-        }
-
-        static void AttachBridge(Entity ship, AdminLevel level)
-        {
-            var admin = new AdminSpaceDB();
-            admin.CommanderSeats.Add(new AdminSpaceAbilityState(level, "command-bridge"));
-            ship.SetDataBlob(admin);
         }
 
         Entity BareShip()

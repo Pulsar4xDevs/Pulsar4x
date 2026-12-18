@@ -144,7 +144,8 @@ public class FleetLogisticsTests
             local.Fleet,
             new FleetHaulContractCommand(local.Fleet.Id, local.Source.Id, local.Dest.Id, "iron"));
         Assert.That(rejected.Accepted, Is.False);
-        Assert.That(rejected.RejectionReason, Is.EqualTo("The target is outside this fleet's reach."));
+        // Bridge levels: a fleet with no Flag Bridge runs on its ships' own captains and takes no fleet logistics goal.
+        Assert.That(rejected.RejectionReason, Does.StartWith("No Flag Bridge"));
 
         var world = NewSystem();
         var earth = Body(world.System, world.Star, "Earth", new Vector3(1.5e11, 0, 0));
@@ -224,6 +225,8 @@ public class FleetLogisticsTests
         var admin = new AdminSpaceDB();
         admin.CommanderSeats.Add(new AdminSpaceAbilityState(level, "command-bridge"));
         ship.SetDataBlob(admin);
+        // Bridge levels: reach wider than Ship comes from a Flag Bridge with a Flag Officer (docs/plans/bridge-levels-review.md).
+        BridgeTestKit.FlagForAdminLevel(ship, level);
     }
 
     static void SeatCaptain(Entity ship, int rank = 6)

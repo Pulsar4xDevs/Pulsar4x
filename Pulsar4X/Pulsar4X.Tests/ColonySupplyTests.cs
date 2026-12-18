@@ -327,6 +327,8 @@ public class ColonySupplyTests
         var admin = new AdminSpaceDB();
         admin.CommanderSeats.Add(new AdminSpaceAbilityState(level, "command-bridge"));
         colony.SetDataBlob(admin);
+        // Bridge levels: reach wider than Ship comes from a Flag Bridge with a Flag Officer (docs/plans/bridge-levels-review.md).
+        BridgeTestKit.FlagForAdminLevel(colony, level);
     }
 
     static World NewSystem()

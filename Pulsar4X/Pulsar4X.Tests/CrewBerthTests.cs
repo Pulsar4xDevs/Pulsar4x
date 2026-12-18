@@ -70,7 +70,7 @@ public class CrewBerthTests
     [TestCase(0, 1, 2)]
     public void Bridges_GiveOfficerSlots_NotCrewBunks(int span, int console, int slots)
     {
-        var bridge = Design("ship-command", ("Command Span", span), ("Console Space", console));
+        var bridge = Design("ship-command", ("Flag Deck", span), ("Console Space", console));
         Assert.That(ShipCrew.SlotsPer(bridge), Is.EqualTo(slots), "officer slots: half the console space, at least 2");
         Assert.That(ShipCrew.BerthsPer(bridge), Is.Zero, "a bridge sleeps no crew");
         Assert.That(bridge.HasAttribute<OfficerSlotsAtb>(), Is.True);
@@ -81,7 +81,7 @@ public class CrewBerthTests
     public void OldSavedBridge_WithCrewQuarters_IsReadAsOfficerSlots()
     {
         // A bridge design saved before OfficerSlotsAtb carries CrewQuartersAtb: its berths are officer slots, not crew bunks.
-        var legacy = Design("ship-command", ("Command Span", 1), ("Console Space", 8));
+        var legacy = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
         legacy.AttributesByType.Remove(typeof(OfficerSlotsAtb));
         legacy.AttributesByType[typeof(CrewQuartersAtb)] = new CrewQuartersAtb(4);
         Assert.That(ShipCrew.SlotsPer(legacy), Is.EqualTo(4));
@@ -92,7 +92,7 @@ public class CrewBerthTests
     public void Berths_SumEveryCopy_AndOtherPartsGiveNone()
     {
         var quarters = Design("crew-quarters", ("Berths", 10));
-        var bridge = Design("ship-command", ("Command Span", 1), ("Console Space", 8));
+        var bridge = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
         var bay = Design("ship-construction", ("Size", 1));
         var parts = new List<(ComponentDesign, int)> { (quarters, 3), (bridge, 1), (bay, 2) };
         Assert.That(ShipCrew.BerthsPer(bay), Is.EqualTo(0));
@@ -104,7 +104,7 @@ public class CrewBerthTests
     [Test]
     public void Designer_WarnsWhenBerthsAreShort_AndNotOtherwise()
     {
-        var bridge = Design("ship-command", ("Command Span", 1), ("Console Space", 8));
+        var bridge = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
         var bay = Design("ship-construction", ("Size", 1));
         var quarters = Design("crew-quarters", ("Berths", 10));
         var shortParts = new List<(ComponentDesign, int)> { (bridge, 1), (bay, 1) };
@@ -120,7 +120,7 @@ public class CrewBerthTests
     [Test]
     public void ShipDesign_CarriesItsBerths()
     {
-        var bridge = Design("ship-command", ("Command Span", 0), ("Console Space", 5));
+        var bridge = Design("ship-command", ("Flag Deck", 0), ("Console Space", 5));
         var quarters = Design("crew-quarters", ("Berths", 10));
         Data.Unlock("plastic");
         Data.Unlock("plastic-armor");

@@ -323,11 +323,12 @@ public class OfficersAndSpanTests
     [Test]
     public void Span_ClipsSurveyAndHaul_EmptyChairRejectsMoveGoods_PlotIsNotSpanned()
     {
+        // Rewritten for the bridge levels (docs/plans/bridge-levels-review.md): a captain is Ship level (survey this body,
+        // haul in this well); a Flag Bridge with a Flag Officer widens it, capped at the officer's rank.
         var world = HaulWorld();
         var ship = world.Ship;
         var officer = ship.GetDataBlob<ShipInfoDB>();
 
-        SetBridge(ship, AdminLevel.Ship);
         SetRank(ship, 6);
         Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.Body));
         AssertSurvey(ship, world.Earth, world.Earth.Id);
@@ -335,24 +336,24 @@ public class OfficersAndSpanTests
         Assert.That(toLuna.Accepted, Is.True, toLuna.RejectionReason);
         var mars = Haul(ship, world.EarthOffice, world.MarsOffice);
         Assert.That(mars.Accepted, Is.False);
-        Assert.That(mars.RejectionReason, Is.EqualTo("The target is outside this ship's reach."));
+        Assert.That(mars.RejectionReason, Does.StartWith("The target is outside this ship's reach. Trade reach is this well (Ship)."));
+        Assert.That(mars.RejectionReason, Does.Contain("Flag Bridge"), "the fix names what would widen it");
 
-        SetBridge(ship, AdminLevel.System);
-        SetRank(ship, 1);
-        Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.Body));
-        AssertSurvey(ship, world.Earth, world.Earth.Id);
-        var toLunaAgain = Haul(ship, world.EarthOffice, world.LunaOffice);
-        Assert.That(toLunaAgain.Accepted, Is.True, toLunaAgain.RejectionReason);
-        Assert.That(Haul(ship, world.EarthOffice, world.MarsOffice).Accepted, Is.False);
+        BridgeTestKit.AttachFlagBridge(ship, FlagReach.System, officerRank: 1);
+        Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.Well), "an under-ranked Flag Officer caps it at Well");
+        var inSystemLowRank = Haul(ship, world.EarthOffice, world.MarsOffice);
+        Assert.That(inSystemLowRank.Accepted, Is.True, inSystemLowRank.RejectionReason);
+        var jumpLowRank = Haul(ship, world.EarthOffice, world.NeighborOffice);
+        Assert.That(jumpLowRank.Accepted, Is.False);
+        Assert.That(jumpLowRank.RejectionReason, Does.Contain("limited by Flag Officer rank 1; needs rank 6 for System"));
 
-        SetRank(ship, 6);
+        BridgeTestKit.AttachFlagBridge(ship, FlagReach.System, officerRank: 6);
         Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.System));
         AssertSurvey(ship, world.Star, world.Star.Id, world.Earth.Id, world.Luna.Id, world.Mars.Id);
         var jump = Haul(ship, world.EarthOffice, world.NeighborOffice);
         Assert.That(jump.Accepted, Is.True, jump.RejectionReason);
 
-        SetBridge(ship, AdminLevel.Planet);
-        SetRank(ship, 4);
+        BridgeTestKit.AttachFlagBridge(ship, FlagReach.Well, officerRank: 4);
         Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.Well));
         var well = CommandSpan.Expand(world.Earth, CommandSpan.Effective(ship), _ => true);
         Assert.That(well.Select(body => body.Id), Does.Contain(world.Earth.Id));
@@ -368,7 +369,7 @@ public class OfficersAndSpanTests
             ship,
             new MoveGoodsCommand(ship.Id, world.EarthOffice.Id, world.LunaOffice.Id, new List<CargoTransferItem>()));
         Assert.That(moveGoods.Accepted, Is.False);
-        Assert.That(moveGoods.RejectionReason, Is.EqualTo("This ship has no captain. Plot an action instead."));
+        Assert.That(moveGoods.RejectionReason, Is.EqualTo("Helm: this ship has no captain. Seat a captain, or plot an action instead."));
 
         var plotted = new CommandTranslator(Game).Translate(
             world.Faction,
@@ -382,7 +383,7 @@ public class OfficersAndSpanTests
     }
 
     [Test]
-    public void NewGame_UnlocksTheAcademy_BridgesStayBodyWellSystem()
+    public void NewGame_UnlocksTheAcademy_ShipBridgesAndFlagBridges()
     {
         var modLoader = new ModLoader();
         var store = new ModDataStore();
@@ -416,18 +417,21 @@ public class OfficersAndSpanTests
         // Crew plan phase 2: Earth starts with the academy mounted, so it can train ship crew.
         Assert.That(colony.GetDataBlob<NavalAcademyDB>().Academies.Count, Is.EqualTo(1));
 
-        Assert.That(info.ComponentDesigns["default-design-Cockpit"].GetAttribute<AdminSpaceAtb>().AdminLevel,
-            Is.EqualTo(AdminLevel.Ship));
-        Assert.That(info.ComponentDesigns["default-design-bridge-well"].GetAttribute<AdminSpaceAtb>().AdminLevel,
-            Is.EqualTo(AdminLevel.Planet));
-        Assert.That(info.ComponentDesigns["default-design-bridge-system"].GetAttribute<AdminSpaceAtb>().AdminLevel,
-            Is.EqualTo(AdminLevel.System));
+        // Bridge levels (docs/plans/bridge-levels-review.md): every Ship Bridge seats a captain at Ship; the Fleet Command Bridge
+        // carries a System Flag Deck, and the CIC modules are pure Flag Bridges.
+        foreach (var id in new[] { "default-design-Cockpit", "default-design-bridge-well", "default-design-bridge-system" })
+            Assert.That(info.ComponentDesigns[id].GetAttribute<AdminSpaceAtb>().AdminLevel, Is.EqualTo(AdminLevel.Ship), id);
+        Assert.That(info.ComponentDesigns["default-design-bridge-well"].TryGetAttribute<FlagBridgeAtb>(out var wellFlag) ? wellFlag.Reach : FlagReach.None,
+            Is.EqualTo(FlagReach.None));
+        Assert.That(info.ComponentDesigns["default-design-bridge-system"].GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(FlagReach.System));
+        Assert.That(info.ComponentDesigns["default-design-cic-sector"].GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(FlagReach.Sector));
+        Assert.That(info.ComponentDesigns["default-design-cic-sector"].HasAttribute<AdminSpaceAtb>(), Is.False);
 
         var techs = player.GetDataBlob<FactionTechDB>();
         var bridge = new ComponentDesigner(info.Data.ComponentTemplates["ship-command"], info.Data, techs);
-        var span = bridge.ComponentDesignProperties["Command Span"];
-        Assert.That(Enum.GetNames(span.EnumType), Is.EqualTo(new[] { "Body", "Well", "System" }));
-        Assert.That(span.MaxValue, Is.EqualTo(3));
+        var deck = bridge.ComponentDesignProperties["Flag Deck"];
+        Assert.That(Enum.GetNames(deck.EnumType), Is.EqualTo(new[] { "None", "Well", "System", "Sector" }));
+        Assert.That(deck.MaxValue, Is.EqualTo(3));
 
         var school = new ComponentDesigner(info.Data.ComponentTemplates["naval-academy"], info.Data, techs);
         var size = school.ComponentDesignProperties["Class Size"];
@@ -452,13 +456,6 @@ public class OfficersAndSpanTests
             Game.Factions[ship.FactionOwnerID],
             ship,
             new HaulPairCommand(ship.Id, source.Id, dest.Id, "iron"));
-
-    static void SetBridge(Entity ship, AdminLevel level)
-    {
-        var admin = new AdminSpaceDB();
-        admin.CommanderSeats.Add(new AdminSpaceAbilityState(level, "command-bridge"));
-        ship.SetDataBlob(admin);
-    }
 
     static void SetRank(Entity ship, int rank)
     {
