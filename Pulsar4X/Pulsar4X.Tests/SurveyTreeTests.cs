@@ -328,16 +328,89 @@ public class SurveyTreeTests
     }
 
     [Test]
-    public void ColonyLinksUpToCrustForGroundCrustSurvey()
+    public void InfraLinksUpToCrustForGroundCrustSurvey()
     {
         var locked = GeoSurveyUi.BuildTree(Geo(0), Site());
-        Assert.That(Kind(locked, SurveyTreeIds.Colonize, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
-        var colonized = GeoSurveyUi.BuildTree(Geo(1, cap: 2), Site(colony: true));
-        Assert.That(Kind(colonized, SurveyTreeIds.Colonize, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Open));
-        var surveyed = GeoSurveyUi.BuildTree(Geo(2), Site(colony: true));
-        Assert.That(Kind(surveyed, SurveyTreeIds.Colonize, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Travelled));
+        Assert.That(Kind(locked, SurveyTreeIds.Infra, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
+        var colonyNoInfra = GeoSurveyUi.BuildTree(Geo(1, cap: 2), Site(colony: true));
+        Assert.That(Kind(colonyNoInfra, SurveyTreeIds.Infra, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
+        var infra = GeoSurveyUi.BuildTree(Geo(1, cap: 2), Site(infra: true));
+        Assert.That(Kind(infra, SurveyTreeIds.Infra, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Open));
+        Assert.That(Kind(infra, SurveyTreeIds.Surface, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Open),
+            "ship Crust Surveyor path stays");
+        var surveyed = GeoSurveyUi.BuildTree(Geo(2), Site(infra: true));
+        Assert.That(Kind(surveyed, SurveyTreeIds.Infra, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Travelled));
+        foreach (var tree in new[] { locked, colonyNoInfra, infra, surveyed })
+            Assert.That(tree.Edges, Has.None.Matches<SurveyTreeEdge>(e =>
+                e.FromId == SurveyTreeIds.Colonize && e.ToId == SurveyTreeIds.Crust), "no Colonize → Crust edge");
         var giant = GeoSurveyUi.BuildTree(Geo(1), NoSite());
-        Assert.That(giant.Edges, Has.None.Matches<SurveyTreeEdge>(e => e.FromId == SurveyTreeIds.Colonize));
+        Assert.That(giant.Edges, Has.None.Matches<SurveyTreeEdge>(e => e.ToId == SurveyTreeIds.Crust && e.FromId != SurveyTreeIds.Surface));
+    }
+
+    [Test]
+    public void InfraPieFillsWithBuiltGroundSurveyStations()
+    {
+        var crustMantle = new[] { Layer(DepositLayer.Mantle) };
+        // Level 1: surface surveyed, crust not yet.
+        float Fill(SurveyTreeColony c, GeoSurveyLayerView[] layers, int level = 1)
+            => Node(GeoSurveyUi.BuildTree(Geo(level, layers: layers), c), SurveyTreeIds.Infra).Fill;
+
+        Assert.That(Fill(Site(infra: true), crustMantle), Is.EqualTo(1f / 3f).Within(0.001f), "Infra only, Crust+Mantle body");
+        Assert.That(Fill(new SurveyTreeColony(true, true, true, new[] { "crust" }), crustMantle), Is.EqualTo(2f / 3f).Within(0.001f));
+        Assert.That(Fill(new SurveyTreeColony(true, true, true, new[] { "crust", "mantle" }), crustMantle), Is.EqualTo(1f).Within(0.001f));
+
+        var ocean = new[] { Layer(DepositLayer.Mantle), Layer(DepositLayer.Seabed) };
+        Assert.That(Fill(Site(infra: true), ocean), Is.EqualTo(1f / 4f).Within(0.001f), "ocean world denominator 4");
+        Assert.That(Fill(new SurveyTreeColony(true, true, true, new[] { "crust", "seabed" }), ocean), Is.EqualTo(3f / 4f).Within(0.001f));
+
+        Assert.That(Fill(Site(infra: true), Array.Empty<GeoSurveyLayerView>()), Is.EqualTo(0.5f).Within(0.001f), "Crust-only body");
+        // Stations for layers the body lacks do not count.
+        Assert.That(Fill(new SurveyTreeColony(true, true, true, new[] { "seabed" }), crustMantle), Is.EqualTo(1f / 3f).Within(0.001f));
+
+        var tree = GeoSurveyUi.BuildTree(Geo(1, layers: crustMantle), new SurveyTreeColony(true, true, true, new[] { "crust" }));
+        var tip = Node(tree, SurveyTreeIds.Infra).Tooltip;
+        Assert.That(tip, Does.Contain("Built: Crust Survey Station"));
+        Assert.That(tip, Does.Contain("Missing: Mantle Survey Station"));
+        Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Done));
+        Assert.That(Node(tree, SurveyTreeIds.Mantle).State, Is.EqualTo(SurveyTreeNodeState.Available),
+            "Mantle unlocks as soon as infrastructure is installed");
+
+        var noInfra = GeoSurveyUi.BuildTree(Geo(1, layers: crustMantle), Site(colony: true));
+        Assert.That(Node(noInfra, SurveyTreeIds.Infra).Fill, Is.EqualTo(0f));
+    }
+
+    [Test]
+    public void InfraPieDropsLayersThatAreAlreadySurveyed()
+    {
+        var crustMantle = new[] { Layer(DepositLayer.Mantle) };
+        var infraOnly = Site(infra: true);
+
+        // Crust surveyed (level 2), Mantle not: total 2 (Infra + Mantle station).
+        var crustDone = GeoSurveyUi.BuildTree(Geo(2, layers: crustMantle), infraOnly);
+        Assert.That(Node(crustDone, SurveyTreeIds.Infra).Fill, Is.EqualTo(0.5f).Within(0.001f));
+        Assert.That(Node(crustDone, SurveyTreeIds.Infra).Tooltip, Does.Contain("Missing: Mantle Survey Station"));
+        Assert.That(Node(crustDone, SurveyTreeIds.Infra).Tooltip, Does.Contain("Already surveyed: Crust"));
+        Assert.That(Node(crustDone, SurveyTreeIds.Infra).Tooltip, Does.Not.Contain("Crust Survey Station"));
+        var mantleStation = GeoSurveyUi.BuildTree(Geo(2, layers: crustMantle), new SurveyTreeColony(true, true, true, new[] { "mantle" }));
+        Assert.That(Node(mantleStation, SurveyTreeIds.Infra).Fill, Is.EqualTo(1f).Within(0.001f));
+        // A crust station on an already-surveyed crust adds nothing.
+        var crustStation = GeoSurveyUi.BuildTree(Geo(2, layers: crustMantle), new SurveyTreeColony(true, true, true, new[] { "crust" }));
+        Assert.That(Node(crustStation, SurveyTreeIds.Infra).Fill, Is.EqualTo(0.5f).Within(0.001f));
+
+        // Everything surveyed: total 1, filled 1.
+        var allDone = GeoSurveyUi.BuildTree(
+            Geo(2, layers: new[] { Layer(DepositLayer.Mantle, done: true), Layer(DepositLayer.Seabed, done: true) }), infraOnly);
+        Assert.That(Node(allDone, SurveyTreeIds.Infra).Fill, Is.EqualTo(1f).Within(0.001f));
+        Assert.That(Node(allDone, SurveyTreeIds.Infra).Tooltip, Does.StartWith("Infra\nInstalled"));
+
+        // Ocean world, crust and seabed surveyed, mantle not: total 2.
+        var ocean = GeoSurveyUi.BuildTree(
+            Geo(2, layers: new[] { Layer(DepositLayer.Mantle), Layer(DepositLayer.Seabed, done: true) }), infraOnly);
+        Assert.That(Node(ocean, SurveyTreeIds.Infra).Fill, Is.EqualTo(0.5f).Within(0.001f));
+
+        // Crust-only body with crust surveyed: solid.
+        var crustOnly = GeoSurveyUi.BuildTree(Geo(2), infraOnly);
+        Assert.That(Node(crustOnly, SurveyTreeIds.Infra).Fill, Is.EqualTo(1f).Within(0.001f));
     }
 
     [Test]

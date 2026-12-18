@@ -389,7 +389,8 @@ namespace Pulsar4X.Engine.Api
             (e, f) => ToIntelBookView(e, f),
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<InfrastructureDB>(out var inf)
                 ? new InfrastructureView(inf.CapacityProvided, inf.CapacityRequired, inf.CapacityAvailable, inf.Efficiency,
-                    HasInstalledInfrastructure(e))
+                    HasInstalledInfrastructure(e),
+                    GroundSurveyStationLayers(e))
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var power) ? ToColonyPowerView(power, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ToInstallationsView(ci, e) : null,
@@ -1288,6 +1289,26 @@ namespace Pulsar4X.Engine.Api
             if (power.Battery_kW < -1e-9 && stored > 1e-9)
                 return stored / -power.Battery_kW;
             return null;
+        }
+
+        private static IReadOnlyList<string> GroundSurveyStationLayers(Entity colony)
+        {
+            var layers = new List<string>();
+            if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)
+                && instances.TryGetComponentsByAttribute<Pulsar4X.GeoSurveys.GroundSurveyAtb>(out var stations))
+            {
+                foreach (var instance in stations)
+                {
+                    if (instance.Design.AttributesByType.TryGetValue(typeof(Pulsar4X.GeoSurveys.GroundSurveyAtb), out var atb)
+                        && atb is Pulsar4X.GeoSurveys.GroundSurveyAtb station)
+                    {
+                        string layer = Pulsar4X.GeoSurveys.GeoSurveyLevels.NormalizeLayer(station.Layer);
+                        if (!layers.Contains(layer))
+                            layers.Add(layer);
+                    }
+                }
+            }
+            return layers;
         }
 
         private static bool HasInstalledInfrastructure(Entity colony)

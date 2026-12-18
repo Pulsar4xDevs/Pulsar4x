@@ -771,7 +771,10 @@ public sealed record InfrastructureView(
     double Efficiency,
     /// <summary>True once at least one infrastructure installation is physically present (even if
     /// disabled by environment tolerances) — the colony counts as established.</summary>
-    bool HasInstalledInfrastructure = false) : IComponentView;
+    bool HasInstalledInfrastructure = false,
+    /// <summary>Survey-tree polish 1219: ground survey station layers ("crust", "mantle", "seabed")
+    /// with at least one station physically installed on this colony.</summary>
+    IReadOnlyList<string>? GroundSurveyStationLayers = null) : IComponentView;
 
 /// <summary>
 /// A colony's power grid. Power in kW, storage in kJ, the same units as ship energy.

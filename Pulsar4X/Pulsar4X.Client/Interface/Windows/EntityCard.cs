@@ -708,7 +708,8 @@ namespace Pulsar4X.Client
             var treeColony = new SurveyTreeColony(
                 IsColonizable: _entity?.HasView<ColonizableView>() == true,
                 HasColony: colony != null,
-                HasInstalledInfrastructure: infrastructure is { HasInstalledInfrastructure: true });
+                HasInstalledInfrastructure: infrastructure is { HasInstalledInfrastructure: true },
+                GroundSurveyStationLayers: infrastructure?.GroundSurveyStationLayers);
             var treeModel = GeoSurveyUi.BuildTree(geo, treeColony);
             var treeOrigin = ImGui.GetCursorScreenPos();
             float treeAvail = ImGui.GetContentRegionAvail().X;
@@ -735,15 +736,19 @@ namespace Pulsar4X.Client
                         treeOrigin.Y + node.LabelPos.Y));
                 }
                 // Same action as the System window's Colonize button.
-                ImGui.PushStyleColor(ImGuiCol.Button,
-                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.25f));
-                ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
-                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.45f));
-                ImGui.PushStyleColor(ImGuiCol.ButtonActive,
-                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.6f));
+                // Primary call to action: solid accent blue, brighter on hover, light border,
+                // white text. SmallButton keeps it as tall as the label it replaces.
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.16f, 0.45f, 0.85f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.28f, 0.58f, 1f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.10f, 0.36f, 0.72f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.62f, 0.80f, 1f, 0.9f));
+                ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+                ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 3f);
                 if (ImGui.SmallButton("Colonize##card-colonize"))
                     ColonizeAction.Submit(_uiState.GameClient, _entity!.Id);
-                ImGui.PopStyleColor(3);
+                ImGui.PopStyleVar(2);
+                ImGui.PopStyleColor(5);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Found a colony on this body");
                 TutorialHighlight.Item("card-colonize", _entity!.Id);
