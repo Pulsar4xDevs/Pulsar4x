@@ -210,8 +210,8 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                 continue;
             }
             units += n;
-            pods += n * item.DropPods;
-            lines.Add($"{n} {item.Name}");
+            pods += item.PodsFor(n);
+            lines.Add(item.PeoplePerPod > 0 ? $"{n} colonists ({item.Name})" : $"{n} {item.Name}");
         }
         return (lines, units, pods, others);
     }
@@ -241,6 +241,8 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             ImGui.TextWrapped($"Drop pods: {string.Join(", ", lines)} can be dropped onto {colony} "
                 + $"(one way down, {pods} drop {(pods == 1 ? "pod" : "pods")}). No Spaceport or drop shuttles needed; "
                 + "they cannot be lifted off again without a Spaceport.");
+            if (SelectedPeople(from, selected))
+                ImGui.TextWrapped($"Colonists land as far as {colony} has room for them (its infrastructure's support); the rest stay aboard.");
             if (others)
                 ImGui.TextWrapped("Only the drop pods drop: other cargo needs a way down to " + colony + " of its own (a Spaceport there, or shuttles that reach).");
         }
@@ -249,10 +251,19 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             var carried = ItemsById(from!).Values.Where(i => i.DropPods > 0 && i.Units > 0).GroupBy(i => i.Name)
                 .Select(g => $"{g.Sum(i => i.Units)} {g.Key}").ToList();
             if (carried.Count > 0)
-                ImGui.TextWrapped($"Drop pods: {GetName(from)} can drop prefab facilities onto {colony} from this orbit, one way down "
+                ImGui.TextWrapped($"Drop pods: {GetName(from)} can drop prefab facilities and colonists onto {colony} from this orbit, one way down "
                     + $"({string.Join(", ", carried)}). Add them with +.");
         }
         ImGui.PopStyleColor();
+    }
+
+    /// <summary>True when colonists are among <paramref name="selected"/>.</summary>
+    static bool SelectedPeople(EntitySnapshot? from, Dictionary<int, long> selected)
+    {
+        if (from == null)
+            return false;
+        var items = ItemsById(from);
+        return selected.Any(s => s.Value > 0 && items.TryGetValue(s.Key, out var item) && item.PeoplePerPod > 0);
     }
 
     /// <summary>A small orange "Drop pod" tag after an item's name, with its pod count on hover.</summary>
@@ -268,6 +279,11 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
 
     static void DropPodTooltip(CargoItemView item)
     {
+        if (item.PeoplePerPod > 0)
+            ImGui.SetTooltip($"Drop pod: colonists come down {item.PeoplePerPod:0.#} to a drop pod, one way down onto a colony with no Spaceport:\n"
+                + "aerobraking and parachutes where there is air, retro-rockets on low-gravity airless worlds such as Luna or Ceres.\n"
+                + "They land as far as the colony has room for them, and cannot come back up without a Spaceport or shuttles that reach.");
+        else
             ImGui.SetTooltip($"Drop pod: one {item.Name} comes down as {item.DropPods} drop {(item.DropPods == 1 ? "pod" : "pods")}.\n"
                 + "Dropped from low orbit one way down onto a colony with no Spaceport: aerobraking and parachutes where there is air,\n"
                 + "retro-rockets on low-gravity airless worlds such as Luna or Ceres. It cannot be lifted off again without a Spaceport.");

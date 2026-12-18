@@ -22,8 +22,12 @@ namespace Pulsar4X.Storage;
 /// </list>
 /// The ship pushes them out at its own transfer rate (<see cref="EjectionRate"/>). Nothing changes going up: a drop pod is lifted off
 /// a world like any other cargo, so off Earth or Mars only by a Spaceport. Drop pods use the better of the two ways down, the
-/// ordinary one and this one. A drop pod that lands on a colony with no room in its warehouse for it (a bare colony has none) sets
-/// itself up there: it is installed where it lands.
+/// ordinary one and this one.
+/// <para>Construction bay seeding 1219: colonists (passengers, <see cref="SpeciesCargo"/>) ride drop pods down too, by the same rules,
+/// <see cref="DefaultKgPerPod"/> of people to a pod. A self-deploying prefab (<see cref="DropPodAtb.SelfDeploys"/>: Prefab
+/// Infrastructure, the Prefab Construction Office) dropped by drop pod sets itself up where it lands; every other prefab lands packed: in the colony's
+/// warehouse, or on the ground beside it when the warehouse is full or missing (kept in the colony's store over its capacity), a
+/// crate for a construction office on the colony to assemble (<see cref="Land"/>).</para>
 /// </summary>
 public static class DropPods
 {
@@ -47,8 +51,24 @@ public static class DropPods
         _ => null,
     };
 
-    /// <summary>True when <paramref name="item"/> is a prefab facility packed as drop pods.</summary>
-    public static bool IsDropPod(ICargoable? item) => DesignOf(item)?.HasAttribute<DropPodAtb>() == true;
+    /// <summary>True when <paramref name="item"/> goes down by drop pod: a prefab facility packed as drop pods, or colonists.</summary>
+    public static bool IsDropPod(ICargoable? item) => item is SpeciesCargo || DesignOf(item)?.HasAttribute<DropPodAtb>() == true;
+
+    /// <summary>True when <paramref name="item"/> is a prefab facility that sets itself up where it lands (<see cref="DropPodAtb.SelfDeploys"/>).</summary>
+    public static bool SelfDeploys(ICargoable? item) => DesignOf(item) is { } design && SelfDeploys(design);
+
+    /// <summary>True when <paramref name="design"/> sets itself up where it lands (<see cref="DropPodAtb.SelfDeploys"/>).</summary>
+    public static bool SelfDeploys(ComponentDesign? design) => design != null && design.TryGetAttribute<DropPodAtb>(out var atb) && atb.SelfDeploys;
+
+    /// <summary>Pods <paramref name="units"/> of <paramref name="item"/> go down in: colonists <see cref="DefaultKgPerPod"/> to a pod, a prefab <see cref="PodsPerUnit(ICargoable?)"/> each.</summary>
+    public static long PodsFor(ICargoable? item, long units)
+    {
+        if (units <= 0 || item == null)
+            return 0;
+        if (item is SpeciesCargo)
+            return Math.Max(1, (long)Math.Ceiling(units * (double)item.MassPerUnit / DefaultKgPerPod - 1e-9));
+        return units * Math.Max(1, PodsPerUnit(item));
+    }
 
     /// <summary>True when the design is a prefab facility packed as drop pods.</summary>
     public static bool IsDropPod(ComponentDesign? design) => design?.HasAttribute<DropPodAtb>() == true;
@@ -161,29 +181,42 @@ public static class DropPods
             return null;
         var others = items.Where(i => !IsDropPod(i)).Select(i => i.Name).Distinct().ToList();
         string names = others.Count <= 3 ? string.Join(", ", others) : string.Join(", ", others.Take(3)) + $" and {others.Count - 3} more";
-        return $"Only drop pods (prefab facilities) can land on {to.GetName(factionId)} from here: {names} cannot. "
+        return $"Only drop pods (prefab facilities and colonists) can land on {to.GetName(factionId)} from here: {names} cannot. "
                + "Transfer the drop pods on their own. " + blocked;
     }
 
     /// <summary>
-    /// True when <paramref name="item"/> landing on <paramref name="dest"/> sets itself up when the warehouse has no room for it: a
-    /// drop-pod facility (a component instance) arriving at a colony.
+    /// True when <paramref name="item"/> arriving at <paramref name="dest"/> is never refused for want of room: a drop-pod facility (a
+    /// component instance) arriving at a colony. It sets itself up there (<see cref="SelfDeploys(ICargoable?)"/>) or lands packed (<see cref="Land"/>).
     /// </summary>
     public static bool DeploysOn(ICargoable? item, Entity? dest)
-        => item is ComponentInstance && IsDropPod(item) && dest is { IsValid: true } && dest.HasDataBlob<ColonyInfoDB>();
+        => item is ComponentInstance && DesignOf(item)?.HasAttribute<DropPodAtb>() == true && dest is { IsValid: true } && dest.HasDataBlob<ColonyInfoDB>();
 
     /// <summary>
-    /// Sets <paramref name="units"/> of a drop-pod facility up on <paramref name="colony"/> where they landed (installs them); returns
-    /// how many.
+    /// Lands <paramref name="units"/> of a drop-pod facility on <paramref name="colony"/> (<see cref="DeploysOn"/>). A self-deploying one
+    /// sets itself up (is installed) when it came down by drop pod (<paramref name="dropped"/>); brought down by shuttle or Spaceport it
+    /// goes into the warehouse as far as there is room, and sets itself up only when there is none. Any other goes packed into
+    /// <paramref name="ground"/>, the colony's store: its warehouse as far as there is room, and the rest on the ground beside it (kept
+    /// over capacity, in a store of no room when the colony has none for that cargo type), where a construction office can mount it.
+    /// Returns (packed, set up).
     /// </summary>
-    internal static long Deploy(Entity colony, ICargoable item, long units)
+    internal static (long Packed, long SetUp) Land(Entity colony, CargoStorageDB ground, ICargoable item, long units, bool dropped)
     {
         if (units <= 0 || item is not ComponentInstance instance)
-            return 0;
-        colony.AddComponent(instance);
-        if (units > 1)
-            colony.AddComponent(instance.Design, (int)Math.Min(int.MaxValue, units - 1));
-        return units;
+            return (0, 0);
+        if (SelfDeploys(item))
+        {
+            long stored = dropped ? 0 : ground.AddCargoByUnit(item, units);
+            long setUp = units - stored;
+            if (setUp > 0)
+                colony.AddComponent(instance);
+            if (setUp > 1)
+                colony.AddComponent(instance.Design, (int)Math.Min(int.MaxValue, setUp - 1));
+            return (stored, setUp);
+        }
+        if (!ground.TypeStores.ContainsKey(item.CargoTypeID))
+            ground.TypeStores.Add(item.CargoTypeID, new TypeStore(0));
+        return (ground.AddCargoByUnitUnbounded(item, units), 0);
     }
 
     /// <summary>Keeps a record of drop pods that came down on <paramref name="colony"/>, for the colony view's landing animation.</summary>
@@ -196,16 +229,19 @@ public static class DropPods
             landings = new DropPodLandingsDB();
             colony.SetDataBlob(landings);
         }
-        int pods = (int)Math.Min(int.MaxValue, units * Math.Max(1, PodsPerUnit(item)));
-        landings.Add(colony.StarSysDateTime, DesignOf(item)?.Name ?? item.Name, units, pods, leg.Atmosphere, deployed);
+        int pods = (int)Math.Min(int.MaxValue, PodsFor(item, units));
+        landings.Add(colony.StarSysDateTime, DesignOf(item)?.Name ?? item.Name, units, pods, leg.Atmosphere, deployed, item is SpeciesCargo);
     }
 }
 
 /// <summary>Prefab drop pods 1219: the last few drop-pod landings on a colony, newest last, for the colony view's animation.</summary>
 public class DropPodLandingsDB : Pulsar4X.Datablobs.BaseDataBlob
 {
-    /// <summary>One landing: <paramref name="Units"/> of <paramref name="Name"/> in <paramref name="Pods"/> pods at <paramref name="At"/>.</summary>
-    public sealed record Landing(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed);
+    /// <summary>
+    /// One landing: <paramref name="Units"/> of <paramref name="Name"/> in <paramref name="Pods"/> pods at <paramref name="At"/>;
+    /// <paramref name="Deployed"/> when it set itself up, <paramref name="People"/> when colonists came down.
+    /// </summary>
+    public sealed record Landing(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed, bool People = false);
 
     /// <summary>Landings kept.</summary>
     public const int Kept = 8;
@@ -216,7 +252,7 @@ public class DropPodLandingsDB : Pulsar4X.Datablobs.BaseDataBlob
     [Newtonsoft.Json.JsonProperty]
     int _nextSeq = 1;
 
-    internal void Add(DateTime at, string name, long units, int pods, bool atmosphere, bool deployed)
+    internal void Add(DateTime at, string name, long units, int pods, bool atmosphere, bool deployed, bool people = false)
     {
         // Several units of one design landing in the same pass are one salvo.
         if (Landings.Count > 0 && Landings[^1] is { } last && last.Name == name && last.Atmosphere == atmosphere && last.At == at)
@@ -224,7 +260,7 @@ public class DropPodLandingsDB : Pulsar4X.Datablobs.BaseDataBlob
             Landings[^1] = last with { Units = last.Units + units, Pods = last.Pods + pods, Deployed = last.Deployed || deployed };
             return;
         }
-        Landings.Add(new Landing(_nextSeq++, at, name, units, pods, atmosphere, deployed));
+        Landings.Add(new Landing(_nextSeq++, at, name, units, pods, atmosphere, deployed, people));
         while (Landings.Count > Kept)
             Landings.RemoveAt(0);
     }

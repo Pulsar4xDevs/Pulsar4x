@@ -174,7 +174,7 @@ namespace Pulsar4X.Storage
                 // mass is not the limit. Warehouse goods still stop at the destination's free mass.
                 bool landing = IsPassengerLanding(cargoItem, moveTo);
                 bool fromBooks = IsPassengerBooks(cargoItem, moveFrom);
-                // Prefab drop pods 1219: a drop-pod facility that finds no room in a colony's warehouse sets itself up there.
+                // Prefab drop pods 1219: a drop-pod facility arriving at a colony is never refused for room (DropPods.Land).
                 bool deploys = DropPods.DeploysOn(cargoItem, moveTo?.OwningEntity);
                 if (!landing && !deploys)
                     massToXfer = Math.Min(massToXfer, CargoMath.GetFreeMass(moveTo, cargoItem));
@@ -204,18 +204,24 @@ namespace Pulsar4X.Storage
                     if (staying > 0)
                         PutUnitsBack(moveFrom, cargoItem, staying);
                     moved = landed;
+                    // Construction bay seeding 1219: colonists dropped in drop pods, for the colony view's landing animation.
+                    if (landed > 0 && droppedAcross is { } peopleLeg)
+                        DropPods.RecordLanding(colony, cargoItem, landed, deployed: false, peopleLeg);
                 }
                 else if (deploys)
                 {
+                    // Construction bay seeding 1219: a self-deploying prefab dropped by drop pod sets itself up; any other lands packed,
+                    // in the warehouse or on the ground beside it.
                     var colony = moveTo.OwningEntity!;
-                    long stored = moveTo.AddCargoByUnit(cargoItem, countToXfer);
-                    long setUp = DropPods.Deploy(colony, cargoItem, countToXfer - stored);
-                    moved = stored + setUp;
+                    var (packed, setUp) = DropPods.Land(colony, moveTo, cargoItem, countToXfer, dropped: droppedAcross != null);
+                    moved = packed + setUp;
+                    if (moved < countToXfer)
+                        PutUnitsBack(moveFrom, cargoItem, countToXfer - moved);
                     if (droppedAcross is { } leg)
                     {
                         // Recorded for the colony view's landing animation: a pass's units of one design are one salvo.
-                        if (stored > 0)
-                            DropPods.RecordLanding(colony, cargoItem, stored, deployed: false, leg);
+                        if (packed > 0)
+                            DropPods.RecordLanding(colony, cargoItem, packed, deployed: false, leg);
                         if (setUp > 0)
                             DropPods.RecordLanding(colony, cargoItem, setUp, deployed: true, leg);
                     }

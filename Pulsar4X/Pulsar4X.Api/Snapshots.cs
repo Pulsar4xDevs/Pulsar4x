@@ -1111,7 +1111,8 @@ public sealed record DropPodLandingsView(DateTime Now, IReadOnlyList<DropPodLand
 /// <paramref name="At"/> (game time), aerobraking and on parachutes when <paramref name="Atmosphere"/>, else on retro-rockets;
 /// <paramref name="Deployed"/> when they set themselves up (installed) for want of warehouse room. <paramref name="Seq"/> is unique per colony.
 /// </summary>
-public sealed record DropPodLandingView(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed);
+/// <summary>One drop-pod landing on a colony; <paramref name="Deployed"/> when it set itself up, <paramref name="People"/> when colonists came down.</summary>
+public sealed record DropPodLandingView(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed, bool People = false);
 
 /// <summary>
 /// The colony seen side-on, looking north (the engine's ColonySideCut, which is also its damage scene): every lot in one street
@@ -1833,9 +1834,18 @@ public sealed record CargoItemView(
 
     /// <summary>
     /// Prefab drop pods 1219: the drop pods one unit is packed into (by its mass), 0 when it is not a drop pod. A drop pod can be dropped
-    /// from low orbit one way down onto a colony without a Spaceport.
+    /// from low orbit one way down onto a colony without a Spaceport. Colonists: 1, and <see cref="PeoplePerPod"/> says how many share a pod.
     /// </summary>
     public int DropPods { get; init; }
+
+    /// <summary>Construction bay seeding 1219: colonists to a drop pod when the item is passengers (750 kg of people to a pod); 0 otherwise.</summary>
+    public double PeoplePerPod { get; init; }
+
+    /// <summary>Drop pods <paramref name="units"/> of this item come down in: colonists <see cref="PeoplePerPod"/> to a pod, else <see cref="DropPods"/> each.</summary>
+    public long PodsFor(long units)
+        => units <= 0 || DropPods <= 0 ? 0
+            : PeoplePerPod > 0 ? Math.Max(1, (long)Math.Ceiling(units / PeoplePerPod - 1e-9))
+            : units * DropPods;
 }
 
 /// <summary>An entity's weapons and fire controls. Owner-only.</summary>
@@ -2514,10 +2524,24 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     public bool IsShip { get; init; }
 
     public IReadOnlyList<ConstructionColonyView> ColoniesInRange { get; init; } = Array.Empty<ConstructionColonyView>();
+
+    /// <summary>
+    /// Construction bay seeding 1219: for a ship, same-faction colonies on the body it orbits that its Construction Bay cannot work
+    /// on from here, each with why (the team shuttles down and back up: shuttles that reach, or a Spaceport there).
+    /// </summary>
+    public IReadOnlyList<ConstructionColonyView> ColoniesBlocked { get; init; } = Array.Empty<ConstructionColonyView>();
+
+    /// <summary>
+    /// Construction bay seeding 1219: for a colony, the points its offices spend a day after Industry staffing and power, and why that
+    /// is less than <see cref="PointsPerDay"/> (null when it is not).
+    /// </summary>
+    public long EffectivePointsPerDay { get; init; }
+
+    public string? RateNote { get; init; }
 }
 
-/// <summary>A same-faction colony in cargo-transfer range of a construction ship.</summary>
-public sealed record ConstructionColonyView(int EntityId, string Name);
+/// <summary>A same-faction colony in cargo-transfer range of a construction ship; <paramref name="Blocked"/> says why the bay cannot work on it, when it cannot.</summary>
+public sealed record ConstructionColonyView(int EntityId, string Name, string? Blocked = null);
 
 public sealed record ConstructionJobView(
     string Name,

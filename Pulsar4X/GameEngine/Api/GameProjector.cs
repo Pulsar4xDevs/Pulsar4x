@@ -397,7 +397,7 @@ namespace Pulsar4X.Engine.Api
                 ? ToColonyLayoutView(cil, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<DropPodLandingsDB>(out var pods) && pods.Landings.Count > 0
                 ? new DropPodLandingsView(e.StarSysDateTime, pods.Landings
-                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed)).ToList())
+                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed, l.People)).ToList())
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
@@ -2402,7 +2402,8 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
-                        DropPods = DropPods.PodsPerUnit(cargoable),
+                        DropPods = cargoable is SpeciesCargo ? 1 : DropPods.PodsPerUnit(cargoable),
+                        PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
                     });
                 }
 
@@ -3205,6 +3206,12 @@ namespace Pulsar4X.Engine.Api
                 SiteDesigns = sites,
                 IsShip = isShip,
                 ColoniesInRange = colonies.Select(colony => new ConstructionColonyView(colony.Id, colony.GetName(factionId))).ToList(),
+                ColoniesBlocked = isShip && construction.PointsPerDay > 0
+                    ? LocalConstructionProcessor.ColoniesBlocked(entity).Select(b => new ConstructionColonyView(b.Colony.Id, b.Colony.GetName(factionId), b.Reason)).ToList()
+                    : Array.Empty<ConstructionColonyView>(),
+                EffectivePointsPerDay = isShip ? construction.PointsPerDay
+                    : (long)Math.Floor(construction.PointsPerDay * LocalConstructionProcessor.ColonyRate(entity) + 1e-9),
+                RateNote = isShip ? null : LocalConstructionProcessor.ColonyRateNote(entity),
             };
         }
 

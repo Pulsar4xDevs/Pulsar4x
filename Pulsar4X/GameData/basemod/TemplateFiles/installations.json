@@ -184,7 +184,7 @@
       "UniqueID": "automine",
       "Name": "Prefab RoboMiner",
       "Formulas": {
-        "Description": "A freightable unmanned resources collector. The site mine is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable unmanned resources collector. The site mine is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size') * 800",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -825,7 +825,7 @@
       "UniqueID": "refinery",
       "Name": "Prefab Refinery",
       "Formulas": {
-        "Description": "A freightable refinery. The site refinery is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable refinery. The site refinery is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -1243,7 +1243,7 @@
       "UniqueID": "factory",
       "Name": "Prefab Factory",
       "Formulas": {
-        "Description": "A freightable factory. The site factory is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable factory. The site factory is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -1841,7 +1841,7 @@
       "UniqueID": "logistics-office",
       "Name": "Prefab Logistics Office",
       "Formulas": {
-        "Description": "A freightable office for import and export. The site office handles more goods. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable office for import and export. The site office handles more goods. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -2715,7 +2715,7 @@
       "UniqueID": "planetary-spaceport-crate",
       "Name": "Prefab Spaceport",
       "Formulas": {
-        "Description": "A freightable launch pad with small ground-launched rockets: the colony end of cargo transfers, to and from ships in orbit, the climb to orbit included. Enough to lift cargo off Mars or Luna; a world like Earth needs a site-built Spaceport. It moves cargo and does not store it. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable launch pad with small ground-launched rockets: the colony end of cargo transfers, to and from ships in orbit, the climb to orbit included. Enough to lift cargo off Mars or Luna; a world like Earth needs a site-built Spaceport. It moves cargo and does not store it. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -2872,8 +2872,8 @@
       "UniqueID": "infrastructure",
       "Name": "Prefab Infrastructure",
       "Formulas": {
-        "Description": "A freightable colony support crate: power, roads, utilities, housing, and a small warehouse. An empty colony mounts this to get its first storage. The site template is the heavier twin and stores nothing. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
-        "Mass": "400",
+        "Description": "A freightable colony support crate: power, roads, utilities, housing, and a small warehouse. It sets itself up where it lands (inflatable habitat, fold-out power), with no construction office needed, and gives an empty colony its first storage, where later packed prefabs wait to be assembled. Its built-in power source (fold-out solar panels, or a fuel cell or RTG once researched) gives a little power to the colony grid. The site template is the heavier twin and stores nothing. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Mass": "400 + PropertyValue('Power Source Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "4",
@@ -2968,8 +2968,75 @@
           "Name": "DBargsDropPod",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "PropertyFormula": "AtbConstrArgs(750, 12, 1)",
           "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
+          "Name": "Power Source",
+          "DescriptionFormula": "'Built-in power, so the habitat runs on a bare colony before there is any grid. Fold-out solar panels are always available and free to run, but give less the farther from the Sun, under thick air, and only by day. A fuel cell (needs Fuel Cells) burns methalox from the colony store. An RTG (needs Nuclear Power) gives steady power with no fuel. Options not yet researched are not listed.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Fold-out solar panels": "'solar'",
+            "Fuel cell": "'fuel-cell'",
+            "RTG": "'rtg'"
+          },
+          "PropertyFormula": "'solar'"
+        },
+        {
+          "Name": "Power Output",
+          "Better": "Higher",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate output of the built-in power source. Fold-out solar panels are sized to give about this as a day average on Mars (1.5 AU, under air); several times more near Earth on an airless world, less in the outer system or under thick air (see the solar output at 1 AU).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "Panel Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') * 100"
+        },
+        {
+          "Name": "Fuel Use",
+          "Better": "Lower",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Methalox the fuel cell burns a day at full output (60 % efficient, 10 MJ/kg).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') / (0.6 * 10 * 1000) * 86400"
+        },
+        {
+          "Name": "Power Source Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+        },
+        {
+          "Name": "DBargsSolar",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsFuelCell",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "AtbConstrArgs('methalox', 10, 0.6, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
+          "Name": "DBargsRtg",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'rtg', true, false)",
+          "PropertyFormula": "AtbConstrArgs('', 0, 0, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
         },
         {
           "Name": "Support Colonists",
@@ -3438,8 +3505,8 @@
       "UniqueID": "local-construction",
       "Name": "Prefab Construction Office",
       "Formulas": {
-        "Description": "A freightable construction office. Each level gives five installation points a day. The site office is heavier and gives eight. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
-        "Mass": "PropertyValue('Level') * 2000",
+        "Description": "A small, light construction office that sets itself up: it inflates and folds out where it lands, with no other construction office needed. It still needs colonists to work it (Industry staff); with no one there it builds nothing. Each level gives five installation points a day, slower than the site Construction Office's eight, but plenty to assemble packed prefabs, which take a fraction of a site facility's work. Its built-in power source (fold-out solar panels, or a fuel cell or RTG once researched) runs it on a bare colony. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Mass": "PropertyValue('Level') * 2000 + PropertyValue('Power Source Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "1.0",
         "CrewReq": "PropertyValue('Level') * 10 * Pow(PropertyValue('Level') / 1, -0.25)",
@@ -3451,7 +3518,8 @@
         "aluminium": "[Mass] * 0.35",
         "titanium": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.20",
-        "copper": "[Mass] * 0.15"
+        "copper": "[Mass] * 0.15",
+        "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)"
       },
       "Shape": {
         "Envelope": {
@@ -3504,7 +3572,8 @@
             "H": 0.4,
             "Resources": {
               "aluminium": 1.0,
-              "copper": 1.0
+              "copper": 1.0,
+              "silicon": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           },
@@ -3533,7 +3602,7 @@
           "Name": "DBargsDropPod",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "PropertyFormula": "AtbConstrArgs(750, 12, 1)",
           "AttributeType": "Pulsar4X.Storage.DropPodAtb"
         },
         {
@@ -3550,6 +3619,73 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4)",
           "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Power Source",
+          "DescriptionFormula": "'Built-in power, so the office runs on a bare colony before there is any grid. Fold-out solar panels are always available and free to run, but give less the farther from the Sun, under thick air, and only by day. A fuel cell (needs Fuel Cells) burns methalox from the colony store. An RTG (needs Nuclear Power) gives steady power with no fuel. Options not yet researched are not listed.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Fold-out solar panels": "'solar'",
+            "Fuel cell": "'fuel-cell'",
+            "RTG": "'rtg'"
+          },
+          "PropertyFormula": "'solar'"
+        },
+        {
+          "Name": "Power Output",
+          "Better": "Higher",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate output of the built-in power source. Fold-out solar panels are sized to give about this as a day average on Mars (1.5 AU, under air); several times more near Earth on an airless world, less in the outer system or under thick air (see the solar output at 1 AU).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Power Draw')"
+        },
+        {
+          "Name": "Panel Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') * 100"
+        },
+        {
+          "Name": "Fuel Use",
+          "Better": "Lower",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Methalox the fuel cell burns a day at full output (60 % efficient, 10 MJ/kg).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') / (0.6 * 10 * 1000) * 86400"
+        },
+        {
+          "Name": "Power Source Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+        },
+        {
+          "Name": "DBargsSolar",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsFuelCell",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "AtbConstrArgs('methalox', 10, 0.6, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
+          "Name": "DBargsRtg",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'rtg', true, false)",
+          "PropertyFormula": "AtbConstrArgs('', 0, 0, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
         },
         {
           "Name": "Level",

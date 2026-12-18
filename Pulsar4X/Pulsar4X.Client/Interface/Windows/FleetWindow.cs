@@ -132,6 +132,7 @@ namespace Pulsar4X.Client
         private readonly ShipFireControlDisplay _fireControl = new();
         // Set by ShowFireControl: the Fire Control tab is selected on the next frame.
         private bool _selectFireControlTab;
+        private bool _selectConstructionTab;
         // Log tab scrolls to the latest line when it opens or the book grows.
         private int _logShownId = -1;
         private int _logShownCount = -1;
@@ -249,6 +250,13 @@ namespace Pulsar4X.Client
         {
             OrderShip(shipId);
             _selectFireControlTab = true;
+        }
+
+        /// <summary>Opens the window on the ship with its Construction tab (the Construction Bay) selected.</summary>
+        internal void ShowConstruction(int shipId)
+        {
+            OrderShip(shipId);
+            _selectConstructionTab = true;
         }
 
         /// <summary>Opens the window on a visible ship this faction does not own, read-only. An owned id goes to OrderShip.</summary>
@@ -493,8 +501,9 @@ namespace Pulsar4X.Client
 
                 if (orderShip != null
                     && SubjectEntity(galaxy)?.GetView<ConstructionView>() is { IsShip: true } construction
-                    && ImGui.BeginTabItem("Construction"))
+                    && TabItem.Begin("Construction", _selectConstructionTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
+                    _selectConstructionTab = false;
                     _shipConstruction ??= new ColonyConstructionDisplay();
                     _shipConstruction.Display(orderShip.Id, construction, _uiState);
                     ImGui.EndTabItem();

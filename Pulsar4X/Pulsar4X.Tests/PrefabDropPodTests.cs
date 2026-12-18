@@ -182,10 +182,10 @@ public class PrefabDropPodTests
         var port = PrefabSpaceport();
         var office = Design("local-construction", ("Level", 3));
         var bigMine = Design("automine", ("Size", 50));
-        Assert.That(infrastructure.MassPerUnit, Is.EqualTo(400));
-        Assert.That(DropPods.PodsPerUnit(infrastructure), Is.EqualTo(1), "a 400 kg crate: one pod");
+        Assert.That(infrastructure.MassPerUnit, Is.EqualTo(600), "400 kg and 200 kg of fold-out panels");
+        Assert.That(DropPods.PodsPerUnit(infrastructure), Is.EqualTo(1), "a 600 kg crate: one pod");
         Assert.That(DropPods.PodsPerUnit(port), Is.InRange(1, 2), $"the stock Prefab Spaceport, {port.MassPerUnit} kg");
-        Assert.That(DropPods.PodsPerUnit(office), Is.EqualTo((int)Math.Ceiling(office.MassPerUnit / DropPods.DefaultKgPerPod)), $"{office.MassPerUnit} kg");
+        Assert.That(DropPods.PodsPerUnit(office), Is.EqualTo(Math.Min(DropPods.DefaultMaxPods, (int)Math.Ceiling(office.MassPerUnit / DropPods.DefaultKgPerPod))), $"{office.MassPerUnit} kg");
         Assert.That(DropPods.PodsPerUnit(office), Is.GreaterThan(DropPods.PodsPerUnit(port)));
         Assert.That(DropPods.PodsPerUnit(bigMine), Is.EqualTo(DropPods.DefaultMaxPods), $"a {bigMine.MassPerUnit} kg mine: capped");
 
@@ -215,25 +215,27 @@ public class PrefabDropPodTests
 
         RunTransfer(ship, colony, new List<(ICargoable, long)> { (crate, -1) }, seconds: 3600);
         Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(0), "out of the hold");
-        Assert.That(Installed(colony, port), "with no warehouse it set itself up on the colony");
+        // Construction bay seeding 1219: it lands packed on the ground (no warehouse), a crate to assemble.
+        Assert.That(Installed(colony, port), Is.False, "a Spaceport does not set itself up");
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1), "packed on the ground");
         Assert.That(colony.TryGetDataBlob<DropPodLandingsDB>(out var landings));
         var landing = landings.Landings.Single();
         Assert.That(landing.Atmosphere, Is.True);
-        Assert.That(landing.Deployed, Is.True);
+        Assert.That(landing.Deployed, Is.False);
         Assert.That(landing.Pods, Is.EqualTo(DropPods.PodsPerUnit(port)));
         Assert.That(landing.Name, Is.EqualTo("Prefab Spaceport"));
-        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.GreaterThan(0), "and now the colony's own Spaceport lifts cargo to orbit");
+        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.EqualTo(0), "nothing lifts off until it is assembled");
     }
 
     [Test]
     public void DropPods_LandInTheColonysWarehouse_WhenThereIsRoom()
     {
         var (colony, ship) = BareColonyAndFreighter("Mars", 300_000, colonyWarehouse: true);
-        var infrastructure = Design("infrastructure");
-        var crates = Enumerable.Range(0, 3).Select(_ => Load(ship, infrastructure)).ToList();
+        var warehouse = Design("warehouse-facility");
+        var crates = Enumerable.Range(0, 3).Select(_ => Load(ship, warehouse)).ToList();
         RunTransfer(ship, colony, crates.Select(c => ((ICargoable)c, -1L)).ToList(), seconds: 3600);
         Assert.That(crates.Sum(c => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(c, false)), Is.EqualTo(3));
-        Assert.That(Installed(colony, infrastructure), Is.False);
+        Assert.That(Installed(colony, warehouse), Is.False);
         Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Sum(l => l.Units), Is.EqualTo(3));
     }
 
@@ -251,7 +253,8 @@ public class PrefabDropPodTests
         var crate = Load(ship, port);
         bool shuttlesReach = SurfaceLaunch.Rate(ship, colony) > 0;
         RunTransfer(ship, colony, new List<(ICargoable, long)> { (crate, -1) }, seconds: 3600);
-        Assert.That(Installed(colony, port));
+        Assert.That(Installed(colony, port), Is.False, "lands packed");
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1), "on the ground, to assemble");
         if (shuttlesReach)
             Assert.That(colony.HasDataBlob<DropPodLandingsDB>(), Is.False, "Ceres: the ship's own shuttles land it, the better way; no drop");
         else
@@ -510,7 +513,8 @@ public class PrefabDropPodTests
         Assert.That(DropPods.Rate(ship, colony), Is.GreaterThan(10), "six Standard shuttles push the pods out at about 16.7 kg/s");
 
         DateTime Now() => game.TimePulse.GameGlobalDateTime;
-        bool Has(ComponentInstance crate) => colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.TryGetValue(crate.Design.UniqueID, out var l) && l.Count > 0;
+        // Construction bay seeding 1219: neither sets itself up; both land packed, on the ground of the bare colony.
+        bool Has(ComponentInstance crate) => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false) > 0;
         void RunUntil(Func<bool> done, TimeSpan limit)
         {
             var end = Now() + limit;
@@ -535,7 +539,7 @@ public class PrefabDropPodTests
         Assert.That(CargoShuttles.ViewOf(ship), Is.Null, "the pods fly themselves: no shuttles");
         // Generous: with no one watching, a system's hotloops run a tenth as often.
         RunUntil(() => Has(mine), TimeSpan.FromHours(4));
-        Assert.That(Has(mine), "the mine came down and set itself up");
+        Assert.That(Has(mine), "the mine came down, packed");
         var after = DropPodExits.ViewOf(ship);
         Assert.That(after, Is.Not.Null, "the last pods are still falling just after the landing");
         Assert.That(after!.Streams.Single().Running, Is.False);
@@ -545,6 +549,7 @@ public class PrefabDropPodTests
         Assert.That(Has(port), "the Spaceport came down straight after");
         var landings = colony.GetDataBlob<DropPodLandingsDB>().Landings;
         Assert.That(landings.Select(l => (l.Name, l.Pods)), Is.EqualTo(new[] { ("Prefab Auto Mine", 6), ("Prefab Spaceport", 2) }));
-        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.GreaterThan(0), "Mars now lifts cargo through its Prefab Spaceport");
+        Assert.That(landings.Any(l => l.Deployed), Is.False);
+        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.EqualTo(0), "the Spaceport is still packed");
     }
 }

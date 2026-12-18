@@ -5,7 +5,7 @@
       "UniqueID": "warehouse-facility",
       "Name": "Prefab Warehouse",
       "Formulas": {
-        "Description": "A freightable general-cargo store. Volume is capped at 2000. The site warehouse is the large twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable general-cargo store. Volume is capped at 2000. The site warehouse is the large twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size Efficiency') * 0.6",
         "Volume": "PropertyValue('Storage Volume') + PropertyValue('Size Efficiency')",
         "HTK": "0.5",
