@@ -1097,6 +1097,14 @@ namespace Pulsar4X.Client
             ImGui.EndTooltip();
         }
 
+        /// <summary>Show <paramref name="cargoId"/> in the office's detail, out of compare mode.</summary>
+        internal static void Select(int officeId, string cargoId)
+        {
+            var ui = Office(officeId);
+            ui.SelectedId = cargoId;
+            ui.Compare = false;
+        }
+
         static OfficeUi Office(int entityId)
         {
             if (!Ui.TryGetValue(entityId, out var ui))

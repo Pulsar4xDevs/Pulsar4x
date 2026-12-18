@@ -47,7 +47,7 @@ namespace Pulsar4X.Client
 
         readonly Dictionary<int, ColonyProductionDisplay> _forms = new();
         readonly Dictionary<int, ColonyConstructionDisplay> _construction = new();
-        readonly Dictionary<int, string?> _seatRefusals = new();
+        string? _seatRefusal;
         readonly Dictionary<int, string?> _recycleRefusals = new();
 
         private ProductionPanel() { }
@@ -116,6 +116,10 @@ namespace Pulsar4X.Client
                         DisplayDetail(selected, galaxy);
                 }
                 ImGui.EndChild();
+
+                // The seat chooser and the appraisal are top-level windows drawn from inside this one.
+                IndustrySeatDisplay.DrawChooser(galaxy, _uiState, ref _seatRefusal);
+                MarketAppraisalDisplay.DrawWindow();
             }
         }
 
@@ -672,9 +676,7 @@ namespace Pulsar4X.Client
 
             if (location.Entity.Kind == BodyKind.Colony)
             {
-                _seatRefusals.TryGetValue(entityId, out var seatRefusal);
-                IndustrySeatDisplay.DrawProduction(entityId, industry, galaxy, _uiState, ref seatRefusal);
-                _seatRefusals[entityId] = seatRefusal;
+                IndustrySeatDisplay.DrawProduction(entityId, industry, galaxy, _uiState, ref _seatRefusal);
             }
 
             if (RecycleDisplay.HasRows(industry))

@@ -23,6 +23,9 @@ public static class WarehouseTabDisplay
     static readonly Dictionary<string, int> _axes = new();
     static int _badgeColonyId;
     static string _search = "";
+
+    /// <summary>Set the item search, so the tab opens on one good.</summary>
+    internal static void Search(string text) => _search = text;
     static string _category = "";
 
     public static void TakePendingRefusal(ref string? refusal)

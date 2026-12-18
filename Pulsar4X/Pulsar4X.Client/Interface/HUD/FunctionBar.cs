@@ -18,8 +18,8 @@ namespace Pulsar4X.Client
         {
             (Function.Production, "Production", "Every production line, job and construction queue, with the job form beside them", null),
             (Function.Mining, "Mining & Survey", "Mines, deposits and survey (Colony Management)", null),
-            (Function.Stock, "Stock & Logistics", "Warehouse stock and stock rules (Colony Management)", null),
-            (Function.Market, "Market", "Listings, prices, intel and supply orders (Colony Management)", null),
+            (Function.Stock, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
+            (Function.Market, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
             (Function.People, "People", "Everyone in your service (Commanders)", null),
             (Function.Power, "Power", "Generation, demand and the power priority order (Colony Management)", null),
             (Function.Defence, "Defence", "Fire controls: the selected ship's, else the colony's defences", null),
@@ -126,6 +126,8 @@ namespace Pulsar4X.Client
             var list = new List<(string, Func<bool>, Action)>
             {
                 ("production", () => ProductionPanel.GetInstance().GetActive(), () => ProductionPanel.GetInstance().SetActive(false)),
+                ("stock", () => StockPanel.GetInstance().GetActive(), () => StockPanel.GetInstance().SetActive(false)),
+                ("market", () => MarketPanel.GetInstance().GetActive(), () => MarketPanel.GetInstance().SetActive(false)),
                 ("colony", () => ColonyManagementWindow.GetInstance().GetActive(), () => ColonyManagementWindow.GetInstance().SetActive(false)),
                 ("people", () => CommanderWindow.GetInstance().GetActive(), () => CommanderWindow.GetInstance().SetActive(false)),
                 ("fleets", () => FleetWindow.GetInstance().GetActive(), () => FleetWindow.GetInstance().SetActive(false)),
@@ -193,8 +195,8 @@ namespace Pulsar4X.Client
                     ProductionPanel.GetInstance().Open(colony?.ColonyId, colony?.SystemId);
                     break;
                 case Function.Mining: OpenColonyTab("Mining"); break;
-                case Function.Stock: OpenColonyTab("Warehouse"); break;
-                case Function.Market: OpenColonyTab("Market"); break;
+                case Function.Stock: StockPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId ?? Navigation.SelectedOwnShip()); break;
+                case Function.Market: MarketPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId); break;
                 case Function.Power: OpenColonyTab("Power"); break;
                 case Function.People: CommanderWindow.GetInstance().SetActive(true); break;
                 case Function.Defence:
@@ -223,7 +225,9 @@ namespace Pulsar4X.Client
         private static bool IsOpen(Function function) => function switch
         {
             Function.Production => ProductionPanel.GetInstance().GetActive(),
-            Function.Mining or Function.Stock or Function.Market or Function.Power
+            Function.Stock => StockPanel.GetInstance().GetActive(),
+            Function.Market => MarketPanel.GetInstance().GetActive(),
+            Function.Mining or Function.Power
                 => ColonyManagementWindow.GetInstance().GetActive(),
             Function.Defence => ColonyManagementWindow.GetInstance().GetActive() || FleetWindow.GetInstance().GetActive(),
             Function.People => CommanderWindow.GetInstance().GetActive(),
@@ -247,9 +251,9 @@ namespace Pulsar4X.Client
             switch (function)
             {
                 case Function.Production: ProductionPanel.GetInstance().SetActive(false); break;
+                case Function.Stock: StockPanel.GetInstance().SetActive(false); break;
+                case Function.Market: MarketPanel.GetInstance().SetActive(false); break;
                 case Function.Mining:
-                case Function.Stock:
-                case Function.Market:
                 case Function.Power:
                     ColonyManagementWindow.GetInstance().SetActive(false);
                     break;

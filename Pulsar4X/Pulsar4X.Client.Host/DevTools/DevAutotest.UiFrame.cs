@@ -130,6 +130,22 @@ namespace Pulsar4X.Client
                 }
             }
 
+            FleetWindow.GetInstance().SetActive(false);
+            StockPanel.GetInstance().Open(colony?.Id);
+            yield return 30;
+            Shot("13-stock");
+            yield return 3;
+            MarketPanel.GetInstance().Open(colony?.Id);
+            yield return 30;
+            Shot("14-market");
+            yield return 3;
+            DockLayout.Wide = true;
+            yield return 30;
+            Shot("15-market-wide");
+            yield return 3;
+            DockLayout.Wide = false;
+            MarketPanel.GetInstance().SetActive(false);
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }

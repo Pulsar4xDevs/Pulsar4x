@@ -618,12 +618,12 @@ namespace Pulsar4X.Client
                 double used = max - cargo.Stores.Sum(st => st.FreeVolume);
                 string fill = max > 0 ? $"{used / max * 100:0}% full" : "no storage";
                 if (LinkRow("Stock & Logistics", fill, max > 0 && used / max > 0.95))
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Warehouse", colony.Id, SystemId);
+                    StockPanel.GetInstance().Open(colony.Id);
             }
             if (colony.GetView<MarketView>() is { } market)
             {
                 if (LinkRow("Market", $"{MarketTabDisplay.OfficeSlots(market)} / {market.Capacity} listed", false))
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Market", colony.Id, SystemId);
+                    MarketPanel.GetInstance().Open(colony.Id);
             }
             if (colony.GetView<ColonyView>() is { } colonyView)
             {

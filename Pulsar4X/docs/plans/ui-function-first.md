@@ -323,6 +323,14 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Not done, left for a later pass with a decision each: folding the three tools into Move to's form (each has map state and its own maths; Nav Control's phase change and escape have no Move to equivalent yet); table editors for Bootstrap and Standing orders (they change how those lists are edited); rename in the table.
 
 5. **Stock & Logistics and Market**, together because they share the rule editor.
+   Progress, built 2026-12-17, not played:
+   - `StockPanel` ("Stock & Logistics", docked): every colony and ship of yours that holds cargo, grouped by system and location, one row per good (stores summed): Held (red when under its Make or Buy level), Rule as numbers ("make 50 · buy 20 · sell above 100 · recycle above 5"), Mass and Volume when wide, and Install on a colony's component. The location row shows each store's fill. Filter, "With a rule", "Below make or buy". Beside it: for a colony, Transfer cargo..., the warehouse rules (the existing sliders; a picked good fills its search) and the installations; for a ship, its hold. A good with a market office has a link to its listing.
+   - `MarketPanel` ("Market", docked): every office you can see (yours first, then "Other factions"), by office or by good (cheapest ask first): Bid, Ask, Stock, and when wide Reserve, Buying, Selling. Beside it: the office as Colony Management showed it (market head, price intel, listings with chart and editor, supply orders, intel, and buy and ship for another faction's office), on the picked good.
+   - Open question 3 (one stock-rule editor) is not decided: the tables show rules as numbers and both editors stay where they were.
+   - The Production and Market panels draw their seat chooser and the appraisal window themselves (they were drawn only by Colony Management, so Seat did nothing outside it).
+   - The detail pane's Stock and Market rows open these panels.
+   - Not yet: hauls and relocations (Colony Management's Shipping tab); a colony x good grid in wide mode; inline rule editing.
+
 6. **People**: posts, roster, chooser with skills, workforce and welfare, crew and training.
 7. **Power, Defence, Mining & Survey**.
 8. **Research and Finance**.
