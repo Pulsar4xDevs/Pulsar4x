@@ -59,6 +59,14 @@ namespace Pulsar4X.Client
             return _uiState.AddUniqueWindow(new ProductionPanel());
         }
 
+        /// <summary>Open the panel showing only jobs short of an input.</summary>
+        internal void OpenShort()
+        {
+            _shortOnly = true;
+            _filter = "";
+            SetActive(true);
+        }
+
         /// <summary>Open the panel on a location's first line, or keep the last selection when none is given.</summary>
         internal void Open(int? entityId, string? systemId)
         {

@@ -176,6 +176,14 @@ namespace Pulsar4X.Client
             yield return 3;
             LedgerWindow.GetInstance().SetActive(false);
 
+            CommandPalette.GetInstance().Open();
+            yield return 10;
+            ImGuiNET.ImGui.GetIO().AddInputCharactersUTF8("lu");
+            yield return 20;
+            Shot("22-palette");
+            yield return 3;
+            CommandPalette.GetInstance().SetActive(false);
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }

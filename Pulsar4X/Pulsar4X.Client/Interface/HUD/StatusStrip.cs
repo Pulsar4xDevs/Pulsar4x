@@ -75,6 +75,15 @@ namespace Pulsar4X.Client
                 DisplayLogButton();
 
                 ImGui.SameLine();
+                DisplayAlerts(galaxy);
+
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Go to...###palette"))
+                    CommandPalette.GetInstance().Open();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Find a function, window, system, planet, colony or ship by name (Ctrl+K)");
+
+                ImGui.SameLine();
                 ImGui.TextDisabled("|");
                 ImGui.SameLine();
                 DisplayHistoryButtons();
@@ -145,6 +154,92 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("The game log, along the bottom of the screen (F3)");
+        }
+
+        /// <summary>A problem the player can act on, and where it is fixed.</summary>
+        sealed record Alert(string Text, Action Go);
+
+        private static void DisplayAlerts(IClientGalaxy galaxy)
+        {
+            var alerts = Alerts(galaxy);
+            bool any = alerts.Count > 0;
+            if (any)
+                ImGui.PushStyleColor(ImGuiCol.Button, Styles.BadColor * new System.Numerics.Vector4(0.7f, 0.7f, 0.7f, 1f));
+            if (ImGui.SmallButton(any ? $"Alerts ({alerts.Count})###alerts" : "No alerts###alerts") && any)
+                ImGui.OpenPopup("##alerts");
+            if (any)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(any ? "Things that need you; each opens where it is fixed" : "Nothing needs you right now");
+            if (ImGui.BeginPopup("##alerts"))
+            {
+                foreach (var alert in alerts)
+                {
+                    if (ImGui.Selectable(alert.Text))
+                        alert.Go();
+                }
+                ImGui.EndPopup();
+            }
+        }
+
+        /// <summary>
+        /// Only conditions the player can act on: jobs short of an input, empty posts, colonies or ships short of power,
+        /// colonies short of food or water, idle labs, ships without a captain, funds below zero.
+        /// </summary>
+        private static List<Alert> Alerts(IClientGalaxy galaxy)
+        {
+            int shortJobs = 0, emptyPosts = 0, powerShort = 0, hungry = 0, idleLabs = 0, noCaptain = 0;
+            int? powerFirst = null;
+            int? captainFirst = null;
+            foreach (var summary in galaxy.KnownSystems)
+            {
+                var system = galaxy.GetSystem(summary.SystemId);
+                if (system == null) continue;
+                foreach (var e in system.Entities)
+                {
+                    if (e.Relation != OwnerRelation.Owned) continue;
+                    if (e.GetView<IndustryView>() is { } industry)
+                        shortJobs += industry.ProductionLines.Sum(l => l.Jobs.Count(j => j.MissingResources || j.MissingInputs.Count > 0));
+                    if (e.Kind == BodyKind.Colony && e.GetView<ColonyView>() is { } colony)
+                    {
+                        if (colony.AdministratorId < 0) emptyPosts++;
+                        if (e.GetView<IndustryView>() is { IndustryHeadId: < 0 }) emptyPosts++;
+                        if (e.GetView<MarketView>() != null && colony.MarketHeadId < 0) emptyPosts++;
+                        if (e.GetView<ColonyNeedsView>() is { FoodShort: true } or { WaterShort: true }) hungry++;
+                    }
+                    if (e.GetView<ColonyPowerView>() is { } cp && cp.Generation_kW < cp.Demand_kW
+                        || e.GetView<ShipPowerView>() is { } sp && sp.Generation_kW < sp.Demand_kW)
+                    {
+                        powerShort++;
+                        powerFirst ??= e.Id;
+                    }
+                    if (e.GetView<ResearcherView>() is { TechQueue.Count: 0 }) idleLabs++;
+                    if (e.Kind == BodyKind.Ship && e.GetView<ShipView>() is { NoCaptain: true })
+                    {
+                        noCaptain++;
+                        captainFirst ??= e.Id;
+                    }
+                }
+            }
+
+            var alerts = new List<Alert>();
+            if (galaxy.Faction is { Funds: < 0 })
+                alerts.Add(new Alert("Funds are below zero", () => LedgerWindow.GetInstance().SetActive(true)));
+            if (hungry > 0)
+                alerts.Add(new Alert(Count(hungry, "colony", "colonies") + " short of food or water", () => PeoplePanel.GetInstance().Open(workforce: true)));
+            if (powerShort > 0)
+                alerts.Add(new Alert(Count(powerShort, "colony or ship", "colonies or ships") + " short of power", () => PowerPanel.GetInstance().Open(powerFirst)));
+            if (shortJobs > 0)
+                alerts.Add(new Alert(Count(shortJobs, "job", "jobs") + " short of an input", () => ProductionPanel.GetInstance().OpenShort()));
+            if (emptyPosts > 0)
+                alerts.Add(new Alert(Count(emptyPosts, "colony post", "colony posts") + " empty", () => PeoplePanel.GetInstance().Open(workforce: false)));
+            if (noCaptain > 0)
+                alerts.Add(new Alert(Count(noCaptain, "ship", "ships") + " without a captain", () => FleetWindow.GetInstance().OrderShip(captainFirst!.Value)));
+            if (idleLabs > 0)
+                alerts.Add(new Alert(Count(idleLabs, "lab", "labs") + " with nothing queued", () => ResearchWindow.GetInstance().SetActive(true)));
+            return alerts;
+
+            static string Count(int n, string one, string many) => n == 1 ? "1 " + one : $"{n} {many}";
         }
 
         // ---- History ---------------------------------------------------------------------------------

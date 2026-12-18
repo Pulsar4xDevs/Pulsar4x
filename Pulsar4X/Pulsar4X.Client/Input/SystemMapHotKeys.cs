@@ -23,6 +23,10 @@ public class SystemMapHotKeys : IHotKeyHandler
                     tc.PausePlayPressed();
                 }
             }
+            else if (e.Key.Key == SDL.Keycode.K && (e.Key.Mod & SDL.Keymod.Ctrl) != 0)
+            {
+                CommandPalette.GetInstance().Open();
+            }
             else if (e.Key.Key == SDL.Keycode.Escape)
             {
                 if (DockLayout.Wide)

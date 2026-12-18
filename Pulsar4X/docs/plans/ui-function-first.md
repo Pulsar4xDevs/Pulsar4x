@@ -350,7 +350,15 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Finance (the ledger) opens on a Transactions tab: one table, newest first, for the last 30 days, this year or all, with a search on description and category, and the period's count, income, spending and net above it; only the rows on screen are drawn. The Year › Month › Category tree stays as "By month"; Flow is unchanged. Assets valuation starts open.
 
 9. **Design**: the list and wide-mode hosting of the existing designers. Redesigning the designers' insides is a later plan.
+   Status 2026-12-17: blocked on a decision. The designers already open wide from the bar (slice 1). A Design list of every design needs the ship designs in the client API: `ComponentDesignsSnapshot` carries component designs only, and the ship designer reads the engine from the host. Adding a ship-design summary to the API is a contract change, so it waits for a yes.
+
 10. **Palette, alerts linked to their fix, pinning.**
+   Progress, built 2026-12-17, not played:
+   - `CommandPalette` (Ctrl+K, or "Go to..." on the strip): type part of a name; arrows and Enter, or a click. It finds the eleven functions (Design opens the ship designer), the game log, Officer Comms, the game menu, the map tools, Colony Management, the designers, every known system, and every named body, colony and ship in them (yours marked), ranked: starts with, then a word starting with, then contains. Esc or a click elsewhere closes it.
+   - Alerts on the strip ("Alerts (N)", red; "No alerts" otherwise). Each line opens where it is fixed: funds below zero (ledger), colonies short of food or water (People, Workforce), colonies or ships short of power (Power, on the first), jobs short of an input (Production, short only), empty colony posts (People, Posts), ships without a captain (fleet window on the first), labs with nothing queued (Research).
+   - `FunctionBar.Activate` and `FunctionBar.Functions` let the palette open a function and light its button.
+   - Not done: pinning; per-type alert settings (show, pause, hide), which the research suggests and which need a yes.
+
 11. **Remove the old windows and the HUD toolbar and Selector.**
 
 Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.

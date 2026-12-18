@@ -40,6 +40,13 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>Open on Posts or on Workforce &amp; welfare.</summary>
+        internal void Open(bool workforce)
+        {
+            _section = workforce ? Section.Workforce : Section.Posts;
+            SetActive(true);
+        }
+
         internal override void Display()
         {
             if (!IsActive) return;

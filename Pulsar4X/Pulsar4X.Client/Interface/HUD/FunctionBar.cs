@@ -12,7 +12,7 @@ namespace Pulsar4X.Client
     /// </summary>
     public class FunctionBar : UniquePulsarGuiWindow<FunctionBar>
     {
-        enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance }
+        internal enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance }
 
         static readonly (Function Function, string Label, string Tip, string? TutorialId)[] _buttons =
         {
@@ -173,6 +173,31 @@ namespace Pulsar4X.Client
             }
             if (_openLastFrame.Count == 0)
                 DockLayout.Wide = false;
+        }
+
+        /// <summary>Open a function as its button would (Design opens the ship designer), and light its button.</summary>
+        internal void Activate(Function function)
+        {
+            if (function == Function.Design)
+            {
+                foreach (var tool in _uiState.DevTools)
+                {
+                    if (tool.Placement == DevToolPlacement.Toolbar && tool.Key == "ship-design" && !tool.IsActive())
+                        tool.Toggle();
+                }
+            }
+            else
+            {
+                Open(function);
+            }
+            _active = function;
+        }
+
+        /// <summary>The functions in bar order with their labels, for the command palette.</summary>
+        internal static IEnumerable<(Function Function, string Label, string Tip)> Functions()
+        {
+            foreach (var (function, label, tip, _) in _buttons)
+                yield return (function, label, tip);
         }
 
         private void DisplayDesignMenu()
