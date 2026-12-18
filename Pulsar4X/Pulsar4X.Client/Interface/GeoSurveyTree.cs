@@ -54,8 +54,12 @@ namespace Pulsar4X.Client
     /// <summary>Stable ids for the nodes in <see cref="GeoSurveyUi.BuildTree"/>.</summary>
     public static class SurveyTreeIds
     {
+        /// <summary>Kept for callers; the Unsurveyed stage is now the root node's unsurveyed state.</summary>
         public const string Unsurveyed = "unsurveyed";
+        /// <summary>The root node: labelled "Unsurveyed" until the surface survey is done, then "Surface".</summary>
         public const string Surface = "surface";
+        /// <summary>Founding a colony; sits between Surface and Infra on colonisable bodies.</summary>
+        public const string Colonize = "colonize";
         public const string Crust = "crust";
         public const string Infra = "infra";
         public const string Seabed = "seabed";
@@ -65,17 +69,19 @@ namespace Pulsar4X.Client
     public static partial class GeoSurveyUi
     {
         /// <summary>
-        /// The entity-tab survey graphic: Unsurveyed leads to Surface; Surface forks to Crust
-        /// (ship) and Infra (colony infrastructure); Infra forks to Seabed and Mantle
-        /// (survey stations). Infra is a gate, not a geological survey level — stations are
-        /// built on an established colony. Seabed, Mantle and Infra are left out of the
-        /// tree (and have no connecting line) when they do not apply.
+        /// The entity-tab survey graphic. One root node on the left reads "Unsurveyed" until the
+        /// surface survey is done and "Surface" afterwards. From it, Crust forks up-right (ship
+        /// survey, no colony needed). On colonisable bodies the lower branch runs Surface →
+        /// Colonize → Infra → Mantle (and Seabed), because a colony must be founded before Infra.
+        /// Infra is a gate, not a geological survey level — stations are built on an established
+        /// colony. Colonize, Infra, Seabed and Mantle are left out of the tree (and have no
+        /// connecting line) when they do not apply.
         /// </summary>
         public static SurveyTreeModel BuildTree(GeoSurveyView? view, SurveyTreeColony colony = default)
         {
-            var unsurveyed = UnsurveyedNode();
             var surface = SurfaceNode(view);
             var crust = CrustNode(view);
+            var colonize = ColonizeNode(view, colony);
             var infra = InfraNode(view, colony);
             var seabed = FacilityNode(view, DepositLayer.Seabed, SurveyTreeIds.Seabed, "Seabed",
                 "No ocean", "This body has no ocean, so a seabed survey does not apply.",
@@ -84,16 +90,20 @@ namespace Pulsar4X.Client
                 "No mantle", "This body has no mantle, so a mantle survey does not apply.",
                 "a Mantle Survey Station", infra);
 
-            var nodes = new List<SurveyTreeNode> { unsurveyed, surface, crust };
+            var nodes = new List<SurveyTreeNode> { surface, crust };
             var edges = new List<SurveyTreeEdge>
             {
-                Edge(unsurveyed, surface),
                 Edge(surface, crust),
             };
             if (infra.State != SurveyTreeNodeState.NotApplicable)
             {
+                nodes.Add(colonize);
+                edges.Add(Edge(surface, colonize));
+                // A colony can survey its own crust with a Crust Survey Station; that needs a
+                // colony, not installed infrastructure (GroundSurveyProcessor runs on the colony).
+                edges.Add(Edge(colonize, crust));
                 nodes.Add(infra);
-                edges.Add(Edge(surface, infra));
+                edges.Add(Edge(colonize, infra));
                 if (seabed.State != SurveyTreeNodeState.NotApplicable)
                 {
                     nodes.Add(seabed);
@@ -108,12 +118,27 @@ namespace Pulsar4X.Client
             return new SurveyTreeModel(nodes, edges);
         }
 
-        private static SurveyTreeNode UnsurveyedNode()
+        /// <summary>
+        /// Colonize stage between Surface and Infra: locked until the surface survey is done,
+        /// available (the card's Colonize button) once it is, done once the player has a colony.
+        /// </summary>
+        private static SurveyTreeNode ColonizeNode(GeoSurveyView? view, SurveyTreeColony colony)
         {
-            const string tooltip =
-                "Unsurveyed\nDiscovered\n\nThis body has been detected and is visible on the system map.";
-            return new SurveyTreeNode(SurveyTreeIds.Unsurveyed, "Unsurveyed",
-                SurveyTreeNodeState.Done, 1f, "Discovered", tooltip);
+            if (colony.HasColony)
+            {
+                return new SurveyTreeNode(SurveyTreeIds.Colonize, "Colonized",
+                    SurveyTreeNodeState.Done, 1f, "Colonized",
+                    "Colonize\nColonized\n\nYou have a colony on this body. Colony infrastructure can now be installed.");
+            }
+            if (EffectiveLevel(view) < ReconLevel)
+            {
+                return new SurveyTreeNode(SurveyTreeIds.Colonize, "Colonize",
+                    SurveyTreeNodeState.Locked, 0f, "Locked",
+                    "Colonize\nLocked\n\nFinish the Surface survey before a colony can be founded.");
+            }
+            return new SurveyTreeNode(SurveyTreeIds.Colonize, "Colonize",
+                SurveyTreeNodeState.Available, 0f, "Available",
+                "Colonize\nAvailable\n\nFound a colony on this body.");
         }
 
         private static SurveyTreeNode SurfaceNode(GeoSurveyView? view)
@@ -130,16 +155,16 @@ namespace Pulsar4X.Client
             string points = ShipPointsText(view);
             if (stage.Length > 0)
             {
-                string tooltip = "Surface\nIn progress " + stage
+                string tooltip = "Unsurveyed\nIn progress " + stage
                     + (points.Length > 0 ? "\n" + points : "")
                     + "\n\nSend a ship with a Surface Surveyor to finish this stage.";
-                return new SurveyTreeNode(SurveyTreeIds.Surface, "Surface",
+                return new SurveyTreeNode(SurveyTreeIds.Surface, "Unsurveyed",
                     SurveyTreeNodeState.InProgress, ShipFill(view), "In progress " + stage, tooltip);
             }
 
-            return new SurveyTreeNode(SurveyTreeIds.Surface, "Surface",
+            return new SurveyTreeNode(SurveyTreeIds.Surface, "Unsurveyed",
                 SurveyTreeNodeState.Available, 0f, "Available",
-                "Surface\nAvailable\n\nNot started. Send a ship with geo-survey ability to scan this body. A surface survey reveals gravity, temperature and atmosphere, and approximate mineral amounts.");
+                "Unsurveyed\nNot surveyed\n\nNot started. Send a ship with geo-survey ability to scan this body. A surface survey reveals gravity, temperature and atmosphere, and approximate mineral amounts.");
         }
 
         private static SurveyTreeNode CrustNode(GeoSurveyView? view)
@@ -203,12 +228,17 @@ namespace Pulsar4X.Client
             {
                 return new SurveyTreeNode(SurveyTreeIds.Infra, "Infra",
                     SurveyTreeNodeState.Locked, 0f, "Locked",
-                    "Infra\nLocked\n\nFinish the Surface survey before a colony can be founded. Survey stations for mantle and seabed are built on an established colony.");
+                    "Infra\nLocked\n\nFinish the Surface survey and found a colony first. Survey stations for mantle and seabed are built on an established colony.");
             }
 
-            string body = colony.HasColony
-                ? "This body has a colony, but no infrastructure is installed yet. Deliver infrastructure to bring the colony online — survey stations for mantle and seabed are built on an established colony."
-                : "No colony yet. Establish one by delivering infrastructure to this body. Survey stations for mantle and seabed are built on an established colony.";
+            if (!colony.HasColony)
+            {
+                return new SurveyTreeNode(SurveyTreeIds.Infra, "Infra",
+                    SurveyTreeNodeState.Locked, 0f, "Locked",
+                    "Infra\nLocked\n\nFound a colony on this body first (Colonize). Survey stations for mantle and seabed are built on an established colony.");
+            }
+
+            string body = "This body has a colony, but no infrastructure is installed yet. Deliver infrastructure to bring the colony online — survey stations for mantle and seabed are built on an established colony.";
             return new SurveyTreeNode(SurveyTreeIds.Infra, "Infra",
                 SurveyTreeNodeState.Available, 0f, "Available",
                 "Infra\nAvailable\n\n" + body);

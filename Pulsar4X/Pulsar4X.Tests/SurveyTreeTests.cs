@@ -45,15 +45,19 @@ public class SurveyTreeTests
     public void UnsurveyedColonizableBodyLocksLaterStages()
     {
         var tree = GeoSurveyUi.BuildTree(Geo(0), Site());
-        Assert.That(Node(tree, SurveyTreeIds.Unsurveyed).State, Is.EqualTo(SurveyTreeNodeState.Done));
-        Assert.That(Node(tree, SurveyTreeIds.Surface).State, Is.EqualTo(SurveyTreeNodeState.Available));
+        var root = Node(tree, SurveyTreeIds.Surface);
+        Assert.That(root.State, Is.EqualTo(SurveyTreeNodeState.Available));
+        Assert.That(root.Label, Is.EqualTo("Unsurveyed"), "root reads Unsurveyed until the surface survey is done");
+        Assert.That(root.Fill, Is.EqualTo(0f));
+        Assert.That(tree.Node(SurveyTreeIds.Unsurveyed), Is.Null, "Unsurveyed and Surface are one root node");
+        Assert.That(Node(tree, SurveyTreeIds.Colonize).State, Is.EqualTo(SurveyTreeNodeState.Locked));
         Assert.That(Node(tree, SurveyTreeIds.Crust).State, Is.EqualTo(SurveyTreeNodeState.Locked));
         Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Locked));
         Assert.That(tree.Node(SurveyTreeIds.Seabed), Is.Null, "no ocean: Seabed is omitted");
         Assert.That(tree.Node(SurveyTreeIds.Mantle), Is.Null, "no mantle: Mantle is omitted");
-        Assert.That(Kind(tree, SurveyTreeIds.Unsurveyed, SurveyTreeIds.Surface), Is.EqualTo(SurveyTreeEdgeKind.Open));
         Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
-        Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Infra), Is.EqualTo(SurveyTreeEdgeKind.Closed));
+        Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Colonize), Is.EqualTo(SurveyTreeEdgeKind.Closed));
+        Assert.That(Kind(tree, SurveyTreeIds.Colonize, SurveyTreeIds.Infra), Is.EqualTo(SurveyTreeEdgeKind.Closed));
     }
 
     [Test]
@@ -66,20 +70,22 @@ public class SurveyTreeTests
         Assert.That(surface.Status, Is.EqualTo("In progress 40%"));
         Assert.That(surface.Tooltip, Does.Contain("In progress 40%"));
         Assert.That(surface.Tooltip, Does.Contain("120 / 300 points"));
-        Assert.That(Kind(tree, SurveyTreeIds.Unsurveyed, SurveyTreeIds.Surface), Is.EqualTo(SurveyTreeEdgeKind.Travelled));
+        Assert.That(surface.Label, Is.EqualTo("Unsurveyed"), "still Unsurveyed while the surface survey is under way");
     }
 
     [Test]
-    public void SurfaceDoneWithShipCapLocksCrustAndOpensInfra()
+    public void SurfaceDoneWithShipCapLocksCrustAndOpensColonize()
     {
         var tree = GeoSurveyUi.BuildTree(Geo(1, cap: 1), Site());
         Assert.That(Node(tree, SurveyTreeIds.Surface).State, Is.EqualTo(SurveyTreeNodeState.Done));
+        Assert.That(Node(tree, SurveyTreeIds.Surface).Label, Is.EqualTo("Surface"), "root label changes to Surface when done");
+        Assert.That(Node(tree, SurveyTreeIds.Colonize).State, Is.EqualTo(SurveyTreeNodeState.Available));
         var crust = Node(tree, SurveyTreeIds.Crust);
         Assert.That(crust.State, Is.EqualTo(SurveyTreeNodeState.Locked));
         Assert.That(crust.Tooltip, Does.Contain("Crust Survey"));
-        Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Available));
+        Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Locked), "Infra needs a colony");
         Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
-        Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Infra), Is.EqualTo(SurveyTreeEdgeKind.Open));
+        Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Colonize), Is.EqualTo(SurveyTreeEdgeKind.Open));
     }
 
     [Test]
@@ -120,7 +126,9 @@ public class SurveyTreeTests
     {
         var tree = GeoSurveyUi.BuildTree(
             Geo(2, layers: new[] { Layer(DepositLayer.Mantle), Layer(DepositLayer.Seabed) }),
-            Site());
+            Site(colony: true));
+        Assert.That(Node(tree, SurveyTreeIds.Colonize).State, Is.EqualTo(SurveyTreeNodeState.Done));
+        Assert.That(Node(tree, SurveyTreeIds.Colonize).Label, Is.EqualTo("Colonized"));
         Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Available));
         Assert.That(Node(tree, SurveyTreeIds.Mantle).State, Is.EqualTo(SurveyTreeNodeState.Locked));
         Assert.That(Node(tree, SurveyTreeIds.Seabed).State, Is.EqualTo(SurveyTreeNodeState.Locked));
@@ -155,7 +163,8 @@ public class SurveyTreeTests
             e.FromId == SurveyTreeIds.Infra || e.ToId == SurveyTreeIds.Infra
             || e.ToId == SurveyTreeIds.Seabed || e.ToId == SurveyTreeIds.Mantle));
         Assert.That(tree.Nodes.Select(n => n.Id).ToArray(),
-            Is.EqualTo(new[] { SurveyTreeIds.Unsurveyed, SurveyTreeIds.Surface, SurveyTreeIds.Crust }));
+            Is.EqualTo(new[] { SurveyTreeIds.Surface, SurveyTreeIds.Crust }));
+        Assert.That(tree.Node(SurveyTreeIds.Colonize), Is.Null, "not colonisable: no Colonize node");
     }
 
     [Test]
@@ -170,7 +179,7 @@ public class SurveyTreeTests
             Site(infra: true));
         foreach (var id in new[]
                  {
-                     SurveyTreeIds.Unsurveyed, SurveyTreeIds.Surface, SurveyTreeIds.Crust,
+                     SurveyTreeIds.Surface, SurveyTreeIds.Colonize, SurveyTreeIds.Crust,
                      SurveyTreeIds.Infra, SurveyTreeIds.Seabed, SurveyTreeIds.Mantle,
                  })
             Assert.That(Node(tree, id).State, Is.EqualTo(SurveyTreeNodeState.Done), id);
@@ -197,18 +206,20 @@ public class SurveyTreeTests
         Assert.That(layout.Nodes, Has.Count.EqualTo(6));
         Assert.That(layout.Radius, Is.GreaterThan(0f));
 
-        var unsurveyed = layout.Node(SurveyTreeIds.Unsurveyed)!.Value;
         var surface = layout.Node(SurveyTreeIds.Surface)!.Value;
         var crust = layout.Node(SurveyTreeIds.Crust)!.Value;
+        var colonize = layout.Node(SurveyTreeIds.Colonize)!.Value;
         var infra = layout.Node(SurveyTreeIds.Infra)!.Value;
         var seabed = layout.Node(SurveyTreeIds.Seabed)!.Value;
         var mantle = layout.Node(SurveyTreeIds.Mantle)!.Value;
 
-        Assert.That(surface.Center.X, Is.GreaterThan(unsurveyed.Center.X));
+        Assert.That(layout.Node(SurveyTreeIds.Unsurveyed), Is.Null);
         Assert.That(crust.Center.X, Is.GreaterThan(surface.Center.X));
         Assert.That(crust.Center.Y, Is.LessThan(surface.Center.Y), "Crust forks up");
-        Assert.That(infra.Center.Y, Is.GreaterThan(surface.Center.Y), "Infra forks down");
-        Assert.That(infra.Center.X, Is.EqualTo(crust.Center.X).Within(0.01f));
+        Assert.That(colonize.Center.X, Is.EqualTo(crust.Center.X).Within(0.01f), "Colonize sits under Crust");
+        Assert.That(colonize.Center.Y, Is.GreaterThan(surface.Center.Y), "Colonize forks down");
+        Assert.That(infra.Center.Y, Is.EqualTo(colonize.Center.Y).Within(0.01f), "Infra follows Colonize on the lower branch");
+        Assert.That(infra.Center.X, Is.GreaterThan(colonize.Center.X));
         Assert.That(seabed.Center.X, Is.GreaterThan(infra.Center.X), "Seabed is up-right of Infra");
         Assert.That(seabed.Center.Y, Is.EqualTo(crust.Center.Y).Within(0.01f));
         Assert.That(mantle.Center.X, Is.GreaterThan(seabed.Center.X), "Mantle sits further right than Seabed");
@@ -277,11 +288,63 @@ public class SurveyTreeTests
     }
 
     [Test]
+    public void SurveyedBodyWithoutColonyLocksInfraUntilColonized()
+    {
+        var before = GeoSurveyUi.BuildTree(Geo(1), Site());
+        Assert.That(Node(before, SurveyTreeIds.Colonize).State, Is.EqualTo(SurveyTreeNodeState.Available));
+        Assert.That(Node(before, SurveyTreeIds.Colonize).Label, Is.EqualTo("Colonize"));
+        Assert.That(Node(before, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Locked));
+        Assert.That(Node(before, SurveyTreeIds.Infra).Tooltip, Does.Contain("Found a colony"));
+        Assert.That(Kind(before, SurveyTreeIds.Colonize, SurveyTreeIds.Infra), Is.EqualTo(SurveyTreeEdgeKind.Closed));
+
+        var after = GeoSurveyUi.BuildTree(Geo(1), Site(colony: true));
+        Assert.That(Node(after, SurveyTreeIds.Colonize).State, Is.EqualTo(SurveyTreeNodeState.Done));
+        Assert.That(Node(after, SurveyTreeIds.Colonize).Label, Is.EqualTo("Colonized"));
+        Assert.That(Node(after, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Available));
+        Assert.That(Kind(after, SurveyTreeIds.Surface, SurveyTreeIds.Colonize), Is.EqualTo(SurveyTreeEdgeKind.Travelled));
+        Assert.That(Kind(after, SurveyTreeIds.Colonize, SurveyTreeIds.Infra), Is.EqualTo(SurveyTreeEdgeKind.Open));
+    }
+
+    [Test]
+    public void ColonizeButtonFitsInItsLabelSlotWithoutOverlap()
+    {
+        Vector2 Measure(string t) => new(t.Length * 7f, 13f);
+        foreach (var colony in new[] { Site(), Site(colony: true) })
+        {
+            var tree = GeoSurveyUi.BuildTree(Geo(1, layers: new[] { Layer(DepositLayer.Mantle) }), colony);
+            var layout = SurveyProgressTree.Arrange(tree, Measure, 280f, 13f);
+            var colonize = layout.Node(SurveyTreeIds.Colonize)!.Value;
+            var infra = layout.Node(SurveyTreeIds.Infra)!.Value;
+            var surface = layout.Node(SurveyTreeIds.Surface)!.Value;
+            // The SmallButton is the text plus frame padding on each side, centred on the label.
+            float bw = Measure("Colonize").X + SurveyProgressTree.ColonizeButtonPadX * 2f;
+            float cx = colonize.LabelPos.X + colonize.LabelSize.X * 0.5f;
+            var button = (Min: new Vector2(cx - bw * 0.5f, colonize.LabelPos.Y),
+                Max: new Vector2(cx + bw * 0.5f, colonize.LabelPos.Y + Measure("Colonize").Y));
+            Assert.That(Intersects(button, LabelBox(infra)), Is.False, "Colonize button overlaps Infra label");
+            Assert.That(Intersects(button, LabelBox(surface)), Is.False, "Colonize button overlaps root label");
+            Assert.That(button.Max.Y, Is.LessThanOrEqualTo(layout.Height + 0.01f), "button stays inside the tree");
+        }
+    }
+
+    [Test]
+    public void ColonyLinksUpToCrustForGroundCrustSurvey()
+    {
+        var locked = GeoSurveyUi.BuildTree(Geo(0), Site());
+        Assert.That(Kind(locked, SurveyTreeIds.Colonize, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
+        var colonized = GeoSurveyUi.BuildTree(Geo(1, cap: 2), Site(colony: true));
+        Assert.That(Kind(colonized, SurveyTreeIds.Colonize, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Open));
+        var surveyed = GeoSurveyUi.BuildTree(Geo(2), Site(colony: true));
+        Assert.That(Kind(surveyed, SurveyTreeIds.Colonize, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Travelled));
+        var giant = GeoSurveyUi.BuildTree(Geo(1), NoSite());
+        Assert.That(giant.Edges, Has.None.Matches<SurveyTreeEdge>(e => e.FromId == SurveyTreeIds.Colonize));
+    }
+
+    [Test]
     public void StatusLineShowsPercent()
     {
         var tree = GeoSurveyUi.BuildTree(Geo(0, started: true, percent: 40), Site());
         Assert.That(SurveyProgressTree.StatusLine(Node(tree, SurveyTreeIds.Surface)), Is.EqualTo("40%"));
-        Assert.That(SurveyProgressTree.StatusLine(Node(tree, SurveyTreeIds.Unsurveyed)), Is.Empty);
     }
 
     static (Vector2 Min, Vector2 Max) LabelBox(SurveyProgressTree.PlacedNode n)
