@@ -50,7 +50,7 @@ namespace Pulsar4X.Client
             if (_entityState.BodyType == UserOrbitSettings.OrbitBodyType.Ship
                 && ImGui.SmallButton("Give orders"))
             {
-                FleetWindow.GetInstance().OrderShip(_entityState.Id);
+                FleetWindow.GetInstance().ShowOrders(_entityState.Id);
                 ImGui.CloseCurrentPopup();
             }
             ImGui.EndGroup();

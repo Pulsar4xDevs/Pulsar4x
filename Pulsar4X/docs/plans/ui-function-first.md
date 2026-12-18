@@ -308,6 +308,15 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Not yet: the administrator chip with Assign in the pane; pinning the pane; removing Colony Management's Summary and Layout tabs (with slice 11). The tutorial's "open Colony Management" step can no longer be done from the Navigator (left for the end).
 
 4. **Fleets & Orders**: fleet table, one order queue, Give order list, Move to and Manual burn, Bootstrap and Standing orders editors. Removes five windows.
+   Progress, part A, built 2026-12-17, not played (rebuilt in place in `FleetWindow`, so every entry point still works):
+   - The fleet list is a table: Fleet / ship (the tree, with drag, drop, right-click and the crew and captain badges as before), Where (the body it is at), Now (its goal, else its first order; hover for the goal's status) and Orders (how many queued).
+   - The window stacks the table over the selection's tabs below 1100 px and puts them side by side above it. The ship Summary's three columns stack below 900 px. The Orders tab keeps three columns from 1000 px; narrower, the queue goes across the top (sized to its orders) and the order list and its form share the rest.
+   - Give order is one list: Move to, Wait, Refuel at, Jump, Mine asteroids, Geo and Grav survey, Trade, Haul, Move goods, Bootstrap. The This ship / This well / This system bands that repeated the same orders are gone; an order that can reach further shows a Reach choice (greyed with the reason where the command span does not cover it) and the band's sentence. "Plotted moves" (the captain does not replan them) are listed under it, no longer behind a closed Actions header.
+   - Target lists have a search box that opens the path to every match, and planets start open, so moons show without a click.
+   - `FleetWindow.ShowOrders` opens a ship on its Orders tab: used by the detail pane's Fleets & Orders row, the map menu's Give orders and the bar's Fleets & Orders on a selected ship.
+   - The detail pane hides while wide mode is on (it would cover the wide panel).
+   - Part B, not built: Warp Order, Nav Control and Change Orbit folded into Move to and Manual burn (and the maneuver node panel as Manual burn's map side); OrdersListWindow replaced by the one queue; table editors for Bootstrap and Standing orders; rename and disband in the table.
+
 5. **Stock & Logistics and Market**, together because they share the rule editor.
 6. **People**: posts, roster, chooser with skills, workforce and welfare, crew and training.
 7. **Power, Defence, Mining & Survey**.

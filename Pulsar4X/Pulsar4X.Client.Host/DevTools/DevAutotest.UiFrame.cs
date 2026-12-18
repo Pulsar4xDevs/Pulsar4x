@@ -92,6 +92,25 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // The fleet window on that ship's orders, beside the map and wide.
+            var ownShip = galaxy?.Fleets.SelectMany(f => f.Ships).FirstOrDefault();
+            if (ownShip != null)
+            {
+                FleetWindow.GetInstance().ShowOrders(ownShip.Id);
+                yield return 40;
+                Shot("08-fleets-orders");
+                yield return 3;
+                DockLayout.Wide = true;
+                yield return 30;
+                Shot("09-fleets-orders-wide");
+                yield return 3;
+                DockLayout.Wide = false;
+                FleetWindow.GetInstance().OrderShip(ownShip.Id);
+                yield return 30;
+                Shot("10-fleets-summary");
+                yield return 3;
+            }
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }

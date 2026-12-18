@@ -228,8 +228,8 @@ namespace Pulsar4X.Client
 
             UpdateAnimation();
 
-            // Don't render if fully closed.
-            if (_animationState == AnimationState.Closed)
+            // Don't render if fully closed. Wide mode covers the pane's place, so the card waits under it.
+            if (_animationState == AnimationState.Closed || DockLayout.Wide)
                 return;
 
             _system = _uiState.GameClient?.Galaxy.GetSystem(SystemId);
@@ -655,7 +655,7 @@ namespace Pulsar4X.Client
             ImGui.TableSetupColumn("Now", ImGuiTableColumnFlags.None, 0.6f);
             int orders = ship.GetView<OrdersView>()?.Orders.Count ?? 0;
             if (LinkRow("Fleets & Orders", orders == 0 ? "no orders" : orders == 1 ? "1 order" : $"{orders} orders", false))
-                FleetWindow.GetInstance().OrderShip(ship.Id);
+                FleetWindow.GetInstance().ShowOrders(ship.Id);
             if (ship.GetView<FireControlView>() is { FireControls.Count: > 0 } fire)
             {
                 if (LinkRow("Defence", fire.FireControls.Count == 1 ? "1 fire control" : $"{fire.FireControls.Count} fire controls", false))

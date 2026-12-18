@@ -205,7 +205,7 @@ namespace Pulsar4X.Client
                     break;
                 case Function.Fleets:
                     if (Navigation.SelectedOwnShip() is { } ship)
-                        FleetWindow.GetInstance().OrderShip(ship);
+                        FleetWindow.GetInstance().ShowOrders(ship);
                     else
                         FleetWindow.GetInstance().SetActive(true);
                     break;
