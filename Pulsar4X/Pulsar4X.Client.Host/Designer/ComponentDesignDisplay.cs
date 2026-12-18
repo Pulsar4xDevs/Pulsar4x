@@ -79,6 +79,9 @@ namespace Pulsar4X.Client
         private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass) _previewKey;
         /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
         internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
+
+        /// <summary>Dev autotest: where the last-drawn dropdown of an enum property (by its name, "Shuttle Class") is, to click it open.</summary>
+        internal static readonly Dictionary<string, Vector2> AutotestEnumComboAt = new();
         /// <summary>Dev autotest: the "All bodies" checkbox.</summary>
         internal bool AutotestPreviewAllBodies { get => _previewAllBodies; set => _previewAllBodies = value; }
         /// <summary>Dev autotest: the previewed world.</summary>
@@ -1339,6 +1342,7 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
+            AutotestEnumComboAt[property.Name] = ImGui.GetCursorScreenPos() + new Vector2(30f, ImGui.GetFrameHeight() * 0.5f);
             if (ImGui.Combo("###Select", ref selection, _listNames, _listNames.Length) && selection >= 0)
             {
                 property.ListSelection = values[selection] - minValue;

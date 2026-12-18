@@ -47,7 +47,7 @@ public sealed class PackedCargo : ICargoable
     {
     }
 
-    internal PackedCargo(ICargoable contents)
+    public PackedCargo(ICargoable contents)
     {
         ID = Game.GetEntityID();
         Contents = contents;
