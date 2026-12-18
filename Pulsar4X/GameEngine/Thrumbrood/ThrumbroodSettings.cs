@@ -311,6 +311,45 @@ public class ThrumbroodSettings
     public double ReactorOrgan_kWPerKg = 1;
     public double ReactorOrgan_BiomassKgPerKWh = 0.05;
 
+    // ----- slice E: combat AI (proposal section 5) -----
+
+    /// <summary>How often the combat pass runs while a creature is in a fight (static: the processor exists before any faction).</summary>
+    public static TimeSpan CombatPassFrequency = TimeSpan.FromSeconds(5);
+    public static TimeSpan CombatPassFirstRunOffset = TimeSpan.FromSeconds(2);
+
+    /// <summary>Hunt: prey whose mass (an armed ship's counted <see cref="ArmedPreyWeight"/> times) is at most this share of the pack's mass.</summary>
+    public double HuntMassRatio = 1.0;
+
+    /// <summary>An armed ship counts this many times its mass when a pack weighs it as prey.</summary>
+    public double ArmedPreyWeight = 2;
+
+    /// <summary>Hunt: how far (km) a creature looks for prey among its faction's sensor contacts.</summary>
+    public double HuntRange_km = 1_000_000;
+
+    /// <summary>A ship this close (km) is noticed without sensors (a larva has no sensor pits), and a hostile armed one starts a fight.</summary>
+    public double NoticeRange_km = 1_000;
+
+    /// <summary>Creatures within this distance (km) of each other are one pack: they weigh prey together and share a target (Q11).</summary>
+    public double PackRadius_km = 10_000;
+
+    /// <summary>Flee when this share of the organ mass is lost, or when armed enemies near outmass the pack by <see cref="FleeRatio"/>.</summary>
+    public double FleeAt = 0.4;
+    public double FleeRatio = 2;
+
+    /// <summary>Guard: a hostile ship this close (km) to the queen calls her guard; every creature within <see cref="GuardRadius_km"/> of her answers.</summary>
+    public double GuardRange_km = 10_000;
+    public double GuardRadius_km = 1_000_000;
+
+    /// <summary>Eat: a creature goes to a wreck within this distance (km) when it is safe to eat there (slice D eats it once within the bite range).</summary>
+    public double WreckReach_km = 1_000_000;
+
+    /// <summary>Migrate: a creature with a jump organ at or above this stage leaves when the system is full or its food is below <see cref="MigrateFoodFloor_kg"/>.</summary>
+    public int MigrateMinStage = 6;
+    public double MigrateFoodFloor_kg = 100_000;
+
+    /// <summary>A creature this close (km) to a jump point jumps through it.</summary>
+    public double JumpGateRange_km = 1_000;
+
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;
 }

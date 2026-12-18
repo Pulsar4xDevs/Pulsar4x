@@ -9,6 +9,25 @@ using Pulsar4X.Ships;
 
 namespace Pulsar4X.Thrumbrood;
 
+/// <summary>What a creature is doing (slice E, the daily pass; proposal section 5).</summary>
+public enum ThrumbroodMode
+{
+    /// <summary>Eating rock: at a rock, or going to the best one in reach.</summary>
+    Graze,
+    /// <summary>After prey the pack can take (it shares the target).</summary>
+    Hunt,
+    /// <summary>Going to, or eating, a wreck no armed enemy watches.</summary>
+    Eat,
+    /// <summary>The queen is threatened: back to her, and fight.</summary>
+    Guard,
+    /// <summary>Hurt or outmassed: back to the queen to heal.</summary>
+    Flee,
+    /// <summary>No queen: bringing food to the candidate (slice G).</summary>
+    FeedCandidate,
+    /// <summary>Leaving through a jump point: the system is full or its food is short.</summary>
+    Migrate,
+}
+
 /// <summary>One organ of a creature: its id from <see cref="ThrumbroodSettings.EvolutionOrgans"/> and its mass.</summary>
 public class ThrumbroodOrgan
 {
@@ -85,6 +104,15 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>Growth steps taken (the body laid out again), for the logs and tests.</summary>
     public int StepsTaken;
 
+    /// <summary>What it is doing (slice E).</summary>
+    public ThrumbroodMode Mode = ThrumbroodMode.Graze;
+
+    /// <summary>The entity it is after for its mode (prey, a wreck, a rock, the queen, a jump point), or -1.</summary>
+    public int TargetId = -1;
+
+    /// <summary>Why its last move could not be ordered (movement it lacks), or empty.</summary>
+    public string MoveNote = "";
+
     /// <summary>Mass of the living organs (not <see cref="ThrumbroodOrgan.Lost"/>), kg.</summary>
     [JsonIgnore]
     public double OrganMass_kg => Organs.Where(o => !o.Lost).Sum(o => o.Mass_kg);
@@ -115,6 +143,9 @@ public class ThrumbroodDB : BaseDataBlob
         StepsTaken = db.StepsTaken;
         LastBiteAt = db.LastBiteAt;
         RepairPool_kg = db.RepairPool_kg;
+        Mode = db.Mode;
+        TargetId = db.TargetId;
+        MoveNote = db.MoveNote;
     }
 
     public override object Clone()

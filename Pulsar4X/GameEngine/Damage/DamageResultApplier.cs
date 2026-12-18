@@ -138,6 +138,9 @@ public static class DamageResultApplier
         // A creature that lost an organ and lives closes up: a growth step, once the whole result is on.
         if (organLost)
             ThrumbroodBody.OrganLost(ship, creature!);
+        // A creature that was hit and lives is in a fight (slice E); a queen calls her guard.
+        if (creature != null && (damaged > 0 || destroyed > 0))
+            ThrumbroodAI.Provoked(ship);
         return new DamageApplication(result, damaged, disabled, destroyed, false, lost, structureLost, cookOffs);
     }
 

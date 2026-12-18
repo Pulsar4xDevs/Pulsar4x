@@ -60,6 +60,8 @@ public class ThrumbroodProcessor : IHotloopProcessor
                 QueenStep(queen, mine.Count, at);
             else
                 GrowQueen(mine, at);
+            // Slice E: each creature's mode and move for the day.
+            ThrumbroodAI.Plan(mine.Where(c => c.IsValid).ToList(), queen, at);
         }
         return creatures.Count;
     }
