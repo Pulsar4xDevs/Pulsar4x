@@ -112,7 +112,8 @@ public class QuickstartCanopusThrumbroodTests
         var graph = game.Galaxy!.Graph;
         int nest = db.NestStar!.Value;
         Assert.That(nest, Is.GreaterThanOrEqualTo(0), "a procedural star, not a pre-made system");
-        Assert.That(graph.JumpsBetween(graph.Anchor("system-sol").Id, nest, 30), Is.EqualTo(3));
+        Assert.That(db.Settings.MinStartJumps, Is.EqualTo(3), "the scenario's ThrumbroodJumps");
+        Assert.That(graph.JumpsBetween(graph.Anchor("system-sol").Id, nest, 30), Is.EqualTo(3), "at least three, and this galaxy has a star at three");
         Assert.That(Creatures(game), Is.Empty, "nothing until the nest's system is built; Sol starts quiet");
 
         var system = BuildNest(game);
@@ -131,7 +132,8 @@ public class QuickstartCanopusThrumbroodTests
             Assert.That(creature.FactionOwnerID, Is.EqualTo(brood.Id));
             var ship = creature.GetDataBlob<ShipInfoDB>();
             Assert.That(ship.Design, Is.Not.Null);
-            Assert.That(creature.GetDataBlob<ThrumbroodDB>().Stage, Is.EqualTo(1));
+            var creatureDB = creature.GetDataBlob<ThrumbroodDB>();
+            Assert.That(creatureDB.Stage, Is.EqualTo(creatureDB.IsQueen ? db.Settings.StageCount : 1), "the queen starts full size (slice G)");
             var parent = creature.GetDataBlob<PositionDB>().Parent;
             Assert.That(parent, Is.Not.Null);
             Assert.That(parent!.Manager, Is.EqualTo(system));

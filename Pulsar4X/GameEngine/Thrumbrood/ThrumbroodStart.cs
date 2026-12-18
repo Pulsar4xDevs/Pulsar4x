@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -14,22 +16,27 @@ namespace Pulsar4X.Thrumbrood;
 public static class ThrumbroodStart
 {
     /// <summary>
-    /// Makes the faction and picks its nest star. Null (no faction) when the galaxy has no procedural star that far from
-    /// <paramref name="startingSystem"/>.
+    /// The start setting (Q6, thrumbrood.md section 8): makes the faction and picks its nest star, a procedural star at least
+    /// <paramref name="jumps"/> (the settings' <see cref="ThrumbroodSettings.MinStartJumps"/>) from <paramref name="startingSystem"/>: the
+    /// nearest distance that has one, up to <see cref="ThrumbroodSettings.StartJumpsSearch"/> further. Null (no faction) when the galaxy
+    /// has none that far. A scenario turns this on with <c>ThrumbroodJumps</c> above 0.
     /// </summary>
     public static Entity? Apply(Game game, StarSystem startingSystem, int jumps, int larvae)
     {
         var galaxy = game.Galaxy;
         int? from = galaxy?.GraphIdOf(startingSystem);
-        if (galaxy == null || from == null)
+        if (galaxy == null || from == null || jumps <= 0)
             return null;
-        var stars = galaxy.Graph.StarsAtExactJumps(from.Value, jumps);
+        var settings = new ThrumbroodSettings { MinStartJumps = jumps };
+        IReadOnlyList<int> stars = Array.Empty<int>();
+        for (int far = jumps; far <= jumps + settings.StartJumpsSearch && stars.Count == 0; far++)
+            stars = galaxy.Graph.StarsAtExactJumps(from.Value, far);
         if (stars.Count == 0)
             return null;
         ulong pick = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "thrumbrood-nest", 0);
         int nest = stars[(int)(pick % (ulong)stars.Count)];
 
-        var faction = ThrumbroodFactory.CreateFaction(game);
+        var faction = ThrumbroodFactory.CreateFaction(game, settings);
         var db = faction.GetDataBlob<ThrumbroodFactionDB>();
         db.NestStar = nest;
         db.NestLarvae = larvae;
@@ -53,7 +60,7 @@ public static class ThrumbroodStart
     }
 
     /// <summary>
-    /// A queen and <paramref name="larvae"/> stage-1 larvae round the system's first edible body, in the settings' order of
+    /// A queen (full size, Q15) and <paramref name="larvae"/> stage-1 larvae round the system's first edible body, in the settings' order of
     /// edible types (an asteroid before a comet, which is mostly far from the star and its light), or failing that its
     /// first body, or failing that its star. The faction then knows the system.
     /// </summary>

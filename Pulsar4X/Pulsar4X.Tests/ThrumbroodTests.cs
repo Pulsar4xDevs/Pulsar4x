@@ -213,9 +213,10 @@ public class ThrumbroodTests
     {
         var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0, MaxPerSystem = 4 });
         var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        double grown = Db(queen).GrowthMass_kg;
         ThrumbroodGrowth.Grow(queen, 10 * s.Settings.SpawnMassCost_kg);
-        Assert.That(Db(queen).Stage, Is.EqualTo(1), "a queen's meal goes to spawning, not her growth");
-        Assert.That(Db(queen).GrowthMass_kg, Is.EqualTo(0));
+        Assert.That(Db(queen).Stage, Is.EqualTo(s.Settings.StageCount), "a queen's meal goes to spawning, not her growth");
+        Assert.That(Db(queen).GrowthMass_kg, Is.EqualTo(grown));
 
         for (int day = 1; day <= 10; day++)
             ThrumbroodProcessor.Step(s.System, s.Day(day));

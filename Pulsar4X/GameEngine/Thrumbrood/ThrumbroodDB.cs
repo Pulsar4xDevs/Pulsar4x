@@ -113,6 +113,15 @@ public class ThrumbroodDB : BaseDataBlob
     /// <summary>Why its last move could not be ordered (movement it lacks), or empty.</summary>
     public string MoveNote = "";
 
+    /// <summary>
+    /// Slice G (Q16): in a system with no queen, one of two or more top-stage creatures that can fight. Rival candidates hunt each other
+    /// (Q17, ordinary combat) and the winner eats the dead (Q18); then the survivor is the candidate.
+    /// </summary>
+    public bool RivalCandidate;
+
+    /// <summary>Slice G (Q19): food (kg) a creature feeding the candidate has set aside from its meals, handed to her when it reaches her.</summary>
+    public double CarriedFood_kg;
+
     /// <summary>Mass of the living organs (not <see cref="ThrumbroodOrgan.Lost"/>), kg.</summary>
     [JsonIgnore]
     public double OrganMass_kg => Organs.Where(o => !o.Lost).Sum(o => o.Mass_kg);
@@ -146,6 +155,8 @@ public class ThrumbroodDB : BaseDataBlob
         Mode = db.Mode;
         TargetId = db.TargetId;
         MoveNote = db.MoveNote;
+        RivalCandidate = db.RivalCandidate;
+        CarriedFood_kg = db.CarriedFood_kg;
     }
 
     public override object Clone()
@@ -161,8 +172,34 @@ public class ThrumbroodFactionDB : BaseDataBlob
 
     public string LarvaDesignId = "";
 
-    /// <summary>Larvae born so far; it numbers their names, so the same seed gives the same names.</summary>
-    public int Born;
+    /// <summary>
+    /// Larvae born so far in each system (by system id); it numbers their names ("Thrumbrood Larva Sol-3"), so the same seed gives the
+    /// same names. One count per system (thrumbrood.md section 9): systems step on their own threads, and each touches only its own
+    /// count, so the names do not depend on the threading.
+    /// </summary>
+    public Dictionary<string, int> BornIn = new();
+
+    /// <summary>Larvae born so far, in every system.</summary>
+    [JsonIgnore]
+    public int Born
+    {
+        get
+        {
+            lock (BornIn)
+                return BornIn.Values.Sum();
+        }
+    }
+
+    /// <summary>Counts one more larva born in <paramref name="systemId"/> and returns its number there.</summary>
+    internal int NextBorn(string systemId)
+    {
+        lock (BornIn)
+        {
+            int n = BornIn.GetValueOrDefault(systemId) + 1;
+            BornIn[systemId] = n;
+            return n;
+        }
+    }
 
     /// <summary>
     /// Each living creature's own body design, by creature entity id (slice B, Jon's Q1). A body is never initialised, so it is on no
@@ -195,7 +232,7 @@ public class ThrumbroodFactionDB : BaseDataBlob
     {
         Settings = db.Settings;
         LarvaDesignId = db.LarvaDesignId;
-        Born = db.Born;
+        BornIn = new Dictionary<string, int>(db.BornIn);
         Bodies = new Dictionary<int, ShipDesign>(db.Bodies);
         NestStar = db.NestStar;
         NestLarvae = db.NestLarvae;

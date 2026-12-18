@@ -67,7 +67,10 @@ public class ThrumbroodSettings
     /// <summary>Most Thrumbrood of one faction in one system, the queen included.</summary>
     public int MaxPerSystem = 30;
 
-    /// <summary>Days a candidate takes to grow into a queen in a system that has none.</summary>
+    /// <summary>
+    /// Q20 fallback: a candidate not yet at the last stage this many days after she was picked is grown to it at once and crowned, so a
+    /// system short of food is not left without a queen for ever. Before slice G this crowned her at whatever stage she had.
+    /// </summary>
     public double NewQueenGrowth_days = 365;
 
     /// <summary>Body density (kg/m³), for the creature's volume from its mass.</summary>
@@ -349,6 +352,25 @@ public class ThrumbroodSettings
 
     /// <summary>A creature this close (km) to a jump point jumps through it.</summary>
     public double JumpGateRange_km = 1_000;
+
+    // ----- slice G: queen rivalry, migration and the start setting (thrumbrood.md section 3, Q15-Q21) -----
+
+    /// <summary>Q19/Q21: the share of each meal a creature feeding the candidate sets aside for her; it grows from the rest.</summary>
+    public double CandidateShare = 0.5;
+
+    /// <summary>A creature feeding the candidate takes its load to her once it carries this much (kg).</summary>
+    public double CarryLoad_kg = 500;
+
+    /// <summary>It hands its load over within this distance (km) of her.</summary>
+    public double FeedRange_km = 100;
+
+    /// <summary>
+    /// The start setting (Q6, section 8): the scenario's nest is at least this many jumps from the starting system (a scenario's
+    /// <c>ThrumbroodJumps</c> sets it; 0 there means no Thrumbrood). The nearest distance with a procedural star is used, up to
+    /// <see cref="StartJumpsSearch"/> more.
+    /// </summary>
+    public int MinStartJumps = 3;
+    public int StartJumpsSearch = 5;
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

@@ -20,7 +20,7 @@ namespace Pulsar4X.Thrumbrood;
 /// The daily Thrumbrood pass for one system (docs/plans/thrumbrood.md, sections 3–5). Each creature eats the asteroid
 /// it is at (with mandibles), and a queen's reserve grows from her solar intake. For each faction, the queen spawns a
 /// larva when the interval, her reserve and the system cap allow it. A system with
-/// Thrumbrood but no queen grows a new one from its biggest creature. The processor is found by
+/// Thrumbrood but no queen grows a new one (<see cref="ThrumbroodQueens"/>). Then each creature's mode for the day (<see cref="ThrumbroodAI"/>). The processor is found by
 /// <see cref="ProcessorManager"/>'s reflection scan and does nothing in a game with no Thrumbrood.
 /// </summary>
 public class ThrumbroodProcessor : IHotloopProcessor
@@ -59,7 +59,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
             if (queen != null)
                 QueenStep(queen, mine.Count, at);
             else
-                GrowQueen(mine, at);
+                ThrumbroodQueens.GrowQueen(mine, at);
             // Slice E: each creature's mode and move for the day.
             ThrumbroodAI.Plan(mine.Where(c => c.IsValid).ToList(), queen, at);
         }
@@ -169,7 +169,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
             Harvest(creature, part, settings);
         Wrecks.RemoveIfSpent(wreck, "was eaten");
         if (take.TakenKg > 0)
-            ThrumbroodGrowth.Feed(creature, take.TakenKg * yield);
+            ThrumbroodQueens.Eaten(creature, take.TakenKg * yield, settings);
         return take.TakenKg;
     }
 
@@ -226,7 +226,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
             MiningHelper.Deplete(deposit, units);
             eaten += units * unitMass;
         }
-        ThrumbroodGrowth.Feed(creature, eaten * settings.AsteroidGrowthYield);
+        ThrumbroodQueens.Eaten(creature, eaten * settings.AsteroidGrowthYield, settings);
         return eaten;
     }
 
@@ -281,27 +281,5 @@ public class ThrumbroodProcessor : IHotloopProcessor
         db.SpawnReserve_kg -= settings.SpawnMassCost_kg;
         db.NextSpawnAt = at + TimeSpan.FromDays(settings.SpawnInterval_days);
         ThrumbroodFactory.SpawnLarva(queen.Manager!.Game.Factions[queen.FactionOwnerID], parent);
-    }
-
-    /// <summary>
-    /// No queen here: the creature already growing into one is crowned when its time is up. If none is growing, the
-    /// biggest one (stage, then growth, then lowest id) starts.
-    /// </summary>
-    static void GrowQueen(System.Collections.Generic.List<Entity> mine, DateTime at)
-    {
-        var candidate = mine.FirstOrDefault(c => c.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt != null);
-        if (candidate == null)
-        {
-            candidate = mine
-                .OrderByDescending(c => c.GetDataBlob<ThrumbroodDB>().Stage)
-                .ThenByDescending(c => c.GetDataBlob<ThrumbroodDB>().GrowthMass_kg)
-                .ThenBy(c => c.Id)
-                .First();
-            candidate.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt = at;
-            return;
-        }
-        var settings = ThrumbroodFactory.FactionDBOf(candidate).Settings;
-        if ((at - candidate.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt!.Value).TotalDays >= settings.NewQueenGrowth_days)
-            ThrumbroodFactory.TryMakeQueen(candidate, at);
     }
 }

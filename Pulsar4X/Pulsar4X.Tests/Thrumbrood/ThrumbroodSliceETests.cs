@@ -72,6 +72,10 @@ public class ThrumbroodSliceETests
         Assert.That(s.Game.TimePulse.LastFault, Is.Null, s.Game.TimePulse.LastFault?.Report);
     }
 
+    /// <summary>A queen on another body, so a pack of one stage is not a set of rival candidates (slice G).</summary>
+    static void AwayQueen(ThrumbroodScene s)
+        => ThrumbroodFactory.SeedQueen(s.Brood, s.System.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Where(b => b.Id != s.Body.Id).OrderBy(b => b.Id).First());
+
     static bool InFight(Entity creature) => creature.HasDataBlob<ThrumbroodCombatDB>();
 
     [Test]
@@ -81,6 +85,7 @@ public class ThrumbroodSliceETests
         settings.BiteSlugShare = 1; // whole jaws, so the test is minutes long, not hours
         settings.BiteJawSpeed_ms = 5_000;
         var s = Fight(settings);
+        AwayQueen(s);
         var pack = Enumerable.Range(0, 4).Select(_ => s.Creature(4)).ToList();
         var freighter = Ship(s, 1_000);
 
@@ -101,6 +106,7 @@ public class ThrumbroodSliceETests
     public void APack_SharesOneTarget()
     {
         var s = Fight(Hungry());
+        AwayQueen(s);
         var first = s.Creature(4);
         Day(s, 0.5);
         var a = Ship(s, 1_000, name: "A");

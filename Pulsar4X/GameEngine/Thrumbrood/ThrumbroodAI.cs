@@ -20,7 +20,7 @@ namespace Pulsar4X.Thrumbrood;
 /// The Thrumbrood combat AI (docs/plans/thrumbrood-combat-plan.md slice E; proposal section 5). Two passes:
 /// <list type="bullet">
 /// <item>the daily pass (<see cref="Plan"/>, from <see cref="ThrumbroodProcessor"/>) sets each creature's <see cref="ThrumbroodDB.Mode"/>:
-/// guard, flee, migrate, feed the candidate, eat, hunt or graze, in that order, and orders its move;</item>
+/// guard, a rivals' fight, flee, migrate, feed the candidate, eat, hunt or graze, in that order, and orders its move;</item>
 /// <item>the combat pass (<see cref="Fight"/>, every few seconds from <see cref="ThrumbroodCombatProcessor"/>) for the creatures in a
 /// fight: target, fire, bite, close.</item>
 /// </list>
@@ -70,10 +70,15 @@ public static class ThrumbroodAI
         // Guard overrides every other mode.
         if (queen != null && Distance(creature, queen) <= settings.GuardRadius_km * 1000 && ThreatTo(queen, settings) is { } threat)
             return (ThrumbroodMode.Guard, threat);
+        // Slice G: rival candidates seek each other out and fight (Q16, Q17); they do not run.
+        if (db.RivalCandidate && ThrumbroodQueens.RivalOf(creature, mine) is { } rival)
+            return (ThrumbroodMode.Hunt, rival);
         if (ShouldFlee(creature, db, mine, settings))
             return (ThrumbroodMode.Flee, queen);
         if (CanMigrate(creature, db, mine, settings, ref food) is { } gate)
             return (ThrumbroodMode.Migrate, gate);
+        if (queen == null && ThrumbroodQueens.CandidateFor(creature, mine) is { } candidate)
+            return (ThrumbroodMode.FeedCandidate, candidate);
         if (ThrumbroodProcessor.WreckFor(creature, settings, settings.WreckReach_km * 1000) is { } wreck && !ThrumbroodHealing.InCombat(creature, settings))
             return (ThrumbroodMode.Eat, wreck);
         if (PreyFor(creature, mine, settings) is { } prey)
@@ -105,6 +110,9 @@ public static class ThrumbroodAI
                     Jump(creature, db, target);
                 else
                     MoveToBody(creature, db, target);
+                break;
+            case ThrumbroodMode.FeedCandidate:
+                ThrumbroodQueens.Bring(creature, db, target!, settings);
                 break;
             case ThrumbroodMode.Eat:
                 if (target != null && Distance(creature, target) > settings.BiteRange_m)
@@ -254,7 +262,7 @@ public static class ThrumbroodAI
             LeaveFight(creature);
             return;
         }
-        if (!db.IsQueen && db.Mode != ThrumbroodMode.Guard && ShouldFlee(creature, db, mine, settings))
+        if (!db.IsQueen && db.Mode != ThrumbroodMode.Guard && !db.RivalCandidate && ShouldFlee(creature, db, mine, settings))
         {
             db.Mode = ThrumbroodMode.Flee;
             var queen = mine.FirstOrDefault(c => c.GetDataBlob<ThrumbroodDB>().IsQueen);
@@ -383,10 +391,13 @@ public static class ThrumbroodAI
     static bool CanAttack(Entity creature)
         => creature.GetDataBlob<ThrumbroodDB>().Organs.Any(o => !o.Lost && o.Id == "mandibles") || Reach(creature) > 0;
 
-    /// <summary>A target the creature may fight: a valid hostile ship in its system, not a colony (Q13). Wrecks are not ships.</summary>
+    /// <summary>
+    /// A target the creature may fight: a valid hostile ship in its system, not a colony (Q13), or a rival candidate when it is one
+    /// itself (slice G). Wrecks are not ships.
+    /// </summary>
     static bool IsPrey(Entity creature, Entity ship)
         => ship.IsValid && ship.Manager == creature.Manager && ship.HasDataBlob<ShipInfoDB>() && !ship.HasDataBlob<ColonyInfoDB>()
-           && MissileTargeting.IsHostileShip(creature.Manager!.Game, creature.FactionOwnerID, ship);
+           && (MissileTargeting.IsHostileShip(creature.Manager!.Game, creature.FactionOwnerID, ship) || ThrumbroodQueens.AreRivals(creature, ship));
 
     /// <summary>Hostile ships within <paramref name="range_m"/> of the creature, nearest first.</summary>
     static List<Entity> HostileShips(Entity creature, double range_m)

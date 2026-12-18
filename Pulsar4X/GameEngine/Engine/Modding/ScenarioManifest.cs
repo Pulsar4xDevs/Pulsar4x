@@ -79,8 +79,9 @@ namespace Pulsar4X.Modding
             public double? DoomAsteroidImpactLongitudeDeg { get; set; }
 
             /// <summary>
-            /// Thrumbrood: their nest (a queen and <see cref="ThrumbroodLarvae"/> larvae) is a procedural system exactly this many
-            /// jumps from the starting system, seeded when that system is first built (ThrumbroodStart). Null or 0: no Thrumbrood.
+            /// Thrumbrood, the start setting: their nest (a full-size queen and <see cref="ThrumbroodLarvae"/> larvae) is a procedural
+            /// system at least this many jumps from the starting system (the nearest such distance that has one; ThrumbroodSettings
+            /// MinStartJumps), seeded when that system is first built (ThrumbroodStart). Null or 0: no Thrumbrood.
             /// </summary>
             public int? ThrumbroodJumps { get; set; }
 
