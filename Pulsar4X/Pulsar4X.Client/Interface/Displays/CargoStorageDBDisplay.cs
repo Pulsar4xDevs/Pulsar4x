@@ -44,6 +44,12 @@ namespace Pulsar4X.Client
                             {
                                 DisplayHelpers.DescriptiveTooltip(item.Name, item.ItemKind, item.Description);
                             }
+                            // Cargo drop pods 1219: packed cargo tagged as Create Transfer tags it.
+                            if(item.IsPacked)
+                            {
+                                ImGui.SameLine();
+                                ImGui.TextColored(CreateTransferWindow.DropPodColour, "[Drop pod]");
+                            }
                             if(item.ShowInstall && !readOnly)
                             {
                                 AddContextMenu(item, holderId, storage.InstallColonyIds, uiState);

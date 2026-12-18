@@ -197,14 +197,18 @@ public class TargetBodyPreviewTests
         Assert.That(Row(rows, "Spaceport needed").Value, Is.EqualTo(needed));
     }
 
-    [TestCase("Earth", PreviewVerdict.Yes)]
-    [TestCase("Mars", PreviewVerdict.Yes)]
-    [TestCase("Luna", PreviewVerdict.No)]
-    public void DropShuttles_LandOnlyWhereThereIsAir_AndNeverLift(string name, PreviewVerdict lands)
+    /// <summary>Cargo drop pods 1219: a shuttlebay's last row says whether cargo packed in drop pods lands there, its shuttles' reach aside; no drop shuttles.</summary>
+    [TestCase("Earth", PreviewVerdict.Yes, "lands, chutes")]
+    [TestCase("Mars", PreviewVerdict.Yes, "lands, chutes")]
+    [TestCase("Luna", PreviewVerdict.Yes, "lands, retro-rockets")]
+    public void Shuttlebay_SaysWhereCargoInDropPodsLands(string name, PreviewVerdict lands, string value)
     {
-        var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(10, 500, 1), groundInstallation: false);
-        Assert.That(Row(rows, "Lands cargo").Verdict, Is.EqualTo(lands));
-        Assert.That(Row(rows, "Lifts cargo").Verdict, Is.EqualTo(PreviewVerdict.No));
+        var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(10, 500), groundInstallation: false);
+        Assert.That(Row(rows, "Cargo in drop pods").Verdict, Is.EqualTo(lands));
+        Assert.That(Row(rows, "Cargo in drop pods").Value, Is.EqualTo(value));
+        Assert.That(rows.Any(r => (r.Label + r.Value + r.Tooltip).Contains("rop shuttle")), Is.False, "nothing left of drop shuttles");
+        var port = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(50, 7000), groundInstallation: true);
+        Assert.That(port.Any(r => r.Label == "Cargo in drop pods"), Is.False, "a Spaceport has no such row");
     }
 
     [Test]
