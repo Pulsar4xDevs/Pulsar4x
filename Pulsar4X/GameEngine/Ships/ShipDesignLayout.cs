@@ -98,14 +98,18 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// The template's own Shape block with the design's property values applied (see <see cref="ShapeDrives"/>: a calibre sets the
+        /// The template's own Shape block (a Thrumbrood organ's organic shape, <see cref="Pulsar4X.Thrumbrood.ThrumbroodShapes"/>) with the design's property values applied (see <see cref="ShapeDrives"/>: a calibre sets the
         /// barrel's width, a magazine its length), or null when it has none (or the template is unknown).
         /// </summary>
         public static ComponentShapeSpec? TemplateShapeOf(ComponentDesign design, ModDataStore? data)
         {
-            if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
-                return null;
-            var shape = template.Shape;
+            var shape = Pulsar4X.Thrumbrood.ThrumbroodShapes.Of(design); // a Thrumbrood organ's organic shape (slice H)
+            if (shape == null)
+            {
+                if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
+                    return null;
+                shape = template.Shape;
+            }
             if (shape == null || !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
                 return shape;
             if (ResolvedShapes.TryGetValue(design, out var cached) && ReferenceEquals(cached.Source, shape))
