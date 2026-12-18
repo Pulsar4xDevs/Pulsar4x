@@ -201,7 +201,7 @@ regolith), `tech-base-metals` (copper, nickel, chromium, tungsten, titanium, lit
 **Space-Crete → Concrete.** No tech unlocks, reads or changes Space-Crete: there is no hit in `techs*.json`. It is
 unlocked as cargo through scenario `StartingItems` (early-tech `colonies.json` 262, 525, 714, 902; warp-tech 128, 709,
 928, 1155) and the NPC kits (`npc-company-kits.json:1209`). The rename and new recipe have no tech or category
-implication. If the material id changes, those lists change too, but that is outside this plan.
+implication. If the material id changes, those lists change too, but that is outside this plan. (Built 2026-12-19 with the id kept: see regolith-byproduct.md, "Concrete".)
 
 ## Proposed changes
 

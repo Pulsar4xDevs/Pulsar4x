@@ -144,6 +144,8 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 
 2026-12-09 update: the Regolith loop is partly addressed. The Regolith Mine is retired, and in a new game the start iron, aluminium and copper mines bring up regolith at 0.25 as a by-product (`docs/plans/regolith-byproduct.md`, As built); saves made before that do not. The Silicon and Graphite loops are unchanged, so this item stays open.
 
+2026-12-19 update: Space-Crete is now Concrete (id `space-crete` kept), 95 regolith + 5 water per 100 at the refinery, no silicon, aluminium or iron. A mine's 10,000 Concrete now needs 9,500 regolith and 500 water and no silicon, so one Silicon Mine needs only its own 5,000 silicon (the start stock exactly), not 6,000; four still need 20,000. Graphite is unchanged. Not checked in a playthrough, so this item stays open.
+
 
 ### Off-Earth water industry is a later step
 
