@@ -710,6 +710,22 @@ namespace Pulsar4X.Client
                 HasColony: colony != null,
                 HasInstalledInfrastructure: infrastructure is { HasInstalledInfrastructure: true });
             SurveyProgressTree.Draw("##survey-tree", GeoSurveyUi.BuildTree(geo, treeColony), _accentColor);
+            // Same action as the System window's Colonize button, right under the survey dots.
+            if (ColonizeAction.CanColonize(_entity, colony != null))
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button,
+                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.25f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
+                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.45f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive,
+                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.6f));
+                if (ImGui.SmallButton("Colonize##card-colonize"))
+                    ColonizeAction.Submit(_uiState.GameClient, _entity!.Id);
+                ImGui.PopStyleColor(3);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Found a colony on this body");
+                TutorialHighlight.Item("card-colonize", _entity!.Id);
+            }
             if (GeoSurveyUi.IsCappedBelowCrust(geo))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
