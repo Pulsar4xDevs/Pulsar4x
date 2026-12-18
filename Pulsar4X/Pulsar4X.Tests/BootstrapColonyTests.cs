@@ -1614,7 +1614,8 @@ public class BootstrapColonyTests
             "default-design-ship-construction",
             "default-design-fuel-tank-1500",
             "default-design-shuttlebay",
-            "default-design-shuttlebay-2500", // the Freighter's pair (all-in-3d phase F)
+            "default-design-shuttlebay-standard-4", // the Colony Ship's bay (shuttlebay rework 1219)
+            "default-design-shuttlebay-light-2", // the Starships' and the Courier's
             "default-design-cargo-hold-5t",
             "default-design-passenger-hold",
             "default-design-crew-quarters-1",

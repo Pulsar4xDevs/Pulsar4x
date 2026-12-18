@@ -289,7 +289,9 @@ public class ComponentTemplateShapesTests
         }
         var shape = ShipDesignLayout.ShapeOf(_info.ShipDesigns.Values.Single(d => d.Name == "Tanker").Components
             .Single(c => c.design.UniqueID == "default-design-shuttlebay").design, _store);
-        Assert.That(shape.Zones.Select(z => z.Id), Does.Contain("bay-doors-port").And.Contain("bay-doors-starboard"), "a door each side");
+        // Shuttlebay rework 1219: a door per shuttle column each side (6 Standard: 2 columns).
+        Assert.That(shape.Zones.Select(z => z.Id), Does.Contain("bay-doors-port-0").And.Contain("bay-doors-starboard-0")
+            .And.Contain("bay-doors-port-1").And.Contain("bay-doors-starboard-1"), "a door per column each side");
         var miner = _info.ShipDesigns.Values.Single(d => d.Name == "Miner");
         Assert.That(miner.LayoutStyleOverrides?.SideSlopeDeg, Is.EqualTo(30));
         Assert.That(miner.GetOrCreateLayout(_store)!.Ends.SideSlopeDeg, Is.EqualTo(30));

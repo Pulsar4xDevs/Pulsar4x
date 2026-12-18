@@ -257,6 +257,25 @@ namespace Pulsar4X.Client.Rendering
             _allLabels.Add(l);
         }
 
+        /// <summary>
+        /// Shuttlebay rework 1219: a partner ship's 3D model (its docking points) and nose heading now, for the shuttles visiting it;
+        /// (null, null) when it is not a ship on this map.
+        /// </summary>
+        Func<(ShipMapModel? Model, double? Heading)> PartnerDock(int partnerId)
+        {
+            string? systemId = _systemId;
+            return () =>
+            {
+                var galaxy = _state.GameClient?.Galaxy;
+                var partner = systemId == null ? null : galaxy?.GetSystem(systemId)?.GetEntity(partnerId);
+                if (galaxy == null || partner?.GetView<ShipView>() is not { } view)
+                    return (null, null);
+                var outline = view.HullOutlineM as double[] ?? view.HullOutlineM?.ToArray();
+                var model = outline == null ? null : ShipModelCache.Shared.TryGet(_state.GameClient, partnerId, outline);
+                return (model, MapHeading.Of(partner, galaxy.Time.GameDateTime));
+            };
+        }
+
         /// <summary>The entity's nose heading on the map (thrust direction, else velocity), read from the replicated galaxy clock.</summary>
         Func<double?> HeadingSource(EntitySnapshot entity)
             => () => _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? MapHeading.Of(entity, now) : null;
@@ -346,7 +365,8 @@ namespace Pulsar4X.Client.Rendering
                     outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
                     entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0,
                     shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
-                    () => _state.GameClient?.Galaxy.Time.GameDateTime));
+                    () => _state.GameClient?.Galaxy.Time.GameDateTime,
+                    shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

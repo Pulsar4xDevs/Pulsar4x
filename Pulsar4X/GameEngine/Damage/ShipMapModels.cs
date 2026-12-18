@@ -59,6 +59,7 @@ namespace Pulsar4X.Damage
                 Nozzles = EngineNozzles.Of(DesignModel3D.From(scene, CoarseSegments)),
                 // Shuttle job: where the cargo shuttles leave and come back.
                 ShuttleBays = Pulsar4X.Storage.CargoShuttles.BaysOf(design),
+                DockingPoints = Pulsar4X.Storage.CargoShuttles.DockingPointsOf(design, scene, data),
             };
         }
 
@@ -87,8 +88,20 @@ namespace Pulsar4X.Damage
                 normals.Add((float)p.Normal.X);
                 normals.Add((float)p.Normal.Y);
                 normals.Add((float)p.Normal.Z);
-                parts.Add(ShipMapModel.Hull);
+                parts.Add(p.Name == DesignModel3D.DoorPlateName ? ShipMapModel.DoorClosed : ShipMapModel.Hull);
             }
+            // Shuttlebay rework 1219: the doors open too, drawn instead of the closed ones while the ship's shuttles fly.
+            if (scene.Hull is { Stations.Count: >= 2 } body)
+                foreach (var (a, b, c) in DesignModel3D.DoorTriangles(body, open: true))
+                {
+                    var va = new Vector3((float)a.X, (float)a.Y, (float)a.Z);
+                    var vb = new Vector3((float)b.X, (float)b.Y, (float)b.Z);
+                    var vc = new Vector3((float)c.X, (float)c.Y, (float)c.Z);
+                    var normal = Vector3.Cross(vb - va, vc - va);
+                    if (normal.LengthSquared() < 1e-12f)
+                        continue;
+                    AddTriangle(va, vb, vc, Vector3.Normalize(normal), ShipMapModel.DoorOpen, points, triangles, normals, parts);
+                }
 
             var solidTris = new List<SolidMeshes.SolidTri>();
             var rims = new List<(Vector3, Vector3)>();

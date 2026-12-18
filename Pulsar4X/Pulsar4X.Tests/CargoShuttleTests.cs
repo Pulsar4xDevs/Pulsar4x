@@ -212,7 +212,10 @@ public class CargoShuttleTests
         double bays = freighter.GetDataBlob<ComponentInstancesDB>().BySlot.Values
             .Where(c => c.Design.HasAttribute<CargoTransferAtb>()).Sum(c => c.Design.VolumePerUnit);
         Assert.That(view.BayVolumeM3, Is.EqualTo(bays).Within(1e-6));
-        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().TransferRate * ShipCrew.WorkRate(freighter)).Within(1e-9));
+        // Shuttlebay rework 1219: only the ship's bays whose own range covers the delta-v work the transfer.
+        double dv = CargoTransferProcessor.CalcDVDifference_m(freighter, colony);
+        TestContext.Out.WriteLine($"{withBay.Name}: dv to the colony {dv:0} m/s, own range {freighter.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps:0} m/s");
+        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
         Assert.That(view.RateKgPerSec, Is.GreaterThanOrEqualTo(view.OwnRateKgPerSec));
         TestContext.Out.WriteLine($"{withBay.Name}: {view}");
         Assert.That(projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "no shuttlebay: no shuttles");

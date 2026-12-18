@@ -58,8 +58,9 @@ public class BayDoorsDesignerTests
     ShipDesign Starship(bool withShuttlebay)
     {
         var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
-        if (withShuttlebay)
-            design.Components.Add((_early.ComponentDesigns["default-design-shuttlebay"], 1));
+        // Shuttlebay rework 1219: the stock Starship carries a 2 Light bay; without one, it is taken out.
+        if (!withShuttlebay)
+            design.Components.RemoveAll(c => c.design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>());
         design.Recalculate(_early);
         design.GetOrCreateLayout(_earlyData);
         return design;
@@ -128,7 +129,10 @@ public class BayDoorsDesignerTests
         foreach (string part in new[] { "shuttlebay", "cargo-hold" })
         {
             var slot = Slot(design, part);
-            Assert.That(doors.Where(d => d.SlotId == slot.SlotId).Select(d => d.Side), Is.EquivalentTo(new[] { 1, -1 }), part + ": a door each side");
+            var own = doors.Where(d => d.SlotId == slot.SlotId).ToList();
+            // Shuttlebay rework 1219: the 6 Standard bay has a door per shuttle column (2) each side; the hold one hatch each side.
+            Assert.That(own.Count(d => d.Side > 0), Is.EqualTo(part == "shuttlebay" ? 2 : 1), part + ": doors to port");
+            Assert.That(own.Count(d => d.Side < 0), Is.EqualTo(part == "shuttlebay" ? 2 : 1), part + ": doors to starboard");
         }
         var scene = ShipSceneBuilder.BuildForDesign(design, _warpData)!;
         AssertNoArmourOverDoors(scene, doors);
@@ -150,7 +154,7 @@ public class BayDoorsDesignerTests
         var design = Freighter();
         var bay = Slot(design, "shuttlebay");
         var straight = Doors(design, _warpData).Where(d => d.SlotId == bay.SlotId).ToList();
-        double minX = straight.Min(d => d.MinX) - 2, maxX = straight.Max(d => d.MaxX) + 2;
+        double minX = straight.Min(d => d.MinX) - 0.5, maxX = straight.Max(d => d.MaxX) + 0.5;
         double y = straight[0].ArmourY;
         var bent = new List<Vec2>();
         var v = design.Layout!.ArmorOutlineM.Vertices;
@@ -181,7 +185,7 @@ public class BayDoorsDesignerTests
         design.Layout = design.Layout with { ArmorOutlineM = new Polygon2(bent) };
 
         var doors = Doors(design, _warpData).Where(d => d.SlotId == bay.SlotId).ToList();
-        Assert.That(doors.Select(d => d.Side), Is.EquivalentTo(new[] { 1, -1 }), "the doors still open through the bent armour");
+        Assert.That(doors.Select(d => d.Side).Distinct(), Is.EquivalentTo(new[] { 1, -1 }), "the doors still open through the bent armour");
         var outline = design.Layout.ArmorOutlineM;
         foreach (var d in doors)
         {
@@ -209,8 +213,6 @@ public class BayDoorsDesignerTests
     /// the hull's skin at the door the plan armour's outer face (the door meets the armour), every corner of the bay inside the hull.
     /// </summary>
     [TestCase("Freighter", "shuttlebay")]
-    [TestCase("Freighter", "cargo-hold")]
-    [TestCase("Starship", "cargo-hold")]
     [TestCase("Starship+bay", "shuttlebay")]
     public void ABayWithDoors_IsALozengeFrontOn_ItsDoorsMeetingTheArmour(string ship, string part)
     {
@@ -231,7 +233,9 @@ public class BayDoorsDesignerTests
         Assert.That(flat.Max(p => Math.Abs(p.X)), Is.LessThan(0.65 * half).And.GreaterThan(0.2 * half), "the top narrower: the doors slope");
 
         var doors = Doors(design, data).Where(d => d.SlotId == slot.SlotId).ToList();
-        Assert.That(doors, Has.Count.EqualTo(2));
+        // Shuttlebay rework 1219: a door per shuttle column each side.
+        Assert.That(doors.Count, Is.GreaterThanOrEqualTo(2));
+        Assert.That(doors.Count(d => d.Side > 0), Is.EqualTo(doors.Count(d => d.Side < 0)));
         foreach (var d in doors)
         {
             var (hw, _) = ShipSceneBuilder.HullHalvesAt(scene.Hull!, (d.MinX + d.MaxX) / 2);
@@ -268,7 +272,12 @@ public class BayDoorsDesignerTests
             foreach (var st in scene.Hull!.Stations.Where(s => s.XM > r.MinX && s.XM < r.MaxX))
             {
                 double plan = BayDoorSpans.SideY(design.Layout!.ArmorOutlineM, st.XM, 1)!.Value;
-                Assert.That(st.HalfWidthM, Is.EqualTo(plan).Within(1e-6), $"{part}: the hull at {st.XM:0.#} m is as wide as the plan's armour");
+                // Shuttlebay rework 1219: a cargo hold is a box with upright sides, which no oval as narrow as the plan holds: the hull
+                // is a little wider there (BoxWidths), at most an eighth.
+                if (part == "cargo-hold")
+                    Assert.That(st.HalfWidthM, Is.InRange(plan - 1e-6, 1.125 * plan), $"{part}: the hull at {st.XM:0.#} m a little wider than the plan's armour");
+                else
+                    Assert.That(st.HalfWidthM, Is.EqualTo(plan).Within(1e-6), $"{part}: the hull at {st.XM:0.#} m is as wide as the plan's armour");
             }
         }
     }
@@ -342,11 +351,20 @@ public class BayDoorsDesignerTests
             bool Beside(Vec3d c) => o.Side * c.Y > 0 && Math.Abs(c.Z) < 0.5 * edge;
             Assert.That(tris.Count(t => { var c = Centroid(t); return Beside(c) && c.X > o.MinXM && c.X < o.MaxXM; }), Is.Zero, $"no skin over {o.SlotId} {o.ZoneId}");
             // The skin goes on up to its ends: a quad of it ends at each.
-            Assert.That(tris.Count(t => Beside(Centroid(t)) && Math.Abs(Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)) - o.MinXM) < 1e-6), Is.GreaterThan(0), "skin aft of it");
-            Assert.That(tris.Count(t => Beside(Centroid(t)) && Math.Abs(Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) - o.MaxXM) < 1e-6), Is.GreaterThan(0), "skin fore of it");
+            // (A shuttlebay's door columns stand side by side: between two of them the next door, not skin.)
+            bool doorAft = scene.Hull.Openings!.Any(n => n != o && n.Side == o.Side && Math.Abs(n.MaxXM - o.MinXM) < 1e-6);
+            bool doorFore = scene.Hull.Openings!.Any(n => n != o && n.Side == o.Side && Math.Abs(n.MinXM - o.MaxXM) < 1e-6);
+            if (!doorAft)
+                Assert.That(tris.Count(t => Beside(Centroid(t)) && Math.Abs(Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)) - o.MinXM) < 1e-6), Is.GreaterThan(0), "skin aft of it");
+            if (!doorFore)
+                Assert.That(tris.Count(t => Beside(Centroid(t)) && Math.Abs(Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) - o.MaxXM) < 1e-6), Is.GreaterThan(0), "skin fore of it");
             // Above and below the opening the skin goes on over the bay.
             Assert.That(tris.Count(t => { var c = Centroid(t); return c.X > o.MinXM && c.X < o.MaxXM && o.Side * c.Y > 0 && c.Z > o.Upper.Y; }), Is.GreaterThan(0), "skin above it");
-            // In it, the door (or, a cargo hold's door in its wall, the hold's own sloping side).
+            // Shuttlebay rework 1219: in it, the closed door, an armour plate set in from the skin.
+            Assert.That(model.Plates.Where(p => p.Name == DesignModel3D.DoorPlateName).Select(p => model.Vertices[p.A])
+                .Any(v => v.X >= o.MinXM - 1e-6 && v.X <= o.MaxXM + 1e-6 && o.Side * v.Y > 0), Is.True, "a closed door plate in the opening");
+            if (!o.SplitDoor)
+                continue; // a cargo hold is a box: behind its hatch its flat wall
             var shaped = model.Modules.Single(m => m.SlotId == o.SlotId).Solids!.Where(s => s.Solid.Section != null).ToList();
             Assert.That(shaped.Any(s => s.Solid.CenterM.X - s.Solid.LengthM / 2 < o.MaxXM && s.Solid.CenterM.X + s.Solid.LengthM / 2 > o.MinXM
                                         && s.Solid.Section!.Max(p => p.X) > 0), Is.True, "the door is in the opening");
@@ -419,7 +437,7 @@ public class BayDoorsDesignerTests
         Assert.That(checkedDesigns, Is.GreaterThan(0), "a gunship with a cargo hold whose doors open");
     }
 
-    /// <summary>Item 6: the Early Tech Starship with the 5000 m³ shuttlebay added wraps it with no poke-through, in the plan and in 3D, and its doors open.</summary>
+    /// <summary>Item 6 (shuttlebay rework 1219: its stock 2 Light bay): the Early Tech Starship with a shuttlebay wraps it with no poke-through, in the plan and in 3D, and its doors open.</summary>
     [Test]
     public void TheEarlyStarship_WithAShuttlebay_WrapsItWithoutPokeThrough()
     {
@@ -431,10 +449,15 @@ public class BayDoorsDesignerTests
         var scene = ShipSceneBuilder.BuildForDesign(design, _earlyData)!;
         var inside = design.Layout.Slots.Where(s => s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet();
         Assert.That(HullPokeThrough.Measure(scene, inside), Is.Empty, "nothing pokes through the 3D hull");
-        Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == bay.SlotId), Is.EqualTo(2), "the bay's doors open through it");
+        Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == bay.SlotId), Is.EqualTo(Doors(design, _earlyData).Count(d => d.SlotId == bay.SlotId))
+            .And.GreaterThanOrEqualTo(2), "the bay's doors open through it");
         // The hull is raised round the bay only as much as the lozenge needs, not ballooned round a box.
-        double plan = design.Layout.ArmorOutlineM.Bounds.Width / 2;
-        Assert.That(scene.Hull.Stations.Max(s => s.HalfWidthM), Is.EqualTo(plan).Within(1e-6), "no wider than the plan");
-        Assert.That(scene.Hull.Stations.Max(s => s.HalfHeightM), Is.LessThan(1.25 * (bay.HeightM / 2 + 0.5 + design.Armor.thickness / 1000.0)), "a little taller than the bay");
+        // Over the bay (shuttlebay rework 1219: the stock 2 Light bay is narrower than the fuel tank, whose round side widens the
+        // hull elsewhere as Wrap always has): no wider than the plan's armour there.
+        foreach (var st in scene.Hull.Stations.Where(s => s.XM > bay.RectM.MinX + 1e-6 && s.XM < bay.RectM.MaxX - 1e-6))
+            Assert.That(st.HalfWidthM, Is.EqualTo(BayDoorSpans.SideY(design.Layout.ArmorOutlineM, st.XM, 1)!.Value).Within(1e-6), "no wider than the plan over the bay");
+        foreach (var st in scene.Hull.Stations.Where(s => s.XM > bay.RectM.MinX + 1e-6 && s.XM < bay.RectM.MaxX - 1e-6))
+            Assert.That(st.HalfHeightM, Is.LessThanOrEqualTo(Math.Max(st.HalfWidthM, 1.25 * (bay.HeightM / 2 + 0.5 + design.Armor.thickness / 1000.0)) + 1e-6),
+                "over the bay, round or a little taller than the bay");
     }
 }

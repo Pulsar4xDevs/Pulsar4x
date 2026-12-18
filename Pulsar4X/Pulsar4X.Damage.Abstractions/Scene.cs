@@ -142,7 +142,18 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
 /// section points <paramref name="Lower"/> and <paramref name="Upper"/> (Y, Z in metres, the door's lower and upper edge with the
 /// armour round it; ship frame), round the side through the widest point of the section.
 /// </summary>
-public sealed record HullOpening(string SlotId, string ZoneId, double MinXM, double MaxXM, int Side, Vec2d Lower, Vec2d Upper);
+public sealed record HullOpening(string SlotId, string ZoneId, double MinXM, double MaxXM, int Side, Vec2d Lower, Vec2d Upper)
+{
+    /// <summary>
+    /// Shuttlebay rework 1219: the door in the opening. True for a shuttlebay's door (each leaf split across its middle, the upper half
+    /// swinging up and the lower down); false for a cargo hold's hatch (one plate hinged at its foot, swinging down like a ramp). The
+    /// views draw it as an armour plate set a little in from the skin, closed unless the ship's shuttles fly.
+    /// </summary>
+    public bool SplitDoor { get; init; }
+
+    /// <summary>Door leaves stacked in the opening, bottom to top (one per deck of a shuttlebay); at least 1.</summary>
+    public int Leaves { get; init; } = 1;
+}
 
 /// <summary>A cross-section of the hull at <paramref name="XM"/>, metres.</summary>
 public sealed record HullStation(double XM, double HalfWidthM, double HalfHeightM);

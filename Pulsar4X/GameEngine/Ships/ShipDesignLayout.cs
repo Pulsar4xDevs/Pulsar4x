@@ -110,11 +110,14 @@ namespace Pulsar4X.Ships
                     return null;
                 shape = template.Shape;
             }
-            if (shape == null || !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
+            // Shuttlebay rework 1219: a shuttlebay's shape is its own shuttles' packing (rows, decks, side by side, a door per column),
+            // from its Shuttle Count and Shuttle Class alone, never from the hull it is in.
+            var pack = shape != null && shape.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design) : null;
+            if (shape == null || pack == null && !ShapeDrives.HasDrives(shape) && !shape.Zones.Any(z => z.Round))
                 return shape;
             if (ResolvedShapes.TryGetValue(design, out var cached) && ReferenceEquals(cached.Source, shape))
                 return cached.Resolved;
-            var resolved = ShapeDrives.Resolve(shape, ShapeDrives.LookupOf(design));
+            var resolved = pack != null ? pack.Shape(shape) : ShapeDrives.Resolve(shape, ShapeDrives.LookupOf(design));
             ResolvedShapes.AddOrUpdate(design, new ResolvedShape { Source = shape, Resolved = resolved });
             return resolved;
         }
@@ -155,6 +158,8 @@ namespace Pulsar4X.Ships
         public static (double LengthM, double WidthM, double HeightM) OwnSizeOf(ComponentDesign design, ModDataStore? data)
         {
             var shape = SizingShapeOf(design, data);
+            if (ShuttlebayPackOf(design, shape) is { } pack)
+                return (pack.LengthM, pack.WidthM, pack.HeightM);
             bool thruster = design.HasAttribute<NewtonionThrustAtb>();
             var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
             return Pulsar4X.Damage.ZoneSolids.OwnSize(shape, forms, OwnVolumeOf(design, shape, forms));
@@ -165,7 +170,14 @@ namespace Pulsar4X.Ships
         /// volume too, walls and all; what it holds fills part of its contents zone (<see cref="Pulsar4X.Damage.ShipSceneBuilder"/>).
         /// </summary>
         public static double OwnVolumeOf(ComponentDesign design, ComponentShapeSpec shape, IReadOnlyList<ZoneForm> forms)
-            => Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
+            => ShuttlebayPackOf(design, shape) is { } pack ? pack.SolidVolumeM3(shape) : Math.Max(MinSlotVolumeM3, design.VolumePerUnit);
+
+        /// <summary>
+        /// The shuttle packing of a shuttlebay laid out by its packed shape (<paramref name="shape"/> spans the beam), else null. Its
+        /// solids hold <see cref="Pulsar4X.Storage.ShuttlebayPack.SolidVolumeM3"/> so they stand the bay's height (shuttlebay rework 1219).
+        /// </summary>
+        static Pulsar4X.Storage.ShuttlebayPack? ShuttlebayPackOf(ComponentDesign design, ComponentShapeSpec shape)
+            => shape.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design) : null;
 
         /// <summary>What a component is for, from its attributes. The first match wins, in the order below.</summary>
         public static CoreCategory CategoryOf(ComponentDesign design)
@@ -248,26 +260,23 @@ namespace Pulsar4X.Ships
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
                 SpansBeam = own?.Placement.SpansBeam ?? false,
-                BayDoors = own != null ? BayDoorsOf(own) : null,
+                BayDoors = own != null ? (own.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design)?.Doors() : null) ?? BayDoorsOf(own, length) : null,
             };
         }
 
         /// <summary>
         /// The doors of <paramref name="shape"/>: its door zones (ids starting "bay-doors", on its port or starboard side), or, with
-        /// none and <see cref="ShapePlacement.SideDoors"/>, one each side in its wall (<see cref="BayDoorSpans.SideDoorFrom"/> to
-        /// <see cref="BayDoorSpans.SideDoorTo"/> of its length); null when it has none.
+        /// none and <see cref="ShapePlacement.SideDoors"/>, a cargo hatch each side in its wall (<see cref="BayDoorSpans.CargoDoors"/>,
+        /// <see cref="BayDoorSpans.CargoDoorWidthM"/> wide in the middle of its <paramref name="lengthM"/>); null when it has none.
         /// </summary>
-        public static IReadOnlyList<BayDoorInput>? BayDoorsOf(ComponentShapeSpec shape)
+        public static IReadOnlyList<BayDoorInput>? BayDoorsOf(ComponentShapeSpec shape, double lengthM = 0)
         {
             var doors = shape.Zones
                 .Where(z => BayDoorSpans.IsDoorZone(z.Id) && z.Side is ShapeSide.Port or ShapeSide.Starboard && z.W > 0)
                 .Select(z => new BayDoorInput(z.Id, z.Side == ShapeSide.Port ? 1 : -1, z.X, z.X + z.W, z.H))
                 .ToList();
             if (doors.Count == 0 && shape.Placement.SideDoors)
-            {
-                doors.Add(new BayDoorInput(BayDoorSpans.ZonePrefix + "-port", 1, BayDoorSpans.SideDoorFrom, BayDoorSpans.SideDoorTo, BayDoorSpans.SideDoorDepth));
-                doors.Add(new BayDoorInput(BayDoorSpans.ZonePrefix + "-starboard", -1, BayDoorSpans.SideDoorFrom, BayDoorSpans.SideDoorTo, BayDoorSpans.SideDoorDepth));
-            }
+                doors.AddRange(BayDoorSpans.CargoDoors(lengthM));
             return doors.Count > 0 ? doors : null;
         }
 
