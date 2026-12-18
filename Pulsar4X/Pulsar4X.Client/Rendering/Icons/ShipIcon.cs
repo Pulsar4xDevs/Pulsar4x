@@ -109,6 +109,12 @@ namespace Pulsar4X.Client
         DateTime? _shuttleSince;
         // Shuttlebay rework 1219: the partner ship's model and heading, so visiting shuttles hover at its cargo hatch or fuel tank.
         Func<(ShipMapModel? Model, double? Heading)>? _partnerDock;
+        // Prefab drop pods exit 1219: drop pods this ship dropped, falling from its cargo hatch to the colony's planet
+        // (DropPodCapsule), drawn at any zoom where the fall is long enough on screen, over the ship.
+        DropPodExitView? _dropPods;
+        IReadOnlyList<IPosition>? _dropPodPlanets;
+        ShipModelRenderer? _pods3D;
+        bool _podsShown;
 
         /// <summary>
         /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
@@ -120,13 +126,19 @@ namespace Pulsar4X.Client
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
             Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0,
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
-            Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null) : this(position)
+            Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
+            DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null) : this(position)
         {
+            _clock = clock;
+            if (dropPods != null && dropPodPlanets != null && dropPodPlanets.Count == dropPods.Streams.Count)
+            {
+                _dropPods = dropPods;
+                _dropPodPlanets = dropPodPlanets;
+            }
             if (shuttles != null && shuttlePartner != null)
             {
                 _shuttles = shuttles;
                 _shuttlePartner = shuttlePartner;
-                _clock = clock;
                 _shuttleSince = clock?.Invoke();
                 _partnerDock = partnerDock;
             }
@@ -665,6 +677,42 @@ namespace Pulsar4X.Client
                 DrawShapes[i] = new Shape() { Points = drawPoints, Color = shape.Color };
             }
             UpdateOutline(camera);
+            UpdateDropPods(camera);
+        }
+
+        // Prefab drop pods exit 1219: the drop pods in the air now, built in the world's frame round the ship's centre (out of the
+        // cargo hatch on the planet's side once the model shows, else from the ship's middle).
+        void UpdateDropPods(Camera camera)
+        {
+            _podsShown = false;
+            if (_dropPods == null || _dropPodPlanets == null || _clock?.Invoke() is not { } now)
+                return;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double length = DropPodCapsule.DrawnLengthM(ppm);
+            var model = _blend3D > 0 ? _modelSource?.Invoke() : null;
+            double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
+            var b = new ModelMeshBuilder();
+            int added = 0;
+            for (int k = 0; k < _dropPods.Streams.Count; k++)
+            {
+                var stream = _dropPods.Streams[k];
+                var offset = _dropPodPlanets[k].AbsolutePosition - WorldPosition_m;
+                double distance = Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z);
+                if ((distance - stream.PlanetRadiusM) * ppm < DropPodCapsule.MinFallPx)
+                    continue;
+                var (hatch, outward) = DropPodCapsule.Hatch(model, -offset.X * s + offset.Y * c);
+                var hatchW = (hatch.X * c - hatch.Y * s, hatch.X * s + hatch.Y * c, hatch.Z);
+                var outwardW = (outward.X * c - outward.Y * s, outward.X * s + outward.Y * c, outward.Z);
+                added += DropPodCapsule.AddStream(b, stream, (now - stream.StartedAt).TotalSeconds, hatchW, outwardW,
+                    (offset.X, offset.Y, offset.Z), length);
+            }
+            if (added == 0)
+                return;
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
+            _pods3D ??= new ShipModelRenderer();
+            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, 1f);
+            _podsShown = true;
         }
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
@@ -677,6 +725,13 @@ namespace Pulsar4X.Client
                 DrawShapes = _outlineShapes;
                 base.Draw(rendererPtr, camera);
                 DrawShapes = iconShapes;
+            }
+            if (_podsShown)
+            {
+                SDL.GetRenderDrawBlendMode(rendererPtr, out var oldMode);
+                SDL.SetRenderDrawBlendMode(rendererPtr, SDL.BlendMode.Blend);
+                _pods3D!.Draw(rendererPtr);
+                SDL.SetRenderDrawBlendMode(rendererPtr, oldMode);
             }
         }
 

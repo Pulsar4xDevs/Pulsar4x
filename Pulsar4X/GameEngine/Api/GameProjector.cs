@@ -382,6 +382,8 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<CargoStorageDB>(out var cs) ? ToCargoStorageView(cs, e) : null,
             // Shuttle job: a ship's shuttles while it moves cargo (the map draws them; view data only).
             (e, f) => e.FactionOwnerID == f ? CargoShuttles.ViewOf(e) : null,
+            // Prefab drop pods exit 1219: a ship's drop pods leaving it for the colony below (the map draws them; view data only).
+            (e, f) => e.FactionOwnerID == f ? DropPodExits.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),

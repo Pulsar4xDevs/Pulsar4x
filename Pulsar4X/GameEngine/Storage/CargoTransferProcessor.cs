@@ -115,6 +115,12 @@ namespace Pulsar4X.Storage
             // Carry only what could still be part-way into one unit of what is left in escrow.
             transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(leftover, 0, heaviestPending) : 0;
 
+            // Prefab drop pods exit 1219: a pass of a drop, noted on the end that drops for the map's drop pods (visual only).
+            if (podsToSecondary > 0 && self == primary)
+                DropPodExits.Note(primary, secondary, transferDB, leg, podsToSecondary);
+            else if (podsToPrimary > 0 && self == secondary)
+                DropPodExits.Note(secondary, primary, transferDB, leg, podsToPrimary);
+
             UpdateMassFuelAndDeltaV(primary);
             UpdateMassFuelAndDeltaV(secondary);
 

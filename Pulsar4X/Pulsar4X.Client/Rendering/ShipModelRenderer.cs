@@ -114,6 +114,18 @@ namespace Pulsar4X.Client.Rendering
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
                 float r, g, bl;
                 byte part = mesh.Parts[k];
+                if (DropPodCapsule.IsGlow(part))
+                {
+                    // Prefab drop pods exit 1219: a drop pod's reentry glow or retro plume, self-lit and see-through.
+                    var (gr, gg, gb, ga) = DropPodCapsule.GlowColour(part);
+                    var glow = new SDL.FColor { R = gr, G = gg, B = gb, A = alpha * ga };
+                    for (int v = 0; v < 3; v++)
+                    {
+                        int corner = t[3 * k + v];
+                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = glow };
+                    }
+                    continue;
+                }
                 if (EnginePlume.IsPlume(part) || part == CargoShuttle.Glow)
                 {
                     // Exhaust: self-lit, see-through, as bright as the thrust (a shuttle's glow always full).
@@ -133,6 +145,8 @@ namespace Pulsar4X.Client.Rendering
                     (r, g, bl) = (hr, hg, hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
+                else if (DropPodCapsule.IsPod(part))
+                    (r, g, bl) = DropPodCapsule.Colour(part);
                 else
                 {
                     var fill = ExternalPartColours.Fill((ExternalPartKind)part);

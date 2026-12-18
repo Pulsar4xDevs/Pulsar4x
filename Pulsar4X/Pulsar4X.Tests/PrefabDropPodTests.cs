@@ -345,6 +345,118 @@ public class PrefabDropPodTests
         Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Single().Pods, Is.EqualTo(DropPods.PodsPerUnit(office)));
     }
 
+    // ---- prefab drop pods exit 1219: the map's drop pods leaving the ship ----
+
+    [Test]
+    public void ADrop_IsNotedOnTheShip_WithItsPods_AndShownOnTheMap()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var office = Design("local-construction", ("Level", 3));
+        var crate = Load(ship, office);
+        RunTransfer(ship, colony, new List<(ICargoable, long)> { (crate, -1) }, seconds: 7200);
+        Assert.That(Installed(colony, office));
+        var drop = ship.GetDataBlob<DropPodDropsDB>().Drops.Single();
+        Assert.That(drop.Pods, Is.EqualTo(DropPods.PodsPerUnit(office)), "the 750 kg rule");
+        Assert.That(drop.Pods, Is.GreaterThan(1));
+        Assert.That((drop.ColonyId, drop.Done, drop.Atmosphere), Is.EqualTo((colony.Id, true, true)));
+        Assert.That(colony.HasDataBlob<DropPodDropsDB>(), Is.False, "noted on the end that drops");
+
+        var view = DropPodExits.ViewOf(ship);
+        Assert.That(view, Is.Not.Null, "just landed: its pods are still falling");
+        var stream = view!.Streams.Single();
+        Assert.That((stream.Pods, stream.Drawn, stream.Running), Is.EqualTo((drop.Pods, drop.Pods, false)));
+        Assert.That(stream.PlanetId, Is.EqualTo(Body(Sol(), "Mars").Id));
+        Assert.That(stream.PlanetRadiusM, Is.EqualTo(Body(Sol(), "Mars").GetDataBlob<MassVolumeDB>().RadiusInM));
+    }
+
+    [Test]
+    public void ManyPods_AreDrawnUpToTheCap()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000, colonyWarehouse: true);
+        var bigMine = Design("automine", ("Size", 50));
+        var crates = Enumerable.Range(0, 3).Select(_ => Load(ship, bigMine)).ToList();
+        RunTransfer(ship, colony, crates.Select(c => ((ICargoable)c, -1L)).ToList(), seconds: 3 * 86400, step: 600);
+        var drop = ship.GetDataBlob<DropPodDropsDB>().Drops.Single();
+        Assert.That(drop.Pods, Is.EqualTo(3 * DropPods.DefaultMaxPods));
+        Assert.That(DropPodExits.ViewOf(ship)!.Streams.Single().Drawn, Is.EqualTo(DropPodExits.MaxDrawn));
+    }
+
+    [Test]
+    public void OrdinaryCargo_AndTheShuttlesWay_MakeNoDropPods()
+    {
+        // Ship to ship: shuttles, no drop.
+        var (_, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var (_, other) = BareColonyAndFreighter("Mars", 300_000);
+        var crate = Load(ship, Design("infrastructure"));
+        RunTransfer(ship, other, new List<(ICargoable, long)> { (crate, -1), (Goods, -10) }, seconds: 3600);
+        Assert.That(ship.HasDataBlob<DropPodDropsDB>(), Is.False);
+        Assert.That(DropPodExits.ViewOf(ship), Is.Null);
+
+        // Ceres: the ship's own shuttles land a drop pod, the better way; the map keeps its shuttles.
+        var (ceres, freighter) = BareColonyAndFreighter("Ceres", 100_000);
+        Assert.That(SurfaceLaunch.Rate(freighter, ceres), Is.GreaterThan(0));
+        var port = Load(freighter, PrefabSpaceport());
+        var data = new CargoTransferDataDB(freighter, ceres, new List<(ICargoable, long)> { (port, -1) });
+        Assert.That(DropPodExits.DropsPodsOnly(freighter, data, SurfaceLaunch.LegOf(freighter, ceres)), Is.False);
+        foreach (var end in new[] { freighter, ceres })
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        var processor = new CargoTransferProcessor();
+        for (int t = 0; t < 3600; t += 60)
+        {
+            processor.ProcessEntity(freighter.GetDataBlob<CargoTransferDB>(), 60);
+            processor.ProcessEntity(ceres.GetDataBlob<CargoTransferDB>(), 60);
+        }
+        Assert.That(freighter.HasDataBlob<DropPodDropsDB>(), Is.False);
+    }
+
+    [Test]
+    public void APodDropFromMarsOrbit_IsThePodsOnlyWay()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var crate = Load(ship, PrefabSpaceport());
+        var data = new CargoTransferDataDB(ship, colony, new List<(ICargoable, long)> { (crate, -1) });
+        Assert.That(DropPodExits.DropsPodsOnly(ship, data, SurfaceLaunch.LegOf(ship, colony)));
+    }
+
+    [Test]
+    public void TheStream_LeavesOverTheDrop_AndEachPodFallsLonger()
+    {
+        var (gap, flight) = DropPodExits.Timing(6, 6 * 900);
+        Assert.That((gap, flight), Is.EqualTo((900.0, 1800.0)));
+        Assert.That(DropPodExits.Timing(6, 0), Is.EqualTo((DropPodExits.MinGapS, DropPodExits.MinFlightS)), "a drop in one pass still streams out");
+        Assert.That(DropPodExits.Timing(1, 1e9), Is.EqualTo((DropPodExits.MaxGapS, DropPodExits.MaxFlightS)));
+        var start = new DateTime(2100, 1, 1);
+        Assert.That(DropPodExits.EndOf(start, 6, gap, flight), Is.EqualTo(start + TimeSpan.FromSeconds(5 * 900 + 1800)));
+    }
+
+    [Test]
+    public void APod_LeavesTheShip_AndFallsOneWay_ToThePlanet()
+    {
+        const double gap = 100, flight = 300;
+        Assert.That(Pulsar4X.Client.Rendering.DropPodCapsule.Fall(2, 199, gap, flight), Is.Null, "not out yet");
+        Assert.That(Pulsar4X.Client.Rendering.DropPodCapsule.Fall(2, 200, gap, flight), Is.EqualTo(0));
+        Assert.That(Pulsar4X.Client.Rendering.DropPodCapsule.Fall(2, 500, gap, flight), Is.Null, "down: never back up");
+
+        var hatch = (0.0, 10.0, 0.0);
+        var outward = (0.0, 1.0, 0.0);
+        var planet = (0.0, 3_640_000.0, 0.0);
+        const double radius = 3_390_000, length = 2.6;
+        double last = double.MaxValue;
+        for (double f = 0; f < 1; f += 0.01)
+        {
+            var (at, heading, size, _) = Pulsar4X.Client.Rendering.DropPodCapsule.Pose(f, hatch, outward, planet, radius, length);
+            double toPlanet = Math.Sqrt(at.X * at.X + (planet.Item2 - at.Y) * (planet.Item2 - at.Y) + at.Z * at.Z);
+            Assert.That(toPlanet, Is.LessThanOrEqualTo(last + 1e-6), $"at {f:0.00} it only ever gets nearer the planet");
+            Assert.That(toPlanet, Is.GreaterThanOrEqualTo(radius - 1e-3), "never inside the planet");
+            Assert.That(heading.Y, Is.GreaterThan(0), "heading away from the ship, toward the planet");
+            last = toPlanet;
+            Assert.That(size, Is.InRange(0.0, 1.0));
+        }
+        var end = Pulsar4X.Client.Rendering.DropPodCapsule.Pose(0.999, hatch, outward, planet, radius, length);
+        Assert.That(end.Size, Is.LessThan(0.05), "gone into the air at the end");
+        Assert.That(end.Glow, Is.GreaterThan(0.9), "glowing hot");
+    }
+
     // ---- the whole game: a stock Freighter, the cargo command, two drops in a row ----
 
     /// <summary>
@@ -406,9 +518,23 @@ public class PrefabDropPodTests
         }
 
         Assert.That(CargoTransferOrder.CreateCommands(faction.Id, ship, colony, new List<(ICargoable, long)> { (mine, -1) }));
+        // Prefab drop pods exit 1219: while the mine drops, the map shows its six pods leaving the ship, and no cargo shuttles.
+        var started = Now();
+        RunUntil(() => ship.TryGetDataBlob<DropPodDropsDB>(out var d) && d.Drops.Count > 0, TimeSpan.FromMinutes(30));
+        var running = DropPodExits.ViewOf(ship);
+        Assert.That(running, Is.Not.Null, "the drop is on the map while it runs");
+        var stream = running!.Streams.Single();
+        Assert.That((stream.ColonyId, stream.PlanetId, stream.Pods, stream.Drawn, stream.Atmosphere, stream.Running),
+            Is.EqualTo((colony.Id, mars.Id, 6, 6, true, true)));
+        Assert.That(stream.StartedAt, Is.GreaterThanOrEqualTo(started));
+        Assert.That(CargoShuttles.ViewOf(ship), Is.Null, "the pods fly themselves: no shuttles");
         // Generous: with no one watching, a system's hotloops run a tenth as often.
         RunUntil(() => Has(mine), TimeSpan.FromHours(4));
         Assert.That(Has(mine), "the mine came down and set itself up");
+        var after = DropPodExits.ViewOf(ship);
+        Assert.That(after, Is.Not.Null, "the last pods are still falling just after the landing");
+        Assert.That(after!.Streams.Single().Running, Is.False);
+        Assert.That(DropPodExits.EndOf(after.Streams[0].StartedAt, 6, after.Streams[0].GapS, after.Streams[0].FlightS), Is.GreaterThan(Now()));
         Assert.That(CargoTransferOrder.CreateCommands(faction.Id, ship, colony, new List<(ICargoable, long)> { (port, -1) }));
         RunUntil(() => Has(port), TimeSpan.FromHours(4));
         Assert.That(Has(port), "the Spaceport came down straight after");

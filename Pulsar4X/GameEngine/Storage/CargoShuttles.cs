@@ -144,6 +144,9 @@ public static class CargoShuttles
             bayVolume += bay.Design.VolumePerUnit;
 
         var leg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
+        // Prefab drop pods exit 1219: drop pods dropped on their own way fly themselves (DropPodExitView); no shuttles for them.
+        if (DropPodExits.DropsPodsOnly(ship, data, leg))
+            return null;
         double ownRate = EndRate(ship, data, leg);
         double rate = ownRate + EndRate(partner, data, leg);
 

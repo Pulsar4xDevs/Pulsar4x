@@ -376,6 +376,22 @@ public sealed record CargoShuttleView(
     public bool Fuel { get; init; }
 }
 
+/// <summary>
+/// Prefab drop pods exit 1219: a ship's drop pods leaving it and falling to the colony below, for the system map (view data only;
+/// owner only). One stream per drop still in the air.
+/// </summary>
+public sealed record DropPodExitView(IReadOnlyList<DropPodStreamView> Streams) : IComponentView;
+
+/// <summary>
+/// One drop's pods as the map draws them: <paramref name="Drawn"/> of its <paramref name="Pods"/> pods leave the ship one every
+/// <paramref name="GapS"/> game seconds from <paramref name="StartedAt"/>, each falling for <paramref name="FlightS"/> toward
+/// <paramref name="PlanetId"/> (the colony's planet; <paramref name="PlanetRadiusM"/> its radius), through the air when
+/// <paramref name="Atmosphere"/> (reentry glow), else on retro-rockets. <paramref name="Running"/> while the transfer is still on.
+/// One way: a pod never comes back up.
+/// </summary>
+public sealed record DropPodStreamView(int ColonyId, int PlanetId, double PlanetRadiusM, bool Atmosphere, int Pods, int Drawn,
+    DateTime StartedAt, double GapS, double FlightS, bool Running);
+
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
 public sealed record NewtonMoveView(
