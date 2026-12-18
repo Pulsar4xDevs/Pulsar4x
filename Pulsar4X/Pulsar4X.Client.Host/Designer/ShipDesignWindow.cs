@@ -306,7 +306,9 @@ namespace Pulsar4X.Client
             ImGui.SetNextWindowSize(fit, ImGuiCond.FirstUseEver);
             // The size constraints come from the viewport, so they are left out while it is 0x0 (minimised), and the keeper puts
             // the player's size back when it has been clamped (see WindowSizeKeeper).
-            var plan = _sizeKeeper.Before(viewport.WorkPos, viewport.WorkSize, MinDesignerSize(fit));
+            var plan = AutotestOldSizing
+                ? new WindowSizeKeeper.Plan(true, MinDesignerSize(FitDesignerSize(viewport.WorkSize, SelectorWidth)), viewport.WorkSize, null, null)
+                : _sizeKeeper.Before(viewport.WorkPos, viewport.WorkSize, MinDesignerSize(fit));
             if (plan.Constrain)
                 ImGui.SetNextWindowSizeConstraints(plan.Min, plan.Max);
             if (plan.Size is { } keptSize)
@@ -480,6 +482,10 @@ namespace Pulsar4X.Client
 
         // Keeps the window's size over an app minimise and restore, and puts it back after a smaller app window (see DisplayWindow).
         readonly WindowSizeKeeper _sizeKeeper = new();
+
+        /// <summary>Developer-only (layout autotest): size the window as before the fix (constraints from the viewport every frame, even
+        /// 0x0 while minimised), to show the shrink.</summary>
+        internal static bool AutotestOldSizing;
 
         /// <summary>Developer-only (layout autotest): the size the window keeps, and its size and position on the last drawn frame.</summary>
         internal WindowSizeKeeper AutotestSizeKeeper => _sizeKeeper;

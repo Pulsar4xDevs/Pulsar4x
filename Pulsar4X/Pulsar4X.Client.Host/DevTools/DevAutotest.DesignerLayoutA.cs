@@ -102,6 +102,10 @@ namespace Pulsar4X.Client
             // ---- (c) ImGui collapse and expand (double-click on the title bar) ----
             IEnumerable<int> DoubleClickTitle()
             {
+                // Clear of ImGui's double-click time since the last click, so these two are a double-click and not a third and fourth.
+                var since = System.Diagnostics.Stopwatch.StartNew();
+                while (since.Elapsed.TotalSeconds < io.MouseDoubleClickTime * 2)
+                    yield return 1;
                 var f = designer.AutotestFrame;
                 var at = f.Pos + new Vector2(f.Size.X * 0.6f, ImGui.GetFrameHeight() / 2);
                 io.AddMousePosEvent(at.X, at.Y);
@@ -173,6 +177,28 @@ namespace Pulsar4X.Client
                 yield return w;
             Shot("e-layout-1600x900-3d");
             yield return 2;
+            foreach (int w in Click3D())
+                yield return w;
+
+            // ---- (f) the bug, with the old sizing (constraints from the viewport every frame), for the report ----
+            ShipDesignWindow.AutotestOldSizing = true;
+            designer.AutotestPlaceNext = (ImGui.GetMainViewport().WorkPos + new Vector2(ShipDesignWindow.DesignerMargin, ShipDesignWindow.DesignerTop), opened);
+            yield return SettleFrames;
+            Sizes("f: old sizing, before");
+            _window.Minimize();
+            for (int i = 0; i < 60 && !_window.IsMinimized; i++)
+                yield return 1;
+            if (!_window.IsMinimized)
+                ImGuiSDL3.AutotestMinimised = true;
+            yield return 30;
+            Sizes("f: old sizing, minimised");
+            _window.Restore();
+            ImGuiSDL3.AutotestMinimised = false;
+            yield return SettleFrames;
+            Sizes("f: old sizing, restored");
+            Shot("f-old-sizing-after-minimise-restore");
+            yield return 2;
+            ShipDesignWindow.AutotestOldSizing = false;
             DesignerUiHooks.Recording = false;
 
             IEnumerable<int> Click3D()
