@@ -347,22 +347,25 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// Job solar-panels-1219: mounts the solar panels named in <paramref name="slotIds"/> ventrally, flat under the hull
-        /// (<see cref="SlotPlacement.Ventral"/>), and every other solar panel on the plan's sides; a slot that may not mount ventrally
-        /// (<see cref="LayoutRules.CanMountVentral"/>) stays as it is. A panel whose mount changes is let go (unpinned, unheld) so it
-        /// is placed afresh; then the design is laid out again round the other pins. Auto-Layout and Reset Pins keep the choice.
+        /// Job solar-mounts-layout-1219: mounts the solar panels named in <paramref name="slotIds"/> on the plan's sides, and every
+        /// other solar panel upright on the hull's spine, dorsal or ventral (<see cref="SlotPlacement.Spine"/>, the default); a slot
+        /// that may not mount on the spine (<see cref="LayoutRules.CanMountOnSpine"/>) stays as it is. A panel whose mount changes is
+        /// let go (unpinned, unheld) so it is placed afresh; then the design is laid out again round the other pins. Auto-Layout and
+        /// Reset Pins keep the choice (<see cref="ShipDesignLayout.Solve"/>).
         /// </summary>
-        public ShipLayout SetVentralSlots(IReadOnlyCollection<string> slotIds, ModDataStore? data)
+        public ShipLayout SetSideMountSlots(IReadOnlyCollection<string> slotIds, ModDataStore? data)
         {
             var slots = ShipDesignLayout.SlotInputs(this, data);
             var layout = GetOrCreateLayout(data);
-            var mountable = slots.Where(LayoutRules.CanMountVentral).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            var mountable = slots.Where(LayoutRules.CanMountOnSpine).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
             Layout = layout with
             {
                 Slots = layout.Slots.Select(s =>
                 {
-                    bool ventral = mountable.Contains(s.SlotId) ? slotIds.Contains(s.SlotId) : s.Ventral;
-                    return ventral == s.Ventral ? s : s with { Ventral = ventral, Pinned = false, Held = false };
+                    if (!mountable.Contains(s.SlotId) || slotIds.Contains(s.SlotId) != s.OnSpine)
+                        return s;
+                    // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine.
+                    return s with { Spine = s.OnSpine ? SpineMount.None : SpineMount.Dorsal, Pinned = false, Held = false };
                 }).ToList(),
             };
             Layout = ShipDesignLayout.Solve(this, slots, Layout);

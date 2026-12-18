@@ -104,7 +104,9 @@ public class SolarAutoRotateTests
         foreach (var name in new[] { "Sensor Sat", "Sanctum Adroit Gunship" })
         {
             var design = DesignNamed(name);
-            var layout = design.RefreshLayout(Data);
+            design.RefreshLayout(Data);
+            // Job solar-mounts-layout-1219: the panels stand on the spine by default; this is about them on the sides.
+            var layout = design.SetSideMountSlots(ShipDesignLayout.SlotInputs(design, Data).Where(i => i.Category == CoreCategory.Solar).Select(i => i.SlotId).ToList(), Data);
             var names = ShipDesignLayout.SlotNames(design);
             var solar = layout.Slots.Where(s => names[s.SlotId].StartsWith("Solar Panel", StringComparison.Ordinal)).ToList();
             Assert.That(solar, Is.Not.Empty, name);
@@ -145,6 +147,7 @@ public class SolarAutoRotateTests
         // Three long fore-pointing guns that may also go on the flanks: a mirrored pair on port and starboard, the odd one fore.
         for (int i = 0; i < 3; i++)
             slots.Add(Slot($"g{i}", "gun", 6, CoreCategory.Weapons) with { AspectHint = 3, AllowedFaces = LayoutFace.Fore | LayoutFace.Both });
+        slots = SideMounted(slots);
         var layout = new AutoLayoutSolver().Solve(slots, Hull, Balanced);
         var guns = layout.Slots.Where(s => s.ComponentDesignId == "gun").ToList();
 
@@ -277,6 +280,8 @@ public class SolarAutoRotateTests
         var panelDesign = design.Components.First(c => c.design.UniqueID == "default-design_solarpanel").design;
         design.Components = design.Components.Where(c => ShipDesignLayout.CategoryOf(c.design) != CoreCategory.Solar).Append((panelDesign, 3)).ToList();
         design.Recalculate(_info);
+        // Job solar-mounts-layout-1219: on the sides (they stand on the spine by default).
+        design.SetSideMountSlots(ShipDesignLayout.SlotInputs(design, Data).Where(i => i.Category == CoreCategory.Solar).Select(i => i.SlotId).ToList(), Data);
         var names = ShipDesignLayout.SlotNames(design);
         string panel = names.First(kv => kv.Value == "Solar Panel #3").Key; // the odd one, no twin
         Assert.That(ShipDesignLayout.MirrorTwinOf(design.Layout!, panel), Is.Null);

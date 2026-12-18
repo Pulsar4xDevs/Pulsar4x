@@ -91,11 +91,12 @@ public static class ShipSupports
     /// armour (<see cref="SlotSide.Straddle"/>) on the hull's port or starboard side (<see cref="LayoutRules.FaceOf"/>), or
     /// (designer-fixes-1218 item 4) a part outside the armour on its port or starboard face (<see cref="LayoutRules.OutwardFace"/>:
     /// a solar panel, also one beside a narrow nose). A part through or outside the armour at the bow or stern (an engine, a
-    /// sensor on the nose) is held along the ship.
+    /// sensor on the nose) is held along the ship. A solar panel on the hull's spine is neither: its own gimbal holds it.
     /// </summary>
     public static bool IsRadial(SlotPlacement slot, Polygon2 outline)
-        => slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard
-           || slot.Side == SlotSide.Outside && LayoutRules.OutwardFace(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard;
+        => !slot.OnSpine
+           && (slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard
+               || slot.Side == SlotSide.Outside && LayoutRules.OutwardFace(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard);
 
     /// <summary>The design's support material: its own, else <see cref="DefaultMaterialId"/>, else the faction's first armour; null with none.</summary>
     public static ArmorBlueprint? MaterialOf(ShipDesign design, FactionDataStore? data)
@@ -140,8 +141,8 @@ public static class ShipSupports
         var supports = new List<SupportStrut>();
         // Designer-fixes-1218 item 4: the parts outside the armour are held too (they used to be left out, so a solar panel or a
         // sensor on the nose had no support); a part mounted on another part is held by that part.
-        // Job solar-panels-1219: a ventral solar panel lies flat under the hull's belly, held there by its own mount, not by struts.
-        var all = layout.Slots.Where(s => s.MountedOnSlotId == null && !s.Ventral)
+        // Job solar-mounts-layout-1219: a solar panel on the hull's spine stands on its own gimbal at its root, not on struts.
+        var all = layout.Slots.Where(s => s.MountedOnSlotId == null && !s.OnSpine)
             .OrderByDescending(s => s.RectM.Centre.X).ThenBy(s => s.SlotId, StringComparer.Ordinal).ToList();
         if (all.Count < 2)
             return supports;

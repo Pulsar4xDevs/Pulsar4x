@@ -45,6 +45,8 @@ public enum LayoutIssueCode
     DuplicateSlot,
     /// <summary>An outer part (a gun, sensor, solar panel or anything else through or outside the armour) stands over a bay door.</summary>
     BlocksBayDoor,
+    /// <summary>A solar panel on the hull's spine (dorsal or ventral) does not have its root (its middle) over the armour outline in the plan: it is off the hull's end or side.</summary>
+    OffTheHull,
 
     // Soft warnings.
     /// <summary>A more protected internal slot sits shallower than a less protected one.</summary>
@@ -137,13 +139,17 @@ public sealed class LayoutValidator
             }
 
             var kind = LayoutRules.ClassifyKind(slotInput);
-            // Job solar-panels-1219: a ventral panel hangs under the hull; it has no face of the plan, and only must stay below the belly.
-            if (slot.Ventral)
+            // Job solar-mounts-layout-1219: a spine panel stands above or below the hull; it has no face of the plan. It must stand
+            // over the hull and clear of it. (Overlaps at its height, arcs and doors are checked below.)
+            if (slot.OnSpine)
             {
-                if (!LayoutRules.CanMountVentral(slotInput))
-                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel may mount ventrally.");
-                else if (VentralMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
-                    Report(LayoutIssueCode.BuriedSolar, slot.SlotId, "Ventral solar panel reaches up into the hull.");
+                string where = slot.Spine == SpineMount.Dorsal ? "Dorsal" : "Ventral";
+                if (!LayoutRules.CanMountOnSpine(slotInput))
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel may mount dorsally or ventrally.");
+                else if (SpineMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
+                    Report(LayoutIssueCode.BuriedSolar, slot.SlotId, $"{where} solar panel reaches into the hull.");
+                if (!SpineMounts.OverHull(outline, rect))
+                    Report(LayoutIssueCode.OffTheHull, slot.SlotId, $"{where} solar panel's root is off the hull's end or side.");
                 continue;
             }
             double inside = outline.IntersectionArea(rect);
@@ -191,8 +197,8 @@ public sealed class LayoutValidator
                         || string.Equals(other.MountedOnSlotId, slot.SlotId, StringComparison.Ordinal)
                         || string.Equals(slot.MountedOnSlotId, other.SlotId, StringComparison.Ordinal))
                         continue;
-                    // A ventral panel wholly under the armour is in the hull's shadow, below any side part's arc.
-                    if (other.Ventral && VentralMounts.UnderHull(outline, other.RectM))
+                    // A spine panel rooted over the armour stands above or below any side part's arc.
+                    if (other.OnSpine && SpineMounts.OverHull(outline, other.RectM))
                         continue;
                     if (region.IntersectionArea(other.RectM) > areaTol)
                         blockers.Add(other.SlotId);
@@ -204,6 +210,7 @@ public sealed class LayoutValidator
             }
         }
 
+        bool IsInternal(SlotPlacement s) => inputById.TryGetValue(s.SlotId, out var input) && LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal;
         for (int i = 0; i < slots.Count; i++)
         {
             for (int j = i + 1; j < slots.Count; j++)
@@ -215,7 +222,12 @@ public sealed class LayoutValidator
                     continue;
                 // Parts in decks share a footprint at different heights.
                 if (a.RectM.OverlapArea(b.RectM) > areaTol && a.SharesHeightWith(b, distTol))
+                {
+                    // An outer part pushed onto an internal one is the one out of place: the error is its, so Fix moves it.
+                    if (IsInternal(a) && !IsInternal(b))
+                        (a, b) = (b, a);
                     Report(LayoutIssueCode.OverlappingSlots, a.SlotId, $"Slot '{a.SlotId}' overlaps slot '{b.SlotId}'.");
+                }
             }
         }
 
@@ -227,8 +239,8 @@ public sealed class LayoutValidator
             {
                 if (!inputById.TryGetValue(slot.SlotId, out var slotInput) || LayoutRules.ClassifyKind(slotInput) == LayoutMountKind.Internal)
                     continue;
-                // A ventral panel wholly under the armour hangs below the hull's side doors.
-                if (slot.Ventral && VentralMounts.UnderHull(outline, slot.RectM))
+                // A spine panel rooted over the armour stands above or below the hull's side doors.
+                if (slot.OnSpine && SpineMounts.OverHull(outline, slot.RectM))
                     continue;
                 foreach (var door in BayDoorSpans.Blocked(slot.RectM, doors, areaTol).Where(d => d.SlotId != slot.SlotId).Take(1))
                     Report(LayoutIssueCode.BlocksBayDoor, slot.SlotId, $"Slot stands over the bay door of '{door.SlotId}'.");

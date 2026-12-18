@@ -295,16 +295,18 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// Lays out <paramref name="slots"/> for <paramref name="design"/>. A slot pinned in <paramref name="previous"/> is pinned
-        /// again, so it keeps its placement and the rest flow around it.
+        /// again, so it keeps its placement and the rest flow around it. A solar panel that was not on the hull's spine in
+        /// <paramref name="previous"/> stays on its side (job solar-mounts-layout-1219: the player's mount choice); one new to the
+        /// layout stands on the spine, the default.
         /// </summary>
         public static ShipLayout Solve(ShipDesign design, IReadOnlyList<LayoutSlotInput> slots, ShipLayout? previous)
         {
             var style = StyleFor(design);
             var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
             {
-                { Pinned: true } p => s with { Pinned = true, Ventral = p.Ventral },
-                { Held: true } p => s with { Held = true, Ventral = p.Ventral },
-                { Ventral: true } => s with { Ventral = true },
+                { Pinned: true } p => s with { Pinned = true, SideMount = !p.OnSpine },
+                { Held: true } p => s with { Held = true, SideMount = !p.OnSpine },
+                { OnSpine: false } => s with { SideMount = true },
                 _ => s,
             }).ToList();
             var hull = HullFor(design, style);
@@ -364,7 +366,7 @@ namespace Pulsar4X.Ships
             var slot = layout.Find(slotId);
             var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
             if (slot == null || input == null || input.MountedOnSlotId != null || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal
-                || slot.Ventral)
+                || slot.OnSpine)
                 return null;
             var validator = new LayoutValidator();
             var now = validator.Validate(layout, inputs, style).Errors;
@@ -402,8 +404,8 @@ namespace Pulsar4X.Ships
             var kind = LayoutRules.ClassifyKind(input);
             double inside = kind == LayoutMountKind.Straddle ? settings.StraddleInsideFraction : 0;
             var kinds = inputs.GroupBy(i => i.SlotId).ToDictionary(g => g.Key, g => LayoutRules.ClassifyKind(g.First()), StringComparer.Ordinal);
-            // A ventral panel hangs under the hull, out of the way of the plan's outer parts.
-            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId && !o.Ventral).ToList();
+            // A spine panel stands above or below the hull, out of the way of the plan's outer parts.
+            var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId && !o.OnSpine).ToList();
             var parts = others.Select(o =>
             {
                 var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
@@ -577,7 +579,7 @@ namespace Pulsar4X.Ships
                 RectM = rect,
                 RotationDeg = rotationDeg,
                 TiltDeg = tiltDeg ?? slot.TiltDeg,
-                Side = slot.Ventral ? SlotSide.Outside : LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
+                Side = slot.OnSpine ? SlotSide.Outside : LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
                 Pinned = true,
                 Held = false,
             };
@@ -602,8 +604,8 @@ namespace Pulsar4X.Ships
             var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
             foreach (var input in inputs)
                 kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
-            // A ventral panel hangs under the hull and is left out of the armour.
-            var parts = layout.Slots.Where(s => !s.Ventral).Select(s =>
+            // A spine panel stands above or below the hull and is left out of the armour.
+            var parts = layout.Slots.Where(s => !s.OnSpine).Select(s =>
             {
                 // A slot the design no longer has is left out of the armour.
                 var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
@@ -619,9 +621,9 @@ namespace Pulsar4X.Ships
             {
                 ArmorOutlineM = outline,
                 SpacedArmorOutlineM = skin,
-                Slots = layout.Slots.Select(s => s.Ventral ? s : s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
+                Slots = layout.Slots.Select(s => s.OnSpine ? s : s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
             };
-            return VentralMounts.Settle(wrapped, hull, style);
+            return SpineMounts.Settle(wrapped, hull, style);
         }
 
         /// <summary>How many times a drop snaps and lays out again, at most, before it settles.</summary>
@@ -634,11 +636,25 @@ namespace Pulsar4X.Ships
         /// The slot that mirrors <paramref name="slotId"/> across the centreline, which the designer moves with it, or null. It has
         /// the same component design and footprint. The slot exactly at (x, -y) wins; failing that, the nearest slot of the same
         /// design that is off the centreline and has no mirror of its own (a pair the player split earlier is paired again). A slot
-        /// on the centreline has none: it is the odd one out and moves alone.
+        /// on the centreline has none: it is the odd one out and moves alone. A solar panel on the hull's spine (job
+        /// solar-mounts-layout-1219) is mirrored across the plan instead: its twin is the panel of its design on the other side of
+        /// the hull (dorsal for ventral) at the same spot along the ship, or failing that the nearest such one along the ship that
+        /// has no twin of its own there.
         /// </summary>
         public static string? MirrorTwinOf(ShipLayout layout, string slotId)
         {
             var slot = layout.Find(slotId);
+            if (slot is { OnSpine: true })
+            {
+                var other = layout.Slots
+                    .Where(o => o.Spine != SpineMount.None && o.Spine != slot.Spine && o.ComponentDesignId == slot.ComponentDesignId)
+                    .OrderBy(o => o.SlotId, StringComparer.Ordinal)
+                    .ToList();
+                bool Level(SlotPlacement a, SlotPlacement b) => Math.Abs(a.RectM.Centre.X - b.RectM.Centre.X) <= MirrorToleranceM;
+                return (other.FirstOrDefault(o => Level(o, slot))
+                        ?? other.Where(o => !layout.Slots.Any(p => p.OnSpine && p.Spine != o.Spine && p.ComponentDesignId == o.ComponentDesignId && Level(p, o)))
+                            .OrderBy(o => Math.Abs(o.RectM.Centre.X - slot.RectM.Centre.X)).FirstOrDefault())?.SlotId;
+            }
             if (slot == null || Math.Abs(slot.RectM.Centre.Y) <= MirrorToleranceM)
                 return null;
             bool Mirrors(SlotPlacement a, SlotPlacement b)
@@ -673,7 +689,10 @@ namespace Pulsar4X.Ships
             if (slot == null)
                 return false;
             var twin = twinId != null && twinId != slotId ? layout!.Find(twinId) : null;
-            if (twin != null)
+            // A spine panel stays on the centreline (job solar-mounts-layout-1219); its twin is across the plan, not the centreline.
+            if (slot.OnSpine)
+                y = 0;
+            else if (twin != null)
             {
                 double half = slot.RectM.Width / 2;
                 double side = y != 0 ? Math.Sign(y) : slot.RectM.Centre.Y < 0 ? -1 : 1;
@@ -682,7 +701,8 @@ namespace Pulsar4X.Ships
             }
             List<SlotPlacement> DecksOf(SlotPlacement bottom) => layout!.Slots
                 .Where(o => !ReferenceEquals(o, bottom) && o.ComponentDesignId == bottom.ComponentDesignId
-                            && (o.RectM.Centre - bottom.RectM.Centre).Length <= MirrorToleranceM && o.SlotId != twin?.SlotId)
+                            && (o.RectM.Centre - bottom.RectM.Centre).Length <= MirrorToleranceM && o.SlotId != twin?.SlotId
+                            && o.Spine == bottom.Spine)
                 .ToList();
             var decks = DecksOf(slot);
             var twinDecks = twin != null ? DecksOf(twin) : new List<SlotPlacement>();
@@ -699,27 +719,30 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// Job solar-panels-1219: the Ship Designer's mount switch. Solar panel <paramref name="slotId"/> (and, with
-        /// <paramref name="mirror"/>, its mirror twin, <see cref="MirrorTwinOf"/>) is mounted ventrally, under the hull, or back on the
-        /// sides (<see cref="ShipDesign.SetVentralSlots"/>); the other panels keep their mounts. False when the design has no layout,
-        /// no such slot, the slot may not mount ventrally, or it is mounted that way already.
+        /// Job solar-mounts-layout-1219: the Ship Designer's mount switch. Solar panel <paramref name="slotId"/> (and, with
+        /// <paramref name="mirror"/>, its mirror twin, <see cref="MirrorTwinOf"/>) stands on the hull's spine, dorsal or ventral
+        /// (<paramref name="spine"/>, the default), or goes on the sides (<see cref="ShipDesign.SetSideMountSlots"/>); the other
+        /// panels keep their mounts. False when the design has no layout, no such slot, the slot may not mount on the spine, or it
+        /// is mounted that way already.
         /// </summary>
-        public static bool MountVentral(ShipDesign design, string slotId, bool ventral, ModDataStore? data, bool mirror = true)
+        public static bool MountOnSpine(ShipDesign design, string slotId, bool spine, ModDataStore? data, bool mirror = true)
         {
             var slot = design.Layout?.Find(slotId);
             var component = slot != null ? design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design : null;
-            if (slot == null || component == null || slot.Ventral == ventral || !LayoutRules.CanMountVentral(SlotInput(slotId, component, data)))
+            if (slot == null || component == null || slot.OnSpine == spine || !LayoutRules.CanMountOnSpine(SlotInput(slotId, component, data)))
                 return false;
-            var ids = design.Layout!.Slots.Where(s => s.Ventral).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            var inputs = SlotInputs(design, data);
+            var ids = design.Layout!.Slots.Where(s => !s.OnSpine && inputs.Any(i => i.SlotId == s.SlotId && LayoutRules.CanMountOnSpine(i)))
+                .Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
             string? twin = mirror ? MirrorTwinOf(design.Layout, slotId) : null;
             foreach (var id in new[] { slotId, twin }.OfType<string>())
             {
-                if (ventral)
-                    ids.Add(id);
-                else
+                if (spine)
                     ids.Remove(id);
+                else
+                    ids.Add(id);
             }
-            design.SetVentralSlots(ids, data);
+            design.SetSideMountSlots(ids, data);
             return true;
         }
 

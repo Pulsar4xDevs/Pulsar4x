@@ -246,7 +246,7 @@ public class AutoLayoutSolverTests
     [Test]
     public void Symmetric_PortAndStarboardExternals_MirrorExactly()
     {
-        var layout = Solve(Warship());
+        var layout = Solve(SideMounted(Warship()));
         foreach (var (port, starboard) in new[] { ("s10", "s11"), ("s12", "s13") })
         {
             var p = layout.Find(port)!.RectM;
@@ -272,6 +272,7 @@ public class AutoLayoutSolverTests
         var slots = Warship();
         slots.Add(Slot("s16", "solar", 10, CoreCategory.Solar) with { AspectHint = 4, AllowedFaces = LayoutFace.Both | LayoutFace.Fore });
         var style = Balanced with { SolarFace = LayoutFace.Both | LayoutFace.Fore };
+        slots = SideMounted(slots);
         var layout = Solve(slots, style);
         var odd = layout.Find("s16")!.RectM;
         Assert.That(LayoutRules.FaceOf(odd, layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Fore));
