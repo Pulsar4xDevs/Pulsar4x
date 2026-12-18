@@ -227,7 +227,7 @@ namespace Pulsar4X.Client
             UpdateAnimation();
 
             // Don't render if fully closed. Wide mode covers the pane's place, so the card waits under it.
-            if (_animationState == AnimationState.Closed || DockLayout.Wide || DockLayout.ToolOpen)
+            if (_animationState == AnimationState.Closed || DockLayout.Wide || DockLayout.ToolOpen || DockLayout.DesignerOpen)
                 return;
 
             _system = _uiState.GameClient?.Galaxy.GetSystem(SystemId);

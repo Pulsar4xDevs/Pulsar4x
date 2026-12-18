@@ -176,6 +176,20 @@ namespace Pulsar4X.Client
             yield return 3;
             LedgerWindow.GetInstance().SetActive(false);
 
+            FunctionBar.GetInstance().Activate(FunctionBar.Function.Design);
+            yield return 30;
+            Shot("23-design");
+            yield return 3;
+            if (_state.GameClient?.Galaxy?.ComponentDesigns?.ShipDesigns.FirstOrDefault() is { } shipDesign)
+            {
+                ShipDesignWindow.GetInstance().Open(shipDesign.Id);
+                yield return 30;
+                Shot("24-design-opened");
+                yield return 3;
+                ShipDesignWindow.GetInstance().SetActive(false);
+            }
+            DesignPanel.GetInstance().SetActive(false);
+
             CommandPalette.GetInstance().Open();
             yield return 10;
             ImGuiNET.ImGui.GetIO().AddInputCharactersUTF8("lu");

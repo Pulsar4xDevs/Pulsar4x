@@ -25,7 +25,7 @@ namespace Pulsar4X.Client
             (Function.Defence, "Defence", "Every fire control: its target, whether it is firing, its weapons", null),
             (Function.Fleets, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
             (Function.Research, "Research", "Labs, scientists and the tech queue", null),
-            (Function.Design, "Design", "Ship, component and missile designers", null),
+            (Function.Design, "Design", "Every ship, component and missile design; a row opens its designer", null),
             (Function.Finance, "Finance", "Balance, transactions and assets valuation", null),
         };
 
@@ -89,19 +89,12 @@ namespace Pulsar4X.Client
                             Close(function);
                             _active = null;
                         }
-                        else if (function == Function.Design)
-                        {
-                            ImGui.OpenPopup("##fn-design");
-                        }
                         else
                         {
                             Open(function);
                             _active = function;
                         }
                     }
-
-                    if (function == Function.Design)
-                        DisplayDesignMenu();
                 }
 
                 ImGui.Spacing();
@@ -136,6 +129,7 @@ namespace Pulsar4X.Client
                 ("people", () => CommanderWindow.GetInstance().GetActive(), () => CommanderWindow.GetInstance().SetActive(false)),
                 ("fleets", () => FleetWindow.GetInstance().GetActive(), () => FleetWindow.GetInstance().SetActive(false)),
                 ("research", () => ResearchWindow.GetInstance().GetActive(), () => ResearchWindow.GetInstance().SetActive(false)),
+                ("design", () => DesignPanel.GetInstance().GetActive(), () => DesignPanel.GetInstance().SetActive(false)),
                 ("finance", () => LedgerWindow.GetInstance().GetActive(), () => LedgerWindow.GetInstance().SetActive(false)),
             };
             foreach (var tool in _uiState.DevTools)
@@ -175,21 +169,10 @@ namespace Pulsar4X.Client
                 DockLayout.Wide = false;
         }
 
-        /// <summary>Open a function as its button would (Design opens the ship designer), and light its button.</summary>
+        /// <summary>Open a function as its button would, and light its button.</summary>
         internal void Activate(Function function)
         {
-            if (function == Function.Design)
-            {
-                foreach (var tool in _uiState.DevTools)
-                {
-                    if (tool.Placement == DevToolPlacement.Toolbar && tool.Key == "ship-design" && !tool.IsActive())
-                        tool.Toggle();
-                }
-            }
-            else
-            {
-                Open(function);
-            }
+            Open(function);
             _active = function;
         }
 
@@ -198,21 +181,6 @@ namespace Pulsar4X.Client
         {
             foreach (var (function, label, tip, _) in _buttons)
                 yield return (function, label, tip);
-        }
-
-        private void DisplayDesignMenu()
-        {
-            if (!ImGui.BeginPopup("##fn-design")) return;
-            foreach (var tool in _uiState.DevTools)
-            {
-                if (tool.Placement != DevToolPlacement.Toolbar) continue;
-                if (ImGui.MenuItem(tool.Label, null, tool.IsActive()))
-                {
-                    tool.Toggle();
-                    _active = Function.Design;
-                }
-            }
-            ImGui.EndPopup();
         }
 
         private static void Open(Function function)
@@ -236,6 +204,7 @@ namespace Pulsar4X.Client
                         FleetWindow.GetInstance().SetActive(true);
                     break;
                 case Function.Research: ResearchWindow.GetInstance().SetActive(true); break;
+                case Function.Design: DesignPanel.GetInstance().SetActive(true); break;
                 case Function.Finance: LedgerWindow.GetInstance().SetActive(true); break;
             }
         }
@@ -254,7 +223,7 @@ namespace Pulsar4X.Client
             Function.Fleets => FleetWindow.GetInstance().GetActive(),
             Function.Research => ResearchWindow.GetInstance().GetActive(),
             Function.Finance => LedgerWindow.GetInstance().GetActive(),
-            Function.Design => DesignerOpen(),
+            Function.Design => DesignPanel.GetInstance().GetActive() || DesignerOpen(),
             _ => false,
         };
 
@@ -281,6 +250,7 @@ namespace Pulsar4X.Client
                 case Function.Research: ResearchWindow.GetInstance().SetActive(false); break;
                 case Function.Finance: LedgerWindow.GetInstance().SetActive(false); break;
                 case Function.Design:
+                    DesignPanel.GetInstance().SetActive(false);
                     foreach (var tool in _uiState.DevTools)
                         if (tool.Placement == DevToolPlacement.Toolbar && tool.IsActive())
                             tool.Toggle();

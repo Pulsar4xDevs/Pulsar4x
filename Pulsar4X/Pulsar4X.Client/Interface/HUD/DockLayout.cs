@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _panelTitles =
         {
-            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
+            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Design", "Transactions",
         };
 
         /// <summary>Ship plotting tools: they open in the detail pane's place, wider, and the card waits under them.</summary>
@@ -115,6 +115,8 @@ namespace Pulsar4X.Client
             float wideWidth = Math.Max(MinPanelWidth, RightEdge - left - Gap);
 
             ImGui.SetNextWindowPos(new Vector2(left, top), ImGuiCond.Always);
+            if (wideOnly)
+                _wideOnlyFrame = ImGui.GetFrameCount();
             if (Wide || wideOnly)
             {
                 ImGui.SetNextWindowSizeConstraints(new Vector2(wideWidth, panelHeight), new Vector2(wideWidth, panelHeight));
@@ -129,6 +131,11 @@ namespace Pulsar4X.Client
             ImGui.SetNextWindowSize(new Vector2(_panelWidth, panelHeight), ImGuiCond.Always);
             return docked;
         }
+
+        static int _wideOnlyFrame = -10;
+
+        /// <summary>A designer was drawn this frame or the last, over the map and the detail pane's place.</summary>
+        internal static bool DesignerOpen => _wideOnlyFrame >= ImGui.GetFrameCount() - 1;
 
         /// <summary>A ship plotting tool is open in the detail pane's place.</summary>
         internal static bool ToolOpen

@@ -39,4 +39,7 @@ public sealed record DevToolRegistration(
     /// <summary>Sort position among toolbar buttons; the built-in buttons run 130–190, so
     /// smaller puts a tool in front of them.</summary>
     public int Order { get; init; } = 1000;
+
+    /// <summary>For a designer: opens it on the design with this id, or on a new design when the id is null.</summary>
+    public Action<string?>? OpenDesign { get; init; }
 }

@@ -46,6 +46,19 @@ namespace Pulsar4X.Client
             return true;
         }
 
+        /// <summary>Opens the designer on the component design <paramref name="designId"/>, with its template picked, or as it was when the id is null.</summary>
+        internal void Open(string? designId)
+        {
+            SetActive(true);
+            var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
+            var design = designId == null ? null : snapshot?.Designs.FirstOrDefault(d => d.Id == designId);
+            var template = design == null ? null : snapshot!.Templates.FirstOrDefault(t => t.Id == design.TemplateId);
+            if (design == null || template == null)
+                return;
+            selectedTemplate = template;
+            ComponentDesignDisplay.GetInstance().SetFromComponent(design, _uiState);
+        }
+
         private static void RefreshDerivedData(ComponentDesignsSnapshot snapshot)
         {
             designs = snapshot;

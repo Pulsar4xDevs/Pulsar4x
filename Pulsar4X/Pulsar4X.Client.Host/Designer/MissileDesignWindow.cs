@@ -185,6 +185,32 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>Opens the designer on the missile design <paramref name="designId"/>, or on a new missile when it is null.</summary>
+        internal void Open(string? designId)
+        {
+            SetActive(true);
+            if (_uiState.Lifecycle is not IDesignDataProvider provider || !provider.TryGetDesignData(out var info, out _))
+                return;
+            RefreshParts(info);
+            if (designId == null)
+            {
+                _draft = new MissileDraft
+                {
+                    Payload = _payloads.FirstOrDefault(),
+                    Engine = _engines.FirstOrDefault(),
+                    Guidance = _guidance.FirstOrDefault(),
+                };
+                _loadedDesignId = null;
+                _draft.SyncFuze();
+            }
+            else if (info.MissileDesigns.TryGetValue(designId, out var missile))
+            {
+                _draft = MissileDraft.FromDesign(missile);
+                _loadedDesignId = missile.UniqueID;
+            }
+            SyncInputs();
+        }
+
         void SyncInputs()
         {
             _nameBuffer = Utils.BytesFromString(_draft.Name, 64);

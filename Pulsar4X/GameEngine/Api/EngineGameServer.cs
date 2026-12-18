@@ -555,8 +555,9 @@ namespace Pulsar4X.Engine.Api
                     PushProducerRefresh(session.FactionId);
 
                 // A new component design also registers a research project for itself.
-                // The obsolete flag is part of the component design list.
-                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand)
+                // The obsolete flags and the ship designs are part of the design list.
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand
+                    or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand)
                     PushComponentDesigns(session.FactionId);
             }
 

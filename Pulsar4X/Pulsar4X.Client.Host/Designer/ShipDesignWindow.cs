@@ -262,6 +262,17 @@ namespace Pulsar4X.Client
             UpdateShipStats();
         }
 
+        /// <summary>Opens the designer on the saved design <paramref name="designId"/>, or on a new design when it is null.
+        /// Unsaved changes to the open design are asked about first.</summary>
+        internal void Open(string? designId)
+        {
+            SetActive(true);
+            if (designId == null)
+                RequestIfClean(CreateNewDesign);
+            else if (designId != SelectedExistingDesignID && _factionInfoDB.ShipDesigns.TryGetValue(designId, out var design))
+                RequestIfClean(() => Select(design));
+        }
+
         /// <summary>Developer-only (perf autotest): opens <paramref name="design"/> for editing, its layout band expanded and in 3D.</summary>
         internal Model3DView AutotestOpen3D(ShipDesign design)
         {

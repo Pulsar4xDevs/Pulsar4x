@@ -1118,6 +1118,9 @@ public sealed record ShipView(
     /// <summary>0 when the ship has no armor.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
+    public string DesignId { get; init; } = "";
+
     /// <summary>
     /// The ship's plan-view hull outline, ship frame (+X nose, +Y port), metres, centred on the ship's position, as flat
     /// x,y pairs (x0, y0, x1, y1, ...). Not closed: the last vertex joins the first. Null when the design has no layout yet.
@@ -2593,12 +2596,14 @@ public sealed class ResearchSnapshot
 // replays the submitted inputs onto a fresh engine designer and registers the result.
 // --------------------------------------------------------------------------------------------
 
-/// <summary>The faction's component-design surface: the templates it can design from and the
-/// designs it has already created.</summary>
+/// <summary>The faction's design surface: the component templates it can design from, and the
+/// component, ship and missile designs it has.</summary>
 public sealed class ComponentDesignsSnapshot
 {
     public IReadOnlyList<ComponentTemplateSummary> Templates { get; init; } = Array.Empty<ComponentTemplateSummary>();
     public IReadOnlyList<ComponentDesignSummary> Designs { get; init; } = Array.Empty<ComponentDesignSummary>();
+    public IReadOnlyList<ShipDesignSummary> ShipDesigns { get; init; } = Array.Empty<ShipDesignSummary>();
+    public IReadOnlyList<MissileDesignSummary> MissileDesigns { get; init; } = Array.Empty<MissileDesignSummary>();
     /// <summary>
     /// The crate list a fleet Bootstrap order starts from, in priority order, from mod data. Only designs this
     /// faction has and that can be crated are listed.
@@ -2662,6 +2667,29 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
 
     /// <summary>The faction marked this design obsolete (SetComponentDesignObsoleteCommand).</summary>
     public bool IsObsolete { get; init; }
+}
+
+/// <summary>One of the faction's ship designs. Ships built from it carry its id in <see cref="ShipView.DesignId"/>.</summary>
+public sealed record ShipDesignSummary(string Id, string Name)
+{
+    public int Version { get; init; }
+    public bool IsObsolete { get; init; }
+    /// <summary>False when the design cannot fly as drawn (the ship designer lists the reasons).</summary>
+    public bool IsValid { get; init; }
+    public long MassPerUnit { get; init; }
+    public int CrewRequired { get; init; }
+    public int CreditCost { get; init; }
+    public long IndustryPoints { get; init; }
+    /// <summary>Components in the design, counting each copy.</summary>
+    public int ComponentCount { get; init; }
+}
+
+/// <summary>One of the faction's missile designs.</summary>
+public sealed record MissileDesignSummary(string Id, string Name)
+{
+    public int Version { get; init; }
+    public bool IsObsolete { get; init; }
+    public long MassPerUnit { get; init; }
 }
 
 /// <summary>One player-set designer property value: numeric for sliders/ranges/enums, a string id

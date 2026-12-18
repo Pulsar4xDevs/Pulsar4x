@@ -1477,6 +1477,7 @@ namespace Pulsar4X.Engine.Api
                 totalCount,
                 armorThickness)
             {
+                DesignId = shipInfo.Design?.UniqueID ?? "",
                 CrewByComponent = crewRows,
                 CommanderPortraitSeed = captainPortrait.seed,
                 CommanderPortraitRole = captainPortrait.role,
@@ -3585,10 +3586,37 @@ namespace Pulsar4X.Engine.Api
                 });
             }
 
+            var ships = info.ShipDesigns.Values
+                .OrderBy(d => d.Name, StringComparer.Ordinal)
+                .Select(d => new ShipDesignSummary(d.UniqueID, d.Name)
+                {
+                    Version = d.DesignVersion,
+                    IsObsolete = d.IsObsolete,
+                    IsValid = d.IsValid,
+                    MassPerUnit = d.MassPerUnit,
+                    CrewRequired = d.CrewReq,
+                    CreditCost = d.CreditCost,
+                    IndustryPoints = d.IndustryPointCosts,
+                    ComponentCount = d.Components.Sum(c => c.count),
+                })
+                .ToList();
+
+            var missiles = info.MissileDesigns.Values
+                .OrderBy(d => d.Name, StringComparer.Ordinal)
+                .Select(d => new MissileDesignSummary(d.UniqueID, d.Name)
+                {
+                    Version = d.DesignVersion,
+                    IsObsolete = d.IsObsolete,
+                    MassPerUnit = d.MassPerUnit,
+                })
+                .ToList();
+
             return new ComponentDesignsSnapshot
             {
                 Templates = templates,
                 Designs = designs,
+                ShipDesigns = ships,
+                MissileDesigns = missiles,
                 BootstrapDefaults = BootstrapDefaultList(info),
             };
         }

@@ -350,7 +350,12 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Finance (the ledger) opens on a Transactions tab: one table, newest first, for the last 30 days, this year or all, with a search on description and category, and the period's count, income, spending and net above it; only the rows on screen are drawn. The Year › Month › Category tree stays as "By month"; Flow is unchanged. Assets valuation starts open.
 
 9. **Design**: the list and wide-mode hosting of the existing designers. Redesigning the designers' insides is a later plan.
-   Status 2026-12-17: blocked on a decision. The designers already open wide from the bar (slice 1). A Design list of every design needs the ship designs in the client API: `ComponentDesignsSnapshot` carries component designs only, and the ship designer reads the engine from the host. Adding a ship-design summary to the API is a contract change, so it waits for a yes.
+   Progress, built 2026-12-18, not played (API addition approved 18 Dec):
+   - API: the design snapshot (`ComponentDesignsSnapshot`, pushed as `ComponentDesignsChanged`) now also carries `ShipDesigns` (id, name, version, obsolete, valid, mass, crew, cost, industry points, component count) and `MissileDesigns` (id, name, version, obsolete, mass). It is pushed again after a ship design is saved, deleted or marked obsolete. `ShipView.DesignId` names the design a ship was built from, so the client counts ships in service. The designers still compute on the client; only the list comes through the API.
+   - `DesignPanel` ("Design", docked): New ship / component / missile; filter by name or type; hide obsolete. One table: Ships (version or P for prototype, in service, mass, Mark obsolete, Delete with a second click to confirm), Components grouped by type (mass, Mark obsolete), Missiles. A row opens its designer on that design, wide over the map (2 clicks from the map). Unsaved changes in the ship designer are asked about first.
+   - Designers take an `OpenDesign` hook on their registration (`DevToolRegistration.OpenDesign`), used by the panel and by the palette, which now finds ship and missile designs by name.
+   - The detail card hides while a designer is open (it drew over it).
+   - Not yet: Copy from the list; a component's prototype mark (needs the engine's design data); deleting a component or missile design (no command exists).
 
 10. **Palette, alerts linked to their fix, pinning.**
    Progress, built 2026-12-17, not played:
@@ -360,6 +365,35 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Not done: pinning; per-type alert settings (show, pause, hide), which the research suggests and which need a yes.
 
 11. **Remove the old windows and the HUD toolbar and Selector.**
+   Written 2026-12-18. Every piece of Colony Management (CMW), each with its new home. Slice 11 is done when nothing in this list still opens CMW, and then CMW, CommanderWindow and CreateTransferWindow are deleted. Rows marked (new) are things no panel does yet.
+
+   CMW tabs:
+   - Summary, Colony: name, administrator with Assign (new: the administrator chooser moves out of CMW into a shared `AdministratorChooser`, drawn by the detail pane and the People panel); `ColonyView.Display` figures, power ring, infrastructure, planet and atmosphere. Home: the detail pane's Overview (most is already there; administrator and the planet rows for an owned colony are new).
+   - Summary, Installations and Stockpile, Initiate Transfer. Home: Stock & Logistics (already there: installations, hold, Transfer cargo...).
+   - Workforce. Home: People, Workforce & welfare (already there).
+   - Production, Construction. Home: Production (done).
+   - Warehouse. Home: Stock & Logistics (done).
+   - Market, including another faction's office with Buy and ship. Home: Market (done).
+   - Shipping (relocations and hauls of one office). Home: Market, a "Relocations and hauls" section under the selected office (new). This changes §4.3, which put hauls in Stock & Logistics: the display is per office and works for other factions' offices too, so it stays whole beside the office. Hauls in Stock & Logistics can come later.
+   - Mining. Home: Mining & Survey (done). Power: Power (done). Defences: Defence (done).
+   - Staffing, Industry and Market seats. Home: People, Posts: picking an industry or market head row shows `IndustrySeatDisplay.DrawStaffing` / `MarketSeatDisplay.DrawStaffing` beside the table (new); the seat choosers are drawn by the People panel too.
+   - Staffing, Crew pool, Recruitment, Naval Academy, Crew market. Home: People, Crew & training: picking a colony shows these four for it beside the list (new). The code moves out of CMW into `ColonyStaffingDisplay` (crew pool, recruitment, academy with its class, command and crew courses), unchanged.
+   - Layout (the 3D site). Home: a `ColonyLayoutWindow` ("Colony Layout", wide only, like the designers) hosting `ColonyLayoutDisplay`, opened from the detail pane's Layout section (new window, same display).
+   - Log. Home: the detail pane's Log (done).
+   - The colony list (yours by system, other factions by faction). Home: the Navigator (Colonies chip) and the detail pane.
+   - Other factions' colonies (CMW showed Summary, Market and Shipping read-only). Home: the detail pane for the summary; Market for the market and shipping (the panel already lists other factions' offices).
+
+   Links into CMW today, each repointed:
+   - `EntityCard`: the Colony Management button and the colony links on a body → select the colony (detail pane). People row → People panel, Posts. Layout → the Colony Layout window.
+   - `PeoplePanel`: administrator Fill/Change → the administrator chooser; industry and market head → the seat detail in Posts; crew rows → Crew & training on that colony.
+   - `CommanderWindow.OpenRecruitment` → People, Crew & training on that colony.
+   - `SystemWindow` colony link → `Navigation.Select` (detail pane).
+   - `CommandPalette` "Colony Management" entry → removed (colonies are found by name).
+   - `FunctionBar` docked list and `DockLayout` panel titles → drop "Manage Colonies" and "Commanders".
+   - Hotkey `3` (toggles CMW) → the Production panel until open question 8 is answered; `6` (Commanders) → People.
+   - Tutorial: the `ColonyWindowOpened` trigger and the `card-colony` highlight → the colony's detail pane being open. Rewritten with the tutorial fixes at the end; until then the trigger reads the detail pane.
+
+   Other windows removed in this slice: CommanderWindow (its content is drawn by People; `OpenRecruitment` moves to `PeoplePanel`), CreateTransferWindow only if Stock's transfer no longer uses it (check first; it stays if it does), EntityUIWindowSelector (dead), the HUD toolbar's non-SM buttons (already gone). Not removed in this slice: OrdersListWindow (still used for non-ship entities), NavWindow and ChangeCurrentOrbitWindow (wait on folding them into Move to), LedgerWindow and ResearchWindow (they are the Finance and Research panels).
 
 Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.
 

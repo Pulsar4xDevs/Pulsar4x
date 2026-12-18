@@ -122,6 +122,17 @@ namespace Pulsar4X.Client
 
             if (query.Length > 0)
             {
+                foreach (var ship in galaxy.ComponentDesigns?.ShipDesigns ?? Array.Empty<ShipDesignSummary>())
+                {
+                    string id = ship.Id;
+                    all.Add(new Entry(ship.Name, "Ship design", () => OpenDesign("ship-design", id)));
+                }
+                foreach (var missile in galaxy.ComponentDesigns?.MissileDesigns ?? Array.Empty<MissileDesignSummary>())
+                {
+                    string id = missile.Id;
+                    all.Add(new Entry(missile.Name, "Missile design", () => OpenDesign("missile-design", id)));
+                }
+
                 foreach (var summary in galaxy.KnownSystems)
                 {
                     string systemId = summary.SystemId;
@@ -158,6 +169,13 @@ namespace Pulsar4X.Client
                 .Take(MaxShown)
                 .Select(x => x.Entry)
                 .ToList();
+        }
+
+        private static void OpenDesign(string key, string id)
+        {
+            foreach (var tool in _uiState.DevTools)
+                if (tool.Key == key)
+                    tool.OpenDesign?.Invoke(id);
         }
 
         private static int Rank(string label, string query)
