@@ -725,6 +725,7 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Found a colony on this body");
                 TutorialHighlight.Item("card-colonize", _entity!.Id);
+                ImGui.Spacing();
             }
             if (GeoSurveyUi.IsCappedBelowCrust(geo))
             {
