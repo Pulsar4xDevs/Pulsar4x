@@ -331,6 +331,7 @@ namespace Pulsar4X.Client
                 Snap("fleet-window-jumped"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
                 Snap("geo-survey"), Click("fleet-order:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
                 Snap("luna"), Click("geosurvey-button:"),
+                Snap("comms"), Next("cargo-drop-pods"),
                 Snap("comms"), Next("time"),
                 Snap("comms"), Next("done")))
                 yield return wait;
