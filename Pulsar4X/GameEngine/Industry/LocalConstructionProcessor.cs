@@ -632,7 +632,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         if (!colony.HasDataBlob<ColonyInfoDB>() || colony.FactionOwnerID != actor.FactionOwnerID)
             return false;
-        if (!InTransferRange(actor, colony))
+        if (!InMountRange(actor, colony, job.Instance?.Design))
             return false;
         target = colony;
         return true;
@@ -686,6 +686,29 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         // Spaceport rework 1219: cargo from from to to, so a colony on Earth with no Spaceport lifts nothing.
         return SurfaceLaunch.Rate(from, to) > 0;
+    }
+
+    /// <summary>
+    /// Prefab drop pods 1219: in range to mount <paramref name="crate"/> from <paramref name="ship"/>'s hold onto <paramref name="colony"/>:
+    /// cargo-transfer range (<see cref="InTransferRange"/>), or a drop-pod crate the ship can drop onto the colony from where it is
+    /// (<see cref="DropPods.CanDrop"/>).
+    /// </summary>
+    public static bool InMountRange(Entity ship, Entity colony, ComponentDesign? crate)
+        => InTransferRange(ship, colony) || (DropPods.IsDropPod(crate) && DropPods.CanDrop(ship, colony));
+
+    /// <summary>As <see cref="InMountRange(Entity, Entity, ComponentDesign?)"/> for several crates: every one must be in range.</summary>
+    public static bool InMountRange(Entity ship, Entity colony, IEnumerable<ComponentDesign> crates)
+    {
+        if (InTransferRange(ship, colony))
+            return true;
+        bool any = false;
+        foreach (var crate in crates)
+        {
+            if (!DropPods.IsDropPod(crate))
+                return false;
+            any = true;
+        }
+        return any && DropPods.CanDrop(ship, colony);
     }
 
     /// <summary>

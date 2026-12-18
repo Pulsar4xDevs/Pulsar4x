@@ -194,7 +194,8 @@ public class CargoTransferDataDB : BaseDataBlob
         }
 
         long room = long.MaxValue;
-        if (!(cargoItem is SpeciesCargo && OnColonyBooks(destEntity)))
+        // Prefab drop pods 1219: a drop-pod facility landing on a colony with no room in its warehouse sets itself up there.
+        if (!(cargoItem is SpeciesCargo && OnColonyBooks(destEntity)) && !DropPods.DeploysOn(cargoItem, destEntity))
         {
             if (destStore != null && destStore.TypeStores.ContainsKey(cargoItem.CargoTypeID))
                 room = Math.Max(0, CargoMath.GetFreeUnitSpace(destStore, cargoItem));

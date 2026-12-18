@@ -393,6 +393,10 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ToInstallationsView(ci, e) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() && e.TryGetDataBlob<ComponentInstancesDB>(out var cil)
                 ? ToColonyLayoutView(cil, e) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<DropPodLandingsDB>(out var pods) && pods.Landings.Count > 0
+                ? new DropPodLandingsView(e.StarSysDateTime, pods.Landings
+                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed)).ToList())
+                : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() ? ToCrewMarketView(e, f) : null,
@@ -2396,6 +2400,7 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
+                        DropPods = DropPods.PodsPerUnit(cargoable),
                     });
                 }
 
@@ -2410,6 +2415,7 @@ namespace Pulsar4X.Engine.Api
             {
                 Stores = stores,
                 InstallColonyIds = installColonies.Select(colony => colony.Id).ToList(),
+                DropPodColonyIds = isColony ? Array.Empty<int>() : DropPodColonies(holder),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
@@ -2419,6 +2425,19 @@ namespace Pulsar4X.Engine.Api
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
                 MarketSeatFilled = isColony && MarketSeat.ManagesMarket(holder),
             };
+        }
+
+        /// <summary>Prefab drop pods 1219: same-faction colonies on the body below that <paramref name="holder"/> can drop drop pods onto now.</summary>
+        private static IReadOnlyList<int> DropPodColonies(Entity holder)
+        {
+            if (holder.Manager == null || holder.GetSOIParentEntity() is not { } body)
+                return Array.Empty<int>();
+            var found = new List<int>();
+            foreach (var colony in holder.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+                if (colony.FactionOwnerID == holder.FactionOwnerID && colony.GetDataBlob<ColonyInfoDB>().PlanetEntity == body
+                    && DropPods.CanDrop(holder, colony))
+                    found.Add(colony.Id);
+            return found;
         }
 
         private static ColonyMiningView? ToColonyMiningView(ColonyInfoDB colonyInfo, Entity colony, int factionId)

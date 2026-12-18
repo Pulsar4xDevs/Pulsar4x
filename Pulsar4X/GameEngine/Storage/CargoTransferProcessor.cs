@@ -58,7 +58,14 @@ namespace Pulsar4X.Storage
             double crew = self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1;
             double toSecondary = SurfaceLaunch.EndRate(self!, store, primary, secondary, leg) * crew;
             double toPrimary = leg.Surface == null ? toSecondary : SurfaceLaunch.EndRate(self!, store, secondary, primary, leg) * crew;
-            if (toSecondary <= 0 && toPrimary <= 0)
+            // Prefab drop pods 1219: drop pods going down from orbit also have their own way (DropPods), and take the better one.
+            double podsToSecondary = leg.Surface == null ? 0 : DropPods.EndRate(self!, store, primary, secondary, leg) * crew;
+            double podsToPrimary = leg.Surface == null ? 0 : DropPods.EndRate(self!, store, secondary, primary, leg) * crew;
+            if (podsToSecondary <= toSecondary)
+                podsToSecondary = 0;
+            if (podsToPrimary <= toPrimary)
+                podsToPrimary = 0;
+            if (toSecondary <= 0 && toPrimary <= 0 && podsToSecondary <= 0 && podsToPrimary <= 0)
                 return;//early out if we're out of range or no more mass to move.
 
             // Work done on a unit that one pass could not pay for is kept for the next pass.
@@ -66,7 +73,24 @@ namespace Pulsar4X.Storage
             // gets 180 kg a minute) never moved, because only whole units move.
             double heaviestPending;
             double leftover;
-            if (toSecondary == toPrimary)
+            if (podsToSecondary > 0 || podsToPrimary > 0)
+            {
+                // Each way its own budget at the better of its two rates; drop pods spend it first, other cargo only up to the
+                // ordinary rate. The carried work goes with the way that moves (down first).
+                double outRate = Math.Max(toSecondary, podsToSecondary), inRate = Math.Max(toPrimary, podsToPrimary);
+                double outward = outRate > 0 ? outRate * deltaSeconds + transferDB.CarriedWork_kg : 0;
+                double inward = inRate > 0 ? inRate * deltaSeconds + (outRate > 0 ? 0 : transferDB.CarriedWork_kg) : 0;
+                if (outward > 0)
+                    outward -= MoveWay(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, outward,
+                        toSecondary * deltaSeconds, podsToSecondary > 0, leg);
+                if (inward > 0)
+                    inward -= MoveWay(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, inward,
+                        toPrimary * deltaSeconds, podsToPrimary > 0, leg);
+                heaviestPending = Math.Max(outRate > 0 ? HeaviestPendingUnit(transferData.EscroHeldInPrimary, podsOnly: toSecondary <= 0) : 0,
+                    inRate > 0 ? HeaviestPendingUnit(transferData.EscroHeldInSecondary, podsOnly: toPrimary <= 0) : 0);
+                leftover = outward + inward;
+            }
+            else if (toSecondary == toPrimary)
             {
                 double massTransferable = toSecondary * deltaSeconds + transferDB.CarriedWork_kg;
                 massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
@@ -96,19 +120,37 @@ namespace Pulsar4X.Storage
 
         }
 
-        private static double HeaviestPendingUnit(SafeList<(ICargoable item, long count, double mass)> escroList)
+        private static double HeaviestPendingUnit(SafeList<(ICargoable item, long count, double mass)> escroList, bool podsOnly = false)
         {
             double heaviest = 0;
             for (int index = 0; index < escroList.Count; index++)
             {
                 var tuple = escroList[index];
-                if (tuple.item != null && tuple.count > 0 && tuple.item.MassPerUnit > heaviest)
+                if (tuple.item != null && tuple.count > 0 && tuple.item.MassPerUnit > heaviest && (!podsOnly || DropPods.IsDropPod(tuple.item)))
                     heaviest = tuple.item.MassPerUnit;
             }
             return heaviest;
         }
 
-        private double MoveFromEscro(SafeList<(ICargoable item, long count, double mass)> escroList, CargoStorageDB moveTo, CargoStorageDB moveFrom, double massTransferable)
+        /// <summary>
+        /// Prefab drop pods 1219: one way of a transfer where drop pods do better than the ordinary rate (<paramref name="podsDropped"/>):
+        /// the drop pods first, out of the whole <paramref name="budget"/>, then other cargo with what is left, up to
+        /// <paramref name="ordinaryBudget"/> (the ordinary rate's share). Returns the mass accounted.
+        /// </summary>
+        private double MoveWay(SafeList<(ICargoable item, long count, double mass)> escroList, CargoStorageDB moveTo, CargoStorageDB moveFrom,
+            double budget, double ordinaryBudget, bool podsDropped, SurfaceLaunch.Leg leg)
+        {
+            if (!podsDropped)
+                return MoveFromEscro(escroList, moveTo, moveFrom, budget);
+            double spent = MoveFromEscro(escroList, moveTo, moveFrom, budget, DropPods.IsDropPod, leg);
+            double rest = Math.Min(budget - spent, ordinaryBudget);
+            if (rest > 0)
+                spent += MoveFromEscro(escroList, moveTo, moveFrom, rest, item => !DropPods.IsDropPod(item));
+            return spent;
+        }
+
+        private double MoveFromEscro(SafeList<(ICargoable item, long count, double mass)> escroList, CargoStorageDB moveTo, CargoStorageDB moveFrom, double massTransferable,
+            Func<ICargoable, bool>? only = null, SurfaceLaunch.Leg? droppedAcross = null)
         {
             double totalMassXfered = 0;
             for (int index = 0; index < escroList.Count; index++)
@@ -117,6 +159,8 @@ namespace Pulsar4X.Storage
                 var cargoItem = tuple.cargoItem;
                 if (cargoItem == null || tuple.count <= 0 || cargoItem.MassPerUnit <= 0)
                     continue;
+                if (only != null && !only(cargoItem))
+                    continue;
 
                 double itemMassPerUnit = cargoItem.MassPerUnit;
                 double massToXfer = Math.Min(massTransferable, tuple.mass);
@@ -124,7 +168,9 @@ namespace Pulsar4X.Storage
                 // mass is not the limit. Warehouse goods still stop at the destination's free mass.
                 bool landing = IsPassengerLanding(cargoItem, moveTo);
                 bool fromBooks = IsPassengerBooks(cargoItem, moveFrom);
-                if (!landing)
+                // Prefab drop pods 1219: a drop-pod facility that finds no room in a colony's warehouse sets itself up there.
+                bool deploys = DropPods.DeploysOn(cargoItem, moveTo?.OwningEntity);
+                if (!landing && !deploys)
                     massToXfer = Math.Min(massToXfer, CargoMath.GetFreeMass(moveTo, cargoItem));
 
                 // Whole units only. Ceiling left one unit in escrow forever when a float remainder
@@ -153,10 +199,27 @@ namespace Pulsar4X.Storage
                         PutUnitsBack(moveFrom, cargoItem, staying);
                     moved = landed;
                 }
+                else if (deploys)
+                {
+                    var colony = moveTo.OwningEntity!;
+                    long stored = moveTo.AddCargoByUnit(cargoItem, countToXfer);
+                    long setUp = DropPods.Deploy(colony, cargoItem, countToXfer - stored);
+                    moved = stored + setUp;
+                    if (droppedAcross is { } leg)
+                    {
+                        // Recorded for the colony view's landing animation: a pass's units of one design are one salvo.
+                        if (stored > 0)
+                            DropPods.RecordLanding(colony, cargoItem, stored, deployed: false, leg);
+                        if (setUp > 0)
+                            DropPods.RecordLanding(colony, cargoItem, setUp, deployed: true, leg);
+                    }
+                }
                 else
                 {
                     long added = moveTo.AddCargoByUnit(cargoItem, countToXfer);
                     long staying = countToXfer - added;
+                    if (added > 0 && droppedAcross is { } leg && moveTo.OwningEntity is { } colony && DropPods.IsDropPod(cargoItem))
+                        DropPods.RecordLanding(colony, cargoItem, added, deployed: false, leg);
                     if (staying > 0)
                     {
                         if (fromBooks && cargoItem is SpeciesCargo passengers)

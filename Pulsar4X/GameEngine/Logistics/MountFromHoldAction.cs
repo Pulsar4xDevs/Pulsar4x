@@ -83,7 +83,7 @@ public class MountFromHoldAction : EntityAction
             FailAndFinish("The colony is gone.");
             return;
         }
-        if (!LocalConstructionProcessor.InTransferRange(ship, colony))
+        if (!InRange(ship, colony, _crateIds))
         {
             FailAndFinish("The colony is out of transfer range.");
             return;
@@ -147,7 +147,7 @@ public class MountFromHoldAction : EntityAction
         }
 
         // The bay only waits at the head of its queue. Say so rather than stall.
-        if (!LocalConstructionProcessor.InTransferRange(ship, colony))
+        if (!InRange(ship, colony, _crateIds))
         {
             FailAndFinish("The colony is out of transfer range.");
             return true;
@@ -181,6 +181,21 @@ public class MountFromHoldAction : EntityAction
         }
         Fail(message);
         _isFinished = true;
+    }
+
+    /// <summary>
+    /// Prefab drop pods 1219: in range to mount the crates still aboard: cargo-transfer range, or all drop pods the ship can drop onto
+    /// the colony from where it is (<see cref="LocalConstructionProcessor.InMountRange(Entity, Entity, IEnumerable{ComponentDesign})"/>).
+    /// </summary>
+    internal static bool InRange(Entity ship, Entity colony, IEnumerable<int> crateIds)
+    {
+        var designs = new List<ComponentDesign>();
+        foreach (int id in crateIds)
+            if (!Mounted(colony, id) && TryAboard(ship, id, out var crate))
+                designs.Add(crate.Design);
+        return designs.Count == 0
+            ? LocalConstructionProcessor.InTransferRange(ship, colony)
+            : LocalConstructionProcessor.InMountRange(ship, colony, designs);
     }
 
     internal static bool Mounted(Entity colony, int crateId)

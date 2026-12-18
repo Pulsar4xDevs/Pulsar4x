@@ -79,7 +79,7 @@ public class BootstrapColonyPlan : IGoalPlanner
         if (atSource.Count > 0)
             return PlanLoad(ship, source, atSource, goal);
 
-        if (!LocalConstructionProcessor.InTransferRange(ship, dest))
+        if (!MountFromHoldAction.InRange(ship, dest, aboard))
         {
             if (!MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out reason, goal))
                 return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "The colony is out of transfer range." : reason);
@@ -121,7 +121,7 @@ public class BootstrapColonyPlan : IGoalPlanner
 
         if (aboard.Count > 0)
         {
-            if (!LocalConstructionProcessor.InTransferRange(ship, dest))
+            if (!MountFromHoldAction.InRange(ship, dest, aboard))
             {
                 if (!MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out var why, goal))
                     return PlanResult.Fail(string.IsNullOrEmpty(why) ? "The colony is out of transfer range." : why);

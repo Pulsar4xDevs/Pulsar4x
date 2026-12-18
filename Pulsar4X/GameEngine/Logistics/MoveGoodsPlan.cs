@@ -86,12 +86,15 @@ public class MoveGoodsPlan : IGoalPlanner
 
     static PlanResult PlanUnload(Entity ship, Goal goal, Entity dest)
     {
-        if (SurfaceLaunch.NoSpaceportReason(ship, dest, ship.FactionOwnerID) is { } noLanding)
+        // Prefab drop pods 1219: drop pods alone need no Spaceport or drop shuttles, only a low enough orbit.
+        bool podsOnly = AboardAreDropPods(ship, goal.MoveGoodsLines);
+        if (!podsOnly && SurfaceLaunch.NoSpaceportReason(ship, dest, ship.FactionOwnerID) is { } noLanding)
             return PlanResult.Fail(noLanding);
-        if (!MarketExchangeAction.InRange(ship, dest))
+        if (!MarketExchangeAction.InRange(ship, dest) && !(podsOnly && DropPods.CanDrop(ship, dest)))
         {
             if (!TryMoveIntoRange(ship, dest, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(podsOnly && DropPods.WhyNot(ship, dest, ship.FactionOwnerID) is { } podReason ? podReason
+                    : string.IsNullOrEmpty(reason) ? "out of range" : reason);
             return PlanResult.Continue(moves);
         }
 
@@ -119,6 +122,21 @@ public class MoveGoodsPlan : IGoalPlanner
 
         goal.MoveGoodsUnloaded = true;
         return PlanResult.Continue(new List<EntityAction> { primary }, "Unloading");
+    }
+
+    /// <summary>True when every line still aboard to deliver is a drop pod (a prefab facility), and there is at least one.</summary>
+    static bool AboardAreDropPods(Entity ship, IReadOnlyList<MoveGoodsLine> lines)
+    {
+        bool any = false;
+        foreach (var line in lines)
+        {
+            if (line.Loaded - line.Delivered <= 0 || line.ItemId == 0)
+                continue;
+            if (!TryCargo(ship, line.ItemId, out var cargo) || !DropPods.IsDropPod(cargo))
+                return false;
+            any = true;
+        }
+        return any;
     }
 
     static bool TransferQueued(Entity ship, Goal goal)
@@ -239,7 +257,9 @@ public class MoveGoodsPlan : IGoalPlanner
             if (!TryCargo(source, line.ItemId, out var cargo) || cargo.VolumePerUnit <= 0)
                 continue;
             long stock = fromStore.GetUnitsStored(cargo, false);
-            long take = Fit(toStore, cargo, room, Math.Min(cap, Math.Max(0, stock)));
+            // Prefab drop pods 1219: a drop-pod facility a colony has no room for sets itself up there.
+            long want = Math.Min(cap, Math.Max(0, stock));
+            long take = DropPods.DeploysOn(cargo, receiver) ? Math.Max(Fit(toStore, cargo, room, want), want) : Fit(toStore, cargo, room, want);
             if (take > 0)
                 picked.Add((cargo, take));
         }

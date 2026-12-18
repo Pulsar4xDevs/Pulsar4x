@@ -1695,8 +1695,8 @@ namespace Pulsar4X.Engine.Api
             if (transfer.Items is not { Count: > 0 })
                 return CommandResult.Reject("Nothing to transfer.");
             // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or drop shuttles.
-            if (SurfaceLaunch.BlockedReason(commanded, partner, faction.Id) is { } blocked)
-                return CommandResult.Reject(blocked);
+            // Prefab drop pods 1219: unless every item going down is a drop pod that can be dropped from here (checked below).
+            string? blocked = SurfaceLaunch.BlockedReason(commanded, partner, faction.Id);
 
             // Items travel as cargo-item ids; resolve each against the source's stores (this also
             // covers entity-specific cargoables like component instances, which aren't in the
@@ -1722,6 +1722,9 @@ namespace Pulsar4X.Engine.Api
                 // Negative = out of the primary (commanded) entity, per the engine's convention.
                 items.Add((cargoable, -units));
             }
+            if (blocked != null
+                && DropPods.TransferRejection(commanded, partner, items.Select(i => i.Item1).ToList(), blocked, faction.Id) is { } refused)
+                return CommandResult.Reject(refused);
 
             return CargoTransferOrder.CreateCommands(faction.Id, commanded, partner, items)
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
@@ -3238,7 +3241,7 @@ namespace Pulsar4X.Engine.Api
 
             if (install.ColonyId is not int colonyId)
                 return CommandResult.Reject("No colony in transfer range.");
-            if (!TryResolveConstructionColony(commanded, colonyId, out var target, out var reason))
+            if (!TryResolveConstructionColony(commanded, colonyId, out var target, out var reason, instance.Design))
                 return CommandResult.Reject(reason);
             if (GeoSurveyLevels.InstallRefusal(instance.Design, target) is { } targetRefusal)
                 return CommandResult.Reject(targetRefusal);
@@ -3488,7 +3491,7 @@ namespace Pulsar4X.Engine.Api
                 }
                 if (add.ColonyId is not int mountColonyId)
                     return CommandResult.Reject("No colony in transfer range.");
-                if (!TryResolveConstructionColony(commanded, mountColonyId, out var mountTarget, out var mountReason))
+                if (!TryResolveConstructionColony(commanded, mountColonyId, out var mountTarget, out var mountReason, instance.Design))
                     return CommandResult.Reject(mountReason);
                 if (GeoSurveyLevels.InstallRefusal(instance.Design, mountTarget) is { } mountTargetRefusal)
                     return CommandResult.Reject(mountTargetRefusal);
@@ -3542,7 +3545,7 @@ namespace Pulsar4X.Engine.Api
             return Dispatch(AddToConstructionQueueOrder.CreateUpgrade(commanded, upgrade.ProductionLineId, design, crate));
         }
 
-        static bool TryResolveConstructionColony(Entity ship, int colonyId, out Entity colony, out string reason)
+        static bool TryResolveConstructionColony(Entity ship, int colonyId, out Entity colony, out string reason, ComponentDesign? crate = null)
         {
             colony = null!;
             if (ship.Manager == null || !ship.Manager.TryGetEntityById(colonyId, out colony!))
@@ -3552,7 +3555,7 @@ namespace Pulsar4X.Engine.Api
             }
             if (!colony.HasDataBlob<ColonyInfoDB>()
                 || colony.FactionOwnerID != ship.FactionOwnerID
-                || !LocalConstructionProcessor.InTransferRange(ship, colony))
+                || !LocalConstructionProcessor.InMountRange(ship, colony, crate))
             {
                 reason = "That colony is out of transfer range.";
                 return false;

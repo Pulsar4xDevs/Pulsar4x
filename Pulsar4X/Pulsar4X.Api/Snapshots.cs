@@ -1085,6 +1085,19 @@ public sealed record InstallationGroup(
 public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots, ColonySideView? Side = null) : IComponentView;
 
 /// <summary>
+/// Prefab drop pods 1219: the last few drop-pod landings on a colony, oldest first, and the colony's game time now
+/// (<paramref name="Now"/>), for the Layout tab's landing animation. Owner only.
+/// </summary>
+public sealed record DropPodLandingsView(DateTime Now, IReadOnlyList<DropPodLandingView> Landings) : IComponentView;
+
+/// <summary>
+/// One drop-pod salvo: <paramref name="Units"/> of <paramref name="Name"/> came down in <paramref name="Pods"/> pods at
+/// <paramref name="At"/> (game time), aerobraking and on parachutes when <paramref name="Atmosphere"/>, else on retro-rockets;
+/// <paramref name="Deployed"/> when they set themselves up (installed) for want of warehouse room. <paramref name="Seq"/> is unique per colony.
+/// </summary>
+public sealed record DropPodLandingView(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed);
+
+/// <summary>
 /// The colony seen side-on, looking north (the engine's ColonySideCut, which is also its damage scene): every lot in one street
 /// west to east, standing on the ground. Metres: X east, centred on the street's middle; Y up, 0 the ground's surface.
 /// The ground is <paramref name="RegolithM"/> of regolith on bedrock down to -<paramref name="GroundDepthM"/>.
@@ -1683,6 +1696,12 @@ public sealed record CargoStorageView(
 
     /// <summary>Same-faction colonies in transfer range. Empty for a colony and for a ship with no rate.</summary>
     public IReadOnlyList<int> InstallColonyIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// Prefab drop pods 1219: same-faction colonies on the body below that this store (a ship in orbit) can drop drop pods onto from
+    /// where it is now, one way down, whether or not ordinary cargo can land there. Empty for a colony.
+    /// </summary>
+    public IReadOnlyList<int> DropPodColonyIds { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>
@@ -1795,6 +1814,12 @@ public sealed record CargoItemView(
 
     /// <summary>A finished facility a Construction Bay can mount: the design is crate-able.</summary>
     public bool IsCrate { get; init; }
+
+    /// <summary>
+    /// Prefab drop pods 1219: the drop pods one unit is packed into (by its mass), 0 when it is not a drop pod. A drop pod can be dropped
+    /// from low orbit one way down onto a colony without a Spaceport.
+    /// </summary>
+    public int DropPods { get; init; }
 }
 
 /// <summary>An entity's weapons and fire controls. Owner-only.</summary>
