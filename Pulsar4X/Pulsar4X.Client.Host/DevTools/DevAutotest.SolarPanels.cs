@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
         /// With <see cref="Flag"/>: the solar-panels-1219 job's shots in the ship designer's layout editor (<see cref="SolarPanelsScript"/>):
         /// the Early Tech start's Starship and Newton Tug with their mirrored pair of half-size solar panels on the sides, then the
         /// Starship with the pair mounted ventrally (the plan's dashed outline and V badge, the panel selected so its Mount button
-        /// shows), each as the plan and the 3D view from iso, below, each side and the front.
+        /// shows), each as the plan and the 3D view from iso, iso from below, each side, the bow and the stern.
         /// </summary>
         public const string SolarPanelsFlag = "--dev-autotest-solar-panels";
 
@@ -70,10 +70,15 @@ namespace Pulsar4X.Client
                 foreach (var p in layout.Slots.Where(s => s.Ventral))
                 {
                     var solids = scene.Geometry3D!.Modules.Where(v => v.SlotId == p.SlotId).ToList();
-                    // The hull's deepest station over the panel's span (and a metre either side), against the panel's top.
-                    double belly = scene.Hull!.Stations.Where(st => st.XM >= p.RectM.MinX - 1 && st.XM <= p.RectM.MaxX + 1)
-                        .Select(st => st.HalfHeightM).DefaultIfEmpty(0).Max();
-                    double gap = -belly - solids.Max(v => v.CenterM.Z + v.HalfExtentsM.Z);
+                    // The hull's half-height at each solid's station (between the two stations round it), against the solid's top.
+                    var st = scene.Hull!.Stations;
+                    double Belly(double x)
+                    {
+                        int i = Math.Clamp(st.ToList().FindIndex(h => h.XM >= x), 1, st.Count - 1);
+                        double t = st[i].XM > st[i - 1].XM ? Math.Clamp((x - st[i - 1].XM) / (st[i].XM - st[i - 1].XM), 0, 1) : 1;
+                        return st[i - 1].HalfHeightM + (st[i].HalfHeightM - st[i - 1].HalfHeightM) * t;
+                    }
+                    double gap = solids.Min(v => -Belly(v.CenterM.X) - (v.CenterM.Z + v.HalfExtentsM.Z));
                     Log(FormattableString.Invariant($"{name}: ventral {p.SlotId} hangs {gap:0.000} m below the hull's underside at its least"));
                 }
                 var inside = layout.Slots.Where(s => s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
@@ -95,7 +100,7 @@ namespace Pulsar4X.Client
                 foreach (var (shot, yaw, pitch, alpha) in new[]
                          {
                              ("iso", 215f, 25f, 0.9f), ("iso-below", 215f, -25f, 0.9f), ("side", 270f, 8f, 0.9f), ("other-side", 90f, 8f, 0.9f),
-                             ("front", 180f, 3f, 0.9f),
+                             ("bow", 0f, 3f, 0.9f), ("stern", 180f, 3f, 0.9f),
                          })
                 {
                     view.HullAlpha = alpha;
