@@ -57,7 +57,9 @@ namespace Pulsar4X.Client
             if (galaxy == null) return;
 
             var work = ImGui.GetMainViewport();
-            float maxHeight = Math.Max(120f, work.WorkSize.Y);
+            // Stops at the log's top when the centred log reaches under it.
+            bool logUnder = GameLogWindow.GetInstance().GetActive() && (work.WorkSize.X + DockLayout.LogWidth) / 2 > work.WorkSize.X - Width;
+            float maxHeight = Math.Max(120f, (logUnder ? DockLayout.Bottom : work.WorkPos.Y + work.WorkSize.Y) - work.WorkPos.Y);
 
             ImGui.SetNextWindowSize(new Vector2(Width, 0));
             ImGui.SetNextWindowSizeConstraints(new Vector2(Width, 0), new Vector2(Width, maxHeight));

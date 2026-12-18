@@ -64,6 +64,8 @@ namespace Pulsar4X.Client
             }
         }
 
+        internal static float LogWidth => Math.Min(ImGui.GetMainViewport().WorkSize.X, 1920f);
+
         static float LogHeight => Math.Max(160f, ImGui.GetMainViewport().WorkSize.Y * 0.24f);
 
         /// <summary>The y the docked windows stop at: the top of the log when it is open, else the bottom of the screen.</summary>
@@ -90,10 +92,10 @@ namespace Pulsar4X.Client
 
             if (title == LogTitle)
             {
-                // At most a 1080p screen's width, centred on a wider screen but kept clear of the Navigator.
+                // The full screen width, at most a 1080p screen's, centred on a wider screen.
                 float height = LogHeight;
-                float width = Math.Min(RightEdge - work.WorkPos.X, 1920f);
-                float x = Math.Clamp(work.WorkPos.X + (work.WorkSize.X - width) / 2, work.WorkPos.X, RightEdge - width);
+                float width = LogWidth;
+                float x = work.WorkPos.X + (work.WorkSize.X - width) / 2;
                 ImGui.SetNextWindowPos(new Vector2(x, work.WorkPos.Y + work.WorkSize.Y - height), ImGuiCond.Always);
                 ImGui.SetNextWindowSize(new Vector2(width, height), ImGuiCond.Always);
                 return docked | ImGuiWindowFlags.NoResize;
