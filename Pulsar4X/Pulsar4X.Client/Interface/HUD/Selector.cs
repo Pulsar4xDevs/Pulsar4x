@@ -396,11 +396,7 @@ namespace Pulsar4X.Client
                 if (!s_treeLabels.TryGetValue(body.Id, out var label))
                     label = $"{UserOrbitSettings.OrbitBodyTypeShortNames[(int)orbitType]}  {NameOf(body)}";
                 if (ImGui.Selectable(label, selected))
-                {
-                    _uiState.EntityClicked(body.Id, _uiState.SelectedStarSystemId, MouseButtons.Primary);
-                    if (body.GetView<PositionView>() is { } pos)
-                        _uiState.Camera.CenterOnPosition(pos.AbsolutePosition.X, pos.AbsolutePosition.Y, pos.AbsolutePosition.Z);
-                }
+                    ListEntityClicked(body.Id, _uiState.SelectedStarSystemId);
                 TutorialHighlight.Item("selector-body", body.Id);
 
                 if (ImGui.IsItemHovered())
@@ -442,7 +438,7 @@ namespace Pulsar4X.Client
                 bool selected = selectedId == colony.Id;
                 if (ImGui.Selectable($"{NameOf(colony)}###colony-{colony.Id}", selected))
                 {
-                    _uiState.SetActiveSystem(system.SystemId);
+                    ListEntityClicked(colony.Id, system.SystemId);
                     window.SelectColony(colony.Id, system.SystemId);
                     window.SetActive(true);
                 }
@@ -469,6 +465,11 @@ namespace Pulsar4X.Client
             bool selected = FleetWindow.GetInstance().GetActive() && FleetWindow.GetInstance().SelectedFleetId == fleet.Id;
             if (ImGui.Selectable($"{fleet.Name}###fleet-{fleet.Id}", selected))
             {
+                // The map goes to the flagship, else the first ship in the list's order; a fleet with no ships of
+                // its own only opens the fleet window.
+                var ship = fleet.Ships.FirstOrDefault(s => s.Id == fleet.FlagshipId) ?? fleet.Ships.OrderBy(s => s.Name).FirstOrDefault();
+                if (ship != null && !string.IsNullOrEmpty(ship.SystemId))
+                    ListEntityClicked(ship.Id, ship.SystemId);
                 FleetWindow.GetInstance().SelectFleet(fleet.Id);
                 FleetWindow.GetInstance().SetActive(true);
             }
@@ -537,18 +538,24 @@ namespace Pulsar4X.Client
 
         private static void ShipClicked(ShipSnapshot ship)
         {
-            // Surface the ship like a map click would: focus its system, open the entity window,
-            // and centre the camera (using the ship's position from the galaxy snapshot).
             if (string.IsNullOrEmpty(ship.SystemId)) return;
+            ListEntityClicked(ship.Id, ship.SystemId);
+        }
 
-            if (_uiState.SelectedStarSystemId != ship.SystemId)
-                _uiState.SetActiveSystem(ship.SystemId);
+        /// <summary>
+        /// A click on an entity row: like a map click (its system on screen, the entity selected and its card
+        /// opened), then the entity card's zoom icon, <see cref="MapZoomTo.ZoomAndPin(GlobalUIState, int, string)"/>.
+        /// The list used to centre with <see cref="Camera.CenterOnPosition"/>, which leaves an earlier pin in place:
+        /// the camera then sat at the entity's position plus the pinned entity's, a blank bit of map.
+        /// </summary>
+        private static void ListEntityClicked(int entityId, string systemId)
+        {
+            if (_uiState.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(entityId) == null) return;
 
-            _uiState.EntityClicked(ship.Id, ship.SystemId, MouseButtons.Primary);
-
-            var snapshot = _uiState.GameClient?.Galaxy.GetSystem(ship.SystemId)?.GetEntity(ship.Id);
-            if (snapshot?.GetView<PositionView>() is { } pos)
-                _uiState.Camera.CenterOnPosition(pos.AbsolutePosition.X, pos.AbsolutePosition.Y, pos.AbsolutePosition.Z);
+            if (_uiState.SelectedStarSystemId != systemId)
+                _uiState.SetActiveSystem(systemId);
+            _uiState.EntityClicked(entityId, systemId, MouseButtons.Primary);
+            MapZoomTo.ZoomAndPin(_uiState, entityId, systemId);
         }
     }
 }
