@@ -7,8 +7,8 @@ using Pulsar4X.Client;
 namespace Pulsar4X.Client.Interface.Widgets;
 
 /// <summary>
-/// Left-to-right forking survey tree: Unsurveyed → Surface, then up to Crust and down to Infra,
-/// then Infra up-right to Seabed and further right to Mantle.
+/// Left-to-right forking survey tree: one root ("Unsurveyed", or "Surface" once surveyed), then up
+/// to Crust and down to Colonize → Infra, then Infra up-right to Seabed and further right to Mantle.
 /// Sizes follow the current ImGui font so the graphic tracks UI scale.
 /// </summary>
 public static class SurveyProgressTree
@@ -71,18 +71,21 @@ public static class SurveyProgressTree
         }
     }
 
-    // Column, row: row 0 top (Crust, Seabed), 1 mid (Unsurveyed, Surface), 2 bottom (Infra, Mantle).
+    // Column, row: row 0 top (Crust, Seabed), 1 mid (root: Unsurveyed/Surface), 2 bottom (Colonize, Infra, Mantle).
     // Mantle sits one column further right than Seabed, so it reads as the deeper stage.
     private const int ColumnCount = 5;
     private static readonly (string Id, int Col, int Row)[] Slots =
     {
-        (SurveyTreeIds.Unsurveyed, 0, 1),
-        (SurveyTreeIds.Surface, 1, 1),
-        (SurveyTreeIds.Crust, 2, 0),
+        (SurveyTreeIds.Surface, 0, 1),
+        (SurveyTreeIds.Crust, 1, 0),
+        (SurveyTreeIds.Colonize, 1, 2),
         (SurveyTreeIds.Infra, 2, 2),
         (SurveyTreeIds.Seabed, 3, 0),
         (SurveyTreeIds.Mantle, 4, 2),
     };
+
+    /// <summary>Horizontal frame padding the entity card's SmallButton label adds on each side.</summary>
+    public const float ColonizeButtonPadX = 4f;
 
     /// <summary>
     /// Places every node so labels sit off the lines: top-row labels above the circles,
@@ -153,6 +156,9 @@ public static class SurveyProgressTree
             if (!byId.ContainsKey(slot.Id) || !pack.TryGetValue(slot.Col, out int packed))
                 continue;
             float w = MathF.Max(labelSize[slot.Id].X, statusSize[slot.Id].X);
+            // The Colonize label can be replaced by a SmallButton, which is wider by its frame padding.
+            if (slot.Id == SurveyTreeIds.Colonize)
+                w = MathF.Max(w, measure("Colonize").X + ColonizeButtonPadX * 2f * scale + pad);
             w = MathF.Max(w, radius * 2f);
             if (w > colWidth[packed]) colWidth[packed] = w;
         }
@@ -273,7 +279,7 @@ public static class SurveyProgressTree
         return new Layout(width, height, radius, placed);
     }
 
-    public static void Draw(string id, SurveyTreeModel model, Vector4? accentColor = null)
+    public static void Draw(string id, SurveyTreeModel model, Vector4? accentColor = null, string? hideLabelFor = null)
     {
         if (model == null || model.Nodes.Count == 0)
             return;
@@ -344,7 +350,9 @@ public static class SurveyProgressTree
             drawList.AddCircle(node.Center, node.Radius, outline, 24, outlineThick);
 
             uint text = dim ? dimLabel : labelColor;
-            drawList.AddText(node.LabelPos, text, data.Label);
+            // The entity card draws its Colonize button in place of this node's label.
+            if (hideLabelFor == null || p.Id != hideLabelFor)
+                drawList.AddText(node.LabelPos, text, data.Label);
             string extra = StatusLine(data);
             if (extra.Length > 0)
                 drawList.AddText(node.StatusPos, text, extra);

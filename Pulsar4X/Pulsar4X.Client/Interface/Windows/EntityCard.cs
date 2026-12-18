@@ -713,24 +713,28 @@ namespace Pulsar4X.Client
             var treeOrigin = ImGui.GetCursorScreenPos();
             float treeAvail = ImGui.GetContentRegionAvail().X;
             bool showColonize = ColonizeAction.CanColonize(_entity, colony != null);
-            Vector4? colonizeButton = null;
-            if (showColonize)
-            {
-                // Branch line first, so the tree's Surface node and labels are drawn over its ends.
-                colonizeButton = ColonizeButtonRect(treeModel, treeOrigin, treeAvail);
-                if (colonizeButton is { } rect)
-                    DrawColonizeBranch(treeModel, treeOrigin, treeAvail, rect);
-            }
-            SurveyProgressTree.Draw("##survey-tree", treeModel, _accentColor);
-            // Same action as the System window's Colonize button. It is tucked into the empty
-            // space to the left of the Infra node, centred between Unsurveyed and Surface, so it
-            // adds no height to the card.
+            // The Colonize node is part of the survey tree (Surface → Colonize → Infra). When the
+            // player can found a colony here, the card's Colonize button takes the place of that
+            // node's label, so the button adds no height to the card.
+            SurveyProgressTree.Draw("##survey-tree", treeModel, _accentColor,
+                showColonize ? SurveyTreeIds.Colonize : null);
             if (showColonize)
             {
                 var afterTree = ImGui.GetCursorScreenPos();
-                bool tucked = colonizeButton is { };
-                if (colonizeButton is { } placedRect)
-                    ImGui.SetCursorScreenPos(new Vector2(placedRect.X, placedRect.Y));
+                var layout = SurveyProgressTree.Arrange(treeModel, ImGui.CalcTextSize, treeAvail, ImGui.GetFontSize());
+                var colonize = layout.Node(SurveyTreeIds.Colonize);
+                bool placed = colonize is { };
+                if (colonize is { } node)
+                {
+                    // SmallButton draws with zero vertical frame padding, so it is as tall as the label.
+                    var textSize = ImGui.CalcTextSize("Colonize");
+                    float buttonWidth = textSize.X + ImGui.GetStyle().FramePadding.X * 2f;
+                    float labelCentreX = node.LabelPos.X + node.LabelSize.X * 0.5f;
+                    ImGui.SetCursorScreenPos(new Vector2(
+                        treeOrigin.X + labelCentreX - buttonWidth * 0.5f,
+                        treeOrigin.Y + node.LabelPos.Y));
+                }
+                // Same action as the System window's Colonize button.
                 ImGui.PushStyleColor(ImGuiCol.Button,
                     new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.25f));
                 ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
@@ -743,7 +747,7 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Found a colony on this body");
                 TutorialHighlight.Item("card-colonize", _entity!.Id);
-                if (tucked)
+                if (placed)
                     ImGui.SetCursorScreenPos(afterTree);
                 else
                     ImGui.Spacing();
@@ -755,88 +759,6 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             }
             ImGui.Unindent();
-        }
-
-        /// <summary>
-        /// Screen rect (x, y, width, height) of the card's Colonize button tucked into the survey
-        /// tree: on the Infra row, centred between the Unsurveyed and Surface nodes. Null when the
-        /// tree has no Infra node, so the caller falls back to the row under the tree.
-        /// </summary>
-        private static Vector4? ColonizeButtonRect(SurveyTreeModel treeModel, Vector2 treeOrigin, float treeAvail)
-        {
-            var layout = SurveyProgressTree.Arrange(treeModel, ImGui.CalcTextSize, treeAvail, ImGui.GetFontSize());
-            var unsurveyed = layout.Node(SurveyTreeIds.Unsurveyed);
-            var surface = layout.Node(SurveyTreeIds.Surface);
-            var infra = layout.Node(SurveyTreeIds.Infra);
-            if (unsurveyed == null || surface == null || infra == null)
-                return null;
-
-            // SmallButton draws with zero vertical frame padding.
-            var textSize = ImGui.CalcTextSize("Colonize");
-            float buttonWidth = textSize.X + ImGui.GetStyle().FramePadding.X * 2f;
-            float buttonHeight = textSize.Y;
-
-            float midX = (unsurveyed.Value.Center.X + surface.Value.Center.X) * 0.5f;
-            float x = midX - buttonWidth * 0.5f;
-            // Keep clear of the Infra circle and never run past the tree's left edge.
-            float maxRight = infra.Value.Center.X - infra.Value.Radius - 6f;
-            if (x + buttonWidth > maxRight) x = maxRight - buttonWidth;
-            if (x < 0f) x = 0f;
-            float y = infra.Value.Center.Y - buttonHeight * 0.5f;
-
-            return new Vector4(treeOrigin.X + x, treeOrigin.Y + y, buttonWidth, buttonHeight);
-        }
-
-        /// <summary>
-        /// Colonize branch of the survey tree, in the tree's own line and dot style: a connector from
-        /// the Surface node down-left to a small unfilled dot in the gap between the Unsurveyed and
-        /// Surface labels, then a short callout from that dot down to the tucked Colonize button.
-        /// Drawn before the tree so the Surface node covers the connector's start.
-        /// </summary>
-        private void DrawColonizeBranch(SurveyTreeModel treeModel, Vector2 treeOrigin, float treeAvail, Vector4 button)
-        {
-            var layout = SurveyProgressTree.Arrange(treeModel, ImGui.CalcTextSize, treeAvail, ImGui.GetFontSize());
-            var surface = layout.Node(SurveyTreeIds.Surface);
-            var unsurveyed = layout.Node(SurveyTreeIds.Unsurveyed);
-            if (surface == null || unsurveyed == null) return;
-
-            float fontSize = ImGui.GetFontSize();
-            float scale = fontSize > 0 ? fontSize / UiScale.BaseFontPx : 1f;
-            if (scale < 0.5f) scale = 0.5f;
-            float lineThick = MathF.Max(2f, 3.5f * scale);
-            float outlineThick = MathF.Max(1.2f, 1.6f * scale);
-            float dotRadius = layout.Radius * 0.7f;
-            uint openLine = ImGui.ColorConvertFloat4ToU32(new Vector4(0.18f, 0.18f, 0.20f, 0.80f));
-            uint emptyFill = ImGui.ColorConvertFloat4ToU32(new Vector4(_accentColor.X * 0.22f, _accentColor.Y * 0.22f, _accentColor.Z * 0.22f, 0.55f));
-            uint availableOutline = ImGui.ColorConvertFloat4ToU32(new Vector4(0.75f, 0.75f, 0.78f, 0.9f));
-
-            // Small dot: in the gap between the Unsurveyed and Surface labels, level with them.
-            var labelMid = (surface.Value.LabelPos + surface.Value.LabelSize * 0.5f);
-            float unsurveyedLabelRight = unsurveyed.Value.LabelPos.X + unsurveyed.Value.LabelSize.X;
-            float dotX = (unsurveyedLabelRight + surface.Value.LabelPos.X) * 0.5f;
-            var dot = treeOrigin + new Vector2(dotX, labelMid.Y);
-
-            var from = treeOrigin + surface.Value.Center;
-            var draw = ImGui.GetWindowDrawList();
-
-            // Surface -> dot
-            var d1 = dot - from;
-            float len1 = d1.Length();
-            if (len1 > surface.Value.Radius + dotRadius)
-                draw.AddLine(from + d1 / len1 * surface.Value.Radius, dot - d1 / len1 * dotRadius, openLine, lineThick);
-
-            // dot -> button (short callout down to the button's top edge)
-            // Land on the button's top edge, kept inside the button if the dot sits off its centre.
-            float landX = Math.Clamp(dot.X, button.X + 6f, button.X + button.Z - 6f);
-            var buttonTop = new Vector2(landX, button.Y);
-            if (buttonTop.Y > dot.Y + dotRadius)
-            {
-                var d2 = buttonTop - dot;
-                draw.AddLine(dot + d2 / d2.Length() * dotRadius, buttonTop, openLine, lineThick);
-            }
-
-            draw.AddCircleFilled(dot, dotRadius - 1f, emptyFill);
-            draw.AddCircle(dot, dotRadius, availableOutline, 20, outlineThick);
         }
 
         private void DisplaySurveyInfo()
