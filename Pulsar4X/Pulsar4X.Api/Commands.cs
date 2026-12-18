@@ -566,6 +566,29 @@ public sealed record TransferCargoCommand(
     int PartnerEntityId,
     IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
 
+/// <summary>Order the ship <c>TargetEntityId</c> to collect with its shuttlebays everything in a cargo crate, or the cargo and
+/// fuel in a wreck (<paramref name="SourceEntityId"/>). Both are neutral: any faction's ship may collect them.</summary>
+public sealed record CollectCargoCommand(int TargetEntityId, int SourceEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>What a <see cref="SalvageCommand"/> does (docs/plans/wrecks-salvage-spec.md).</summary>
+public enum SalvageAction : byte
+{
+    /// <summary>Strip the wreck with the ship's salvage modules, daily, until it is bare.</summary>
+    Salvage,
+    /// <summary>Stop the ship's salvage job.</summary>
+    StopSalvage,
+    /// <summary>Claim the wreck's hull (60 % whole or more) with a prize crew from the ship.</summary>
+    Claim,
+    /// <summary>Pick up lifeboats with the ship's shuttlebays: own crew are rescued, others taken prisoner.</summary>
+    Rescue,
+    /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
+    Study,
+}
+
+/// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
+/// the wreck or lifeboats, or the part to study; unused for <see cref="SalvageAction.StopSalvage"/>. A refused order says why.</summary>
+public sealed record SalvageCommand(int TargetEntityId, SalvageAction Action, int ObjectId) : GameCommand(TargetEntityId);
+
 #endregion
 
 // ----- order queue (commanded entity: the entity holding the order) -----

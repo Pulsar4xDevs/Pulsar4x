@@ -139,6 +139,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
+                [typeof(CollectCargoCommand)] = TranslateCollectCargo,
+                [typeof(SalvageCommand)] = TranslateSalvage,
                 [typeof(SetOrderPauseCommand)] = TranslateSetOrderPause,
                 [typeof(Pulsar4X.Api.CancelOrderCommand)] = TranslateCancelOrder,
                 [typeof(CancelGoalCommand)] = TranslateCancelGoal,
@@ -1783,6 +1785,27 @@ namespace Pulsar4X.Engine.Api
                 || !destination.Manager.IsEntityVisibleToFaction(destination, faction.Id))
                 return CommandResult.Reject($"Entity {destination.Id} not found.");
             return null;
+        }
+
+        private CommandResult TranslateCollectCargo(Entity faction, Entity commanded, GameCommand command)
+        {
+            var collect = (CollectCargoCommand)command;
+            if (!TryResolve(collect.SourceEntityId, out var source) || !(CargoCrates.IsCrate(source) || Pulsar4X.Salvage.Wrecks.IsWreck(source)))
+                return CommandResult.Reject("That is not a crate or a wreck.");
+            if (Pulsar4X.Salvage.SalvageOps.ShuttleRangeOf(commanded) <= 0)
+                return CommandResult.Reject(Pulsar4X.Salvage.SalvageOps.NoShuttlebay);
+            if (CargoCrates.Contents(source).Count == 0)
+                return CommandResult.Reject("There is nothing in it to collect.");
+            return CargoTransferOrder.CreateCollectCommands(faction.Id, commanded, source)
+                ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
+                : CommandResult.Reject("Command rejected by engine validation.");
+        }
+
+        private CommandResult TranslateSalvage(Entity faction, Entity commanded, GameCommand command)
+        {
+            var salvage = (SalvageCommand)command;
+            string? refusal = Pulsar4X.Salvage.SalvageOrder.Give(_game, faction.Id, commanded, (Pulsar4X.Salvage.SalvageOrder.Kinds)salvage.Action, salvage.ObjectId);
+            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
         }
 
         CommandResult DispatchActions(List<EntityAction> actions, string emptyReason)

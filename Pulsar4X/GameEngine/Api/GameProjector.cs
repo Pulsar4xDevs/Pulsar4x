@@ -362,6 +362,14 @@ namespace Pulsar4X.Engine.Api
             // The splitting doom asteroid: each tracked body's chance of hitting, the debris cloud, and what a crust survey found inside.
             (e, _) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>(out var doom) ? ToDoomBodyView(doom, e) : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DebrisCloudDB>(out var cloud) ? ToDebrisCloudView(cloud) : null,
+            // Wrecks, lifeboats and crates (docs/plans/wrecks-salvage-spec.md): neutral, seen by whoever sees them.
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Salvage.WreckDB>(out var wreck) ? ToWreckView(wreck, e) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Salvage.LifeboatDB>(out var boat) ? new LifeboatView(boat.Crew, boat.FactionId, boat.ShipName, boat.LaunchedAt) : null,
+            (e, _) => e.TryGetDataBlob<CargoCrateDB>(out var crate)
+                ? new CrateView(Pulsar4X.Salvage.Wrecks.CargoMassKg(e), crate.CreatedAt.AddDays(Pulsar4X.Salvage.WreckRules.CrateLifetimeDays)) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Salvage.SalvageJobDB>(out var job)
+                ? new SalvageJobView(job.WreckId, e.Manager.Game.GlobalManager.TryGetGlobalEntityById(job.WreckId, out var jw) ? jw.GetName(f) : "", job.WaitReason) : null,
+            (e, f) => e.FactionOwnerID == f ? ToForeignPartsView(e, f) : null,
             (e, f) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.AsteroidInteriorDB>(out var inside) && Pulsar4X.DoomAsteroid.DoomAsteroidScan.FeaturesKnownTo(e, f)
                 ? new AsteroidInteriorView(inside.Structure.ToString(), inside.DominantClass.ToString(),
                     inside.Features.Select(x => new InteriorFeatureRow(x.Kind.ToString(), x.Material.ToString(), x.SizeM, x.Strength)).ToList())
@@ -935,6 +943,24 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>A doom body's chance of hitting its target now (<see cref="Pulsar4X.DoomAsteroid.DoomTracking.ChanceOf"/>).</summary>
+        private static WreckView ToWreckView(Pulsar4X.Salvage.WreckDB wreck, Entity e)
+            => new(wreck.FormerShipName, wreck.Design?.Name ?? "", wreck.FormerOwnerId, wreck.DiedAt, Pulsar4X.Salvage.Wrecks.MassKg(e),
+                wreck.HullIntegrity, wreck.Parts.Count(p => p.Intact), wreck.Parts.Count(p => !p.Intact), Pulsar4X.Salvage.Wrecks.CargoMassKg(e),
+                wreck.CrewAboard, wreck.Heat, wreck.Organic);
+
+        /// <summary>The foreign parts in the entity's hold or warehouse, with why each cannot be studied; null when it holds none.</summary>
+        private static ForeignPartsView? ToForeignPartsView(Entity e, int factionId)
+        {
+            if (!e.TryGetDataBlob<CargoStorageDB>(out var store) || !e.Manager.Game.Factions.TryGetValue(factionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return null;
+            var rows = new List<ForeignPartRow>();
+            foreach (var part in store.TypeStores.Values.SelectMany(t => t.Cargoables.Values).OfType<ComponentInstance>())
+                if (part.Design != null && Pulsar4X.Salvage.ReverseEngineering.IsForeign(info, part.Design))
+                    rows.Add(new ForeignPartRow(part.ID, part.Design.Name, Pulsar4X.Salvage.ReverseEngineering.StudyRefusal(e, part)));
+            return rows.Count == 0 ? null : new ForeignPartsView(rows);
+        }
+
         private static DoomBodyView ToDoomBodyView(Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB doom, Entity e)
         {
             var chance = Pulsar4X.DoomAsteroid.DoomTracking.ChanceOf(e, e.StarSysDateTime);

@@ -993,6 +993,7 @@ namespace Pulsar4X.Client
 
             if (_entity.Relation == OwnerRelation.Owned)
             {
+                SalvageDisplay.DisplayOwn(_entity, _uiState);
                 ImGui.Spacing();
                 if (ImGui.Button("Fleet & Ship Management", new Vector2(ImGui.GetContentRegionAvail().X, 0)))
                     FleetWindow.GetInstance().OrderShip(EntityId);
@@ -1169,6 +1170,7 @@ namespace Pulsar4X.Client
 
                 if (_entity.GetView<ColonyPowerView>() is { } power)
                     PowerRing.Draw("##colonyPowerRing", power, _accentColor);
+                SalvageDisplay.DisplayOwn(_entity, _uiState);
             }
 
             DisplayOrbitInfo();
@@ -1191,6 +1193,8 @@ namespace Pulsar4X.Client
                     + "  ·  " + Stringify.Distance(massVolume.RadiusMetres));
                 ImGui.PopStyleColor();
             }
+            if (SalvageUi.IsSalvage(_entity))
+                SalvageDisplay.Display(_system, _entity, _uiState);
 
             DisplayOrbitInfo();
             DisplayOrders();
