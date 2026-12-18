@@ -143,9 +143,9 @@ public static class CargoShuttles
         foreach (var bay in bays)
             bayVolume += bay.Design.VolumePerUnit;
 
-        double dv = CargoTransferProcessor.CalcDVDifference_m(data.PrimaryEntity, data.SecondaryEntity);
-        double ownRate = EndRate(ship, dv);
-        double rate = ownRate + EndRate(partner, dv);
+        var leg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
+        double ownRate = EndRate(ship, data, leg);
+        double rate = ownRate + EndRate(partner, data, leg);
 
         double totalKg = 0, leftKg = 0;
         foreach (var (item, amount) in data.OrderedToTransfer)
@@ -182,11 +182,14 @@ public static class CargoShuttles
         return new CargoShuttleView(partner.Id, positionId, radius, progress, Math.Max(totalKg, leftKg), rate, ownRate, bayVolume) { Fuel = fuel };
     }
 
-    // One end's rate now (kg/s): its own transfer running, within its range, its bays at its crew's work rate.
-    static double EndRate(Entity end, double dv)
+    // One end's rate now (kg/s): its own transfer running, within its range (the faster way, down or up, from the ground),
+    // its bays at its crew's work rate.
+    static double EndRate(Entity end, CargoTransferDataDB data, SurfaceLaunch.Leg leg)
     {
         if (!end.HasDataBlob<CargoTransferDB>() || !end.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
-        return Math.Max(0, storage.RateAt(dv) * ShipCrew.WorkRate(end));
+        double rate = Math.Max(SurfaceLaunch.EndRate(end, storage, data.PrimaryEntity, data.SecondaryEntity, leg),
+            SurfaceLaunch.EndRate(end, storage, data.SecondaryEntity, data.PrimaryEntity, leg));
+        return Math.Max(0, rate * ShipCrew.WorkRate(end));
     }
 }

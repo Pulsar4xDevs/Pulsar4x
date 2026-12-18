@@ -338,20 +338,17 @@ public class MarketExchangeAction : EntityAction
     }
 
     /// <summary>
-    /// In range when the Hohmann Δv is within the larger of the two transfer ranges.
-    /// <see cref="CargoTransferProcessor"/> stops a transfer when Δv is past that range.
+    /// In range when some bay at either end reaches the other, either way (<see cref="SurfaceLaunch.Rate"/>: the Hohmann Δv, and the
+    /// climb to orbit for a colony on the ground). <see cref="CargoTransferProcessor"/> stops a transfer when Δv is past that range.
     /// </summary>
     internal static bool InRange(Entity ship, Entity market)
     {
-        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipStore)
-            || !market.TryGetDataBlob<CargoStorageDB>(out var marketStore))
+        if (!ship.HasDataBlob<CargoStorageDB>() || !market.HasDataBlob<CargoStorageDB>())
             return false;
         if (!ship.HasDataBlob<PositionDB>() || !market.HasDataBlob<PositionDB>())
             return false;
 
-        double dv = CargoTransferProcessor.CalcDVDifference_m(ship, market);
-        double maxRange = Math.Max(shipStore.TransferRangeDv_mps, marketStore.TransferRangeDv_mps);
-        return dv <= maxRange;
+        return SurfaceLaunch.Rate(ship, market) > 0 || SurfaceLaunch.Rate(market, ship) > 0;
     }
 
     /// <summary>

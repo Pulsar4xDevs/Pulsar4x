@@ -743,6 +743,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
 
             var actions = new List<EntityAction>();
+            if (SurfaceLaunch.NoSpaceportReason(source, commanded, faction.Id) is { } noLift)
+                return CommandResult.Reject(noLift);
             if (!MarketExchangeAction.InRange(commanded, source))
             {
                 if (!MoveGoodsPlan.TryMoveIntoRange(commanded, source, out var moves, out var reason))
@@ -764,8 +766,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
             if (RejectWarehouse(faction, colony) is { } bad)
                 return bad;
-            if (!MarketExchangeAction.InRange(commanded, colony))
-                return CommandResult.Reject("out of range");
+            if (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(colony, commanded) <= 0)
+                return CommandResult.Reject(SurfaceLaunch.BlockedReason(colony, commanded, faction.Id) ?? "out of range");
             if (RejectLines(colony, cmd.Items, aboard: false, out var lines) is { } linesBad)
                 return linesBad;
             return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false));
@@ -819,8 +821,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
             if (RejectWarehouse(faction, colony) is { } bad)
                 return bad;
-            if (!MarketExchangeAction.InRange(commanded, colony))
-                return CommandResult.Reject("out of range");
+            if (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(commanded, colony) <= 0)
+                return CommandResult.Reject(SurfaceLaunch.BlockedReason(commanded, colony, faction.Id) ?? "out of range");
             if (RejectLines(commanded, cmd.Items, aboard: true, out var lines) is { } linesBad)
                 return linesBad;
             return Dispatch(UnloadGoodsAction.Create(commanded, colony.Id, lines));
@@ -1692,6 +1694,9 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The transfer partner has no cargo storage.");
             if (transfer.Items is not { Count: > 0 })
                 return CommandResult.Reject("Nothing to transfer.");
+            // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or drop shuttles.
+            if (SurfaceLaunch.BlockedReason(commanded, partner, faction.Id) is { } blocked)
+                return CommandResult.Reject(blocked);
 
             // Items travel as cargo-item ids; resolve each against the source's stores (this also
             // covers entity-specific cargoables like component instances, which aren't in the

@@ -335,7 +335,7 @@ public class EarlyTechStartTests
                 {
                     var transfer = design.GetAttribute<CargoTransferAtb>();
                     Assert.That(transfer.TransferRate_kgs, Is.EqualTo(10));
-                    Assert.That(transfer.TransferRange_ms, Is.EqualTo(1000));
+                    Assert.That(transfer.TransferRange_ms, Is.EqualTo(7000), "ground-launched (spaceport rework 1219)");
                 }
             }
         }

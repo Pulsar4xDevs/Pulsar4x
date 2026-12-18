@@ -47,31 +47,52 @@ namespace Pulsar4X.Storage
         public void ProcessEntity(CargoTransferDB transferDB, int deltaSeconds)
         {
             var transferData = transferDB.TransferData;
-            double dv_mps = CalcDVDifference_m(transferData.PrimaryEntity, transferData.SecondaryEntity);
+            var primary = transferData.PrimaryEntity;
+            var secondary = transferData.SecondaryEntity;
+            var store = transferDB.ParentStorageDB;
+            var self = transferDB.OwningEntity;
             // Shuttlebay rework 1219: only this end's bays whose own range covers the delta-v work the transfer.
+            // Spaceport rework 1219: between a colony on the ground and orbit each way has its own rate (SurfaceLaunch).
             // Crew plan phase 3: a ship's shuttlebays short of crew move cargo at F² (rate only, not range).
-            double transferRate = transferDB.ParentStorageDB.RateAt(dv_mps)
-                * (transferDB.ParentStorageDB.OwningEntity is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1);
-
-
-            double massTransferable = transferRate * deltaSeconds;
-            if(massTransferable <=0)
+            var leg = SurfaceLaunch.LegOf(primary, secondary);
+            double crew = self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1;
+            double toSecondary = SurfaceLaunch.EndRate(self!, store, primary, secondary, leg) * crew;
+            double toPrimary = leg.Surface == null ? toSecondary : SurfaceLaunch.EndRate(self!, store, secondary, primary, leg) * crew;
+            if (toSecondary <= 0 && toPrimary <= 0)
                 return;//early out if we're out of range or no more mass to move.
 
             // Work done on a unit that one pass could not pay for is kept for the next pass.
             // Without it a unit heavier than rate x pass length (a 2000 kg prefab on a 3 kg/s ship
             // gets 180 kg a minute) never moved, because only whole units move.
-            massTransferable += transferDB.CarriedWork_kg;
-
-            massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
-            massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable);
+            double heaviestPending;
+            double leftover;
+            if (toSecondary == toPrimary)
+            {
+                double massTransferable = toSecondary * deltaSeconds + transferDB.CarriedWork_kg;
+                massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
+                massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable);
+                heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
+                leftover = massTransferable;
+            }
+            else
+            {
+                // Each way its own budget; the carried work goes with the way that moves (down first).
+                double outward = toSecondary > 0 ? toSecondary * deltaSeconds + transferDB.CarriedWork_kg : 0;
+                double inward = toPrimary > 0 ? toPrimary * deltaSeconds + (toSecondary > 0 ? 0 : transferDB.CarriedWork_kg) : 0;
+                if (outward > 0)
+                    outward -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, outward);
+                if (inward > 0)
+                    inward -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, inward);
+                heaviestPending = Math.Max(toSecondary > 0 ? HeaviestPendingUnit(transferData.EscroHeldInPrimary) : 0,
+                    toPrimary > 0 ? HeaviestPendingUnit(transferData.EscroHeldInSecondary) : 0);
+                leftover = outward + inward;
+            }
 
             // Carry only what could still be part-way into one unit of what is left in escrow.
-            double heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
-            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(massTransferable, 0, heaviestPending) : 0;
+            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(leftover, 0, heaviestPending) : 0;
 
-            UpdateMassFuelAndDeltaV(transferData.PrimaryEntity);
-            UpdateMassFuelAndDeltaV(transferData.SecondaryEntity);
+            UpdateMassFuelAndDeltaV(primary);
+            UpdateMassFuelAndDeltaV(secondary);
 
         }
 
@@ -309,47 +330,14 @@ namespace Pulsar4X.Storage
 
         /// <summary>
         /// Calculates a simplified difference in DeltaV between two enties who have the same parent
-        /// for the purposes of calculating cargo transfer rate
+        /// for the purposes of calculating cargo transfer rate: a Hohmann between their radii, and the climb to orbit when one
+        /// of them is a colony on the parent's surface (<see cref="SurfaceLaunch.LegOf"/>); infinite with no shared parent.
         /// </summary>
         /// <param name="entity1"></param>
         /// <param name="entity2"></param>
         /// <returns></returns>
         public static double CalcDVDifference_m(Entity entity1, Entity entity2)
-        {
-            double dvDif = 0;
-
-            Entity parent;
-            double parentMass;
-            double sgp;
-            double r1;
-            double r2;
-
-            Entity? soi1 = entity1.GetSOIParentEntity();
-            Entity? soi2 = entity2.GetSOIParentEntity();
-
-
-            if(soi1 is not null && soi2 is not null && soi1 == soi2)
-            {
-                parent = soi1;
-                parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
-                sgp = GeneralMath.StandardGravitationalParameter(parentMass);
-
-                (Vector3 pos, Vector3 Velocity) state1 = MoveMath.GetRelativeState(entity1);
-                (Vector3 pos, Vector3 Velocity) state2 = MoveMath.GetRelativeState(entity2);
-                r1 = state1.pos.Length();
-                r2 = state2.pos.Length();
-            }
-            else
-            {
-                //StaticRefLib.EventLog.AddEvent(new Event("Cargo calc failed, entities must have same soi parent"));
-                return double.PositiveInfinity;
-            }
-
-            var hohmann = OrbitalMath.Hohmann(sgp, r1, r2);
-            dvDif = hohmann[0].deltaV.Length() + hohmann[1].deltaV.Length();
-            return dvDif;
-
-        }
+            => SurfaceLaunch.LegOf(entity1, entity2).Dv_mps;
 
 
 

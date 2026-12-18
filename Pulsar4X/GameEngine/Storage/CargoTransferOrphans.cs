@@ -170,13 +170,8 @@ static class CargoTransferOrphans
     {
         if (b == null)
             return false;
-        double dv = CargoTransferProcessor.CalcDVDifference_m(a, b);
-        double range = 0;
-        if (a.TryGetDataBlob<CargoStorageDB>(out var sa))
-            range = Math.Max(range, sa.TransferRangeDv_mps);
-        if (b.TryGetDataBlob<CargoStorageDB>(out var sb))
-            range = Math.Max(range, sb.TransferRangeDv_mps);
-        return dv <= range;
+        // Either way will do: a drop shuttle lands cargo that no bay could lift (SurfaceLaunch).
+        return SurfaceLaunch.Rate(a, b) > 0 || SurfaceLaunch.Rate(b, a) > 0;
     }
 
     static CargoTransferOrder? Direct(ActionQueueDB queue, CargoTransferDataDB data)

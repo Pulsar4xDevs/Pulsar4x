@@ -1663,6 +1663,12 @@ public sealed record CargoStorageView(
     /// <summary>True when the colony administrator manages the warehouse (<see cref="SetAdminManagesWarehouse"/>).</summary>
     public bool AdminManagesWarehouse { get; init; }
 
+    /// <summary>
+    /// Spaceport rework 1219: the drop-shuttle bays' rate (kg/s), 0 with none. Drop shuttles only carry cargo down onto a colony on
+    /// a world with an atmosphere, one way; they are not in <see cref="TransferRateKgPerSec"/>.
+    /// </summary>
+    public double DropShuttleRateKgPerSec { get; init; }
+
     /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
 

@@ -207,7 +207,8 @@
       "Name": "Spaceport",
       "TemplateId": "spaceport",
       "Properties": [
-        { "Key": "Size", "Value": 100000 }
+        { "Key": "Launch Pads", "Value": 4 },
+        { "Key": "Launch Vehicle", "Value": 2 }
       ]
     }
   },
@@ -219,7 +220,7 @@
       "TemplateId": "planetary-spaceport-crate",
       "Properties": [
         { "Key": "Cargo Transfer Rate", "Value": 10 },
-        { "Key": "Transfer Range", "Value": 1000 }
+        { "Key": "Transfer Range", "Value": 7000 }
       ]
     }
   },

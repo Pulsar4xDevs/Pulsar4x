@@ -665,8 +665,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
     }
 
     /// <summary>
-    /// Cargo-transfer range: both sides have cargo storage, they share a parent with a mass, and
-    /// <see cref="CargoTransferProcessor.CalcTransferRate"/> is above zero.
+    /// Cargo-transfer range for cargo going from <paramref name="from"/> to <paramref name="to"/>: both sides have cargo storage,
+    /// they share a parent with a mass, and <see cref="SurfaceLaunch.Rate"/> that way is above zero.
     /// </summary>
     public static bool InTransferRange(Entity from, Entity to)
     {
@@ -684,7 +684,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
         double dv = CargoTransferProcessor.CalcDVDifference_m(from, to);
         if (double.IsNaN(dv) || double.IsInfinity(dv))
             return false;
-        return CargoTransferProcessor.CalcTransferRate(dv, fromCargo, toCargo) > 0;
+        // Spaceport rework 1219: cargo from from to to, so a colony on Earth with no Spaceport lifts nothing.
+        return SurfaceLaunch.Rate(from, to) > 0;
     }
 
     /// <summary>
