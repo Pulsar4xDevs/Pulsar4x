@@ -537,15 +537,19 @@ public class PrefabDropPodTests
             Is.EqualTo((colony.Id, mars.Id, 6, 6, true, true)));
         Assert.That(stream.StartedAt, Is.GreaterThanOrEqualTo(started));
         Assert.That(CargoShuttles.ViewOf(ship), Is.Null, "the pods fly themselves: no shuttles");
-        // Generous: with no one watching, a system's hotloops run a tenth as often.
-        RunUntil(() => Has(mine), TimeSpan.FromHours(4));
+        // Cargo transfer rate 1219: at the stated drop rate, give or take a pass (ten minutes with no one watching Sol). The
+        // hotloop was paid for one minute's step a pass, so this took ten times as long and the test allowed four hours.
+        double dropS = mine.MassPerUnit / DropPods.Rate(ship, colony);
+        RunUntil(() => Has(mine), TimeSpan.FromSeconds(dropS) + TimeSpan.FromMinutes(30));
         Assert.That(Has(mine), "the mine came down, packed");
+        TestContext.Progress.WriteLine($"mine {mine.MassPerUnit:0} kg at {DropPods.Rate(ship, colony):0.##} kg/s: {dropS / 60:0.#} min stated, landed after {(Now() - started).TotalMinutes:0.#} min");
+        Assert.That((Now() - started).TotalSeconds, Is.LessThanOrEqualTo(dropS + 20 * 60), "the mine came down at the stated drop rate");
         var after = DropPodExits.ViewOf(ship);
         Assert.That(after, Is.Not.Null, "the last pods are still falling just after the landing");
         Assert.That(after!.Streams.Single().Running, Is.False);
         Assert.That(DropPodExits.EndOf(after.Streams[0].StartedAt, 6, after.Streams[0].GapS, after.Streams[0].FlightS), Is.GreaterThan(Now()));
         Assert.That(CargoTransferOrder.CreateCommands(faction.Id, ship, colony, new List<(ICargoable, long)> { (port, -1) }));
-        RunUntil(() => Has(port), TimeSpan.FromHours(4));
+        RunUntil(() => Has(port), TimeSpan.FromSeconds(port.MassPerUnit / DropPods.Rate(ship, colony)) + TimeSpan.FromMinutes(30));
         Assert.That(Has(port), "the Spaceport came down straight after");
         var landings = colony.GetDataBlob<DropPodLandingsDB>().Landings;
         Assert.That(landings.Select(l => (l.Name, l.Pods)), Is.EqualTo(new[] { ("Prefab Auto Mine", 6), ("Prefab Spaceport", 2) }));

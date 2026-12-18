@@ -32,9 +32,23 @@ namespace Pulsar4X.Storage
         public int ProcessManager(EntityManager manager, int deltaSeconds)
         {
             List<CargoTransferDB> dblist = manager.GetAllDataBlobsOfType<CargoTransferDB>();
+            // Cargo transfer rate 1219: deltaSeconds is only the time since the system's previous sub-step. This pass runs once per
+            // RunFrequency (ten times that in a Background system), so it can span many sub-steps: each transfer is paid for the
+            // time since its own last pass instead. The sub-step this pass runs at, as OrbitProcessor reads it (the system's date
+            // is still the previous sub-step's while the hotloops run).
+            DateTime now = manager.ManagerSubpulses.StarSysDateTime + TimeSpan.FromSeconds(deltaSeconds);
             foreach(var db in dblist)
             {
-                ProcessEntity(db, deltaSeconds);
+                int seconds = deltaSeconds;
+                if (db.PaidUpTo == default)
+                    db.PaidUpTo = now;
+                else
+                {
+                    // Whole seconds; the part of a second left over stays owed to the next pass.
+                    seconds = Math.Max(0, (int)(now - db.PaidUpTo).TotalSeconds);
+                    db.PaidUpTo = db.PaidUpTo.AddSeconds(seconds);
+                }
+                ProcessEntity(db, seconds);
             }
             return dblist.Count;
         }
