@@ -180,7 +180,22 @@ namespace Pulsar4X.Galaxy
 
             Entity entity = Entity.Create();
             starSys.AddEntity(entity, blobs);
+            AddInterior(entity, doom);
             return entity;
+        }
+
+        /// <summary>
+        /// Rolls the doom asteroid's interior (<see cref="AsteroidInteriorGenerator"/>, seeded from the game seed and its id), gives it
+        /// the minerals a survey reads from that interior, and sets its Q*D from it.
+        /// </summary>
+        static void AddInterior(Entity entity, DoomsdayAsteroidDB doom)
+        {
+            var game = entity.Manager.Game;
+            var settings = AsteroidInteriorGenerator.Settings(game);
+            var interior = AsteroidInteriorGenerator.Generate(settings, AsteroidInteriorGenerator.SeedFor(game, entity.Id), doom.RadiusM);
+            entity.SetDataBlob(interior);
+            entity.SetDataBlob(AsteroidInteriorGenerator.MineralsOf(interior, doom.MassKg, settings, game.StartingGameData));
+            doom.DisruptionEnergyJPerKg = AsteroidInteriorGenerator.EffectiveQStarD(AsteroidInteriorGenerator.Options(settings), interior.ToSplitInterior());
         }
     }
 }

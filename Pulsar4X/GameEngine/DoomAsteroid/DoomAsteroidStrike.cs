@@ -81,7 +81,7 @@ public static class DoomAsteroidStrike
         double density = doom.MassKg / (4.0 / 3.0 * Math.PI * doom.RadiusM * doom.RadiusM * doom.RadiusM);
         string name = asteroid.GetDefaultName();
         // Through the air first (each colony's ColonyImpact.Run does the same): the global effects and the cinematic take what lands.
-        var rock = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, approach.AngleDeg, density);
+        var rock = new ColonyImpactSpec(name, 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, approach.AngleDeg, density, MaterialOf(asteroid));
         var entry = ColonyImpact.AfterEntry(rock, target, asteroid.Manager.Game.StartingGameData, radius, gravity);
         var landed = entry.Effective;
 
@@ -172,6 +172,20 @@ public static class DoomAsteroidStrike
             new CinematicVeil(aftermath.OpticalDepth, global.DustMassKg, global.SootMassKg), entry.Entry, entry.BurstAltitudeM, groundSpeedMs: landed.SpeedMs,
             surface: surface, patch: ColonySurfacePatch.At(target.Id, doom.TargetName, radius, gravity, up), section: section);
         return new DoomStrikeOutcome(up, results, global, aftermath) { Cinematic = cinematic, Approach = approach };
+    }
+
+    /// <summary>
+    /// The PartMat the rock comes through the air as: a piece of a split rock (<see cref="DoomFragmentDB"/>) as its material's
+    /// (<see cref="Blueprints.AsteroidInteriorBlueprint.Materials"/>: iron, water ice, rock), so an iron piece reaches the ground at a
+    /// smaller size; the original rock as rock.
+    /// </summary>
+    public static string MaterialOf(Entity asteroid)
+    {
+        if (!asteroid.TryGetDataBlob<DoomFragmentDB>(out var piece))
+            return ColonyImpactSpec.RockMaterial;
+        var s = AsteroidInteriorGenerator.Settings(asteroid.Manager?.Game);
+        var m = s.Materials.FirstOrDefault(x => AsteroidInteriorGenerator.ParseMaterial(x.Material) == piece.Material);
+        return m != null && !string.IsNullOrEmpty(m.PartMatId) ? m.PartMatId : ColonyImpactSpec.RockMaterial;
     }
 
     /// <summary>"north-east" for 45: the side a rock comes from, to the nearest of eight.</summary>

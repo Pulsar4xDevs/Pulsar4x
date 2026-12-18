@@ -2787,7 +2787,7 @@ namespace Pulsar4X.Engine.Api
                 var slotIds = new HashSet<string>(StringComparer.Ordinal);
                 for (int row = 0; row < components.Count; row++)
                     for (int n = 0; n < components[row].count; n++)
-                        slotIds.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(row, n, components[row].design));
+                        slotIds.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n));
                 foreach (var pin in save.LayoutPins)
                 {
                     if (pin == null || !slotIds.Contains(pin.SlotId))
@@ -2796,6 +2796,8 @@ namespace Pulsar4X.Engine.Api
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has rotation {pin.RotationDeg}; it must be 0, 90, 180 or 270.");
                     if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} is not at a finite point.");
+                    if (!double.IsFinite(pin.TiltDeg) || Math.Abs(pin.TiltDeg) > 45 + 1e-9)
+                        return CommandResult.Reject($"Layout pin {pin.SlotId} has tilt {pin.TiltDeg}; it must be within -45 and 45.");
                 }
             }
 
@@ -2861,7 +2863,12 @@ namespace Pulsar4X.Engine.Api
                 {
                     design.UnpinAllSlots();
                     foreach (var pin in save.LayoutPins)
-                        design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg);
+                    {
+                        if (pin.Held)
+                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                        else
+                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                    }
                     // Lays it out again round the pins, and the supports (and so the mass) follow the new layout.
                     design.Recalculate(factionInfo);
                 }

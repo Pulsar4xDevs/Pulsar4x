@@ -11,8 +11,10 @@ namespace Pulsar4X.DoomAsteroid;
 
 /// <summary>
 /// Watches doom asteroids each hour: factions that can now see an inbound one are told (<see cref="DoomAsteroidComms"/>), and
-/// one that has reached its impact date, or come within its target's radius, hits (<see cref="Impact"/>). A deflected or
-/// shattered one passes by.
+/// one that has reached its impact date, or come within its target's radius, hits (<see cref="Impact"/>). A deflected one passes
+/// by. The pieces of a split rock (<see cref="DoomFragmentDB"/>) are processed the same way, each with its own impact date; one that
+/// missed is removed <see cref="Blueprints.AsteroidInteriorBlueprint.MissedPieceRemovalYears"/> after its closest approach, one that
+/// hit an hour after.
 /// </summary>
 public class DoomAsteroidProcessor : IHotloopProcessor
 {
@@ -24,11 +26,26 @@ public class DoomAsteroidProcessor : IHotloopProcessor
 
     public void ProcessEntity(Entity entity, int deltaSeconds)
     {
-        if (!entity.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom) || !doom.IsThreat)
+        if (!entity.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom))
             return;
         var now = entity.StarSysDateTime;
-        DoomAsteroidComms.CheckDetection(entity, doom, now);
-        DoomAsteroidComms.CheckCountdown(entity, doom, now);
+        // A piece that missed (or hit) is removed a while later (the splitting doom asteroid plan, phase 8).
+        if (entity.TryGetDataBlob<DoomFragmentDB>(out var piece))
+        {
+            if (!doom.IsThreat && now >= piece.RemoveAfter)
+            {
+                entity.Destroy();
+                return;
+            }
+        }
+        if (!doom.IsThreat)
+            return;
+        // The pieces of a split rock inherit who knows about it; they do not raise their own alerts.
+        if (piece == null)
+        {
+            DoomAsteroidComms.CheckDetection(entity, doom, now);
+            DoomAsteroidComms.CheckCountdown(entity, doom, now);
+        }
         if (now >= doom.PredictedImpactDate || WithinTarget(entity, doom))
             Impact(entity);
     }
@@ -63,6 +80,9 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         doom.State = DoomAsteroidState.Impacted;
         var game = asteroid.Manager.Game;
         var at = asteroid.StarSysDateTime;
+        // A piece is removed on the next hourly run after it hits.
+        if (asteroid.TryGetDataBlob<DoomFragmentDB>(out var piece))
+            piece.RemoveAfter = at;
         // The strike first: its cinematic carries the cut through the crater (EarthImpactSlice), which the replay shows.
         var strike = DoomAsteroidStrike.Run(asteroid);
         long replay = EarthImpactSlice.Record(game.Damage, doom, doom.TargetBodyId, doom.TargetName, at, strike?.Cinematic);

@@ -46,14 +46,22 @@ namespace Pulsar4X.Client.Rendering
         }
 
         Tile? _current, _previous, _pending;
+        readonly int _size;
         static readonly Stopwatch Clock = Stopwatch.StartNew();
+
+        /// <param name="size">Texels across a tile (<see cref="EarthDetail.TileSize"/> for an Earth-like body's).</param>
+        public BodyDetailTiles(int size = Size)
+        {
+            _size = size;
+        }
 
         /// <summary>The tile bounds for a view centred at <paramref name="latDeg"/>, <paramref name="lonDeg"/> showing
         /// <paramref name="halfAngleDeg"/> of arc each way: the half span rounded up to a power of two (so a zoom within one
-        /// keeps the tile) and the centre snapped to a quarter of it (so a small pan keeps it too).</summary>
-        public static DetailBounds BoundsFor(double latDeg, double lonDeg, double halfAngleDeg)
+        /// keeps the tile) and the centre snapped to a quarter of it (so a small pan keeps it too). The half span is at most
+        /// <paramref name="maxHalfDeg"/>.</summary>
+        public static DetailBounds BoundsFor(double latDeg, double lonDeg, double halfAngleDeg, double maxHalfDeg = 45)
         {
-            double half = Math.Pow(2, Math.Ceiling(Math.Log2(Math.Clamp(halfAngleDeg * 1.5, 1e-4, 45))));
+            double half = Math.Pow(2, Math.Ceiling(Math.Log2(Math.Clamp(halfAngleDeg * 1.5, 1e-4, maxHalfDeg))));
             double step = half / 4;
             double lat = Math.Round(latDeg / step) * step;
             double lon = Math.Round(lonDeg / step) * step;
@@ -62,10 +70,11 @@ namespace Pulsar4X.Client.Rendering
             return new DetailBounds(lon, Math.Min(180, half / c), latMin, latMax);
         }
 
-        /// <summary>Extra noise octaves for a tile: enough that the finest has about two texels a wavelength.</summary>
-        public static int ExtraOctaves(in DetailBounds b)
+        /// <summary>Extra noise octaves for a tile of <paramref name="size"/> texels: enough that the finest has about two
+        /// texels a wavelength.</summary>
+        public static int ExtraOctaves(in DetailBounds b, int size = Size)
         {
-            double texelRad = (b.LatMaxDeg - b.LatMinDeg) / Size * Math.PI / 180;
+            double texelRad = (b.LatMaxDeg - b.LatMinDeg) / size * Math.PI / 180;
             double finestWavelength = 1 / BodySurface.FinestFrequency;
             return Math.Clamp((int)Math.Ceiling(Math.Log2(finestWavelength / (2 * texelRad))), 0, 10);
         }
@@ -76,11 +85,16 @@ namespace Pulsar4X.Client.Rendering
         /// fill when the wanted tile is not the current one and none is being filled.
         /// </summary>
         public (DetailOverlay under, DetailOverlay over) Get(IntPtr renderer, BodySurface surface, DetailBounds wanted, double weight)
+            => Get(renderer, b => Fill(surface, b, _size), wanted, weight);
+
+        /// <summary>The same with the tile's texels from <paramref name="fill"/> (run on a worker thread; RGBA, the tile's
+        /// size square, rows from the north).</summary>
+        public (DetailOverlay under, DetailOverlay over) Get(IntPtr renderer, Func<DetailBounds, byte[]> fill, DetailBounds wanted, double weight)
         {
             double now = Clock.Elapsed.TotalSeconds;
             if (_pending is { Pixels: { } px } ready)
             {
-                ready.Texture = Create(renderer, px);
+                ready.Texture = Create(renderer, px, _size);
                 ready.Pixels = null;
                 ready.ReadyAt = now;
                 if (_previous != null)
@@ -90,7 +104,7 @@ namespace Pulsar4X.Client.Rendering
                 _pending = null;
             }
             if (_pending == null && (_current == null || _current.Bounds != wanted) && weight > 0)
-                Start(surface, wanted);
+                Start(fill, wanted);
 
             float w = (float)Math.Clamp(weight, 0, 1);
             if (_current == null || _current.Texture == IntPtr.Zero)
@@ -106,45 +120,45 @@ namespace Pulsar4X.Client.Rendering
             return (under, over);
         }
 
-        void Start(BodySurface surface, DetailBounds bounds)
+        void Start(Func<DetailBounds, byte[]> fill, DetailBounds bounds)
         {
             var tile = new Tile { Bounds = bounds };
             _pending = tile;
-            Task.Run(() => tile.Pixels = Fill(surface, bounds));
+            Task.Run(() => tile.Pixels = fill(bounds));
         }
 
         /// <summary>The tile's RGBA texels: the generated surface with <see cref="ExtraOctaves"/> more octaves, shaded by the
         /// height step to the north-west neighbour (a light from the north-west, as relief maps are).</summary>
-        public static byte[] Fill(BodySurface surface, DetailBounds b)
+        public static byte[] Fill(BodySurface surface, DetailBounds b, int size = Size)
         {
-            int extra = ExtraOctaves(b);
-            var pixels = new byte[Size * Size * 4];
-            var heights = new float[Size * Size];
-            double texelM = (b.LatMaxDeg - b.LatMinDeg) / Size * Math.PI / 180 * surface.Params.RadiusM;
-            Parallel.For(0, Size, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, j =>
+            int extra = ExtraOctaves(b, size);
+            var pixels = new byte[size * size * 4];
+            var heights = new float[size * size];
+            double texelM = (b.LatMaxDeg - b.LatMinDeg) / size * Math.PI / 180 * surface.Params.RadiusM;
+            Parallel.For(0, size, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, j =>
             {
-                double lat = b.LatMaxDeg - (j + 0.5) * (b.LatMaxDeg - b.LatMinDeg) / Size;
-                for (int i = 0; i < Size; i++)
+                double lat = b.LatMaxDeg - (j + 0.5) * (b.LatMaxDeg - b.LatMinDeg) / size;
+                for (int i = 0; i < size; i++)
                 {
-                    double lon = b.CentreLonDeg - b.HalfLonDeg + (i + 0.5) * 2 * b.HalfLonDeg / Size;
+                    double lon = b.CentreLonDeg - b.HalfLonDeg + (i + 0.5) * 2 * b.HalfLonDeg / size;
                     var (x, y, z) = BodySurface.ToUnit(lat, lon);
                     var sample = surface.SampleAt(x, y, z, extra);
                     var (r, g, bl) = surface.Colour(sample);
-                    int o = 4 * (j * Size + i);
+                    int o = 4 * (j * size + i);
                     pixels[o] = r;
                     pixels[o + 1] = g;
                     pixels[o + 2] = bl;
                     pixels[o + 3] = 255;
-                    heights[j * Size + i] = sample.Kind is SurfaceKind.Ocean or SurfaceKind.SeaIce ? 0 : (float)Math.Max(0, sample.HeightM);
+                    heights[j * size + i] = sample.Kind is SurfaceKind.Ocean or SurfaceKind.SeaIce ? 0 : (float)Math.Max(0, sample.HeightM);
                 }
             });
             double k = ShadePerMetre * Math.Clamp(1000 / Math.Max(texelM, 1), 0.05, 1);
-            for (int j = 1; j < Size; j++)
-                for (int i = 1; i < Size; i++)
+            for (int j = 1; j < size; j++)
+                for (int i = 1; i < size; i++)
                 {
-                    double step = heights[j * Size + i] - 0.5 * (heights[(j - 1) * Size + i] + heights[j * Size + i - 1]);
+                    double step = heights[j * size + i] - 0.5 * (heights[(j - 1) * size + i] + heights[j * size + i - 1]);
                     double shade = Math.Clamp(1 + k * step, 0.75, 1.25);
-                    int o = 4 * (j * Size + i);
+                    int o = 4 * (j * size + i);
                     pixels[o] = (byte)Math.Clamp(pixels[o] * shade, 0, 255);
                     pixels[o + 1] = (byte)Math.Clamp(pixels[o + 1] * shade, 0, 255);
                     pixels[o + 2] = (byte)Math.Clamp(pixels[o + 2] * shade, 0, 255);
@@ -152,13 +166,13 @@ namespace Pulsar4X.Client.Rendering
             return pixels;
         }
 
-        static unsafe IntPtr Create(IntPtr renderer, byte[] pixels)
+        static unsafe IntPtr Create(IntPtr renderer, byte[] pixels, int size)
         {
-            var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, Size, Size);
+            var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, size, size);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = pixels)
-                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)p, Size * 4);
+                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)p, size * 4);
             SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Linear);
             SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
             return texture;

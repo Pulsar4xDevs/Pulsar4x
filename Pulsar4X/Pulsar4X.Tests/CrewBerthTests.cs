@@ -190,18 +190,19 @@ public class CrewBerthTests
         if (scenario.EndsWith("WarpTechStart"))
         {
             Assert.That(stock.Keys, Does.Contain("Crust Surveyor").And.Contain("Prospector"), "the NPC factions' designs");
-            // The crew plan table (crew, crew bunks, officer slots): bunks equal the part crew, slots 2 / 4 / 6.
-            Assert.That(stock["Cargo Courier"], Is.EqualTo((14, 14, 2)));
-            Assert.That(stock["Freighter"], Is.EqualTo((24, 24, 4)));
-            Assert.That(stock["Colony Ship"], Is.EqualTo((43, 45, 4)), "two spare bunks");
-            Assert.That(stock["Tanker"], Is.EqualTo((21, 21, 4)));
-            Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((28, 28, 4)));
-            Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((51, 51, 6)));
-            Assert.That(stock["Starship"], Is.EqualTo((6, 7, 4)));
-            Assert.That(stock["Surveyor"], Is.EqualTo((36, 36, 6)));
-            Assert.That(stock["Miner"], Is.EqualTo((16, 16, 6)));
-            Assert.That(stock["Crust Surveyor"], Is.EqualTo((17, 17, 4)));
-            Assert.That(stock["Prospector"], Is.EqualTo((15, 15, 4)));
+            // The crew plan table (crew, crew bunks, officer slots), slots 2 / 4 / 6. Since the crew sanity pass (f10d8e1ea: reactors,
+            // warp drives and sensors need fewer crew) the quarters sized to the old part crew leave spare bunks.
+            Assert.That(stock["Cargo Courier"], Is.EqualTo((8, 14, 2)));
+            Assert.That(stock["Freighter"], Is.EqualTo((18, 24, 4)));
+            Assert.That(stock["Colony Ship"], Is.EqualTo((37, 45, 4)));
+            Assert.That(stock["Tanker"], Is.EqualTo((15, 21, 4)));
+            Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((16, 28, 4)));
+            Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((39, 51, 6)));
+            Assert.That(stock["Starship"], Is.EqualTo((7, 7, 4)));
+            Assert.That(stock["Surveyor"], Is.EqualTo((33, 36, 6)));
+            Assert.That(stock["Miner"], Is.EqualTo((12, 16, 6)));
+            Assert.That(stock["Crust Surveyor"], Is.EqualTo((14, 17, 4)));
+            Assert.That(stock["Prospector"], Is.EqualTo((12, 15, 4)));
             Assert.That(stock["Sensor Sat"], Is.EqualTo((0, 0, 0)), "automated: no bridge");
         }
         else

@@ -56,7 +56,7 @@ public static class CommsBriefings
     }
 
     /// <summary>
-    /// An administrator reports how the doom asteroid's story ended: deflected, shattered or impacted (sombre).
+    /// An administrator reports how the doom asteroid's story turned: deflected, split into pieces, or impacted (sombre).
     /// Posted once per asteroid and outcome. Nothing is posted while it is still inbound.
     /// </summary>
     public static CommsMessage? DoomAsteroidOutcome(Entity faction, Entity asteroid, DateTime now)
@@ -73,12 +73,22 @@ public static class CommsBriefings
                     + $"{DoomAsteroidDamage.PredictedMissDistanceM(doom, now) / 1000:N0} km. "
                     + "Whoever put it on that course will know it failed. Well done.",
                     now, focus: asteroid, dedupeKey: key);
-            case DoomAsteroidState.Shattered:
-                return FactionComms.PostFromAdministrator(faction, CommsCategory.Event,
-                    $"{rock} shattered",
-                    $"{rock} has broken up. The pieces are too small to survive the fall, and {doom.TargetName} is safe. "
-                    + "We will see some bright meteor showers on the old impact date, and nothing worse.",
+            case DoomAsteroidState.Split:
+            {
+                var pieces = asteroid.Manager!.GetAllEntitiesWithDataBlob<DoomFragmentDB>()
+                    .Where(e => e.GetDataBlob<DoomFragmentDB>().ParentId == asteroid.Id).ToList();
+                bool cloud = asteroid.Manager.GetAllEntitiesWithDataBlob<DebrisCloudDB>().Any(e => e.GetDataBlob<DebrisCloudDB>().SplitDate == now);
+                var largest = pieces.Select(e => e.GetDataBlob<DoomsdayAsteroidDB>()).OrderByDescending(d => d.MassKg).FirstOrDefault();
+                return FactionComms.PostFromAdministrator(faction, CommsCategory.Alert,
+                    $"{rock} has split",
+                    $"{rock} has broken up into {pieces.Count} pieces big enough to track"
+                    + (largest != null ? $", the largest about {2 * largest.RadiusM:N0} m across" : "")
+                    + (cloud ? ", and a cloud of smaller debris" : "") + ". "
+                    + $"Every piece is a body of its own, and the big ones can still hit {doom.TargetName}. "
+                    + "The tracking stations are working out where each one goes; their chances of hitting will be rough for a few weeks "
+                    + "and firm up as we watch them.",
                     now, focus: asteroid, dedupeKey: key);
+            }
             case DoomAsteroidState.Impacted:
                 double energyMt = 0.5 * doom.MassKg * doom.ImpactSpeedMs * doom.ImpactSpeedMs / 4.184e15;
                 return FactionComms.PostFromAdministrator(faction, CommsCategory.Alert,

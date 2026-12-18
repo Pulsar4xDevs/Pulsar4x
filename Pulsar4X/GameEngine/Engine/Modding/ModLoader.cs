@@ -786,6 +786,9 @@ namespace Pulsar4X.Modding
                 case ModInstruction.DataType.NpcCompanySettings:
                     ApplyModGeneric<NpcCompanySettingsBlueprint>(baseData.NpcCompanySettings, mod, modNamespace);
                     break;
+                case ModInstruction.DataType.AsteroidInterior:
+                    ApplyModGeneric<AsteroidInteriorBlueprint>(baseData.AsteroidInteriors, mod, modNamespace);
+                    break;
             }
         }
 

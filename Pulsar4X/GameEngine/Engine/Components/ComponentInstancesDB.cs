@@ -186,6 +186,21 @@ namespace Pulsar4X.Datablobs
             }
         }
 
+        /// <summary>
+        /// Rebuilds <see cref="BySlot"/> from each installed component's <see cref="ComponentInstance.SlotId"/>, after they were
+        /// given new ids (a Thrumbrood body laid out again). A component with none, or a clash, gets a design-based id.
+        /// </summary>
+        internal void ReKeySlots()
+        {
+            BySlot.Clear();
+            foreach (var instance in AllComponents.Values)
+            {
+                if (instance.SlotId == null || BySlot.ContainsKey(instance.SlotId))
+                    instance.SlotId = FreeSlotId(instance.Design);
+                BySlot[instance.SlotId] = instance;
+            }
+        }
+
         /// <summary>The design-based slot id for a component that has none: "design id#n", n the lowest number free.</summary>
         internal string FreeSlotId(ComponentDesign design)
         {

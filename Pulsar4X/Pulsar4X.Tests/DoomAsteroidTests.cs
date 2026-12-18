@@ -175,11 +175,13 @@ public class DoomAsteroidTests
         Assert.That(record.TargetId, Is.EqualTo(rock.Id));
         Assert.That(record.Replay, Is.Not.Null);
         Assert.That(record.Slots.Any(s => s.HealthAfter < s.HealthBefore), Is.True);
-        Assert.That(record.Summary, Does.Contain("Whole rock (DamageSim3D AsteroidHit): Cratered"));
+        Assert.That(record.Summary, Does.Contain("Whole rock (StubAsteroidFracture, DamageSim3D AsteroidHit coupling): Cratered"));
     }
 
+    // Was AMegatonBlast_ShattersIt_WithoutTheWatchdog: since the splitting doom asteroid (2026-12-18) a split leaves tracked pieces,
+    // not a safe "shattered" rock.
     [Test]
-    public void AMegatonBlast_ShattersIt_WithoutTheWatchdog()
+    public void AMegatonContactBlast_SplitsIt_WithoutTheWatchdog()
     {
         UseRetiredSandSimSetting();
         var rock = Doom();
@@ -192,10 +194,11 @@ public class DoomAsteroidTests
 
         AskedDamageSim3D();
         Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
         Assert.That(applied.ShipDestroyed, Is.True);
-        Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Shattered));
-        Assert.That(DoomAsteroidProcessor.Impact(rock), Is.False, "a shattered rock does not hit");
+        Assert.That(rock.IsValid, Is.False, "the split rock is gone");
+        var pieces = _sys.GetAllEntitiesWithDataBlob<DoomFragmentDB>();
+        Assert.That(pieces, Is.Not.Empty, "its pieces are bodies of their own");
+        Assert.That(pieces.All(p => p.GetDataBlob<DoomFragmentDB>().RootId == rock.Id), Is.True);
     }
 
     [Test]
@@ -222,10 +225,11 @@ public class DoomAsteroidTests
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
 
         // 1 Mt 100 m off the surface: DamageSim3D's X-ray and neutron blow-off push the rock (about 15 mm/s) and leave it whole.
+        // Since the splitting doom asteroid the outcome is the fracture's (Cratered, below Q*D,eff), not DamageSim3D's "Intact".
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new BlastHit(impact, 4.184e15, 100, "nuke") });
 
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
-        Assert.That(doom.LastHitOutcome, Is.EqualTo("Intact"));
+        Assert.That(doom.LastHitOutcome, Is.EqualTo("Cratered"));
         Assert.That(doom.Integrity, Is.GreaterThan(0.9));
         Assert.That(doom.DeflectionDeltaVMs, Is.GreaterThan(5e-3));
         Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));

@@ -107,6 +107,12 @@ namespace Pulsar4X.Client
         public bool ShowHullWire = true;
         public float HullAlpha = 0.10f;
         public float ModuleAlpha = 0.55f;
+        /// <summary>Plumes job: how hard the engines fire, share of full thrust; above 0 a plume leaves each engine nozzle
+        /// (<see cref="EngineNozzles"/>), as long and bright as the thrust (<see cref="Pulsar4X.Client.Rendering.EnginePlume"/>). 0: none.</summary>
+        public float EngineThrottle;
+        /// <summary>Shuttle job: cargo shuttles to draw with the model (<see cref="Pulsar4X.Client.Rendering.CargoShuttle"/>), in its
+        /// frame; null: none.</summary>
+        public Pulsar4X.Api.Mesh3D? Shuttles;
     }
 
     /// <summary>
@@ -208,18 +214,10 @@ namespace Pulsar4X.Client
             return (min, max);
         }
 
-        public static Vector3 CategoryColour(string category) => category switch
+        /// <summary>A module's colour by its category: a ship part's from the palette the ship designer's plan shares
+        /// (<see cref="PartColours"/>, designer-fixes-1218 item 2); a colony site's facility kinds their own.</summary>
+        public static Vector3 CategoryColour(string category) => PartColours.Of(category) ?? category switch
         {
-            "Reactor" => new(0.30f, 0.80f, 1.00f),
-            "Engine" => new(0.62f, 0.48f, 1.00f),
-            "FuelTank" => new(0.25f, 0.80f, 0.35f),
-            "Magazine" => new(0.95f, 0.30f, 0.80f),
-            "Bridge" => new(0.30f, 0.55f, 1.00f),
-            "Sensor" => new(0.45f, 0.92f, 0.90f),
-            "Weapon" => new(0.82f, 0.82f, 0.82f),
-            "Cargo" => new(0.62f, 0.45f, 0.28f),
-            // Structural supports: bright, as they are thin.
-            "Structure" => new(1.00f, 0.62f, 0.15f),
             // A colony site's facility kinds (ColonyImpact.ReplayModel).
             "habitat" => new(0.95f, 0.95f, 0.85f),
             "mine" => new(0.70f, 0.55f, 0.35f),
@@ -433,7 +431,7 @@ namespace Pulsar4X.Client
 
         /// <summary>A contents block's colour: the module's category colour, its first block paler, its second towards blue (a bipropellant tank's fuel and oxidiser).</summary>
         public static Vector3 ContentsColour(Vector3 category, int contents) =>
-            contents % 2 == 1 ? Vector3.Lerp(category, Vector3.One, 0.35f) : Vector3.Lerp(category, new Vector3(0.3f, 0.6f, 1f), 0.65f);
+            contents % 2 == 1 ? PartColours.Contents(category) : Vector3.Lerp(category, new Vector3(0.3f, 0.6f, 1f), 0.65f);
 
         /// <summary>Feature edges of the hull (creases and open edges), worked out once per model.</summary>
         public IReadOnlyList<(Vector3 A, Vector3 B)> FeatureEdges(ReplayModel3D model)
@@ -519,6 +517,8 @@ namespace Pulsar4X.Client
             }
 
             FrameStages.Add("xray.modules", stage);
+            AddPlumes(model, cam, opt.EngineThrottle);
+            AddShuttles(opt.Shuttles, cam);
             stage = System.Diagnostics.Stopwatch.GetTimestamp();
             SortFarToNear();
             FrameStages.Add("xray.sort", stage);
@@ -695,6 +695,68 @@ namespace Pulsar4X.Client
         /// Painter's order: farthest first, and equal depths keep their build order (a LINQ sort was most of a frame; a keyed
         /// Array.Sort still 2 ms for the Truman).
         /// </summary>
+        // The engines' plumes of the last model and throttle (Build is called every frame the view changes).
+        ReplayModel3D? _plumeModel;
+        float _plumeThrottle;
+        Pulsar4X.Api.Mesh3D? _plumes;
+
+        /// <summary>The engine plumes for <paramref name="throttle"/> (none at 0): self-lit, see-through, both faces drawn.</summary>
+        void AddPlumes(ReplayModel3D model, XRayCamera cam, float throttle)
+        {
+            if (!(throttle > 0))
+                return;
+            if (!ReferenceEquals(_plumeModel, model) || _plumeThrottle != throttle)
+            {
+                _plumeModel = model;
+                _plumeThrottle = throttle;
+                _plumes = Pulsar4X.Client.Rendering.EnginePlume.PlumesOnly(EngineNozzles.Of(model), throttle);
+            }
+            if (_plumes == null)
+                return;
+            float glow = (float)Pulsar4X.Client.Rendering.EnginePlume.Glow(throttle);
+            uint core = Rgba(1f, 0.93f, 0.72f, 0.75f * glow), outer = Rgba(1f, 0.55f, 0.18f, 0.45f * glow);
+            var p = _plumes.Points;
+            var t = _plumes.Triangles;
+            for (int k = 0; k < _plumes.TriangleCount; k++)
+            {
+                int i = t[3 * k], j = t[3 * k + 1], l = t[3 * k + 2];
+                if (!cam.Project(new Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]), out var a, out float da)
+                    || !cam.Project(new Vector3(p[3 * j], p[3 * j + 1], p[3 * j + 2]), out var b, out float db)
+                    || !cam.Project(new Vector3(p[3 * l], p[3 * l + 1], p[3 * l + 2]), out var c, out float dc))
+                    continue;
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, _plumes.Parts[k] == Pulsar4X.Client.Rendering.EnginePlume.PlumeCore ? core : outer, da, db, dc));
+            }
+        }
+
+        /// <summary>The cargo shuttles in <paramref name="shuttles"/>: opaque, lit like the modules; their engines' glow self-lit.</summary>
+        void AddShuttles(Pulsar4X.Api.Mesh3D? shuttles, XRayCamera cam)
+        {
+            if (shuttles == null)
+                return;
+            var p = shuttles.Points;
+            var t = shuttles.Triangles;
+            var n = shuttles.Normals;
+            for (int k = 0; k < shuttles.TriangleCount; k++)
+            {
+                int i = t[3 * k], j = t[3 * k + 1], l = t[3 * k + 2];
+                if (!cam.Project(new Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]), out var a, out float da)
+                    || !cam.Project(new Vector3(p[3 * j], p[3 * j + 1], p[3 * j + 2]), out var b, out float db)
+                    || !cam.Project(new Vector3(p[3 * l], p[3 * l + 1], p[3 * l + 2]), out var c, out float dc))
+                    continue;
+                byte part = shuttles.Parts[k];
+                uint col;
+                if (part == Pulsar4X.Client.Rendering.CargoShuttle.Glow)
+                    col = Rgba(0.75f, 0.9f, 1f, 0.8f);
+                else
+                {
+                    var (r, g, bl) = Pulsar4X.Client.Rendering.CargoShuttle.Colour(part);
+                    float sh = 0.45f + 0.55f * MathF.Max(0, Vector3.Dot(new Vector3(n[3 * k], n[3 * k + 1], n[3 * k + 2]), Light));
+                    col = Rgba(r * sh, g * sh, bl * sh, 1f);
+                }
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, col, da, db, dc));
+            }
+        }
+
         void SortFarToNear()
         {
             int n = _tris.Count;

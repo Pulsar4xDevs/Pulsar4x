@@ -340,9 +340,13 @@ namespace Pulsar4X.Client.Rendering
                 var shipView = entity.GetView<ShipView>()!;
                 var outline = shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray();
                 int shipId = entity.Id;
+                var shuttles = entity.GetView<CargoShuttleView>();
                 AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
                     shipView.ExternalParts, shipView.ArmorBreaches,
-                    outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light));
+                    outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
+                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0,
+                    shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
+                    () => _state.GameClient?.Galaxy.Time.GameDateTime));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
@@ -366,6 +370,13 @@ namespace Pulsar4X.Client.Rendering
             if (entity.GetView<KineticSalvoView>() is { } salvo && entity.HasView<PositionView>())
             {
                 _entityIcons.TryAdd(entity.Id, new KineticSalvoIcon(position, salvo, TrueScaleOutline.Tint(entity.Relation)));
+            }
+
+            // A doom asteroid's debris cloud: a faint disc as wide as the cloud now is, with its label.
+            if (entity.GetView<DebrisCloudView>() is { } cloud && entity.HasView<PositionView>())
+            {
+                AddEntityIcon(entity, new DebrisCloudIcon(position,
+                    () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time.GameDateTime ?? cloud.SplitDate), cloud.EarthShare));
             }
 
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
@@ -685,7 +696,8 @@ namespace Pulsar4X.Client.Rendering
             // Lines in the plane behind the biggest sphere are those drawn above its centre on screen: inside the box over its
             // upper half they go before it (it covers them), everywhere else after it.
             bool split = big != null && bigR >= MapLod.BodyDiscMinPx;
-            var behind = split ? ClipBox(big!.ViewScreenPos.X - bigR, big.ViewScreenPos.Y - bigR, 2 * bigR, bigR) : default;
+            var bigAt = split ? _camera.ViewCoordinateV2_m(big!.WorldPosition_m) : default;
+            var behind = split ? ClipBox(bigAt.X - bigR, bigAt.Y - bigR, 2 * bigR, bigR) : default;
             s_PerfMarkDrawMoveIcons.Begin();
             if (split && behind.W > 0 && behind.H > 0)
             {
@@ -714,7 +726,8 @@ namespace Pulsar4X.Client.Rendering
         bool OnScreen(Icon icon, double r)
         {
             var v = _camera.ViewPortSize;
-            var p = icon.ViewScreenPos;
+            // In double: ViewScreenPos saturates at int range, which put a far star's huge disc on screen at close zoom.
+            var p = _camera.ViewCoordinateV2_m(icon.WorldPosition_m);
             return p.X + r >= 0 && p.Y + r >= 0 && p.X - r <= v.X && p.Y - r <= v.Y;
         }
 

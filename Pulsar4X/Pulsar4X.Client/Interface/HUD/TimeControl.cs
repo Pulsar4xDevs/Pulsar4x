@@ -131,6 +131,8 @@ namespace Pulsar4X.Client
             if (isPaused)
                 DisplayPauseReason();
 
+            DisplayStepProgress(time, currenttime, isPaused, isStopping);
+
             //When the submenu is expanded allow the user to adjust time frequency
             if (_expanded)
             {
@@ -223,6 +225,55 @@ namespace Pulsar4X.Client
                 _ => _freqTimeSpanValue,
             };
         }
+
+        // A long step (an hour of a big fight) moves the date only when the whole step is done, so
+        // without this the clock looks frozen. Once the date has not moved for StepBusyAfter while
+        // time runs, a second row shows how far the focused system has got through the step (its own
+        // sub-step clock, pushed by the server) and how long the step has taken so far.
+        void DisplayStepProgress(TimeState? time, DateTime globalDate, bool isPaused, bool isStopping)
+        {
+            if (isPaused || time == null)
+            {
+                _stepClock.Reset();
+                return;
+            }
+            if (globalDate != _stepStartDate || !_stepClock.IsRunning)
+            {
+                _stepStartDate = globalDate;
+                _stepClock.Restart();
+            }
+            if (_stepClock.Elapsed < StepBusyAfter)
+                return;
+
+            string waited = TransferWindowUi.FormatDuration(_stepClock.Elapsed);
+            var systemDate = _uiState.SelectedSystemTime;
+            string text;
+            float fraction;
+            if (systemDate > globalDate && time.TickLength > TimeSpan.Zero)
+            {
+                var done = systemDate - globalDate;
+                fraction = (float)Math.Clamp(done / time.TickLength, 0, 1);
+                text = $"Processing: {TransferWindowUi.FormatDuration(done)} of {TransferWindowUi.FormatDuration(time.TickLength)} ({waited})";
+            }
+            else if (_stepClock.Elapsed >= time.TickFrequency + StepBusyAfter)
+            {
+                // The focused system is not ahead of the date (another system is still working, or none is focused): busy,
+                // amount unknown. Before the tick interval has passed, the clock may just be waiting for its next tick.
+                fraction = 0;
+                text = $"Processing a {TransferWindowUi.FormatDuration(time.TickLength)} step ({waited})";
+            }
+            else
+                return;
+            if (isStopping)
+                text += ", pausing when it ends";
+            ImGui.ProgressBar(fraction, new Vector2(Math.Max(ImGui.CalcTextSize(text).X + 16, 260), 0), text);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The date moves when the whole step is done. A big fight takes longer to process;\na shorter step shows the date moving more often.");
+        }
+
+        static readonly TimeSpan StepBusyAfter = TimeSpan.FromSeconds(0.5);
+        readonly System.Diagnostics.Stopwatch _stepClock = new();
+        DateTime _stepStartDate;
 
         // "Paused: Warp exited — Endeavour arrived at Mars (and 2 more)". A plain player pause has
         // no reason and shows just "Paused". Clicking selects the entity and opens the log.

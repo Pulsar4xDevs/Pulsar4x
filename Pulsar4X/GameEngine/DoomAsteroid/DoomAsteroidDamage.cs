@@ -8,18 +8,23 @@ using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.DoomAsteroid.Fracture;
+using Pulsar4X.Orbits;
 using DamageSim3D.Core.Bodies;
+using BodySpec = DamageSim3D.Core.Bodies.BodySpec;
+using BodyStructure = DamageSim3D.Core.Bodies.BodyStructure;
 
 namespace Pulsar4X.DoomAsteroid;
 
 /// <summary>
 /// Weapon hits on a doom asteroid. Each hit is resolved twice:
 /// <list type="bullet">
-/// <item>the whole rock: DamageSim3D's body scene (<see cref="AsteroidHit"/>, called directly through the vendored
-/// DamageSim3D.Core.dll) for each hit as it was fired, on the rock as it now is (<see cref="BodyOf"/>, <see cref="HitOf"/>). It gives
-/// the mass lost for good (escaping ejecta, blow-off, or the disruption law's share), the energy coupled into the rock (counted
-/// against Q*D × mass, <see cref="DoomsdayAsteroidDB.Integrity"/>; at 0 it is shattered) and the speed change (β and the ejecta
-/// recoil included); enough of it, early enough, makes it miss (<see cref="PredictedMissDistanceM"/>);</item>
+/// <item>the whole rock (<see cref="ApplyToRock"/>): each kinetic or nuclear hit as it was fired goes through the fracture
+/// (<see cref="AsteroidSplit"/>, the stub until DamageSim3D's is vendored) with the rock's interior; its coupling is DamageSim3D's
+/// <see cref="AsteroidHit"/> unchanged (stand-off nukes couple about 1%). Below Q*D,eff it craters: the mass lost, the speed change
+/// (enough of it, early enough, makes it miss: <see cref="PredictedMissDistanceM"/>). At or above it the rock splits into tracked
+/// pieces and a debris cloud (<see cref="DoomSplit"/>); there is no "shattered = safe". Chemical blasts and beams only crater
+/// (<see cref="HitOf"/>);</item>
 /// <item>the impact site: <see cref="DamageService.ResolveBody"/> (the settings engine, DamageSim3D) on the asteroid's impact-site scene
 /// (<see cref="AsteroidSceneBuilder"/>), which gives the crater picture, the Hit Replay (its summary carries the whole rock's line) and
 /// the alien core's slot. Its damage does not change the rock (the site is a 32 m cut of a 1 km rock).</item>
@@ -56,67 +61,169 @@ public static class DoomAsteroidDamage
 
     /// <summary>
     /// Resolves <paramref name="events"/> (ship frame of the asteroid, as weapons build them) on <paramref name="asteroid"/>
-    /// and updates its <see cref="DoomsdayAsteroidDB"/>. <see cref="DamageApplication.ShipDestroyed"/> is true when it shattered.
-    /// A rock that already hit or shattered takes nothing.
+    /// and updates its <see cref="DoomsdayAsteroidDB"/>. A hit at or above its Q*D,eff splits it (<see cref="DoomSplit"/>): its
+    /// pieces and debris cloud take over, the rest of the batch falls on the largest piece, the asteroid entity is removed and
+    /// <see cref="DamageApplication.ShipDestroyed"/> is true. The original rock's hits also go to its impact-site scene (the crater
+    /// picture, the Hit Replay, the alien core); a piece has no site. A rock that already hit or split takes nothing.
     /// </summary>
     public static DamageApplication Apply(Entity asteroid, IReadOnlyList<DamageEvent> events, Entity? attacker = null, string? source = null)
     {
         var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
-        if (events.Count == 0 || doom.State is DoomAsteroidState.Shattered or DoomAsteroidState.Impacted)
-            return new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, doom.State == DoomAsteroidState.Shattered);
+        if (events.Count == 0 || doom.State is DoomAsteroidState.Split or DoomAsteroidState.Impacted)
+            return new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, doom.State == DoomAsteroidState.Split);
 
         var game = asteroid.Manager.Game;
-        var scene = AsteroidSceneBuilder.Build(game.StartingGameData);
-        var siteEvents = events.Select(AsteroidSceneBuilder.ToSiteFrame).ToList();
-        bool capture = game.Damage.ShouldCaptureReplay(asteroid) || (attacker != null && attacker.IsValid && game.Damage.ShouldCaptureReplay(attacker));
-        string name = asteroid.GetDefaultName();
-        string what = source ?? "weapons";
-        string? from = attacker != null && attacker.IsValid ? attacker.GetDefaultName() : null;
-        var saved = doom.EngineBlob == null
-            ? null
-            : new ShipDamageState(doom.BlobEngineId, doom.BlobEngineVersion, doom.BlobSceneHash, doom.BlobEngineId, doom.SceneHealth, doom.EngineBlob, doom.BlobSchema);
-
         var stateBefore = doom.State;
         bool coreBefore = doom.AlienCoreDestroyed;
         // The whole rock first: its line goes into the site's Hit Replay.
-        string rock = ApplyToRock(doom, events, asteroid.StarSysDateTime);
-        var outcome = game.Damage.ResolveBody(new BodyDamageRequest(scene, new Dictionary<string, float>(doom.SceneHealth), saved, siteEvents,
-            unchecked((ulong)asteroid.Manager.RNG.NextInt64()), asteroid.StarSysDateTime, asteroid.Id, name, asteroid.FactionOwnerID, capture,
-            from == null ? $"Hit by {what}" : $"Hit by {what} from {from}", AsteroidSceneBuilder.SlotName)
+        var rockHit = ApplyToRock(asteroid, doom, events, asteroid.StarSysDateTime);
+        DamageApplication applied;
+        if (asteroid.HasDataBlob<DoomFragmentDB>())
+            applied = new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, doom.State == DoomAsteroidState.Split);
+        else
         {
-            DecorateReplay = record => record with { Summary = $"{record.Summary}. {rock}" },
-        });
-
-        var applied = ApplyResult(doom, outcome);
-        Announce(asteroid, doom, attacker, stateBefore, coreBefore);
+            var scene = AsteroidSceneBuilder.Build(game.StartingGameData);
+            var siteEvents = events.Select(AsteroidSceneBuilder.ToSiteFrame).ToList();
+            bool capture = game.Damage.ShouldCaptureReplay(asteroid) || (attacker != null && attacker.IsValid && game.Damage.ShouldCaptureReplay(attacker));
+            string name = asteroid.GetDefaultName();
+            string what = source ?? "weapons";
+            string? from = attacker != null && attacker.IsValid ? attacker.GetDefaultName() : null;
+            var saved = doom.EngineBlob == null
+                ? null
+                : new ShipDamageState(doom.BlobEngineId, doom.BlobEngineVersion, doom.BlobSceneHash, doom.BlobEngineId, doom.SceneHealth, doom.EngineBlob, doom.BlobSchema);
+            var outcome = game.Damage.ResolveBody(new BodyDamageRequest(scene, new Dictionary<string, float>(doom.SceneHealth), saved, siteEvents,
+                unchecked((ulong)asteroid.Manager.RNG.NextInt64()), asteroid.StarSysDateTime, asteroid.Id, name, asteroid.FactionOwnerID, capture,
+                from == null ? $"Hit by {what}" : $"Hit by {what} from {from}", AsteroidSceneBuilder.SlotName)
+            {
+                DecorateReplay = record => record with { Summary = $"{record.Summary}. {rockHit.Line}" },
+            });
+            applied = ApplyResult(doom, outcome);
+        }
+        Announce(asteroid, doom, attacker, stateBefore, coreBefore, rockHit.Split);
+        if (rockHit.Split != null)
+        {
+            // The rest of the batch lands on the largest piece; the split rock itself is gone.
+            var largest = rockHit.Split.Pieces.FirstOrDefault();
+            if (largest != null && rockHit.Rest.Count > 0)
+                Apply(largest, rockHit.Rest, attacker, source);
+            asteroid.Destroy();
+        }
         return applied;
     }
 
+    /// <summary>What <see cref="ApplyToRock"/> did: the Hit Replay line, the split (null when it held) and the hits after the split.</summary>
+    public sealed record RockHit(string Line, DoomSplitOutcome? Split, IReadOnlyList<DamageEvent> Rest);
+
     /// <summary>
-    /// Each of <paramref name="events"/> (the hits as fired: their whole energy and momentum) through <see cref="AsteroidHit"/> on the
-    /// whole rock as it now is (<see cref="BodyOf"/>, <see cref="HitOf"/>): the mass lost, the energy coupled, the speed change, the
-    /// outcome, and the new state. Touches no entity. Returns a line for the Hit Replay ("Whole rock: Cratered, 386 t lost, ...").
+    /// Each of <paramref name="events"/> (the hits as fired) on the whole rock as it now is. A kinetic or nuclear hit goes through the
+    /// fracture (<see cref="AsteroidSplit"/>, with the rock's interior, <see cref="ImpulseOf"/>); a chemical blast or a beam through
+    /// DamageSim3D's <see cref="AsteroidHit"/> directly (<see cref="HitOf"/>), which only craters and pushes. A crater takes the mass lost,
+    /// adds the energy and the push (enough of it, early enough, makes it miss: <see cref="PredictedMissDistanceM"/>) and resets its
+    /// tracking. A split hit splits it (<see cref="DoomSplit.Spawn"/>) and stops: the events after it come back in <see cref="RockHit.Rest"/>.
+    /// Returns a line for the Hit Replay ("Whole rock: Cratered, 386 t lost, ...").
     /// </summary>
-    public static string ApplyToRock(DoomsdayAsteroidDB doom, IReadOnlyList<DamageEvent> events, DateTime at)
+    public static RockHit ApplyToRock(Entity asteroid, DoomsdayAsteroidDB doom, IReadOnlyList<DamageEvent> events, DateTime at)
     {
+        var game = asteroid.Manager?.Game;
+        var settings = AsteroidInteriorGenerator.Settings(game);
+        var interior = asteroid.TryGetDataBlob<AsteroidInteriorDB>(out var inside) ? inside.ToSplitInterior() : new AsteroidInterior();
         double lost = 0, dv = 0, ratio = 0;
-        foreach (var e in events)
+        DoomSplitOutcome? split = null;
+        var rest = new List<DamageEvent>();
+        for (int i = 0; i < events.Count; i++)
         {
-            if (doom.MassKg <= 0 || HitOf(e) is not { } hit)
+            var e = events[i];
+            if (split != null)
+            {
+                rest.Add(e);
                 continue;
-            var r = AsteroidHit.Resolve(BodyOf(doom), hit);
-            doom.DeliveredEnergyJ += r.CoupledEnergyJ;
-            doom.DeflectionDeltaVMs += r.DeltaVMagnitudeMs;
-            doom.MassKg = Math.Max(0, doom.MassKg - r.MassLostKg);
-            doom.LastHitOutcome = r.Outcome.ToString();
-            lost += r.MassLostKg;
-            dv += r.DeltaVMagnitudeMs;
-            ratio = Math.Max(ratio, r.DisruptionRatio);
+            }
+            if (doom.MassKg <= 0)
+                continue;
+            double hitDv, hitLost;
+            if (ImpulseOf(e, doom) is { } impulse)
+            {
+                var body = BodyOf(doom);
+                ulong root = game != null ? SeedTree.Root(game.Settings.MasterSeed) : 0;
+                var result = AsteroidSplit.Split(new AsteroidSplitInput
+                {
+                    Body = new Fracture.BodySpec { MassKg = doom.MassKg, RadiusM = body.EquivalentRadiusM, BulkDensityKgM3 = body.BulkDensityKgM3 },
+                    Interior = interior,
+                    Impulse = impulse,
+                    Options = AsteroidInteriorGenerator.Options(settings),
+                    Seed = SeedTree.ToInt(SeedTree.Derive(SeedTree.Derive(root, "asteroid-split", asteroid.Id), "hit", doom.HitCount * 1024L + i)),
+                });
+                doom.DeliveredEnergyJ += result.CoupledEnergyJ;
+                doom.LastHitOutcome = result.Outcome.ToString();
+                ratio = Math.Max(ratio, result.QStarEffJKg > 0 ? result.QJKg / result.QStarEffJKg : 0);
+                if (result.Outcome == SplitOutcome.Split && asteroid.HasDataBlob<OrbitDB>())
+                {
+                    split = DoomSplit.Spawn(asteroid, result, at);
+                    lost += doom.MassKg;
+                    continue;
+                }
+                hitDv = Math.Sqrt(result.DeltaVX * result.DeltaVX + result.DeltaVY * result.DeltaVY + result.DeltaVZ * result.DeltaVZ);
+                hitLost = result.Debris.TotalMassKg;
+            }
+            else if (HitOf(e) is { } hit)
+            {
+                var r = AsteroidHit.Resolve(BodyOf(doom), hit);
+                doom.DeliveredEnergyJ += r.CoupledEnergyJ;
+                doom.LastHitOutcome = r.Outcome.ToString();
+                ratio = Math.Max(ratio, r.DisruptionRatio);
+                hitDv = r.DeltaVMagnitudeMs;
+                hitLost = r.MassLostKg;
+            }
+            else
+                continue;
+            doom.DeflectionDeltaVMs += hitDv;
+            doom.MassKg = Math.Max(0, doom.MassKg - hitLost);
+            lost += hitLost;
+            dv += hitDv;
+            DoomTracking.Reset(doom, hitDv, at, settings);
         }
         doom.HitCount++;
         UpdateState(doom, at);
-        return FormattableString.Invariant(
-            $"Whole rock (DamageSim3D AsteroidHit): {doom.LastHitOutcome}, {lost / 1000:G3} t lost, Δv {dv * 1000:G3} mm/s, Q/Q*D {ratio:G3}; integrity {doom.Integrity:P2}, {doom.State}");
+        string state = split != null
+            ? $"split into {split.Pieces.Count} tracked pieces" + (split.Cloud != null ? " and a debris cloud" : "")
+            : doom.State.ToString();
+        return new RockHit(FormattableString.Invariant(
+            $"Whole rock ({AsteroidSplit.Engine.GetType().Name}, DamageSim3D AsteroidHit coupling): {doom.LastHitOutcome}, {lost / 1000:G3} t lost, Δv {dv * 1000:G3} mm/s, Q/Q*D {ratio:G3}; integrity {doom.Integrity:P2}, {state}"),
+            split, rest);
+    }
+
+    /// <summary>
+    /// <paramref name="e"/> as the fracture's impulse, head-on (the push counts along the track, as the miss distance assumes): a
+    /// round as a kinetic impactor (a missile's filler as <see cref="ImpulseSpec.YieldJ"/>), a nuclear blast (<see cref="NuclearFromJ"/>)
+    /// at its stand-off, at contact, or buried (a negative stand-off). Null for a chemical blast, a beam, or a hit that brings nothing:
+    /// those go through <see cref="HitOf"/>.
+    /// </summary>
+    public static ImpulseSpec? ImpulseOf(DamageEvent e, DoomsdayAsteroidDB doom)
+    {
+        double radius = BodyOf(doom).EquivalentRadiusM;
+        switch (e)
+        {
+            case KineticHit k:
+            {
+                double speed = k.RelativeVelocityMs.Length;
+                if (!(k.MassKg > 0) || !(speed > 0))
+                    return null;
+                return new ImpulseSpec
+                {
+                    Kind = ImpulseKind.Kinetic, ImpactorMassKg = k.MassKg, ImpactorSpeedMS = speed,
+                    YieldJ = k.InternalBurst is { } burst && burst.EnergyJ > 0 ? burst.EnergyJ : 0,
+                    HitX = radius, DirX = -1,
+                };
+            }
+            case BlastHit b when b.YieldJ >= NuclearFromJ:
+                return new ImpulseSpec
+                {
+                    Kind = b.StandoffM > 0 ? ImpulseKind.NuclearStandOff : b.StandoffM < 0 ? ImpulseKind.NuclearBuried : ImpulseKind.NuclearContact,
+                    YieldJ = b.YieldJ, BurstDistanceM = b.StandoffM, HitX = radius + Math.Max(0, b.StandoffM), DirX = -1,
+                };
+            default:
+                return null;
+        }
     }
 
     /// <summary>
@@ -154,7 +261,7 @@ public static class DoomAsteroidDamage
             doom.EngineBlob = null;
         }
 
-        return new DamageApplication(result, damaged, 0, destroyed, doom.State == DoomAsteroidState.Shattered);
+        return new DamageApplication(result, damaged, 0, destroyed, doom.State == DoomAsteroidState.Split);
     }
 
     /// <summary>
@@ -203,29 +310,28 @@ public static class DoomAsteroidDamage
         }
     }
 
-    /// <summary>How far the rock now passes from the target's centre, m: 3 Δv × the time left (0 at or after impact).</summary>
+    /// <summary>
+    /// How far the rock now passes from the target's centre, m: its orbit's own miss (<see cref="DoomsdayAsteroidDB.BaseMissM"/>: 0 for
+    /// the rock aimed at the target, a piece's closest approach) plus 3 Δv × the time left for the pushes since (none at or after impact).
+    /// </summary>
     public static double PredictedMissDistanceM(DoomsdayAsteroidDB doom, DateTime at)
     {
         double secondsLeft = Math.Max(0, (doom.PredictedImpactDate - at).TotalSeconds);
-        return AlongTrackFactor * doom.DeflectionDeltaVMs * secondsLeft;
+        return doom.BaseMissM + AlongTrackFactor * doom.DeflectionDeltaVMs * secondsLeft;
     }
 
-    /// <summary>Shattered at no integrity, else deflected once the predicted miss clears the target.</summary>
+    /// <summary>Deflected once the predicted miss clears the target (a split is <see cref="DoomSplit"/>'s).</summary>
     static void UpdateState(DoomsdayAsteroidDB doom, DateTime at)
     {
-        if (doom.State is DoomAsteroidState.Shattered or DoomAsteroidState.Impacted)
+        if (doom.State != DoomAsteroidState.Inbound)
             return;
-        if (doom.Integrity <= DoomsdayAsteroidDB.ShatterIntegrity)
-        {
-            doom.State = DoomAsteroidState.Shattered;
-            return;
-        }
         double needM = MissRadiusFactor * TargetRadiusM(doom);
-        if (doom.State == DoomAsteroidState.Inbound && needM > 0 && PredictedMissDistanceM(doom, at) >= needM)
+        if (needM > 0 && PredictedMissDistanceM(doom, at) >= needM)
             doom.State = DoomAsteroidState.Deflected;
     }
 
-    static double TargetRadiusM(DoomsdayAsteroidDB doom)
+    /// <summary>The radius of <paramref name="doom"/>'s target, m; Earth's when the target cannot be found.</summary>
+    public static double TargetRadiusM(DoomsdayAsteroidDB doom)
     {
         var owner = doom.OwningEntity;
         if (owner != null && owner.IsValid && owner.Manager.TryGetEntityById(doom.TargetBodyId, out var target)
@@ -234,8 +340,8 @@ public static class DoomAsteroidDamage
         return 6.371e6;
     }
 
-    /// <summary>Tells the game log what this batch changed: the alien core gone, the rock shattered or deflected.</summary>
-    static void Announce(Entity asteroid, DoomsdayAsteroidDB doom, Entity? attacker, DoomAsteroidState stateBefore, bool coreBefore)
+    /// <summary>Tells the game log what this batch changed: the alien core gone, the rock split or deflected.</summary>
+    static void Announce(Entity asteroid, DoomsdayAsteroidDB doom, Entity? attacker, DoomAsteroidState stateBefore, bool coreBefore, DoomSplitOutcome? split)
     {
         int? faction = attacker != null && attacker.IsValid ? attacker.FactionOwnerID : null;
         var at = asteroid.StarSysDateTime;
@@ -246,8 +352,8 @@ public static class DoomAsteroidDamage
             events.Publish(Event.Create(EventType.AlienTechDiscovered, at, $"{doom.AlienDeviceName} inside {name} destroyed", faction, system, asteroid.Id));
         if (doom.State == stateBefore)
             return;
-        if (doom.State == DoomAsteroidState.Shattered)
-            events.Publish(Event.Create(EventType.DoomAsteroidAverted, at, $"{name} shattered: {doom.TargetName} is safe", faction, system, asteroid.Id));
+        if (doom.State == DoomAsteroidState.Split && split != null)
+            events.Publish(Event.Create(EventType.DoomAsteroidSplit, at, DoomAsteroidComms.SplitText(asteroid, doom, split, at), faction, system, asteroid.Id));
         else if (doom.State == DoomAsteroidState.Deflected)
             events.Publish(Event.Create(EventType.DoomAsteroidAverted, at,
                 $"{name} deflected: it will miss {doom.TargetName} by {PredictedMissDistanceM(doom, at) / 1000:N0} km", faction, system, asteroid.Id));

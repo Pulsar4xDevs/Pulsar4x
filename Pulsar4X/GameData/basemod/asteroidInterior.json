@@ -1,0 +1,75 @@
+[
+  {
+    "Type": "AsteroidInterior",
+    "Payload": {
+      "UniqueID": "asteroid-interior",
+      "Materials": [
+        { "Material": "Stony", "MineralId": "regolith", "PartMatId": "rock", "Accessibility": 0.8, "DensityKgM3": 0 },
+        { "Material": "Rubble", "MineralId": "regolith", "PartMatId": "rock", "Accessibility": 0.8, "DensityKgM3": 0 },
+        { "Material": "Ice", "MineralId": "water", "PartMatId": "water", "Accessibility": 0.4, "DensityKgM3": 1000 },
+        { "Material": "Iron", "MineralId": "iron", "PartMatId": "iron", "Accessibility": 0.5, "DensityKgM3": 7800 },
+        { "Material": "Void", "MineralId": "", "PartMatId": "", "Accessibility": 0, "DensityKgM3": 0 }
+      ],
+      "Classes": [
+        {
+          "Class": "Stony",
+          "Weight": 0.75,
+          "Shares": {
+            "Stony": { "Min": 0.7, "Max": 0.9 },
+            "Ice": { "Min": 0.0, "Max": 0.1 },
+            "Iron": { "Min": 0.03, "Max": 0.15 },
+            "Void": { "Min": 0.02, "Max": 0.1 }
+          }
+        },
+        {
+          "Class": "Ice",
+          "Weight": 0.15,
+          "Shares": {
+            "Ice": { "Min": 0.45, "Max": 0.7 },
+            "Stony": { "Min": 0.2, "Max": 0.45 },
+            "Iron": { "Min": 0.0, "Max": 0.05 },
+            "Void": { "Min": 0.03, "Max": 0.12 }
+          }
+        },
+        {
+          "Class": "Iron",
+          "Weight": 0.10,
+          "Shares": {
+            "Iron": { "Min": 0.5, "Max": 0.85 },
+            "Stony": { "Min": 0.1, "Max": 0.45 },
+            "Ice": { "Min": 0.0, "Max": 0.02 },
+            "Void": { "Min": 0.0, "Max": 0.05 }
+          }
+        }
+      ],
+      "RubblePileChance": 0.7,
+      "Veins": { "MinCount": 0, "MaxCount": 4, "MinSize": 0.01, "MaxSize": 0.06, "MinStrength": 1.0, "MaxStrength": 1.5 },
+      "IcePockets": { "MinCount": 0, "MaxCount": 3, "MinSize": 0.03, "MaxSize": 0.12, "MinStrength": 0.3, "MaxStrength": 0.6 },
+      "Voids": { "MinCount": 0, "MaxCount": 3, "MinSize": 0.03, "MaxSize": 0.1, "MinStrength": 0.0, "MaxStrength": 0.0 },
+      "Seams": { "MinCount": 0, "MaxCount": 2, "MinSize": 0.4, "MaxSize": 0.9, "MinStrength": 0.2, "MaxStrength": 0.6 },
+      "QStarDStonyJKg": 250,
+      "QStarDIcyJKg": 115,
+      "QStarDIronJKg": 250,
+      "RubbleFactor": 1.5,
+      "SeamFactor": 0.7,
+      "MonolithFactor": 1.0,
+      "PowerLawExponent": -2.5,
+      "LargestPieceFloor": 0.05,
+      "CutoffStonyM": 10,
+      "CutoffIcyM": 20,
+      "CutoffIronM": 5,
+      "MaxFragmentsPerSplit": 20,
+      "MaxTrackedPieces": 40,
+      "DispersalCapMS": 50,
+      "ReaccumulateBelowEscape": true,
+      "CloudCaptureRadiusFactor": 1.1,
+      "ShowerCapDiameterM": 10,
+      "ShowerCapDensityKgM3": 3000,
+      "MinCloudMassKg": 1000000,
+      "InitialMissUncertaintyM": 200000000,
+      "MissUncertaintyFloorM": 200000,
+      "FirmUpDays": 30,
+      "MissedPieceRemovalYears": 5
+    }
+  }
+]

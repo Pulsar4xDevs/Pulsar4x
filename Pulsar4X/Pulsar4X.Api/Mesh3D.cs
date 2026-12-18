@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Pulsar4X.Api;
 
 /// <summary>
@@ -20,4 +22,31 @@ public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte H
 {
     /// <summary>The part of a hull triangle.</summary>
     public const byte Hull = 255;
+
+    /// <summary>
+    /// The exhaust nozzles of the design's engines, ship frame like the meshes: where each plume leaves and which way it points.
+    /// Empty when the design has none. The map draws a plume from each while the engines fire.
+    /// </summary>
+    public IReadOnlyList<EngineNozzle> Nozzles { get; init; } = System.Array.Empty<EngineNozzle>();
+
+    /// <summary>
+    /// The design's shuttlebays, ship frame like the meshes. Empty when it has none. The map's cargo shuttles leave and come back
+    /// through their doors while the ship moves cargo.
+    /// </summary>
+    public IReadOnlyList<ShuttleBay> ShuttleBays { get; init; } = System.Array.Empty<ShuttleBay>();
 }
+
+/// <summary>
+/// A shuttlebay laid across the ship (a door on each side), in a model's frame (metres): the bay's centre
+/// (<paramref name="X"/>, <paramref name="Y"/>, <paramref name="Z"/>), its length along the ship, width across it and height,
+/// <paramref name="DoorY"/> the hull's outer face beside it (|Y| of the doors), its volume (m³) and its design's transfer rate (kg/s).
+/// </summary>
+public sealed record ShuttleBay(double X, double Y, double Z, double LengthM, double WidthM, double HeightM, double DoorY, double VolumeM3,
+    double RateKgS);
+
+/// <summary>
+/// One engine's exhaust nozzle, in a model's frame (metres): the centre of its lip (<paramref name="X"/>, <paramref name="Y"/>,
+/// <paramref name="Z"/>), the unit direction the exhaust leaves along (<paramref name="AftX"/>, <paramref name="AftY"/>,
+/// <paramref name="AftZ"/>, away from the ship), and the lip's radius.
+/// </summary>
+public sealed record EngineNozzle(double X, double Y, double Z, double AftX, double AftY, double AftZ, double RadiusM);

@@ -80,7 +80,7 @@ public class ShipDesignSaveLayoutTests : ApiTestBase
         var session = Connect();
         var (componentId, armorId) = SetUpDesignData(session);
         var parts = new[] { new ShipComponentCount(componentId, 1) };
-        string slotId = ShipFactory.SlotIdFor(0, 0, Info(session).ComponentDesigns[componentId]);
+        string slotId = ShipFactory.SlotIdFor(new[] { (Info(session).ComponentDesigns[componentId], 1) }, 0, 0);
 
         SaveShipDesignCommand With(ShipLayoutPin pin) => new(session.FactionId, null, "Bad Pins", parts, armorId, 3, false, LayoutPins: new[] { pin });
         Assert.That(_server.SubmitCommand(session, With(new ShipLayoutPin("r9.9:nothing", 0, 0, 0))).Accepted, Is.False);

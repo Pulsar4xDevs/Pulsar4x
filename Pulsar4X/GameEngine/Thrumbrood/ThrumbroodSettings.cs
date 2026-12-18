@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -22,8 +23,11 @@ public class ThrumbroodSettings
     public string Abbreviation = "THB";
     public string LarvaDesignName = "Thrumbrood Larva";
 
-    /// <summary>Armour of the larva design (thickness <see cref="ArmorThickness"/>).</summary>
-    public string ArmorId = "plastic-armor";
+    /// <summary>
+    /// Armour of the larva design (thickness <see cref="ArmorThickness"/>) and of every creature's body design, whose thickness
+    /// follows its carapace (slice B). Chitin since slice B; slice 2 used plastic.
+    /// </summary>
+    public string ArmorId = "thrumbrood-chitin-armor";
     public float ArmorThickness = 0f;
 
     /// <summary>
@@ -89,6 +93,11 @@ public class ThrumbroodSettings
         { "energy-store", "battery-bank" },
         { "mandibles", MandiblesTemplate },
         { "sensor-pits", "passive-sensor" },
+        // slice C: the real templates' Shape blocks lay these out; the template id picks the organ's weapon or store
+        { "gut", "general-cargo-hold" },
+        { "spine-launcher", "railgun" },
+        { "heat-vents", "point-defence-mount" },
+        { "resonance-crown", "laser-weapon" },
     };
 
     /// <summary>Solar organ: panel area per kg of organ (m²/kg). Output scales with it.</summary>
@@ -111,7 +120,7 @@ public class ThrumbroodSettings
     /// </summary>
     public double IonExhaustVelocity_ms = 40_000;
     public double IonFuelBurn_kgPerSPerKg = 0.000004;
-    public string IonFuelType = "xenon-propellant";
+    public string IonFuelType = "thrumbrood-biomass"; // slice C: the drive burns biomass from the stores (was xenon)
     public double IonEfficiency = 0.7;
 
     /// <summary>
@@ -137,6 +146,137 @@ public class ThrumbroodSettings
     /// <summary>Body types a creature can eat.</summary>
     [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
     public List<BodyType> EdibleBodyTypes = new() { BodyType.Asteroid, BodyType.Comet };
+
+    // ----- slice A: a body that can die (docs/plans/thrumbrood-combat-plan.md) -----
+
+    /// <summary>A creature dies when the organs it has lost weigh at least this share of all the organ mass it has grown (kill rule 2).</summary>
+    public double KillLostOrganShare = 0.5;
+
+    /// <summary>The material an organ's chitin is (a ProcessedMaterial and PartMat in basemod).</summary>
+    public string ChitinId = "thrumbrood-chitin";
+
+    /// <summary>The material an organ's soft tissue is.</summary>
+    public string TissueId = "thrumbrood-tissue";
+
+    /// <summary>Share of each organ's mass that is chitin; the rest is tissue. An organ not listed uses <see cref="DefaultChitinShare"/>.</summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public Dictionary<string, double> OrganChitinShare = new()
+    {
+        { "carapace", 1.0 },
+        { "mandibles", 0.9 },
+        { "spine-launcher", 0.7 },
+        { "sensor-pits", 0.3 },
+    };
+
+    public double DefaultChitinShare = 0.2;
+
+    // ----- slice B: one hidden body design per creature -----
+
+    /// <summary>A meal lays the body out again (a growth step) once the living organ mass has grown this much since the last step, percent (Q2).</summary>
+    public double RelayoutGrowth_pct = 25;
+
+    /// <summary>The carapace's armour thickness (mm) is its mass over the armour's area and density, kept within these.</summary>
+    public double CarapaceThicknessFloor_mm = 2;
+    public double CarapaceThicknessCap_mm = 60;
+
+    /// <summary>
+    /// The body's layout rules (a design-scope style on every body design). Here, not in the presets, so the player's style picker
+    /// never lists it.
+    /// </summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public LayoutStyle BodyStyle = new()
+    {
+        Id = "thrumbrood-body",
+        Name = "Thrumbrood body",
+        Scope = LayoutStyleScope.Design,
+        NoseShape = HullEndShape.Rounded,
+        SternShape = HullEndShape.Rounded,
+        Symmetric = true,
+        SideSlopeDeg = 20,
+        TargetAspect = 5,
+        SensorFace = LayoutFace.Fore,
+        SolarFace = LayoutFace.Both,
+        SpacedArmor = false,
+    };
+
+    // ----- slice C: weapons (docs/plans/thrumbrood-combat-plan.md) -----
+
+    /// <summary>What the stores hold and the ion drive burns: grown food, a ProcessedMaterial in basemod (tissue PartMat).</summary>
+    public string BiomassId = "thrumbrood-biomass";
+
+    /// <summary>Q3: the larva's small biomass store in its solar skin, m³ of hold per kg of skin.</summary>
+    public double SkinStore_m3PerKg = 0.0005;
+
+    /// <summary>The gut, the main store from stage 7, m³ of hold per kg of gut.</summary>
+    public double GutStore_m3PerKg = 0.005;
+
+    /// <summary>Each day a spine organ turns up to this many kg of stored biomass per kg of spine into chitin, its ammunition.</summary>
+    public double SpineChitin_kgPerDay = 0.5;
+
+    /// <summary>Q6, the bite: a contact hit within this range (m), outside the fire-control chain.</summary>
+    public double BiteRange_m = 2_000;
+
+    /// <summary>Seconds between bites.</summary>
+    public double BiteCycle_s = 10;
+
+    /// <summary>Mass of the bite's slug per kg of mandibles.</summary>
+    public double BiteSlugShare = 0.05;
+
+    /// <summary>The jaws' own speed (m/s), added to the closing speed along the line to the target.</summary>
+    public double BiteJawSpeed_ms = 50;
+
+    /// <summary>
+    /// Sensor pits' fire control: lock range per kg of organ (m/kg; the fire control's range is in whole thousands of km, at least 1),
+    /// and tracking speed (m/s). The torch is the template's for that range (1064 nm, the start techs); RequireActiveLock is global,
+    /// so the creature lights its target to lock it.
+    /// </summary>
+    public double FireControlRange_mPerKg = 10_000;
+    public double FireControlTracking_ms = 5_000;
+
+    /// <summary>Spine launcher (a kinetic gun): chitin slug, muzzle speed, calibre, magazine rounds per kg of organ, cycle and reload.</summary>
+    public double SpineSlugMass_kg = 2;
+    public double SpineMuzzle_ms = 4_000;
+    public double SpineCaliber_mm = 30;
+    public double SpineMagazine_perKg = 0.1;
+    public double SpineCycle_s = 5;
+    public double SpineReload_s = 60;
+
+    /// <summary>One-sigma spread of a spine, milliradians (5 m at 50 km).</summary>
+    public double SpineDispersion_mrad = 0.1;
+
+    /// <summary>Muzzle energy over the power drawn; 0 (the default) throws on muscle: no power is drawn.</summary>
+    public double SpineChargeEfficiency = 0;
+    public double SpineRange_m = 100_000;
+
+    /// <summary>Heat vents (point defence): range, tracking, shots a second per kg of organ, and the chance a shot kills a missile.</summary>
+    public double VentRange_m = 5_000;
+    public double VentTracking_ms = 10_000;
+    public double VentShots_perSPerKg = 0.01;
+    public double VentEffectiveness = 0.3;
+
+    /// <summary>Resonance crown (a beam): range, wavelength, energy a shot per kg of organ, aperture, and power drawn per kg while engaged.</summary>
+    public double CrownRange_m = 200_000;
+    public double CrownWavelength_nm = 700;
+    public double CrownJoules_perKg = 1_000;
+    public double CrownAperture_m = 0.5;
+    public double CrownDraw_kWPerKg = 1;
+
+    // ----- slice F: healing (Jon's rule) -----
+
+    /// <summary>A damaged organ heals by at most this share of full health a day: a 50 % wound takes about 25 days.</summary>
+    public double HealFraction_perDay = 0.02;
+
+    /// <summary>A lost organ grows back by at most this share of its recorded mass a day: a whole organ takes about 200 days.</summary>
+    public double RegrowFraction_perDay = 0.005;
+
+    /// <summary>Food (kg) a lost organ costs per kg grown back: more than its mass.</summary>
+    public double RegrowCostFactor = 1.5;
+
+    /// <summary>Food (kg) per kg of organ (or carapace plate) healed.</summary>
+    public double HealCost_kgPerKg = 1;
+
+    /// <summary>Q15: nothing heals while a hostile armed ship is within this range (km). Shared with eating wrecks (slice D).</summary>
+    public double WreckSafeRange_km = 1_000;
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

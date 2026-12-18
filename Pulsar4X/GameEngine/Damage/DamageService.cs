@@ -768,7 +768,10 @@ public sealed class DamageService
         var result = applied.Result;
         return Replays.Add(new DamageReplayRecord(0, batch.GameTime, ship.Id, targetName, targetFaction, result.EngineId, result.Status, result.Message,
             DamageReplayRecord.SnapshotOf(scene), batch.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
-            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed, headline)).Sequence;
+            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed, headline)
+        {
+            EngineThrottle = ship.IsValid ? Pulsar4X.Movement.EngineThrottle.Of(ship) : 0,
+        }).Sequence;
     }
 
     /// <summary>Resolves on <paramref name="engine"/>, saving its blob if it keeps one. Null when the engine threw or timed out.</summary>

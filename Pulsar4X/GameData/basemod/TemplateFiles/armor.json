@@ -76,5 +76,22 @@
       },
       "PhotonReflectivityPeak": 0.55
     }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "thrumbrood-chitin-armor",
+      "MapColour": "#4A5230",
+      "Name": "Thrumbrood carapace (chitin)",
+      "ResourceID": "thrumbrood-chitin",
+      "PartMatUniqueID": "thrumbrood-chitin",
+      "Albedo": 0.15,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
+    }
   }
 ]

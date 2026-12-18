@@ -1265,6 +1265,8 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             }
 
+            DoomAsteroidDisplay.Display(_system, _entity, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
+
             DisplayColonyManagementLinks();
 
             if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
@@ -1326,6 +1328,13 @@ namespace Pulsar4X.Client
 
         private void DisplayGenericContent()
         {
+            // A debris cloud is no body: its own lines stand in for mass and radius.
+            if (_entity!.HasView<DebrisCloudView>())
+            {
+                DoomAsteroidDisplay.Display(_system, _entity, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
+                DisplayOrbitInfo();
+                return;
+            }
             if (_entity!.GetView<MassVolumeView>() is { } massVolume)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);

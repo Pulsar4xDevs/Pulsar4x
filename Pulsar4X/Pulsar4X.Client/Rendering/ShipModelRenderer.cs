@@ -37,10 +37,11 @@ namespace Pulsar4X.Client.Rendering
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>; parts their
-        /// <see cref="ExternalPartColours"/>.
+        /// <see cref="ExternalPartColours"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
+        /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>).
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
-            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha)
+            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f)
         {
             int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
             if (_sx.Length < corners)
@@ -109,12 +110,14 @@ namespace Pulsar4X.Client.Rendering
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
                 float r, g, bl;
                 byte part = mesh.Parts[k];
-                if (MissileModel.IsPlume(part))
+                if (EnginePlume.IsPlume(part) || part == CargoShuttle.Glow)
                 {
-                    // Exhaust: self-lit, see-through.
-                    var hot = part == MissileModel.PlumeCore
-                        ? new SDL.FColor { R = 1f, G = 0.93f, B = 0.72f, A = alpha * 0.9f }
-                        : new SDL.FColor { R = 1f, G = 0.55f, B = 0.18f, A = alpha * 0.6f };
+                    // Exhaust: self-lit, see-through, as bright as the thrust (a shuttle's glow always full).
+                    var hot = part == CargoShuttle.Glow
+                        ? new SDL.FColor { R = 0.75f, G = 0.9f, B = 1f, A = alpha * 0.9f }
+                        : part == EnginePlume.PlumeCore
+                        ? new SDL.FColor { R = 1f, G = 0.93f, B = 0.72f, A = alpha * 0.9f * plumeGlow }
+                        : new SDL.FColor { R = 1f, G = 0.55f, B = 0.18f, A = alpha * 0.6f * plumeGlow };
                     for (int v = 0; v < 3; v++)
                     {
                         int corner = t[3 * k + v];
@@ -124,6 +127,8 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (part == ShipMapModel.Hull)
                     (r, g, bl) = (hr, hg, hb);
+                else if (CargoShuttle.IsShuttle(part))
+                    (r, g, bl) = CargoShuttle.Colour(part);
                 else
                 {
                     var fill = ExternalPartColours.Fill((ExternalPartKind)part);

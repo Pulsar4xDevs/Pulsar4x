@@ -170,7 +170,10 @@ namespace Pulsar4X.Client
                 base.Draw(rendererPtr, camera);
                 return;
             }
-            double cx = ViewScreenPos.X, cy = ViewScreenPos.Y;
+            // The centre in double: ViewScreenPos saturates at int range, and zoomed right in on a ship the Sun (1.4e10 px in radius at
+            // the zoom cap) drawn round a centre held at 2.1e9 px instead of its true 3e12 px filled the window.
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            double cx = centre.X, cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X, viewH = (int)camera.ViewPortSize.Y;
             double reach = radius * (1 + GlowRadii);
             if (cx + reach < 0 || cy + reach < 0 || cx - reach > viewW || cy - reach > viewH)

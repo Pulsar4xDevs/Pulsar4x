@@ -121,6 +121,8 @@ namespace Pulsar4X.Client
 
         private bool existingdesignsstatus = true;
         bool DesignChanged = false;
+        // The list's rows were reordered: the next update lays the unpinned parts out in the new order.
+        bool _listReordered;
         // DesignChanged only means "recalculate stats this frame". Unsaved user edits
         // are tracked separately so switching or creating a design can ask first.
         private bool _dirty;
@@ -280,6 +282,14 @@ namespace Pulsar4X.Client
             return _layoutEditor.AutotestView3D;
         }
 
+        /// <summary>Developer-only (designer play test): the design being edited, and its layout editor.</summary>
+        internal ShipDesign? AutotestWorkingDesign => _workingDesign;
+
+        internal ShipLayoutEditor AutotestLayoutEditor => _layoutEditor;
+
+        /// <summary>Developer-only (designer play test): the next frame places the window at this spot and size.</summary>
+        internal (Vector2 Pos, Vector2 Size)? AutotestPlaceNext;
+
         internal override void Display()
         {
             if(!IsActive) return;
@@ -297,19 +307,36 @@ namespace Pulsar4X.Client
             ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(DesignerMargin, DesignerTop), ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSize(fit, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSizeConstraints(new Vector2(Math.Min(640f, fit.X), Math.Min(400f, fit.Y)), viewport.WorkSize);
+            if (AutotestPlaceNext is { } place)
+            {
+                ImGui.SetNextWindowPos(place.Pos, ImGuiCond.Always);
+                ImGui.SetNextWindowSize(place.Size, ImGuiCond.Always);
+                AutotestPlaceNext = null;
+            }
 
             using (var w = Window.Scope("Ship Design", ref IsActive, _flags))
             {
                 if (w.Visible)
-                    DrawContent(true);
+                {
+                    _embedded = false;
+                    DrawContent();
+                }
             }
         }
 
-        /// <summary>The designer inside another window (the Design panel), without its own list of designs.</summary>
-        internal void DrawEmbedded() => DrawContent(false);
+        // Drawn inside the Design panel: the panel's list stands in for the designer's own list of designs.
+        bool _embedded;
 
-        void DrawContent(bool withList)
+        /// <summary>The designer inside another window (the Design panel), without its own list of designs.</summary>
+        internal void DrawEmbedded()
         {
+            _embedded = true;
+            DrawContent();
+        }
+
+        void DrawContent()
+        {
+            DesignerUiHooks.Box("window", ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
             if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
             {
                 RefreshExistingClasses();
@@ -319,20 +346,17 @@ namespace Pulsar4X.Client
                 RefreshComponentDesigns();
             }
 
-            if (withList)
-            {
-                DisplayExistingDesigns();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(27f);
-            }
-            else
-            {
-                CopyButton(Vector2.Zero);
-            }
+            ScreenLayoutSwitch();
             float top = ImGui.GetCursorPosY();
 
             if(ShowNoDesigns)
             {
+                if (!_embedded)
+                {
+                    DisplayExistingDesigns();
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosY(top);
+                }
                 ImGui.Text("Create a new design to begin editing.");
                 DrawUnsavedPopup();
                 return;
@@ -343,40 +367,147 @@ namespace Pulsar4X.Client
                 ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
                 _jumpRows.Count > 0);
 
+            if (ScreenLayout == DesignerScreenLayout.Columns)
+                DisplayColumns(statSections, top);
+            else if (ScreenLayout == DesignerScreenLayout.ViewFirst)
+                DisplayViewFirst(statSections);
+            else
+                DisplayFullView(statSections);
+
+            DrawUnsavedPopup();
+        }
+
+        /// <summary>
+        /// The designer's screen layouts (designer overhaul point 9). ViewFirst (A): a slim parts list on the left, the view in the
+        /// middle, and Design / Stats / Rules / Check tabs on the right. Columns (B): today's panels, each of which can be folded away
+        /// so the view grows. FullView (C): the view fills the window, and the parts and the design slide out from the sides.
+        /// </summary>
+        public enum DesignerScreenLayout { ViewFirst, Columns, FullView }
+
+        /// <summary>The screen layout in use; kept while the game runs, not saved.</summary>
+        internal static DesignerScreenLayout ScreenLayout = DesignerScreenLayout.ViewFirst;
+
+        // Layout B: which panels are open.
+        bool _showDesignsPanel = true, _showPartsPanel = true, _showListPanel = true, _showStatsPanel = true;
+        // Layout C: whether each drawer is wanted open, and how far it is out (0 to 1).
+        bool _leftDrawer, _rightDrawer;
+        float _leftDrawerOut, _rightDrawerOut;
+
+        /// <summary>The first line of the window: the screen layout switch, then the chosen layout's own toggles.</summary>
+        void ScreenLayoutSwitch()
+        {
+            ImGui.TextDisabled("Screen:");
+            foreach (var (layout, label, hook, tip) in new[]
+            {
+                (DesignerScreenLayout.ViewFirst, "A##screen-a", "layout-A", "A: the view in the middle, a slim parts list on the left, and tabs on the right."),
+                (DesignerScreenLayout.Columns, "B##screen-b", "layout-B", "B: the panels side by side; fold any of them away to give the view more room."),
+                (DesignerScreenLayout.FullView, "C##screen-c", "layout-C", "C: the view fills the window; the parts and the design slide out from the sides."),
+            })
+            {
+                ImGui.SameLine();
+                if (ImGui.RadioButton(label, ScreenLayout == layout))
+                    ScreenLayout = layout;
+                DesignerUiHooks.Item(hook);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(tip);
+            }
+            if (ScreenLayout == DesignerScreenLayout.Columns)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("  Show:");
+                if (!_embedded)
+                {
+                    ImGui.SameLine();
+                    ImGui.Checkbox("Designs##show-designs", ref _showDesignsPanel);
+                    DesignerUiHooks.Item("show-designs");
+                }
+                ImGui.SameLine();
+                ImGui.Checkbox("Parts##show-parts", ref _showPartsPanel);
+                DesignerUiHooks.Item("show-parts");
+                ImGui.SameLine();
+                ImGui.Checkbox("Design##show-list", ref _showListPanel);
+                DesignerUiHooks.Item("show-list");
+                ImGui.SameLine();
+                ImGui.Checkbox("Stats##show-stats", ref _showStatsPanel);
+                DesignerUiHooks.Item("show-stats");
+            }
+            else if (ScreenLayout == DesignerScreenLayout.FullView)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("  ");
+                ImGui.SameLine();
+                if (ImGui.Button(_leftDrawer ? "< Parts" : "Parts >"))
+                    _leftDrawer = !_leftDrawer;
+                DesignerUiHooks.Item("left-toggle");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(_embedded ? "Slide the parts out from the left, or back." : "Slide the parts and the existing designs out from the left, or back.");
+                ImGui.SameLine();
+                if (ImGui.Button(_rightDrawer ? "Design >" : "< Design"))
+                    _rightDrawer = !_rightDrawer;
+                DesignerUiHooks.Item("right-toggle");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Slide the design, its statistics, the rules and the check out from the right, or back.");
+            }
+            if (_embedded)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("  ");
+                ImGui.SameLine();
+                CopyButton(Vector2.Zero);
+            }
+        }
+
+        /// <summary>Layout B: today's panels, each of which can be folded away. The layout band fills the height when Design and Stats are both folded.</summary>
+        void DisplayColumns(IReadOnlyList<StatSectionRows> statSections, float top)
+        {
+            if (_showDesignsPanel && !_embedded)
+            {
+                DisplayExistingDesigns();
+                ImGui.SameLine();
+                ImGui.SetCursorPosY(top);
+            }
+
             // Available Components runs the full height on the left. The Current Design and the
             // Statistics + Details panels sit above the ship layout band that spans both of them.
-            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+            Vector2 content = ImGui.GetContentRegionAvail();
             var style = ImGui.GetStyle();
-            var shares = DesignerColumnShares(windowContentSize.X);
-            float imageHeight = LayoutBandHeight(windowContentSize.Y, _layoutEditor.Expanded);
-            float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
-            var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
-            var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
-            var thirdChildSize = new Vector2(windowContentSize.X * shares.Z - (windowContentSize.X * 0.01f), topHeight);
-            if(ImGui.BeginChild("ShipDesign1", firstChildSize, ImGuiChildFlags.Borders))
+            var shares = DesignerColumnShares(content.X);
+            bool upper = _showListPanel || _showStatsPanel;
+            float imageHeight = upper ? LayoutBandHeight(content.Y, _layoutEditor.Expanded) : content.Y;
+            float topHeight = content.Y - imageHeight - style.ItemSpacing.Y;
+            float partsWidth = _showPartsPanel ? content.X * shares.X : 0f;
+            float restWidth = content.X - partsWidth - (_showPartsPanel ? style.ItemSpacing.X : 0f);
+            float listWidth = !_showListPanel ? 0f : _showStatsPanel ? restWidth * shares.Y / (shares.Y + shares.Z) : restWidth;
+            float statsWidth = !_showStatsPanel ? 0f : restWidth - listWidth - (_showListPanel ? style.ItemSpacing.X : 0f);
+
+            if (_showPartsPanel)
             {
-                DisplayComponentSelection();
+                if(ImGui.BeginChild("ShipDesign1", new Vector2(partsWidth, content.Y), ImGuiChildFlags.Borders))
+                    DisplayComponentSelection();
+                ImGui.EndChild();
+                ImGui.SameLine();
+                ImGui.SetCursorPosY(top);
             }
-            ImGui.EndChild();
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(top);
-            float secondX = ImGui.GetCursorPosX();
-            if(ImGui.BeginChild("ShipDesign2", secondChildSize, ImGuiChildFlags.Borders))
+            float restX = ImGui.GetCursorPosX();
+            if (_showListPanel)
             {
-                DisplayComponents();
+                if(ImGui.BeginChild("ShipDesign2", new Vector2(listWidth, topHeight), ImGuiChildFlags.Borders))
+                    DisplayComponents();
+                ImGui.EndChild();
+                ImGui.SameLine();
+                ImGui.SetCursorPosY(top);
             }
-            ImGui.EndChild();
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(top);
-            float thirdX = ImGui.GetCursorPosX();
-            if(ImGui.BeginChild("ShipDesign3", thirdChildSize, ImGuiChildFlags.Borders))
+            if (_showStatsPanel)
             {
-                DisplayStats(statSections);
-                DisplayDetails();
+                if(ImGui.BeginChild("ShipDesign3", new Vector2(statsWidth, topHeight), ImGuiChildFlags.Borders))
+                {
+                    DisplayStats(statSections);
+                    DisplayDetails();
+                }
+                ImGui.EndChild();
             }
-            ImGui.EndChild();
-            ImGui.SetCursorPos(new Vector2(secondX, top + topHeight + style.ItemSpacing.Y));
-            if(ImGui.BeginChild("ShipDesignLayout", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
+            ImGui.SetCursorPos(new Vector2(restX, upper ? top + topHeight + style.ItemSpacing.Y : top));
+            if(ImGui.BeginChild("ShipDesignLayout", new Vector2(restWidth, imageHeight), ImGuiChildFlags.Borders))
             {
                 var size = ImGui.GetContentRegionAvail();
                 // A layout edit changes no statistics, so it only marks the design unsaved.
@@ -386,8 +517,162 @@ namespace Pulsar4X.Client
                     _dirty = true;
             }
             ImGui.EndChild();
+        }
 
-            DrawUnsavedPopup();
+        /// <summary>Layout A: a slim parts list (and the designs) on the left, the view in the middle, tabs on the right.</summary>
+        void DisplayViewFirst(IReadOnlyList<StatSectionRows> statSections)
+        {
+            var content = ImGui.GetContentRegionAvail();
+            var style = ImGui.GetStyle();
+            float leftWidth = Math.Clamp(content.X * 0.2f, Styles.LeftColumnWidth + 2 * style.WindowPadding.X, 300f);
+            float rightWidth = Math.Clamp(content.X * 0.3f, 300f, 480f);
+            float middleWidth = Math.Max(120f, content.X - leftWidth - rightWidth - 2 * style.ItemSpacing.X);
+
+            if (ImGui.BeginChild("designer-left", new Vector2(leftWidth, content.Y), ImGuiChildFlags.Borders))
+                LeftTabs();
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("designer-middle", new Vector2(middleWidth, content.Y)))
+                ViewWithSelected();
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("designer-right", new Vector2(rightWidth, content.Y), ImGuiChildFlags.Borders))
+                RightTabs(statSections);
+            ImGui.EndChild();
+        }
+
+        /// <summary>Layout C: the view fills the window; the left and right drawers slide out over it.</summary>
+        void DisplayFullView(IReadOnlyList<StatSectionRows> statSections)
+        {
+            var content = ImGui.GetContentRegionAvail();
+            var origin = ImGui.GetCursorScreenPos();
+            var style = ImGui.GetStyle();
+            if (ImGui.BeginChild("designer-full", content))
+                ViewWithSelected();
+            ImGui.EndChild();
+
+            // Each drawer slides at about a fifth of a second for the whole way.
+            float step = ImGui.GetIO().DeltaTime * 5f;
+            _leftDrawerOut = Math.Clamp(_leftDrawerOut + (_leftDrawer ? step : -step), 0f, 1f);
+            _rightDrawerOut = Math.Clamp(_rightDrawerOut + (_rightDrawer ? step : -step), 0f, 1f);
+            float leftWidth = Math.Clamp(content.X * 0.28f, Styles.LeftColumnWidth + 2 * style.WindowPadding.X, 360f);
+            float rightWidth = Math.Clamp(content.X * 0.36f, 300f, 520f);
+            // Below the view's toolbar, so 2D/3D and Auto-Layout stay in reach with a drawer out.
+            float drawerTop = ImGui.GetFrameHeightWithSpacing() * 2;
+            var drawerSize = new Vector2(0, content.Y - drawerTop);
+            // Drawers are opaque: the view does not show through them.
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg] with { W = 1f });
+            if (_leftDrawerOut > 0f)
+            {
+                ImGui.SetCursorScreenPos(origin + new Vector2(-leftWidth * (1 - _leftDrawerOut), drawerTop));
+                if (ImGui.BeginChild("designer-left-drawer", drawerSize with { X = leftWidth }, ImGuiChildFlags.Borders))
+                    LeftTabs();
+                ImGui.EndChild();
+            }
+            if (_rightDrawerOut > 0f)
+            {
+                ImGui.SetCursorScreenPos(origin + new Vector2(content.X - rightWidth * _rightDrawerOut, drawerTop));
+                if (ImGui.BeginChild("designer-right-drawer", drawerSize with { X = rightWidth }, ImGuiChildFlags.Borders))
+                    RightTabs(statSections);
+                ImGui.EndChild();
+            }
+            ImGui.PopStyleColor();
+        }
+
+        /// <summary>The parts on offer and the existing designs, as two tabs (layouts A and C).</summary>
+        void LeftTabs()
+        {
+            if (!ImGui.BeginTabBar("##designer-left-tabs"))
+                return;
+            bool parts = ImGui.BeginTabItem("Parts##tab-parts");
+            DesignerUiHooks.Item("tab-parts");
+            if (parts)
+            {
+                DisplayComponentSelection(slim: true);
+                ImGui.EndTabItem();
+            }
+            if (!_embedded)
+            {
+                bool designs = ImGui.BeginTabItem("Designs##tab-designs");
+                DesignerUiHooks.Item("tab-designs");
+                if (designs)
+                {
+                    DisplayExistingDesigns();
+                    ImGui.EndTabItem();
+                }
+            }
+            ImGui.EndTabBar();
+        }
+
+        /// <summary>The design's list and details, its statistics, the layout rules and the layout check, as tabs (layouts A and C).</summary>
+        void RightTabs(IReadOnlyList<StatSectionRows> statSections)
+        {
+            if (!ImGui.BeginTabBar("##designer-right-tabs"))
+                return;
+            bool design = ImGui.BeginTabItem("Design##tab-design");
+            DesignerUiHooks.Item("tab-design");
+            if (design)
+            {
+                DisplayComponents();
+                ImGui.NewLine();
+                DisplayDetails();
+                ImGui.EndTabItem();
+            }
+            bool stats = ImGui.BeginTabItem("Stats##tab-stats");
+            DesignerUiHooks.Item("tab-stats");
+            if (stats)
+            {
+                DisplayStats(statSections);
+                ImGui.EndTabItem();
+            }
+            bool rules = ImGui.BeginTabItem("Rules##tab-rules");
+            DesignerUiHooks.Item("tab-rules");
+            if (rules)
+            {
+                if (_workingDesign != null && _layoutEditor.DisplayRules(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), _factionInfoDB,
+                        _uiState.GameClient?.Session.FactionId ?? 0, (command, onResult) => SubmitCommand(command, onResult)))
+                    _dirty = true;
+                ImGui.EndTabItem();
+            }
+            int issues = _layoutEditor.CheckCount;
+            bool check = ImGui.BeginTabItem((issues > 0 ? $"Check ({issues})" : "Check") + "###tab-check");
+            DesignerUiHooks.Item("tab-check");
+            if (check)
+            {
+                if (_workingDesign != null && _layoutEditor.DisplayCheck(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB)))
+                    _dirty = true;
+                ImGui.EndTabItem();
+            }
+            ImGui.EndTabBar();
+        }
+
+        /// <summary>The view's toolbar, the view, and under it a strip for the selected part (layouts A and C).</summary>
+        void ViewWithSelected()
+        {
+            if (_workingDesign == null)
+                return;
+            var data = ShipDesignLayout.DataFor(_factionInfoDB);
+            if (_layoutEditor.DisplayToolbar(_workingDesign, data, _factionInfoDB, compact: true))
+                _dirty = true;
+            if (_workingDesign.Layout == null)
+                return;
+            var avail = ImGui.GetContentRegionAvail();
+            // Room for the selected part's name, its three lines of controls and its message.
+            float stripHeight = ImGui.GetFrameHeightWithSpacing() * 5 + ImGui.GetTextLineHeightWithSpacing() + ImGui.GetStyle().WindowPadding.Y * 2;
+            var viewSize = new Vector2(avail.X, Math.Max(80f, avail.Y - stripHeight - ImGui.GetStyle().ItemSpacing.Y));
+            if (_layoutEditor.DisplayView(_workingDesign, data, viewSize))
+                _dirty = true;
+            if (ImGui.BeginChild("designer-selected", new Vector2(avail.X, 0), ImGuiChildFlags.Borders))
+            {
+                if (_layoutEditor.HasSelection)
+                {
+                    if (_layoutEditor.DisplaySelected(_workingDesign, data))
+                        _dirty = true;
+                }
+                else
+                    ImGui.TextDisabled("Click a part on the plan to move, turn or pin it.");
+            }
+            ImGui.EndChild();
         }
 
         /// <summary>Height of the ship layout band: 45% of the window's content, at least 180 px (less only when the window is that small); most of the window when the layout view is expanded.</summary>
@@ -445,9 +730,10 @@ namespace Pulsar4X.Client
                         .ToList();
                     var idsBefore = _factionInfoDB.ShipDesigns.Keys.ToList();
                     // The working layout is refreshed every recalculation, so its pins name the saved component rows.
+                    // Held slots (left where they were while others moved) go too, so the saved layout is the one on screen.
                     var pins = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
-                        .Where(s => s.Pinned)
-                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg))
+                        .Where(s => s.Pinned || s.Held)
+                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held))
                         .ToList();
                     string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign).Id;
                     // Always sent: rules with nothing set clear the design's overrides.
@@ -574,6 +860,7 @@ namespace Pulsar4X.Client
 
             if(ImGui.Button("Create New Design", new Vector2(204f, 0f)))
                 RequestIfClean(CreateNewDesign);
+            DesignerUiHooks.Item("create-new");
 
             CopyButton(new Vector2(204f, 0f));
         }
@@ -763,19 +1050,30 @@ namespace Pulsar4X.Client
         {
             if(ImGui.BeginTable("CurrentShipDesignTable", 6, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Resizable))
             {
+                var style = ImGui.GetStyle();
+                float actionBtn = ImGui.CalcTextSize("^").X + style.FramePadding.X * 2f;
                 ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.30f);
-                ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.None, 0.16f);
+                // Wide enough for a three-digit count and its + and - buttons, so they are never cut off (phase 0 review).
+                ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.WidthFixed,
+                    ImGui.CalcTextSize("999").X + 2 * actionBtn + 2 * style.ItemSpacing.X + 2 * style.CellPadding.X);
                 ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.14f);
                 ImGui.TableSetupColumn("Volume", ImGuiTableColumnFlags.None, 0.14f);
                 ImGui.TableSetupColumn("Crew", ImGuiTableColumnFlags.None, 0.10f);
-                var style = ImGui.GetStyle();
-                float actionBtn = ImGui.CalcTextSize("^").X + style.FramePadding.X * 2f;
                 ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed,
                     ShipDesignUi.ActionsColumnWidth(actionBtn, style.ItemSpacing.X, style.CellPadding.X));
                 ImGui.TableHeadersRow();
 
                 int selectedItem = -1;
                 var io = ImGui.GetIO();
+                // Designer overhaul point 2: the list and the plan are linked. The row of the part selected on the plan shows
+                // selected; clicking a row selects its first part on the plan; hovering a row outlines its parts there.
+                _layoutEditor.ListHover.Clear();
+                string? selectedSlot = _layoutEditor.SelectedSlotId;
+                int selectedRow = -1;
+                for (int row = 0; row < SelectedComponents.Count && selectedSlot != null && selectedRow < 0; row++)
+                    for (int n = 0; n < SelectedComponents[row].count; n++)
+                        if (ShipFactory.SlotIdFor(SelectedComponents, row, n) == selectedSlot)
+                            selectedRow = row;
                 int delta = DesignerModifierStep.Amount(1, io.KeyShift, io.KeyCtrl);
                 for (int i = 0; i < SelectedComponents.Count; i++)
                 {
@@ -787,11 +1085,16 @@ namespace Pulsar4X.Client
                     // A selectable (not plain text) so the name has an id to drag from and drop onto.
                     if (prototype)
                         ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
-                    ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i);
+                    if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow) && number > 0)
+                        _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
+                    DesignerUiHooks.Item("row-name:" + i);
                     if (prototype)
                         ImGui.PopStyleColor();
 
                     bool hovered = ImGui.IsItemHovered();
+                    if (hovered)
+                        for (int n = 0; n < number; n++)
+                            _layoutEditor.ListHover.Add(ShipFactory.SlotIdFor(SelectedComponents, i, n));
                     if (hovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                     {
                         selectedItem = i;
@@ -818,7 +1121,10 @@ namespace Pulsar4X.Client
                     if (dropTo >= 0)
                     {
                         if (ShipDesignUi.MoveItem(SelectedComponents, _dragComponentRow, dropTo))
+                        {
+                            _listReordered = true;
                             MarkEdited();
+                        }
                         _dragComponentRow = -1;
                     }
 
@@ -831,6 +1137,7 @@ namespace Pulsar4X.Client
                         SelectedComponents[i] = (design, number + delta);
                         MarkEdited();
                     }
+                    DesignerUiHooks.Item("row-plus:" + i);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(DesignerModifierStep.Tooltip);
                     ImGui.SameLine();
@@ -839,6 +1146,7 @@ namespace Pulsar4X.Client
                         SelectedComponents[i] = (design, Math.Max(0, number - delta));
                         MarkEdited();
                     }
+                    DesignerUiHooks.Item("row-minus:" + i);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(DesignerModifierStep.Tooltip);
 
@@ -869,8 +1177,12 @@ namespace Pulsar4X.Client
                         {
                             // Shift jumps to the top; it is not the +/- 10x step used on the count buttons.
                             if (ShipDesignUi.MoveRow(SelectedComponents, i, up: true, toEnd: io.KeyShift))
+                            {
+                                _listReordered = true;
                                 MarkEdited();
+                            }
                         }
+                        DesignerUiHooks.Item("row-up:" + i);
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
@@ -880,8 +1192,12 @@ namespace Pulsar4X.Client
                         if (ImGui.SmallButton("v##" + i)) //todo: imagebutton
                         {
                             if (ShipDesignUi.MoveRow(SelectedComponents, i, up: false, toEnd: io.KeyShift))
+                            {
+                                _listReordered = true;
                                 MarkEdited();
+                            }
                         }
+                        DesignerUiHooks.Item("row-down:" + i);
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
@@ -891,7 +1207,8 @@ namespace Pulsar4X.Client
             }
         }
 
-        internal void DisplayComponentSelection()
+        /// <summary>The parts on offer. <paramref name="slim"/> leaves out the Type column, for a narrow list.</summary>
+        internal void DisplayComponentSelection(bool slim = false)
         {
             if(_sortedComponentNames == null)
                 throw new NullReferenceException();
@@ -915,15 +1232,17 @@ namespace Pulsar4X.Client
 
             ImGui.SetNextItemWidth(availableSize.X);
             ImGui.InputTextWithHint("###component-search", "Search name...", ref _componentSearch, (uint)ShipDesignUi.NameBufferSize);
+            DesignerUiHooks.Item("component-search");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Filter by name, case-insensitive.");
             if (ObsoleteDesignUi.AnyObsolete(AvailableShipComponents, d => d.IsObsolete))
                 ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-parts", ref _hideObsoleteComponents);
 
-            if(ImGui.BeginTable("DesignStatsTables", 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            if(ImGui.BeginTable("DesignStatsTables", slim ? 2 : 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
             {
                 ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.5f);
-                ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None, 0.3f);
+                if (!slim)
+                    ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None, 0.3f);
                 ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.2f);
                 ImGui.TableHeadersRow();
 
@@ -974,8 +1293,11 @@ namespace Pulsar4X.Client
 
                         DisplayHelpers.DescriptiveTooltip(AvailableShipComponents[i].Name, AvailableShipComponents[i].TemplateName, AvailableShipComponents[i].Description, TooltipExtension);
                     }
-                    ImGui.TableNextColumn();
-                    ImGui.Text(design.ComponentType);
+                    if (!slim)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.Text(design.ComponentType);
+                    }
                     ImGui.TableNextColumn();
                     ImGui.InvisibleButton($"{i}", new Vector2(4, 8));
                     ImGui.SameLine();
@@ -984,6 +1306,7 @@ namespace Pulsar4X.Client
                         ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
                         MarkEdited();
                     }
+                    DesignerUiHooks.Item("add:" + design.Name);
                 }
 
                 ImGui.EndTable();
@@ -1380,7 +1703,13 @@ namespace Pulsar4X.Client
             {
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
-                _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                // Designer overhaul phase 4 (list to plan, Q2): a reordered list lays the parts that are not pinned out again in
+                // its order (the parts held by earlier moves are let go); pinned parts stay.
+                if (_listReordered)
+                    _workingDesign.Relayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                else
+                    _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                _listReordered = false;
             }
 
             long mass = 0;
@@ -1621,6 +1950,7 @@ namespace Pulsar4X.Client
                     ImGui.CloseCurrentPopup();
                     action?.Invoke();
                 }
+                DesignerUiHooks.Item("discard");
                 ImGui.SameLine();
                 if (ImGui.Button("Cancel", new Vector2(120, 0)))
                 {

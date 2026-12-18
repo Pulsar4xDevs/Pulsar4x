@@ -349,6 +349,29 @@ public sealed record OrbitView(
     public double SoiRadiusM { get; init; }
 }
 
+/// <summary>
+/// Shuttle job: a ship with a shuttlebay that is moving cargo now (it has a running cargo transfer), for the map to draw its
+/// shuttles flying to <paramref name="PartnerId"/> and back. Owner only. View data only: nothing here changes the transfer.
+/// </summary>
+/// <param name="PartnerId">The other end of the transfer (a ship, colony or crate).</param>
+/// <param name="PartnerPositionId">Where the shuttles fly to: the partner, or a colony's planet.</param>
+/// <param name="PartnerRadiusM">How far from <paramref name="PartnerPositionId"/>'s centre the shuttles stop: a planet's radius,
+/// half a ship's length, 0 for anything else.</param>
+/// <param name="Progress">Share of the transfer's mass moved, 0..1; null when it cannot be measured (a top-up past its order).</param>
+/// <param name="TotalKg">Mass the transfer moves, kg.</param>
+/// <param name="RateKgPerSec">Both ends' transfer rate together now (each end's bays, crew and range), kg/s.</param>
+/// <param name="OwnRateKgPerSec">This ship's own share of <paramref name="RateKgPerSec"/>, kg/s.</param>
+/// <param name="BayVolumeM3">The ship's shuttlebays together, m³.</param>
+public sealed record CargoShuttleView(
+    int PartnerId,
+    int PartnerPositionId,
+    double PartnerRadiusM,
+    double? Progress,
+    double TotalKg,
+    double RateKgPerSec,
+    double OwnRateKgPerSec,
+    double BayVolumeM3) : IComponentView;
+
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
 public sealed record NewtonMoveView(
@@ -362,6 +385,11 @@ public sealed record NewtonMoveView(
     /// <summary>The engine is firing now (a manoeuvre is set and its time has come): the map draws the plume only then.
     /// View data only.</summary>
     public bool Burning { get; init; }
+
+    /// <summary>How hard the engines are firing now, as a share of the ship's full thrust: 0 when they are idle (not
+    /// <see cref="Burning"/>), 1 at full thrust, between for a throttled burn (a low-thrust spiral short of power). The map
+    /// scales the engine plumes by it. View data only.</summary>
+    public double ThrottleFraction { get; init; }
 }
 
 /// <summary>Simplified newtonian movement: the current trajectory around the SOI parent.</summary>

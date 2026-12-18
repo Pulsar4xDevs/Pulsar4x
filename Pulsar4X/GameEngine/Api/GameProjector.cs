@@ -359,12 +359,21 @@ namespace Pulsar4X.Engine.Api
             (e, f) => ToGeoSurveyView(e, f),
             (e, _) => e.HasDataBlob<ColonizeableDB>() ? new ColonizableView() : null,
             (e, f) => e.TryGetDataBlob<MineralsDB>(out var md) ? ToMineralDepositsView(md, e, f) : null,
+            // The splitting doom asteroid: each tracked body's chance of hitting, the debris cloud, and what a crust survey found inside.
+            (e, _) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>(out var doom) ? ToDoomBodyView(doom, e) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DebrisCloudDB>(out var cloud) ? ToDebrisCloudView(cloud) : null,
+            (e, f) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.AsteroidInteriorDB>(out var inside) && Pulsar4X.DoomAsteroid.DoomAsteroidScan.FeaturesKnownTo(e, f)
+                ? new AsteroidInteriorView(inside.Structure.ToString(), inside.DominantClass.ToString(),
+                    inside.Features.Select(x => new InteriorFeatureRow(x.Kind.ToString(), x.Material.ToString(), x.SizeM, x.Strength)).ToList())
+                : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
             // A jump point is only part of a faction's world once that faction has discovered it.
             (e, f) => e.TryGetDataBlob<JumpPointDB>(out var jp) && jp.IsDiscovered.Contains(f) ? new JumpPointView() : null,
             // The views below expose an entity's internals (cargo, installations, mining economics),
             // so they are only projected for the owning faction.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<CargoStorageDB>(out var cs) ? ToCargoStorageView(cs, e) : null,
+            // Shuttle job: a ship's shuttles while it moves cargo (the map draws them; view data only).
+            (e, f) => e.FactionOwnerID == f ? CargoShuttles.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),
@@ -763,7 +772,8 @@ namespace Pulsar4X.Engine.Api
                 thrust,
                 ToOrbitView(n.GetElements(), n.SOIParent?.Id))
             {
-                Burning = n.ManuverDeltaV.Length() > 0 && n.ActionOnDateTime <= entity.StarSysDateTime,
+                Burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime),
+                ThrottleFraction = thrust > 0 && Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime) ? 1 : 0,
             };
         }
 
@@ -802,6 +812,7 @@ namespace Pulsar4X.Engine.Api
                 ToOrbitView(orbit))
             {
                 Burning = true,
+                ThrottleFraction = thrust > 0 ? Math.Clamp(leg.LastThrottle, 0, 1) : 0,
             };
         }
 
@@ -922,6 +933,19 @@ namespace Pulsar4X.Engine.Api
                     : null,
             };
         }
+
+        /// <summary>A doom body's chance of hitting its target now (<see cref="Pulsar4X.DoomAsteroid.DoomTracking.ChanceOf"/>).</summary>
+        private static DoomBodyView ToDoomBodyView(Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB doom, Entity e)
+        {
+            var chance = Pulsar4X.DoomAsteroid.DoomTracking.ChanceOf(e, e.StarSysDateTime);
+            var piece = e.TryGetDataBlob<Pulsar4X.DoomAsteroid.DoomFragmentDB>(out var p) ? p : null;
+            return new DoomBodyView(doom.TargetName, doom.State.ToString(), chance.Chance, chance.Firmness, chance.SigmaM / 1000,
+                doom.PredictedImpactDate, piece?.Material.ToString() ?? "", piece?.Generation ?? 0, piece?.RootId ?? e.Id,
+                piece?.RootName ?? e.GetDefaultName(), 2 * doom.RadiusM, doom.MassKg);
+        }
+
+        private static DebrisCloudView ToDebrisCloudView(Pulsar4X.DoomAsteroid.DebrisCloudDB cloud)
+            => new(cloud.TargetName, cloud.SplitDate, cloud.DispersalMs, cloud.TotalMassKg, cloud.PassageDate, cloud.EarthShare, cloud.RootId, cloud.RootName);
 
         private static MineralDepositsView? ToMineralDepositsView(MineralsDB minerals, Entity body, int factionId)
         {

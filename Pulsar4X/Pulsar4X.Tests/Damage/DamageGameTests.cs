@@ -70,7 +70,7 @@ public class DamageGameTests
         {
             var (design, count) = _design.Components[row];
             for (int n = 0; n < count; n++)
-                Assert.That(parts.BySlot[ShipFactory.SlotIdFor(row, n, design)].Design, Is.SameAs(design));
+                Assert.That(parts.BySlot[ShipFactory.SlotIdFor(_design.Components, row, n)].Design, Is.SameAs(design));
         }
     }
 

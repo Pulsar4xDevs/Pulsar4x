@@ -29,6 +29,14 @@ public static class DoomAsteroidScan
         return true;
     }
 
+    /// <summary>
+    /// True when <paramref name="factionId"/> knows the rock's seams and voids (<see cref="AsteroidInteriorDB.Features"/>): once its
+    /// crust-level survey is complete. Its materials are read as minerals by the normal survey rules before that.
+    /// </summary>
+    public static bool FeaturesKnownTo(Entity asteroid, int factionId)
+        => asteroid.TryGetDataBlob<Pulsar4X.GeoSurveys.GeoSurveyableDB>(out var geo)
+           && Pulsar4X.GeoSurveys.GeoSurveyLevels.HasLevel(geo, factionId, Pulsar4X.GeoSurveys.GeoSurveyLevels.CrustLevel);
+
     /// <summary>True when <paramref name="factionId"/> has found the device: the hook a research lead or an advisor reads.</summary>
     public static bool HasAlienTechLead(DoomsdayAsteroidDB doom, int factionId) => doom.AlienTechFoundBy.ContainsKey(factionId);
 

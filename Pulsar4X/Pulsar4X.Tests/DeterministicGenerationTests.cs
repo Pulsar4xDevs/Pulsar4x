@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -108,6 +109,24 @@ public class DeterministicGenerationTests
         var a = Generate(_gameA, seed, true);
         var b = Generate(_gameB, seed, true);
         Assert.That(Fingerprint(_gameB, b), Is.EqualTo(Fingerprint(_gameA, a)));
+    }
+
+    /// <summary>An asteroid belt's placeholder body (named "ProtoBody") is removed once its asteroids are made.</summary>
+    [Test]
+    public void NoProtoBody_SurvivesGeneration()
+    {
+        int asteroids = 0;
+        for (int seed = 1; seed <= 40; seed++)
+        {
+            var system = Generate(_gameA, seed, false);
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
+            {
+                Assert.That(entity.GetDataBlob<NameDB>().DefaultName, Is.Not.EqualTo("ProtoBody"), $"seed {seed}");
+                if (entity.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid)
+                    asteroids++;
+            }
+        }
+        Assert.That(asteroids, Is.GreaterThan(0), "some seed made a belt");
     }
 
     [Test]

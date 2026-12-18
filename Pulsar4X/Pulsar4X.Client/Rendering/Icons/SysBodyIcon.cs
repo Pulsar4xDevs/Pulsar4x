@@ -35,7 +35,14 @@ namespace Pulsar4X.Client
         SphereDrawer? _drawer;
         SpherePatch? _patch;
         float[]? _lumps;
-        BodyDetailTiles? _detailTiles;
+        // The close-up detail tiles: of the generated look, and of the premade picture (an Earth-like body's only).
+        BodyDetailTiles? _detailTiles, _photoTiles;
+        // When the whole-sphere cloud texture was first drawn (it fades in from then), seconds on CloudClock; -1 before.
+        double _cloudsShownAt = -1;
+        static readonly System.Diagnostics.Stopwatch CloudClock = System.Diagnostics.Stopwatch.StartNew();
+        // A comet's coma and tails (null for other bodies), and whether its orbit runs retrograde (the dust tail bends the other way).
+        readonly CometTail? _cometTail;
+        readonly bool _retrograde;
 
         /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
         public BodyLod LastLod { get; private set; }
@@ -69,6 +76,11 @@ namespace Pulsar4X.Client
             _entityId = entity.Id;
             _sysId = systemId;
             _rng = new Random(_entityId); //use entity id as a seed for psudoRandomness.
+            if (_bodyType == BodyKind.Comet)
+            {
+                _cometTail = new CometTail();
+                _retrograde = Math.Cos(entity.GetView<OrbitView>()?.InclinationRad ?? 0) < 0;
+            }
 
             BuildShape();
         }
@@ -108,8 +120,8 @@ namespace Pulsar4X.Client
 
         public bool Contains(System.Drawing.PointF point)
         {
-            System.Numerics.Vector2 v = new(ViewScreenPos.X, ViewScreenPos.Y);
-            return System.Numerics.Vector2.Distance(v, point.ToVector2()) <= Scale * 100;
+            double dx = _screenCentre.X - point.X, dy = _screenCentre.Y - point.Y;
+            return Math.Sqrt(dx * dx + dy * dy) <= Scale * 100;
         }
 
         void Terestrial()
@@ -154,8 +166,12 @@ namespace Pulsar4X.Client
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
             Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
+            _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
             base.OnFrameUpdate(matrix, camera);
         }
+
+        // The centre on screen last frame, in double (ViewScreenPos saturates at int range).
+        Orbital.Vector2 _screenCentre;
 
         /// <summary>From this drawn radius a disc's fan or a mesh would lose its float precision and the air rim's 64 sides would
         /// show: every body is a <see cref="SpherePatch"/> (in its mean colour until a texture is ready), and the rim is left out.</summary>
@@ -226,6 +242,12 @@ namespace Pulsar4X.Client
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            DrawBody(rendererPtr, camera);
+            _cometTail?.DrawComaOver(rendererPtr);
+        }
+
+        void DrawBody(IntPtr rendererPtr, Camera camera)
+        {
             if (DrawShapes == null || DrawShapes.Length == 0)
                 return;
 
@@ -233,10 +255,16 @@ namespace Pulsar4X.Client
             // SpherePatch over the window only (positions stay small and in double until the end), and from HugeRadiusPx every
             // body is. Below: a dot, a lit disc, or a textured sphere (MapLod).
             double radius = Scale * 100.0;
-            double cx = ViewScreenPos.X;
-            double cy = ViewScreenPos.Y;
+            // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
+            // would cover the window (StarIcon.Draw).
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            double cx = centre.X;
+            double cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X;
             int viewH = (int)camera.ViewPortSize.Y;
+            // A comet's coma and tails go under the nucleus, and show even when the nucleus itself is off screen.
+            if (_cometTail != null && radius < HugeRadiusPx && _light?.NearestStar(WorldPosition_m) is { } star)
+                _cometTail.Draw(rendererPtr, camera, WorldPosition_m, star, _retrograde, cx, cy, radius);
             if (radius <= 0
                 || cx + radius < 0 || cy + radius < 0
                 || cx - radius > viewW || cy - radius > viewH)
@@ -298,19 +326,42 @@ namespace Pulsar4X.Client
             return t * t * (3 - 2 * t);
         }
 
-        // Map-zoom item 7: the generated surface's detail tile round the middle of the view, faded in with the zoom.
-        (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes)
+        // Map-zoom item 7: the surface's detail tile round the middle of the view, faded in with the zoom. A rocky or small body's
+        // generated look only; an Earth-like body's (clouds, or a land/sea mask) also of its premade picture, with a fine coast
+        // and clouds (Earth detail job).
+        (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
+            bool generated)
         {
             double weight = DetailTileWeight(radius);
             if (weight <= 0 || _surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surfaceParams)
                 return (default, default);
-            if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
+            var clouds = CloudField.Has(surfaceParams) ? CloudField.For(surfaceParams.Seed) : null;
+            bool earthLike = clouds != null || _maskPath != null;
+            if (!generated && (_maskPath == null || _texturePath == null))
                 return (default, default);
             var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
             double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
             double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
-            _detailTiles ??= new BodyDetailTiles();
-            return _detailTiles.Get(renderer, surface, BodyDetailTiles.BoundsFor(lat, lon, halfAngle), weight);
+            var bounds = earthLike || !generated ? BodyDetailTiles.BoundsFor(lat, lon, halfAngle, EarthDetail.MaxHalfDeg) : BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
+            var coast = _maskPath != null ? EarthDetail.TryCoast(_maskPath, surfaceParams.Seed) : null;
+            if (!generated)
+            {
+                if (coast == null || EarthDetail.TryPhoto(_texturePath!) is not { } photo)
+                    return (default, default);
+                _photoTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, clouds, b), bounds, weight);
+            }
+            if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
+                return (default, default);
+            if (!earthLike)
+            {
+                _detailTiles ??= new BodyDetailTiles();
+                return _detailTiles.Get(renderer, surface, bounds, weight);
+            }
+            if (_maskPath != null && coast == null)
+                return (default, default);
+            _detailTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, clouds, b), bounds, weight);
         }
 
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
@@ -350,8 +401,22 @@ namespace Pulsar4X.Client
             if (!small && radius >= MapLod.PatchMinPx || radius >= HugeRadiusPx)
             {
                 _patch ??= new SpherePatch();
-                var (under, over) = generated ? DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes) : (default, default);
-                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over);
+                var (under, over) = DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes, generated);
+                // An Earth-like body's clouds over the whole sphere, faded in with the detail tiles (whose clouds are the same, finer).
+                // The texture is asked for from half the radius they start at, so it is ready when they do; the first time it
+                // shows it also fades in over BodyDetailTiles.FadeSeconds.
+                double cloudAlpha = CloudField.Has(_surface) ? DetailTileWeight(radius) : 0;
+                var clouds = IntPtr.Zero;
+                if (CloudField.Has(_surface) && DetailTileWeight(2 * radius) > 0)
+                    clouds = cache.TryTexture(new BodySurfaceCache.Key(_surface, CloudField.TextureWidth, Clouds: true), renderer);
+                if (clouds != IntPtr.Zero && cloudAlpha > 0)
+                {
+                    if (_cloudsShownAt < 0)
+                        _cloudsShownAt = CloudClock.Elapsed.TotalSeconds;
+                    cloudAlpha *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _cloudsShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
+                }
+                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over,
+                    clouds, (float)cloudAlpha);
             }
             else
             {

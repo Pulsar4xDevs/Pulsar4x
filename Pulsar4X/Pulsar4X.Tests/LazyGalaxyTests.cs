@@ -11,6 +11,8 @@ using Pulsar4X.Galaxy;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Ships;
 
@@ -358,6 +360,23 @@ public class LazyGalaxyTests
         var (reloaded, _) = Reload(Game.Save(game));
         var g2 = reloaded.Galaxy!.Graph;
         Assert.That(g2.JumpsBetween(g2.Anchor("system-sol").Id, g2.Anchor("system-alpha-centauri").Id, 20), Is.EqualTo(1));
+    }
+
+    /// <summary>Alpha Centauri B orbits A (the pack's star Orbit block): about 23.3 AU, eccentricity about 0.52, not on top of A.</summary>
+    [Test]
+    public void AlphaCentauriB_OrbitsA()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 1).Game;
+        var alpha = game.Systems.Single(s => s.ManagerID == "system-alpha-centauri");
+        var stars = alpha.GetAllEntitiesWithDataBlob<StarInfoDB>().OrderBy(s => s.GetDataBlob<NameDB>().DefaultName, StringComparer.Ordinal).ToList();
+        Assert.That(stars, Has.Count.EqualTo(2));
+        var (a, b) = (stars[0], stars[1]);
+        var orbit = b.GetDataBlob<OrbitDB>();
+        Assert.That(orbit.Parent, Is.SameAs(a));
+        Assert.That(orbit.SemiMajorAxis / UniversalConstants.Units.MetersPerAu, Is.EqualTo(23.3).Within(0.01));
+        Assert.That(orbit.Eccentricity, Is.EqualTo(0.52).Within(0.01));
+        double apart = (b.GetDataBlob<PositionDB>().AbsolutePosition - a.GetDataBlob<PositionDB>().AbsolutePosition).Length() / UniversalConstants.Units.MetersPerAu;
+        Assert.That(apart, Is.InRange(23.3 * (1 - 0.52), 23.3 * (1 + 0.52)), "B between its periapsis and apoapsis from A");
     }
 
     [Test]

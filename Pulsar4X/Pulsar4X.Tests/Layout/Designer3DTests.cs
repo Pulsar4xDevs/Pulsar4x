@@ -151,7 +151,8 @@ public class Designer3DTests
     {
         var design = Copy("Sanctum Adroit Gunship");
         var layout = design.Layout!;
-        var lone = layout.Slots.First(s => s.Side == SlotSide.Inside && Math.Abs(s.RectM.Centre.Y) < 1e-6 && ShipDesignLayout.MirrorTwinOf(layout, s.SlotId) == null);
+        // The first in list order (slot ids no longer follow the rows, designer overhaul phase 4).
+        var lone = ShipDesignLayout.SlotInputs(design, _store).Select(i => layout.Find(i.SlotId)!).First(s => s.Side == SlotSide.Inside && Math.Abs(s.RectM.Centre.Y) < 1e-6 && ShipDesignLayout.MirrorTwinOf(layout, s.SlotId) == null);
         var stops = ShipDesignLayout.AcrossStops(design, layout, lone.SlotId, _store);
         Assert.That(stops[0], Is.EqualTo(0), "on the centreline");
         Assert.That(stops, Has.Some.EqualTo(lone.RectM.Width / 2).Within(1e-9), "inner edge on the centreline");
@@ -245,7 +246,11 @@ public class Designer3DTests
         var slots = layout.Slots.ToDictionary(s => s.SlotId);
         foreach (var s in supports)
         {
-            Assert.That(slots[s.ForeSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
+            // Designer-fixes-1218 item 4: a part outside the armour is held too, unless mounted on another part; a part inside never
+            // stands on one outside.
+            Assert.That(slots[s.ForeSlotId].MountedOnSlotId, Is.Null);
+            if (s.AftSlotId != null && slots[s.ForeSlotId].Side != SlotSide.Outside)
+                Assert.That(slots[s.AftSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
             if (!s.Radial)
                 Assert.That(slots[s.AftSlotId!].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
             Assert.That(s.StrutDiameterM, Is.GreaterThanOrEqualTo(ShipSupports.MinStrutDiameterM - 1e-9));

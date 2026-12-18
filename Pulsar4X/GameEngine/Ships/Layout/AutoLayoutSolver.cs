@@ -21,10 +21,9 @@ namespace Pulsar4X.Ships.Layout;
 /// <item>Wrap the contoured armor outline (<see cref="HullContour"/>) round every internal slot, pinned ones too, and through every
 /// straddler at its armor line (and the spaced-armor skin round that).</item>
 /// </list>
-/// <para>A rounded or blunt end cannot always be laid out cleanly (a gun whose arc covers everything in front of it leaves a sensor
-/// no fore-facing spot beside a round nose). When the style's ends give hard errors (<see cref="LayoutValidator"/>) the solver tries
-/// simpler ends in turn (a blunt nose for a rounded one, then a 45-degree stern, then a 45-degree nose, then both cut) and keeps the
-/// first with fewer errors, until one has none. <see cref="ShipLayout.Ends"/> says which ends it used.</para>
+/// <para>The style's nose and stern are always used (designer overhaul Q3: the rounded nose is kept). A rounded or blunt end cannot
+/// always be laid out cleanly (a gun whose arc covers everything in front of it); the validator then reports it, and the designer's
+/// valid-spot snap and Fix all move the part in the way. <see cref="ShipLayout.Ends"/> says which ends it used.</para>
 /// <para>The style's own <see cref="LayoutSettings"/> knobs (<see cref="ResolvedLayoutStyle.ApplyTo"/>) go on top of <see cref="Settings"/>.</para>
 /// <para>Pinned slots keep their placement; the rest flow around them. Inputs are sorted by SlotId (ordinal) first and no randomness
 /// is used, so the same inputs in any order give the same layout.</para>
@@ -50,44 +49,10 @@ public sealed class AutoLayoutSolver
         ArgumentNullException.ThrowIfNull(style);
         if (!(hull.DiameterM > 0))
             throw new ArgumentOutOfRangeException(nameof(hull), hull.DiameterM, "Hull diameter must be above zero.");
-        var layout = new Run(Settings, slots, hull, style, previous, style.Ends).Execute();
-        if (style.Ends == HullEnds.Cut || style.KeepEnds)
-            return layout;
-        // A shaped end from a preset or the defaults is kept only when it adds no error the plain cut ends do not have
-        // too (by code and slot). Otherwise the next, plainer ends are tried, down to the cut ends themselves. Ends the
-        // design or the faction's house style chose (KeepEnds) are kept, and their errors shown.
-        var validator = new LayoutValidator(Settings);
-        var errors = Errors(validator, layout, slots, style);
-        if (errors.Count == 0)
-            return layout;
-        var e = style.Ends;
-        var cut = e with { Nose = HullEndShape.Cut45, Stern = HullEndShape.Cut45 };
-        var plain = new Run(Settings, slots, hull, style, previous, cut).Execute();
-        var plainErrors = Errors(validator, plain, slots, style);
-        if (errors.IsSubsetOf(plainErrors))
-            return layout;
-        var fallbacks = new[]
-        {
-            e with { Nose = e.Nose == HullEndShape.Rounded ? HullEndShape.Blunt : e.Nose },
-            e with { Stern = HullEndShape.Cut45 },
-            e with { Nose = HullEndShape.Cut45 },
-        };
-        var tried = new List<HullEnds> { e, cut };
-        foreach (var ends in fallbacks)
-        {
-            if (tried.Contains(ends))
-                continue;
-            tried.Add(ends);
-            var other = new Run(Settings, slots, hull, style, previous, ends).Execute();
-            if (Errors(validator, other, slots, style).IsSubsetOf(plainErrors))
-                return other;
-        }
-        return plain;
+        // Designer overhaul (Q3): the style's own ends are always kept. A rounded nose is no longer swapped quietly for a plainer
+        // one when it adds a layout error; the error shows, and the designer moves the part in the way (LayoutFix).
+        return new Run(Settings, slots, hull, style, previous, style.Ends).Execute();
     }
-
-    static HashSet<(LayoutIssueCode, string)> Errors(LayoutValidator validator, ShipLayout layout, IReadOnlyList<LayoutSlotInput> slots,
-        ResolvedLayoutStyle style)
-        => validator.Validate(layout, slots, style).Errors.Select(i => (i.Code, i.SlotId)).ToHashSet();
 
     private sealed class Item
     {
@@ -107,6 +72,8 @@ public sealed class AutoLayoutSolver
         /// <summary>A part standing on another's deck (placed with it).</summary>
         public bool OnDeck;
         public int Rotation;
+        /// <summary>A pinned or held part's free tilt on top of <see cref="Rotation"/> (SlotPlacement.TiltDeg).</summary>
+        public double Tilt;
         public RectM? Rect;
         public bool IsPinned;
         public bool IsMount;
@@ -211,9 +178,11 @@ public sealed class AutoLayoutSolver
                 ComponentDesignId = i.Input.ComponentDesignId,
                 RectM = i.Rect!.Value,
                 RotationDeg = i.Rotation,
+                TiltDeg = i.Tilt,
                 Side = LayoutRules.SideOf(i.Rect!.Value, outline, _s.AreaToleranceM2),
                 MountedOnSlotId = i.Input.MountedOnSlotId,
                 Pinned = i.Input.Pinned,
+                Held = i.Input.Held && !i.Input.Pinned && i.IsPinned,
                 ZM = i.Z,
                 HeightM = i.Height,
             }).ToList();
@@ -246,7 +215,8 @@ public sealed class AutoLayoutSolver
 
         private void Pin()
         {
-            foreach (var item in _items.Where(i => i.Input.Pinned))
+            // A held slot (Q4: left where it was when another part moved) is kept like a pinned one.
+            foreach (var item in _items.Where(i => i.Input.Pinned || i.Input.Held))
             {
                 var previous = _previous?.Find(item.Id);
                 RectM? rect = item.Input.PinnedPlacement?.RectM ?? previous?.RectM;
@@ -254,6 +224,7 @@ public sealed class AutoLayoutSolver
                     continue; // Nothing to keep yet: lay it out normally this time.
                 item.Rect = rect;
                 item.Rotation = item.Input.PinnedPlacement?.RotationDeg ?? previous!.RotationDeg;
+                item.Tilt = item.Input.PinnedPlacement?.TiltDeg ?? previous!.TiltDeg;
                 item.Z = item.Input.PinnedPlacement?.ZM ?? previous!.ZM;
                 item.IsPinned = true;
                 AddPlaced(item, rect.Value, LayoutFace.None);
@@ -402,9 +373,13 @@ public sealed class AutoLayoutSolver
             => (i.Input.ComponentDesignId, FootLength(i), FootWidth(i), LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority,
                 i.Deck?.Count ?? 0);
 
-        /// <summary>Sections fore to aft; inside a section, most protected first, then biggest, then by id.</summary>
+        /// <summary>
+        /// Spine items fore to aft: in the design's list order (designer overhaul phase 4, Q2), except that the rules come first:
+        /// engines always go aft. Then the style's sections, most protected first, biggest, and by id.
+        /// </summary>
         List<Item> SpineOrder(IEnumerable<Item> items)
-            => items.OrderBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
+            => items.OrderBy(i => i.Input.Category == CoreCategory.Engines ? 1 : 0).ThenBy(i => i.Input.ListOrder)
+                .ThenBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
                 .ThenBy(i => i, Comparer<Item>.Create((a, b) => LayoutRules.CompareProtection(a.Input, b.Input, _style)))
                 .ThenByDescending(i => FootLength(i) * FootWidth(i))
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
@@ -442,9 +417,10 @@ public sealed class AutoLayoutSolver
                 }
             }
 
-            // Sections in spine order; inside a section, most protected first, then biggest, then by id.
+            // Sections in spine order (a list row, or a category where the list order is not known); inside a section, most
+            // protected first, then biggest, then by id.
             var sections = SpineOrder(internals)
-                .GroupBy(i => (SectionRank(i.Input.Category), (int)i.Input.Category))
+                .GroupBy(i => (i.Input.Category == CoreCategory.Engines ? 1 : 0, i.Input.ListOrder, SectionRank(i.Input.Category), (int)i.Input.Category))
                 .Select(g => g.ToList())
                 .ToList();
 
@@ -698,7 +674,7 @@ public sealed class AutoLayoutSolver
                 var rect = item.Rect!.Value;
                 var arc = LayoutRules.EffectiveArc(item.Input, item.Kind, rect, LayoutRules.FaceOf(rect, _box), _s);
                 if (arc != null)
-                    _arcs.Add(LayoutRules.ArcPolygon(rect, arc.Value));
+                    _arcs.Add(LayoutRules.ArcPolygon(rect, arc.Value, item.Tilt));
             }
         }
 
@@ -1173,7 +1149,7 @@ public sealed class AutoLayoutSolver
 
         /// <summary>Every placed slot as the contour sees it.</summary>
         private List<HullPart> Parts() => _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,
-            i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box))).ToList();
+            i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box), i.Input.Pinned)).ToList();
 
         // ---- Free-space search ----
 

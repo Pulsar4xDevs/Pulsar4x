@@ -17,7 +17,7 @@ namespace Pulsar4X.Tests.Shapes;
 [TestFixture]
 public class NozzleBellTests
 {
-    static readonly string[] BellEngines = { "conventional-engine", "plasma-engine", "scntr-engine" };
+    static readonly string[] BellEngines = { "conventional-engine", "missile-liquid-engine", "missile-srb", "plasma-engine", "scntr-engine" };
 
     static double SignedArea2(double[] p)
     {

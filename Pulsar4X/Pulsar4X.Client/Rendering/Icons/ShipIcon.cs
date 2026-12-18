@@ -95,17 +95,48 @@ namespace Pulsar4X.Client
         MapLight? _light;
         ShipModelRenderer? _model3D;
         double _blend3D;
+        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView.ThrottleFraction), a plume from each nozzle, as long
+        // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
+        // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
+        double _throttle;
+        double[][]? _flames;
+        (Api.Mesh3D Source, Api.Mesh3D Plumed)? _plumedCoarse, _plumedFine;
+        // Shuttle job: while the ship moves cargo, its shuttles fly between its bays and the other end (CargoShuttle), added to the
+        // model's mesh each frame. The progress is the snapshot's, run on from the game time the icon was made (_shuttleSince).
+        CargoShuttleView? _shuttles;
+        IPosition? _shuttlePartner;
+        Func<DateTime?>? _clock;
+        DateTime? _shuttleSince;
 
         /// <summary>
         /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
-        /// and where to get the design's 3D model and the star's light from.
+        /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
+        /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
+        /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
-            Func<ShipMapModel?>? modelSource = null, MapLight? light = null) : this(position)
+            Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0,
+            CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null) : this(position)
         {
+            if (shuttles != null && shuttlePartner != null)
+            {
+                _shuttles = shuttles;
+                _shuttlePartner = shuttlePartner;
+                _clock = clock;
+                _shuttleSince = clock?.Invoke();
+            }
             _modelSource = modelSource;
             _light = light;
+            _throttle = engineThrottle > 0 ? Math.Min(1, engineThrottle) : 0;
+            if (_throttle > 0)
+            {
+                var flames = new List<double[]>();
+                foreach (var nozzle in EnginePlume.FlatNozzles(externalParts))
+                    if (EnginePlume.FlatFlame(nozzle, _throttle) is { } flame)
+                        flames.Add(flame);
+                _flames = flames.Count > 0 ? flames.ToArray() : null;
+            }
             if (hullOutlineM != null && hullOutlineM.Length >= 6)
             {
                 _hull = hullOutlineM;
@@ -169,6 +200,21 @@ namespace Pulsar4X.Client
                 }
             }
 
+            if (_flames != null)
+            {
+                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in.
+                var flameColour = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha((byte)(90 + 130 * EnginePlume.Glow(_throttle)), _blend) };
+                var shapes = new Shape[_outlineShapes.Length + _flames.Length];
+                _outlineShapes.CopyTo(shapes, 0);
+                for (int f = 0; f < _flames.Length; f++)
+                    shapes[_outlineShapes.Length + f] = new Shape
+                    {
+                        Points = TrueScaleOutline.ToScreen(_flames[f], _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Color = flameColour,
+                    };
+                _outlineShapes = shapes;
+            }
+
             _cos = Math.Cos(_lastHeading + camera.Azimuth);
             _sin = Math.Sin(_lastHeading + camera.Azimuth);
             _ppm = ppm;
@@ -199,8 +245,13 @@ namespace Pulsar4X.Client
                 _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
-                _model3D.Build(lengthPx >= MapLod.ShipFineMinPx ? model.Fine : model.Coarse, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
-                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D);
+                var mesh = lengthPx >= MapLod.ShipFineMinPx
+                    ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
+                    : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
+                mesh = WithShuttles(mesh, model.ShuttleBays);
+                _model3D.Build(mesh,
+                    _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
+                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle));
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -261,6 +312,55 @@ namespace Pulsar4X.Client
             X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
             Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
         };
+
+        // The model's mesh with the engines' plumes while they fire, made once per mesh (kept in cache); the mesh itself when idle.
+        Api.Mesh3D Plumed(Api.Mesh3D mesh, IReadOnlyList<EngineNozzle> nozzles, ref (Api.Mesh3D Source, Api.Mesh3D Plumed)? cache)
+        {
+            if (_throttle <= 0 || nozzles.Count == 0)
+                return mesh;
+            if (cache is { } c && ReferenceEquals(c.Source, mesh))
+                return c.Plumed;
+            var plumed = EnginePlume.WithPlumes(mesh, nozzles, _throttle);
+            cache = (mesh, plumed);
+            return plumed;
+        }
+
+        // The model's mesh with the shuttles out of their bays now, or the mesh itself when none are out (or it moves no cargo).
+        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, IReadOnlyList<ShuttleBay> bays)
+        {
+            if (_shuttles is not { } view || _shuttlePartner == null || bays.Count == 0 || !(view.OwnRateKgPerSec > 0))
+                return mesh;
+            var now = _clock?.Invoke();
+            double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
+            double totalBay = 0;
+            foreach (var bay in bays)
+                totalBay += bay.VolumeM3;
+            // The other end in the ship's frame (+X nose, +Y port).
+            var offset = _shuttlePartner.AbsolutePosition - WorldPosition_m;
+            double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
+            double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
+            bool lands = view.PartnerPositionId != view.PartnerId;
+            var b = new ModelMeshBuilder();
+            b.Add(mesh);
+            int added = 0;
+            foreach (var bay in bays)
+            {
+                int count = CargoShuttle.Count(view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1), bay.VolumeM3);
+                int trips = CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec);
+                double progress;
+                if (CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg) is { } p)
+                    progress = p;
+                else
+                {
+                    // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
+                    progress = CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+                    trips = 1;
+                }
+                added += CargoShuttle.AddFleet(b, bay, progress, count, trips,
+                    CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM), lands);
+            }
+            return added > 0 ? b.ToMesh() : mesh;
+        }
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
         void DrawTrueScale(IntPtr renderer, Camera camera)

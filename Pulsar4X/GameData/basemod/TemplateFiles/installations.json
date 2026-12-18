@@ -2096,16 +2096,6 @@
     "Payload": {
       "UniqueID": "fuel-tank",
       "Name": "Fuel Tank",
-      "FormerIds": {
-        "fuel-cargo-hold": [
-          { "Key": "Shell Material", "Value": "stainless-steel" },
-          { "Key": "Tank Radius", "Value": 8 }
-        ],
-        "stainless-steel-fuel-tank": [
-          { "Key": "Shell Material", "Value": "stainless-steel" },
-          { "Key": "Tank Volume", "Value": 2500 }
-        ]
-      },
       "Formulas": {
         "Description": "Stores Fuel. Set the volume it holds or its inner radius; the other follows. The shell, its insulation and frame are built round that space, so the tank takes a little more room than it holds. The shell material sets the mass, cost and build time.",
         "Mass": "PropertyValue('Dry Weight')",
@@ -2183,10 +2173,6 @@
             "Stainless steel": "'stainless-steel'",
             "Aluminium": "'aluminium'",
             "Carbon fibre": "'carbon-fibre'"
-          },
-          "FormerValues": {
-            "legacy-fuel-hold": "stainless-steel",
-            "legacy-stainless-tank": "stainless-steel"
           },
           "PropertyFormula": "'stainless-steel'"
         },

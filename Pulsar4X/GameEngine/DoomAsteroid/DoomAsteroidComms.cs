@@ -19,7 +19,7 @@ namespace Pulsar4X.DoomAsteroid;
 /// <item><description>Detection: the home administrator's alert, with the impact date (<see cref="CheckDetection"/>, hourly from <see cref="DoomAsteroidProcessor"/>).</description></item>
 /// <item><description>Countdown: the administrator again at <see cref="CountdownYears"/> years to impact, while it is inbound.</description></item>
 /// <item><description>Alien tech: the surveying ship's captain reports the guidance core (<see cref="AlienTechFound"/>, from <see cref="DoomAsteroidScan"/>).</description></item>
-/// <item><description>Outcome: the administrator reports it deflected, shattered or impacted (<see cref="Outcome"/>).</description></item>
+/// <item><description>Outcome: the administrator reports it deflected, split or impacted (<see cref="Outcome"/>).</description></item>
 /// </list>
 /// Each is posted once per faction (comms dedupe keys). See docs/plans/doom-asteroid-comms.md.
 /// </summary>
@@ -39,6 +39,9 @@ public static class DoomAsteroidComms
         if (doom.DetectedBy.ContainsKey(factionId) || !asteroid.Manager.Game.Factions.TryGetValue(factionId, out var faction))
             return false;
         doom.DetectedBy[factionId] = now;
+        // Tracking of its orbit starts with the first sighting: its chance of hitting firms up from here (DoomTracking).
+        if (doom.TrackedSince == default)
+            doom.TrackedSince = now;
         CommsBriefings.AsteroidAlert(faction, asteroid, now);
         asteroid.Manager.Game.Events.Publish(Event.Create(EventType.DoomAsteroidDetected, now,
             $"{asteroid.GetName(factionId)} detected on a collision course with {doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}",
@@ -117,7 +120,19 @@ public static class DoomAsteroidComms
     }
 
     /// <summary>
-    /// The rock was deflected, shattered or hit: the administrator tells every faction that knew about it, the faction
+    /// The game log's line for a split: how many pieces, the largest, and the debris cloud. Not which pieces will hit: that is each
+    /// piece's chance of hitting, rough until it has been tracked a while (<see cref="DoomTracking"/>).
+    /// </summary>
+    public static string SplitText(Entity asteroid, DoomsdayAsteroidDB doom, DoomSplitOutcome split, DateTime at)
+    {
+        var docs = split.Pieces.Select(p => p.GetDataBlob<DoomsdayAsteroidDB>()).ToList();
+        string largest = docs.Count > 0 ? $", the largest {2 * docs.Max(d => d.RadiusM):N0} m" : "";
+        string cloud = split.Cloud?.GetDataBlob<DebrisCloudDB>() is { } c ? $"; a debris cloud of {c.TotalMassKg / 1000:N0} t spreading at {c.DispersalMs:0.##} m/s" : "";
+        return $"{asteroid.GetDefaultName()} split into {split.Pieces.Count} tracked pieces{largest}{cloud}. Each piece's chance of hitting {doom.TargetName} firms up as it is tracked";
+    }
+
+    /// <summary>
+    /// The rock was deflected, split or hit: the administrator tells every faction that knew about it, the faction
     /// whose weapons did it (<paramref name="byFactionId"/>), and, on impact, every faction with a colony on the target.
     /// Returns the factions told (empty while it is still a threat).
     /// </summary>

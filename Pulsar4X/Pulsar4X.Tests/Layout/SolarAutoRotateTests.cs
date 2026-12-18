@@ -260,13 +260,13 @@ public class SolarAutoRotateTests
         Assert.That(gun.RotationDeg, Is.EqualTo(180));
         Assert.That(gun.RectM.Length, Is.EqualTo(naturalLength).Within(1e-9));
 
-        // Alone onto the fore face: no turn.
-        ShipDesignLayout.MoveSlot(design, laser, null, box.MaxX + 3, 0.5);
+        // Alone onto the nose: the rounded nose is kept (designer overhaul Q3), so the gun lands on its curve and turns to
+        // point out of whichever face it snapped onto.
+        ShipDesignLayout.MoveSlot(design, laser, null, box.MaxX + 3, 0);
         ShipDesignLayout.DropSlot(design, laser, Data, snap: true);
         gun = design.Layout!.Find(laser)!;
-        Assert.That(LayoutRules.OutwardFace(gun.RectM, design.Layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Fore));
-        Assert.That(gun.RotationDeg, Is.EqualTo(0));
-        Assert.That(gun.RectM.Length, Is.EqualTo(naturalLength).Within(1e-9));
+        var noseFace = LayoutRules.OutwardFace(gun.RectM, design.Layout.ArmorOutlineM);
+        Assert.That(gun.RotationDeg, Is.EqualTo(0).Or.EqualTo(LayoutRules.RotationFor(LayoutFace.Fore, noseFace)), "pointing fore, or out of its face");
     }
 
     [Test]

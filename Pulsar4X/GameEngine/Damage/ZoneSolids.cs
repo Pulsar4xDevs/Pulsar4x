@@ -231,6 +231,12 @@ public static class ZoneSolids
         double volume = Factor(zone, form) * (l * w - hl * hw) * heightM;
         var centre = ShipSceneBuilder.ZoneBounds(placement, zone).Center;
         var (ax, ay) = Turn(placement.RotationDeg, 1, 0);
+        if (placement.TiltDeg != 0)
+        {
+            // A part at a free angle (designer overhaul Q5): its axis turned by the tilt too.
+            double rad = placement.TiltDeg * Math.PI / 180;
+            (ax, ay) = (ax * Math.Cos(rad) - ay * Math.Sin(rad), ax * Math.Sin(rad) + ay * Math.Cos(rad));
+        }
         return new ZoneSolid3D(SolidFormOf(form), new Vec3d(centre.X, centre.Y, placement.ZM), new Vec3d(ax, ay, 0), l, w, heightM, volume)
         {
             Elliptic = elliptic,
