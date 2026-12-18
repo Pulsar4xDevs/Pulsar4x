@@ -37,6 +37,10 @@ namespace Pulsar4X.Client
             if (manager.NamedWindowsByType.TryGetValue(typeof(EntityCard), out var windowList))
             {
                 var cards = windowList.Cast<EntityCard>().ToList();
+                // A kept pane stays on its entity whatever is selected next.
+                if (EntityCard.Kept && cards.FirstOrDefault(c => c.IsShowing) is { } kept)
+                    return kept;
+                EntityCard.Kept = false;
                 var chosen = PreferExistingCard(cards, entity.EntityId, entity.SystemId);
                 if (chosen != null)
                 {
@@ -88,6 +92,9 @@ namespace Pulsar4X.Client
         public int EntityId { get; private set; }
         public string SystemId { get; private set; }
         public string Title { get; private set; } = "Unknown";
+
+        /// <summary>The pane stays on its entity while others are selected (the header's Keep button).</summary>
+        internal static bool Kept;
 
         // Re-resolved each frame: system snapshots are replaced wholesale by server pushes.
         private EntitySnapshot? _entity;
@@ -389,7 +396,9 @@ namespace Pulsar4X.Client
             float closeBtnWidth = pinBtnSize + framePadX;
             float pinBtnWidth = pinBtnSize + framePadX;
             float zoomBtnWidth = pinBtnSize + framePadX;
-            float totalBtnsWidth = zoomBtnWidth + btnSpacing + pinBtnWidth + btnSpacing + closeBtnWidth;
+            string keepLabel = Kept ? "Kept" : "Keep";
+            float keepBtnWidth = ImGui.CalcTextSize("Kept").X + framePadX;
+            float totalBtnsWidth = keepBtnWidth + btnSpacing + zoomBtnWidth + btnSpacing + pinBtnWidth + btnSpacing + closeBtnWidth;
             float btnX = winSize.X - ImGui.GetStyle().WindowPadding.X - totalBtnsWidth;
             float btnY = startLocalY + (titleLineHeight - btnTotalHeight) * 0.5f;
 
@@ -397,9 +406,22 @@ namespace Pulsar4X.Client
             ImGui.Text(Title.ToUpper());
             ImGui.PopFont();
 
-            // Zoom-to-this, then pin, then close (right-aligned on row 1)
-            ImGui.SetCursorPos(new Vector2(btnX, btnY));
+            // Keep, zoom-to-this, then pin, then close (right-aligned on row 1)
+            ImGui.SetCursorPos(new Vector2(btnX, btnY + (btnTotalHeight - ImGui.GetFrameHeight()) * 0.5f));
             ImGui.PushID(EntityId);
+            bool wasKept = Kept;
+            if (wasKept)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+            if (ImGui.Button(keepLabel + "##headerkeep", new Vector2(keepBtnWidth, 0)))
+                Kept = !Kept;
+            if (wasKept)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Kept
+                    ? "This pane stays on this entity while you select others. Click to let it follow the selection again."
+                    : "Keep this pane on this entity while you select others on the map or in the Navigator.");
+            ImGui.SameLine(0, btnSpacing);
+            ImGui.SetCursorPosY(btnY);
             ImGui.PushStyleColor(ImGuiCol.Button, Styles.InvisibleColor);
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
                 new Vector4(accentColor.X * 0.3f, accentColor.Y * 0.3f, accentColor.Z * 0.3f, 0.5f));
@@ -440,6 +462,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button("X##headerclose", new Vector2(pinBtnSize + framePadX, pinBtnSize + ImGui.GetStyle().FramePadding.Y * 2)))
             {
                 SetActive(false);
+                Kept = false;
             }
             ImGui.PopStyleColor(3);
             if (ImGui.IsItemHovered())

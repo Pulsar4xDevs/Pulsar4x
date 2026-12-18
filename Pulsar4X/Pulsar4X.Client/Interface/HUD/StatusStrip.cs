@@ -69,6 +69,9 @@ namespace Pulsar4X.Client
                 DisplayFunds(galaxy);
 
                 ImGui.SameLine();
+                DisplayResearch(galaxy);
+
+                ImGui.SameLine();
                 DisplayComms(galaxy);
 
                 ImGui.SameLine();
@@ -123,6 +126,43 @@ namespace Pulsar4X.Client
                 ImGui.TextUnformatted("Running costs " + Finances.RunningCostsText(faction));
                 ImGui.TextUnformatted("Days until broke: " + Finances.DaysUntilBrokeText(faction.DaysUntilBroke));
                 ImGui.TextUnformatted("Click for the transaction history");
+                ImGui.EndTooltip();
+            }
+        }
+
+        /// <summary>"Labs 2/3": labs with something queued of all labs, amber when one is idle; hover lists what each is on, click opens Research.</summary>
+        private static void DisplayResearch(IClientGalaxy galaxy)
+        {
+            var labs = new List<ResearcherView>();
+            foreach (var summary in galaxy.KnownSystems)
+                foreach (var e in galaxy.GetSystem(summary.SystemId)?.Entities ?? Enumerable.Empty<EntitySnapshot>())
+                    if (e.Relation == OwnerRelation.Owned && e.GetView<ResearcherView>() is { } lab)
+                        labs.Add(lab);
+            if (labs.Count == 0) return;
+
+            int busy = labs.Count(l => l.TechQueue.Count > 0);
+            bool idle = busy < labs.Count;
+            if (idle)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+            if (ImGui.SmallButton($"Labs {busy}/{labs.Count}###strip-research"))
+                ResearchWindow.GetInstance().SetActive(true);
+            if (idle)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.BeginTooltip();
+                foreach (var lab in labs)
+                {
+                    string now = "idle";
+                    if (lab.TechQueue.Count > 0)
+                    {
+                        var tech = galaxy.Research?.Techs.FirstOrDefault(t => t.Id == lab.TechQueue[0]);
+                        now = tech == null ? lab.TechQueue[0]
+                            : tech.ResearchCost > 0 ? $"{tech.DisplayName} {tech.ResearchProgress * 100 / tech.ResearchCost}%" : tech.DisplayName;
+                    }
+                    ImGui.TextUnformatted($"{lab.DesignName} at {lab.LocationName}: {now}");
+                }
+                ImGui.TextUnformatted("Click for Research");
                 ImGui.EndTooltip();
             }
         }

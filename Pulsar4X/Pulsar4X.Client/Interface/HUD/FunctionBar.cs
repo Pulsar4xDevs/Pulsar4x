@@ -31,6 +31,9 @@ namespace Pulsar4X.Client
 
         const float ButtonWidth = 118f;
 
+        /// <summary>The key for each function, in bar order: 1 to 9, 0, then -.</summary>
+        internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" };
+
         Function? _active;
 
         // The docked windows that were open last frame; one that has just opened pushes the others out of the panel.
@@ -67,8 +70,9 @@ namespace Pulsar4X.Client
                 if (!w.Visible) return;
 
                 var style = ImGui.GetStyle();
-                foreach (var (function, label, tip, tutorialId) in _buttons)
+                for (int index = 0; index < _buttons.Length; index++)
                 {
+                    var (function, label, tip, tutorialId) = _buttons[index];
                     bool lit = _active == function && IsOpen(function);
                     if (lit)
                         ImGui.PushStyleColor(ImGuiCol.Button, style.Colors[(int)ImGuiCol.ButtonActive]);
@@ -78,23 +82,11 @@ namespace Pulsar4X.Client
                     if (tutorialId != null)
                         TutorialHighlight.Item(tutorialId);
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip(lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.");
+                        ImGui.SetTooltip((lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.")
+                            + $"\nKey: {Keys[index]} (Shift+{Keys[index]} wide)");
 
                     if (clicked)
-                    {
-                        if (ImGui.GetIO().KeyShift)
-                            DockLayout.Wide = true;
-                        if (lit && !ImGui.GetIO().KeyShift)
-                        {
-                            Close(function);
-                            _active = null;
-                        }
-                        else
-                        {
-                            Open(function);
-                            _active = function;
-                        }
-                    }
+                        Press(function, ImGui.GetIO().KeyShift);
                 }
 
                 ImGui.Spacing();
@@ -165,6 +157,23 @@ namespace Pulsar4X.Client
             }
             if (_openLastFrame.Count == 0)
                 DockLayout.Wide = false;
+        }
+
+        /// <summary>A click on a function's button, or its key: opens it (wide when asked), or closes it when it is already open.</summary>
+        internal void Press(Function function, bool wide)
+        {
+            if (wide)
+                DockLayout.Wide = true;
+            if (_active == function && IsOpen(function) && !wide)
+            {
+                Close(function);
+                _active = null;
+            }
+            else
+            {
+                Open(function);
+                _active = function;
+            }
         }
 
         /// <summary>Open a function as its button would, and light its button.</summary>

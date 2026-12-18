@@ -61,6 +61,8 @@ namespace Pulsar4X.Client
 
         // Rows to highlight after the player clicks the pause reason in TimeControl.
         private PauseReasonSnapshot? _highlight;
+        private bool _followSelection = true;
+        private int _followedId = -1;
         private bool _scrollToHighlight;
 
         private GameLogWindow()
@@ -163,6 +165,17 @@ namespace Pulsar4X.Client
                     if (!string.IsNullOrEmpty(e.EntityName))
                         entities.Add(e.EntityName);
                 }
+                // Following the selection: a newly selected entity with rows in the log becomes the entity filter; one without clears it.
+                ImGui.Checkbox("Follow selection", ref _followSelection);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show only the selected colony's or ship's events when something is selected.\nThe entity filter below can still be changed or cleared.");
+                int selectedId = _uiState.LastClickedEntity?.Id ?? -1;
+                if (_followSelection && selectedId != _followedId)
+                {
+                    string? name = _uiState.LastClickedEntity?.Name;
+                    Filter.Entity = name != null && entities.Contains(name) ? name : null;
+                }
+                _followedId = selectedId;
                 // An entity chosen in an earlier game this session, or one whose rows have aged out, would hide every row.
                 if (Filter.Entity != null && !entities.Contains(Filter.Entity))
                     Filter.Entity = null;

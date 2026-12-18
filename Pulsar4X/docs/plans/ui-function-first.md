@@ -407,6 +407,12 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
 
    Other windows removed in this slice: CommanderWindow (its content is drawn by People; `OpenRecruitment` moves to `PeoplePanel`), CreateTransferWindow only if Stock's transfer no longer uses it (check first; it stays if it does), EntityUIWindowSelector (dead), the HUD toolbar's non-SM buttons (already gone). Not removed in this slice: OrdersListWindow (still used for non-ship entities), NavWindow and ChangeCurrentOrbitWindow (wait on folding them into Move to), LedgerWindow and ResearchWindow (they are the Finance and Research panels).
 
+12. **Finishing (asked for 18 Dec: "finish up what's left")**, built 2026-12-18, not played:
+   - Hotkeys as §8 (open question 8 taken as proposed): `1`–`9`, `0`, `-` press the eleven functions in bar order (a second press closes, Shift opens wide); `` ` `` and F3 the log. The designer keys `1` and `2` are gone (Design is `0`). Each function's tooltip and palette row names its key.
+   - The detail pane's Keep button holds it on its entity while others are selected; closing the pane lets it follow again. (The pin icon beside it still pins the camera.)
+   - Status strip: "Labs busy/all" (amber with an idle lab), hovering lists what each lab is on, a click opens Research.
+   - Log: "Follow selection" (on by default) sets the log's entity filter to the selected colony or ship when it has events, and clears it when it has none.
+
 Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.
 
 ## 11. Open questions

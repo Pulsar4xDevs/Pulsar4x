@@ -1,3 +1,4 @@
+using System.Linq;
 using ImGuiNET;
 using Pulsar4X.Client;
 using SDL3;
@@ -6,6 +7,23 @@ namespace Pulsar4X.Input;
 
 public class SystemMapHotKeys : IHotKeyHandler
 {
+    /// <summary>The function a key opens, by its place on the bar: 1 to 9, 0, then -. Null for any other key.</summary>
+    static int? FunctionKey(SDL.Keycode key) => key switch
+    {
+        SDL.Keycode.Alpha1 => 0,
+        SDL.Keycode.Alpha2 => 1,
+        SDL.Keycode.Alpha3 => 2,
+        SDL.Keycode.Alpha4 => 3,
+        SDL.Keycode.Alpha5 => 4,
+        SDL.Keycode.Alpha6 => 5,
+        SDL.Keycode.Alpha7 => 6,
+        SDL.Keycode.Alpha8 => 7,
+        SDL.Keycode.Alpha9 => 8,
+        SDL.Keycode.Alpha0 => 9,
+        SDL.Keycode.Minus => 10,
+        _ => null,
+    };
+
     public void HandleEvent(SDL.Event e)
     {
         if (!ImGui.IsAnyItemActive() && e.Type == (uint)SDL.EventType.KeyUp)
@@ -54,29 +72,14 @@ public class SystemMapHotKeys : IHotKeyHandler
             {
                 UniquePulsarGuiWindow._uiState.ToggleDevTool("components-window");
             }
-            else if(e.Key.Key == SDL.Keycode.Alpha1)
+            else if (e.Key.Key == SDL.Keycode.Grave)
             {
-                UniquePulsarGuiWindow._uiState.ToggleDevTool("component-design");
+                GameLogWindow.GetInstance().ToggleActive();
             }
-            else if(e.Key.Key == SDL.Keycode.Alpha2)
+            else if (FunctionKey(e.Key.Key) is int index)
             {
-                UniquePulsarGuiWindow._uiState.ToggleDevTool("ship-design");
-            }
-            else if(e.Key.Key == SDL.Keycode.Alpha3)
-            {
-                FunctionBar.GetInstance().Activate(FunctionBar.Function.Production);
-            }
-            else if(e.Key.Key == SDL.Keycode.Alpha4)
-            {
-                ResearchWindow.GetInstance().ToggleActive();
-            }
-            else if(e.Key.Key == SDL.Keycode.Alpha5)
-            {
-                FleetWindow.GetInstance().ToggleActive();
-            }
-            else if(e.Key.Key == SDL.Keycode.Alpha6)
-            {
-                FunctionBar.GetInstance().Activate(FunctionBar.Function.People);
+                var (function, _, _) = FunctionBar.Functions().ElementAt(index);
+                FunctionBar.GetInstance().Press(function, (e.Key.Mod & SDL.Keymod.Shift) != 0);
             }
         }
     }
