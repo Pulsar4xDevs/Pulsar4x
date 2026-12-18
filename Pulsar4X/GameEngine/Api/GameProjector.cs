@@ -397,7 +397,7 @@ namespace Pulsar4X.Engine.Api
                 ? ToColonyLayoutView(cil, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<DropPodLandingsDB>(out var pods) && pods.Landings.Count > 0
                 ? new DropPodLandingsView(e.StarSysDateTime, pods.Landings
-                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed)).ToList())
+                    .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed, l.People)).ToList())
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
@@ -2402,7 +2402,8 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
-                        DropPods = DropPods.PodsPerUnit(cargoable),
+                        DropPods = cargoable is SpeciesCargo ? 1 : DropPods.PodsPerUnit(cargoable),
+                        PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
                     });
                 }
 

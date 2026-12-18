@@ -276,14 +276,15 @@ namespace Pulsar4X.Client
         void StartDrop(int colonyId, System.Collections.Generic.IReadOnlyList<DropPodLandingView> fresh)
         {
             var last = fresh[^1];
-            var names = fresh.Select(l => l.Name).Distinct().ToList();
-            string title = names.Count == 1 ? names[0] : $"facilities ({string.Join(", ", names)})";
+            var names = fresh.Select(l => l.People ? l.Name + " colonists" : l.Name).Distinct().ToList();
+            string title = names.Count == 1 ? names[0] : string.Join(", ", names);
             long units = fresh.Sum(l => l.Units);
             int pods = (int)Math.Min(int.MaxValue, fresh.Sum(l => (long)l.Pods));
             bool deployed = fresh.Any(l => l.Deployed);
             _drop = new DropPodLandingAnimation(title, pods, last.Atmosphere, deployed, ImGui.GetTime());
             _dropColonyId = colonyId;
-            _dropCaption = DropPodLandingAnimation.Caption(title, units, pods, last.Atmosphere, deployed)
+            _dropCaption = DropPodLandingAnimation.Caption(title, units, pods, last.Atmosphere,
+                    deployed, packed: fresh.Any(l => !l.Deployed && !l.People), people: fresh.Any(l => l.People))
                 + (pods > DropPodLandingAnimation.MaxDrawn ? $" (showing {DropPodLandingAnimation.MaxDrawn})" : "");
             (_side, _show3D, _fitSide) = (true, false, true);
         }
