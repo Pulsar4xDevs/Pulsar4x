@@ -78,7 +78,7 @@ public class ScenarioSelectionTests
             "colony-earth-amc", "colony-earth-spc", "colony-earth-ecn"
         }));
         Assert.That(store.SystemBodies, Does.ContainKey("planet-earth"));
-        Assert.That(store.SystemBodies, Has.Count.EqualTo(533), "the Hyperbolic Test Moon is only in the Testing scenario");
+        Assert.That(store.SystemBodies, Has.Count.EqualTo(534), "Sol and Arrakis; the Hyperbolic Test Moon is only in the Testing scenario");
         Assert.That(store.SystemBodies.Count, Is.EqualTo(baseline.SystemBodies.Count));
         Assert.That(store.Colonies.Count, Is.EqualTo(baseline.Colonies.Count));
 

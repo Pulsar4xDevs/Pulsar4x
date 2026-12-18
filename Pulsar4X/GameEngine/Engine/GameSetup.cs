@@ -268,14 +268,14 @@ public static class GameSetup
         // pre-made systems are anchored onto it; the player's starting system (Sol, say) is a starting system and sits
         // inside the start band. See docs/design/determinism.md.
         var galaxySettings = (request.Galaxy ?? new GalaxyGraphSettings()).Clone();
-        galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - request.EnabledSystems.Count);
+        var enabledSystems = request.EnabledSystems.ToList();
         // A blueprint can break the rules with JumpsFrom/Jumps (Alpha Centauri is 1 jump from Sol); the override is
         // only used when the system it counts from is in the game too.
-        var anchors = request.EnabledSystems
+        List<AnchorRequest> Anchors() => enabledSystems
             .Select(id =>
             {
                 var blueprint = modDataStore.Systems[id];
-                bool hasOverride = blueprint.JumpsFrom != null && blueprint.Jumps != null && request.EnabledSystems.Contains(blueprint.JumpsFrom);
+                bool hasOverride = blueprint.JumpsFrom != null && blueprint.Jumps != null && enabledSystems.Contains(blueprint.JumpsFrom);
                 return new AnchorRequest(id,
                     IsStartingSystem: id == request.SystemId,
                     Links: id == request.SystemId ? galaxySettings.StartingSystemLinks : 1,
@@ -283,10 +283,23 @@ public static class GameSetup
                     Jumps: hasOverride ? blueprint.Jumps : null);
             })
             .ToList();
-        game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
+        galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - enabledSystems.Count);
+        var anchors = Anchors();
+        try
+        {
+            game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
+        }
+        catch (InvalidOperationException) when (anchors.Any(a => a.Jumps > 1))
+        {
+            // A galaxy too small to have a star that far out (Canopus, 8 jumps from Sol, in a small galaxy) is made
+            // without the far systems, exactly as it was before they were included (docs/plans/canopus-spice.md).
+            enabledSystems.RemoveAll(id => anchors.Any(a => a.Name == id && a.Jumps > 1));
+            galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - enabledSystems.Count);
+            game.Galaxy = LazyGalaxy.Create(game, galaxySettings, Anchors());
+        }
 
         // Load in the pre-made systems and attach each to the galaxy.
-        foreach (var id in request.EnabledSystems)
+        foreach (var id in enabledSystems)
         {
             var system = StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
             game.Galaxy.Attach(system, game.Galaxy.Graph.Anchor(id).Id);

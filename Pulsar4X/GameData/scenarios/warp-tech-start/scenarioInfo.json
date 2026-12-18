@@ -10,7 +10,8 @@
   ],
   "IncludedSystems": [
     "Pulsar4x.System.AlphaCentauri",
-    "Pulsar4x.System.Sol"
+    "Pulsar4x.System.Sol",
+    "Pulsar4x.System.Canopus"
   ],
   "DataFiles": [
     "bootstrapDefaults.json",

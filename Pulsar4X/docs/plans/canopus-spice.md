@@ -1,7 +1,9 @@
 # Canopus / Arrakis spice (backlog item 17)
 
 Status: plan 2026-12-07; slice 1 built 2026-12-07 with placeholder numbers (tests: `CanopusSpiceTests`). Slice 3 (UI)
-built 2026-12-09 (tests: `CanopusSpiceUiTests`). Slice 2 open. A curiosity, not a game-changer.
+built 2026-12-09 (tests: `CanopusSpiceUiTests`). Slice 2 partly built 2026-12-19: Warp Tech Start (and so Early Tech, the
+Quickstart) includes the pack, with the small-galaxy guard (tests: `QuickstartCanopusThrumbroodTests`); events, worm damage,
+NPCs and market rows are still open. A curiosity, not a game-changer.
 
 Jon's design (5 Dec 2026): a Canopus blueprint system with Arrakis. Spice is a deposit only Arrakis has, hidden until the
 planet is geo-surveyed. The survey unlocks a "Spice Harvesting" tech that is off the tech tree until then. A spice
@@ -68,7 +70,11 @@ Spice is a tradeable luxury that populations consume for a small satisfaction bo
 1. **Engine and data (this run).** Pack, mineral, generation guards, tech, harvester template, survey hook, worm
    factor wired into `MineResourcesProcessor`, satisfaction hook, settings, tests (`CanopusSpiceTests`). Canopus is
    **not** added to any shipped scenario yet (open question 1); tests load the pack themselves.
-2. **Into the game.** Add the pack to Warp Tech Start (and so Early Tech) once Jon agrees; events for "spice found"
+2. **Into the game.** **Built 2026-12-19:** the pack is in Warp Tech Start's `IncludedSystems` (after Sol, so Sol and
+   Alpha Centauri load first as before). Guard: when `GalaxyGraph` finds no star `Jumps - 1` from Sol (a small galaxy),
+   `GameSetup.Create` makes the galaxy again without the far-override systems and with their place given back to the
+   procedural stars, so a small galaxy comes out exactly as it did before Canopus. As open question 1 says, a galaxy that
+   has Canopus has one fewer procedural star and Sol's anchor id moves (-2 to -3), so every seed's galaxy shifts. Still open: events for "spice found"
    and "worms struck"; worm facility damage if wanted; NPC handling; market rows for spice.
 3. **UI (Uxie). Done 2026-12-09**, except worm events, which wait for slice 2's events. Nothing new for the tech tree
    (the tech appears once unlocked).
