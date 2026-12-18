@@ -77,8 +77,8 @@ public static class StockRules
 
     /// <summary>
     /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
-    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
-    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (the colony's
+    /// water buildings stop at it: <see cref="Pulsar4X.Colonies.WaterSector.Ceiling"/>).
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
         => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId);

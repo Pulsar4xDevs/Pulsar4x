@@ -49,6 +49,8 @@
       "StartingPopulation": 8000,
       "StartingCrewPool": 100,
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-town", "Amount": 1 },
         {
           "Id": "default-design-thermal-plant-7",
           "Amount": 1
@@ -127,6 +129,7 @@
         }
       ],
       "Cargo": [
+        { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 1000 },
         { "Id": "medical-supplies", "Amount": 500 },
         { "Id": "luxury-goods", "Amount": 250 },
@@ -204,6 +207,11 @@
         }
       ],
       "StartingItems": [
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -292,6 +300,11 @@
         "tech-crust-survey"
       ],
       "ComponentDesigns": [
+        "default-design-water-works-site",
+        "default-design-water-works",
+        "default-design-ice-harvester",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-town",
         "default-design-farm-site",
         "default-design-farm-small",
         "default-design-ice-mine",
@@ -428,6 +441,8 @@
       "TechFromStartingItems": true,
       "NpcEconomy": true,
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-city", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-farm-site", "Amount": 2 },
@@ -471,6 +486,11 @@
         { "CargoId": "hydrocarbons", "Role": "Sell" }
       ],
       "StartingItems": [
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -571,6 +591,9 @@
         "tech-crust-survey"
       ],
       "ComponentDesigns": [
+        "default-design-water-works-site",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-city",
         "default-design-local-construction-site",
         "default-design-research-lab",
         "default-design-farm-site",
@@ -621,6 +644,8 @@
       "TechFromStartingItems": true,
       "NpcEconomy": true,
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-city", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
@@ -635,6 +660,7 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 80000 },
         { "Id": "medical-supplies", "Amount": 30000 },
         { "Id": "luxury-goods", "Amount": 15000 },
@@ -661,6 +687,11 @@
         { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
       ],
       "StartingItems": [
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -759,6 +790,9 @@
         "tech-crust-survey"
       ],
       "ComponentDesigns": [
+        "default-design-water-works-site",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-city",
         "default-design-local-construction-site",
         "default-design-research-lab",
         "default-design-farm-site",
@@ -806,6 +840,8 @@
       "TechFromStartingItems": true,
       "NpcEconomy": true,
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-city", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
         { "Id": "default-design-warehouse", "Amount": 1 },
@@ -820,6 +856,7 @@
         { "Id": "default-design-research-lab", "Amount": 2 }
       ],
       "Cargo": [
+        { "Id": "water", "Amount": 30000 },
         { "Id": "plastic", "Amount": 20000 },
         { "Id": "titanium", "Amount": 4000 },
         { "Id": "rare-earth-elements", "Amount": 400 },
@@ -846,6 +883,11 @@
         { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
       ],
       "StartingItems": [
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -953,6 +995,9 @@
         "tech-crust-survey"
       ],
       "ComponentDesigns": [
+        "default-design-water-works-site",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-city",
         "default-design-local-construction-site",
         "default-design-farm-site",
         "default-design-farm-small",

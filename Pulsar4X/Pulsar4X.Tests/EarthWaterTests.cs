@@ -19,7 +19,8 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Item 34: cheap water on Earth. The early Earth start had no water and no way to get any: the Ice Mine costs
-/// Concrete (then Space-Crete), and Concrete needs water. A habitable ocean world now gives its colonies water free, up to a stock.
+/// Concrete (then Space-Crete), and Concrete needs water. The interim free ocean water is gone (industry-water slice 1):
+/// each Earth colony starts with a Water Works (10 t a day) and 30 t of water, and its buildings stop at the water ceiling.
 /// </summary>
 [TestFixture]
 public class EarthWaterTests
@@ -63,46 +64,48 @@ public class EarthWaterTests
     long Stock(Entity c, string id) => c.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
 
     [Test]
-    public void EarlyTechEarth_StartsDry_AndTheOceanFillsItsStock()
+    public void EarlyTechEarth_StartsWithAWaterWorks_AndFillsToTheCeiling()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         Assert.That(ColonyNeeds.HasLocalWater(earth), Is.True);
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor), "starts with the old 30 t");
+        Assert.That(WaterSector.Capacity(earth, WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(10_000), "a Water Works of at least 10 t a day");
         SetStock(earth, ColonyNeeds.WaterId, 0);
         var t = earth.StarSysDateTime;
         ColonyNeeds.RunDay(earth, t);
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterPerDay));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(10_000), "a day of the Water Works (and treated municipal water)");
         for (int i = 1; i <= 10; i++)
             ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock), "fills to the stock, then stops");
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor), "fills to the ceiling, then stops");
     }
 
-    /// <summary>A player's water Make is filled by industry or the market, not by the free water.</summary>
+    /// <summary>A player's water Make is filled by industry jobs or the market, not by the water buildings.</summary>
     [Test]
-    public void AWaterMakeRule_IsNotFilledFree()
+    public void AWaterMakeRule_DoesNotRaiseTheCeiling()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         SetStock(earth, ColonyNeeds.WaterId, 0);
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ColonyNeeds.LocalWaterStock * 3, null), Is.Null);
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, WaterSector.CeilingFloor * 3, null), Is.Null);
         var t = earth.StarSysDateTime;
         for (int i = 0; i <= 10; i++)
             ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor));
     }
 
     /// <summary>
-    /// Regolith answer 11 (interim, until the water industry is redesigned): the free water stops at the warehouse's water
-    /// IndustryMax when one is set, higher or lower than the 30,000 kg it stops at otherwise.
+    /// Regolith answer 11, kept for the water buildings: they stop at the warehouse's water IndustryMax when one is set,
+    /// higher or lower than the 30,000 kg ceiling they stop at otherwise.
     /// </summary>
     [Test]
-    public void TheFreeWater_StopsAtTheWaterIndustryMax_Else30000()
+    public void TheWaterBuildings_StopAtTheWaterIndustryMax_Else30000()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         var t = earth.StarSysDateTime;
         SetStock(earth, ColonyNeeds.WaterId, 0);
-        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "no rule: the fixed stock");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(WaterSector.CeilingFloor), "no rule: the floor (Earth drinks nothing from stock)");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null,
             "water may have an IndustryMax");
@@ -118,28 +121,29 @@ public class EarthWaterTests
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, 5_000, null, null, null), Is.Null,
             "a rule with no IndustryMax");
-        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "falls back to the fixed stock");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(WaterSector.CeilingFloor), "falls back to the floor");
     }
 
     [Test]
-    public void OnlyHabitableOceanWorldsGetFreeWater()
+    public void OnlyOpenWaterWorlds_CanPump()
     {
         Start(WarpTechStart);
         foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
+        {
             Assert.That(ColonyNeeds.HasLocalWater(Named(name)), Is.True, name);
+            Assert.That(WaterSector.Capacity(Named(name), WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(10_000), name + " has a Water Works");
+        }
         foreach (var name in new[] { "Mars HQ", "Luna Concord", "Ceres Depot" })
         {
             var colony = Named(name);
             Assert.That(ColonyNeeds.HasLocalWater(colony), Is.False, name);
-            long before = Stock(colony, ColonyNeeds.WaterId);
-            Assert.That(ColonyNeeds.LocalWaterDays(colony, 1), Is.EqualTo(0), name);
-            Assert.That(Stock(colony, ColonyNeeds.WaterId), Is.EqualTo(before), name);
+            Assert.That(WaterSector.Works(colony, WaterPlantKind.Pump), Is.False, name + ": a Water Works would not pump here");
         }
     }
 
     /// <summary>
     /// The playthrough deadlock: an Ice Mine waits on 10,000 Concrete, and Concrete waits on water. With the other
-    /// inputs stocked and no water at all, Earth's own water lets the refinery make the Concrete and the mine draw it.
+    /// inputs stocked and no water at all, Earth's Water Works lets the refinery make the Concrete and the mine draw it.
     /// </summary>
     [Test]
     public void EarlyTechEarth_WithNoWater_MakesSpaceCrete_AndUnsticksTheIceMine()

@@ -400,6 +400,20 @@
   {
     "Type": "ProcessedMaterial",
     "Payload": {
+      "UniqueID": "waste-water",
+      "Name": "Waste Water",
+      "Description": "Used water from people, farms and industry. It can be stored, hauled and sold like water, but not drunk, farmed with or made into Concrete. A Waste Water Treatment Plant turns it back into clean water (80-95 %).",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.001,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
       "UniqueID": "thrumbrood-chitin",
       "Name": "Thrumbrood Chitin",
       "Description": "The hard shell of a Thrumbrood creature: its carapace, mandibles and spines. Grown, never made; only a creature or a salvor gets it.",

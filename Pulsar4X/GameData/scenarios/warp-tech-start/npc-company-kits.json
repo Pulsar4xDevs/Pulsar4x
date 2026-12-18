@@ -1094,6 +1094,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-water-works-site",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-warehouse",
           "Amount": 1
         },

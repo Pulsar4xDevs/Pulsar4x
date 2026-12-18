@@ -105,9 +105,15 @@ public class MultiFactionEarthPhase7aTests
         Assert.That(ColonyNeeds.WaterPerDay(mars), Is.EqualTo(1000));
         NoFarms(mars);
         long food = ColonyNeeds.Stock(mars, "food"), water = ColonyNeeds.Stock(mars, "water");
+        long waste = ColonyNeeds.Stock(mars, WaterSector.WasteWaterId);
         ColonyNeeds.RunDay(mars, mars.StarSysDateTime);
         Assert.That(ColonyNeeds.Stock(mars, "food"), Is.EqualTo(food - 500));
-        Assert.That(ColonyNeeds.Stock(mars, "water"), Is.EqualTo(water - 1000));
+        // Water sector: 90 % of the 1,000 kg drunk comes back as waste water, and the outpost's treatment plant returns
+        // what it treats at 80 %, up to the water ceiling (Mars holds more than that, so it is discharged).
+        long treated = waste + 900 - ColonyNeeds.Stock(mars, WaterSector.WasteWaterId);
+        Assert.That(treated, Is.GreaterThan(0));
+        long room = Math.Max(0, WaterSector.Ceiling(mars) - (water - 1000));
+        Assert.That(ColonyNeeds.Stock(mars, "water"), Is.EqualTo(water - 1000 + Math.Min(room, (long)Math.Floor(treated * WaterSector.Recovery(mars)))));
         Assert.That(Needs(mars).ShortSince, Is.Null);
     }
 
@@ -121,8 +127,8 @@ public class MultiFactionEarthPhase7aTests
         Assert.That(ColonyNeeds.DaysOfStock(earth, "food"), Is.Null);
         long water = ColonyNeeds.Stock(earth, "water");
         RunDays(earth, earth.StarSysDateTime, 5);
-        // Nobody drinks from stock; the ocean only adds (item 34), up to its stock.
-        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(Math.Max(water, ColonyNeeds.LocalWaterStock)));
+        // Nobody drinks from stock; the Water Works only adds, up to the water ceiling.
+        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(Math.Max(water, WaterSector.CeilingFloor)));
         Assert.That(Needs(earth).ShortSince, Is.Null);
     }
 

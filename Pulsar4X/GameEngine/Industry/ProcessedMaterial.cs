@@ -54,6 +54,9 @@ namespace Pulsar4X.Industry
                 Sifting.AddReturns(industryEntity, storage, material);
             else
                 storage.AddCargoByUnit(material, (long)OutputAmount);
+            // Water-using industry gives back part of its process water dirty (industry-water slice 1: 50 %).
+            if (Pulsar4X.Colonies.WaterSector.IndustryWaste(industryEntity, material.ResourceCosts) is long waste and > 0)
+                Pulsar4X.Colonies.WaterSector.AddWaste(industryEntity, waste);
 
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(material.ResourceCosts);
             batchJob.ProductionPointsLeft = batchJob.ProductionPointsCost; //and reset the points left for the next job in the batch.

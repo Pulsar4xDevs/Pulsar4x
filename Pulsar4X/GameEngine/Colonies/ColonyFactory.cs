@@ -71,7 +71,8 @@ namespace Pulsar4X.Colonies
                     factionInfo.Data.IncrementTechLevel(id);
                 }
 
-                if(factionInfo.Data.CargoGoods.IsMaterial(id))
+                // A material no line makes (waste water) is a good to hold, not a recipe.
+                if(factionInfo.Data.CargoGoods.IsMaterial(id) && !string.IsNullOrEmpty(factionInfo.Data.CargoGoods.GetMaterial(id).IndustryTypeID))
                 {
                     factionInfo.IndustryDesigns[id] = (IConstructableDesign)factionInfo.Data.CargoGoods[id];
                 }

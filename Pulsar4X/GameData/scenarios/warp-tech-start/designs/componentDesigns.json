@@ -1403,5 +1403,104 @@
         { "Key": "Survey Speed", "Value": 10 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works-site",
+      "Name": "Water Works",
+      "TemplateId": "water-works-site",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works",
+      "Name": "Prefab Water Works",
+      "TemplateId": "water-works",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ice-harvester",
+      "Name": "Prefab Ice Harvester",
+      "TemplateId": "ice-harvester",
+      "Properties": [
+        { "Key": "Size", "Value": 20 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-moisture-harvester",
+      "Name": "Atmospheric Moisture Harvester",
+      "TemplateId": "moisture-harvester",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment",
+      "Name": "Waste Water Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-small",
+      "Name": "Small Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-town",
+      "Name": "Town Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 10000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-luna",
+      "Name": "Luna Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 7000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-city",
+      "Name": "City Treatment Works",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 1010000 }
+      ]
+    }
   }
 ]
