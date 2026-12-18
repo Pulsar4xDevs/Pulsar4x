@@ -141,6 +141,14 @@ public class ThrumbroodFactionDB : BaseDataBlob
     public Dictionary<int, ShipDesign> Bodies = new();
 
     /// <summary>
+    /// Slice D (thrumbrood.md section 6): a creature ate a whole jump drive (a fuelled reactor) and the roll came up. Faction-wide: from
+    /// then on a creature's trigger at or above <see cref="ThrumbroodSettings.JumpOrganMinStage"/> (<see cref="ThrumbroodSettings.ReactorOrganMinStage"/>)
+    /// also adds a jump organ (a reactor organ).
+    /// </summary>
+    public bool CanGrowJumpDrive;
+    public bool CanGrowReactor;
+
+    /// <summary>
     /// The procedural star (graph id) whose system gets this faction's scenario nest when it is first built (<see cref="ThrumbroodStart"/>);
     /// null once seeded, or when there is none.
     /// </summary>
@@ -160,6 +168,8 @@ public class ThrumbroodFactionDB : BaseDataBlob
         Bodies = new Dictionary<int, ShipDesign>(db.Bodies);
         NestStar = db.NestStar;
         NestLarvae = db.NestLarvae;
+        CanGrowJumpDrive = db.CanGrowJumpDrive;
+        CanGrowReactor = db.CanGrowReactor;
     }
 
     public override object Clone()

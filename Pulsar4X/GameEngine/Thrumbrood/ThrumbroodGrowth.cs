@@ -53,7 +53,8 @@ public static class ThrumbroodGrowth
         if (!(kg > 0) || !double.IsFinite(kg))
             return;
         var db = creature.GetDataBlob<ThrumbroodDB>();
-        var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
+        var factionDB = ThrumbroodFactory.FactionDBOf(creature);
+        var settings = factionDB.Settings;
         if (db.IsQueen)
         {
             db.SpawnReserve_kg += kg;
@@ -74,7 +75,7 @@ public static class ThrumbroodGrowth
             while (db.Stage < settings.StageCount && db.GrowthMass_kg >= settings.StageThresholds_kg[db.Stage])
             {
                 db.Stage++;
-                triggered |= FireTrigger(db, settings, db.Stage);
+                triggered |= FireTrigger(factionDB, db, db.Stage);
             }
         }
         ThrumbroodOrgans.Sync(creature, db, settings); // new organs get their components
@@ -85,15 +86,29 @@ public static class ThrumbroodGrowth
             UpdateMass(creature, db, settings);
     }
 
-    /// <summary>Adds the stage's organ, once. False when that stage's trigger has already fired.</summary>
-    internal static bool FireTrigger(ThrumbroodDB db, ThrumbroodSettings settings, int stage)
+    /// <summary>
+    /// Adds the stage's organ, once. False when that stage's trigger has already fired. Slice D: once the faction has learned to (it
+    /// ate a jump drive or a reactor), a trigger at or above <see cref="ThrumbroodSettings.JumpOrganMinStage"/>
+    /// (<see cref="ThrumbroodSettings.ReactorOrganMinStage"/>) also adds a jump organ (a reactor organ), if the creature has none yet.
+    /// A queen never grows a jump organ: she never jumps.
+    /// </summary>
+    internal static bool FireTrigger(ThrumbroodFactionDB faction, ThrumbroodDB db, int stage)
     {
+        var settings = faction.Settings;
         if (db.TriggersFired.Contains(stage))
             return false;
         db.TriggersFired.Add(stage);
         db.Organs.Add(new ThrumbroodOrgan(settings.EvolutionOrgans[stage - 1], settings.NewOrganMass_kg));
+        if (faction.CanGrowJumpDrive && !db.IsQueen && stage >= settings.JumpOrganMinStage && db.Organs.All(o => o.Id != JumpOrgan))
+            db.Organs.Add(new ThrumbroodOrgan(JumpOrgan, settings.NewOrganMass_kg));
+        if (faction.CanGrowReactor && stage >= settings.ReactorOrganMinStage && db.Organs.All(o => o.Id != ReactorOrgan))
+            db.Organs.Add(new ThrumbroodOrgan(ReactorOrgan, settings.NewOrganMass_kg));
         return true;
     }
+
+    /// <summary>The organs grown from what the creatures ate (slice D).</summary>
+    public const string JumpOrgan = "jump-organ";
+    public const string ReactorOrgan = "reactor-organ";
 
     /// <summary>
     /// Dry mass = the body's structural supports plus the living organs (the carapace, the body's armour, is one of them), so nothing

@@ -54,7 +54,7 @@ public static class ThrumbroodFactory
         var larva = ShipFactory.CreateShip(design, faction, parentBody, factionDB.Settings.LarvaDesignName + " " + factionDB.Born);
         var db = new ThrumbroodDB { LastStepAt = larva.StarSysDateTime };
         larva.SetDataBlob(db);
-        ThrumbroodGrowth.FireTrigger(db, factionDB.Settings, 1);
+        ThrumbroodGrowth.FireTrigger(factionDB, db, 1);
         ThrumbroodOrgans.Sync(larva, db, factionDB.Settings);
         ThrumbroodBody.Step(larva, db, factionDB.Settings); // its own body, from birth
         return larva;
@@ -96,6 +96,14 @@ public static class ThrumbroodFactory
         db.QueenGrowthStartedAt = null;
         db.LastStepAt = at;
         db.NextSpawnAt = at + TimeSpan.FromDays(settings.SpawnInterval_days);
+        // A jump organ (slice D) goes with the ability: she never jumps.
+        var jumpOrgan = db.Organs.FirstOrDefault(o => o.Id == ThrumbroodGrowth.JumpOrgan);
+        if (jumpOrgan != null)
+        {
+            if (ThrumbroodOrgans.ComponentOf(creature, jumpOrgan) is { } part)
+                creature.RemoveComponent(part);
+            db.Organs.Remove(jumpOrgan);
+        }
         if (creature.HasDataBlob<JumpDriveAbilityDB>())
             creature.RemoveDataBlob<JumpDriveAbilityDB>();
         return true;

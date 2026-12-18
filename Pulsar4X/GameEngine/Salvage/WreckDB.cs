@@ -18,6 +18,9 @@ public class WreckPart
     /// <summary>Share of a destroyed part's scrap still there, 0..1: decay wears it away.</summary>
     [JsonProperty] public float ScrapShare { get; set; } = 1f;
 
+    /// <summary>Kg of a working part a Thrumbrood creature has eaten so far (<see cref="WreckTakeOrder.Eat"/>); it is gone from the wreck.</summary>
+    [JsonProperty] public double EatenKg { get; set; }
+
     [JsonConstructor]
     public WreckPart() { }
 
@@ -31,15 +34,19 @@ public class WreckPart
     public WreckPart(WreckPart other) : this(other.SlotId, other.Design, other.Health)
     {
         ScrapShare = other.ScrapShare;
+        EatenKg = other.EatenKg;
     }
 
     /// <summary>True when the part comes out whole (<see cref="WreckRules.IntactPartHealth"/>).</summary>
     [JsonIgnore]
     public bool Intact => Health >= WreckRules.IntactPartHealth;
 
-    /// <summary>What is left of the part, kg: its mass while it has health, else the scrap of it (<see cref="WreckRules.RawMaterialShare"/> × <see cref="ScrapShare"/>).</summary>
+    /// <summary>
+    /// What is left of the part, kg: its mass while it has health (less what a creature ate of it), else the scrap of it
+    /// (<see cref="WreckRules.RawMaterialShare"/> × <see cref="ScrapShare"/>).
+    /// </summary>
     [JsonIgnore]
-    public double MassKg => Health > 0 ? Design.MassPerUnit : Design.MassPerUnit * WreckRules.RawMaterialShare * ScrapShare;
+    public double MassKg => Health > 0 ? Math.Max(0, Design.MassPerUnit - EatenKg) : Design.MassPerUnit * WreckRules.RawMaterialShare * ScrapShare;
 }
 
 /// <summary>

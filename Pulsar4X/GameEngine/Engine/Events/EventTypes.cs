@@ -168,5 +168,10 @@ namespace Pulsar4X.Events
         /// <summary>Salvage work: parts and materials recovered, a hull claimed, crew rescued or taken prisoner, a part studied (<see cref="Pulsar4X.Salvage.SalvageOps"/>).</summary>
         SalvageReport,
         #endregion
+
+        #region Thrumbrood (appended so saved ordinals stay put)
+        /// <summary>The Thrumbrood learned to grow a jump organ or a reactor organ from a part they ate (<see cref="Pulsar4X.Thrumbrood.ThrumbroodProcessor"/>).</summary>
+        ThrumbroodHarvest,
+        #endregion
     }
 }

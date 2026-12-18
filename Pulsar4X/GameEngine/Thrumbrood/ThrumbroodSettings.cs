@@ -98,6 +98,9 @@ public class ThrumbroodSettings
         { "spine-launcher", "railgun" },
         { "heat-vents", "point-defence-mount" },
         { "resonance-crown", "laser-weapon" },
+        // slice D: organs grown from what the creatures ate
+        { "jump-organ", "jump-drive" },
+        { "reactor-organ", "reactor" },
     };
 
     /// <summary>Solar organ: panel area per kg of organ (m²/kg). Output scales with it.</summary>
@@ -277,6 +280,36 @@ public class ThrumbroodSettings
 
     /// <summary>Q15: nothing heals while a hostile armed ship is within this range (km). Shared with eating wrecks (slice D).</summary>
     public double WreckSafeRange_km = 1_000;
+
+    // ----- slice D: wrecks, eating and harvesting -----
+
+    /// <summary>Hours <see cref="NewOrganMass_kg"/> of mandibles take to eat a tonne of wreck; more mandibles eat faster.</summary>
+    public double WreckEatTime_hours = 24;
+
+    /// <summary>Growth (kg) from each kg of a wreck eaten (more than rock).</summary>
+    public double WreckGrowthYield = 0.6;
+
+    /// <summary>Growth (kg) from each kg of a dead sibling's wreck (one of its own faction).</summary>
+    public double SiblingGrowthYield = 0.8;
+
+    /// <summary>Chance that eating a whole jump drive (a reactor) teaches the faction to grow a jump organ (a reactor organ).</summary>
+    public double HarvestChance_Jump = 0.25;
+    public double HarvestChance_Reactor = 0.25;
+
+    /// <summary>The first stage whose trigger adds a jump organ (a reactor organ) once the faction can grow one.</summary>
+    public int JumpOrganMinStage = 6;
+    public int ReactorOrganMinStage = 5;
+
+    /// <summary>
+    /// Jump organ: hull mass (kg) it can jump per kg of organ (the jump-drive template has 100), and kJ a jump takes per tonne (the
+    /// template's 15 000 would need a store a creature never grows; a living drive is cheaper).
+    /// </summary>
+    public double JumpOrgan_MaxMassPerKg = 200;
+    public double JumpOrgan_EnergyPerTonne_kJ = 1_000;
+
+    /// <summary>Reactor organ: a biomass-fed cell, kW per kg of organ, and biomass (kg) it burns per kWh.</summary>
+    public double ReactorOrgan_kWPerKg = 1;
+    public double ReactorOrgan_BiomassKgPerKWh = 0.05;
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

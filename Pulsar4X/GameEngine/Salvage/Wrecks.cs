@@ -30,6 +30,12 @@ public enum WreckTakeOrder
     Salvage,
     /// <summary>Decay above the system cap (spec item 7): scrap, then parts lightest first, then the hull, then cargo. Nothing is recovered.</summary>
     Decay,
+    /// <summary>
+    /// A Thrumbrood creature eating (docs/plans/thrumbrood-combat-plan.md slice D): scrap, then the hull, then parts lightest first
+    /// (a part eaten to the end is returned whole in <see cref="WreckTake.Parts"/>), then, on a creature's wreck only, its stores'
+    /// biomass and chitin. Other cargo is left for salvors. Nothing goes into a hold: the caller feeds the creature.
+    /// </summary>
+    Eat,
 }
 
 /// <summary>What <see cref="Wrecks.Take"/> took.</summary>
@@ -576,6 +582,73 @@ public static class Wrecks
                 budget -= before - after;
                 take.TakenKg += before - after;
                 wreck.HullMassKg = after;
+            }
+        }
+        else if (order == WreckTakeOrder.Eat)
+        {
+            // 1. Scrap: what is left of the destroyed parts.
+            foreach (var part in wreck.Parts.Where(p => p.Health <= 0).OrderBy(p => p.SlotId, StringComparer.Ordinal).ToList())
+            {
+                if (budget <= 0)
+                    break;
+                double m = part.MassKg;
+                if (m <= budget)
+                {
+                    budget -= m;
+                    take.TakenKg += m;
+                    wreck.Parts.Remove(part);
+                    continue;
+                }
+                part.ScrapShare = (float)Math.Max(0, part.ScrapShare * (1 - budget / m));
+                take.TakenKg += budget;
+                budget = 0;
+            }
+            // 2. The hull.
+            if (budget > 0 && wreck.HullMassKg > 0)
+            {
+                double cut = Math.Min(budget, wreck.HullMassKg);
+                wreck.HullMassKg -= cut;
+                if (wreck.HullMassKg < 1)
+                    wreck.HullMassKg = 0;
+                budget -= cut;
+                take.TakenKg += cut;
+            }
+            // 3. The parts, lightest first. A part being eaten is that much lighter, and no better than what is left of it; eaten to
+            //    the end, it is returned whole.
+            foreach (var part in wreck.Parts.Where(p => p.Health > 0).OrderBy(p => p.Design.MassPerUnit).ThenBy(p => p.SlotId, StringComparer.Ordinal).ToList())
+            {
+                if (budget <= 0)
+                    break;
+                double left = part.MassKg;
+                if (left <= budget)
+                {
+                    budget -= left;
+                    take.TakenKg += left;
+                    take.Parts.Add(part);
+                    wreck.Parts.Remove(part);
+                    continue;
+                }
+                part.EatenKg += budget;
+                part.Health = (float)Math.Clamp(1 - part.EatenKg / part.Design.MassPerUnit, 1e-6, part.Health);
+                take.TakenKg += budget;
+                budget = 0;
+            }
+            // 4. A creature's wreck: its stores' biomass and chitin are food too.
+            if (budget > 0 && wreck.Organic && wreckEntity.TryGetDataBlob<CargoStorageDB>(out var store)
+                && wreckEntity.Manager.Game.Factions.TryGetValue(wreck.FormerOwnerId, out var brood)
+                && brood.TryGetDataBlob<ThrumbroodFactionDB>(out var broodDB))
+            {
+                var food = new[] { broodDB.Settings.BiomassId, broodDB.Settings.ChitinId };
+                foreach (var type in store.TypeStores.Values.ToList())
+                    foreach (var (id, units) in type.CurrentStoreInUnits.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key).ToList())
+                    {
+                        if (budget <= 0 || !type.Cargoables.TryGetValue(id, out var item) || !food.Contains(item.UniqueID) || item.MassPerUnit <= 0)
+                            continue;
+                        long n = Math.Min(units, (long)Math.Ceiling(budget / item.MassPerUnit));
+                        long removed = store.RemoveCargoByUnit(item, n);
+                        budget -= removed * item.MassPerUnit;
+                        take.TakenKg += removed * item.MassPerUnit;
+                    }
             }
         }
         else

@@ -103,7 +103,7 @@ public class ThrumbroodTests
         ThrumbroodGrowth.Grow(larva, 1_000_000);
         Assert.That(Db(larva).Stage, Is.EqualTo(12));
         Assert.That(Db(larva).Organs.Count, Is.EqualTo(12), "no organ past the last stage");
-        Assert.That(ThrumbroodGrowth.FireTrigger(Db(larva), s.Settings, 5), Is.False, "a fired trigger does not fire again");
+        Assert.That(ThrumbroodGrowth.FireTrigger(s.Brood.GetDataBlob<ThrumbroodFactionDB>(), Db(larva), 5), Is.False, "a fired trigger does not fire again");
         Assert.That(Db(larva).Organs.Count, Is.EqualTo(12));
     }
 
