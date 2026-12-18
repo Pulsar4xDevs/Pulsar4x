@@ -246,7 +246,11 @@ public class Designer3DTests
         var slots = layout.Slots.ToDictionary(s => s.SlotId);
         foreach (var s in supports)
         {
-            Assert.That(slots[s.ForeSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
+            // Designer-fixes-1218 item 4: a part outside the armour is held too, unless mounted on another part; a part inside never
+            // stands on one outside.
+            Assert.That(slots[s.ForeSlotId].MountedOnSlotId, Is.Null);
+            if (s.AftSlotId != null && slots[s.ForeSlotId].Side != SlotSide.Outside)
+                Assert.That(slots[s.AftSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
             if (!s.Radial)
                 Assert.That(slots[s.AftSlotId!].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
             Assert.That(s.StrutDiameterM, Is.GreaterThanOrEqualTo(ShipSupports.MinStrutDiameterM - 1e-9));

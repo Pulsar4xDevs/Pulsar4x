@@ -20,6 +20,7 @@ namespace Pulsar4X.Client
     {
         Engine,
         Weapon,
+        Magazine,
         FuelTank,
         Sensor,
         Crew,
@@ -70,10 +71,28 @@ namespace Pulsar4X.Client
             _ => LayoutColourGroup.Other,
         };
 
+        /// <summary>
+        /// Designer-fixes-1218 item 2: the group of a part with damage role <paramref name="role"/>, as the 3D view colours it
+        /// (<see cref="DesignModel3D.CategoryOf"/>), so a part has the same colour on the plan and in 3D.
+        /// </summary>
+        public static LayoutColourGroup GroupOf(ModuleRole role) => DesignModel3D.CategoryOf(role) switch
+        {
+            "Engine" => LayoutColourGroup.Engine,
+            "Weapon" => LayoutColourGroup.Weapon,
+            "Magazine" => LayoutColourGroup.Magazine,
+            "FuelTank" => LayoutColourGroup.FuelTank,
+            "Sensor" => LayoutColourGroup.Sensor,
+            "Bridge" => LayoutColourGroup.Crew,
+            "Reactor" => LayoutColourGroup.Power,
+            "Cargo" => LayoutColourGroup.Cargo,
+            _ => LayoutColourGroup.Other,
+        };
+
         public static string LabelOf(LayoutColourGroup group) => group switch
         {
             LayoutColourGroup.Engine => "Engine",
             LayoutColourGroup.Weapon => "Weapon",
+            LayoutColourGroup.Magazine => "Magazine",
             LayoutColourGroup.FuelTank => "Fuel / tank",
             LayoutColourGroup.Sensor => "Sensor",
             LayoutColourGroup.Crew => "Crew / bridge",
@@ -82,17 +101,8 @@ namespace Pulsar4X.Client
             _ => "Other",
         };
 
-        public static Vector4 ColourOf(LayoutColourGroup group) => group switch
-        {
-            LayoutColourGroup.Engine => new Vector4(0.95f, 0.50f, 0.15f, 1f),
-            LayoutColourGroup.Weapon => new Vector4(0.90f, 0.20f, 0.25f, 1f),
-            LayoutColourGroup.FuelTank => new Vector4(0.85f, 0.75f, 0.20f, 1f),
-            LayoutColourGroup.Sensor => new Vector4(0.25f, 0.80f, 0.90f, 1f),
-            LayoutColourGroup.Crew => new Vector4(0.35f, 0.80f, 0.35f, 1f),
-            LayoutColourGroup.Power => new Vector4(0.70f, 0.45f, 0.95f, 1f),
-            LayoutColourGroup.Cargo => new Vector4(0.55f, 0.45f, 0.30f, 1f),
-            _ => new Vector4(0.60f, 0.62f, 0.68f, 1f),
-        };
+        /// <summary>A group's colour: the 3D view's for the same parts (<see cref="PartColours"/>, designer-fixes-1218 item 2).</summary>
+        public static Vector4 ColourOf(LayoutColourGroup group) => new(PartColours.Of(PartColours.CategoryOf(group))!.Value, 1f);
 
         /// <summary>Everything the canvas draws: the armour outline, the spaced-armour skin and every slot.</summary>
         public static RectM PlanBounds(ShipLayout layout)
@@ -190,6 +200,8 @@ namespace Pulsar4X.Client
         // The dragged slot's mirror twin, where it was when the drag began, and whether Shift (free placement) was held last frame.
         string? _dragTwinId;
         SlotPlacement? _dragTwinStart;
+        // The layout when the drag began: the drop settles the rest against it (designer-fixes-1218), as the armour followed the drag.
+        ShipLayout? _dragStartLayout;
         bool _dragFree;
         string? _selectedSlotId;
         string? _menuSlotId;
@@ -445,6 +457,13 @@ namespace Pulsar4X.Client
         internal void AutotestShow3D()
         {
             _show3D = true;
+            Expanded = true;
+        }
+
+        /// <summary>Developer-only (autotests): shows the plan (2D), expanded.</summary>
+        internal void AutotestShow2D()
+        {
+            _show3D = false;
             Expanded = true;
         }
 
@@ -845,6 +864,7 @@ namespace Pulsar4X.Client
                 _dragMoved = false;
                 _dragTwinId = ShipDesignLayout.MirrorTwinOf(layout, hit.SlotId);
                 _dragTwinStart = _dragTwinId != null ? layout.Find(_dragTwinId) : null;
+                _dragStartLayout = layout;
                 _dragFree = io.KeyShift;
             }
             if (_dragSlotId != null)
@@ -886,7 +906,7 @@ namespace Pulsar4X.Client
                         if (free)
                             RestoreDragTwin(design);
                         // A part dropped where it has an error goes on to the nearest valid spot (designer overhaul Q6), and says so.
-                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage);
+                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage, _dragStartLayout);
                         if (ShipDesignLayout.ReorderRowByPlan(design, dragged.SlotId, data))
                             dropMessage = (dropMessage != null ? dropMessage + " " : "") + "Its row moved in the list to match the plan.";
                         if (dropMessage != null)
@@ -899,6 +919,7 @@ namespace Pulsar4X.Client
                     _dragSlotId = null;
                     _dragTwinId = null;
                     _dragTwinStart = null;
+                    _dragStartLayout = null;
                 }
             }
 
@@ -946,7 +967,8 @@ namespace Pulsar4X.Client
             foreach (var slot in layout.Slots.OrderByDescending(s => s.RectM.Area).ThenBy(s => s.SlotId, StringComparer.Ordinal))
             {
                 var component = ComponentOf(design, slot);
-                var group = ShipLayoutView.GroupOf(component != null ? ShipDesignLayout.CategoryOf(component) : CoreCategory.Other);
+                // Coloured by its damage role, as the 3D view colours it (designer-fixes-1218 item 2).
+                var group = component != null ? ShipLayoutView.GroupOf(DamageRoles.Of(component)) : LayoutColourGroup.Other;
                 var colour = ShipLayoutView.ColourOf(group);
                 var (a, b) = t.ToScreen(slot.RectM);
                 if (b.X < origin.X || a.X > origin.X + size.X || b.Y < origin.Y || a.Y > origin.Y + size.Y)
@@ -1028,23 +1050,18 @@ namespace Pulsar4X.Client
                 }
             }
 
-            // The structural supports over the parts: each a strip along both sides of the gap it spans (two of its four struts
-            // seen from above; across the ship for a radial one), at least 2 px wide so a strut of a few centimetres shows.
+            // The structural supports over the parts, each drawn as a truss as in the 3D view (designer-fixes-1218 item 1): its two
+            // chords along both sides of the gap it spans (two of its four struts seen from above; across the ship for a radial one),
+            // at least 2 px wide so a strut of a few centimetres shows, with a rung and a diagonal brace across each bay.
             uint supportColour = ImGui.GetColorU32(SupportColour);
+            uint braceColour = ImGui.GetColorU32(SupportColour with { W = 0.75f });
             foreach (var support in _supports)
             {
-                var r = support.PlanRect;
-                double spread = support.Radial ? r.Length : r.Width;
-                double d = Math.Min(support.StrutDiameterM, spread / 2);
-                double offset = Math.Max(0, spread / 2 - d / 2);
-                foreach (int side in new[] { 1, -1 })
+                float strutPx = Math.Max(2f, (float)(Math.Min(support.StrutDiameterM, (support.Radial ? support.PlanRect.Length : support.PlanRect.Width) / 2) * t.Scale));
+                foreach (var line in ShipLayoutShapes.Truss(support))
                 {
-                    var (a, b) = t.ToScreen(support.Radial
-                        ? new RectM(new Vec2(r.Centre.X + side * offset, r.Centre.Y), d, r.Width)
-                        : new RectM(new Vec2(r.Centre.X, r.Centre.Y + side * offset), r.Length, d));
-                    var centre = (a + b) / 2;
-                    var half = Vector2.Max((b - a) / 2, new Vector2(1f, 1f));
-                    draw.AddRectFilled(centre - half, centre + half, supportColour);
+                    bool chord = line.Member == TrussMember.Chord;
+                    draw.AddLine(t.ToScreen(line.A), t.ToScreen(line.B), chord ? supportColour : braceColour, chord ? strutPx : Math.Max(1f, strutPx * 0.6f));
                 }
             }
 
@@ -1309,7 +1326,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>The supports' colour in the plan: the 3D views' Structure colour.</summary>
-        static readonly Vector4 SupportColour = new(1.00f, 0.62f, 0.15f, 0.95f);
+        static readonly Vector4 SupportColour = new(PartColours.Of("Structure")!.Value, 0.95f);
 
         static void Legend(ImDrawListPtr draw, Vector2 origin, Vector2 size)
         {

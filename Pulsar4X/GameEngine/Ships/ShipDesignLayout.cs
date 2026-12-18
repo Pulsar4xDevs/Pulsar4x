@@ -371,7 +371,7 @@ namespace Pulsar4X.Ships
             var parts = others.Select(o =>
             {
                 var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
-                return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+                return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
             }).ToList();
             var armour = HullContour.Outline(parts, Math.Max(0, style.BulkheadGapM), hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
             // Other parts' arcs, which the spot must stay out of.
@@ -566,7 +566,7 @@ namespace Pulsar4X.Ships
             {
                 // A slot the design no longer has is left out of the armour.
                 var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
-                return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+                return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None, s.Pinned);
             }).ToList();
             double gap = Math.Max(0, style.BulkheadGapM);
             // The ends the layout was made with, which may be simpler than the style's (see AutoLayoutSolver).
@@ -904,12 +904,14 @@ namespace Pulsar4X.Ships
         /// <see cref="DropSlot(ShipDesign, string, ModDataStore, bool, string)"/>, then (designer overhaul Q6), when snapping, an outer
         /// part the drop left with an error it did not have before goes on to the nearest valid spot (<see cref="ValidSpot"/>), and
         /// <paramref name="message"/> says so; it says why when no valid spot is near. Null when there was nothing to say.
+        /// <paramref name="dragStart"/>: the layout before the drag began (see <see cref="DropSlot(ShipDesign, string, ModDataStore, bool, string, ShipLayout)"/>).
         /// </summary>
-        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId, out string? message)
+        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId, out string? message,
+            ShipLayout? dragStart = null)
         {
             message = null;
-            var start = design.Layout;
-            if (!DropSlot(design, slotId, data, snap, twinId))
+            var start = dragStart ?? design.Layout;
+            if (!DropSlot(design, slotId, data, snap, twinId, dragStart))
                 return false;
             if (!snap)
                 return true;
@@ -939,12 +941,16 @@ namespace Pulsar4X.Ships
         /// pinned at the mirror image of wherever the slot ends up. When snapping, a surface, external or straddling slot that is
         /// not mounted on another is first turned to point out of the armour face it is on (<see cref="LayoutRules.OutwardFace"/>,
         /// <see cref="LayoutRules.RotationFor"/>), and its twin takes the mirrored turn. False when the design has no layout or no such slot.
+        /// <paramref name="dragStart"/> (designer-fixes-1218): the layout before the drag began, which the rest are settled against
+        /// (<see cref="Settle"/>): the armour followed the slot while it was dragged (<see cref="Recontour(ShipDesign, ShipLayout, ModDataStore)"/>),
+        /// so an outer part that shape change left with an error (the Tug's solar panel in front of a nose shortened to its sensor)
+        /// counts as left with a new error, and is placed again. Without it, the layout now.
         /// </summary>
-        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId = null)
+        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId = null, ShipLayout? dragStart = null)
         {
-            var before = design.Layout;
-            var dropped = before?.Find(slotId);
-            if (dropped == null)
+            var before = dragStart ?? design.Layout;
+            var dropped = design.Layout?.Find(slotId);
+            if (dropped == null || before == null)
                 return false;
             if (twinId != null)
                 MoveSlot(design, slotId, twinId, dropped.RectM.Centre.X, dropped.RectM.Centre.Y);

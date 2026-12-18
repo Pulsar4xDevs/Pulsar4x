@@ -214,18 +214,10 @@ namespace Pulsar4X.Client
             return (min, max);
         }
 
-        public static Vector3 CategoryColour(string category) => category switch
+        /// <summary>A module's colour by its category: a ship part's from the palette the ship designer's plan shares
+        /// (<see cref="PartColours"/>, designer-fixes-1218 item 2); a colony site's facility kinds their own.</summary>
+        public static Vector3 CategoryColour(string category) => PartColours.Of(category) ?? category switch
         {
-            "Reactor" => new(0.30f, 0.80f, 1.00f),
-            "Engine" => new(0.62f, 0.48f, 1.00f),
-            "FuelTank" => new(0.25f, 0.80f, 0.35f),
-            "Magazine" => new(0.95f, 0.30f, 0.80f),
-            "Bridge" => new(0.30f, 0.55f, 1.00f),
-            "Sensor" => new(0.45f, 0.92f, 0.90f),
-            "Weapon" => new(0.82f, 0.82f, 0.82f),
-            "Cargo" => new(0.62f, 0.45f, 0.28f),
-            // Structural supports: bright, as they are thin.
-            "Structure" => new(1.00f, 0.62f, 0.15f),
             // A colony site's facility kinds (ColonyImpact.ReplayModel).
             "habitat" => new(0.95f, 0.95f, 0.85f),
             "mine" => new(0.70f, 0.55f, 0.35f),
@@ -439,7 +431,7 @@ namespace Pulsar4X.Client
 
         /// <summary>A contents block's colour: the module's category colour, its first block paler, its second towards blue (a bipropellant tank's fuel and oxidiser).</summary>
         public static Vector3 ContentsColour(Vector3 category, int contents) =>
-            contents % 2 == 1 ? Vector3.Lerp(category, Vector3.One, 0.35f) : Vector3.Lerp(category, new Vector3(0.3f, 0.6f, 1f), 0.65f);
+            contents % 2 == 1 ? PartColours.Contents(category) : Vector3.Lerp(category, new Vector3(0.3f, 0.6f, 1f), 0.65f);
 
         /// <summary>Feature edges of the hull (creases and open edges), worked out once per model.</summary>
         public IReadOnlyList<(Vector3 A, Vector3 B)> FeatureEdges(ReplayModel3D model)

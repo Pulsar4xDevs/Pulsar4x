@@ -1149,7 +1149,7 @@ public sealed class AutoLayoutSolver
 
         /// <summary>Every placed slot as the contour sees it.</summary>
         private List<HullPart> Parts() => _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,
-            i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box))).ToList();
+            i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box), i.Input.Pinned)).ToList();
 
         // ---- Free-space search ----
 

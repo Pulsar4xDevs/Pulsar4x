@@ -174,7 +174,15 @@ namespace Pulsar4X.Damage
         }
 
         /// <summary>Most bays in one support's truss, so a long support stays cheap to draw.</summary>
-        const int MaxTrussBays = 8;
+        public const int MaxTrussBays = 8;
+
+        /// <summary>
+        /// The bays of a truss <paramref name="lengthM"/> long whose struts stand <paramref name="halfSpreadM"/> either side of its
+        /// middle: bays about as long as the truss is wide, 1 to <see cref="MaxTrussBays"/>. The 3D truss (<see cref="Truss"/>) and
+        /// the ship designer's plan draw the same bays.
+        /// </summary>
+        public static int TrussBays(double lengthM, double halfSpreadM)
+            => halfSpreadM <= 1e-9 ? 1 : (int)Math.Clamp(Math.Round(lengthM / (2 * halfSpreadM)), 1, MaxTrussBays);
 
         /// <summary>
         /// A support drawn as a truss (designer overhaul Q8), for the view only: round its four struts (<paramref name="struts"/>,
@@ -207,7 +215,7 @@ namespace Pulsar4X.Damage
                 => result.Add(new ReplaySolid3D(new ZoneSolid3D(form, centre, new Vec3d(dx, dy, 0), l, w, h, l * w * h), 0, 1, material, false));
 
             double m = d / 2;
-            int bays = Math.Clamp((int)Math.Round(length / (2 * su)), 1, MaxTrussBays);
+            int bays = TrussBays(length, su);
             double bay = length / bays;
             for (int k = 0; k <= bays; k++)
             {
