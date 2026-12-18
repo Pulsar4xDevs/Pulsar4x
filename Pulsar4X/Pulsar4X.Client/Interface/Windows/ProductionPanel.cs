@@ -851,12 +851,19 @@ namespace Pulsar4X.Client
             }
 
             if (chosen != null)
-                DesignDetail(chosen);
+                DesignDetail(chosen, entityId);
         }
 
-        private void DesignDetail(ConstructibleItemView design)
+        private void DesignDetail(ConstructibleItemView design, int entityId)
         {
             ImGui.SeparatorText(design.Name);
+            if (!design.IsShipDesign)
+            {
+                if (ImGui.SmallButton("Appraise##prod-appraise"))
+                    MarketAppraisalDisplay.Open(entityId, design.DesignId, design.Name, _uiState.GameClient);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Open the appraisal for this design, per 1, 100 and 1,000");
+            }
             if (design.TemplateName.Length > 0)
                 ImGui.TextDisabled("Template: " + design.TemplateName);
             if (design.Description.Length > 0)

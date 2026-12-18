@@ -350,7 +350,9 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip($"{escrow.UnitsInEscrow:N0} in escrow");
 
             ImGui.TableNextColumn();
-            if (row.Rule is { } rule)
+            if (location.IsColony)
+                RuleCell(entityId, row);
+            else if (row.Rule is { } rule)
                 Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], RuleText(rule));
 
             if (wide)
@@ -378,6 +380,91 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>"make 50 · buy 20 · sell above 100 · recycle above 5", leaving out what is unset.</summary>
+        // The rule being edited in the cell's popup: make, buy below, sell above, recycle above, as typed (empty is unset).
+        readonly string[] _ruleEdit = { "", "", "", "" };
+        string? _ruleRefusal;
+
+        /// <summary>The Rule cell of a colony's good: the rule as numbers, a click opens an editor for its four bounds.</summary>
+        private void RuleCell(int colonyId, Row row)
+        {
+            string text = row.Rule is { } rule ? RuleText(rule) : "";
+            string shown = text.Length > 0 ? text : "set...";
+            ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+            bool clicked = ImGui.Selectable($"{shown}##rule-{colonyId}-{row.CargoId}");
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Click to edit the stock rule. The sliders beside the table edit the same rule.");
+            string popup = $"##rule-edit-{colonyId}-{row.CargoId}";
+            if (clicked)
+            {
+                _ruleEdit[0] = row.Rule?.IndustryMin?.ToString() ?? "";
+                _ruleEdit[1] = row.Rule?.MarketMin?.ToString() ?? "";
+                _ruleEdit[2] = row.Rule?.MarketMax?.ToString() ?? "";
+                _ruleEdit[3] = row.Rule?.IndustryMax?.ToString() ?? "";
+                _ruleRefusal = null;
+                ImGui.OpenPopup(popup);
+            }
+            if (!ImGui.BeginPopup(popup))
+                return;
+
+            bool recyclable = row.Rule?.IsRecyclable ?? row.Item is { DesignId.Length: > 0 };
+            ImGui.TextUnformatted(row.Name + ": stock rule");
+            ImGui.TextDisabled("Leave a box empty for no bound.");
+            RuleField("Make up to", 0, "Industry produces toward this (needs an industry head)");
+            RuleField("Buy below", 1, "The market buys while stock is under this (needs a market head)");
+            RuleField("Sell above", 2, "The market sells what is over this (needs a market head)");
+            if (recyclable)
+                RuleField("Recycle above", 3, "Industry recycles what is over this (needs an industry head)");
+
+            if (ImGui.Button("Save"))
+            {
+                long?[] values = new long?[4];
+                _ruleRefusal = null;
+                for (int i = 0; i < 4; i++)
+                {
+                    string typed = _ruleEdit[i].Trim();
+                    if (typed.Length == 0) continue;
+                    if (!long.TryParse(typed, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands,
+                            System.Globalization.CultureInfo.CurrentCulture, out long value) || value < 0)
+                    {
+                        _ruleRefusal = $"\"{typed}\" is not a whole number of units.";
+                        break;
+                    }
+                    values[i] = value;
+                }
+                if (_ruleRefusal == null && values[1] > values[2])
+                    _ruleRefusal = "Buy below cannot be over Sell above.";
+                if (_ruleRefusal == null && recyclable && values[0] > values[3])
+                    _ruleRefusal = "Make up to cannot be over Recycle above.";
+                if (_ruleRefusal == null)
+                {
+                    var bounds = new WarehouseBounds(MarketMin: values[1], IndustryMin: values[0], IndustryMax: recyclable ? values[3] : null, MarketMax: values[2]);
+                    _uiState.GameClient?.SubmitCommandAsync(WarehouseRangeUi.Command(colonyId, row.CargoId, bounds));
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+            ImGui.SameLine();
+            if (row.Rule != null && ImGui.Button("Clear"))
+            {
+                _uiState.GameClient?.SubmitCommandAsync(new ClearStockRuleCommand(colonyId, row.CargoId));
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel"))
+                ImGui.CloseCurrentPopup();
+            if (_ruleRefusal != null)
+                Finances.ColouredText(Styles.BadColor, _ruleRefusal);
+            ImGui.EndPopup();
+        }
+
+        private void RuleField(string label, int index, string tip)
+        {
+            ImGui.SetNextItemWidth(120f);
+            ImGui.InputText(label + "##rule-field-" + index, ref _ruleEdit[index], 20, ImGuiInputTextFlags.CharsDecimal);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip);
+        }
+
         internal static string RuleText(StockRuleView rule)
         {
             var parts = new List<string>();
