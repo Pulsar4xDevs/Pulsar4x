@@ -77,7 +77,6 @@ namespace Pulsar4X.Client
                     yield return 2;
                 }
             }
-            Finish("done");
         }
     }
 
