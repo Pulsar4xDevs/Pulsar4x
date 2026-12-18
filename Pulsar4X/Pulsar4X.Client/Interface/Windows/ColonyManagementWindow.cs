@@ -49,8 +49,11 @@ namespace Pulsar4X.Client
             _selectedSystemId = systemId;
         }
 
-        // Set by OpenRecruitment so the Staffing tab is brought forward once.
-        private bool _focusStaffingTab;
+        // The tab to bring forward once, set by OpenOnTab and OpenRecruitment. Cleared after the tab bar is drawn.
+        private string? _focusTab;
+
+        private ImGuiTabItemFlags Focus(string label)
+            => _focusTab == label ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
 
         // ImGui.NET only exposes the flags overload together with p_open, which adds a close
         // button; call the native entry with a null p_open instead.
@@ -74,7 +77,16 @@ namespace Pulsar4X.Client
         public void OpenRecruitment(int colonyId, string systemId)
         {
             SelectColony(colonyId, systemId);
-            _focusStaffingTab = true;
+            _focusTab = "Staffing";
+            SetActive(true);
+        }
+
+        /// <summary>Open this window with <paramref name="tab"/> selected, on <paramref name="colonyId"/> when one is given.</summary>
+        public void OpenOnTab(string tab, int? colonyId = null, string? systemId = null)
+        {
+            if (colonyId is { } id && systemId != null)
+                SelectColony(id, systemId);
+            _focusTab = tab;
             SetActive(true);
         }
 
@@ -225,32 +237,32 @@ namespace Pulsar4X.Client
             {
                 ImGui.BeginTabBar("EconomicsTabBar", ImGuiTabBarFlags.None);
 
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Summary) && Tab("Summary"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Summary) && Tab("Summary", Focus("Summary")))
                 {
                     DisplaySummary(selectedColony, selectedSystem);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Workforce)
-                    && selectedColony.GetView<WorkforceView>() is { } workforce && ImGui.BeginTabItem("Workforce"))
+                    && selectedColony.GetView<WorkforceView>() is { } workforce && Tab("Workforce", Focus("Workforce")))
                 {
                     ColonyWorkforceDisplay.Display(selectedColony.Id, workforce, _uiState,
                         selectedColony.GetView<ColonyNeedsView>(), selectedSystem.DateTime);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && Tab("Production"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && Tab("Production", Focus("Production")))
                 {
                     _productionDisplay ??= new ColonyProductionDisplay();
                     _productionDisplay.Display(selectedColony.Id, selectedColony.GetView<IndustryView>(), _uiState,
                         selectedColony.GetView<CargoStorageView>(), _uiState.GameClient?.Galaxy, ref _industrySeatRefusal);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Construction) && ImGui.BeginTabItem("Construction"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Construction) && Tab("Construction", Focus("Construction")))
                 {
                     _constructionDisplay ??= new ColonyConstructionDisplay();
                     _constructionDisplay.Display(selectedColony.Id, selectedColony.GetView<ConstructionView>(), _uiState);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Warehouse) && Tab("Warehouse"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Warehouse) && Tab("Warehouse", Focus("Warehouse")))
                 {
                     if (ImGui.BeginChild("ColonyWarehouseTab"))
                     {
@@ -275,7 +287,7 @@ namespace Pulsar4X.Client
                     ImGui.EndChild();
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Market) && Tab("Market"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Market) && Tab("Market", Focus("Market")))
                 {
                     var marketView = selectedColony.GetView<MarketView>();
                     float bottomReserve = 0f;
@@ -304,7 +316,7 @@ namespace Pulsar4X.Client
                         MarketBarsDisplay.DisplayBuyAndShip(selectedColony, marketView, selectedSystem, _uiState);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Shipping) && ImGui.BeginTabItem("Shipping"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Shipping) && Tab("Shipping", Focus("Shipping")))
                 {
                     ShippingDisplay.Display(
                         selectedColony,
@@ -315,7 +327,7 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Mining)
-                    && selectedColony.GetView<ColonyMiningView>() is { } mining && ImGui.BeginTabItem("Mining"))
+                    && selectedColony.GetView<ColonyMiningView>() is { } mining && Tab("Mining", Focus("Mining")))
                 {
                     var miningPlanetId = selectedColony.GetView<ColonyView>()?.PlanetEntityId;
                     var miningGeo = miningPlanetId is { } miningPlanet
@@ -325,14 +337,13 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Staffing)
-                    && Tab("Staffing", _focusStaffingTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+                    && Tab("Staffing", Focus("Staffing")))
                 {
-                    _focusStaffingTab = false;
                     DisplayStaffingTab(selectedColony);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Power)
-                    && selectedColony.GetView<ColonyPowerView>() is { } power && ImGui.BeginTabItem("Power"))
+                    && selectedColony.GetView<ColonyPowerView>() is { } power && Tab("Power", Focus("Power")))
                 {
                     ColonyPowerDisplay.Display(power, selectedColony.Id,
                         ForeignEntities.IsReadOnly(selectedColony) ? null : command => _uiState.GameClient?.SubmitCommandAsync(command));
@@ -340,7 +351,7 @@ namespace Pulsar4X.Client
                 }
                 // Planetary defences: owner-only (the projector sends FireControlView only to the owner), once the colony has a fire control installation.
                 if (!ForeignEntities.IsReadOnly(selectedColony)
-                    && selectedColony.GetView<FireControlView>() is { FireControls.Count: > 0 } defences && ImGui.BeginTabItem("Defences"))
+                    && selectedColony.GetView<FireControlView>() is { FireControls.Count: > 0 } defences && Tab("Defences", Focus("Defences")))
                 {
                     ImGui.TextColored(Styles.DescriptiveColor,
                         "The colony's fire controls engage hostile ships in reach on their own; a target set here is kept while it stays in reach.");
@@ -371,6 +382,7 @@ namespace Pulsar4X.Client
                     _logShownId = -1;
                 }
                 ImGui.EndTabBar();
+                _focusTab = null;
             }
             ImGui.EndChild();
         }

@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
         /// <summary>The running or last damage auto-tune (off the UI thread), and whether its result was applied.</summary>
         private System.Threading.Tasks.Task<string>? _damageAutoTune;
         private bool _damageAutoTuneApplied;
-        private bool _showSelectorWindow = true;
+        private bool _showNavigatorWindow = true;
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
         private bool _selectMapTab = false;
@@ -377,9 +377,9 @@ namespace Pulsar4X.Client
                 SizesDemo.Display();
             }
 
-            if(ImGui.Checkbox("Show Selector", ref _showSelectorWindow))
+            if(ImGui.Checkbox("Show Navigator", ref _showNavigatorWindow))
             {
-                Selector.GetInstance().SetActive(_showSelectorWindow);
+                Navigator.GetInstance().SetActive(_showNavigatorWindow);
             }
         }
 

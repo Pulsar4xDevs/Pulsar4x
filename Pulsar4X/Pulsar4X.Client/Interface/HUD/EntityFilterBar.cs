@@ -7,12 +7,15 @@ using System;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// A small borderless toolbar in the upper right that provides toggle buttons
-/// for showing/hiding different entity types on the system map.
+/// A small borderless toolbar in the upper right of the map: the map tools (System Viewer, Galaxy Browser, Factions,
+/// distance ruler), then toggle buttons for showing/hiding different entity types on the system map.
 /// </summary>
 public class EntityFilterBar : UniquePulsarGuiWindow<EntityFilterBar>
 {
     private const string ViewKey = "map";
+
+    // Measured each frame, so the bar can sit flush against the Navigator.
+    private float _width = 300f;
 
     private EntityFilterBar()
     {
@@ -40,16 +43,22 @@ public class EntityFilterBar : UniquePulsarGuiWindow<EntityFilterBar>
 
         var prefs = SystemViewPreferences.GetInstance();
 
-        // Position to the left of the Selector window (which is 256px wide at the right edge)
-        float selectorWidth = 256;
-        float xPos = ImGui.GetMainViewport().WorkSize.X - selectorWidth - EstimateWidth() - 8;
-        ImGui.SetNextWindowPos(new Vector2(xPos, 4));
+        var work = ImGui.GetMainViewport();
+        float xPos = work.WorkPos.X + work.WorkSize.X - Navigator.Width - _width - 4;
+        ImGui.SetNextWindowPos(new Vector2(xPos, Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + 4));
         ImGui.SetNextWindowBgAlpha(0);
 
         using (var w = Window.Scope("###entity-filter-bar", _flags))
         {
             if (w.Visible)
             {
+                _width = ImGui.GetWindowWidth();
+                MapTool("System", "View objects in the system", SystemWindow.GetInstance().GetActive(), SystemWindow.GetInstance().ToggleActive);
+                MapTool("Galaxy", "Galaxy Browser", GalaxyWindow.GetInstance().GetActive(), GalaxyWindow.GetInstance().ToggleActive);
+                MapTool("Factions", "Factions: stance and grants", FactionStanceWindow.GetInstance().GetActive(), FactionStanceWindow.GetInstance().ToggleActive);
+                MapTool("Ruler", "Measure distance", DistanceRuler.GetInstance().GetActive(), DistanceRuler.GetInstance().ToggleActive);
+                ImGui.SameLine(0, 10);
+
                 foreach (UserOrbitSettings.OrbitBodyType type in Enum.GetValues(typeof(UserOrbitSettings.OrbitBodyType)))
                 {
                     bool isVisible = prefs.ShouldDisplay(ViewKey, type);
@@ -91,9 +100,16 @@ public class EntityFilterBar : UniquePulsarGuiWindow<EntityFilterBar>
         }
     }
 
-    private float EstimateWidth()
+    private static void MapTool(string label, string tip, bool open, Action toggle)
     {
-        // Rough estimate: each small button is ~16px + 2px spacing
-        return Utils.EnumEntries<UserOrbitSettings.OrbitBodyType>() * 18 + 8;
+        if (open)
+            ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+        if (ImGui.SmallButton($"{label}##map-tool"))
+            toggle();
+        if (open)
+            ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(tip);
+        ImGui.SameLine(0, 2);
     }
 }

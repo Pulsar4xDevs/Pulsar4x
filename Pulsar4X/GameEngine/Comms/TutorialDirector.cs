@@ -69,7 +69,7 @@ public static class TutorialDirector
     /// <summary>The Make target the warehouse step asks for on <see cref="TutorialItemId"/>: enough Plastic for the sensor, with some to spare.</summary>
     public const long TutorialMakeTarget = 50;
 
-    // Every way to open Colony Management on the home colony: the toolbar, the planet's card, the Colonies list.
+    // Every way to open Colony Management on the home colony: Production on the left-hand bar, the planet's card, the Navigator.
     const string OpenColony = "toolbar:colony | card-colony:{colony} | selector-colony:{colony}";
 
     public static readonly IReadOnlyList<TutorialStep> Steps = new[]
@@ -83,11 +83,11 @@ public static class TutorialDirector
             "Press Next when you are ready."),
         new TutorialStep("find-home", CommsSpeakerRole.Administrator,
             "Find {planet}",
-            "First, find home. The list on the right of the screen holds every star, planet, colony and fleet you know of. "
-            + "Click {planet} under Celestial Bodies: the map centres on it and its card opens at the bottom of the screen. "
+            "First, find home. The Navigator on the right of the screen holds every star, planet, colony and ship you know of, "
+            + "with a search box at the top. Click {planet} under its star: the map centres on it and its card opens at the bottom of the screen. "
             + "You can also click a name on the map itself.",
             TutorialFocus.HomeColony, TutorialTrigger.FocusSelected,
-            "Click {planet} in the Celestial Bodies list.",
+            "Click {planet} in the Navigator.",
             "selector-section:Celestial Bodies > selector-body:{planet}"),
         new TutorialStep("pin-zoom", CommsSpeakerRole.Administrator,
             "Pin and zoom",
@@ -102,7 +102,7 @@ public static class TutorialDirector
             "{colony} is our base: population, stockpiles, mines and factories. "
             + "The Colony Management window lists what we hold, what we make and what the industry queue is building.",
             TutorialFocus.HomeColony, TutorialTrigger.ColonyWindowOpened,
-            "Open Colony Management: the toolbar, {planet}'s card and {colony} in the Colonies list all lead there.",
+            "Open Colony Management: Production on the left-hand bar, {planet}'s card and {colony} in the Navigator all lead there.",
             "toolbar:colony | card-colony:{colony} | selector-colony:{colony}"),
         new TutorialStep("colony-tour", CommsSpeakerRole.Administrator,
             "Colony Management",
@@ -170,13 +170,13 @@ public static class TutorialDirector
             "This is the {ship}. We are crewed, fuelled and waiting for orders. "
             + "Select us to see our status card; the Fleet window gives us orders.",
             TutorialFocus.CaptainedShip, TutorialTrigger.FocusSelected,
-            "Click the {ship} under Fleets in the list on the right, or on the map.",
+            "Click the {ship} in the Navigator on the right (it sits under the body it orbits), or on the map.",
             "selector-section:Fleets > selector-ship:{ship}"),
         new TutorialStep("survey", CommsSpeakerRole.Captain,
             "Survey {moon}",
             "Nobody has surveyed {moon} properly yet, and our geo surveyor can. Give us the order: "
             + "Fleet & Ship Management on our card, then the Orders tab, then Geo Survey under This ship, "
-            + "then {moon}. {moon} sits under {planet} in the list; open {planet} with its arrow if it is closed. "
+            + "then {moon}. {moon} sits under {planet} in the target list; open {planet} with its arrow if it is closed. "
             + "I plan the trip myself once the order is in.",
             TutorialFocus.CaptainedShip, TutorialTrigger.SurveyOrdered,
             "Order the {ship} to geo-survey {moon}.",

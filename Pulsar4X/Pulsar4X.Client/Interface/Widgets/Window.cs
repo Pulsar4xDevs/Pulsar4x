@@ -66,7 +66,11 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath)), ImGuiWindowFlags.None);
+        var dock = DockLayout.Place(title);
+        bool visible = dock == ImGuiWindowFlags.None
+            ? ImGui.Begin(GetWindowTitle(title, callerFilePath))
+            : ImGui.Begin(GetWindowTitle(title, callerFilePath), dock);
+        return Docked(Guard(visible, dock), title, dock);
     }
 
     public static bool Begin(string title, ref bool isActive, [CallerFilePath] string callerFilePath = "")
@@ -76,7 +80,8 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive), ImGuiWindowFlags.None);
+        var dock = DockLayout.Place(title);
+        return Docked(Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, dock), dock), title, dock);
     }
 
     public static bool Begin(string title, ref bool isActive, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
@@ -86,7 +91,9 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, flags), flags);
+        var dock = DockLayout.Place(title);
+        flags |= dock;
+        return Docked(Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, flags), flags), title, dock);
     }
 
     public static bool Begin(string title, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
@@ -96,7 +103,9 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), flags), flags);
+        var dock = DockLayout.Place(title);
+        flags |= dock;
+        return Docked(Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), flags), flags), title, dock);
     }
 
     /// <summary>After a successful Begin, keep the window reachable (not bigger than the screen, title bar on screen).</summary>
@@ -104,6 +113,14 @@ public static class Window
     {
         if (visible)
             UiScaler.KeepWindowOnScreen(flags);
+        return visible;
+    }
+
+    /// <summary>After a docked window's Begin, let the layout read back what the player resized.</summary>
+    private static bool Docked(bool visible, string title, ImGuiWindowFlags dock)
+    {
+        if (dock != ImGuiWindowFlags.None)
+            DockLayout.Placed(title, dock);
         return visible;
     }
 

@@ -9,7 +9,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The corporation ledger. Opened from the funds line in <see cref="Selector"/>.
+/// The corporation ledger. Opened from the funds line in <see cref="StatusStrip"/> and the Finance button of <see cref="FunctionBar"/>.
 /// Rows come from <see cref="FactionSnapshot.Transactions"/>, newest first.
 /// </summary>
 public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>

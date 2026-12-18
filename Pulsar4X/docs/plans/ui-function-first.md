@@ -1,0 +1,318 @@
+# UI redesign: function-first, two clicks
+
+Status: plan 2026-12-17, branch `ui-work` (from DamageBranch `785c83114`). Not started. No code changed. Open questions at the end.
+
+Inputs: [design/ui-inventory.md](../design/ui-inventory.md) (every window, control and click count today) and [design/ui-dense-information-research.md](../design/ui-dense-information-research.md) (principles §7, layouts §8). Layout examples from other games are in the "Four UI layouts" artifact.
+
+## 1. Goal and decisions
+
+Goal: every action and every piece of information at most 2 clicks from the map, 3 for a named few. Windows restructured so they can be scanned.
+
+Decided (17 Dec):
+- Layout D: a docked frame around the map, and a wide mode in which a panel's table covers the map. Esc goes back.
+- The top level is by function, not by entity. Colony Management and Fleets and Ships stop being windows with tabs.
+- Eleven function icons: Production, Mining & Survey, Stock & Logistics, Market, People, Power, Defence, Fleets & Orders, Research, Design, Finance.
+- Ship construction is in Production. The ship designer is in Design. Research and Design are separate icons.
+- Dev and SM windows stay behind Esc, unchanged.
+- Floating windows stay allowed (tutorial, Officer Comms, Hit Replay, dev tools, modals) but are never the default home of a function.
+
+## 2. Counting rule
+
+Same as the inventory: baseline "MAP" is a loaded game, map visible, nothing open or selected. One click per button, icon, row, tab, or open/pick of a list. Typing a value is "type" and adds no click. A hotkey is 0 clicks.
+
+Two rules of the new frame change the counts, and every count below assumes them:
+- A function panel remembers its last selection and filter. Coming back to it costs only the icon click.
+- Location groups start expanded while a faction has at most 6 locations in the view. Above that they start collapsed with a summary row, and opening one costs 1.
+
+## 3. The frame
+
+```
++------------------------------------------------------------------------------------------------+
+| [=] 12 Mar 2151 >> 1d | Sol > Saturn > Titan | $ 3.2M | Lab 2 idle | (!) 3 alerts | Comms (2)  |
++--+-----------------------+---------------------------+----------------+-------------------------+
+|Pr| FUNCTION PANEL        |                           | DETAIL PANE    | NAVIGATOR               |
+|Mi| filter [______] chips |                           | header: what is| search [________]       |
+|St| group: Sol > Earth    |           MAP             | selected, key  | All Mine Colonies Ships |
+|Mk|   rows...             |                           | figures        | v Sol                   |
+|Pe| group: Sol > Mars     |                           | one row of     |   * Sun                 |
+|Pw|   rows...             |                           | sections       |     o Earth   [colony]  |
+|Df|                       |                           | section content|       > Luna            |
+|Fl| [wide]                |                           | [pin]          |       - ship (fleet)    |
+|Re+-----------------------+---------------------------+----------------+ > Alpha Centauri       |
+|De| LOG  (game log, filtered to the selection when one is set) [pause] |                         |
+|Fi+--------------------------------------------------------------------+-------------------------+
+```
+
+- **Activity bar** (left edge): the eleven icons, each with a hotkey and a badge for its alerts (for example Production "2 short"). The active icon is highlighted. Clicking it again collapses the function panel.
+- **Function panel**: the selected function's table for all locations, grouped by system and then location, with a filter box and filter chips. Inline row actions for the common verbs. A **wide** button (or Shift + the hotkey) turns it into wide mode.
+- **Detail pane** (right, docked): whatever is selected: a row from a function panel, or an entity clicked on the map. A header with the key figures, then one row of sections. It follows the selection unless pinned.
+- **Navigator** (right edge, always open, where the Selector is today): the place to find things. A searchable tree of every known system › star › planets › moons, with your colonies, ships and fleets under the body they are at. Filter chips: All, Mine, Colonies, Ships. Each row carries one status glyph. Click a row to select it, centre the map on it and open it (a colony opens its colony view, a fleet its fleet view, a body or ship its detail). Right-click gives the map's right-click menu for that entity, so ship windows no longer need the ship's label on screen. Any planet, colony or ship is 1 click from the map, 2 with a collapsed system. It replaces the Selector; the Selector's funds row moves to the status strip once that exists and stays at the top of the Navigator until then.
+- **Breadcrumb** (in the status strip): the path of the current selection, `System › body › colony or ship`. It names the system the map is showing, which several features act on today without saying so. Clicking a segment opens a list of everything at that level (systems for the first segment, siblings for the others), with a filter box when the list is long; picking one selects it. Hover only shows a tooltip. Hopping to a neighbouring moon or another system is 2 clicks. The breadcrumb and the detail pane share back and forward history.
+- **Map** in the centre, always visible outside wide mode.
+- **Log** (bottom, collapsible): the game log. When something is selected it filters to that entity, and a chip clears the filter. Pause settings are a button on its header, not a closed header.
+- **Status strip** (top): a `[=]` button for the Esc menu (Save, Load, Settings, Quit) so the mouse reaches it; time controls; funds (opens Finance); research state (opens Research); alert icons, each linking to the place to fix it; Officer Comms with its unread count.
+- **Map toolbar** (top of the map, small): System Viewer, Galaxy, Factions, distance ruler, entity filter bar. These are map tools, not functions.
+- **Command palette** (Ctrl+K): fuzzy search over entities, functions, sections and commands. 0 clicks for anything.
+
+### One navigation call
+Every entry point (icon, row, map click, palette, alert, link in a log line, hotkey) goes through one call with a target of (function, location filter, item, section). A new feature added to a function is reachable from all of them at once. The detail pane keeps back and forward history.
+
+### Entity detail pane
+Clicking a colony, ship, body or star on the map opens it in the detail pane. This replaces EntityCard and absorbs Colony Management's Summary and Layout tabs:
+- Header: name, owner, and the figures that matter for that kind (a colony: population, administrator, power ring, infrastructure, stock fill; a ship: orders now, Δv, fuel, crew).
+- Sections: Overview (the old Summary content and planet data, once), Layout (3D site; opens in wide mode), Log.
+- A row of **links into the functions**, each with its count: "Production 3 jobs, 1 short", "Stock 82%", "Market 12 listed", "People 1 post empty", "Power +4 MW". A link opens that function filtered to this location. This is how "everything about Mars" stays two clicks away.
+
+### Wide mode
+Any function panel can widen to cover the map. The same table is drawn at a larger width with more columns, by the same code, so the two never drift apart. Esc (or the wide button) folds it back. First candidates: Fleets & Orders, Production, Stock & Logistics, Market, Finance, Design (the designers need the room).
+
+### Floating windows
+Allowed but never the default home of a function: Officer Comms and the tutorial, the Appraisal window, Hit Replay, Feedback, dev and SM windows, modals. Any docked panel can be undocked by drag, as ImGui docking allows, but the default layout is docked.
+
+## 4. The eleven functions
+
+Each lists: what moves into it, its table, its grouping, inline actions, and what the detail pane shows for a selected row.
+
+### 4.1 Production
+- Holds: Production tab (lines, jobs, refit, upgrade, recycle, launch pads, industry head), Construction tab (installation queue), the ship Construction tab (a ship with a construction office is a location like a colony), Appraisal from the design picker.
+- Table, grouped System › Location › Line: Job, Batch, Status/progress, **Short of** (a column, no longer hover-only), ETA, ^ v x. Each location group also has a Construction sub-group (queue rows with Est and ^ v x) and a Launch pads row in its header.
+- Group header (location): industry head chip (click to seat), points per day, idle-line count.
+- Line row actions: + Job, + Refit (yards), Upgrade.
+- Detail pane for a line: the design picker as a searchable list (not a combo). Selecting a design shows inputs and outputs at once; each design row has an inline **Queue** button with quantity and repeat beside the list. Refit and upgrade forms live here too.
+- Wide mode: every line of every colony in one table, sortable by Short of or ETA.
+
+### 4.2 Mining & Survey
+- Holds: Mining tab, EntityCard Minerals, survey progress and layers, geo-chart intel offers.
+- Table, grouped System › Body: Mineral, Stockpile, Available, Accessibility, Annual output (header says so), Years left. Bodies without a colony show deposits only.
+- Chips: Mined, Surveyed not mined, Unsurveyed.
+- Inline: Buy survey intel (offer line), Send surveyor (opens the Fleets & Orders survey order with this body set).
+- Wide mode: body × mineral grid.
+
+### 4.3 Stock & Logistics
+- Holds: Warehouse tab, Summary Stockpile and Installations lists, ship cargo, CreateTransferWindow, Fleet Move goods / Load / Unload forms, Shipping hauls.
+- Table, grouped System › Location (colonies and ships) › Store: Item, Stock, Queued, Mass, Volume, Days of stock, Rule (Make, Buy, Sell, Recycle bounds), Listed.
+- Store rows show fill (now, after buy and make, after sell and recycle).
+- Inline: **Install** (no longer right-click only), Move to storage, Transfer (one transfer form for both colonies and ships, with range checked), Clear rule.
+- Rule edit: one editor for the stock rule, used here and in Market (see open question 3).
+- Hauls section: open hauls with Claim (pick the ship in the row, so no hidden "selected ship" precondition) and Cancel.
+- Wide mode: location × item grid of stock.
+
+### 4.4 Market
+- Holds: Market tab (listings, chart, compare, editor, supply orders, market head), Price intel, Intel trading, Buy and ship for foreign markets, relocation listings (moved here from Shipping), MarketBars.
+- Table, grouped by location; a toggle groups by good across locations instead. Columns: Good, Bid, Ask, Last, Stock, Reserve, Buy qty, Sell qty, Best elsewhere (from price intel).
+- Group header: market head chip, listings used / cap, supply order (Run markets / Balance / Stockpile) as a toggle.
+- Inline: edit a cell and Enter commits (the same rule editor as Stock), Remove (with confirm), Appraise.
+- Detail pane for a row: chart with range presets, compare, the full listing editor.
+- Foreign markets: a "Foreign" group; a row's Buy and ship takes the good from the row.
+- Intel book: a section of the panel, not a closed header at the bottom.
+
+### 4.5 People
+- Holds: Commanders window, the person chooser, Staffing tab (seats, crew pool, recruitment, naval academy), crew market, Workforce tab, and the welfare figures now filed under Workforce (food, water, consumer goods, satisfaction, deaths, growth).
+- Sections (one row of sections in the panel): **Posts** (every seat: administrator, industry head, market head, captain, fleet commander, lab scientist; empty ones first), **Roster** (sortable table of all people with skills), **Workforce & welfare** (per colony: required, employed, target, staffed %, food and water days, satisfaction), **Crew & training** (pool, academy, recruitment, crew market).
+- Choosing a person: the detail pane shows candidates with their skills and a list-plus-detail layout (the unused `PeopleChooser` in `DisplayHelpers.cs` is the start). Assign is one click on the candidate.
+- The same chooser opens from a post chip anywhere (Production head, ship captain, lab).
+
+### 4.6 Power
+- Holds: colony and ship Power tabs. PowerGenWindow is removed.
+- Table, grouped System › Location: Generation, Demand, Balance, Storage, State (grey when fine, colour when short).
+- Detail pane: history chart, generation rows, priority order with ^ v buttons as well as drag.
+
+### 4.7 Defence
+- Holds: ship Fire Control tab, colony Defences tab.
+- Table, grouped System › Location › Fire control: Target, State (firing, holding, no lock), Weapons, PD mode.
+- Inline: Target picker, Open fire / Cease fire.
+- Detail pane: the full fire-control layout, plus **Assign all unassigned to this fire control**.
+- Map: right-click a hostile, "Engage with <selected ship>".
+
+### 4.8 Fleets & Orders
+- Holds: Fleets and Ships window, OrdersListWindow, NavWindow, WarpOrderWindow, ChangeCurrentOrbitWindow, ManeuverNodePanel, ship Crew tab, Standing Orders, Bootstrap.
+- Table: the fleet tree with columns: Name, Location, Current order, ETA, Δv, Fuel, Crew badge.
+- Inline: rename (double-click the name), Move to fleet, Disband (confirm).
+- Detail pane for a ship or fleet: header figures, then sections **Orders** (the one order queue component, also used in the entity pane), **Give order**, **Crew**, **Standing orders** (fleets), **Log**.
+- Give order: one list of verbs, no This ship / This well / This system bands repeating the same items. Captain orders and manual plots are one list, with "manual" shown on the plotted ones.
+- Move to: one target list with search, flat with indent, moons visible without expanding. Choosing a target with default trip options is the order; Execute is only needed after changing an option. Trip options (mode, timing, porkchop, arrival orbit) sit under the target.
+- Movement UIs merged to two: **Move to** (the trip planner, porkchop included, replacing Warp Order and Nav's Hohmann, Transfer Windows and Interplanetary modes) and **Manual burn** (one prograde/radial editor: the map node plus its numeric panel, replacing Change Orbit and Nav's Manual Thrust). Map gestures stay: click the selected ship's orbit line for a node, with a visible hint.
+- Bootstrap and Standing orders get table editors: crates as rows with an inline quantity, rules as rows with condition and action pickers.
+- Wide mode: every ship in one table.
+
+### 4.9 Research
+- Holds: Research window.
+- Table: every lab in every system (not only the viewed one): Lab, Location, Scientist, Funding, Current tech, Progress, ETA.
+- Detail pane for a lab: queue with ^ v x, available techs with a search box and an inline **Queue** button (double-click still works).
+
+### 4.10 Design
+- Holds: Ship designer, Component designer, Missile designer, Component library (dev today; merged into the component list as a read-only view).
+- Table: all designs grouped by kind (Ships, Components by type, Missiles): Name, Version, Prototype, Obsolete, In service count.
+- Inline: New, Copy, Obsolete toggle, Delete (confirm).
+- Opening a design opens its designer in wide mode. The designers' insides are not redesigned in this plan's first slices (see 6).
+
+### 4.11 Finance
+- Holds: Ledger window; the Funds row in the Selector moves to the status strip.
+- Panel: balance and the Finances summary at the top, Assets valuation shown (not behind a closed header), then a flat transaction table: Date, Category, Description, Amount; filter box and period chips (30 days, this year, all). The Year › Month › Category tree goes.
+- Detail pane: the Flow (Sankey) chart for the chosen period.
+
+### Not one of the eleven
+- Map toolbar: System Viewer (body names become links), Galaxy, Factions, ruler, entity filter bar.
+- Status strip: Esc menu, time, funds, research, alerts, Officer Comms.
+- Floating: Officer Comms and the tutorial, Hit Replay, Appraisal, Feedback, dev and SM, Rename and other modals.
+
+## 5. Where things go, and the clicks
+
+"Today" is from the inventory. "New" assumes the two rules in §2. Rows over 2 are marked ▲ with the reason.
+
+| Task | Today | New path | New |
+|---|---|---|---|
+| See a colony's production lines | 2–3 | Production | 1 |
+| Queue a production job | 6 | Production, design row Queue (line remembered) | 2 |
+| Queue a job on another line | 7 | Production, line row, design row Queue | ▲ 3: line and design are two choices |
+| A design's inputs and costs | 5 | Production, design row (shown on selection) | 2 |
+| What a job is short of | hover after 2 | Production (Short of column) | 1 |
+| Reorder or cancel a job | 3 | Production, ^ v x | 2 |
+| Queue a refit | 6–8 | Production, yard + Refit, ship row, target row Queue | ▲ 4: ship and target are two choices |
+| Upgrade a facility | 6 | Production, Upgrade, target row Queue | ▲ 3 |
+| Recycle | 3 + type | Production, Recycle (type quantity) | 2 |
+| Add an installation to the construction queue | 4 | Production, crate row Add | 2 |
+| Launch pad state | 2 + scroll | Production (group header) | 1 |
+| Ship construction bay | 3 | Production (the ship is a location) | 1 |
+| Mining at a colony | 3 | Mining & Survey | 1 |
+| Minerals of an uncolonised body | 2 (+E) | Mining & Survey, or click the body (pane) | 1 |
+| A colony's stockpile | 2–3 | Stock & Logistics | 1 |
+| Edit a stock rule | 3 + drag | Stock, rule cell | 2 + type |
+| Install a component from cargo | 4 | Stock, row Install | 2 |
+| Transfer cargo | 4–6 | Stock, Transfer on the source row, destination, Create | ▲ 4 + type: source, destination and amounts |
+| Claim a haul | 3 + a hidden selection | Stock, haul row ship pick | 2–3 |
+| Change a market listing | 4 | Market, cell, Enter | 2 + type |
+| A good's price chart | 3 | Market, row | 2 |
+| Appraise make or buy | 4 | Market or Production, Appraise on the row | 2 |
+| Price intel | 4 | Market (Best elsewhere column) | 1 |
+| Add an intel listing | 6 | Market, Intel section, Add, secret pick | ▲ 4: a secret has to be picked |
+| Buy and ship from a foreign market | 8 | Market, foreign row Buy, deliver-to pick, Buy | ▲ 4: destination has to be picked |
+| Supply order (run markets, balance, stockpile) | 3 | Market, group header toggle | 2 |
+| Roster of people | 1 | People | 1 |
+| Assign a captain, administrator, head or scientist | 3–4 | People, Posts row, candidate | ▲ 3: post and person are two choices |
+| Workforce target | 2 + type | People, Workforce cell | 2 + type |
+| Food, water, satisfaction | 2–3 | People (Workforce & welfare) | 1 |
+| Hire | 3 | People, Crew & training, Hire | ▲ 3 (2 if the section is remembered) |
+| Crew market buy | 4 | People, Crew & training, Buy | ▲ 3 (2 if remembered) |
+| Colony or ship power | 2–3 | Power | 1 |
+| Power priority order | 2–3 + drag | Power, location, ^ v | ▲ 3 (2 if remembered) |
+| Fire control | 3 | Defence | 1 |
+| Open fire | 6 | Defence, target pick, Open fire | ▲ 3: target has to be picked; map right-click is 2 (+E) |
+| Assign weapons to a fire control | 2 per weapon | Defence, FC row, Assign all | ▲ 3 |
+| A ship's orders, fuel, Δv | 2 | Fleets & Orders (columns) | 1 |
+| Move a ship to a body | ~6 | Fleets & Orders, ship, target row | ▲ 3: ship and target are two choices; 2 when the ship is selected |
+| Move with a hand-picked transfer window | 8 | Fleets, ship, target, Pick timing, cell, Execute | ▲ 6: a planning tool; Move to with defaults stays 3 |
+| Manual burn | 2 (+E) | Select ship on map, click its orbit line | 2 (+E) |
+| Cancel or pause an order | 3 | Fleets, ship, x | ▲ 3; 2 from the map-selected ship |
+| Edit a fleet's Bootstrap list | 11–13 | Fleets, fleet, Bootstrap, quantities, Bootstrap | ▲ 4 + type |
+| Add a standing-orders rule | 11 | Fleets, fleet, Standing orders, + rule, condition, action | ▲ ~6: two pickers per rule |
+| Rename a fleet | 4 + type | Fleets, double-click name | 2 + type |
+| Research labs, all systems | 1 (viewed system only) | Research | 1 |
+| Queue a tech | 2–4 | Research, tech row Queue | 2 |
+| Lab funding | 2 | Research, lab funding | 2 |
+| Open a ship design | 2 | Design, design row | 2 |
+| New ship / component / missile design | 2 / 2 / Esc + 3 | Design, New ship / component / missile | 2 |
+| Delete a design | 3, no confirm | Design, Delete, confirm | 2 + confirm |
+| Finance overview | 1 | Finance (or funds in the status strip) | 1 |
+| One transaction | 4–5 | Finance, period chip or search | 2 |
+| Assets valuation | 2 | Finance | 1 |
+| Whole colony at a glance | 1–2 | Navigator row, map click, or a group header | 1 |
+| Find and select a planet, moon or ship | 1 (viewed system), more elsewhere or label needed | Navigator row (search when the name is known) | 1–2 |
+| A neighbouring body or another system | 2–3 | Breadcrumb segment, pick | 2 |
+| Right-click actions for a ship whose label is off screen | not possible | Navigator row right-click, item | 2 |
+| Colony 3D layout | 2–3 | Colony pane, Layout | 2 |
+| Save, Load, Settings, Quit | Esc only | `[=]`, item (Esc still works) | 2 |
+| Game log | F3, or hidden | Log panel | 0–1 |
+| Pause settings | F3 + 2 | Log header, Pause on | 2 |
+| Officer Comms | 1 | Status strip | 1 |
+| Galaxy, System Viewer, Factions, ruler | 1 | Map toolbar | 1 |
+| Power generation window | unreachable | removed (Power covers it) | – |
+| Dev and SM windows | Esc + 3 | unchanged | Esc + 3 |
+
+Over 2: queue on another line, refit, upgrade, transfer, intel listing, foreign buy, assign a person, hire and crew market (first visit), power priority, open fire, assign weapons, move a ship, hand-picked transfer, cancel an order, Bootstrap edit, standing-orders rule. Each needs two independent choices or is a planning tool. All of them are 0 clicks from the palette.
+
+## 6. Removed or merged
+
+- Windows removed once their function is built: Colony Management, Fleets and Ships, OrdersListWindow, NavWindow, WarpOrderWindow, ChangeCurrentOrbitWindow, PowerGenWindow, EntityUIWindowSelector (dead), CommanderWindow, CreateTransferWindow, LedgerWindow, ResearchWindow, EntityCard (absorbed by the entity detail pane), the HUD toolbar (replaced by the activity bar and the status strip), the Selector (replaced by the Navigator, slice 0).
+- Order queues: four views, three column sets → one queue component.
+- Movement: five UIs, three prograde/radial editors → Move to and Manual burn.
+- Power: five places → the Power panel and one figure in each entity header.
+- Cargo transfer: two UIs → one transfer form.
+- Market listing: two editors with different names → one rule editor with one set of names.
+- Recycling: one-shot recycle (Production) and the warehouse Recycle bound stay as two features, but both show in Production's Recycle row.
+- Hiring: two places → People.
+- Planet data: four places → the entity pane Overview (map tooltip keeps a short form).
+- The dead controls filed in [agent-notes.md](../agent-notes.md) are removed or wired as the views that hold them are built.
+
+## 7. Shared rules for every panel
+
+From the research principles (§7 of the research note), applied everywhere:
+- At most two levels in a panel: the summary header and one row of sections. Anything deeper is a tooltip, a popup editor or a link to another entity.
+- Every list is an ImGui table: right-aligned numbers, units in the header, sticky header, sortable, hideable and reorderable columns with saved settings, filter box, compact rows, row hover, row context menu that repeats the inline actions (never the only path).
+- Grey when normal, colour only for warning and critical, each with a glyph.
+- Values against their limit (stock against capacity, power against demand, fuel against range home) as bars, not bare numbers.
+- Every entity name is a link: hover gives a summary, click opens it, right-click lists actions.
+- Section titles carry a count or key figure ("Construction (3)", "Stock 82%").
+- No number that matters is shown only on hover.
+- One way to commit an edit: a cell commits on Enter or focus loss; a form commits on its one button.
+- One refusal line style (`CommandRefusalNotice`) under the control that was refused.
+- Confirm before anything destructive (delete design, disband, cancel job, remove listing, unseat, colonize, stance change).
+- Group with space and `SeparatorText`, not frames inside frames. Three font sizes. Dim labels, bright values.
+
+## 8. Hotkeys
+
+- `1`–`9`, `0`, `-` open the eleven functions in bar order. Shift + the same key opens it in wide mode.
+- Ctrl+K palette. `` ` `` log panel. Esc: closes a popup, then wide mode, then opens the Esc menu.
+- Today's `1` (component designer), `2` (ship designer), `3` colony, `4` research, `5` fleet, `6` commanders are replaced. F3 stays the log. F1, F2, F4, F5 stay dev. F8 stays feedback. Space and Ctrl+Space stay.
+- Every hotkey shows in its tooltip and palette row.
+
+## 9. Single-location games
+
+With one colony and no ships elsewhere, a function panel shows no group headers: just the rows. Headers appear when a second location exists. Location filters stay available.
+
+## 10. Build order
+
+Each slice can ship alone. Old windows stay reachable until the slice that replaces them is done.
+
+0. **Navigator**: replaces the Selector in its place on the right edge. Tree of systems, bodies, colonies, ships and fleets, search, filter chips, right-click menu. Built first because it stands alone and the frame needs it.
+   Progress: built 2026-12-17 (`Interface/HUD/Navigator.cs`), not played. The Selector is removed. Known systems as tree roots (the viewed one open); bodies by orbit with colonies, then ships, under the body they are at; nodes holding something of yours start open; two or more asteroids fold as before; the map's body filter still applies. Search and chips All, Mine, Colonies, Ships, Fleets (Fleets is the old fleet tree plus ships not in a fleet). Click: a system shows it on the map, a body or ship is selected and centred (switching system when needed), a colony opens Colony Management, a fleet the fleet window. Right-click on a body, colony or ship gives the map's right-click menu, in any system. Funds row kept at the top until the status strip exists. Tutorial ids kept (`selector-*`); the tutorial text now says Navigator. The tutorial autotest (`--dev-autotest --dev-autotest-tutorial`) passes through it. Not done yet: a status glyph per row; settings for the chips are not saved.
+1. **Frame and navigation**: breadcrumb in the status strip, activity bar, status strip with the `[=]` menu, docked function panel and detail pane, log panel, map toolbar, the navigation call with history, remembered selection. At first each icon hosts the existing display for the selected location (Production shows `ColonyProductionDisplay`), so the frame is usable before any view is rebuilt.
+   Progress, first part, built 2026-12-17, not played:
+   - `StatusStrip` across the top (left of the Navigator): `=` game menu (Esc still works), funds (opens the ledger; moved here from the Navigator), Comms with its unread count, back and forward through what was selected (map clicks included, 50 deep), the breadcrumb (system › … › selection; each segment opens a list of the others at that level, with a filter past 12), then the clock. `TimeControl` draws into it (`DrawContent`); its own window is off.
+   - `FunctionBar` down the left edge with the eleven functions. For now each opens the window that holds it today: Production, Mining & Survey, Stock & Logistics, Market and Power open Colony Management on that tab (`OpenOnTab`), on the selected colony or the colony on the selected body; People opens Commanders; Defence the selected ship's fire control, else the colony's Defences tab; Fleets & Orders the fleet window on the selected ship; Research, Finance their windows; Design a menu of the three designers. The lit button closes its window. Tutorial ids `toolbar:colony` and `toolbar:fleet` moved to Production and Fleets & Orders.
+   - Map tools (System, Galaxy, Factions, Ruler) on the map filter bar, which now sits under the strip. The old toolbar shows only the game-master buttons.
+   - `Navigation` (`Interface/HUD/Navigation.cs`): select, focus and "the selected colony" shared by the Navigator, breadcrumb and bar.
+   Progress, second part (slice 1 done), built 2026-12-17, not played:
+   - `DockLayout` (`Interface/HUD/DockLayout.cs`), asked by `Window.Begin` for every window: Colony Management, Commanders, Fleets and Ships, Research and Transactions sit in the function panel, right of the function bar and under the strip, full height down to the log. The player can drag its right edge; NoMove. The designers (ship, component, missile) always open wide. Docked windows never come in front of floating ones (Officer Comms, popups).
+   - The panel holds one window: opening another closes the one there (`FunctionBar.KeepOneInPanel`), from any entry point.
+   - Wide mode: the bar's Wide button or a shift-click on a function stretches the panel over the map to the Navigator. Esc leaves wide mode before it opens the game menu. Wide ends when the panel empties.
+   - Detail pane: the entity card now hangs under the map filter bar, left of the Navigator, 420 wide, down to the log; it no longer sits at the bottom right, and the Navigator runs full height.
+   - Log panel: the game log docks along the bottom (24% of the screen, at least 160 px) from the left edge to the Navigator; the strip's Log button and F3 toggle it. It starts closed.
+   - Still to come with later slices: the detail pane's own header and sections (slice 3), the function panel's own tables (slices 2 and on), the navigation call carrying a section. Fixed-position windows, not ImGui docking (not enabled in this client). Hotkeys unchanged until open question 8 is answered. The debug build's version text sits behind the function bar.
+2. **Production**: the first full function view, with the Construction sub-group, Short of column, searchable design picker with inline Queue, wide mode. Sets the table conventions the others copy.
+3. **Entity detail pane**: replaces EntityCard and the colony Summary and Layout tabs; links into functions.
+4. **Fleets & Orders**: fleet table, one order queue, Give order list, Move to and Manual burn, Bootstrap and Standing orders editors. Removes five windows.
+5. **Stock & Logistics and Market**, together because they share the rule editor.
+6. **People**: posts, roster, chooser with skills, workforce and welfare, crew and training.
+7. **Power, Defence, Mining & Survey**.
+8. **Research and Finance**.
+9. **Design**: the list and wide-mode hosting of the existing designers. Redesigning the designers' insides is a later plan.
+10. **Palette, alerts linked to their fix, pinning.**
+11. **Remove the old windows and the HUD toolbar and Selector.**
+
+Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.
+
+## 11. Open questions
+
+1. **Factions** (stance and grants): map toolbar as proposed, a twelfth icon, or inside Market?
+2. **System Viewer and Galaxy**: map toolbar as proposed, or rows in Mining & Survey (bodies) and a galaxy section?
+3. **One stock-rule editor**: numbers in cells (proposed for the tables) with the four-handle slider kept in the detail pane, or one of the two only?
+4. **Officer Comms**: a status-strip item that opens the floating window (proposed), or a tab of the log panel?
+5. **Ship construction**: the ship's construction office appears as a location in Production (proposed). Should it also show in the ship's entity pane?
+6. **Foreign colonies**: their markets in a Foreign group in Market (proposed). Anything else of theirs beyond the entity pane?
+7. **Tech tree**: the visualiser is a dev tool. Make it a wide-mode section of Research?
+8. **Hotkeys**: replace today's `1`–`6` with the function order (proposed)?
+9. **Group threshold**: expand location groups by default up to 6 locations (proposed)?
+10. **Designers' insides**: the ship designer is the densest single screen (five panels and a toolbar). A separate plan after slice 9?
+11. **Hit Replay Viewer** (about 40 controls): leave as a floating window for now?
+12. **Missile designer** cannot save (no create-ordnance command). Moving it to Design does not fix that; it stays a known gap.

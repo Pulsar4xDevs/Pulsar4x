@@ -1,0 +1,122 @@
+using System;
+using System.Numerics;
+using ImGuiNET;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// Where the docked windows go. The window that holds a function sits in the function panel, right of the function
+    /// bar and under the status strip; in wide mode it stretches over the map to the Navigator. The designers always open
+    /// wide. The game log sits along the bottom. <see cref="Interface.Widgets.Window"/> asks <see cref="Place"/> before
+    /// each Begin.
+    /// </summary>
+    internal static class DockLayout
+    {
+        internal const string LogTitle = "GameLog";
+
+        static readonly string[] _panelTitles =
+        {
+            "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
+        };
+
+        static readonly string[] _wideTitles =
+        {
+            "Ship Design", "Component Designer", "Missile Designer",
+        };
+
+        const float Gap = 4f;
+        const float MinPanelWidth = 420f;
+
+        /// <summary>The function panel covers the map up to the Navigator.</summary>
+        internal static bool Wide;
+
+        /// <summary>Screen x of the function bar's right edge, set by <see cref="FunctionBar"/> each frame.</summary>
+        internal static float BarRight;
+
+        /// <summary>The function panel's width out of wide mode; the player can drag its right edge.</summary>
+        static float _panelWidth;
+
+        static float Top
+        {
+            get
+            {
+                var work = ImGui.GetMainViewport();
+                return Math.Max(work.WorkPos.Y, StatusStrip.Bottom);
+            }
+        }
+
+        static float RightEdge
+        {
+            get
+            {
+                var work = ImGui.GetMainViewport();
+                return work.WorkPos.X + work.WorkSize.X - Navigator.Width;
+            }
+        }
+
+        static float LogHeight => Math.Max(160f, ImGui.GetMainViewport().WorkSize.Y * 0.24f);
+
+        /// <summary>The y the docked windows stop at: the top of the log when it is open, else the bottom of the screen.</summary>
+        internal static float Bottom
+        {
+            get
+            {
+                var work = ImGui.GetMainViewport();
+                float bottom = work.WorkPos.Y + work.WorkSize.Y;
+                return GameLogWindow.GetInstance().GetActive() ? bottom - LogHeight : bottom;
+            }
+        }
+
+        /// <summary>
+        /// For a docked window: sets its position and size for the coming Begin and returns the flags it needs.
+        /// Anything else gets no change.
+        /// </summary>
+        internal static ImGuiWindowFlags Place(string title)
+        {
+            // Docked windows stay under the floating ones (Officer Comms, popups, the tutorial).
+            const ImGuiWindowFlags docked = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
+                | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoFocusOnAppearing;
+            var work = ImGui.GetMainViewport();
+
+            if (title == LogTitle)
+            {
+                float height = LogHeight;
+                ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X, work.WorkPos.Y + work.WorkSize.Y - height), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(RightEdge - work.WorkPos.X, height), ImGuiCond.Always);
+                return docked | ImGuiWindowFlags.NoResize;
+            }
+
+            bool wideOnly = Array.IndexOf(_wideTitles, title) >= 0;
+            if (!wideOnly && Array.IndexOf(_panelTitles, title) < 0)
+                return ImGuiWindowFlags.None;
+
+            float left = Math.Max(work.WorkPos.X, BarRight) + Gap;
+            float top = Top + Gap;
+            float panelHeight = Math.Max(120f, Bottom - top - Gap);
+            float wideWidth = Math.Max(MinPanelWidth, RightEdge - left - Gap);
+
+            ImGui.SetNextWindowPos(new Vector2(left, top), ImGuiCond.Always);
+            if (Wide || wideOnly)
+            {
+                ImGui.SetNextWindowSizeConstraints(new Vector2(wideWidth, panelHeight), new Vector2(wideWidth, panelHeight));
+                ImGui.SetNextWindowSize(new Vector2(wideWidth, panelHeight), ImGuiCond.Always);
+                return docked | ImGuiWindowFlags.NoResize;
+            }
+
+            if (_panelWidth <= 0)
+                _panelWidth = Math.Clamp(wideWidth * 0.45f, MinPanelWidth, 900f);
+            _panelWidth = Math.Clamp(_panelWidth, MinPanelWidth, wideWidth);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(MinPanelWidth, panelHeight), new Vector2(wideWidth, panelHeight));
+            ImGui.SetNextWindowSize(new Vector2(_panelWidth, panelHeight), ImGuiCond.Always);
+            return docked;
+        }
+
+        /// <summary>After Begin: keep the width the player dragged the function panel to.</summary>
+        internal static void Placed(string title, ImGuiWindowFlags dockFlags)
+        {
+            if (dockFlags == ImGuiWindowFlags.None || Wide || title == LogTitle || Array.IndexOf(_wideTitles, title) >= 0)
+                return;
+            _panelWidth = ImGui.GetWindowWidth();
+        }
+    }
+}

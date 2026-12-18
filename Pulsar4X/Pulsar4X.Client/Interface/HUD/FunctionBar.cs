@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// The bar down the left edge: one button per game function. Each opens the window that holds that function today,
+    /// on the selected colony or ship when there is one. Clicking the lit button again closes it.
+    /// </summary>
+    public class FunctionBar : UniquePulsarGuiWindow<FunctionBar>
+    {
+        enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance }
+
+        static readonly (Function Function, string Label, string Tip, string? TutorialId)[] _buttons =
+        {
+            (Function.Production, "Production", "Production lines, jobs, refits and the construction queue (Colony Management)", "toolbar:colony"),
+            (Function.Mining, "Mining & Survey", "Mines, deposits and survey (Colony Management)", null),
+            (Function.Stock, "Stock & Logistics", "Warehouse stock and stock rules (Colony Management)", null),
+            (Function.Market, "Market", "Listings, prices, intel and supply orders (Colony Management)", null),
+            (Function.People, "People", "Everyone in your service (Commanders)", null),
+            (Function.Power, "Power", "Generation, demand and the power priority order (Colony Management)", null),
+            (Function.Defence, "Defence", "Fire controls: the selected ship's, else the colony's defences", null),
+            (Function.Fleets, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
+            (Function.Research, "Research", "Labs, scientists and the tech queue", null),
+            (Function.Design, "Design", "Ship, component and missile designers", null),
+            (Function.Finance, "Finance", "Balance, transactions and assets valuation", null),
+        };
+
+        const float ButtonWidth = 118f;
+
+        Function? _active;
+
+        // The docked windows that were open last frame; one that has just opened pushes the others out of the panel.
+        readonly HashSet<string> _openLastFrame = new();
+
+        private FunctionBar()
+        {
+            _flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
+                | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings
+                | ImGuiWindowFlags.AlwaysAutoResize;
+        }
+
+        internal static FunctionBar GetInstance()
+        {
+            if (_uiState.TryGetUniqueWindow<FunctionBar>(out var window))
+                return window;
+            return _uiState.AddUniqueWindow(new FunctionBar());
+        }
+
+        internal override void Display()
+        {
+            if (!IsActive || !_uiState.IsGameLoaded)
+            {
+                DockLayout.BarRight = 0;
+                return;
+            }
+
+            KeepOneInPanel();
+
+            var work = ImGui.GetMainViewport();
+            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X, Math.Max(work.WorkPos.Y, StatusStrip.Bottom)));
+            using (var w = Window.Scope("###function-bar", _flags))
+            {
+                if (!w.Visible) return;
+
+                var style = ImGui.GetStyle();
+                foreach (var (function, label, tip, tutorialId) in _buttons)
+                {
+                    bool lit = _active == function && IsOpen(function);
+                    if (lit)
+                        ImGui.PushStyleColor(ImGuiCol.Button, style.Colors[(int)ImGuiCol.ButtonActive]);
+                    bool clicked = ImGui.Button($"{label}##fn", new Vector2(ButtonWidth, 0));
+                    if (lit)
+                        ImGui.PopStyleColor();
+                    if (tutorialId != null)
+                        TutorialHighlight.Item(tutorialId);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.");
+
+                    if (clicked)
+                    {
+                        if (ImGui.GetIO().KeyShift)
+                            DockLayout.Wide = true;
+                        if (lit && !ImGui.GetIO().KeyShift)
+                        {
+                            Close(function);
+                            _active = null;
+                        }
+                        else if (function == Function.Design)
+                        {
+                            ImGui.OpenPopup("##fn-design");
+                        }
+                        else
+                        {
+                            Open(function);
+                            _active = function;
+                        }
+                    }
+
+                    if (function == Function.Design)
+                        DisplayDesignMenu();
+                }
+
+                ImGui.Spacing();
+                bool wide = DockLayout.Wide;
+                if (wide)
+                    ImGui.PushStyleColor(ImGuiCol.Button, style.Colors[(int)ImGuiCol.ButtonActive]);
+                if (ImGui.Button(wide ? "Narrow##fn-wide" : "Wide##fn-wide", new Vector2(ButtonWidth, 0)))
+                    DockLayout.Wide = !wide;
+                if (wide)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(wide
+                        ? "Back to the panel beside the map (Esc)"
+                        : "Stretch the open panel over the map, for long tables");
+
+                DockLayout.BarRight = ImGui.GetWindowPos().X + ImGui.GetWindowWidth();
+            }
+        }
+
+        private static (string Key, Func<bool> IsOpen, Action Close)[] DockedWindows()
+        {
+            var list = new List<(string, Func<bool>, Action)>
+            {
+                ("colony", () => ColonyManagementWindow.GetInstance().GetActive(), () => ColonyManagementWindow.GetInstance().SetActive(false)),
+                ("people", () => CommanderWindow.GetInstance().GetActive(), () => CommanderWindow.GetInstance().SetActive(false)),
+                ("fleets", () => FleetWindow.GetInstance().GetActive(), () => FleetWindow.GetInstance().SetActive(false)),
+                ("research", () => ResearchWindow.GetInstance().GetActive(), () => ResearchWindow.GetInstance().SetActive(false)),
+                ("finance", () => LedgerWindow.GetInstance().GetActive(), () => LedgerWindow.GetInstance().SetActive(false)),
+            };
+            foreach (var tool in _uiState.DevTools)
+            {
+                if (tool.Placement == DevToolPlacement.Toolbar)
+                    list.Add(("design:" + tool.Key, tool.IsActive, () => { if (tool.IsActive()) tool.Toggle(); }));
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>The function panel holds one window: the one opened last closes the others.</summary>
+        private void KeepOneInPanel()
+        {
+            var windows = DockedWindows();
+            string? newcomer = null;
+            foreach (var (key, isOpen, _) in windows)
+            {
+                if (isOpen() && !_openLastFrame.Contains(key))
+                    newcomer = key;
+            }
+            if (newcomer != null)
+            {
+                foreach (var (key, isOpen, close) in windows)
+                {
+                    if (key != newcomer && isOpen())
+                        close();
+                }
+            }
+
+            _openLastFrame.Clear();
+            foreach (var (key, isOpen, _) in windows)
+            {
+                if (isOpen())
+                    _openLastFrame.Add(key);
+            }
+            if (_openLastFrame.Count == 0)
+                DockLayout.Wide = false;
+        }
+
+        private void DisplayDesignMenu()
+        {
+            if (!ImGui.BeginPopup("##fn-design")) return;
+            foreach (var tool in _uiState.DevTools)
+            {
+                if (tool.Placement != DevToolPlacement.Toolbar) continue;
+                if (ImGui.MenuItem(tool.Label, null, tool.IsActive()))
+                {
+                    tool.Toggle();
+                    _active = Function.Design;
+                }
+            }
+            ImGui.EndPopup();
+        }
+
+        private static void Open(Function function)
+        {
+            switch (function)
+            {
+                case Function.Production: OpenColonyTab("Production"); break;
+                case Function.Mining: OpenColonyTab("Mining"); break;
+                case Function.Stock: OpenColonyTab("Warehouse"); break;
+                case Function.Market: OpenColonyTab("Market"); break;
+                case Function.Power: OpenColonyTab("Power"); break;
+                case Function.People: CommanderWindow.GetInstance().SetActive(true); break;
+                case Function.Defence:
+                    if (Navigation.SelectedOwnShip() is { } armed)
+                        FleetWindow.GetInstance().ShowFireControl(armed);
+                    else
+                        OpenColonyTab("Defences");
+                    break;
+                case Function.Fleets:
+                    if (Navigation.SelectedOwnShip() is { } ship)
+                        FleetWindow.GetInstance().OrderShip(ship);
+                    else
+                        FleetWindow.GetInstance().SetActive(true);
+                    break;
+                case Function.Research: ResearchWindow.GetInstance().SetActive(true); break;
+                case Function.Finance: LedgerWindow.GetInstance().SetActive(true); break;
+            }
+        }
+
+        private static void OpenColonyTab(string tab)
+        {
+            var colony = Navigation.SelectedColony();
+            ColonyManagementWindow.GetInstance().OpenOnTab(tab, colony?.ColonyId, colony?.SystemId);
+        }
+
+        private static bool IsOpen(Function function) => function switch
+        {
+            Function.Production or Function.Mining or Function.Stock or Function.Market or Function.Power
+                => ColonyManagementWindow.GetInstance().GetActive(),
+            Function.Defence => ColonyManagementWindow.GetInstance().GetActive() || FleetWindow.GetInstance().GetActive(),
+            Function.People => CommanderWindow.GetInstance().GetActive(),
+            Function.Fleets => FleetWindow.GetInstance().GetActive(),
+            Function.Research => ResearchWindow.GetInstance().GetActive(),
+            Function.Finance => LedgerWindow.GetInstance().GetActive(),
+            Function.Design => DesignerOpen(),
+            _ => false,
+        };
+
+        private static bool DesignerOpen()
+        {
+            foreach (var tool in _uiState.DevTools)
+                if (tool.Placement == DevToolPlacement.Toolbar && tool.IsActive())
+                    return true;
+            return false;
+        }
+
+        private static void Close(Function function)
+        {
+            switch (function)
+            {
+                case Function.Production:
+                case Function.Mining:
+                case Function.Stock:
+                case Function.Market:
+                case Function.Power:
+                    ColonyManagementWindow.GetInstance().SetActive(false);
+                    break;
+                case Function.Defence:
+                    ColonyManagementWindow.GetInstance().SetActive(false);
+                    FleetWindow.GetInstance().SetActive(false);
+                    break;
+                case Function.People: CommanderWindow.GetInstance().SetActive(false); break;
+                case Function.Fleets: FleetWindow.GetInstance().SetActive(false); break;
+                case Function.Research: ResearchWindow.GetInstance().SetActive(false); break;
+                case Function.Finance: LedgerWindow.GetInstance().SetActive(false); break;
+                case Function.Design:
+                    foreach (var tool in _uiState.DevTools)
+                        if (tool.Placement == DevToolPlacement.Toolbar && tool.IsActive())
+                            tool.Toggle();
+                    break;
+            }
+        }
+    }
+}

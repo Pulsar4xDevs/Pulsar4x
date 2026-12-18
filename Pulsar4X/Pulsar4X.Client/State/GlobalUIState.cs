@@ -95,9 +95,11 @@ namespace Pulsar4X.Client
                 Camera.ZoomLevel = zoom;
 
             RaiseGameLoaded();
-            TimeControl.GetInstance().SetActive();
+            TimeControl.GetInstance().SetActive(false);
+            StatusStrip.GetInstance().SetActive();
+            FunctionBar.GetInstance().SetActive();
             ToolBarWindow.GetInstance().SetActive();
-            Selector.GetInstance().SetActive();
+            Navigator.GetInstance().SetActive();
             EntityFilterBar.GetInstance().SetActive();
         }
 

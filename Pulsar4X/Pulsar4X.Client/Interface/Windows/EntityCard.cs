@@ -99,12 +99,11 @@ namespace Pulsar4X.Client
 
         // Animation constants
         private const float AnimationDuration = 0.2f; // seconds
-        private const float BottomMargin = 4f;
         private const float RightMargin = 4f;
+        private const float DetailWidth = 420f;
+        // Room under the status strip for the map's filter bar.
+        private const float DetailTopOffset = 30f;
 
-        // The Selector reads this so its list stops at the top of the open card.
-        internal float ScreenTop { get; private set; }
-        private float _laidOutHeight = 220f;
 
         // Animation state
         private enum AnimationState { Closed, Opening, Open, Closing }
@@ -224,14 +223,9 @@ namespace Pulsar4X.Client
 
             UpdateAnimation();
 
-            // Don't render if fully closed. A window that just finished closing drops its
-            // claim on the bottom edge. One that was already closed leaves the live card alone.
+            // Don't render if fully closed.
             if (_animationState == AnimationState.Closed)
-            {
-                if (!IsActive)
-                    ScreenTop = 0;
                 return;
-            }
 
             _system = _uiState.GameClient?.Galaxy.GetSystem(SystemId);
             _entity = _system?.GetEntity(EntityId);
@@ -241,7 +235,6 @@ namespace Pulsar4X.Client
             {
                 IsActive = false;
                 _animationState = AnimationState.Closed;
-                ScreenTop = 0;
                 return;
             }
 
@@ -249,17 +242,17 @@ namespace Pulsar4X.Client
             _commander = FindCommander();
             Title = _entity.GetView<NameView>()?.Name ?? "Unknown";
 
-            // The card hugs its summary and sits on the bottom edge of the work area.
-            float width = 480f;
-            float height = _laidOutHeight;
+            // The card is the detail pane: it hugs its summary and hangs from under the map's filter bar, left of the
+            // Navigator, sliding out from the Navigator's edge.
+            float width = DetailWidth;
             var work = ImGui.GetMainViewport();
-            float workHeight = work.WorkSize.Y > 0 ? work.WorkSize.Y : work.Size.Y;
+            float top = Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + DetailTopOffset;
+            float workHeight = Math.Max(0f, DockLayout.Bottom - top);
             float maxHeight = MaxLaidOutHeight(48f, workHeight);
-            float workRight = work.WorkPos.X + work.WorkSize.X;
-            float workBottom = work.WorkPos.Y + work.WorkSize.Y;
-            float finalX = workRight - width - RightMargin;
-            float currentX = workRight + (finalX - workRight) * _animationProgress;
-            float y = workBottom - height - BottomMargin;
+            float paneRight = work.WorkPos.X + work.WorkSize.X - Navigator.Width;
+            float finalX = paneRight - width - RightMargin;
+            float currentX = paneRight + (finalX - paneRight) * _animationProgress;
+            float y = top;
             _flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize;
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 48f), new Vector2(width, maxHeight));
             ImGui.SetNextWindowPos(new Vector2(currentX, y), ImGuiCond.Always);
@@ -289,15 +282,6 @@ namespace Pulsar4X.Client
                     DrawWindowAccents(accentColor);
                     DisplayHeader(accentColor);
                     DisplayContent();
-                    // Measure content, not GetWindowSize: a card pinned to the bottom cannot grow down,
-                    // so a too-short first frame would otherwise freeze the height and clip the links.
-                    float actual = ImGui.GetCursorPos().Y + ImGui.GetStyle().WindowPadding.Y;
-                    actual = ClampLaidOutHeight(actual, 48f, workHeight);
-                    float pinnedY = workBottom - actual - BottomMargin;
-                    ImGui.SetWindowPos(new Vector2(currentX, pinnedY));
-                    _laidOutHeight = actual;
-                    ScreenTop = pinnedY;
-            
                 }
             }
 

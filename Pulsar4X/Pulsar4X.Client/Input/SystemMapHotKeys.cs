@@ -25,7 +25,10 @@ public class SystemMapHotKeys : IHotKeyHandler
             }
             else if (e.Key.Key == SDL.Keycode.Escape)
             {
-                MainMenuItems.GetInstance().ToggleActive();
+                if (DockLayout.Wide)
+                    DockLayout.Wide = false;
+                else
+                    MainMenuItems.GetInstance().ToggleActive();
             }
             else if(e.Key.Key == SDL.Keycode.F1)
             {

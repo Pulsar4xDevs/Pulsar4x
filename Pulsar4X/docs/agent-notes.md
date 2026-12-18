@@ -307,3 +307,19 @@ OrbitDB position and velocity (OrbitalMath or `MoveMath`). Not changed.
 armoured Dart (5 mm `stainless-steel-armor`) still loses `fuel`, `m00.0` and `m01.0` to a 10 g fragment at 1 km/s on the nose. It
 fails the same on the DamageSim3D plugin before this job (engine 6e75361) and after it (78123cd), so it is not the engine update.
 Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
+
+### Nav Control "+Apsis" moves the time back
+
+2026-12-17, UI inventory. `NavWindow.cs:410-415`: the "+Apsis" button does `_atDatetime -= halfPeriod` while `tseconds += halfPeriod`, so the
+burn date goes back half a period instead of forward. "-Apsis" above it is right. Not changed.
+
+### "Destroy" in the cargo and installation right-click menus does nothing
+
+2026-12-17, UI inventory. `CargoStorageDBDisplay.cs:110` and `ComponentInstancesDBDisplay.cs:67` draw a red "Destroy" menu item with an
+empty body. Either wire a command or remove the item. Not changed.
+
+### PowerGenWindow cannot be opened
+
+2026-12-17, UI inventory. Its only entry is `EntityUIWindowSelector`, and nothing calls `EntityUIWindowSelector.GetInstance()`, so the
+window is unreachable. `PowerGenWindow` also reads `_uiState.LastClickedEntity`, not the entity it was opened for. The power tabs in the
+Colony and Fleet windows cover the same data. See [design/ui-inventory.md](design/ui-inventory.md). Not changed.

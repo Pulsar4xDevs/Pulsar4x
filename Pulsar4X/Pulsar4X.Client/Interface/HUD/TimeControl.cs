@@ -58,104 +58,110 @@ namespace Pulsar4X.Client
 
         internal override void Display()
         {
-            var time = Time;
-            bool isPaused = !(time?.IsRunning ?? false);
-            bool isStopping = time?.IsStopping ?? false;
-            var buttonTexture = isPaused ? _uiState.Img_Play() : _uiState.Img_Pause();
-
             ImGui.SetNextWindowSize(_windowSize, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowPos(_windowPosition, ImGuiCond.Appearing);
 
             using (var w = Window.Scope("TimeControl", ref IsActive, _flags))
             {
                 if (w.Visible)
-                {
-                ImGui.PushItemWidth(100);
+                    DrawContent();
+            }
+        }
 
-                DateTime currenttime = time?.GameDateTime ?? default;
+        /// <summary>The date, tick length, play and step buttons and the pause reason, drawn into the current window.</summary>
+        internal void DrawContent()
+        {
+            var time = Time;
+            bool isPaused = !(time?.IsRunning ?? false);
+            bool isStopping = time?.IsStopping ?? false;
+            var buttonTexture = isPaused ? _uiState.Img_Play() : _uiState.Img_Pause();
 
-                // Small arrow button for expanding time frequency menu
-                if (ImGui.ArrowButton("##expand", _expanded ? ImGuiDir.Down : ImGuiDir.Right))
-                    _expanded = !_expanded;
+            ImGui.PushItemWidth(100);
 
-                // Date display
-                ImGui.SameLine();
-                ImGui.Text(DateDisplay.FormatDate(currenttime));
+            DateTime currenttime = time?.GameDateTime ?? default;
 
-                // Time span slider. Safe to change while running: SetTickLength is applied
-                // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
-                ImGui.SameLine();
-                if (DotSlider.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
-                    AdjustTimeSpan();
+            // Small arrow button for expanding time frequency menu
+            if (ImGui.ArrowButton("##expand", _expanded ? ImGuiDir.Down : ImGuiDir.Right))
+                _expanded = !_expanded;
 
-                // Time duration combo
-                ImGui.SameLine();
-                if (ImGui.Combo("##spnCmbo", ref _timeSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
-                    AdjustTimeSpan();
+            // Date display
+            ImGui.SameLine();
+            ImGui.Text(DateDisplay.FormatDate(currenttime));
 
-                ImGui.SameLine();
+            // Time span slider. Safe to change while running: SetTickLength is applied
+            // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
+            ImGui.SameLine();
+            if (DotSlider.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
+                AdjustTimeSpan();
 
-                if (isStopping) ImGui.BeginDisabled();
+            // Time duration combo
+            ImGui.SameLine();
+            if (ImGui.Combo("##spnCmbo", ref _timeSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
+                AdjustTimeSpan();
+
+            ImGui.SameLine();
+
+            if (isStopping) ImGui.BeginDisabled();
             
-                if (ImGui.ImageButton("playpause", buttonTexture.ToTextureRef(), _iconSize))
+            if (ImGui.ImageButton("playpause", buttonTexture.ToTextureRef(), _iconSize))
+            {
+                PausePlayPressed();
+            }
+
+            if (isStopping) ImGui.EndDisabled();
+
+            // Step button only shown when paused; the invisible placeholder keeps the layout
+            // from jumping while time runs.
+            if (isPaused)
+            {
+                ImGui.SameLine();
+                if (ImGui.ImageButton("onestep", _uiState.Img_OneStep().ToTextureRef(), _iconSize))
                 {
-                    PausePlayPressed();
-                }
-
-                if (isStopping) ImGui.EndDisabled();
-
-                // Step button only shown when paused; the invisible placeholder keeps the layout
-                // from jumping while time runs.
-                if (isPaused)
-                {
-                    ImGui.SameLine();
-                    if (ImGui.ImageButton("onestep", _uiState.Img_OneStep().ToTextureRef(), _iconSize))
-                    {
-                        OneStepPressed();
-                    }
-                }
-                else
-                {
-                    ImGui.SameLine();
-                    ImGui.InvisibleButton("##onestep_invisbtn", _iconSize);
-                }
-
-                // Pause reason goes last on the row so a long reason only widens the window to the
-                // right and never covers or displaces the play/pause and step buttons.
-                if (isPaused)
-                    DisplayPauseReason();
-
-                //When the submenu is expanded allow the user to adjust time frequency
-                if (_expanded)
-                {
-                    ImGui.PushItemWidth(100);
-                    ImGui.Indent();
-                    ImGui.Text(DateDisplay.FormatTime(currenttime, seconds: true));
-
-                    ImGui.SameLine();
-                    float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
-                    float freqSliderMax = _freqSpanType == 0 ? 1000 : 60;
-                    if (_freqTimeSpanValue > freqSliderMax)
-                        freqSliderMax = _freqTimeSpanValue;
-                    if (_freqTimeSpanValue > 0 && _freqTimeSpanValue < freqSliderMin)
-                        freqSliderMin = _freqTimeSpanValue;
-
-                    string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
-                    if (DotSlider.SliderFloat("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, freqFormat, ImGuiSliderFlags.None))
-                    {
-                        _freqTimeSpanValue = _freqSpanType == 0
-                            ? (float)Math.Round(_freqTimeSpanValue)
-                            : (float)Math.Round(_freqTimeSpanValue, 3);
-                        AdjustFreqency();
-                    }
-
-                    ImGui.SameLine();
-                    if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
-                        ReadFreqency();
-                }
-            
+                    OneStepPressed();
                 }
             }
+            else
+            {
+                ImGui.SameLine();
+                ImGui.InvisibleButton("##onestep_invisbtn", _iconSize);
+            }
+
+            // Pause reason goes last on the row so a long reason only widens the window to the
+            // right and never covers or displaces the play/pause and step buttons.
+            if (isPaused)
+                DisplayPauseReason();
+
+            //When the submenu is expanded allow the user to adjust time frequency
+            if (_expanded)
+            {
+                ImGui.PushItemWidth(100);
+                ImGui.Indent();
+                ImGui.Text(DateDisplay.FormatTime(currenttime, seconds: true));
+
+                ImGui.SameLine();
+                float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
+                float freqSliderMax = _freqSpanType == 0 ? 1000 : 60;
+                if (_freqTimeSpanValue > freqSliderMax)
+                    freqSliderMax = _freqTimeSpanValue;
+                if (_freqTimeSpanValue > 0 && _freqTimeSpanValue < freqSliderMin)
+                    freqSliderMin = _freqTimeSpanValue;
+
+                string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
+                if (DotSlider.SliderFloat("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, freqFormat, ImGuiSliderFlags.None))
+                {
+                    _freqTimeSpanValue = _freqSpanType == 0
+                        ? (float)Math.Round(_freqTimeSpanValue)
+                        : (float)Math.Round(_freqTimeSpanValue, 3);
+                    AdjustFreqency();
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
+                    ReadFreqency();
+                ImGui.Unindent();
+                ImGui.PopItemWidth();
+            }
+            ImGui.PopItemWidth();
         }
 
         // Converts a (value, unit-index) pair from the combo boxes into a TimeSpan.
