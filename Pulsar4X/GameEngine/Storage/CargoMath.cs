@@ -152,9 +152,10 @@ namespace Pulsar4X.Storage
 
             // When it all fits, all of it goes in: dividing the volume back by the unit volume can land a hair under the
             // count (3 x 0.0002202643 / 0.0002202643 is 2.999...) and the cast would drop a unit.
+            // A store kept over its capacity (a refit's part, a packed prefab on the ground) has a negative free volume: nothing more fits.
             long amountToAdd = totalVolume <= store.FreeVolume
                 ? count
-                : (long)(store.FreeVolume / cargoItem.VolumePerUnit);
+                : Math.Max(0, (long)(store.FreeVolume / cargoItem.VolumePerUnit));
 
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
@@ -504,7 +505,9 @@ namespace Pulsar4X.Storage
             if (type.MaxVolume < 0)
                 type.MaxVolume = 0; // a store cannot have less than no room
 
-            if (type.FreeVolume >= 0)
+            // Only a store that shrank throws out what no longer fits. One kept over its capacity on purpose (a refit's part, packed
+            // prefabs on a colony's ground) stays so when its capacity is recounted or grows.
+            if (type.FreeVolume >= 0 || volumeChange >= 0)
                 return;
 
             var owner = db.OwningEntity;

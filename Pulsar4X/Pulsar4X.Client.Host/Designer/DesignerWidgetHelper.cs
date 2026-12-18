@@ -91,8 +91,9 @@ public static class DesignerWidgetHelper
     /// <summary>
     /// The labels of a dropdown (<see cref="GuiHint.GuiTextSelectionFormula"/>) the player may pick, in option order.
     /// An option is hidden when its value is a good the faction has not unlocked (still in its locked goods, e.g.
-    /// carbon-fibre before Composite Materials). An option whose value is <paramref name="keepValue"/> (the value of
-    /// the design being edited) is always listed.
+    /// carbon-fibre before Composite Materials), or a component template it has not unlocked (still in its locked templates,
+    /// e.g. a prefab's "Fuel cell" power source, value <c>fuel-cell</c>, before Fuel Cells). An option whose value is
+    /// <paramref name="keepValue"/> (the value of the design being edited) is always listed.
     /// </summary>
     public static List<string> VisibleOptions(FactionDataStore data, ComponentDesignProperty property, string? keepValue)
     {
@@ -105,7 +106,7 @@ public static class DesignerWidgetHelper
             string value;
             try { value = expression.StrResult; }
             catch { value = expression.Result?.ToString() ?? ""; }
-            if (value != keepValue && data.LockedCargoGoods.Contains(value))
+            if (value != keepValue && (data.LockedCargoGoods.Contains(value) || data.LockedComponentTemplates.ContainsKey(value)))
                 continue;
             visible.Add(label);
         }

@@ -67,7 +67,7 @@ public static class DropPodExits
             if (!DropPods.IsDropPod(item))
                 continue;
             totalKg += Math.Abs(amount) * item.MassPerUnit;
-            pods += (int)Math.Min(int.MaxValue / 2, Math.Abs(amount) * Math.Max(1, DropPods.PodsPerUnit(item)));
+            pods += (int)Math.Min(int.MaxValue / 2, DropPods.PodsFor(item, Math.Abs(amount)));
         }
         for (int i = 0; i < held.Count; i++)
             if (DropPods.IsDropPod(held[i].item))
