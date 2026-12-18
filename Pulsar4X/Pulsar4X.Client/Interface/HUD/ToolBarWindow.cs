@@ -41,7 +41,7 @@ namespace Pulsar4X.Client
                 ClickedColour = ImGui.ColorConvertFloat4ToU32(*clickedcolorv);
             }
 
-            // Game-master tools only; the player's functions are on FunctionBar and the map tools on EntityFilterBar.
+            // Game-master tools only; the player's functions are on FunctionBar and the map tools on StatusStrip.
             foreach (var tool in _uiState.DevTools)
             {
                 if (tool.Placement != DevToolPlacement.SMToolbar)

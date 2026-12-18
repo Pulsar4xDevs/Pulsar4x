@@ -266,7 +266,6 @@ namespace Pulsar4X.Client
         /// Unsaved changes to the open design are asked about first.</summary>
         internal void Open(string? designId)
         {
-            SetActive(true);
             if (designId == null)
                 RequestIfClean(CreateNewDesign);
             else if (designId != SelectedExistingDesignID && _factionInfoDB.ShipDesigns.TryGetValue(designId, out var design))
@@ -302,79 +301,93 @@ namespace Pulsar4X.Client
             using (var w = Window.Scope("Ship Design", ref IsActive, _flags))
             {
                 if (w.Visible)
-                {
-                    if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
-                    {
-                        RefreshExistingClasses();
-                    }
-                    if (AllShipComponents.Count != _factionInfoDB.ComponentDesigns.Values.Count)
-                    {
-                        RefreshComponentDesigns();
-                    }
-
-                    DisplayExistingDesigns();
-                    ImGui.SameLine();
-                    ImGui.SetCursorPosY(27f);
-
-                    if(ShowNoDesigns)
-                    {
-                        ImGui.Text("Create a new design to begin editing.");
-                        DrawUnsavedPopup();
-                        return;
-                    }
-
-                    UpdateShipStats();
-                    var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
-                        ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
-                        _jumpRows.Count > 0);
-
-                    // Available Components runs the full height on the left. The Current Design and the
-                    // Statistics + Details panels sit above the ship layout band that spans both of them.
-                    Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                    var style = ImGui.GetStyle();
-                    var shares = DesignerColumnShares(windowContentSize.X);
-                    float imageHeight = LayoutBandHeight(windowContentSize.Y, _layoutEditor.Expanded);
-                    float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
-                    var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
-                    var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
-                    var thirdChildSize = new Vector2(windowContentSize.X * shares.Z - (windowContentSize.X * 0.01f), topHeight);
-                    if(ImGui.BeginChild("ShipDesign1", firstChildSize, ImGuiChildFlags.Borders))
-                    {
-                        DisplayComponentSelection();
-                    }
-                    ImGui.EndChild();
-                    ImGui.SameLine();
-                    ImGui.SetCursorPosY(27f);
-                    float secondX = ImGui.GetCursorPosX();
-                    if(ImGui.BeginChild("ShipDesign2", secondChildSize, ImGuiChildFlags.Borders))
-                    {
-                        DisplayComponents();
-                    }
-                    ImGui.EndChild();
-                    ImGui.SameLine();
-                    ImGui.SetCursorPosY(27f);
-                    float thirdX = ImGui.GetCursorPosX();
-                    if(ImGui.BeginChild("ShipDesign3", thirdChildSize, ImGuiChildFlags.Borders))
-                    {
-                        DisplayStats(statSections);
-                        DisplayDetails();
-                    }
-                    ImGui.EndChild();
-                    ImGui.SetCursorPos(new Vector2(secondX, 27f + topHeight + style.ItemSpacing.Y));
-                    if(ImGui.BeginChild("ShipDesignLayout", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
-                    {
-                        var size = ImGui.GetContentRegionAvail();
-                        // A layout edit changes no statistics, so it only marks the design unsaved.
-                        if (size.X > 0 && size.Y > 0 && _workingDesign != null
-                            && _layoutEditor.Display(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), size, _factionInfoDB,
-                                _uiState.GameClient?.Session.FactionId ?? 0, (command, onResult) => SubmitCommand(command, onResult)))
-                            _dirty = true;
-                    }
-                    ImGui.EndChild();
-
-                    DrawUnsavedPopup();
-                }
+                    DrawContent(true);
             }
+        }
+
+        /// <summary>The designer inside another window (the Design panel), without its own list of designs.</summary>
+        internal void DrawEmbedded() => DrawContent(false);
+
+        void DrawContent(bool withList)
+        {
+            if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
+            {
+                RefreshExistingClasses();
+            }
+            if (AllShipComponents.Count != _factionInfoDB.ComponentDesigns.Values.Count)
+            {
+                RefreshComponentDesigns();
+            }
+
+            if (withList)
+            {
+                DisplayExistingDesigns();
+                ImGui.SameLine();
+                ImGui.SetCursorPosY(27f);
+            }
+            else
+            {
+                CopyButton(Vector2.Zero);
+            }
+            float top = ImGui.GetCursorPosY();
+
+            if(ShowNoDesigns)
+            {
+                ImGui.Text("Create a new design to begin editing.");
+                DrawUnsavedPopup();
+                return;
+            }
+
+            UpdateShipStats();
+            var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
+                ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
+                _jumpRows.Count > 0);
+
+            // Available Components runs the full height on the left. The Current Design and the
+            // Statistics + Details panels sit above the ship layout band that spans both of them.
+            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+            var style = ImGui.GetStyle();
+            var shares = DesignerColumnShares(windowContentSize.X);
+            float imageHeight = LayoutBandHeight(windowContentSize.Y, _layoutEditor.Expanded);
+            float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
+            var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
+            var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
+            var thirdChildSize = new Vector2(windowContentSize.X * shares.Z - (windowContentSize.X * 0.01f), topHeight);
+            if(ImGui.BeginChild("ShipDesign1", firstChildSize, ImGuiChildFlags.Borders))
+            {
+                DisplayComponentSelection();
+            }
+            ImGui.EndChild();
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(top);
+            float secondX = ImGui.GetCursorPosX();
+            if(ImGui.BeginChild("ShipDesign2", secondChildSize, ImGuiChildFlags.Borders))
+            {
+                DisplayComponents();
+            }
+            ImGui.EndChild();
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(top);
+            float thirdX = ImGui.GetCursorPosX();
+            if(ImGui.BeginChild("ShipDesign3", thirdChildSize, ImGuiChildFlags.Borders))
+            {
+                DisplayStats(statSections);
+                DisplayDetails();
+            }
+            ImGui.EndChild();
+            ImGui.SetCursorPos(new Vector2(secondX, top + topHeight + style.ItemSpacing.Y));
+            if(ImGui.BeginChild("ShipDesignLayout", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
+            {
+                var size = ImGui.GetContentRegionAvail();
+                // A layout edit changes no statistics, so it only marks the design unsaved.
+                if (size.X > 0 && size.Y > 0 && _workingDesign != null
+                    && _layoutEditor.Display(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), size, _factionInfoDB,
+                        _uiState.GameClient?.Session.FactionId ?? 0, (command, onResult) => SubmitCommand(command, onResult)))
+                    _dirty = true;
+            }
+            ImGui.EndChild();
+
+            DrawUnsavedPopup();
         }
 
         /// <summary>Height of the ship layout band: 45% of the window's content, at least 180 px (less only when the window is that small); most of the window when the layout view is expanded.</summary>
@@ -562,12 +575,17 @@ namespace Pulsar4X.Client
             if(ImGui.Button("Create New Design", new Vector2(204f, 0f)))
                 RequestIfClean(CreateNewDesign);
 
+            CopyButton(new Vector2(204f, 0f));
+        }
+
+        void CopyButton(Vector2 size)
+        {
             // Copy the selected design (as currently shown in the editor) into an unsaved draft.
             // Clearing SelectedExistingDesignID makes Save take the no-id create path, so the
             // original design is never overwritten.
             bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
             if(!canCopy) ImGui.BeginDisabled();
-            if(ImGui.Button("Copy Design", new Vector2(204f, 0f)) && canCopy)
+            if(ImGui.Button("Copy Design", size) && canCopy)
                 CopySelectedDesign();
             if(!canCopy) ImGui.EndDisabled();
             if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))

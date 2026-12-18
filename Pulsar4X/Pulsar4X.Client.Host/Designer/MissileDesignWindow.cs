@@ -60,59 +60,69 @@ namespace Pulsar4X.Client
             ImGui.SetNextWindowSize(new Vector2(1200, 760), ImGuiCond.FirstUseEver);
             using (var w = Window.Scope("Missile Designer", ref IsActive, _flags))
             {
-                if (!w.Visible)
-                    return;
-                if (_uiState.Lifecycle is not IDesignDataProvider provider || !provider.TryGetDesignData(out var info, out _))
-                {
-                    ImGui.TextDisabled("No faction design data (start or load a game).");
-                    return;
-                }
-                RefreshParts(info);
-                _draft.Clamp();
+                if (w.Visible)
+                    DrawContent(true);
+            }
+        }
 
-                var components = _draft.Components();
-                string? fuelType = _draft.Engine != null && _draft.Engine.TryGetAttribute<NewtonionThrustAtb>(out var thrust) ? thrust.FuelType : null;
-                double fuelDensity = MissileBody.FuelDensity_kgm3(info.Data, fuelType);
-                var body = MissileBody.Compute(components, _draft.Fuel_kg, fuelDensity);
-                // The armour skin over that body (MissileArmor), as OrdnanceDesign adds it.
-                double armorMass = _draft.Armor != null
-                    ? MissileArmor.Mass_kg(body.Diameter_m, body.Length_m, _draft.ArmorThickness_m, MissileArmor.Density_kgm3(_draft.Armor, info.Data))
-                    : 0;
-                var performance = MissilePerformance.From(components, _draft.Fuel_kg, armorMass);
-                _armorMass_kg = armorMass;
-                var stack = MissileStackView.Build(_draft.Name, components, _draft.Fuel_kg, FindOrdnance, 0, fuelDensity, ShapeOf);
-                var geometry = MissileStackView.Layout(stack);
-                var fuze = MissileFuzeCheck.Validate(_draft.Fuze, PayloadTriggers(components));
+        /// <summary>The designer inside another window (the Design panel), without its own list of designs.</summary>
+        internal void DrawEmbedded() => DrawContent(false);
 
-                var avail = ImGui.GetContentRegionAvail();
-                float listWidth = Math.Clamp(avail.X * 0.17f, 160f, 260f);
-                float controlsWidth = Math.Clamp(avail.X * 0.3f, 300f, 440f);
-                float viewWidth = Math.Max(200f, avail.X - listWidth - controlsWidth - 2 * ImGui.GetStyle().ItemSpacing.X);
+        void DrawContent(bool withList)
+        {
+            if (_uiState.Lifecycle is not IDesignDataProvider provider || !provider.TryGetDesignData(out var info, out _))
+            {
+                ImGui.TextDisabled("No faction design data (start or load a game).");
+                return;
+            }
+            RefreshParts(info);
+            _draft.Clamp();
 
+            var components = _draft.Components();
+            string? fuelType = _draft.Engine != null && _draft.Engine.TryGetAttribute<NewtonionThrustAtb>(out var thrust) ? thrust.FuelType : null;
+            double fuelDensity = MissileBody.FuelDensity_kgm3(info.Data, fuelType);
+            var body = MissileBody.Compute(components, _draft.Fuel_kg, fuelDensity);
+            // The armour skin over that body (MissileArmor), as OrdnanceDesign adds it.
+            double armorMass = _draft.Armor != null
+                ? MissileArmor.Mass_kg(body.Diameter_m, body.Length_m, _draft.ArmorThickness_m, MissileArmor.Density_kgm3(_draft.Armor, info.Data))
+                : 0;
+            var performance = MissilePerformance.From(components, _draft.Fuel_kg, armorMass);
+            _armorMass_kg = armorMass;
+            var stack = MissileStackView.Build(_draft.Name, components, _draft.Fuel_kg, FindOrdnance, 0, fuelDensity, ShapeOf);
+            var geometry = MissileStackView.Layout(stack);
+            var fuze = MissileFuzeCheck.Validate(_draft.Fuze, PayloadTriggers(components));
+
+            var avail = ImGui.GetContentRegionAvail();
+            float listWidth = withList ? Math.Clamp(avail.X * 0.17f, 160f, 260f) : 0f;
+            float controlsWidth = Math.Clamp(avail.X * 0.3f, 300f, 440f);
+            float viewWidth = Math.Max(200f, avail.X - listWidth - controlsWidth - (withList ? 2 : 1) * ImGui.GetStyle().ItemSpacing.X);
+
+            if (withList)
+            {
                 if (ImGui.BeginChild("##missile-designs", new Vector2(listWidth, avail.Y), ImGuiChildFlags.Borders))
                     DesignList();
                 ImGui.EndChild();
                 ImGui.SameLine();
-                if (ImGui.BeginChild("##missile-controls", new Vector2(controlsWidth, avail.Y), ImGuiChildFlags.Borders))
-                    Controls(fuze);
-                ImGui.EndChild();
-                ImGui.SameLine();
-                if (ImGui.BeginChild("##missile-view", new Vector2(viewWidth, avail.Y), ImGuiChildFlags.None))
+            }
+            if (ImGui.BeginChild("##missile-controls", new Vector2(controlsWidth, avail.Y), ImGuiChildFlags.Borders))
+                Controls(fuze);
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("##missile-view", new Vector2(viewWidth, avail.Y), ImGuiChildFlags.None))
+            {
+                DisplayHelpers.Header("Missile Stack", "Side view to scale, nose to the left. The engine's diameter is the missile's calibre.\n" +
+                                                       "Warheads keep the diameter and length they were designed to; the electronics suite\n" +
+                                                       "and the fuel tank fill the calibre, so more fuel makes the missile longer, not wider.\nHover a section for details.");
+                float canvasHeight = Math.Clamp(ImGui.GetContentRegionAvail().Y * 0.4f, 160f, 340f);
+                MissileStackCanvas.Display("##missile-stack", geometry, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight), _draft);
+                if (ImGui.BeginChild("##missile-readouts", ImGui.GetContentRegionAvail(), ImGuiChildFlags.None))
                 {
-                    DisplayHelpers.Header("Missile Stack", "Side view to scale, nose to the left. The engine's diameter is the missile's calibre.\n" +
-                                                           "Warheads keep the diameter and length they were designed to; the electronics suite\n" +
-                                                           "and the fuel tank fill the calibre, so more fuel makes the missile longer, not wider.\nHover a section for details.");
-                    float canvasHeight = Math.Clamp(ImGui.GetContentRegionAvail().Y * 0.4f, 160f, 340f);
-                    MissileStackCanvas.Display("##missile-stack", geometry, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight), _draft);
-                    if (ImGui.BeginChild("##missile-readouts", ImGui.GetContentRegionAvail(), ImGuiChildFlags.None))
-                    {
-                        Readouts(performance, body, components, fuelDensity);
-                        LauncherFit(performance, body);
-                    }
-                    ImGui.EndChild();
+                    Readouts(performance, body, components, fuelDensity);
+                    LauncherFit(performance, body);
                 }
                 ImGui.EndChild();
             }
+            ImGui.EndChild();
         }
 
         OrdnanceDesign? FindOrdnance(string id)
@@ -188,7 +198,6 @@ namespace Pulsar4X.Client
         /// <summary>Opens the designer on the missile design <paramref name="designId"/>, or on a new missile when it is null.</summary>
         internal void Open(string? designId)
         {
-            SetActive(true);
             if (_uiState.Lifecycle is not IDesignDataProvider provider || !provider.TryGetDesignData(out var info, out _))
                 return;
             RefreshParts(info);
@@ -224,7 +233,7 @@ namespace Pulsar4X.Client
             if (ImGui.InputText("##missile-name", _nameBuffer, (uint)_nameBuffer.Length))
                 _draft.Name = Utils.StringFromBytes(_nameBuffer);
             if (ImGui.SmallButton("Open Component Designer"))
-                ComponentDesignWindow.GetInstance().SetActive();
+                DesignPanel.GetInstance().OpenDesigner("component-design", null);
 
             ImGui.Separator();
             PayloadSection();

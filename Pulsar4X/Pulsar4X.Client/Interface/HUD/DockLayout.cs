@@ -32,8 +32,8 @@ namespace Pulsar4X.Client
 
         const float Gap = 4f;
 
-        /// <summary>Room under the status strip for the map's filter bar, above the detail pane.</summary>
-        internal const float DetailTopOffset = 30f;
+        /// <summary>Gap between the status strip and the detail pane.</summary>
+        internal const float DetailTopOffset = 4f;
         const float MinPanelWidth = 420f;
 
         /// <summary>The function panel covers the map up to the Navigator.</summary>
@@ -106,7 +106,7 @@ namespace Pulsar4X.Client
                 return docked;
             }
 
-            bool wideOnly = Array.IndexOf(_wideTitles, title) >= 0;
+            bool wideOnly = Array.IndexOf(_wideTitles, title) >= 0 || (title == DesignPanel.Title && DesignPanel.GetInstance().DesignerShown);
             if (!wideOnly && Array.IndexOf(_panelTitles, title) < 0)
                 return ImGuiWindowFlags.None;
 

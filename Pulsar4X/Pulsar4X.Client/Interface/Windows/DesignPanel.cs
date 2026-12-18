@@ -10,7 +10,8 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// The Design function: every ship, component and missile design of the faction in one table, grouped by kind
-    /// (components by type). A row opens its designer on that design; New buttons open a designer on a fresh one.
+    /// (components by type). A row opens its designer on that design, to the right of the list in this window, and the
+    /// panel goes wide; New buttons open a designer on a fresh one.
     /// </summary>
     public class DesignPanel : UniquePulsarGuiWindow<DesignPanel>
     {
@@ -19,6 +20,8 @@ namespace Pulsar4X.Client
         string _filter = "";
         bool _hideObsolete;
         string? _confirmDelete;
+        // The dev tool key of the designer shown beside the list, or null for the list alone.
+        string? _designerKey;
 
         private DesignPanel() { }
 
@@ -57,13 +60,39 @@ namespace Pulsar4X.Client
                 if (ImGui.Button("New missile"))
                     OpenDesigner("missile-design", null);
 
-                ImGui.SetNextItemWidth(Math.Min(240f, ImGui.GetContentRegionAvail().X * 0.5f));
-                ImGui.InputTextWithHint("##design-filter", "Filter by name or type", ref _filter, 64);
-                ImGui.SameLine();
-                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##design-hide-obsolete", ref _hideObsolete);
+                var designer = _designerKey == null ? null : _uiState.DevTools.FirstOrDefault(t => t.Key == _designerKey && t.DrawDesigner != null);
+                if (designer == null)
+                {
+                    _designerKey = null;
+                    DisplayList(galaxy, designs);
+                    return;
+                }
 
-                DisplayTable(galaxy, designs);
+                ImGui.SameLine();
+                if (ImGui.Button("Close designer"))
+                    _designerKey = null;
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Back to the list alone. Unsaved changes stay in the designer until you open another design.");
+
+                var avail = ImGui.GetContentRegionAvail();
+                float listWidth = Math.Clamp(avail.X * 0.22f, 280f, 460f);
+                if (ImGui.BeginChild("##design-list", new Vector2(listWidth, avail.Y)))
+                    DisplayList(galaxy, designs);
+                ImGui.EndChild();
+                ImGui.SameLine();
+                if (ImGui.BeginChild("##designer", new Vector2(0, avail.Y)))
+                    designer.DrawDesigner!();
+                ImGui.EndChild();
             }
+        }
+
+        private void DisplayList(IClientGalaxy galaxy, ComponentDesignsSnapshot designs)
+        {
+            ImGui.SetNextItemWidth(Math.Min(240f, ImGui.GetContentRegionAvail().X * 0.5f));
+            ImGui.InputTextWithHint("##design-filter", "Filter by name or type", ref _filter, 64);
+            ImGui.SameLine();
+            ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##design-hide-obsolete", ref _hideObsolete);
+            DisplayTable(galaxy, designs);
         }
 
         private void DisplayTable(IClientGalaxy galaxy, ComponentDesignsSnapshot designs)
@@ -267,17 +296,23 @@ namespace Pulsar4X.Client
             return counts;
         }
 
-        /// <summary>Opens a designer (wide, in this panel's place) on a design, or on a new one when the id is null.</summary>
-        private static void OpenDesigner(string key, string? designId)
+        /// <summary>Opens this panel with a designer to the right of the list, on a design or on a new one when the id is null.</summary>
+        internal void OpenDesigner(string key, string? designId)
         {
             foreach (var tool in _uiState.DevTools)
             {
-                if (tool.Key != key) continue;
-                if (tool.OpenDesign != null)
+                if (tool.Key == key && tool.OpenDesign != null)
+                {
                     tool.OpenDesign(designId);
-                else if (!tool.IsActive())
-                    tool.Toggle();
+                    _designerKey = key;
+                }
             }
+            SetActive(true);
         }
+
+        internal void CloseDesigner() => _designerKey = null;
+
+        /// <summary>A designer is showing beside the list: the panel opens wide, over the map.</summary>
+        internal bool DesignerShown => IsActive && _designerKey != null;
     }
 }

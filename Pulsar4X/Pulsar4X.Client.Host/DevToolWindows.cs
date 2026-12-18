@@ -108,6 +108,7 @@ public static class DevToolWindows
             ToolbarIcon = () => state.Img_DesComponent(),
             Order = 100,
             OpenDesign = id => ComponentDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => ComponentDesignWindow.GetInstance().DrawEmbedded(),
         });
 
         state.RegisterDevTool(new DevToolRegistration(
@@ -119,6 +120,7 @@ public static class DevToolWindows
             ToolbarIcon = () => state.Img_DesignShip(),
             Order = 110,
             OpenDesign = id => ShipDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => ShipDesignWindow.GetInstance().DrawEmbedded(),
         });
 
         state.RegisterDevTool(new DevToolRegistration(
@@ -130,6 +132,7 @@ public static class DevToolWindows
             ToolbarIcon = () => state.Img_DesignMissile(),
             Order = 120,
             OpenDesign = id => MissileDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => MissileDesignWindow.GetInstance().DrawEmbedded(),
         });
 
         state.RegisterDevTool(new DevToolRegistration(

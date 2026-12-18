@@ -100,7 +100,6 @@ namespace Pulsar4X.Client
             FunctionBar.GetInstance().SetActive();
             ToolBarWindow.GetInstance().SetActive();
             Navigator.GetInstance().SetActive();
-            EntityFilterBar.GetInstance().SetActive();
         }
 
         internal bool ShowMetrixWindow;

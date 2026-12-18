@@ -198,12 +198,24 @@ namespace Pulsar4X.Client
             yield return 3;
             if (_state.GameClient?.Galaxy?.ComponentDesigns?.ShipDesigns.FirstOrDefault() is { } shipDesign)
             {
-                ShipDesignWindow.GetInstance().Open(shipDesign.Id);
+                DesignPanel.GetInstance().OpenDesigner("ship-design", shipDesign.Id);
                 yield return 30;
                 Shot("24-design-opened");
                 yield return 3;
-                ShipDesignWindow.GetInstance().SetActive(false);
+                DesignPanel.GetInstance().CloseDesigner();
             }
+            if (_state.GameClient?.Galaxy?.ComponentDesigns?.Designs.FirstOrDefault() is { } partDesign)
+            {
+                DesignPanel.GetInstance().OpenDesigner("component-design", partDesign.Id);
+                yield return 30;
+                Shot("24-design-component");
+                yield return 3;
+            }
+            DesignPanel.GetInstance().OpenDesigner("missile-design", null);
+            yield return 30;
+            Shot("24-design-missile");
+            yield return 3;
+            DesignPanel.GetInstance().CloseDesigner();
             DesignPanel.GetInstance().SetActive(false);
 
             CommandPalette.GetInstance().Open();

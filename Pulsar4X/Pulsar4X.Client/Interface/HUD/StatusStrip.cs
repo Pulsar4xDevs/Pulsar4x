@@ -11,7 +11,7 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// The strip across the top of the screen: the game menu, funds, Officer Comms, back and forward through what was
-    /// selected, the breadcrumb of the selection, and the clock.
+    /// selected, the breadcrumb of the selection, the clock, and the map tools at the right.
     /// </summary>
     public class StatusStrip : UniquePulsarGuiWindow<StatusStrip>
     {
@@ -98,8 +98,39 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 TimeControl.GetInstance().DrawContent();
 
+                // The map tools, flush right.
+                var style = ImGui.GetStyle();
+                string[] tools = { "System", "Galaxy", "Factions", "Ruler" };
+                float toolsWidth = 0;
+                foreach (var tool in tools)
+                    toolsWidth += ImGui.CalcTextSize(tool).X + style.FramePadding.X * 2;
+                toolsWidth += style.ItemSpacing.X * (tools.Length - 1);
+                ImGui.SameLine();
+                float right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - toolsWidth;
+                if (right > ImGui.GetCursorPosX())
+                    ImGui.SetCursorPosX(right);
+                MapTool("System", "View objects in the system", SystemWindow.GetInstance().GetActive(), SystemWindow.GetInstance().ToggleActive);
+                ImGui.SameLine();
+                MapTool("Galaxy", "Galaxy Browser", GalaxyWindow.GetInstance().GetActive(), GalaxyWindow.GetInstance().ToggleActive);
+                ImGui.SameLine();
+                MapTool("Factions", "Factions: stance and grants", FactionStanceWindow.GetInstance().GetActive(), FactionStanceWindow.GetInstance().ToggleActive);
+                ImGui.SameLine();
+                MapTool("Ruler", "Measure distance", DistanceRuler.GetInstance().GetActive(), DistanceRuler.GetInstance().ToggleActive);
+
                 Bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight();
             }
+        }
+
+        private static void MapTool(string label, string tip, bool open, Action toggle)
+        {
+            if (open)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+            if (ImGui.SmallButton($"{label}##map-tool"))
+                toggle();
+            if (open)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip);
         }
 
         private static void DisplayFunds(IClientGalaxy galaxy)

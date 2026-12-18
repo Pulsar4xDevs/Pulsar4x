@@ -351,3 +351,7 @@ EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions(WarpTechStart) ((8, 14, 2
 (a `/` in the path on Windows), the nine engine-plugin loader tests, DamageSim3D_ResolvesAHitOnAMissile_..., Engine_HasNoUnseededRandomnessOutsideTheKnownSites
 (ColonySites.cs:134, CommsBriefings.cs:112, DamageEngineAutoTuner.cs:136) and Client_NoLongerCallsImGuiBlockSliders (slider calls in the damage and
 layout-style windows). They look like DamageBranch state, not checked against `785c83114`. Not looked into.
+2026-12-18, a filtered run (Design|Missile|Tutorial) also failed, each again when run alone: ShipsCarryTheirHullOutline_AndMissilesTheirBodySize,
+RollWeights_AreTheSquareRootOfTheTechCount_AndDesignsGetsTheMean (3 expected, 4), GuidanceTick_BusReleasesLiveMissiles_... (2 expected, 4),
+SaveAndLoad_KeepsEachLaunchersMissile, AStrikeTime_LaunchesNow_..., TheBrake_IsTheDesignsChoice_... and LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_...
+The branch's engine changes since `785c83114` are only the design snapshot, `ShipView.DesignId` and tutorial text.
