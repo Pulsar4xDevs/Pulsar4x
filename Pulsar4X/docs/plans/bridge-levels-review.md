@@ -106,7 +106,7 @@ The Fleet window and the ship panel show both columns.
 A Flag Bridge is rated Well, System or Sector. Ranks: **Well: any rank; System: rank 6+; Sector: rank 8+.** An under-ranked officer **may be seated**; the fleet's reach is then capped at the officer's rank, and the UI says why: "Fleet reach: Well, limited by Flag Officer rank 3; needs rank 6 for System."
 
 ### 3.5 Flag Officer autofill
-A checkbox on the flag (Fleet window, "Flag Officer fills captains") lets the Flag Officer **autofill the officer seats under them**: the flagship's own captain seat and the captains of the fleet's member ships. Default choice: fill only empty chairs, from the faction's unassigned Navy officers, highest rank first (ties by id); never unseat an officer the player seated, and never move an officer between ships. It runs when ticked and again on every engine tick while ticked (cheap: it only looks at empty chairs).
+A checkbox on the flag (Fleet window, "Flag Officer fills captains") lets the Flag Officer **autofill the officer seats under them**: the flagship's own captain seat and the captains of the fleet's member ships. Default choice: fill only empty chairs, from the faction's unassigned Navy officers, highest rank first (ties by id); never unseat an officer the player seated, and never move an officer between ships. Built: it runs when ticked, and again whenever the chairs under the Flag Officer change by command (a Flag Officer seated, the flagship set, a ship moved into the fleet, an HQ named). It does not run every engine tick: a chair emptied by damage or death is filled at the next such command or by unticking and ticking the box.
 
 ### 3.6 Bridge damage: disabled vs destroyed
 | Event | Ship Bridge | Flag Bridge |
@@ -166,13 +166,25 @@ A fleet with a working Flag Bridge can be given a **hub** colony: `FleetHubAndSp
 
 ## 7. Build status (bridge-levels-1219)
 
-See `/home/se5a/grokbot-jobs/bridge-levels-1219/REPORT.md` for the full report. Built:
-- `CommandGate` (levels, reasons, fixes, order kinds, command map), `FlagBridgeAtb`, `FlagBridgeDB`, the `flag-bridge` template and stock modules, the combined Fleet Command Bridge.
-- Reach from the gate; Sector reach (two-jump trade).
-- Translator gate for every ship and fleet command; flag officer, autofill, HQ and hub-and-spoke commands.
-- Planners' hand-down rule (`FollowsFleet`); NPC standing goals ask the gate.
-- Damage: disabled/destroyed rules; wreck triggers ignore Flag Bridges.
-- Thrumbrood mind levels.
-- Projector `CommandSnapshot` and a modest Fleet-window panel; every submit's result is shown.
+Built 2026-12-19; the job report is `/home/se5a/grokbot-jobs/bridge-levels-1219/REPORT.md`.
 
-Left for later: survey fan-out across systems at Sector reach; hub-and-spoke routing smarter than "hub to each spoke in turn"; a station hull type; the ship designer's Command row; the Flag Officer's berth.
+Built:
+- `CommandGate` (`GameEngine/Engine/Orders/CommandGate.cs`): levels, order kinds, the command map, every refusal with a cause and a fix, the UI state (`StateOf`: line and limit), autofill.
+- `FlagBridgeAtb` / `FlagBridgeDB`; the `flag-bridge` template ("Flag Bridge / CIC"); the `ship-command` template's "Flag Deck" property (a combined Ship + Flag bridge); stock Ship Bridge, Flag Bridge (Well), Fleet CIC (System), Sector CIC; the warp-tech `bridge-system` design carries a System Flag Deck.
+- Reach from the gate: survey and trade reach side by side; Sector trade reach is two known jumps (`CommandSpanKind.Sector`).
+- The translator asks the gate first for every ship and fleet command; new commands `AssignFlagOfficer`, `SetFlagAutofill`, `SetFleetHeadquarters`, `FleetHubAndSpoke`.
+- Planner hand-down rules (`FollowsFleet`, `TakesLogisticsHandDown`); NPC standing goals ask the gate.
+- Damage: a disabled Ship Bridge drops a ship to Helm; a disabled or destroyed Flag Bridge drops the fleet to its ships' own bridges; the wreck rule counts Ship Bridges only.
+- Thrumbrood mind levels; a creature is never automated and takes no player orders.
+- `CommandView` on ship and fleet snapshots; the Fleet window's command rows (level, survey / trade reach, limited by, Flag Bridge, Flag Officer chooser, "Flag Officer fills captains") and a notice for every submit's refusal.
+- HQ: a fleet may name an own ship or station with a Flag Bridge in the same system; it runs the fleet when the flagship has no working flag.
+- Hub-and-spoke: `FleetHubAndSpoke` freights between the hub colony and every own colony in trade reach, the hub at one end of every run (the fleet freighter parcel limited to the hub's pairs).
+- Tests: `BridgeLevelsTests`, `CommandGateTests`; older tests moved to the new rules (`BridgeTestKit`).
+
+Left for later:
+- Survey fan-out across systems at Sector reach (the reach check admits a neighbouring system; fan-out stays in the target's system).
+- Hub-and-spoke routing smarter than the parcel's pairing; no spoke-to-spoke trips, no schedules.
+- A station hull type: an HQ today is any own ship or station entity with a Flag Bridge part.
+- The ship designer's Command row (level and reach of the design).
+- The Flag Officer's berth and life support (decision 16).
+- Autofill on every tick (see 3.5).
