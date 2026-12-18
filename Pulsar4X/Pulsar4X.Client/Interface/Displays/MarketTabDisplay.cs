@@ -69,6 +69,9 @@ namespace Pulsar4X.Client
 
         static readonly Dictionary<int, OfficeUi> Ui = new();
 
+        /// <summary>The hybrid market of the office being drawn (blended goods, industry-water slice 3); null when none.</summary>
+        static BlendedMarketView? _blended;
+
         /// <summary>One chart range for every office, so 3M (or a custom span) stays selected when you switch markets.</summary>
         static readonly MarketRangeState SharedRange = new();
 
@@ -141,6 +144,7 @@ namespace Pulsar4X.Client
             }
 
             var ui = Office(entity.Id);
+            _blended = entity.GetView<BlendedMarketView>();
             var listed = new List<MarketGoodView>();
             foreach (var good in market.Goods)
             {
@@ -397,6 +401,9 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemClicked())
                     selectedId = good.CargoId;
                 ImGui.PopID();
+                // A selected blended good opens into its grades in the hybrid market.
+                if (selected && !ui.Compare && _blended != null && BlendedMarketDisplay.IsBlended(good.CargoId))
+                    BlendedMarketDisplay.DrawGradeRows(_blended, good.CargoId);
             }
 
             ImGui.EndTable();
@@ -476,6 +483,19 @@ namespace Pulsar4X.Client
             {
                 ImGui.Text("No listings.");
                 return;
+            }
+
+            // Blended goods (scrap, food, luxuries) open in the hybrid market: grade buckets and assayed lots.
+            if (_blended != null && !ui.Compare && BlendedMarketDisplay.IsBlended(selectedId))
+            {
+                BlendedMarketDisplay.DrawModeToggle(entity.Id, selectedId);
+                if (!BlendedMarketDisplay.ShowsChart(entity.Id, selectedId))
+                {
+                    BlendedMarketDisplay.Draw(entity, _blended, selectedGood, selectedId, selectedGood?.Name ?? selectedChoice?.Name ?? selectedId, uiState);
+                    if (market.CanEdit)
+                        DrawEditor(entity.Id, market, selectedGood, selectedId, ui, uiState);
+                    return;
+                }
             }
 
             var shownIds = ShownCargoIds(ui, listed, selectedId);
@@ -1096,6 +1116,9 @@ namespace Pulsar4X.Client
             ImGui.TextUnformatted(fullName);
             ImGui.EndTooltip();
         }
+
+        /// <summary>Dev autotest: select a good in an office's list (as a click on its row would).</summary>
+        public static void AutotestSelect(int officeId, string cargoId) => Office(officeId).SelectedId = cargoId;
 
         static OfficeUi Office(int entityId)
         {

@@ -20,6 +20,8 @@ public static class ScrapRecycling
     public const string ScrapId = BlendMath.ScrapId;
     /// <summary>The yield a scrap pile is priced at on the market: the Recycler's.</summary>
     public const double MarketYield = 0.6;
+    /// <summary>The Refinery's Scrap Smelting yield, for the appraisal's comparison line.</summary>
+    public const double RefineryYield = 0.25;
 
     /// <summary>True for a scrap recipe.</summary>
     public static bool IsRecycling(IConstructableDesign? design) => design is ProcessedMaterial { ScrapRecoveryYield: > 0 };

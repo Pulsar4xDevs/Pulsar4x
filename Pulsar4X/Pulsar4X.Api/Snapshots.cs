@@ -1789,6 +1789,9 @@ public sealed record CargoItemView(
 
     /// <summary>A finished facility a Construction Bay can mount: the design is crate-able.</summary>
     public bool IsCrate { get; init; }
+
+    /// <summary>A blended good's pile (scrap, food, luxuries; industry-water slice 3): shares, grade and badge. Null otherwise.</summary>
+    public BlendView? Blend { get; init; }
 }
 
 /// <summary>An entity's weapons and fire controls. Owner-only.</summary>

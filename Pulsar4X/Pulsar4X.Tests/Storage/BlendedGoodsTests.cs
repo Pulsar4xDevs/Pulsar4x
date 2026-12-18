@@ -238,5 +238,36 @@ public class BlendedGoodsTests
         var line = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Keys.First();
         luxury.OnConstructionComplete(earth, storage, line, job, luxury);
         Assert.That(Blends.Of(storage, luxury).Keys.Single(), Is.EqualTo("Earth Crafts"));
+    
+    // ---------------- the hybrid market view ----------------
+
+    [Test]
+    public void TheHybridMarket_ListsAnotherOfficesScrapAsAnAssayedLot_GradedAndValuedAtItsMelt()
+    {
+        var earth = PlayerEarth();
+        var luna = Named("Luna Concord");
+        var store = luna.GetDataBlob<CargoStorageDB>();
+        var scrap = Good(luna, ScrapRecycling.ScrapId);
+        Empty(store, scrap);
+        Blends.Add(store, scrap, 50_000, new Dictionary<string, double> { ["iron"] = 0.8, ["stainless-steel"] = 0.2 });
+        var book = luna.GetDataBlob<Pulsar4X.Logistics.LogiBaseDB>();
+        book.Listings[scrap.UniqueID] = new Pulsar4X.Logistics.MarketListing { CargoId = scrap.UniqueID, SellQuantity = 30_000, Ask = 0.01m };
+
+        var view = Pulsar4X.Engine.Api.BlendProjection.MarketOf(earth, _player.Id);
+        Assert.That(view, Is.Not.Null);
+        var lot = view!.Lots.Single(l => l.SellerId == luna.Id && l.Blend.CargoId == ScrapRecycling.ScrapId);
+        Assert.That(lot.Units, Is.EqualTo(30_000), "what the listing sells, not the whole pile");
+        Assert.That(lot.Blend.Grade, Is.EqualTo("Bulk"));
+        Assert.That(lot.Blend.Shares.Select(x => x.Id), Is.EquivalentTo(new[] { "iron", "stainless-steel" }));
+        double melt = (double)ScrapRecycling.MeltPrice(_game, Info(earth), Blends.Of(store, scrap), ScrapRecycling.MarketYield) * scrap.MassPerUnit;
+        Assert.That(lot.Blend.MeltPerUnit, Is.EqualTo(melt).Within(1e-9));
+        Assert.That(lot.Blend.RefineryMeltPerUnit, Is.EqualTo(melt * 0.25 / 0.6).Within(1e-9));
+        Assert.That(lot.Ask, Is.LessThan((decimal)melt), "a lot below its melt value: a bargain");
+
+        // The warehouse row carries the same blend.
+        var cargo = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(luna, luna.FactionOwnerID).GetView<CargoStorageView>()!;
+        var row = cargo.Stores.SelectMany(t => t.Items).Single(i => i.CargoId == ScrapRecycling.ScrapId);
+        Assert.That(row.Blend, Is.Not.Null);
+        Assert.That(row.Blend!.Badge, Does.Contain("Iron"));
     }
 }

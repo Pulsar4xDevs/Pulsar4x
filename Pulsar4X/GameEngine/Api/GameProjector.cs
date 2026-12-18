@@ -383,6 +383,7 @@ namespace Pulsar4X.Engine.Api
             // Shuttle job: a ship's shuttles while it moves cargo (the map draws them; view data only).
             (e, f) => e.FactionOwnerID == f ? CargoShuttles.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
+            (e, f) => BlendProjection.MarketOf(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<InfrastructureDB>(out var inf)
@@ -2396,6 +2397,7 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
+                        Blend = BlendProjection.Of(storage, cargoable, holder.GetFactionOwner.GetDataBlob<FactionInfoDB>(), isColony ? holder : null, units),
                     });
                 }
 
