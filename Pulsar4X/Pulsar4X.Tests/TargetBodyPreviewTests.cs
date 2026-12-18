@@ -140,7 +140,7 @@ public class TargetBodyPreviewTests
         Assert.That(au_mars, Is.InRange(1.3, 1.7));
 
         var rows = TargetBodyPreview.SolarRows(Body("Mars"), _factionId, panel, surface: false);
-        Assert.That(rows.Single().Label, Is.EqualTo("Solar Output at Mars (" + au_mars.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " AU)"));
+        Assert.That(rows.Single().Label, Is.EqualTo("Solar Output (" + au_mars.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " AU)"));
     }
 
     [Test]
@@ -161,14 +161,14 @@ public class TargetBodyPreviewTests
     {
         var earth = Body("Earth");
         var farm = TargetBodyPreview.Rows(Designer("solar-farm"), earth, _factionId);
-        var space = Row(farm, "Solar Output at Earth");
-        var ground = Row(farm, "On surface at Earth");
+        var space = Row(farm, "Solar Output (");
+        var ground = Row(farm, "On the surface");
         Assert.That(space.Value, Is.Not.EqualTo("unknown"));
         Assert.That(ground.Tooltip, Does.Contain("half a day"));
 
         var array = TargetBodyPreview.Rows(Designer("solarArray"), earth, _factionId);
-        Assert.That(array.Count(r => r.Label.StartsWith("Solar Output at Earth")), Is.EqualTo(1));
-        Assert.That(array.Any(r => r.Label.StartsWith("On surface")), Is.False);
+        Assert.That(array.Count(r => r.Label.StartsWith("Solar Output (")), Is.EqualTo(1));
+        Assert.That(array.Any(r => r.Label.StartsWith("On the surface")), Is.False);
     }
 
     // ---- cargo transfer ----
@@ -181,20 +181,20 @@ public class TargetBodyPreviewTests
     public void Shuttlebay_LandsWithinRange_LiftsOnlyWhereNoSpaceportIsNeeded(string name, double range, PreviewVerdict lands, PreviewVerdict lifts)
     {
         var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(10, range), groundInstallation: false);
-        Assert.That(Row(rows, "Lands cargo on").Verdict, Is.EqualTo(lands));
-        Assert.That(Row(rows, "Lifts cargo off").Verdict, Is.EqualTo(lifts));
-        Assert.That(Row(rows, "Transfer rate at").Value, Is.EqualTo(lands == PreviewVerdict.Yes ? "10 kg/s" : "0 kg/s (out of reach)"));
+        Assert.That(Row(rows, "Lands cargo").Verdict, Is.EqualTo(lands));
+        Assert.That(Row(rows, "Lifts cargo").Verdict, Is.EqualTo(lifts));
+        Assert.That(Row(rows, "Transfer rate").Value, Is.EqualTo(lands == PreviewVerdict.Yes ? "10 kg/s" : "0 (out of reach)"));
         Assert.That(Row(rows, "Ground to low orbit").Value, Does.StartWith(SurfaceLaunch.LaunchDv_mps(Body(name)).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m/s"));
     }
 
-    [TestCase("Earth", PreviewVerdict.No, "yes: it has an atmosphere")]
-    [TestCase("Mars", PreviewVerdict.Yes, "yes: it has an atmosphere")]
+    [TestCase("Earth", PreviewVerdict.No, "yes (air)")]
+    [TestCase("Mars", PreviewVerdict.Yes, "yes (air)")]
     [TestCase("Luna", PreviewVerdict.Yes, "no")]
     public void Spaceport_ReachesOrbitWithinRange_AndSaysWhereOneIsNeeded(string name, PreviewVerdict reaches, string needed)
     {
         var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(50, 7000), groundInstallation: true);
-        Assert.That(Row(rows, "Reaches orbit from " + name).Verdict, Is.EqualTo(reaches));
-        Assert.That(Row(rows, "Spaceport needed on " + name).Value, Is.EqualTo(needed));
+        Assert.That(Row(rows, "Reaches orbit").Verdict, Is.EqualTo(reaches));
+        Assert.That(Row(rows, "Spaceport needed").Value, Is.EqualTo(needed));
     }
 
     [TestCase("Earth", PreviewVerdict.Yes)]
@@ -203,8 +203,8 @@ public class TargetBodyPreviewTests
     public void DropShuttles_LandOnlyWhereThereIsAir_AndNeverLift(string name, PreviewVerdict lands)
     {
         var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(10, 500, 1), groundInstallation: false);
-        Assert.That(Row(rows, "Lands cargo on").Verdict, Is.EqualTo(lands));
-        Assert.That(Row(rows, "Lifts cargo off").Verdict, Is.EqualTo(PreviewVerdict.No));
+        Assert.That(Row(rows, "Lands cargo").Verdict, Is.EqualTo(lands));
+        Assert.That(Row(rows, "Lifts cargo").Verdict, Is.EqualTo(PreviewVerdict.No));
     }
 
     [Test]
@@ -212,23 +212,23 @@ public class TargetBodyPreviewTests
     {
         var luna = Body("Luna");
         var bay = TargetBodyPreview.Rows(Designer("cargo-Shuttlebay"), luna, _factionId);
-        Assert.That(bay.Any(r => r.Label.StartsWith("Lands cargo on Luna")), Is.True);
+        Assert.That(bay.Any(r => r.Label == "Lands cargo"), Is.True);
         var port = TargetBodyPreview.Rows(Designer("spaceport"), luna, _factionId);
-        Assert.That(port.Any(r => r.Label == "Reaches orbit from Luna"), Is.True);
+        Assert.That(port.Any(r => r.Label == "Reaches orbit"), Is.True);
         var prefab = TargetBodyPreview.Rows(Designer("planetary-spaceport-crate"), luna, _factionId);
-        Assert.That(prefab.Any(r => r.Label == "Reaches orbit from Luna"), Is.True, "a prefab spaceport is a colony installation");
-        Assert.That(prefab.Any(r => r.Label == "Drops onto Luna"), Is.True, "and a drop pod");
+        Assert.That(prefab.Any(r => r.Label == "Reaches orbit"), Is.True, "a prefab spaceport is a colony installation");
+        Assert.That(prefab.Any(r => r.Label == "Drop pods land"), Is.True, "and a drop pod");
     }
 
     // ---- drop pods ----
 
-    [TestCase("Earth", PreviewVerdict.Yes, "yes: aerobrake + parachutes")]
-    [TestCase("Mars", PreviewVerdict.Yes, "yes: aerobrake + parachutes")]
-    [TestCase("Luna", PreviewVerdict.Yes, "yes: retro-rockets")]
-    [TestCase("Mercury", PreviewVerdict.No, "no: ")]
+    [TestCase("Earth", PreviewVerdict.Yes, "yes, aerobrake + chutes")]
+    [TestCase("Mars", PreviewVerdict.Yes, "yes, aerobrake + chutes")]
+    [TestCase("Luna", PreviewVerdict.Yes, "yes, retro-rockets")]
+    [TestCase("Mercury", PreviewVerdict.No, "no, ")]
     public void DropPods_AerobrakeWithAir_RetroLandOnLightAirlessWorlds(string name, PreviewVerdict drops, string valueStart)
     {
-        var row = Row(TargetBodyPreview.DropPodRows(Body(name), _factionId, new DropPodAtb(750, 12), 2000), "Drops onto " + name);
+        var row = Row(TargetBodyPreview.DropPodRows(Body(name), _factionId, new DropPodAtb(750, 12), 2000), "Drop pods land");
         Assert.That(row.Verdict, Is.EqualTo(drops));
         Assert.That(row.Value, Does.StartWith(valueStart));
     }
@@ -237,7 +237,7 @@ public class TargetBodyPreviewTests
     public void DropPods_CountIsTheUnitsMassOverThePodSize()
     {
         var rows = TargetBodyPreview.DropPodRows(Body("Earth"), _factionId, new DropPodAtb(750, 12), 2000);
-        Assert.That(Row(rows, "Drop pods per unit").Value, Is.EqualTo("3 (up to 750 kg each)"));
+        Assert.That(Row(rows, "Drop pods per unit").Value, Is.EqualTo("3 (750 kg each)"));
         rows = TargetBodyPreview.DropPodRows(Body("Earth"), _factionId, new DropPodAtb(750, 12), 100_000);
         Assert.That(Row(rows, "Drop pods per unit").Value, Does.StartWith("12 "), "capped at MaxPods");
 

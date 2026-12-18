@@ -40,7 +40,7 @@ namespace Pulsar4X.Client
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>Asteroids smaller than this (radius, m) are left out of the "All bodies" list.</summary>
-        public const double MinAsteroidRadius_m = 100_000;
+        public const double MinAsteroidRadius_m = 200_000;
 
         /// <summary>Attributes whose statistics depend on the world the part is used at.</summary>
         static readonly Type[] BodyDependent =
@@ -200,14 +200,14 @@ namespace Pulsar4X.Client
             double distance = StarDistance_m(body);
             if (star == null || !double.IsFinite(distance))
             {
-                rows.Add(new PreviewRow("Solar Output at " + name, "unknown", name + " goes round no star to measure against."));
+                rows.Add(new PreviewRow("Solar Output", "unknown", name + " goes round no star to measure against."));
                 return rows;
             }
             double au = distance / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
             double space = SolarAt1AU.AtDistance(star, distance, components);
             string starName = star.GetName(factionId);
             rows.Add(new PreviewRow(
-                "Solar Output at " + name + " (" + au.ToString("0.00", Inv) + " AU)",
+                "Solar Output (" + au.ToString("0.00", Inv) + " AU)",
                 double.IsFinite(space) ? Stringify.Power(space) : "unknown",
                 "What one panel absorbs in space at " + name + "'s distance from " + starName + " now (" + au.ToString("0.000", Inv)
                 + " AU), from the star's spectrum, as a ship's panels in orbit there.\nOutput falls with the square of the distance."));
@@ -217,7 +217,7 @@ namespace Pulsar4X.Client
             double atmosphere = ColonyPowerProcessor.SolarAtmosphereFactor(body);
             double ground = space * factor;
             rows.Add(new PreviewRow(
-                "On surface at " + name,
+                "On the surface",
                 double.IsFinite(ground) ? Stringify.Power(ground) : "unknown",
                 "Day-average output of one panel on the ground at " + name + ", as a colony works it out:\n"
                 + "in space " + (double.IsFinite(space) ? Stringify.Power(space) : "?")
@@ -241,9 +241,10 @@ namespace Pulsar4X.Client
             bool needsPort = SurfaceLaunch.NeedsSpaceport(body);
             double range = transfer.TransferRange_ms;
             string why = air ? "it has an atmosphere" : "the climb is over " + Mps(SurfaceLaunch.SpaceportNeededAboveDv_mps);
-            string rangeText = "needs " + Mps(climb) + ", range " + Mps(range);
+            string rangeText = "range " + Mps(range);
+            string numbers = "Needs " + Mps(climb) + " from the ground to low orbit; this part's range is " + Mps(range) + ".\n";
 
-            rows.Add(new PreviewRow("Ground to low orbit, " + name, Mps(climb) + ", " + Air(body),
+            rows.Add(new PreviewRow("Ground to low orbit", Mps(climb) + ", " + Air(body),
                 "Delta-v from " + name + "'s surface to a low orbit: its circular speed plus a tenth for gravity losses,\n"
                 + "plus 700 m/s x the square root of the surface pressure in atm.\n"
                 + "A ship in a higher orbit adds the Hohmann transfer between the two orbits."));
@@ -251,41 +252,40 @@ namespace Pulsar4X.Client
             bool reaches = climb <= range;
             if (groundInstallation)
             {
-                rows.Add(new PreviewRow("Reaches orbit from " + name, (reaches ? "yes: " : "no: ") + rangeText,
-                    "A colony's Spaceport lifts and lands cargo both ways when its range covers the climb to the ship's orbit\n"
+                rows.Add(new PreviewRow("Reaches orbit", (reaches ? "yes, " : "no, ") + rangeText,
+                    numbers + "A colony's Spaceport lifts and lands cargo both ways when its range covers the climb to the ship's orbit\n"
                     + "(the climb to low orbit, plus the Hohmann out to a higher one).", Verdict(reaches)));
-                rows.Add(new PreviewRow("Spaceport needed on " + name, needsPort ? "yes: " + why : "no",
+                rows.Add(new PreviewRow("Spaceport needed", needsPort ? (air ? "yes (air)" : "yes (heavy)") : "no",
                     needsPort
                         ? "Only a Spaceport on the colony can lift cargo off " + name + ": " + why + ". Ship shuttles still land cargo there within their range."
                         : "Ships' shuttles can lift cargo off " + name + " too (airless, climb at most " + Mps(SurfaceLaunch.SpaceportNeededAboveDv_mps) + ")."));
             }
             else if (transfer.OneWayDown)
             {
-                rows.Add(new PreviewRow("Lands cargo on " + name, air ? "yes: aerobrakes" : "no: no air to brake in",
+                rows.Add(new PreviewRow("Lands cargo", air ? "yes, aerobrakes" : "no, airless",
                     "Drop shuttles glide down through the air, one way only. Their range (" + Mps(range) + ") is the deorbit burn alone,\n"
                     + "which from a low orbit is small; they cannot land on an airless world.", Verdict(air)));
-                rows.Add(new PreviewRow("Lifts cargo off " + name, "no: one way down",
+                rows.Add(new PreviewRow("Lifts cargo", "no, one way down",
                     "Drop shuttles never lift cargo. Off " + name + " only "
                     + (needsPort ? "a Spaceport on the colony can (" + why + ")." : "a Spaceport or ordinary shuttles can."), PreviewVerdict.No));
             }
             else
             {
-                rows.Add(new PreviewRow("Lands cargo on " + name, (reaches ? "yes: " : "no: ") + rangeText,
-                    "Ship shuttles bring cargo down when their range covers the way down (the climb, plus the Hohmann from a higher orbit).",
+                rows.Add(new PreviewRow("Lands cargo", (reaches ? "yes, " : "no, ") + rangeText,
+                    numbers + "Ship shuttles bring cargo down when their range covers the way down (the climb, plus the Hohmann from a higher orbit).",
                     Verdict(reaches)));
                 bool lifts = !needsPort && reaches;
-                rows.Add(new PreviewRow("Lifts cargo off " + name,
-                    needsPort ? "no: needs a Spaceport (" + (air ? "air" : "climb over " + Mps(SurfaceLaunch.SpaceportNeededAboveDv_mps)) + ")"
-                    : (reaches ? "yes: " : "no: ") + rangeText,
+                rows.Add(new PreviewRow("Lifts cargo",
+                    needsPort ? "no, Spaceport only" : (reaches ? "yes, " : "no, ") + rangeText,
                     needsPort
                         ? "Only a Spaceport on the colony lifts cargo off " + name + ": " + why + "."
-                        : "Shuttles lift cargo off airless, low-gravity worlds (climb at most " + Mps(SurfaceLaunch.SpaceportNeededAboveDv_mps) + ") within their range.",
+                        : numbers + "Shuttles lift cargo off airless, low-gravity worlds (climb at most " + Mps(SurfaceLaunch.SpaceportNeededAboveDv_mps) + ") within their range.",
                     Verdict(lifts)));
             }
 
             bool works = transfer.OneWayDown ? air : reaches;
             double rate = works ? transfer.TransferRate_kgs : 0;
-            rows.Add(new PreviewRow("Transfer rate at " + name, works ? rate.ToString("0.###", Inv) + " kg/s" : "0 kg/s (out of reach)",
+            rows.Add(new PreviewRow("Transfer rate", works ? rate.ToString("0.###", Inv) + " kg/s" : "0 (out of reach)",
                 "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."));
             return rows;
         }
@@ -299,7 +299,7 @@ namespace Pulsar4X.Client
             var rows = new List<PreviewRow>();
             string name = body.GetName(factionId);
             int pods = pod.PodsFor(massKg);
-            rows.Add(new PreviewRow("Drop pods per unit", pods.ToString(Inv) + " (up to " + pod.KgPerPod.ToString("0", Inv) + " kg each)",
+            rows.Add(new PreviewRow("Drop pods per unit", pods.ToString(Inv) + " (" + pod.KgPerPod.ToString("0", Inv) + " kg each)",
                 "One unit of " + massKg.ToString("0", Inv) + " kg is packed into " + pods + " pod" + (pods == 1 ? "" : "s")
                 + " (at most " + pod.MaxPods + ")."));
 
@@ -309,12 +309,12 @@ namespace Pulsar4X.Client
                            + "On an airless world they retro-land on their own rockets when the way down from orbit is at most "
                            + Mps(DropPods.MaxRetroLandingDv_mps) + ".";
             if (SurfaceLaunch.HasAtmosphere(body))
-                rows.Add(new PreviewRow("Drops onto " + name, "yes: aerobrake + parachutes", rules, PreviewVerdict.Yes));
+                rows.Add(new PreviewRow("Drop pods land", "yes, aerobrake + chutes", rules, PreviewVerdict.Yes));
             else
             {
                 bool lands = climb <= DropPods.MaxRetroLandingDv_mps;
-                rows.Add(new PreviewRow("Drops onto " + name,
-                    (lands ? "yes: retro-rockets, " : "no: ") + Mps(climb) + " down, limit " + Mps(DropPods.MaxRetroLandingDv_mps),
+                rows.Add(new PreviewRow("Drop pods land",
+                    (lands ? "yes, retro-rockets " : "no, ") + climb.ToString("0", Inv) + " of " + Mps(DropPods.MaxRetroLandingDv_mps),
                     rules + (lands ? "" : "\n" + name + " is too heavy for them: build a Spaceport there instead."), Verdict(lands)));
             }
             return rows;
@@ -337,7 +337,7 @@ namespace Pulsar4X.Client
             if (pressure != null)
                 parts.Add("pressure " + p.ToString("0.00", Inv) + " atm (works " + pressure.MinPressure.ToString("0.##", Inv) + " to " + pressure.MaxPressure.ToString("0.##", Inv) + ")");
             bool ok = gravityOk && pressureOk;
-            rows.Add(new PreviewRow("Works on " + name, ok ? "yes" : "no: " + (gravityOk ? "pressure" : "gravity") + " out of range",
+            rows.Add(new PreviewRow("Works here", ok ? "yes" : "no, " + (gravityOk ? "pressure" : "gravity") + " out of range",
                 "On " + name + ": " + string.Join(";\n", parts) + ".\nOutside its range the part supports no one there.", Verdict(ok)));
             return rows;
         }

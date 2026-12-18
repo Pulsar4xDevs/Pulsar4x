@@ -73,6 +73,27 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // The shuttlebay with drop shuttles (class 0). Long-range shuttles need Composite Materials, which this start lacks.
+            if (ComponentDesignWindow.SelectTemplate("cargo-Shuttlebay") && display.AutotestDesigner is { } bay
+                && bay.TryGetProperty("Shuttle Class", out var shuttleClass))
+            {
+                foreach (var (cls, tag, bodies) in new[] { (0, "drop", new[] { "Earth", "Luna" }) })
+                {
+                    shuttleClass.SetValueFromInput(cls);
+                    Log($"Shuttle Class set to {cls}: now {shuttleClass.Value}");
+                    foreach (var name in bodies)
+                    {
+                        var body = Body(name);
+                        display.AutotestPreviewBody = body;
+                        yield return SettleFrames;
+                        Log($"cargo-Shuttlebay ({tag}) at {name}: " + string.Join(" | ", TargetBodyPreview.Rows(bay, body, player)
+                            .Select(r => $"{r.Label} = {r.Value} [{r.Verdict}]")));
+                        Shot($"tb-shuttlebay-{tag}-{name.ToLowerInvariant()}");
+                        yield return 2;
+                    }
+                }
+            }
+
             // A part with nothing that depends on the world: no selector.
             if (ComponentDesignWindow.SelectTemplate("naval-academy"))
             {
@@ -99,22 +120,20 @@ namespace Pulsar4X.Client
                 yield return wait;
             Shot("tb-dropdown-colonies-only");
             yield return 2;
-            io.AddKeyEvent(ImGuiNET.ImGuiKey.Escape, true);
-            yield return 2;
-            io.AddKeyEvent(ImGuiNET.ImGuiKey.Escape, false);
-            yield return 10;
-            foreach (int wait in Click(ComponentDesignDisplay.AutotestAllBodiesAt))
+            foreach (int wait in Click(ComponentDesignDisplay.AutotestPreviewComboAt)) // closes it
                 yield return wait;
+            display.AutotestPreviewAllBodies = true;
+            yield return SettleFrames;
+            Shot("tb-all-bodies-ticked");
+            yield return 2;
             foreach (int wait in Click(ComponentDesignDisplay.AutotestPreviewComboAt))
                 yield return wait;
             Shot("tb-dropdown-all-bodies");
             yield return 2;
             if (lifecycle.Faction != null && lifecycle.Faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info))
                 Log("All bodies: " + string.Join(", ", TargetBodyPreview.Options(info, player, sol, true).Select(o => o.Label.Trim())));
-            io.AddKeyEvent(ImGuiNET.ImGuiKey.Escape, true);
-            yield return 2;
-            io.AddKeyEvent(ImGuiNET.ImGuiKey.Escape, false);
-            yield return 10;
+            foreach (int wait in Click(ComponentDesignDisplay.AutotestPreviewComboAt))
+                yield return wait;
             ComponentDesignWindow.GetInstance().SetActive(false);
         }
     }

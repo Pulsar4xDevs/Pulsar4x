@@ -79,6 +79,8 @@ namespace Pulsar4X.Client
         private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass) _previewKey;
         /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
         internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
+        /// <summary>Dev autotest: the "All bodies" checkbox.</summary>
+        internal bool AutotestPreviewAllBodies { get => _previewAllBodies; set => _previewAllBodies = value; }
         /// <summary>Dev autotest: the previewed world.</summary>
         internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
@@ -346,7 +348,8 @@ namespace Pulsar4X.Client
         {
             if (_componentDesigner != null) //If a part time is selected
             {
-                Entity? previewBody = TargetBodyPreview.IsBodyDependent(_componentDesigner) ? GuiPreviewAt(designInfo) : null;
+                if (TargetBodyPreview.IsBodyDependent(_componentDesigner) && GuiPreviewAt(designInfo) is { } previewBody)
+                    GuiPreviewRows(previewBody);
                 DisplayHelpers.Header("Statistics");
 
                 if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
@@ -498,8 +501,6 @@ namespace Pulsar4X.Client
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(row.Tooltip);
                     }
-                    if (previewBody != null)
-                        GuiPreviewRows(previewBody);
                     ImGui.EndTable();
                 }
 
@@ -686,7 +687,7 @@ namespace Pulsar4X.Client
             bool isColony = _previewBody != null && designInfo.Colonies.Any(c => c is { IsValid: true }
                 && c.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colony) && colony.PlanetEntity == _previewBody);
             string current = _previewBody == null ? "(none: 1 AU figures only)" : _previewBody.GetName(factionId) + (isColony ? "" : " (no colony)");
-            if (ImGui.BeginCombo("##previewAt", current))
+            if (ImGui.BeginCombo("##previewAt", current, ImGuiComboFlags.HeightLarge))
             {
                 var options = TargetBodyPreview.Options(designInfo, factionId, viewed, _previewAllBodies);
                 if (options.Count == 0)
@@ -736,6 +737,11 @@ namespace Pulsar4X.Client
                 _previewKey = key;
                 _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1);
             }
+            if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                return;
+            ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
+            ImGui.TableSetupColumn("###previewAtValue", ImGuiTableColumnFlags.WidthStretch, 0.55f);
+            ImGui.TableHeadersRow();
             foreach (var row in _previewRows)
             {
                 ImGui.TableNextColumn();
@@ -745,13 +751,15 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(row.Tooltip);
                 ImGui.TableNextColumn();
-                if (row.Verdict == PreviewVerdict.None)
-                    ImGui.TextUnformatted(row.Value);
-                else
-                    ImGui.TextColored(row.Verdict == PreviewVerdict.Yes ? Styles.GoodColor : Styles.BadColor, row.Value);
+                if (row.Verdict != PreviewVerdict.None)
+                    ImGui.PushStyleColor(ImGuiCol.Text, row.Verdict == PreviewVerdict.Yes ? Styles.GoodColor : Styles.BadColor);
+                ImGui.TextWrapped(row.Value);
+                if (row.Verdict != PreviewVerdict.None)
+                    ImGui.PopStyleColor();
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(row.Tooltip);
             }
+            ImGui.EndTable();
         }
 
         /// <summary>
