@@ -314,8 +314,9 @@ public static class CommandGate
             if (holder != null)
                 return FlagLevelOf(holder);
             var flagship = FlagshipOf(unit);
-            if (flagship == null)
-                return CommandLevel.Ship; // the ships run on their own captains
+            // No flagship, or an automated one the engine picked (it has no chair to read): the ships run on their own captains.
+            if (flagship == null || IsAutomated(flagship))
+                return CommandLevel.Ship;
             return Lower(ShipChairLevel(flagship), CommandLevel.Ship);
         }
         if (!unit.HasDataBlob<ShipInfoDB>())
@@ -561,6 +562,10 @@ public static class CommandGate
         if (!isFleet && !unit.HasDataBlob<ShipInfoDB>())
             return GateResult.Ok;
 
+        // A Thrumbrood creature thinks at its own mind level and runs its own AI: it is never an automated ship, and no one orders it.
+        if (IsCreature(unit))
+            return GateResult.Refuse(CreatureCause, CreatureFix);
+
         var level = LevelOf(unit);
         switch (kind)
         {
@@ -592,6 +597,9 @@ public static class CommandGate
         }
         return GateResult.Ok;
     }
+
+    public const string CreatureCause = "A Thrumbrood creature follows its own mind (larva Ship, stage 8 and up Well, the queen System) and takes no orders.";
+    public const string CreatureFix = "Nothing commands a creature: watch it, fight it, or leave it be.";
 
     public const string AutomatedCause = Pulsar4X.Api.CrewText.AutomatedCause;
     public const string AutomatedFix = Pulsar4X.Api.CrewText.AutomatedFix;

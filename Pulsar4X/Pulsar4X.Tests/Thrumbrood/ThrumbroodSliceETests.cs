@@ -311,6 +311,8 @@ public class ThrumbroodSliceETests
 
         var mine = translator.Translate(s.Brood, creature, new MoveToBodyCommand(creature.Id, s.Body.Id));
         Assert.That(mine.Accepted, Is.False);
-        Assert.That(mine.RejectionReason, Is.EqualTo(CommandTranslator.AutomatedShipNoOrders));
+        // Bridge levels: a creature is not an automated ship (it has a mind level), but it still takes no orders.
+        Assert.That(mine.RejectionReason, Does.StartWith(CommandGate.CreatureCause));
+        Assert.That(CommandGate.IsAutomated(creature), Is.False);
     }
 }

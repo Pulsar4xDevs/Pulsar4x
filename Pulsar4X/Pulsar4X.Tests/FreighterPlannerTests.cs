@@ -235,6 +235,7 @@ public class FreighterPlannerTests
             var admin = new AdminSpaceDB();
             admin.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.Planet, "command-bridge"));
             ship.SetDataBlob(admin);
+            BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.Planet); // reach from a Flag Bridge (bridge levels)
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(system, faction.Id, captain);
             ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
