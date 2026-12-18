@@ -554,8 +554,8 @@ namespace Pulsar4X.Client
                 ImGui.SameLine(0, 3);
                 if (ImGui.SmallButton("Layout##card-section"))
                 {
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Layout", colony!.Id, SystemId);
-                    DockLayout.Wide = true;
+                    if (SystemId != null)
+                        ColonyLayoutWindow.GetInstance().Open(colony!.Id, SystemId);
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("The colony's site in 3D, over the map (Esc to come back)");
@@ -633,7 +633,7 @@ namespace Pulsar4X.Client
                 if (colonyView.MarketHeadId < 0) empty++;
                 string people = empty == 0 ? "all posts held" : empty == 1 ? "1 post empty" : $"{empty} posts empty";
                 if (LinkRow("People", people, empty > 0))
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Staffing", colony.Id, SystemId);
+                    PeoplePanel.GetInstance().Open(workforce: false);
             }
             if (colony.GetView<ColonyPowerView>() is { } power)
             {
@@ -723,26 +723,10 @@ namespace Pulsar4X.Client
                 DisplayShipFunctionLinks(ship);
         }
 
-        /// <summary>
-        /// Owned and visible foreign colonies both open Colony Management. Foreign ones
-        /// open view-only there (market and shipping included).
-        /// </summary>
+        /// <summary>The colonies on this body, yours and other factions', each a link that selects it.</summary>
         private void DisplayColonyManagementLinks()
         {
-            if (_entity == null || _system == null) return;
-
-            if (_entity.Kind == BodyKind.Colony)
-            {
-                ImGui.Spacing();
-                if (ImGui.Button("Colony Management", new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                {
-                    var window = ColonyManagementWindow.GetInstance();
-                    window.SelectColony(_entity.Id, SystemId);
-                    window.SetActive(true);
-                }
-                TutorialHighlight.Item("card-colony", _entity.Id);
-                return;
-            }
+            if (_entity == null || _system == null || _entity.Kind == BodyKind.Colony) return;
 
             var ownedOnBody = ForeignEntities.OwnedColoniesOn(_system.Entities, _entity.Id);
             var foreignOnBody = ForeignEntities.ForeignColoniesOn(_system.Entities, _entity.Id);
@@ -752,13 +736,8 @@ namespace Pulsar4X.Client
                 foreach (var colony in ownedOnBody)
                 {
                     string name = colony.GetView<NameView>()?.Name ?? "Colony";
-                    if (ImGui.Button(name + "##colony-link-" + colony.Id,
-                        new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                    {
-                        var window = ColonyManagementWindow.GetInstance();
-                        window.SelectColony(colony.Id, SystemId);
-                        window.SetActive(true);
-                    }
+                    if (ImGui.Button(name + "##colony-link-" + colony.Id, new Vector2(ImGui.GetContentRegionAvail().X, 0)) && SystemId != null)
+                        Navigation.Select(colony, SystemId);
                     TutorialHighlight.Item("card-colony", colony.Id);
                 }
             }
@@ -769,13 +748,8 @@ namespace Pulsar4X.Client
                 foreach (var colony in foreignOnBody)
                 {
                     string name = colony.GetView<NameView>()?.Name ?? "Colony";
-                    if (ImGui.Button(name + "##foreign-colony-link-" + colony.Id,
-                        new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                    {
-                        var window = ColonyManagementWindow.GetInstance();
-                        window.SelectColony(colony.Id, SystemId);
-                        window.SetActive(true);
-                    }
+                    if (ImGui.Button(name + "##foreign-colony-link-" + colony.Id, new Vector2(ImGui.GetContentRegionAvail().X, 0)) && SystemId != null)
+                        Navigation.Select(colony, SystemId);
                 }
             }
         }
@@ -1289,6 +1263,16 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.TextUnformatted(Stringify.Quantity(colonyView.Population));
                 DisplayOwnerRow();
+                if (_entity.Relation == OwnerRelation.Owned && SystemId != null)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    ImGui.TextUnformatted("Administrator");
+                    ImGui.PopStyleColor();
+                    ImGui.SameLine();
+                    AdministratorChooser.Button(colonyView, _entity.Id, SystemId, _uiState);
+                    if (_uiState.GameClient?.Galaxy is { } galaxy)
+                        AdministratorChooser.Draw(galaxy, _uiState);
+                }
             }
 
             if (_entity.Relation == OwnerRelation.Owned)

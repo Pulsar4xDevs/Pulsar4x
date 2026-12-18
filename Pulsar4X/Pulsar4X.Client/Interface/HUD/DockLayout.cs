@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _panelTitles =
         {
-            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Design", "Transactions",
+            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Fleets and Ships", "Research and Development", "Design", "Transactions",
         };
 
         /// <summary>Ship plotting tools: they open in the detail pane's place, wider, and the card waits under them.</summary>
@@ -27,7 +27,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _wideTitles =
         {
-            "Ship Design", "Component Designer", "Missile Designer",
+            "Ship Design", "Component Designer", "Missile Designer", "Colony Layout",
         };
 
         const float Gap = 4f;

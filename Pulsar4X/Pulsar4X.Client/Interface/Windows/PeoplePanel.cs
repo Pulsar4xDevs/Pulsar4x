@@ -12,7 +12,7 @@ namespace Pulsar4X.Client
     /// The People function. Posts: every seat the faction has (administrators, industry and market heads, captains, lab
     /// scientists), empty ones first, each with a link to where it is filled. Roster: everyone in service. Workforce: each
     /// colony's staffing and its food and water. Crew &amp; training: each colony's crew pool, academy, recruitment and crew
-    /// market, in Colony Management's Staffing tab.
+    /// market.
     /// </summary>
     public class PeoplePanel : UniquePulsarGuiWindow<PeoplePanel>
     {
@@ -20,11 +20,20 @@ namespace Pulsar4X.Client
 
         enum Section { Posts, Roster, Workforce, Crew }
 
-        /// <summary>One seat: what it is, where, who holds it (null when empty), and how to get to where it is filled.</summary>
-        sealed record Post(string Kind, string Place, string? Holder, Action Open);
+        /// <summary>One seat: what it is, where, who holds it (null when empty), and what Fill or Change does.</summary>
+        sealed record Post(string Kind, string Place, string? Holder, Action Open, string Tip);
+
+        const string Industry = "Industry head";
+        const string MarketHead = "Market head";
 
         Section _section = Section.Posts;
         int? _workforceColonyId;
+        int? _crewColonyId;
+        // The industry or market head post shown under the table: its kind and colony.
+        (string Kind, int ColonyId, string SystemId)? _seat;
+        string? _industrySeatRefusal;
+        string? _marketSeatRefusal;
+        ColonyStaffingDisplay? _staffing;
 
         private PeoplePanel() { }
 
@@ -37,6 +46,14 @@ namespace Pulsar4X.Client
 
         internal void Open()
         {
+            SetActive(true);
+        }
+
+        /// <summary>Open on Crew &amp; training for a colony.</summary>
+        internal void OpenCrew(int colonyId)
+        {
+            _section = Section.Crew;
+            _crewColonyId = colonyId;
             SetActive(true);
         }
 
@@ -70,11 +87,15 @@ namespace Pulsar4X.Client
 
                 switch (_section)
                 {
-                    case Section.Posts: DisplayPosts(posts); break;
+                    case Section.Posts: DisplayPosts(galaxy, posts); break;
                     case Section.Roster: CommanderWindow.GetInstance().DrawContent(galaxy); break;
                     case Section.Workforce: DisplayWorkforce(galaxy); break;
                     case Section.Crew: DisplayCrew(galaxy); break;
                 }
+
+                AdministratorChooser.Draw(galaxy, _uiState);
+                IndustrySeatDisplay.DrawChooser(galaxy, _uiState, ref _industrySeatRefusal);
+                MarketSeatDisplay.DrawChooser(galaxy, _uiState, ref _marketSeatRefusal);
             }
         }
 
@@ -103,7 +124,7 @@ namespace Pulsar4X.Client
 
         private static string NameOf(EntitySnapshot e) => e.GetView<NameView>()?.Name ?? "?";
 
-        private static List<Post> Posts(IClientGalaxy galaxy)
+        private List<Post> Posts(IClientGalaxy galaxy)
         {
             var posts = new List<Post>();
             foreach (var (systemId, colony) in Owned(galaxy, e => e.Kind == BodyKind.Colony))
@@ -112,14 +133,15 @@ namespace Pulsar4X.Client
                 if (view == null) continue;
                 int id = colony.Id;
                 string place = NameOf(colony);
-                posts.Add(new Post("Administrator", place, view.AdministratorId >= 0 ? view.AdministratorName : null,
-                    () => ColonyManagementWindow.GetInstance().OpenOnTab("Summary", id, systemId)));
+                if (view.HasAdministrativePost)
+                    posts.Add(new Post("Administrator", place, view.AdministratorId >= 0 ? view.AdministratorName : null,
+                        () => AdministratorChooser.Present(id, systemId), "Choose a civilian, or hire a candidate"));
                 if (colony.GetView<IndustryView>() is { } industry)
-                    posts.Add(new Post("Industry head", place, industry.IndustryHeadId >= 0 ? industry.IndustryHeadName : null,
-                        () => ColonyManagementWindow.GetInstance().OpenOnTab("Staffing", id, systemId)));
+                    posts.Add(new Post(Industry, place, industry.IndustryHeadId >= 0 ? industry.IndustryHeadName : null,
+                        () => _seat = (Industry, id, systemId), "Show the seat below the table"));
                 if (colony.GetView<MarketView>() != null)
-                    posts.Add(new Post("Market head", place, view.MarketHeadId >= 0 ? view.MarketHeadName : null,
-                        () => ColonyManagementWindow.GetInstance().OpenOnTab("Staffing", id, systemId)));
+                    posts.Add(new Post(MarketHead, place, view.MarketHeadId >= 0 ? view.MarketHeadName : null,
+                        () => _seat = (MarketHead, id, systemId), "Show the seat below the table"));
             }
             foreach (var fleet in galaxy.Fleets)
                 AddCaptains(posts, fleet);
@@ -129,7 +151,7 @@ namespace Pulsar4X.Client
             {
                 var researcher = lab.GetView<ResearcherView>()!;
                 posts.Add(new Post("Scientist", $"{researcher.DesignName} at {researcher.LocationName}", researcher.ScientistName,
-                    () => ResearchWindow.GetInstance().SetActive(true)));
+                    () => ResearchWindow.GetInstance().SetActive(true), "Open Research, where labs are staffed"));
             }
             return posts;
         }
@@ -147,10 +169,10 @@ namespace Pulsar4X.Client
             if (ship.Automated) return;
             int id = ship.Id;
             posts.Add(new Post("Captain", ship.Name, ship.NoCaptain ? null : ship.CommanderName,
-                () => FleetWindow.GetInstance().OrderShip(id)));
+                () => FleetWindow.GetInstance().OrderShip(id), "Open the ship in Fleets & Orders, where its captain is chosen"));
         }
 
-        private static void DisplayPosts(List<Post> posts)
+        private void DisplayPosts(IClientGalaxy galaxy, List<Post> posts)
         {
             if (posts.Count == 0)
             {
@@ -158,7 +180,8 @@ namespace Pulsar4X.Client
                 return;
             }
             var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp;
-            if (!ImGui.BeginTable("##posts", 4, flags))
+            float seatHeight = _seat == null ? 0 : ImGui.GetContentRegionAvail().Y * 0.4f;
+            if (!ImGui.BeginTable("##posts", 4, flags, new Vector2(0, ImGui.GetContentRegionAvail().Y - seatHeight)))
                 return;
             ImGui.TableSetupScrollFreeze(0, 1);
             ImGui.TableSetupColumn("Post", ImGuiTableColumnFlags.None, 0.22f);
@@ -183,9 +206,30 @@ namespace Pulsar4X.Client
                 if (ImGui.SmallButton((post.Holder == null ? "Fill" : "Change") + "##post-" + row++))
                     post.Open();
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Open where this post is filled");
+                    ImGui.SetTooltip(post.Tip);
             }
             ImGui.EndTable();
+
+            if (_seat is not { } seat)
+                return;
+            var colony = galaxy.GetSystem(seat.SystemId)?.GetEntity(seat.ColonyId);
+            if (colony?.GetView<ColonyView>() is not { } colonyView)
+            {
+                _seat = null;
+                return;
+            }
+            ImGui.SeparatorText($"{seat.Kind}, {NameOf(colony)}");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("x##seat-close"))
+                _seat = null;
+            if (ImGui.BeginChild("##seat", new Vector2(0, 0)))
+            {
+                if (seat.Kind == Industry)
+                    IndustrySeatDisplay.DrawStaffing(seat.ColonyId, colonyView, galaxy, _uiState, ref _industrySeatRefusal);
+                else
+                    MarketSeatDisplay.DrawStaffing(seat.ColonyId, colonyView, galaxy, _uiState, ref _marketSeatRefusal);
+            }
+            ImGui.EndChild();
         }
 
         private void DisplayWorkforce(IClientGalaxy galaxy)
@@ -265,17 +309,58 @@ namespace Pulsar4X.Client
                 ImGui.TextUnformatted(text);
         }
 
-        private static void DisplayCrew(IClientGalaxy galaxy)
+        private void DisplayCrew(IClientGalaxy galaxy)
         {
-            ImGui.TextWrapped("Each colony's crew pool, naval academy, recruitment and crew market are on its Staffing tab.");
-            ImGui.Spacing();
-            foreach (var (systemId, colony) in Owned(galaxy, e => e.Kind == BodyKind.Colony))
+            var colonies = Owned(galaxy, e => e.Kind == BodyKind.Colony).ToList();
+            if (colonies.Count == 0)
             {
-                int candidates = colony.GetView<RecruitmentView>()?.Candidates.Count ?? 0;
-                string label = candidates > 0 ? $"{NameOf(colony)}  ({candidates} to recruit)" : NameOf(colony);
-                if (ImGui.Selectable(label + "##crew-" + colony.Id))
-                    ColonyManagementWindow.GetInstance().OpenOnTab("Staffing", colony.Id, systemId);
+                ImGui.TextDisabled("No colonies yet.");
+                return;
             }
+            var chosen = colonies.FirstOrDefault(c => c.Entity.Id == _crewColonyId);
+            if (chosen.Entity == null)
+                chosen = colonies[0];
+            _crewColonyId = chosen.Entity.Id;
+
+            var avail = ImGui.GetContentRegionAvail();
+            bool sideBySide = avail.X >= 900f;
+            float rowsHeight = (colonies.Count + 2) * ImGui.GetFrameHeightWithSpacing();
+            var tableSize = sideBySide
+                ? new Vector2(avail.X * 0.35f, avail.Y)
+                : new Vector2(avail.X, Math.Clamp(rowsHeight, avail.Y * 0.15f, avail.Y * 0.35f));
+            var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp;
+            if (ImGui.BeginTable("##crew", 4, flags, tableSize))
+            {
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.4f);
+                ImGui.TableSetupColumn("Crew pool", ImGuiTableColumnFlags.None, 0.2f);
+                ImGui.TableSetupColumn("Academies", ImGuiTableColumnFlags.None, 0.2f);
+                ImGui.TableSetupColumn("To recruit", ImGuiTableColumnFlags.None, 0.2f);
+                ImGui.TableHeadersRow();
+                foreach (var (_, colony) in colonies)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    if (ImGui.Selectable($"{NameOf(colony)}##crew-{colony.Id}", colony.Id == _crewColonyId, ImGuiSelectableFlags.SpanAllColumns))
+                        _crewColonyId = colony.Id;
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted((colony.GetView<ColonyView>()?.CrewPool ?? 0).ToString("N0"));
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted((colony.GetView<NavalAcademyView>()?.Academies.Count ?? 0).ToString());
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted((colony.GetView<RecruitmentView>()?.Candidates.Count ?? 0).ToString());
+                }
+                ImGui.EndTable();
+            }
+            if (sideBySide)
+                ImGui.SameLine();
+            if (ImGui.BeginChild("##crew-detail", new Vector2(0, 0), ImGuiChildFlags.Borders))
+            {
+                DisplayHelpers.Header(NameOf(chosen.Entity));
+                _staffing ??= new ColonyStaffingDisplay(_uiState);
+                _staffing.Display(chosen.Entity);
+            }
+            ImGui.EndChild();
         }
     }
 }

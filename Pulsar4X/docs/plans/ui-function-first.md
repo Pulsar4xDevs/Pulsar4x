@@ -393,6 +393,18 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Hotkey `3` (toggles CMW) → the Production panel until open question 8 is answered; `6` (Commanders) → People.
    - Tutorial: the `ColonyWindowOpened` trigger and the `card-colony` highlight → the colony's detail pane being open. Rewritten with the tutorial fixes at the end; until then the trigger reads the detail pane.
 
+   Progress, built 2026-12-18, not played:
+   - Colony Management is deleted, and so is EntityUIWindowSelector (dead). Nothing opens Colony Management.
+   - `ColonyStaffingDisplay` (moved from CMW unchanged): crew pool, recruitment, naval academy, crew market. People's Crew & training is a table of colonies (crew pool, academies, candidates) with the chosen colony's staffing beside it. `PeoplePanel.OpenCrew` replaces `OpenRecruitment` (the roster's Recruit button).
+   - `AdministratorChooser` (moved from CMW): the administrator button sits in the detail pane's colony overview, and People's Fill/Change on an administrator post opens it. Colonies with no administrative post no longer list an empty administrator post.
+   - People, Posts: Fill/Change on an industry or market head shows that seat under the table (the seat displays CMW used); the seat choosers are drawn by the panel.
+   - `ColonyLayoutWindow` ("Colony Layout", wide only) holds the 3D site; the pane's Layout section opens it. The card hides under it, as under the designers.
+   - The card's Colony Management button is gone (the pane is the colony view); the colony links on a body select the colony. The System Viewer's colony link selects it. The pane's People row opens People.
+   - Market: the office detail has a "Relocations and hauls (n)" button that shows `ShippingDisplay` in place of the listings.
+   - Hotkeys: `3` opens Production, `6` People (open question 8 still decides the full scheme).
+   - Tutorial: the "colony window opened" step now passes when a colony is selected. The steps that point at Colony Management tabs (`colony-tab:*`) point at nothing until the tutorial is rewritten.
+   - CommanderWindow stays as the roster's drawing code (People draws it) and is no longer opened on its own. CreateTransferWindow stays: Stock & Logistics uses it.
+
    Other windows removed in this slice: CommanderWindow (its content is drawn by People; `OpenRecruitment` moves to `PeoplePanel`), CreateTransferWindow only if Stock's transfer no longer uses it (check first; it stays if it does), EntityUIWindowSelector (dead), the HUD toolbar's non-SM buttons (already gone). Not removed in this slice: OrdersListWindow (still used for non-ship entities), NavWindow and ChangeCurrentOrbitWindow (wait on folding them into Move to), LedgerWindow and ResearchWindow (they are the Finance and Research panels).
 
 Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.

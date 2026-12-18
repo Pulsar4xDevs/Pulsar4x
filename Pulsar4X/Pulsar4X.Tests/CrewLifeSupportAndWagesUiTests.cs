@@ -213,8 +213,8 @@ public class CrewLifeSupportAndWagesUiTests
     public void CandidateWage_AndLabCost_ShowPerMonth()
     {
         var candidate = new CandidateView(1, "Ada", 30, 2, "Earth", 100, "Physics", 3) { WagePerMonth = 3_100 };
-        Assert.That(ColonyManagementWindow.CandidateWageText(candidate), Does.EndWith(" a month").And.Contain("100"));
-        Assert.That(ColonyManagementWindow.CandidateWageText(candidate with { WagePerMonth = 0 }), Does.EndWith(" a day"));
+        Assert.That(ColonyStaffingDisplay.CandidateWageText(candidate), Does.EndWith(" a month").And.Contain("100"));
+        Assert.That(ColonyStaffingDisplay.CandidateWageText(candidate with { WagePerMonth = 0 }), Does.EndWith(" a day"));
         var lab = new ResearcherView("Lab", "research-lab", "", 1, "Earth", null, null,
             new ModifiedValue(10_000, 10_000, Array.Empty<ValueModifier>()), new ModifiedValue(5, 5, Array.Empty<ValueModifier>()), 1, Array.Empty<string>())
             { DaysInMonth = 31, CostPerMonth = 310_000m, NextPayday = new DateTime(2050, 2, 1) };

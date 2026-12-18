@@ -117,7 +117,7 @@ namespace Pulsar4X.Client
             bool enabled = target != null;
             if (!enabled) ImGui.BeginDisabled();
             if (ImGui.Button("Recruit") && target is { } t)
-                ColonyManagementWindow.GetInstance().OpenRecruitment(t.colonyId, t.systemId);
+                PeoplePanel.GetInstance().OpenCrew(t.colonyId);
             if (!enabled) ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(!enabled

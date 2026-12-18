@@ -150,7 +150,23 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("16-people-posts");
             yield return 3;
+            if (colony != null)
+            {
+                PeoplePanel.GetInstance().OpenCrew(colony.Id);
+                yield return 30;
+                Shot("25-people-crew");
+                yield return 3;
+            }
             PeoplePanel.GetInstance().SetActive(false);
+
+            if (colony != null && galaxy!.KnownSystems.FirstOrDefault(k => galaxy.GetSystem(k.SystemId)?.GetEntity(colony.Id) != null) is { } colonySystem)
+            {
+                ColonyLayoutWindow.GetInstance().Open(colony.Id, colonySystem.SystemId);
+                yield return 40;
+                Shot("26-colony-layout");
+                yield return 3;
+                ColonyLayoutWindow.GetInstance().SetActive(false);
+            }
 
             MiningPanel.GetInstance().Open(colony?.Id);
             yield return 30;

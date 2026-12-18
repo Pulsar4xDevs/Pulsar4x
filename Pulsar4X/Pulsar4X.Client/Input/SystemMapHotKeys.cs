@@ -64,7 +64,7 @@ public class SystemMapHotKeys : IHotKeyHandler
             }
             else if(e.Key.Key == SDL.Keycode.Alpha3)
             {
-                ColonyManagementWindow.GetInstance().ToggleActive();
+                FunctionBar.GetInstance().Activate(FunctionBar.Function.Production);
             }
             else if(e.Key.Key == SDL.Keycode.Alpha4)
             {
@@ -76,7 +76,7 @@ public class SystemMapHotKeys : IHotKeyHandler
             }
             else if(e.Key.Key == SDL.Keycode.Alpha6)
             {
-                CommanderWindow.GetInstance().ToggleActive();
+                FunctionBar.GetInstance().Activate(FunctionBar.Function.People);
             }
         }
     }

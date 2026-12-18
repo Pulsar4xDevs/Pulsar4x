@@ -104,7 +104,8 @@ namespace Pulsar4X.Client
                 return;
             bool done = comms.TutorialStepTrigger switch
             {
-                TutorialTrigger.ColonyWindowOpened => ColonyManagementWindow.GetInstance().GetActive(),
+                TutorialTrigger.ColonyWindowOpened => _uiState.LastClickedEntity is { StarSystemId: { } clickedSystem } clicked
+                    && _uiState.GameClient?.Galaxy?.GetSystem(clickedSystem)?.GetEntity(clicked.Id)?.Kind == BodyKind.Colony,
                 TutorialTrigger.FocusSelected => StepFocus(comms, stepId) is { } focusId && _uiState.LastClickedEntity?.Id == focusId,
                 TutorialTrigger.CameraPinned => StepFocus(comms, stepId) is { } pinId
                     && _uiState.Camera.IsPinnedToEntity && _uiState.Camera.PinnedEntityGuid == pinId,
