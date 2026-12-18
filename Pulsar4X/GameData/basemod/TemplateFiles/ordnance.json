@@ -2015,7 +2015,8 @@
         },
         {
           "Name": "Cargo Transfer Rate",
-          "DescriptionFormula": "'How much cargo can be transfered per hour in kg.'",
+          "Units": "kg/h",
+          "DescriptionFormula": "'How much cargo the rack hoists can move in an hour, kg. The ship moves it as Transfer Rate, kg/s (this / 3600).'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
           "MaxFormula": "1000000",
@@ -2023,6 +2024,14 @@
           "StepFormula": "100",
           "LogScale": true,
           "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Transfer Rate",
+          "Better": "Higher",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Cargo this rack adds to the ship transfer rate a second: Cargo Transfer Rate (kg/h) / 3600.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Cargo Transfer Rate') / 3600"
         },
         {
           "Name": "Transfer Range",
@@ -2078,7 +2087,7 @@
         {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Cargo Transfer Rate'), PropertyValue('Transfer Range'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
           "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         }
       ]
