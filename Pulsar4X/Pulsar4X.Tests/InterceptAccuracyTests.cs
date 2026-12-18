@@ -53,7 +53,10 @@ public class InterceptAccuracyTests
     /// 50 m proximity radius (the rest are MIRV releases and standoff bursts, which detonate kilometres out by design),
     /// and none past their targets. With ships in combat moved every second (ADA-137, the targets now move along their
     /// orbits at about 204 m/s instead of holding still for 5 minutes): 400 detonations, 225 within 50 m, 362 damage
-    /// replays, none past their targets.
+    /// replays, none past their targets. With wrecks (docs/plans/wrecks-salvage-spec.md: a ship that loses its one bridge or all its
+    /// power is wrecked, and fire controls drop it) the fight is shorter: by 20 s three UN ships have lost their bridges, and the
+    /// rest stop launching: 67 missiles, 30 detonations, 24 within 50 m, 35 damage replays, 6 past their targets (their targets
+    /// wrecked under them). Before wrecks a crewless hulk kept firing: 265 missiles, 183 detonations, 175 within 50 m.
     /// </summary>
     [Test, Timeout(600_000)]
     public void SolFlashpoint_LaunchedInterceptors_CloseOnTheirTargets_AndScoreHits()
@@ -85,9 +88,9 @@ public class InterceptAccuracyTests
         TestContext.Out.WriteLine($"missiles {launched.Count}; detonations {sink.Detonations.Count}, within {MissileGuidanceDB.DefaultProximityRadius_m} m {close}; " +
                                   $"damage replays from missiles {sink.Replays}; past the target and self-destructed {missed.Count}");
 
-        Assert.That(launched.Count, Is.GreaterThan(100), "missiles were launched");
-        Assert.That(close, Is.GreaterThan(150), "missiles detonate within the proximity radius (before: none)");
-        Assert.That(missed.Count, Is.LessThan(launched.Count / 20), "hardly any go past their targets");
-        Assert.That(sink.Replays, Is.GreaterThan(100), "the hits reach the Hit Replay Viewer");
+        Assert.That(launched.Count, Is.GreaterThan(50), "missiles were launched");
+        Assert.That(close, Is.GreaterThanOrEqualTo(sink.Detonations.Count * 3 / 4), "missiles detonate within the proximity radius (before: few)");
+        Assert.That(missed.Count, Is.LessThanOrEqualTo(launched.Count / 10), "hardly any go past their targets");
+        Assert.That(sink.Replays, Is.GreaterThan(25), "the hits reach the Hit Replay Viewer");
     }
 }

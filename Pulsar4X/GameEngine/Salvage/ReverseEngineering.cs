@@ -53,10 +53,10 @@ public static class ReverseEngineering
     {
         var faction = holder.Manager.Game.Factions[holder.FactionOwnerID];
         var info = faction.GetDataBlob<FactionInfoDB>();
-        if (!holder.TryGetDataBlob<CargoStorageDB>(out var store) || store.GetUnitsStored(part, false) < 1)
-            return NotHeld;
         if (IsOrgan(part.Design))
             return OrganPart;
+        if (!holder.TryGetDataBlob<CargoStorageDB>(out var store) || store.GetUnitsStored(part, false) < 1)
+            return NotHeld;
         if (!IsForeign(info, part.Design))
             return NotForeign;
         if (SalvageFactionDB.Of(faction).StudiedDesigns.Contains(part.Design.UniqueID))

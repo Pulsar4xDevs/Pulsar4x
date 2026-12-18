@@ -15,6 +15,9 @@ public class WreckPart
     [JsonProperty] public ComponentDesign Design { get; set; } = null!;
     [JsonProperty] public float Health { get; set; }
 
+    /// <summary>Share of a destroyed part's scrap still there, 0..1: decay wears it away.</summary>
+    [JsonProperty] public float ScrapShare { get; set; } = 1f;
+
     [JsonConstructor]
     public WreckPart() { }
 
@@ -25,15 +28,18 @@ public class WreckPart
         Health = health;
     }
 
-    public WreckPart(WreckPart other) : this(other.SlotId, other.Design, other.Health) { }
+    public WreckPart(WreckPart other) : this(other.SlotId, other.Design, other.Health)
+    {
+        ScrapShare = other.ScrapShare;
+    }
 
     /// <summary>True when the part comes out whole (<see cref="WreckRules.IntactPartHealth"/>).</summary>
     [JsonIgnore]
     public bool Intact => Health >= WreckRules.IntactPartHealth;
 
-    /// <summary>What is left of the part, kg: its mass while it has health, else the scrap share of it.</summary>
+    /// <summary>What is left of the part, kg: its mass while it has health, else the scrap of it (<see cref="WreckRules.RawMaterialShare"/> × <see cref="ScrapShare"/>).</summary>
     [JsonIgnore]
-    public double MassKg => Health > 0 ? Design.MassPerUnit : Design.MassPerUnit * WreckRules.RawMaterialShare;
+    public double MassKg => Health > 0 ? Design.MassPerUnit : Design.MassPerUnit * WreckRules.RawMaterialShare * ScrapShare;
 }
 
 /// <summary>

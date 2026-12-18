@@ -55,9 +55,11 @@ public static class SalvageOps
                 .Select(p => p.Design.GetAttribute<SalvageAtb>().Range_mps).DefaultIfEmpty(0).Max()
             : 0;
 
-    /// <summary>The shuttlebays' reach (the transfer range), m/s; 0 without a shuttlebay.</summary>
+    /// <summary>The shuttlebays' reach (the transfer range), m/s; 0 without a working shuttlebay (a part with a <see cref="CargoTransferAtb"/>).</summary>
     public static double ShuttleRangeOf(Entity ship)
-        => ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TransferRate > 0 ? cargo.TransferRangeDv_mps : 0;
+        => ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)
+           && instances.AllComponents.Values.Any(p => p.Design != null && p.IsWorking && p.Design.HasAttribute<CargoTransferAtb>())
+           && ship.TryGetDataBlob<CargoStorageDB>(out var cargo) ? cargo.TransferRangeDv_mps : 0;
 
     /// <summary>True when the two are in one system, round one body, within <paramref name="range_mps"/> of delta-v of each other.</summary>
     public static bool InRange(Entity a, Entity b, double range_mps)

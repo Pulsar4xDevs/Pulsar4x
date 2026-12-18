@@ -549,7 +549,7 @@ public static class Wrecks
                     Finish();
                     return take;
                 }
-                if (!StoreRaw(RawOf(wreckEntity, part.Design)))
+                if (!StoreRaw(RawOf(wreckEntity, part.Design, part.Health > 0 ? 1 : part.ScrapShare)))
                     return Stop();
                 budget -= cost;
                 take.TakenKg += cost;
@@ -586,17 +586,18 @@ public static class Wrecks
                 if (budget <= 0)
                     break;
                 double m = part.MassKg;
-                if (m <= budget || part.Health <= 0)
+                if (m <= budget)
                 {
-                    double cut = Math.Min(m, budget);
-                    budget -= cut;
-                    take.TakenKg += cut;
-                    if (m <= cut + 1e-9)
-                        wreck.Parts.Remove(part);
+                    budget -= m;
+                    take.TakenKg += m;
+                    wreck.Parts.Remove(part);
                     continue;
                 }
-                float lose = (float)(budget / part.Design.MassPerUnit);
-                part.Health = Math.Max(0, part.Health - lose);
+                // Partly worn away: a working part loses health (down to scrap), scrap loses its share.
+                if (part.Health > 0)
+                    part.Health = Math.Max(0, part.Health - (float)(budget / part.Design.MassPerUnit));
+                else
+                    part.ScrapShare = (float)Math.Max(0, part.ScrapShare * (1 - budget / m));
                 take.TakenKg += budget;
                 budget = 0;
             }
