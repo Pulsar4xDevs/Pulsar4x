@@ -346,6 +346,7 @@ public class CargoTransferOrder : EntityAction
         {
             CargoTransferDB transferDB = new CargoTransferDB(TransferData);
             transferDB.ParentStorageDB = EntityCommanding.GetDataBlob<CargoStorageDB>();
+            transferDB.PaidUpTo = atDateTime;
             EntityCommanding.SetDataBlob(transferDB);
             IsRunning = true;
         }
