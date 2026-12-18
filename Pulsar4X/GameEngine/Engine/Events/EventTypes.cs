@@ -173,5 +173,12 @@ namespace Pulsar4X.Events
         /// <summary>The Thrumbrood learned to grow a jump organ or a reactor organ from a part they ate (<see cref="Pulsar4X.Thrumbrood.ThrumbroodProcessor"/>).</summary>
         ThrumbroodHarvest,
         #endregion
+
+        #region Faction AI (appended so saved ordinals stay put)
+        /// <summary>A computer faction's brain pass and its decisions (<see cref="Pulsar4X.Factions.Ai.FactionAi"/>). Carries the AI faction's id only: the SM log shows it, the player's does not.</summary>
+        FactionAiDecision,
+        /// <summary>A pirate faction appeared (<see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>).</summary>
+        PirateSighted,
+        #endregion
     }
 }

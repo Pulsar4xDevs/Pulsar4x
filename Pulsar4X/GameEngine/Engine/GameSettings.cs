@@ -157,6 +157,12 @@ namespace Pulsar4X.Engine
         public const int DefaultMaxSpawnedFactions = 6;
         public int MaxSpawnedFactions { get; set; } = DefaultMaxSpawnedFactions;
 
+        /// <summary>The faction brain (docs/plans/ai-faction-goals-proposal.md): computer factions decide through player commands.</summary>
+        public bool FactionAiEnabled { get; set; } = true;
+
+        /// <summary>The brain's difficulty: pace, commands a pass and scoring only, never costs or resources (Q2).</summary>
+        public Pulsar4X.Factions.Ai.FactionAiDifficulty FactionAiDifficulty { get; set; } = Pulsar4X.Factions.Ai.FactionAiDifficulty.Normal;
+
         #endregion
 
         #region Geo survey (tiered survey phase 1)
