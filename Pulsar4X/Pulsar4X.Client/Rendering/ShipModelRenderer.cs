@@ -37,11 +37,12 @@ namespace Pulsar4X.Client.Rendering
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>; parts their
-        /// <see cref="ExternalPartColours"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
+        /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
+        /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>).
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
-            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f)
+            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false)
         {
             int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
             if (_sx.Length < corners)
@@ -89,6 +90,9 @@ namespace Pulsar4X.Client.Rendering
             _count = 0;
             for (int k = 0; k < tris; k++)
             {
+                // Shuttlebay rework 1219: the bay doors closed, or open while the ship's shuttles fly (doorsOpen).
+                if (!ShipMapModel.Shown(mesh.Parts[k], doorsOpen))
+                    continue;
                 int a = t[3 * k], b = t[3 * k + 1], c = t[3 * k + 2];
                 // Kept when its corners run clockwise on screen (counter-clockwise seen from outside, with screen Y down).
                 float cross = (_sx[b] - _sx[a]) * (_sy[c] - _sy[a]) - (_sy[b] - _sy[a]) * (_sx[c] - _sx[a]);
@@ -125,7 +129,7 @@ namespace Pulsar4X.Client.Rendering
                     }
                     continue;
                 }
-                if (part == ShipMapModel.Hull)
+                if (ShipMapModel.IsArmour(part))
                     (r, g, bl) = (hr, hg, hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);

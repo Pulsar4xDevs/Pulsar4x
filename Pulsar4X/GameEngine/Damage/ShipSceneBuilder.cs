@@ -206,8 +206,12 @@ public static class ShipSceneBuilder
         var tops = Tops(layout, liveSlots, margin);
         // A station at each end of each open door, so the views' skin can leave its span out.
         tops.AddRange(doors.Select(d => (d.MinX, d.MaxX, 0.0)));
+        // Stations at each hold's ends too, so its box's widening (BoxWidths) runs its whole length.
+        foreach (var d in doors.Where(d => d.Kind == BayDoorKind.CargoRamp).Select(d => d.SlotId).Distinct(StringComparer.Ordinal))
+            if (layout.Find(d) is { } held)
+                tops.Add((held.RectM.MinX, held.RectM.MaxX, 0.0));
         var lozenges = Lozenges(layout, doors, volumes, outlineM, depth, tops, margin);
-        var hull = HullOf(outlineM, depth, tops);
+        var hull = BoxWidths(HullOf(outlineM, depth, tops), layout, lozenges, margin);
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
         RoundBalls(volumes, storedVolumes, liveParts, data);
         ShapeBays(volumes, storedVolumes, lozenges, doors);
@@ -415,8 +419,21 @@ public static class ShipSceneBuilder
     /// </summary>
     internal sealed record Lozenge(string SlotId, double CentreY, double CentreZ, double HalfWidth, double HalfHeight, double K)
     {
-        /// <summary>The lozenge, (Y, Z) ship frame, counter-clockwise from its port point.</summary>
-        public List<Vec2d> Outline() => new()
+        /// <summary>
+        /// Shuttlebay rework 1219: a cargo hold's section is a box (Jon: straight and boxy, flat vertical side walls), its top and
+        /// bottom corners chamfered so it sits in the hull's oval: its sides flat and upright <see cref="SideHalf"/> up and down from its
+        /// middle, then sloping in to its flat top and bottom <see cref="K"/> of its half-width wide. 0 for a shuttlebay's lozenge.
+        /// </summary>
+        public double SideHalf { get; init; }
+
+        /// <summary>The lozenge (or a hold's chamfered box), (Y, Z) ship frame, counter-clockwise from its port side.</summary>
+        public List<Vec2d> Outline() => SideHalf > 0 ? new()
+        {
+            new(CentreY + HalfWidth, CentreZ - SideHalf), new(CentreY + HalfWidth, CentreZ + SideHalf),
+            new(CentreY + K * HalfWidth, CentreZ + HalfHeight), new(CentreY - K * HalfWidth, CentreZ + HalfHeight),
+            new(CentreY - HalfWidth, CentreZ + SideHalf), new(CentreY - HalfWidth, CentreZ - SideHalf),
+            new(CentreY - K * HalfWidth, CentreZ - HalfHeight), new(CentreY + K * HalfWidth, CentreZ - HalfHeight),
+        } : new()
         {
             new(CentreY + HalfWidth, CentreZ), new(CentreY + K * HalfWidth, CentreZ + HalfHeight), new(CentreY - K * HalfWidth, CentreZ + HalfHeight),
             new(CentreY - HalfWidth, CentreZ), new(CentreY - K * HalfWidth, CentreZ - HalfHeight), new(CentreY + K * HalfWidth, CentreZ - HalfHeight),
@@ -438,6 +455,68 @@ public static class ShipSceneBuilder
     /// <summary>The least share of a bay's half-width its lozenge's top and bottom keep, and the most (<see cref="Lozenge.K"/>).</summary>
     public const double LozengeMinFlat = 0.25, LozengeMaxFlat = 0.6;
 
+    /// <summary>A cargo hold's box (<see cref="Lozenge.SideHalf"/>): the least and most share of its half-width its flat top keeps.</summary>
+    public const double BoxMinFlat = 0.55, BoxMaxFlat = 0.9;
+
+    /// <summary>How far a hold's upright side runs past its hatch, up and down, metres.</summary>
+    public const double BoxSideExtraM = 0.3;
+
+    /// <summary>The most a hold's top corners widen the hull past what its upright sides need; past that its flat top narrows.</summary>
+    public const double BoxTopWiden = 1.1;
+
+    /// <summary>
+    /// The hull widened round each hold's box (<see cref="Lozenge.SideHalf"/>) over the hold's length: just enough that the top and
+    /// bottom of its upright sides, with the armour and the bulkhead gap (<paramref name="marginM"/>), lie inside the oval (as
+    /// <see cref="Lozenges"/> fits a lozenge). An upright wall at the plan's edge cannot sit inside an oval that is no wider, so the
+    /// 3D hull is a little wider than the plan there (shuttlebay rework 1219).
+    /// </summary>
+    internal static HullBody3D BoxWidths(HullBody3D hull, ShipLayout layout, List<Lozenge> boxes, double marginM)
+    {
+        double c = Math.Cos(Math.PI / DesignModel3D.Segments) * 0.98;
+        var st = hull.Stations.ToList();
+        for (int b = 0; b < boxes.Count; b++)
+        {
+            var box = boxes[b];
+            if (box.SideHalf <= 0 || layout.Find(box.SlotId) is not { } slot)
+                continue;
+            var r = slot.RectM;
+            double y = Math.Abs(box.CentreY) + box.HalfWidth + marginM;
+            double zSide = Math.Abs(box.CentreZ) + box.SideHalf + marginM;
+            double yTop = Math.Abs(box.CentreY) + box.K * box.HalfWidth + marginM, zTop = Math.Abs(box.CentreZ) + box.HalfHeight + marginM;
+            double k = box.K, high = box.HalfHeight;
+            for (int i = 0; i < st.Count; i++)
+            {
+                if (st[i].XM < r.MinX - 1e-6 || st[i].XM > r.MaxX + 1e-6)
+                    continue;
+                double hh = st[i].HalfHeightM, hw = st[i].HalfWidthM;
+                double room = c * c - (zSide / hh) * (zSide / hh);
+                if (room > 1e-6)
+                    hw = Math.Max(hw, y / Math.Sqrt(room));
+                // The top's corners widen it a little more at most (BoxTopWiden); where the hull is as tall as it may be and that
+                // is not enough, the flat top narrows to BoxMinFlat and then the roof comes down, rather than the hull ballooning.
+                double top = c * c - (zTop / hh) * (zTop / hh);
+                if (top > 1e-6)
+                    hw = Math.Max(hw, Math.Min(BoxTopWiden * hw, yTop / Math.Sqrt(top)));
+                double fits = top > 0 ? (hw * Math.Sqrt(top) - Math.Abs(box.CentreY) - marginM) / box.HalfWidth : 0;
+                if (fits < BoxMinFlat)
+                {
+                    double across = (Math.Abs(box.CentreY) + Math.Min(k, BoxMinFlat) * box.HalfWidth + marginM) / hw;
+                    double roof = c * c > across * across ? hh * Math.Sqrt(c * c - across * across) - Math.Abs(box.CentreZ) - marginM : 0;
+                    if (roof > box.SideHalf)
+                    {
+                        high = Math.Min(high, roof);
+                        fits = BoxMinFlat;
+                    }
+                }
+                k = Math.Min(k, Math.Max(0, fits));
+                st[i] = st[i] with { HalfWidthM = hw };
+            }
+            if (k < box.K || high < box.HalfHeight)
+                boxes[b] = box with { K = k, HalfHeight = high };
+        }
+        return hull with { Stations = st };
+    }
+
     /// <summary>
     /// The lozenge of each part with a door that opens through the armour (job bay-doors-1218, Jon: a bay lozenge-shaped looking
     /// front-on, so its doors are angled with the oval hull rather than flat): as wide as the part's plan, as tall as its solids, its
@@ -457,6 +536,8 @@ public static class ShipSceneBuilder
         double c = Math.Cos(Math.PI / DesignModel3D.Segments) * 0.98;
         foreach (string slotId in doors.Select(d => d.SlotId).Distinct(StringComparer.Ordinal))
         {
+            // Shuttlebay rework 1219: only a shuttlebay is a lozenge; a cargo hold is a box with upright sides as high as its hatch.
+            var hatch = doors.FirstOrDefault(d => d.SlotId == slotId && d.Kind == BayDoorKind.CargoRamp);
             var slot = layout.Find(slotId);
             var solids = volumes.Where(v => v.SlotId == slotId && v.Solid != null).Select(v => v.Solid!).ToList();
             if (slot == null || solids.Count == 0)
@@ -478,6 +559,20 @@ public static class ShipSceneBuilder
             double y0 = Math.Abs(cy) + marginM, z = Math.Abs(cz) + high + marginM;
             double room = c * c - (z / b) * (z / b);
             double k = room > 0 ? (a * Math.Sqrt(room) - y0) / half : double.NegativeInfinity;
+            if (hatch != null)
+            {
+                // A hold: upright sides over its hatch and a little more, chamfered corners; the hull fits round it (BoxWidths).
+                double side = Math.Min(high, (hatch.HeightM ?? BayDoorSpans.CargoDoorHeightM) / 2 + BoxSideExtraM);
+                k = Math.Clamp(k, BoxMinFlat, BoxMaxFlat);
+                if (room <= 0 || (a * Math.Sqrt(room) - y0) / half < BoxMinFlat)
+                {
+                    // Taller there, never past the hull's diameter (depth x 4/π); BoxWidths widens it the rest of the way.
+                    double across = Math.Min(0.97 * c, (y0 + k * half) / a);
+                    tops.Add((r.MinX, r.MaxX, Math.Min(depth * 2 / Math.PI, z / Math.Sqrt(c * c - across * across))));
+                }
+                result.Add(new Lozenge(slotId, cy, cz, half, high, k) { SideHalf = side });
+                continue;
+            }
             k = Math.Min(k, LozengeMaxFlat);
             if (k < LozengeMinFlat)
             {
@@ -519,7 +614,7 @@ public static class ShipSceneBuilder
                 done = solid;
                 bool door = BayDoorSpans.IsDoorZone(v.ZoneId);
                 List<Vec2d>? section = null;
-                if (door)
+                if (door && lozenge.SideHalf <= 0)
                 {
                     int side = solid.CenterM.Y >= lozenge.CentreY ? 1 : -1;
                     section = lozenge.Door(side, solid.WidthM);
@@ -554,7 +649,7 @@ public static class ShipSceneBuilder
     /// <summary>
     /// The opening each open door leaves in the hull's skin (<see cref="HullBody3D.Openings"/>): its span along the ship, round the
     /// side from below its lower edge to above its upper one (the lozenge's flats' ends with the armour and the bulkhead gap round
-    /// them). A door of a part with no lozenge opens over the part's height.
+    /// them). A cargo hold's hatch (no lozenge) opens over its own height in the hold's flat wall.
     /// </summary>
     static List<HullOpening>? Openings(List<BayDoorSpan> doors, List<Lozenge> lozenges, double marginM)
     {
@@ -564,13 +659,25 @@ public static class ShipSceneBuilder
         var openings = new List<HullOpening>();
         foreach (var d in doors)
         {
-            if (!byId.TryGetValue(d.SlotId, out var l))
+            if (d.Kind == BayDoorKind.ShuttleSplit)
+            {
+                if (!byId.TryGetValue(d.SlotId, out var l))
+                    continue;
+                double y = l.CentreY + d.Side * (l.K * l.HalfWidth + marginM);
+                openings.Add(new HullOpening(d.SlotId, d.ZoneId, d.MinX, d.MaxX, d.Side,
+                    new Vec2d(y, l.CentreZ - l.HalfHeight - marginM), new Vec2d(y, l.CentreZ + l.HalfHeight + marginM))
+                {
+                    SplitDoor = true,
+                    Leaves = Math.Max(1, d.Leaves),
+                });
                 continue;
-            double y = l.CentreY + d.Side * (l.K * l.HalfWidth + marginM);
+            }
+            // A cargo hold's hatch (shuttlebay rework 1219): in its flat side wall, its own height about the hold's middle.
+            double half = (d.HeightM ?? BayDoorSpans.CargoDoorHeightM) / 2, wall = d.Side * (d.DoorY + marginM);
             openings.Add(new HullOpening(d.SlotId, d.ZoneId, d.MinX, d.MaxX, d.Side,
-                new Vec2d(y, l.CentreZ - l.HalfHeight - marginM), new Vec2d(y, l.CentreZ + l.HalfHeight + marginM)));
+                new Vec2d(wall, d.CentreZ - half), new Vec2d(wall, d.CentreZ + half)));
         }
-        return openings;
+        return openings.Count > 0 ? openings : null;
     }
 
     /// <summary><paramref name="polygon"/> clipped to the convex counter-clockwise <paramref name="clip"/> (Sutherland-Hodgman).</summary>

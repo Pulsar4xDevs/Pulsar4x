@@ -9,7 +9,27 @@ namespace Pulsar4X.Ships.Layout;
 /// (<see cref="Side"/> +1) or starboard (-1) long side, from <see cref="From"/> to <see cref="To"/> of its length (aft end 0), and
 /// <see cref="Depth"/> of its width deep.
 /// </summary>
-public sealed record BayDoorInput(string ZoneId, int Side, double From, double To, double Depth);
+public sealed record BayDoorInput(string ZoneId, int Side, double From, double To, double Depth)
+{
+    /// <summary>What kind of door (shuttlebay rework 1219): a shuttlebay's split door or a cargo hold's ramp.</summary>
+    public BayDoorKind Kind { get; init; } = BayDoorKind.CargoRamp;
+    /// <summary>The door's height, metres (centred on the part's middle); null: the part's height.</summary>
+    public double? HeightM { get; init; }
+    /// <summary>Door leaves stacked in it, one per deck (each split across its middle for a shuttlebay's); at least 1.</summary>
+    public int Leaves { get; init; } = 1;
+}
+
+/// <summary>
+/// The kinds of bay door (shuttlebay rework 1219, Jon's spec). Both are armour plates, closed and set a little in from the hull's
+/// skin, and open only while the ship's shuttles fly.
+/// </summary>
+public enum BayDoorKind
+{
+    /// <summary>A shuttlebay's door, one per shuttle position: split across its middle, the upper half swings up, the lower down.</summary>
+    ShuttleSplit,
+    /// <summary>A cargo hold's hatch: one plate hinged at its foot that swings down and out like a ramp.</summary>
+    CargoRamp,
+}
 
 /// <summary>
 /// A bay door that opens through the armour (<see cref="BayDoorSpans"/>): slot <see cref="SlotId"/>'s door zone <see cref="ZoneId"/>,
@@ -17,7 +37,17 @@ public sealed record BayDoorInput(string ZoneId, int Side, double From, double T
 /// face is <see cref="DoorY"/> out from the centreline (|Y|), <see cref="DepthM"/> deep; the armour's outer face beside it (where
 /// nearest) is <see cref="ArmourY"/> out.
 /// </summary>
-public sealed record BayDoorSpan(string SlotId, string ZoneId, double MinX, double MaxX, int Side, double DoorY, double DepthM, double ArmourY);
+public sealed record BayDoorSpan(string SlotId, string ZoneId, double MinX, double MaxX, int Side, double DoorY, double DepthM, double ArmourY)
+{
+    /// <summary>The door's kind (<see cref="BayDoorInput.Kind"/>).</summary>
+    public BayDoorKind Kind { get; init; } = BayDoorKind.CargoRamp;
+    /// <summary>The door's height, metres, centred on <see cref="CentreZ"/>; null: its part's height.</summary>
+    public double? HeightM { get; init; }
+    /// <summary>Door leaves stacked in it (<see cref="BayDoorInput.Leaves"/>).</summary>
+    public int Leaves { get; init; } = 1;
+    /// <summary>The middle of the door's height (its part's deck, <see cref="SlotPlacement.ZM"/>), metres.</summary>
+    public double CentreZ { get; init; }
+}
 
 /// <summary>
 /// Bay doors through the armour (job bay-doors-1218): which parts' doors open onto the hull, where the armour is cut for them (in the
@@ -32,11 +62,30 @@ public static class BayDoorSpans
     /// <summary>The id prefix of a door zone.</summary>
     public const string ZonePrefix = "bay-doors";
 
+    /// <summary>How deep a door in a part's wall (<see cref="Pulsar4X.Ships.Shapes.ShapePlacement.SideDoors"/>, a cargo hold's) is, share of its width.</summary>
+    public const double SideDoorDepth = 0.05;
+
     /// <summary>
-    /// Where a door in a part's wall (<see cref="Pulsar4X.Ships.Shapes.ShapePlacement.SideDoors"/>, a cargo hold's) runs along its
-    /// length (aft end 0), and how deep it is (a share of its width), as the shuttlebay's door zones.
+    /// A cargo hold's hatch (shuttlebay rework 1219, Jon: a realistic hatch sized for a shuttle's cargo transfer, matching the
+    /// Standard shuttle's hatch): this wide along the ship and this high, metres, in the middle of each long side; a hold shorter or
+    /// lower than that takes most of its length (<see cref="CargoDoorMaxShare"/>) or its height.
     /// </summary>
-    public const double SideDoorFrom = 0.2, SideDoorTo = 0.8, SideDoorDepth = 0.05;
+    public const double CargoDoorWidthM = 3.6, CargoDoorHeightM = 3.0;
+
+    /// <summary>The most of a hold's length its hatch takes.</summary>
+    public const double CargoDoorMaxShare = 0.8;
+
+    /// <summary>A cargo hold's two hatches, port and starboard, for a hold <paramref name="lengthM"/> long (its own length).</summary>
+    public static List<BayDoorInput> CargoDoors(double lengthM)
+    {
+        double share = lengthM > 0 ? Math.Min(CargoDoorMaxShare, CargoDoorWidthM / lengthM) : CargoDoorMaxShare;
+        double from = 0.5 - share / 2, to = 0.5 + share / 2;
+        return new List<BayDoorInput>
+        {
+            new(ZonePrefix + "-port", 1, from, to, SideDoorDepth) { Kind = BayDoorKind.CargoRamp, HeightM = CargoDoorHeightM },
+            new(ZonePrefix + "-starboard", -1, from, to, SideDoorDepth) { Kind = BayDoorKind.CargoRamp, HeightM = CargoDoorHeightM },
+        };
+    }
 
     /// <summary>How far beyond the bulkhead gap the armour's outer face may be from a door's outer face for the door to open, metres.</summary>
     public const double ReachM = 0.75;
@@ -82,7 +131,13 @@ public static class BayDoorSpans
                 }
                 if (armourY is not { } y || y - doorY > Math.Max(0, bulkheadGapM) + ReachM)
                     continue;
-                spans.Add(new BayDoorSpan(slot.SlotId, door.ZoneId, minX, maxX, side, doorY, door.Depth * r.Width, y));
+                spans.Add(new BayDoorSpan(slot.SlotId, door.ZoneId, minX, maxX, side, doorY, door.Depth * r.Width, y)
+                {
+                    Kind = door.Kind,
+                    HeightM = door.HeightM is { } h ? Math.Min(h, slot.HeightM > 0 ? slot.HeightM : h) : null,
+                    Leaves = Math.Max(1, door.Leaves),
+                    CentreZ = slot.ZM,
+                });
             }
         }
         return spans;

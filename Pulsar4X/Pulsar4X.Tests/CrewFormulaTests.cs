@@ -208,7 +208,7 @@ public class CrewFormulaTests
             Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(16), "was 20,365, then 28, then 21 before the Thermal Sensor T10, then 22 before the four-slider EMaser (crew 5 to 2 a laser)");
             Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(39), "was 20,454, then 51, then 44 before the T10, then 45 before the four-slider EMaser");
             Assert.That(crew["Surveyor"], Is.EqualTo(33), "was 103, then 36, then 32 before the T10");
-            Assert.That(crew["Colony Ship"], Is.EqualTo(37), "was 126, then 43");
+            Assert.That(crew["Colony Ship"], Is.EqualTo(34), "was 126, then 43, then 37 before the shuttlebay rework (4 Standard shuttles: crew 2, was 5)");
         }
     }
 

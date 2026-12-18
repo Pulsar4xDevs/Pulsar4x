@@ -370,7 +370,11 @@ public sealed record CargoShuttleView(
     double TotalKg,
     double RateKgPerSec,
     double OwnRateKgPerSec,
-    double BayVolumeM3) : IComponentView;
+    double BayVolumeM3) : IComponentView
+{
+    /// <summary>Shuttlebay rework 1219: true when the transfer moves only fuel (visiting shuttles hover at a fuel tank, not a cargo hatch).</summary>
+    public bool Fuel { get; init; }
+}
 
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>

@@ -49,7 +49,12 @@ public abstract class SalvageTestBase
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _info = _faction.GetDataBlob<FactionInfoDB>();
-        _design = _info.ShipDesigns["early-ship-design-starship"];
+        // Shuttlebay rework 1219: the stock Starship carries 2 Light shuttles and a bunk for their crew now; these tests start from the
+        // Starship as it was, without them (a bay is added where a test needs one).
+        var starship = _info.ShipDesigns["early-ship-design-starship"];
+        _design = new ShipDesign(_info, "Starship",
+            starship.Components.Where(c => !c.design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>()
+                                           && c.design.UniqueID != "default-design-crew-quarters-1").ToList(), starship.Armor);
         _shuttlebay = _info.ComponentDesigns["default-design-shuttlebay"];
     }
 

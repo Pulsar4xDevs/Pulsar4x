@@ -86,8 +86,9 @@ namespace Pulsar4X.Storage
         /// </summary>
         public double RateAt(double dv_mps)
         {
+            // An unknown delta-v (no usable orbit) blocks nothing, as the old range check (dv > range) let it through.
             if (double.IsNaN(dv_mps))
-                return 0;
+                dv_mps = 0;
             if (TransferBays == null)
                 return dv_mps <= _transferRange ? _transferRate : 0;
             double rate = 0;

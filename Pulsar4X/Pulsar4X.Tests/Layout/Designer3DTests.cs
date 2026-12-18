@@ -704,8 +704,9 @@ public class Designer3DTests
         var design = Stock(name);
         var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
         var bay = design.Layout!.Slots.Single(s => s.ComponentDesignId.Contains("Shuttlebay", StringComparison.OrdinalIgnoreCase));
-        var doors = scene.Geometry3D!.Modules.Where(v => v.SlotId == bay.SlotId && v.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
-        Assert.That(doors.Select(v => v.ZoneId).Distinct().Count(), Is.EqualTo(2), "a door each side");
+        var doors = scene.Geometry3D!.Modules.Where(v => v.SlotId == bay.SlotId && BayDoorSpans.IsDoorZone(v.ZoneId)).ToList();
+        // Shuttlebay rework 1219: a door per shuttle position along the ship on each side (6 Standard: 2 columns).
+        Assert.That(doors.Select(v => v.ZoneId).Distinct().Count(), Is.EqualTo(4), "two door columns each side");
         var outline = design.Layout.ArmorOutlineM.Vertices;
         var style = ShipDesignLayout.StyleFor(design);
         double inset = ShipDesignLayout.HullFor(design, style).ArmorThicknessM + Math.Max(0, style.BulkheadGapM);
@@ -738,9 +739,9 @@ public class Designer3DTests
     }
 
     /// <summary>
-    /// Job bay-doors-1218: a cargo hold against the armour (the Freighter's, the Colony Ship's) opens a door in its wall each side over
-    /// the middle of its length: no armour there in the plan or in 3D, the 3D skin open over it, and the hold a lozenge front-on
-    /// so its sides slope with the hull.
+    /// Job bay-doors-1218: a cargo hold against the armour (the Freighter's, the Colony Ship's) opens a door in its wall each side in
+    /// the middle of its length: no armour there in the plan or in 3D, the 3D skin open over it. Shuttlebay rework 1219: the door is a
+    /// shuttle-sized hatch (3.6 x 3 m) and the hold a straight box.
     /// </summary>
     [TestCase("Freighter")]
     [TestCase("Colony Ship")]
@@ -754,13 +755,28 @@ public class Designer3DTests
         Assert.That(doors.Select(d => d.Side), Is.EquivalentTo(new[] { 1, -1 }), "a door each side");
         foreach (var d in doors)
         {
-            Assert.That(d.MinX, Is.EqualTo(hold.RectM.MinX + BayDoorSpans.SideDoorFrom * hold.RectM.Length).Within(1e-9));
-            Assert.That(d.MaxX, Is.EqualTo(hold.RectM.MinX + BayDoorSpans.SideDoorTo * hold.RectM.Length).Within(1e-9));
+            // Shuttlebay rework 1219: a hatch 3.6 m wide in the middle of the hold, 3 m high, hinged at its foot.
+            Assert.That(d.MaxX - d.MinX, Is.EqualTo(Math.Min(BayDoorSpans.CargoDoorWidthM, BayDoorSpans.CargoDoorMaxShare * hold.RectM.Length)).Within(1e-9));
+            Assert.That((d.MinX + d.MaxX) / 2, Is.EqualTo(hold.RectM.Centre.X).Within(1e-9));
+            Assert.That(d.Kind, Is.EqualTo(BayDoorKind.CargoRamp));
+            Assert.That(d.HeightM, Is.LessThanOrEqualTo(BayDoorSpans.CargoDoorHeightM + 1e-9));
             foreach (var plate in scene.Geometry3D!.Plates.Where(p => p.VerticesM.All(v => d.Side * v.Y > 0)))
                 Assert.That(plate.VerticesM.Max(v => v.X) <= d.MinX + 1e-9 || plate.VerticesM.Min(v => v.X) >= d.MaxX - 1e-9, Is.True, plate.SlotId + " over the door");
             Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == hold.SlotId && o.Side == d.Side), Is.EqualTo(1), "the skin opens over it");
         }
+        // Shuttlebay rework 1219 (Jon): a cargo hold is straight and boxy again, flat side walls, its hatch on a flat face.
+        // Seen front-on: a box, its sides upright and flat over the hatch (only its top and bottom corners chamfered to sit in the oval).
         var wall = scene.Geometry3D!.Modules.First(m => m.SlotId == hold.SlotId && m.ZoneId == "wall").Solid!;
-        Assert.That(wall.Section, Has.Count.EqualTo(6), "a lozenge front-on");
+        Assert.That(wall.Section, Has.Count.EqualTo(8), "a chamfered box, not a six-sided lozenge");
+        double side = wall.Section!.Max(p => p.X);
+        var upright = wall.Section!.Where(p => Math.Abs(p.X - side) < 1e-9).ToList();
+        Assert.That(upright, Has.Count.EqualTo(2), "a flat upright side");
+        Assert.That(upright.Max(p => p.Y) - upright.Min(p => p.Y), Is.GreaterThanOrEqualTo(Math.Min(BayDoorSpans.CargoDoorHeightM, 2 * wall.Section!.Max(p => p.Y)) - 1e-6),
+            "as high as the hatch");
+        foreach (var o in scene.Hull!.Openings!.Where(o => o.SlotId == hold.SlotId))
+        {
+            Assert.That(o.SplitDoor, Is.False, "a single plate hinged at its foot");
+            Assert.That(o.Upper.Y - o.Lower.Y, Is.LessThanOrEqualTo(BayDoorSpans.CargoDoorHeightM + 1e-9), "a hatch, not the whole wall");
+        }
     }
 }

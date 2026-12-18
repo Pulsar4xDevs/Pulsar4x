@@ -107,6 +107,8 @@ namespace Pulsar4X.Client
         IPosition? _shuttlePartner;
         Func<DateTime?>? _clock;
         DateTime? _shuttleSince;
+        // Shuttlebay rework 1219: the partner ship's model and heading, so visiting shuttles hover at its cargo hatch or fuel tank.
+        Func<(ShipMapModel? Model, double? Heading)>? _partnerDock;
 
         /// <summary>
         /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
@@ -117,7 +119,8 @@ namespace Pulsar4X.Client
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
             Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0,
-            CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null) : this(position)
+            CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
+            Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null) : this(position)
         {
             if (shuttles != null && shuttlePartner != null)
             {
@@ -125,6 +128,7 @@ namespace Pulsar4X.Client
                 _shuttlePartner = shuttlePartner;
                 _clock = clock;
                 _shuttleSince = clock?.Invoke();
+                _partnerDock = partnerDock;
             }
             _modelSource = modelSource;
             _light = light;
@@ -251,7 +255,8 @@ namespace Pulsar4X.Client
                 mesh = WithShuttles(mesh, model.ShuttleBays);
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
-                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle));
+                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
+                    doorsOpen: _shuttles != null);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -340,12 +345,22 @@ namespace Pulsar4X.Client
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
             bool lands = view.PartnerPositionId != view.PartnerId;
+            // A partner ship: its docking points (cargo hatch, fuel tank) in this ship's frame.
+            IReadOnlyList<DockingPoint> dock = Array.Empty<DockingPoint>();
+            double relativeHeading = 0;
+            if (!lands && _partnerDock?.Invoke() is { Model: { } partnerModel, Heading: var partnerHeading })
+            {
+                dock = partnerModel.DockingPoints;
+                relativeHeading = (partnerHeading ?? _lastHeading) - _lastHeading;
+            }
             var b = new ModelMeshBuilder();
             b.Add(mesh);
             int added = 0;
             foreach (var bay in bays)
             {
-                int count = CargoShuttle.Count(view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1), bay.VolumeM3);
+                int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
+                if (count == 0)
+                    continue;
                 int trips = CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec);
                 double progress;
                 if (CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg) is { } p)
@@ -356,8 +371,8 @@ namespace Pulsar4X.Client
                     progress = CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
                     trips = 1;
                 }
-                added += CargoShuttle.AddFleet(b, bay, progress, count, trips,
-                    CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM), lands);
+                var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
+                added += CargoShuttle.AddFleet(b, bay, progress, count, trips, target, lands);
             }
             return added > 0 ? b.ToMesh() : mesh;
         }

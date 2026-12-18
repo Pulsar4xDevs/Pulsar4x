@@ -185,6 +185,7 @@ public class ShuttlebayReworkTests
         Assert.That(store.RateAt(400), Is.EqualTo(12));
         Assert.That(store.RateAt(800), Is.EqualTo(2), "only the 1500 m/s bay covers 800 m/s");
         Assert.That(store.RateAt(1600), Is.EqualTo(0));
+        Assert.That(store.RateAt(double.NaN), Is.EqualTo(12), "an unknown delta-v (no usable orbit) blocks nothing, as before");
     }
 
     [Test]
