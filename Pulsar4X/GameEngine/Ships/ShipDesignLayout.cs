@@ -686,6 +686,31 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
+        /// Job solar-panels-1219: the Ship Designer's mount switch. Solar panel <paramref name="slotId"/> (and, with
+        /// <paramref name="mirror"/>, its mirror twin, <see cref="MirrorTwinOf"/>) is mounted ventrally, under the hull, or back on the
+        /// sides (<see cref="ShipDesign.SetVentralSlots"/>); the other panels keep their mounts. False when the design has no layout,
+        /// no such slot, the slot may not mount ventrally, or it is mounted that way already.
+        /// </summary>
+        public static bool MountVentral(ShipDesign design, string slotId, bool ventral, ModDataStore? data, bool mirror = true)
+        {
+            var slot = design.Layout?.Find(slotId);
+            var component = slot != null ? design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design : null;
+            if (slot == null || component == null || slot.Ventral == ventral || !LayoutRules.CanMountVentral(SlotInput(slotId, component, data)))
+                return false;
+            var ids = design.Layout!.Slots.Where(s => s.Ventral).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            string? twin = mirror ? MirrorTwinOf(design.Layout, slotId) : null;
+            foreach (var id in new[] { slotId, twin }.OfType<string>())
+            {
+                if (ventral)
+                    ids.Add(id);
+                else
+                    ids.Remove(id);
+            }
+            design.SetVentralSlots(ids, data);
+            return true;
+        }
+
+        /// <summary>
         /// The arrow-key nudge: slot <paramref name="slotId"/> moves by (<paramref name="dx"/>, <paramref name="dy"/>) metres and is
         /// pinned; with <paramref name="mirror"/> its mirror twin (<see cref="MirrorTwinOf"/>) moves by (dx, -dy) so the pair stays
         /// mirrored. Then the rest are laid out again around them, which wraps the armour round the new spot. No snapping, so a

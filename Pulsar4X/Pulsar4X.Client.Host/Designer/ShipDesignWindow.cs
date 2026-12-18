@@ -693,6 +693,11 @@ namespace Pulsar4X.Client
                         .Where(s => s.Pinned || s.Held)
                         .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held))
                         .ToList();
+                    // Job solar-panels-1219: the solar panels mounted ventrally (always sent: empty mounts every panel on the sides).
+                    var ventral = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
+                        .Where(s => s.Ventral)
+                        .Select(s => s.SlotId)
+                        .ToList();
                     string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign).Id;
                     // Always sent: rules with nothing set clear the design's overrides.
                     var layoutRules = _workingDesign?.LayoutStyleOverrides is { } overrides
@@ -711,7 +716,8 @@ namespace Pulsar4X.Client
                         layoutStyleId,
                         pins,
                         layoutRules,
-                        _workingDesign?.SupportMaterialId),
+                        _workingDesign?.SupportMaterialId,
+                        ventral),
                         result =>
                         {
                             if (!result.Accepted)

@@ -68,7 +68,7 @@ public static class VentralMounts
         double spacing = Math.Max(0, settings.MountSpacingM);
         var placed = new List<SlotPlacement>();
 
-        SlotPlacement Placement(LayoutSlotInput input, RectM rect, int rotation, bool kept)
+        SlotPlacement Placement(LayoutSlotInput input, RectM rect, int rotation, double tilt, bool kept)
         {
             var (_, _, height) = LayoutRules.OwnSize(input);
             return new SlotPlacement
@@ -77,6 +77,7 @@ public static class VentralMounts
                 ComponentDesignId = input.ComponentDesignId,
                 RectM = rect,
                 RotationDeg = rotation,
+                TiltDeg = tilt,
                 Side = SlotSide.Outside,
                 Pinned = input.Pinned,
                 Held = input.Held && !input.Pinned && kept,
@@ -94,12 +95,12 @@ public static class VentralMounts
             {
                 if (input.PinnedPlacement is { } pin)
                 {
-                    placed.Add(Placement(input, pin.RectM, pin.RotationDeg, true));
+                    placed.Add(Placement(input, pin.RectM, pin.RotationDeg, pin.TiltDeg, true));
                     continue;
                 }
                 if (before is { Ventral: true })
                 {
-                    placed.Add(Placement(input, before.RectM, before.RotationDeg, true));
+                    placed.Add(Placement(input, before.RectM, before.RotationDeg, before.TiltDeg, true));
                     continue;
                 }
             }
@@ -136,9 +137,9 @@ public static class VentralMounts
             double? at = xs.Cast<double?>().FirstOrDefault(x => At(x!.Value) is var r && Clear(r) && r.All(q => UnderHull(outline, q)))
                          ?? xs.Cast<double?>().FirstOrDefault(x => Clear(At(x!.Value)));
             var rects = At(at ?? box.Centre.X);
-            placed.Add(Placement(port, rects[0], 0, false));
+            placed.Add(Placement(port, rects[0], 0, 0, false));
             if (starboard != null)
-                placed.Add(Placement(starboard, rects[1], 180, false));
+                placed.Add(Placement(starboard, rects[1], 180, 0, false));
         }
 
         return layout with { Slots = layout.Slots.Concat(placed).OrderBy(s => s.SlotId, StringComparer.Ordinal).ToList() };
