@@ -36,17 +36,6 @@ public class VisualFitUiTests
     }
 
     [Test]
-    public void ShipDesigner_PanelShares_FavourStatistics_WhenNarrow_AndNeverOverflow()
-    {
-        var narrow = ShipDesignWindow.DesignerColumnShares(830f);
-        Assert.That(narrow.Z, Is.GreaterThan(narrow.X).And.GreaterThan(narrow.Y));
-        Assert.That(narrow.X + narrow.Y + narrow.Z, Is.LessThanOrEqualTo(1.0f + 1e-6f));
-        var wide = ShipDesignWindow.DesignerColumnShares(1200f);
-        Assert.That(wide.X, Is.EqualTo(wide.Z));
-        Assert.That(wide.X + wide.Y + wide.Z, Is.LessThanOrEqualTo(1.0f + 1e-6f));
-    }
-
-    [Test]
     public void ShipDesigner_OnABigScreen_KeepsItsPreferredSize()
         => Assert.That(ShipDesignWindow.FitDesignerSize(new Vector2(2560, 1440), 256), Is.EqualTo(new Vector2(1350, 825)));
 

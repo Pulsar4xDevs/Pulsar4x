@@ -368,13 +368,13 @@ namespace Pulsar4X.Client
             return edited;
         }
 
-        // The pieces of the editor, for the designer's screen layouts (ShipDesignWindow.ScreenLayout). DisplayToolbar comes first
-        // each frame: it refreshes the check. The rest draw only when the design has a layout.
+        // The pieces of the editor, for the Ship Design window's layout (view in the middle, tabs at the sides). DisplayToolbar comes
+        // first each frame: it refreshes the check. The rest draw only when the design has a layout.
 
         /// <summary>
         /// The view's toolbar (2D/3D, style, Auto-Layout, Reset Pins, zoom), wrapping to a new line when the width runs out.
-        /// <paramref name="compact"/> leaves out Rules and Expand, for screen layouts that show the rules in a tab and give the view
-        /// its room already. True when the layout was edited.
+        /// <paramref name="compact"/> leaves out Rules and Expand, for the Ship Design window, which shows the rules in a tab and gives
+        /// the view its room already. True when the layout was edited.
         /// </summary>
         public bool DisplayToolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, bool compact)
         {
