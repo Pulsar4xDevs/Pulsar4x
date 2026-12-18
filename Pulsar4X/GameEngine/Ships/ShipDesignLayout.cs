@@ -248,13 +248,22 @@ namespace Pulsar4X.Ships
             };
         }
 
-        /// <summary>The door zones of <paramref name="shape"/> (ids starting "bay-doors", on its port or starboard side), or null.</summary>
+        /// <summary>
+        /// The doors of <paramref name="shape"/>: its door zones (ids starting "bay-doors", on its port or starboard side), or, with
+        /// none and <see cref="ShapePlacement.SideDoors"/>, one each side in its wall (<see cref="BayDoorSpans.SideDoorFrom"/> to
+        /// <see cref="BayDoorSpans.SideDoorTo"/> of its length); null when it has none.
+        /// </summary>
         public static IReadOnlyList<BayDoorInput>? BayDoorsOf(ComponentShapeSpec shape)
         {
             var doors = shape.Zones
                 .Where(z => BayDoorSpans.IsDoorZone(z.Id) && z.Side is ShapeSide.Port or ShapeSide.Starboard && z.W > 0)
                 .Select(z => new BayDoorInput(z.Id, z.Side == ShapeSide.Port ? 1 : -1, z.X, z.X + z.W, z.H))
                 .ToList();
+            if (doors.Count == 0 && shape.Placement.SideDoors)
+            {
+                doors.Add(new BayDoorInput(BayDoorSpans.ZonePrefix + "-port", 1, BayDoorSpans.SideDoorFrom, BayDoorSpans.SideDoorTo, BayDoorSpans.SideDoorDepth));
+                doors.Add(new BayDoorInput(BayDoorSpans.ZonePrefix + "-starboard", -1, BayDoorSpans.SideDoorFrom, BayDoorSpans.SideDoorTo, BayDoorSpans.SideDoorDepth));
+            }
             return doors.Count > 0 ? doors : null;
         }
 

@@ -236,14 +236,13 @@ public class BayDoorsDesignerTests
         {
             var (hw, _) = ShipSceneBuilder.HullHalvesAt(scene.Hull!, (d.MinX + d.MaxX) / 2);
             Assert.That(hw, Is.EqualTo(d.ArmourY).Within(1e-6), d.ZoneId + ": the hull's skin at the door is the plan armour's outer face");
-            // A door too light to weigh a whole kilogram (the 10 kg Cargo Hold 1000m^3's) has no block of its own: the bay's sloping
-            // side shows in the opening.
+            // A cargo hold's door is its wall (ShapePlacement.SideDoors): the hold's sloping side shows in the opening.
             var leaf = solids.FirstOrDefault(m => m.ZoneId == d.ZoneId)?.Solid;
             if (leaf == null)
             {
                 var component = design.Components.Select(c => c.design).First(c => c.UniqueID == slot.ComponentDesignId);
-                var masses = Pulsar4X.Ships.Shapes.ZoneMassNormalizer.Normalize(ShipDesignLayout.ShapeOf(component, data), component.ResourceCosts).Zones;
-                Assert.That(masses.Single(z => z.Zone.Id == d.ZoneId).Total, Is.Zero, d.ZoneId + " has no solid only when it has no mass");
+                var shape = ShipDesignLayout.ShapeOf(component, data);
+                Assert.That(shape.Placement.SideDoors && shape.Zones.All(z => z.Id != d.ZoneId), Is.True, d.ZoneId + ": only a door in the wall has no solid");
                 continue;
             }
             Assert.That(leaf.Section, Is.Not.Null, d.ZoneId + " slopes with the lozenge");
@@ -347,7 +346,7 @@ public class BayDoorsDesignerTests
             Assert.That(tris.Count(t => Beside(Centroid(t)) && Math.Abs(Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) - o.MaxXM) < 1e-6), Is.GreaterThan(0), "skin fore of it");
             // Above and below the opening the skin goes on over the bay.
             Assert.That(tris.Count(t => { var c = Centroid(t); return c.X > o.MinXM && c.X < o.MaxXM && o.Side * c.Y > 0 && c.Z > o.Upper.Y; }), Is.GreaterThan(0), "skin above it");
-            // In it, the door (or, a door too light to have a block, the bay's own sloping side).
+            // In it, the door (or, a cargo hold's door in its wall, the hold's own sloping side).
             var shaped = model.Modules.Single(m => m.SlotId == o.SlotId).Solids!.Where(s => s.Solid.Section != null).ToList();
             Assert.That(shaped.Any(s => s.Solid.CenterM.X - s.Solid.LengthM / 2 < o.MaxXM && s.Solid.CenterM.X + s.Solid.LengthM / 2 > o.MinXM
                                         && s.Solid.Section!.Max(p => p.X) > 0), Is.True, "the door is in the opening");

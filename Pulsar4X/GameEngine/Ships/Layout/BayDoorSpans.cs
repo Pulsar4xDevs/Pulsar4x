@@ -32,6 +32,12 @@ public static class BayDoorSpans
     /// <summary>The id prefix of a door zone.</summary>
     public const string ZonePrefix = "bay-doors";
 
+    /// <summary>
+    /// Where a door in a part's wall (<see cref="Pulsar4X.Ships.Shapes.ShapePlacement.SideDoors"/>, a cargo hold's) runs along its
+    /// length (aft end 0), and how deep it is (a share of its width), as the shuttlebay's door zones.
+    /// </summary>
+    public const double SideDoorFrom = 0.2, SideDoorTo = 0.8, SideDoorDepth = 0.05;
+
     /// <summary>How far beyond the bulkhead gap the armour's outer face may be from a door's outer face for the door to open, metres.</summary>
     public const double ReachM = 0.75;
 

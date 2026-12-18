@@ -696,16 +696,14 @@ public class Designer3DTests
     /// <summary>
     /// Jon's answer: a shuttlebay's doors cut through the armour. Over each door's span on its side there is no armour, in the plan
     /// or in 3D (the edge stands in pieces either side); the door, at its own shape, stands in that gap.
-    /// <para>Job bay-doors-1218: a cargo hold against the armour opens its doors through it the same way.</para>
     /// </summary>
-    [TestCase("Freighter", "Shuttlebay")]
-    [TestCase("Tanker", "Shuttlebay")]
-    [TestCase("Freighter", "cargo-hold")]
-    public void ShuttlebayDoors_CutThroughTheArmour(string name, string part)
+    [TestCase("Freighter")]
+    [TestCase("Tanker")]
+    public void ShuttlebayDoors_CutThroughTheArmour(string name)
     {
         var design = Stock(name);
         var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
-        var bay = design.Layout!.Slots.Single(s => s.ComponentDesignId.Contains(part, StringComparison.OrdinalIgnoreCase));
+        var bay = design.Layout!.Slots.Single(s => s.ComponentDesignId.Contains("Shuttlebay", StringComparison.OrdinalIgnoreCase));
         var doors = scene.Geometry3D!.Modules.Where(v => v.SlotId == bay.SlotId && v.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
         Assert.That(doors.Select(v => v.ZoneId).Distinct().Count(), Is.EqualTo(2), "a door each side");
         var outline = design.Layout.ArmorOutlineM.Vertices;
@@ -737,5 +735,32 @@ public class Designer3DTests
                     Assert.That(block.BoundsM.MaxX <= x0 + 1e-9 || block.BoundsM.X >= x1 - 1e-9, Is.True, block.SlotId + " over the door in the plan");
             }
         }
+    }
+
+    /// <summary>
+    /// Job bay-doors-1218: a cargo hold against the armour (the Freighter's, the Colony Ship's) opens a door in its wall each side over
+    /// the middle of its length: no armour there in the plan or in 3D, the 3D skin open over it, and the hold a lozenge front-on
+    /// so its sides slope with the hull.
+    /// </summary>
+    [TestCase("Freighter")]
+    [TestCase("Colony Ship")]
+    public void CargoHoldDoors_CutThroughTheArmour(string name)
+    {
+        var design = Stock(name);
+        var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
+        var hold = design.Layout!.Slots.First(s => s.ComponentDesignId.Contains("cargo-hold", StringComparison.OrdinalIgnoreCase));
+        var doors = BayDoorSpans.Of(design.Layout, ShipDesignLayout.SlotInputs(design, _store), ShipDesignLayout.StyleFor(design).BulkheadGapM)
+            .Where(d => d.SlotId == hold.SlotId).ToList();
+        Assert.That(doors.Select(d => d.Side), Is.EquivalentTo(new[] { 1, -1 }), "a door each side");
+        foreach (var d in doors)
+        {
+            Assert.That(d.MinX, Is.EqualTo(hold.RectM.MinX + BayDoorSpans.SideDoorFrom * hold.RectM.Length).Within(1e-9));
+            Assert.That(d.MaxX, Is.EqualTo(hold.RectM.MinX + BayDoorSpans.SideDoorTo * hold.RectM.Length).Within(1e-9));
+            foreach (var plate in scene.Geometry3D!.Plates.Where(p => p.VerticesM.All(v => d.Side * v.Y > 0)))
+                Assert.That(plate.VerticesM.Max(v => v.X) <= d.MinX + 1e-9 || plate.VerticesM.Min(v => v.X) >= d.MaxX - 1e-9, Is.True, plate.SlotId + " over the door");
+            Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == hold.SlotId && o.Side == d.Side), Is.EqualTo(1), "the skin opens over it");
+        }
+        var wall = scene.Geometry3D!.Modules.First(m => m.SlotId == hold.SlotId && m.ZoneId == "wall").Solid!;
+        Assert.That(wall.Section, Has.Count.EqualTo(6), "a lozenge front-on");
     }
 }

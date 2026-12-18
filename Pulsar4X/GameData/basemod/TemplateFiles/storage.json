@@ -282,7 +282,8 @@
         "Placement": {
           "Exposure": "Internal",
           "Faces": "None",
-          "ClearArcDeg": 0
+          "ClearArcDeg": 0,
+          "SideDoors": true
         },
         "Form": "Column",
         "Zones": [
@@ -323,34 +324,6 @@
             "H": 0.9,
             "Resources": {},
             "Contents": "cargo"
-          },
-          {
-            "Id": "bay-doors-port",
-            "Side": "Port",
-            "Op": "rect",
-            "X": 0.2,
-            "W": 0.6,
-            "H": 0.05,
-            "Resources": {
-              "titanium": 0.5,
-              "aluminium": 0.15,
-              "plastic": 0.15
-            },
-            "Bond": "Bolted"
-          },
-          {
-            "Id": "bay-doors-starboard",
-            "Side": "Starboard",
-            "Op": "rect",
-            "X": 0.2,
-            "W": 0.6,
-            "H": 0.05,
-            "Resources": {
-              "titanium": 0.5,
-              "aluminium": 0.15,
-              "plastic": 0.15
-            },
-            "Bond": "Bolted"
           }
         ],
         "Hardpoints": [

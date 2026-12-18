@@ -110,6 +110,14 @@ namespace Pulsar4X.Ships.Shapes
         /// hull on both sides (a shuttlebay with a door each side). Its length follows from its volume.
         /// </summary>
         public bool SpansBeam { get; set; }
+
+        /// <summary>
+        /// Job bay-doors-1218: an internal component that opens a door through the armour on each long side where it meets it (a
+        /// cargo hold), its own wall the door, over the middle of its length (<see cref="Pulsar4X.Ships.Layout.BayDoorSpans.SideDoorFrom"/>
+        /// to <see cref="Pulsar4X.Ships.Layout.BayDoorSpans.SideDoorTo"/>). A component with door zones of its own (ids starting
+        /// "bay-doors", a shuttlebay's) has those instead.
+        /// </summary>
+        public bool SideDoors { get; set; }
     }
 
     /// <summary>Envelope side a zone is anchored to. Center zones sit on the centreline.</summary>
