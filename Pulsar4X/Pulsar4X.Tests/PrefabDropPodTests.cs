@@ -1,0 +1,344 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Factories;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Modding;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Prefab drop pods 1219: every prefab facility is packed as drop pods (<see cref="DropPodAtb"/>), which a ship in low orbit drops one
+/// way down onto a colony with no Spaceport and no drop shuttles: aerobraking onto Mars, retro-landing onto Luna and Ceres. Other cargo
+/// keeps the ordinary rules, and nothing is lifted off Mars without a Spaceport. Heavier prefabs come down as more pods.
+/// </summary>
+[TestFixture]
+public class PrefabDropPodTests
+{
+    Game _game = null!;
+    ModDataStore _store = null!;
+    Entity _faction = null!;
+    int _designs;
+    StarSystem? _sol;
+
+    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+
+    static readonly string[] PrefabTemplates =
+    {
+        "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "infrastructure", "local-construction", "warehouse-facility",
+    };
+
+    static readonly string[] NotPrefabs = { "asteroid-miner", "fuel-tank", "ship-construction", "refinery-site", "factory-site", "farm-site", "cargo-Shuttlebay" };
+
+    static readonly TestCargoItem Goods = new() { ID = 9101, UniqueID = "pod-goods", Name = "Goods", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0.001 };
+
+    [SetUp]
+    public void SetUp()
+    {
+        _store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
+        _game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
+        _game.Settings.EnforceSingleThread = true;
+        _faction = FactionFactory.CreateBasicFaction(_game, "Pods", "POD", 0);
+        _faction.FactionOwnerID = _faction.Id;
+        _sol = null;
+    }
+
+    ComponentDesign Design(string templateId, params (string Key, double Value)[] properties)
+    {
+        Data.Unlock(templateId);
+        var blueprint = new ComponentDesignBlueprint
+        {
+            UniqueID = "pod-test-" + (++_designs),
+            Name = templateId == "planetary-spaceport-crate" ? "Prefab Spaceport" : "Test " + templateId,
+            TemplateId = templateId,
+            Properties = properties.Select(p => new ComponentDesignBlueprint.Property { Key = p.Key, Value = new JValue(p.Value) }).ToList(),
+        };
+        ComponentDesigner.StartResearched = true;
+        try { return ComponentDesignFromJson.Create(_faction, Data, blueprint); }
+        finally { ComponentDesigner.StartResearched = false; }
+    }
+
+    ComponentDesign PrefabSpaceport() => Design("planetary-spaceport-crate", ("Cargo Transfer Rate", 10), ("Transfer Range", 7000));
+
+    StarSystem Sol()
+    {
+        if (_sol != null)
+            return _sol;
+        StarSystemFactory.LoadFromBlueprint(_game, _store.Systems["system-sol"]);
+        return _sol = _game.Systems.Single(s => s.ID == "system-sol");
+    }
+
+    static Entity Body(StarSystem sol, string name) => NameLookup.GetFirstEntityWithName(sol, name);
+
+    /// <summary>The stock freighter's shuttlebay: the Cargo Shuttlebay at its defaults (one Standard shuttle, 1,500 m/s).</summary>
+    (double Rate, double Range) StandardBay()
+    {
+        var bay = Design("cargo-Shuttlebay").GetAttribute<CargoTransferAtb>();
+        Assert.That(bay.OneWayDown, Is.False);
+        return (bay.TransferRate_kgs, bay.TransferRange_ms);
+    }
+
+    /// <summary>
+    /// A bare colony (no installations, a warehouse with no stores: nowhere to put cargo) on <paramref name="bodyName"/> and a freighter
+    /// in a circular orbit <paramref name="altitude_m"/> up with the stock Standard shuttlebay and a hold.
+    /// </summary>
+    (Entity colony, Entity ship) BareColonyAndFreighter(string bodyName, double altitude_m, bool colonyWarehouse = false)
+    {
+        var sol = Sol();
+        var body = Body(sol, bodyName);
+        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+
+        var colony = Entity.Create();
+        var ground = colonyWarehouse ? new CargoStorageDB("general-storage", 1e6) : new CargoStorageDB();
+        sol.AddEntity(colony, new BaseDataBlob[]
+        {
+            new ColonyInfoDB(new Dictionary<int, long>(), body), ground, new PositionDB(new Vector3(radius, 0, 0), body),
+            new NameDB(bodyName + " Outpost"), new ComponentInstancesDB(), new MassVolumeDB(),
+        });
+        colony.FactionOwnerID = _faction.Id;
+
+        var ship = Entity.Create();
+        var hold = new CargoStorageDB("general-storage", 1e6);
+        hold.SetTransferBays(new List<(double, double)> { StandardBay() });
+        sol.AddEntity(ship, new BaseDataBlob[]
+        {
+            hold, new PositionDB(new Vector3(radius + altitude_m, 0, 0), body), new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"),
+        });
+        ship.FactionOwnerID = _faction.Id;
+        hold.AddCargoByUnit(Goods, 1000);
+        return (colony, ship);
+    }
+
+    static ComponentInstance Load(Entity entity, ComponentDesign design)
+    {
+        var crate = new ComponentInstance(design);
+        Assert.That(entity.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1), "the crate fits in the hold");
+        return crate;
+    }
+
+    static void RunTransfer(Entity primary, Entity secondary, List<(ICargoable, long)> items, int seconds, int step = 60)
+    {
+        var data = new CargoTransferDataDB(primary, secondary, items);
+        foreach (var end in new[] { primary, secondary })
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        var processor = new CargoTransferProcessor();
+        for (int t = 0; t < seconds; t += step)
+        {
+            processor.ProcessEntity(primary.GetDataBlob<CargoTransferDB>(), step);
+            processor.ProcessEntity(secondary.GetDataBlob<CargoTransferDB>(), step);
+        }
+    }
+
+    static bool Installed(Entity colony, ComponentDesign design)
+        => colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.TryGetValue(design.UniqueID, out var list) && list.Count > 0;
+
+    // ---- task 1: the flag ----
+
+    [Test]
+    public void EveryPrefabFacility_IsADropPod_AndNothingElse()
+    {
+        foreach (var id in PrefabTemplates)
+        {
+            var design = Design(id);
+            Assert.That(design.HasAttribute<DropPodAtb>(), id);
+            Assert.That(DropPods.IsDropPod(design), id);
+            Assert.That(DropPods.IsDropPod(new ComponentInstance(design)), id + " as cargo");
+            Assert.That(design.Description, Does.Contain("Drop pods"), id + " says so");
+            Assert.That(DropPods.PodsPerUnit(design), Is.GreaterThanOrEqualTo(1), id);
+        }
+        foreach (var id in NotPrefabs)
+        {
+            if (!Data.LockedComponentTemplates.ContainsKey(id) && !Data.ComponentTemplates.ContainsKey(id))
+                continue;
+            Assert.That(Design(id).HasAttribute<DropPodAtb>(), Is.False, id);
+        }
+        Assert.That(DropPods.IsDropPod(Goods), Is.False);
+        Assert.That(DropPods.PodsPerUnit(Goods), Is.EqualTo(0));
+    }
+
+    // ---- task 4: pods by mass ----
+
+    [Test]
+    public void PodCount_ScalesWithMass()
+    {
+        var infrastructure = Design("infrastructure");
+        var port = PrefabSpaceport();
+        var office = Design("local-construction", ("Level", 3));
+        var bigMine = Design("automine", ("Size", 50));
+        Assert.That(infrastructure.MassPerUnit, Is.EqualTo(400));
+        Assert.That(DropPods.PodsPerUnit(infrastructure), Is.EqualTo(1), "a 400 kg crate: one pod");
+        Assert.That(DropPods.PodsPerUnit(port), Is.InRange(1, 2), $"the stock Prefab Spaceport, {port.MassPerUnit} kg");
+        Assert.That(DropPods.PodsPerUnit(office), Is.EqualTo((int)Math.Ceiling(office.MassPerUnit / DropPods.DefaultKgPerPod)), $"{office.MassPerUnit} kg");
+        Assert.That(DropPods.PodsPerUnit(office), Is.GreaterThan(DropPods.PodsPerUnit(port)));
+        Assert.That(DropPods.PodsPerUnit(bigMine), Is.EqualTo(DropPods.DefaultMaxPods), $"a {bigMine.MassPerUnit} kg mine: capped");
+
+        var atb = new DropPodAtb(750, 12);
+        Assert.That(atb.PodsFor(750), Is.EqualTo(1));
+        Assert.That(atb.PodsFor(751), Is.EqualTo(2));
+        Assert.That(atb.PodsFor(1_000_000), Is.EqualTo(12));
+    }
+
+    // ---- task 2: down onto a bare colony ----
+
+    [Test]
+    public void PrefabSpaceport_DropsFromAStockFreighter_InLowMarsOrbit_OntoABareMarsColony()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var leg = SurfaceLaunch.LegOf(ship, colony);
+        Assert.That(leg.Atmosphere, Is.True);
+        Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(0), "Standard shuttles do not reach the ground of Mars");
+        Assert.That(SurfaceLaunch.BlockedReason(ship, colony, _faction.Id), Is.Not.Null, "ordinary cargo is blocked");
+        Assert.That(DropPods.CanDrop(ship, colony), "drop pods aerobrake");
+        Assert.That(DropPods.Rate(ship, colony), Is.EqualTo(StandardBay().Rate).Within(1e-9), "pushed out at the ship's own rate");
+
+        var port = PrefabSpaceport();
+        var crate = Load(ship, port);
+        string blocked = SurfaceLaunch.BlockedReason(ship, colony, _faction.Id)!;
+        Assert.That(DropPods.TransferRejection(ship, colony, new ICargoable[] { crate }, blocked, _faction.Id), Is.Null, "the command takes it");
+
+        RunTransfer(ship, colony, new List<(ICargoable, long)> { (crate, -1) }, seconds: 3600);
+        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(0), "out of the hold");
+        Assert.That(Installed(colony, port), "with no warehouse it set itself up on the colony");
+        Assert.That(colony.TryGetDataBlob<DropPodLandingsDB>(out var landings));
+        var landing = landings.Landings.Single();
+        Assert.That(landing.Atmosphere, Is.True);
+        Assert.That(landing.Deployed, Is.True);
+        Assert.That(landing.Pods, Is.EqualTo(DropPods.PodsPerUnit(port)));
+        Assert.That(landing.Name, Is.EqualTo("Prefab Spaceport"));
+        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.GreaterThan(0), "and now the colony's own Spaceport lifts cargo to orbit");
+    }
+
+    [Test]
+    public void DropPods_LandInTheColonysWarehouse_WhenThereIsRoom()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000, colonyWarehouse: true);
+        var infrastructure = Design("infrastructure");
+        var crates = Enumerable.Range(0, 3).Select(_ => Load(ship, infrastructure)).ToList();
+        RunTransfer(ship, colony, crates.Select(c => ((ICargoable)c, -1L)).ToList(), seconds: 3600);
+        Assert.That(crates.Sum(c => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(c, false)), Is.EqualTo(3));
+        Assert.That(Installed(colony, infrastructure), Is.False);
+        Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Sum(l => l.Units), Is.EqualTo(3));
+    }
+
+    [TestCase("Luna", 100_000)]
+    [TestCase("Ceres", 100_000)]
+    public void PrefabSpaceport_RetroLandsOnABareAirlessColony_FromLowOrbit(string body, double altitude)
+    {
+        var (colony, ship) = BareColonyAndFreighter(body, altitude);
+        var leg = SurfaceLaunch.LegOf(ship, colony);
+        Assert.That(leg.Atmosphere, Is.False);
+        Assert.That(leg.Dv_mps, Is.LessThanOrEqualTo(DropPods.MaxRetroLandingDv_mps), $"{leg.Dv_mps:0} m/s from low orbit");
+        Assert.That(DropPods.CanDrop(ship, colony));
+
+        var port = PrefabSpaceport();
+        var crate = Load(ship, port);
+        bool shuttlesReach = SurfaceLaunch.Rate(ship, colony) > 0;
+        RunTransfer(ship, colony, new List<(ICargoable, long)> { (crate, -1) }, seconds: 3600);
+        Assert.That(Installed(colony, port));
+        if (shuttlesReach)
+            Assert.That(colony.HasDataBlob<DropPodLandingsDB>(), Is.False, "Ceres: the ship's own shuttles land it, the better way; no drop");
+        else
+            Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Single().Atmosphere, Is.False, "retro-rockets");
+    }
+
+    [Test]
+    public void Luna_StandardShuttles_AlreadyFallShort_SoTheDropIsTheWayDown()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Luna", 100_000);
+        Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(0));
+        Assert.That(SurfaceLaunch.BlockedReason(ship, colony, _faction.Id), Does.Contain("Out of shuttle range"));
+        Assert.That(DropPods.Rate(ship, colony), Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void OrdinaryCargo_IsStillBlocked_DownOntoBareMars_AndMixedCargoIsRefused()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000, colonyWarehouse: true);
+        string blocked = SurfaceLaunch.BlockedReason(ship, colony, _faction.Id)!;
+        Assert.That(blocked, Does.Contain("drop shuttles"));
+        Assert.That(DropPods.TransferRejection(ship, colony, new ICargoable[] { Goods }, blocked, _faction.Id), Is.EqualTo(blocked));
+
+        var crate = Load(ship, PrefabSpaceport());
+        var mixed = DropPods.TransferRejection(ship, colony, new ICargoable[] { crate, Goods }, blocked, _faction.Id);
+        Assert.That(mixed, Does.StartWith("Only drop pods"));
+        Assert.That(mixed, Does.Contain("Goods"));
+
+        // Through the processor too: goods never land, the pod does.
+        RunTransfer(ship, colony, new List<(ICargoable, long)> { (Goods, -100), (crate, -1) }, seconds: 3600);
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(Goods, false), Is.EqualTo(0), "goods stay up");
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1), "the pod is down");
+    }
+
+    [Test]
+    public void DropPods_CannotBeLiftedOffMars_WithoutASpaceport()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000, colonyWarehouse: true);
+        var crate = Load(colony, PrefabSpaceport());
+        string blocked = SurfaceLaunch.BlockedReason(colony, ship, _faction.Id)!;
+        Assert.That(blocked, Does.StartWith("Build a Spaceport"));
+        Assert.That(DropPods.TransferRejection(colony, ship, new ICargoable[] { crate }, blocked, _faction.Id), Is.EqualTo(blocked));
+        Assert.That(DropPods.Rate(colony, ship), Is.EqualTo(0));
+
+        RunTransfer(colony, ship, new List<(ICargoable, long)> { (crate, -1) }, seconds: 3600);
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, true), Is.EqualTo(1), "still on the ground (held for the transfer)");
+        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ABodyTooBigToRetroLandOn_AndWithNoAir_SaysBuildASpaceport()
+    {
+        var sol = Sol();
+        var mercury = Body(sol, "Mercury");
+        Assume.That(SurfaceLaunch.HasAtmosphere(mercury), Is.False);
+        var (colony, ship) = BareColonyAndFreighter("Mercury", 200_000);
+        Assert.That(DropPods.CanDrop(ship, colony), Is.False);
+        Assert.That(DropPods.WhyNot(ship, colony, _faction.Id), Does.Contain("Build a Spaceport"));
+        var crate = Load(ship, PrefabSpaceport());
+        string blocked = SurfaceLaunch.BlockedReason(ship, colony, _faction.Id)!;
+        Assert.That(DropPods.TransferRejection(ship, colony, new ICargoable[] { crate }, blocked, _faction.Id), Does.StartWith("Drop pods cannot land"));
+    }
+
+    [Test]
+    public void ShipToShip_DropPodsChangeNothing()
+    {
+        var (_, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var (_, other) = BareColonyAndFreighter("Mars", 300_000);
+        Assert.That(DropPods.CanDrop(ship, other), Is.False);
+        Assert.That(DropPods.Rate(ship, other), Is.EqualTo(SurfaceLaunch.Rate(ship, other)));
+    }
+
+    [Test]
+    public void AHeavyPrefab_MovesWholeAtTheEjectionRate_OverSeveralPasses()
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var office = Design("local-construction", ("Level", 3));
+        var crate = Load(ship, office);
+        double rate = DropPods.Rate(ship, colony);
+        int needed = (int)Math.Ceiling(office.MassPerUnit / rate / 60.0) * 60;
+        RunTransfer(ship, colony, new List<(ICargoable, long)> { (crate, -1) }, seconds: needed - 120);
+        Assert.That(Installed(colony, office), Is.False, "not before its time");
+        ship.GetDataBlob<CargoTransferDB>();
+        var processor = new CargoTransferProcessor();
+        for (int i = 0; i < 4; i++)
+        {
+            processor.ProcessEntity(ship.GetDataBlob<CargoTransferDB>(), 60);
+            processor.ProcessEntity(colony.GetDataBlob<CargoTransferDB>(), 60);
+        }
+        Assert.That(Installed(colony, office), $"{office.MassPerUnit} kg at {rate:0.##} kg/s");
+        Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Single().Pods, Is.EqualTo(DropPods.PodsPerUnit(office)));
+    }
+}
