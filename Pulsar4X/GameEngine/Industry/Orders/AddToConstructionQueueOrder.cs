@@ -104,7 +104,7 @@ public class AddToConstructionQueueOrder : EntityAction
         {
             if (!_targetColony.HasDataBlob<ColonyInfoDB>()
                 || _targetColony.FactionOwnerID != _actor.FactionOwnerID
-                || !LocalConstructionProcessor.InMountRange(_actor, _targetColony, _instance?.Design))
+                || !LocalConstructionProcessor.InMountRange(_actor, _targetColony))
                 return false;
         }
         else if (!_actor.HasDataBlob<ColonyInfoDB>())

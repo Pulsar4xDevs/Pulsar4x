@@ -192,7 +192,7 @@ public class BootstrapColonyTests
         mount.Execute(scene.Ship.StarSysDateTime);
 
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
-        Assert.That(mount.FailureMessage, Is.EqualTo("The colony is out of transfer range."));
+        Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(mount.IsFinished(), Is.True);
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
@@ -212,7 +212,7 @@ public class BootstrapColonyTests
 
         Assert.That(mount.IsFinished(), Is.True);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
-        Assert.That(mount.FailureMessage, Is.EqualTo("The colony is out of transfer range."));
+        Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
 
@@ -1549,6 +1549,8 @@ public class BootstrapColonyTests
         });
         colony.FactionOwnerID = owner.Id;
         colony.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000);
+        // A Spaceport's reach: a Construction Bay's team shuttles down and needs a way back up (construction bay seeding 1219).
+        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
         colony.GetDataBlob<NameDB>().SetName(owner.Id, name);
         return colony;
     }

@@ -3205,6 +3205,12 @@ namespace Pulsar4X.Engine.Api
                 SiteDesigns = sites,
                 IsShip = isShip,
                 ColoniesInRange = colonies.Select(colony => new ConstructionColonyView(colony.Id, colony.GetName(factionId))).ToList(),
+                ColoniesBlocked = isShip && construction.PointsPerDay > 0
+                    ? LocalConstructionProcessor.ColoniesBlocked(entity).Select(b => new ConstructionColonyView(b.Colony.Id, b.Colony.GetName(factionId), b.Reason)).ToList()
+                    : Array.Empty<ConstructionColonyView>(),
+                EffectivePointsPerDay = isShip ? construction.PointsPerDay
+                    : (long)Math.Floor(construction.PointsPerDay * LocalConstructionProcessor.ColonyRate(entity) + 1e-9),
+                RateNote = isShip ? null : LocalConstructionProcessor.ColonyRateNote(entity),
             };
         }
 

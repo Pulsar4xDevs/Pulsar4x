@@ -257,7 +257,7 @@ public class MoveGoodsPlan : IGoalPlanner
             if (!TryCargo(source, line.ItemId, out var cargo) || cargo.VolumePerUnit <= 0)
                 continue;
             long stock = fromStore.GetUnitsStored(cargo, false);
-            // Prefab drop pods 1219: a drop-pod facility a colony has no room for sets itself up there.
+            // Prefab drop pods 1219: a drop-pod facility a colony has no room for sets itself up there or lands packed beside it.
             long want = Math.Min(cap, Math.Max(0, stock));
             long take = DropPods.DeploysOn(cargo, receiver) ? Math.Max(Fit(toStore, cargo, room, want), want) : Fit(toStore, cargo, room, want);
             if (take > 0)

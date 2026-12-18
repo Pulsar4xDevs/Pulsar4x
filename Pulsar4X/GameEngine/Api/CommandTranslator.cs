@@ -578,6 +578,9 @@ namespace Pulsar4X.Engine.Api
 
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
                 return RejectTradeReach(commanded);
+            // Construction bay seeding 1219: the bay's team shuttles down and back up; nothing lifts off Mars without a Spaceport.
+            if (BootstrapColonyPlan.NeverReaches(dest))
+                return CommandResult.Reject(LocalConstructionProcessor.BayNeedsSpaceport(dest.GetName(faction.Id)));
             var goal = new Goal(GoalType.BootstrapColony)
             {
                 Name = "Bootstrap colony",
@@ -3241,7 +3244,7 @@ namespace Pulsar4X.Engine.Api
 
             if (install.ColonyId is not int colonyId)
                 return CommandResult.Reject("No colony in transfer range.");
-            if (!TryResolveConstructionColony(commanded, colonyId, out var target, out var reason, instance.Design))
+            if (!TryResolveConstructionColony(commanded, colonyId, out var target, out var reason))
                 return CommandResult.Reject(reason);
             if (GeoSurveyLevels.InstallRefusal(instance.Design, target) is { } targetRefusal)
                 return CommandResult.Reject(targetRefusal);
@@ -3491,7 +3494,7 @@ namespace Pulsar4X.Engine.Api
                 }
                 if (add.ColonyId is not int mountColonyId)
                     return CommandResult.Reject("No colony in transfer range.");
-                if (!TryResolveConstructionColony(commanded, mountColonyId, out var mountTarget, out var mountReason, instance.Design))
+                if (!TryResolveConstructionColony(commanded, mountColonyId, out var mountTarget, out var mountReason))
                     return CommandResult.Reject(mountReason);
                 if (GeoSurveyLevels.InstallRefusal(instance.Design, mountTarget) is { } mountTargetRefusal)
                     return CommandResult.Reject(mountTargetRefusal);
@@ -3545,7 +3548,7 @@ namespace Pulsar4X.Engine.Api
             return Dispatch(AddToConstructionQueueOrder.CreateUpgrade(commanded, upgrade.ProductionLineId, design, crate));
         }
 
-        static bool TryResolveConstructionColony(Entity ship, int colonyId, out Entity colony, out string reason, ComponentDesign? crate = null)
+        static bool TryResolveConstructionColony(Entity ship, int colonyId, out Entity colony, out string reason)
         {
             colony = null!;
             if (ship.Manager == null || !ship.Manager.TryGetEntityById(colonyId, out colony!))
@@ -3553,11 +3556,15 @@ namespace Pulsar4X.Engine.Api
                 reason = "That colony was not found.";
                 return false;
             }
-            if (!colony.HasDataBlob<ColonyInfoDB>()
-                || colony.FactionOwnerID != ship.FactionOwnerID
-                || !LocalConstructionProcessor.InMountRange(ship, colony, crate))
+            if (!colony.HasDataBlob<ColonyInfoDB>() || colony.FactionOwnerID != ship.FactionOwnerID)
             {
                 reason = "That colony is out of transfer range.";
+                return false;
+            }
+            // Construction bay seeding 1219: the bay's team shuttles down and back up (cargo-transfer rules both ways).
+            if (LocalConstructionProcessor.MountBlockedReason(ship, colony, ship.FactionOwnerID) is { } blocked)
+            {
+                reason = blocked;
                 return false;
             }
             reason = "";

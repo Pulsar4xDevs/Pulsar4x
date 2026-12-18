@@ -2514,10 +2514,24 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     public bool IsShip { get; init; }
 
     public IReadOnlyList<ConstructionColonyView> ColoniesInRange { get; init; } = Array.Empty<ConstructionColonyView>();
+
+    /// <summary>
+    /// Construction bay seeding 1219: for a ship, same-faction colonies on the body it orbits that its Construction Bay cannot work
+    /// on from here, each with why (the team shuttles down and back up: shuttles that reach, or a Spaceport there).
+    /// </summary>
+    public IReadOnlyList<ConstructionColonyView> ColoniesBlocked { get; init; } = Array.Empty<ConstructionColonyView>();
+
+    /// <summary>
+    /// Construction bay seeding 1219: for a colony, the points its offices spend a day after Industry staffing and power, and why that
+    /// is less than <see cref="PointsPerDay"/> (null when it is not).
+    /// </summary>
+    public long EffectivePointsPerDay { get; init; }
+
+    public string? RateNote { get; init; }
 }
 
-/// <summary>A same-faction colony in cargo-transfer range of a construction ship.</summary>
-public sealed record ConstructionColonyView(int EntityId, string Name);
+/// <summary>A same-faction colony in cargo-transfer range of a construction ship; <paramref name="Blocked"/> says why the bay cannot work on it, when it cannot.</summary>
+public sealed record ConstructionColonyView(int EntityId, string Name, string? Blocked = null);
 
 public sealed record ConstructionJobView(
     string Name,

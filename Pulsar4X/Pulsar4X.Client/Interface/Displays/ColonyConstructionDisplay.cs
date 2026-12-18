@@ -58,7 +58,8 @@ namespace Pulsar4X.Client
                 if (ImGui.BeginChild("NoConstructionAvailable", new Vector2(topSize.X, 72f), ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
-                    ImGui.Text("This colony needs a Construction Office.\n\nMount a Prefab Construction Office to install components here.");
+                    ImGui.TextWrapped("This colony needs a Construction Office.\n\nDrop a Prefab Construction Office (it sets itself up where it lands) "
+                        + "or mount one, then bring colonists to work it.");
                     ImGui.PopStyleColor();
                 }
                 ImGui.EndChild();
@@ -72,9 +73,16 @@ namespace Pulsar4X.Client
 
             // Header with construction points
             DisplayConstructionHeader(construction);
+            if (!construction.IsShip && construction.RateNote != null)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, construction.EffectivePointsPerDay <= 0 ? Styles.BadColor : Styles.MediocreColor);
+                ImGui.TextWrapped(construction.RateNote);
+                ImGui.PopStyleColor();
+            }
 
-            // Two column layout: Queue on left, Available designs on right
-            if (ImGui.BeginChild("ConstructionQueue", new Vector2(windowContentSize.X * 0.5f, windowContentSize.Y - 50), ImGuiChildFlags.Borders))
+            // Two column layout: Queue on left, Available designs on right, in what is left of the window.
+            float columnsHeight = System.Math.Max(120f, ImGui.GetContentRegionAvail().Y - 8f);
+            if (ImGui.BeginChild("ConstructionQueue", new Vector2(windowContentSize.X * 0.5f, columnsHeight), ImGuiChildFlags.Borders))
             {
                 DisplayQueue(entityId, construction, uiState);
             }
@@ -82,7 +90,7 @@ namespace Pulsar4X.Client
 
             ImGui.SameLine();
 
-            if (ImGui.BeginChild("AvailableDesigns", new Vector2(windowContentSize.X * 0.5f - 8f, windowContentSize.Y - 50), ImGuiChildFlags.Borders))
+            if (ImGui.BeginChild("AvailableDesigns", new Vector2(windowContentSize.X * 0.5f - 8f, columnsHeight), ImGuiChildFlags.Borders))
             {
                 DisplayAvailableDesigns(entityId, construction, uiState);
             }
@@ -120,6 +128,15 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                     ImGui.SetTooltip("No colony in transfer range.");
             }
+
+            // Construction bay seeding 1219: colonies below the bay cannot reach, and why (the team shuttles down and back up).
+            if (construction.ColoniesBlocked.Count > 0)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                foreach (var colony in construction.ColoniesBlocked)
+                    ImGui.TextWrapped(colony.Name + ": " + colony.Blocked);
+                ImGui.PopStyleColor();
+            }
         }
 
         private void DisplayConstructionHeader(ConstructionView construction)
@@ -139,6 +156,16 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.SetTooltip("Installation points applied to the build queue each day.");
+                }
+
+                if (!construction.IsShip && construction.EffectivePointsPerDay < construction.PointsPerDay)
+                {
+                    ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, construction.EffectivePointsPerDay <= 0 ? Styles.BadColor : Styles.MediocreColor);
+                    ImGui.Text($"(working: {construction.EffectivePointsPerDay.ToString(Styles.IntFormat)})");
+                    ImGui.PopStyleColor();
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("What the offices build today: their points times the colony's Industry staffing and power shares.");
                 }
 
                 ImGui.SameLine(ImGui.GetWindowWidth() - 200);
