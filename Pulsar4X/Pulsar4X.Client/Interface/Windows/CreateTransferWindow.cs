@@ -175,7 +175,11 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
 
     /// <summary>Dev autotest: selects <paramref name="units"/> of item <paramref name="itemId"/> on the left (or right) side, as the + button and the count do.</summary>
     internal void AutotestSelect(bool left, int itemId, long units)
-        => (left ? _leftSelected : _rightSelected)[itemId] = units;
+    {
+        (left ? _leftSelected : _rightSelected)[itemId] = units;
+        _lastRejection = null;
+        _lastAccepted = null;
+    }
 
     /// <summary>
     /// Prefab drop pods 1219: true when <paramref name="from"/> (a ship in orbit) can drop drop pods onto <paramref name="to"/> (a colony on
@@ -259,6 +263,11 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         ImGui.SameLine();
         ImGui.TextColored(DropPodColour, "[Drop pod]");
         if (ImGui.IsItemHovered())
+            DropPodTooltip(item);
+    }
+
+    static void DropPodTooltip(CargoItemView item)
+    {
             ImGui.SetTooltip($"Drop pod: one {item.Name} comes down as {item.DropPods} drop {(item.DropPods == 1 ? "pod" : "pods")}.\n"
                 + "Dropped from low orbit one way down onto a colony with no Spaceport: aerobraking and parachutes where there is air,\n"
                 + "retro-rockets on low-gravity airless worlds such as Luna or Ceres. It cannot be lifted off again without a Spaceport.");
@@ -331,6 +340,9 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                     {
                         if(!selected.ContainsKey(item.Id))
                             selected.Add(item.Id, 0);
+                        // A new selection: the last answer was about something else.
+                        _lastRejection = null;
+                        _lastAccepted = null;
                     }
                     ImGui.SameLine();
                     ImGui.Text(item.Name);
@@ -372,8 +384,24 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                 toRemove.Add(itemId);
             }
             ImGui.SameLine();
-            ImGui.Text(item.Name);
-            DropPodTag(item);
+            // Shorten a long name so it stops short of the count box.
+            var room = currentX + contentSize.X - 96 - ImGui.GetCursorPosX() - ImGui.GetStyle().ItemSpacing.X;
+            var shown = item.Name;
+            if (room > 0 && ImGui.CalcTextSize(shown).X > room)
+            {
+                while (shown.Length > 1 && ImGui.CalcTextSize(shown + "...").X > room)
+                    shown = shown[..^1];
+                shown += "...";
+            }
+            // A drop pod's name in the drop pods' orange (the count box leaves no room for the tag here).
+            if (item.DropPods > 0)
+            {
+                ImGui.TextColored(DropPodColour, shown);
+                if (ImGui.IsItemHovered())
+                    DropPodTooltip(item);
+            }
+            else
+                ImGui.Text(shown);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(96);
             ImGui.SetCursorPosX(currentX + contentSize.X - 96);

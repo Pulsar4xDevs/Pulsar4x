@@ -71,6 +71,17 @@ namespace Pulsar4X.Client
             return open;
         }
 
+        // Set by OpenLayout so the Layout tab is brought forward once.
+        private bool _focusLayoutTab;
+
+        /// <summary>Open this window on a colony with its Layout tab selected (the drop pod landing animation shows there).</summary>
+        public void OpenLayout(int colonyId, string systemId)
+        {
+            SelectColony(colonyId, systemId);
+            _focusLayoutTab = true;
+            SetActive(true);
+        }
+
         public void OpenRecruitment(int colonyId, string systemId)
         {
             SelectColony(colonyId, systemId);
@@ -351,10 +362,12 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
                 // Only the owner is sent the layout, so the tab shows for own colonies only.
-                if (selectedColony.GetView<ColonyLayoutView>() is { } layout && ImGui.BeginTabItem("Layout"))
+                if (selectedColony.GetView<ColonyLayoutView>() is { } layout
+                    && Tab("Layout", _focusLayoutTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
+                    _focusLayoutTab = false;
                     _layoutDisplay ??= new ColonyLayoutDisplay();
-                    _layoutDisplay.Display(selectedColony.Id, layout, _uiState.Lifecycle as IColonySite3DView);
+                    _layoutDisplay.Display(selectedColony.Id, layout, _uiState.Lifecycle as IColonySite3DView, selectedColony.GetView<DropPodLandingsView>());
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))
