@@ -200,6 +200,8 @@ namespace Pulsar4X.Client
         // The dragged slot's mirror twin, where it was when the drag began, and whether Shift (free placement) was held last frame.
         string? _dragTwinId;
         SlotPlacement? _dragTwinStart;
+        // The layout when the drag began: the drop settles the rest against it (designer-fixes-1218), as the armour followed the drag.
+        ShipLayout? _dragStartLayout;
         bool _dragFree;
         string? _selectedSlotId;
         string? _menuSlotId;
@@ -862,6 +864,7 @@ namespace Pulsar4X.Client
                 _dragMoved = false;
                 _dragTwinId = ShipDesignLayout.MirrorTwinOf(layout, hit.SlotId);
                 _dragTwinStart = _dragTwinId != null ? layout.Find(_dragTwinId) : null;
+                _dragStartLayout = layout;
                 _dragFree = io.KeyShift;
             }
             if (_dragSlotId != null)
@@ -903,7 +906,7 @@ namespace Pulsar4X.Client
                         if (free)
                             RestoreDragTwin(design);
                         // A part dropped where it has an error goes on to the nearest valid spot (designer overhaul Q6), and says so.
-                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage);
+                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, !free, free ? null : _dragTwinId, out string? dropMessage, _dragStartLayout);
                         if (ShipDesignLayout.ReorderRowByPlan(design, dragged.SlotId, data))
                             dropMessage = (dropMessage != null ? dropMessage + " " : "") + "Its row moved in the list to match the plan.";
                         if (dropMessage != null)
@@ -916,6 +919,7 @@ namespace Pulsar4X.Client
                     _dragSlotId = null;
                     _dragTwinId = null;
                     _dragTwinStart = null;
+                    _dragStartLayout = null;
                 }
             }
 

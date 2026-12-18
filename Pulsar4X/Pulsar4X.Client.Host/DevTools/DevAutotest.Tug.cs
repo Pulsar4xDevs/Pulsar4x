@@ -80,7 +80,8 @@ namespace Pulsar4X.Client
         }
     }
 
-    /// <summary>The designer-fixes-1218 moves of the Newton Tug's parts, as the player drags them in the layout editor.</summary>
+    /// <summary>The designer-fixes-1218 moves of the Newton Tug's parts, as the player drags them in the layout editor: moved (the
+    /// armour following), then dropped, settled against the layout from before the drag.</summary>
     internal static class TugMoves
     {
         static string SlotOf(ShipDesign design, string part)
@@ -90,21 +91,23 @@ namespace Pulsar4X.Client
         public static void SolarBeside(ShipDesign design, ModDataStore data, string part)
         {
             var layout = design.Layout!;
+            var start = layout;
             var solar = layout.Find(SlotOf(design, "solar"))!;
             var by = layout.Find(SlotOf(design, part))!;
             double y = layout.ArmorOutlineM.Bounds.MaxY > 0 ? Math.Max(by.RectM.MaxY, 0) + 1.0 + solar.RectM.Width / 2 : solar.RectM.Centre.Y;
             ShipDesignLayout.MoveSlot(design, solar.SlotId, ShipDesignLayout.MirrorTwinOf(layout, solar.SlotId), by.RectM.Centre.X, y);
             design.Layout = ShipDesignLayout.Recontour(design, design.Layout!, data);
-            ShipDesignLayout.DropSlot(design, solar.SlotId, data, true, ShipDesignLayout.MirrorTwinOf(layout, solar.SlotId), out _);
+            ShipDesignLayout.DropSlot(design, solar.SlotId, data, true, ShipDesignLayout.MirrorTwinOf(layout, solar.SlotId), out _, start);
         }
 
         /// <summary>The passive sensor dragged <paramref name="metres"/> aft and dropped (snapping).</summary>
         public static void SensorAft(ShipDesign design, ModDataStore data, double metres)
         {
-            var sensor = design.Layout!.Find(SlotOf(design, "sensor"))!;
+            var start = design.Layout!;
+            var sensor = start.Find(SlotOf(design, "sensor"))!;
             ShipDesignLayout.MoveSlot(design, sensor.SlotId, null, sensor.RectM.Centre.X - metres, sensor.RectM.Centre.Y);
             design.Layout = ShipDesignLayout.Recontour(design, design.Layout!, data);
-            ShipDesignLayout.DropSlot(design, sensor.SlotId, data, true, null, out _);
+            ShipDesignLayout.DropSlot(design, sensor.SlotId, data, true, null, out _, start);
         }
     }
 }

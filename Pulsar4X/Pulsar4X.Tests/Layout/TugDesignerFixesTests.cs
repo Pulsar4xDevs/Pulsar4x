@@ -143,9 +143,12 @@ public class TugDesignerFixesTests
         Assert.That(nose, Is.LessThanOrEqualTo(sensor.RectM.MinX + 1e-6), "the nose ends at the sensor, not past it");
         Assert.That(nose, Is.LessThan(noseBefore - metres + 0.25), "the nose shortened with the sensor");
         Assert.That(sensor.Side, Is.EqualTo(SlotSide.Outside), "the sensor still sits on the tip, outside the armour");
-        // The hull no longer reaches past it into its arc (before the fix the snap moved it onto the flank of the long nose, its
-        // arc blocked by the hull); the stock solar panel, which stands further fore, may still be in its arc.
-        Assert.That(design.ValidateLayout(_data).Errors.Where(e => e.SlotId == sensor.SlotId && e.Message.Contains("hull")), Is.Empty, "the hull is not in the sensor's arc");
+        // No layout error: the hull no longer reaches past it into its arc (before the fix the snap moved it onto the flank of the
+        // long nose, its arc blocked by the hull and the panel), and the solar panel the shorter nose left in front of the hull is
+        // placed again beside it (the drop settles against the layout from before the drag).
+        Assert.That(design.ValidateLayout(_data).Errors, Is.Empty, "no layout error");
+        var solar = Slot(design, "solar");
+        Assert.That(solar.RectM.MinX, Is.LessThan(nose), "the panel is beside the hull, not wholly in front of the nose");
         Assert.That(sensor.RectM.Centre.Y, Is.EqualTo(0).Within(1e-6), "it stays on the centreline");
         var supports = ShipSupports.Of(design, layout, _info.Data, _data);
         Assert.That(supports.Any(s => s.ForeSlotId == sensor.SlotId), Is.True, "the sensor keeps its support");
