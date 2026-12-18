@@ -415,12 +415,15 @@ namespace Pulsar4X.Factions
                     if (factionName.DefaultName == CeresStart.SurveyFactionName
                         && fleetName.DefaultName == CeresStart.SurveyFleetName)
                     {
-                        AgentProcessor.AssignGoal(fleet, new Goal(GoalType.SurveyStanding) { Name = "Survey the belt" });
+                        // The AI asks the same gate as the player (docs/plans/bridge-levels-review.md): a standing job is a ship goal.
+                        if (CommandGate.Check(fleet, OrderKind.ShipGoal).Allowed)
+                            AgentProcessor.AssignGoal(fleet, new Goal(GoalType.SurveyStanding) { Name = "Survey the belt" });
                     }
                     else if (factionName.DefaultName == CeresStart.MiningFactionName
                         && fleetName.DefaultName == CeresStart.MiningFleetName)
                     {
-                        AgentProcessor.AssignGoal(fleet, new Goal(GoalType.MineStanding) { Name = "Mine the belt" });
+                        if (CommandGate.Check(fleet, OrderKind.ShipGoal).Allowed)
+                            AgentProcessor.AssignGoal(fleet, new Goal(GoalType.MineStanding) { Name = "Mine the belt" });
                     }
                 }
             }

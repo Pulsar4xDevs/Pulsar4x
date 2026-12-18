@@ -593,8 +593,8 @@ public static class CommandGate
         return GateResult.Ok;
     }
 
-    public const string AutomatedCause = "Automated: this ship has no Ship Bridge, so it takes no orders of its own.";
-    public const string AutomatedFix = "Put it in a fleet whose flagship or HQ has a working Flag Bridge with a Flag Officer (it follows that fleet and uses fire control), or refit a Ship Bridge.";
+    public const string AutomatedCause = Pulsar4X.Api.CrewText.AutomatedCause;
+    public const string AutomatedFix = Pulsar4X.Api.CrewText.AutomatedFix;
 
     static GateResult RefuseAutomated() => GateResult.Refuse(AutomatedCause, AutomatedFix);
 
