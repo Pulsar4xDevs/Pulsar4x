@@ -71,6 +71,18 @@ namespace Pulsar4X.Client
         // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
         // even when new designs hide it (a material the faction has not unlocked). Empty for a new design.
         private readonly Dictionary<string, string> _keptOptionValues = new();
+        // "Preview at": the world the body-dependent rows (solar, cargo transfer, drop pods) are worked out for. A design-time preview
+        // only, never part of the design; kept across templates. Null until the first body-dependent template picks the default.
+        private Entity? _previewBody;
+        private bool _previewAllBodies;
+        private List<PreviewRow> _previewRows = new();
+        private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass) _previewKey;
+        /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
+        internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
+        /// <summary>Dev autotest: the "All bodies" checkbox.</summary>
+        internal bool AutotestPreviewAllBodies { get => _previewAllBodies; set => _previewAllBodies = value; }
+        /// <summary>Dev autotest: the previewed world.</summary>
+        internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
         private ComponentDesignDisplay() { }
@@ -336,6 +348,8 @@ namespace Pulsar4X.Client
         {
             if (_componentDesigner != null) //If a part time is selected
             {
+                if (TargetBodyPreview.IsBodyDependent(_componentDesigner) && GuiPreviewAt(designInfo) is { } previewBody)
+                    GuiPreviewRows(previewBody);
                 DisplayHelpers.Header("Statistics");
 
                 if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
@@ -643,6 +657,109 @@ namespace Pulsar4X.Client
             ImGui.Text(double.IsFinite(_solar.Output) ? Stringify.Power(_solar.Output) : "unknown");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(outputTip);
+        }
+
+        /// <summary>
+        /// The "Preview at" dropdown (the player's colonies, or every body with "All bodies") over the statistics. Returns the world
+        /// to preview, or null when there is none (no colonies and no Earth in view).
+        /// </summary>
+        private Entity? GuiPreviewAt(FactionInfoDB designInfo)
+        {
+            var lifecycle = GameLifecycle.Instance;
+            int factionId = lifecycle?.Faction?.Id ?? -1;
+            var viewed = lifecycle?.SelectedSystem;
+            if (_previewBody is { IsValid: false })
+                _previewBody = null;
+            _previewBody ??= TargetBodyPreview.DefaultBody(designInfo, viewed);
+            bool noColonies = !designInfo.Colonies.Any(c => c is { IsValid: true });
+
+            const string previewTip = "Pick a world to see how this part would do there: solar output, whether shuttles and\n"
+                                      + "spaceports reach orbit, whether drop pods can land. A preview only; it does not change the design.";
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text("Preview at:");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(previewTip);
+            ImGui.SameLine();
+            var style = ImGui.GetStyle();
+            float checkboxWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize("All bodies").X + style.ItemSpacing.X;
+            ImGui.SetNextItemWidth(Math.Max(100f, ImGui.GetContentRegionAvail().X - checkboxWidth));
+            AutotestPreviewComboAt = ImGui.GetCursorScreenPos() + new Vector2(30f, ImGui.GetFrameHeight() * 0.5f);
+            bool isColony = _previewBody != null && designInfo.Colonies.Any(c => c is { IsValid: true }
+                && c.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colony) && colony.PlanetEntity == _previewBody);
+            string current = _previewBody == null ? "(none: 1 AU figures only)" : _previewBody.GetName(factionId) + (isColony ? "" : " (no colony)");
+            if (ImGui.BeginCombo("##previewAt", current, ImGuiComboFlags.HeightLarge))
+            {
+                var options = TargetBodyPreview.Options(designInfo, factionId, viewed, _previewAllBodies);
+                if (options.Count == 0)
+                    ImGui.TextDisabled("No colonies: tick All bodies");
+                bool grouped = options.Select(o => o.SystemName).Distinct().Count() > 1;
+                string? system = null;
+                for (int i = 0; i < options.Count; i++)
+                {
+                    var option = options[i];
+                    if (grouped && option.SystemName != system)
+                    {
+                        system = option.SystemName;
+                        ImGui.SeparatorText(system);
+                    }
+                    ImGui.PushID(i);
+                    bool selected = option.Body == _previewBody;
+                    if (ImGui.Selectable(option.Label, selected))
+                        _previewBody = option.Body;
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                    ImGui.PopID();
+                }
+                ImGui.EndCombo();
+            }
+            else if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(previewTip);
+            ImGui.SameLine();
+            AutotestAllBodiesAt = ImGui.GetCursorScreenPos() + new Vector2(ImGui.GetFrameHeight() * 0.5f, ImGui.GetFrameHeight() * 0.5f);
+            ImGui.Checkbox("All bodies", ref _previewAllBodies);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("List every planet, moon and large asteroid of your systems, not only your colonies,\nto preview a world before founding a colony there.");
+            if (noColonies)
+                ImGui.TextDisabled(_previewBody == null ? "No colonies: showing the 1 AU figures only." : "No colonies: previewing " + _previewBody.GetName(factionId) + ".");
+            return _previewBody;
+        }
+
+        /// <summary>The preview rows for <paramref name="body"/>, rebuilt when the world or the design's attributes or mass change.</summary>
+        private void GuiPreviewRows(Entity body)
+        {
+            if (_componentDesigner == null)
+                return;
+            var key = (body, (object?)TargetBodyPreview.Live<EnergySolarGenerationAtb>(_componentDesigner),
+                (object?)TargetBodyPreview.Live<CargoTransferAtb>(_componentDesigner),
+                (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue);
+            if (key != _previewKey)
+            {
+                _previewKey = key;
+                _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1);
+            }
+            if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                return;
+            ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
+            ImGui.TableSetupColumn("###previewAtValue", ImGuiTableColumnFlags.WidthStretch, 0.55f);
+            ImGui.TableHeadersRow();
+            foreach (var row in _previewRows)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text("");
+                ImGui.SameLine();
+                ImGui.TextUnformatted(row.Label);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+                ImGui.TableNextColumn();
+                if (row.Verdict != PreviewVerdict.None)
+                    ImGui.PushStyleColor(ImGuiCol.Text, row.Verdict == PreviewVerdict.Yes ? Styles.GoodColor : Styles.BadColor);
+                ImGui.TextWrapped(row.Value);
+                if (row.Verdict != PreviewVerdict.None)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+            }
+            ImGui.EndTable();
         }
 
         /// <summary>

@@ -1,0 +1,249 @@
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Modding;
+using Pulsar4X.Names;
+using Pulsar4X.People;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// The component designer's "Preview at" world: the dropdown's list and default, and the statistics rows for solar panels, cargo
+/// transfer parts and drop pods at Earth, Luna, Mars and Mercury.
+/// </summary>
+[TestFixture]
+public class TargetBodyPreviewTests
+{
+    Game _game = null!;
+    FactionInfoDB _info = null!;
+    FactionTechDB _techs = null!;
+    StarSystem _sol = null!;
+    Entity _player = null!;
+    Entity _species = null!;
+    int _factionId;
+
+    [SetUp]
+    public void SetUp()
+    {
+        var store = new ModDataStore();
+        var loader = new ModLoader();
+        loader.LoadModManifest("Data/basemod/modInfo.json", store);
+        loader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        _game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        _game.Settings.EnforceSingleThread = true;
+        StarSystemFactory.LoadFromBlueprint(_game, store.Systems["system-sol"]);
+
+        _player = FactionFactory.CreateBasicFaction(_game, "United Earth Corp", "UEC", 0);
+        _player.FactionOwnerID = _player.Id;
+        _sol = _game.Systems.Single(system => system.ID == "system-sol");
+        _species = SpeciesFactory.CreateFromBlueprint(_sol, store.Species["species-human"]);
+        _species.FactionOwnerID = _player.Id;
+        ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, Body("Earth"), store.Colonies["colony-earth"]);
+
+        _info = _player.GetDataBlob<FactionInfoDB>();
+        _techs = _player.GetDataBlob<FactionTechDB>();
+        _factionId = _player.Id;
+    }
+
+    Entity Body(string name) => NameLookup.GetFirstEntityWithName(_sol, name);
+
+    ComponentDesigner Designer(string templateId)
+        => new(_info.Data.ComponentTemplates[templateId], _info.Data, _techs);
+
+    static (ComponentDesign design, int count)[] Installed(EnergySolarGenerationAtb panel)
+    {
+        var design = new ComponentDesign();
+        design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
+        return new[] { (design, 1) };
+    }
+
+    static PreviewRow Row(System.Collections.Generic.IEnumerable<PreviewRow> rows, string labelStart)
+        => rows.Single(r => r.Label.StartsWith(labelStart));
+
+    // ---- the dropdown ----
+
+    [Test]
+    public void ColoniesOnly_ListsTheColonies_HomeworldFirst()
+    {
+        ColonyFactory.CreateColony(_player, _species, Body("Mars"));
+
+        var options = TargetBodyPreview.Options(_info, _factionId, _sol, allBodies: false);
+
+        Assert.That(options.Select(o => o.Label), Is.EqualTo(new[] { "Earth (homeworld)", "Mars" }));
+        Assert.That(options[0].Body, Is.EqualTo(Body("Earth")));
+        Assert.That(options.All(o => o.Colony != null), Is.True);
+    }
+
+    [Test]
+    public void AllBodies_ListsPlanetsByDistance_MoonsAfterTheirPlanet_ColoniesMarked()
+    {
+        ColonyFactory.CreateColony(_player, _species, Body("Mars"));
+
+        var options = TargetBodyPreview.Options(_info, _factionId, null, allBodies: true);
+        var labels = options.Select(o => o.Label).ToList();
+
+        Assert.That(options.Count, Is.GreaterThan(2));
+        Assert.That(labels.IndexOf("Mercury"), Is.LessThan(labels.IndexOf("Venus")));
+        Assert.That(labels.IndexOf("Venus"), Is.LessThan(labels.IndexOf("Earth (homeworld)")));
+        Assert.That(labels.IndexOf("    Luna"), Is.EqualTo(labels.IndexOf("Earth (homeworld)") + 1), "Luna, indented, right after Earth");
+        Assert.That(labels, Does.Contain("Mars (colony)"));
+        Assert.That(options.Any(o => o.Body.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Comet), Is.False);
+        Assert.That(options.Select(o => o.Body).Distinct().Count(), Is.EqualTo(options.Count));
+    }
+
+    [Test]
+    public void DefaultBody_IsTheHomeworld_ElseEarthInView_ElseNone()
+    {
+        Assert.That(TargetBodyPreview.DefaultBody(_info, null), Is.EqualTo(Body("Earth")));
+
+        var noColonies = new FactionInfoDB();
+        Assert.That(TargetBodyPreview.DefaultBody(noColonies, _sol), Is.EqualTo(Body("Earth")));
+        Assert.That(TargetBodyPreview.DefaultBody(noColonies, null), Is.Null);
+        Assert.That(TargetBodyPreview.Options(noColonies, _factionId, _sol, allBodies: false), Is.Empty);
+        Assert.That(TargetBodyPreview.Options(noColonies, _factionId, _sol, allBodies: true), Is.Not.Empty);
+    }
+
+    [TestCase("solarArray", true)]
+    [TestCase("solar-farm", true)]
+    [TestCase("cargo-Shuttlebay", true)]
+    [TestCase("spaceport", true)]
+    [TestCase("automine", true)]
+    [TestCase("naval-academy", false)]
+    public void IsBodyDependent_OnlyForSolarTransferAndDropPods(string templateId, bool expected)
+        => Assert.That(TargetBodyPreview.IsBodyDependent(Designer(templateId)), Is.EqualTo(expected));
+
+    // ---- solar ----
+
+    [Test]
+    public void Solar_FallsWithTheSquareOfTheDistanceFromTheBodysStar()
+    {
+        var panel = Installed(SolarAt1AU.LivePanel(Designer("solarArray"))!);
+        var star = TargetBodyPreview.StarOf(Body("Mars"))!;
+        Assert.That(star, Is.EqualTo(SolarAt1AU.MainStar(_sol)));
+
+        double atAu = SolarAt1AU.AtDistance(star, Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu, panel);
+        foreach (var name in new[] { "Earth", "Mars", "Mercury" })
+        {
+            double au = TargetBodyPreview.StarDistance_m(Body(name)) / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
+            double there = SolarAt1AU.AtDistance(star, TargetBodyPreview.StarDistance_m(Body(name)), panel);
+            Assert.That(there, Is.EqualTo(atAu / (au * au)).Within(0.02 * there), name);
+        }
+        double au_mars = TargetBodyPreview.StarDistance_m(Body("Mars")) / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
+        Assert.That(au_mars, Is.InRange(1.3, 1.7));
+
+        var rows = TargetBodyPreview.SolarRows(Body("Mars"), _factionId, panel, surface: false);
+        Assert.That(rows.Single().Label, Is.EqualTo("Solar Output (" + au_mars.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " AU)"));
+    }
+
+    [Test]
+    public void Solar_OnTheSurface_IsHalfADay_TimesTheAtmosphereFactor()
+    {
+        foreach (var name in new[] { "Earth", "Mars" })
+        {
+            var body = Body(name);
+            double pressure = body.GetDataBlob<AtmosphereDB>().Pressure;
+            Assert.That(TargetBodyPreview.SurfaceFactor(body), Is.EqualTo(0.5 / (1 + 1.5 * pressure)).Within(1e-9), name);
+        }
+        Assert.That(TargetBodyPreview.SurfaceFactor(Body("Luna")), Is.EqualTo(0.5).Within(1e-9), "airless: half a day only");
+        Assert.That(TargetBodyPreview.SurfaceFactor(Body("Earth")), Is.EqualTo(0.2).Within(0.01), "Earth: about a 20% capacity factor");
+    }
+
+    [Test]
+    public void Rows_SolarFarmShowsTheSurface_SolarArrayOnlyTheOrbit()
+    {
+        var earth = Body("Earth");
+        var farm = TargetBodyPreview.Rows(Designer("solar-farm"), earth, _factionId);
+        var space = Row(farm, "Solar Output (");
+        var ground = Row(farm, "On the surface");
+        Assert.That(space.Value, Is.Not.EqualTo("unknown"));
+        Assert.That(ground.Tooltip, Does.Contain("half a day"));
+
+        var array = TargetBodyPreview.Rows(Designer("solarArray"), earth, _factionId);
+        Assert.That(array.Count(r => r.Label.StartsWith("Solar Output (")), Is.EqualTo(1));
+        Assert.That(array.Any(r => r.Label.StartsWith("On the surface")), Is.False);
+    }
+
+    // ---- cargo transfer ----
+
+    [TestCase("Luna", 3000, PreviewVerdict.Yes, PreviewVerdict.Yes)]
+    [TestCase("Earth", 3000, PreviewVerdict.No, PreviewVerdict.No)]
+    [TestCase("Mars", 3000, PreviewVerdict.No, PreviewVerdict.No)]
+    [TestCase("Earth", 10000, PreviewVerdict.Yes, PreviewVerdict.No)] // lands, but only a Spaceport lifts off Earth
+    [TestCase("Mars", 5000, PreviewVerdict.Yes, PreviewVerdict.No)]
+    public void Shuttlebay_LandsWithinRange_LiftsOnlyWhereNoSpaceportIsNeeded(string name, double range, PreviewVerdict lands, PreviewVerdict lifts)
+    {
+        var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(10, range), groundInstallation: false);
+        Assert.That(Row(rows, "Lands cargo").Verdict, Is.EqualTo(lands));
+        Assert.That(Row(rows, "Lifts cargo").Verdict, Is.EqualTo(lifts));
+        Assert.That(Row(rows, "Transfer rate").Value, Is.EqualTo(lands == PreviewVerdict.Yes ? "10 kg/s" : "0 (out of reach)"));
+        Assert.That(Row(rows, "Ground to low orbit").Value, Does.StartWith(SurfaceLaunch.LaunchDv_mps(Body(name)).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m/s"));
+    }
+
+    [TestCase("Earth", PreviewVerdict.No, "yes (air)")]
+    [TestCase("Mars", PreviewVerdict.Yes, "yes (air)")]
+    [TestCase("Luna", PreviewVerdict.Yes, "no")]
+    public void Spaceport_ReachesOrbitWithinRange_AndSaysWhereOneIsNeeded(string name, PreviewVerdict reaches, string needed)
+    {
+        var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(50, 7000), groundInstallation: true);
+        Assert.That(Row(rows, "Reaches orbit").Verdict, Is.EqualTo(reaches));
+        Assert.That(Row(rows, "Spaceport needed").Value, Is.EqualTo(needed));
+    }
+
+    [TestCase("Earth", PreviewVerdict.Yes)]
+    [TestCase("Mars", PreviewVerdict.Yes)]
+    [TestCase("Luna", PreviewVerdict.No)]
+    public void DropShuttles_LandOnlyWhereThereIsAir_AndNeverLift(string name, PreviewVerdict lands)
+    {
+        var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(10, 500, 1), groundInstallation: false);
+        Assert.That(Row(rows, "Lands cargo").Verdict, Is.EqualTo(lands));
+        Assert.That(Row(rows, "Lifts cargo").Verdict, Is.EqualTo(PreviewVerdict.No));
+    }
+
+    [Test]
+    public void Rows_ForTheTemplates_PickShipOrGroundRules()
+    {
+        var luna = Body("Luna");
+        var bay = TargetBodyPreview.Rows(Designer("cargo-Shuttlebay"), luna, _factionId);
+        Assert.That(bay.Any(r => r.Label == "Lands cargo"), Is.True);
+        var port = TargetBodyPreview.Rows(Designer("spaceport"), luna, _factionId);
+        Assert.That(port.Any(r => r.Label == "Reaches orbit"), Is.True);
+        var prefab = TargetBodyPreview.Rows(Designer("planetary-spaceport-crate"), luna, _factionId);
+        Assert.That(prefab.Any(r => r.Label == "Reaches orbit"), Is.True, "a prefab spaceport is a colony installation");
+        Assert.That(prefab.Any(r => r.Label == "Drop pods land"), Is.True, "and a drop pod");
+    }
+
+    // ---- drop pods ----
+
+    [TestCase("Earth", PreviewVerdict.Yes, "yes, aerobrake + chutes")]
+    [TestCase("Mars", PreviewVerdict.Yes, "yes, aerobrake + chutes")]
+    [TestCase("Luna", PreviewVerdict.Yes, "yes, retro-rockets")]
+    [TestCase("Mercury", PreviewVerdict.No, "no, ")]
+    public void DropPods_AerobrakeWithAir_RetroLandOnLightAirlessWorlds(string name, PreviewVerdict drops, string valueStart)
+    {
+        var row = Row(TargetBodyPreview.DropPodRows(Body(name), _factionId, new DropPodAtb(750, 12), 2000), "Drop pods land");
+        Assert.That(row.Verdict, Is.EqualTo(drops));
+        Assert.That(row.Value, Does.StartWith(valueStart));
+    }
+
+    [Test]
+    public void DropPods_CountIsTheUnitsMassOverThePodSize()
+    {
+        var rows = TargetBodyPreview.DropPodRows(Body("Earth"), _factionId, new DropPodAtb(750, 12), 2000);
+        Assert.That(Row(rows, "Drop pods per unit").Value, Is.EqualTo("3 (750 kg each)"));
+        rows = TargetBodyPreview.DropPodRows(Body("Earth"), _factionId, new DropPodAtb(750, 12), 100_000);
+        Assert.That(Row(rows, "Drop pods per unit").Value, Does.StartWith("12 "), "capped at MaxPods");
+
+        var designer = Designer("automine");
+        var atb = TargetBodyPreview.Live<DropPodAtb>(designer)!;
+        var fromDesigner = TargetBodyPreview.Rows(designer, Body("Luna"), _factionId);
+        Assert.That(Row(fromDesigner, "Drop pods per unit").Value, Does.StartWith(atb.PodsFor(designer.MassValue) + " "));
+    }
+}
