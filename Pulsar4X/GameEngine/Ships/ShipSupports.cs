@@ -37,9 +37,10 @@ public sealed record SupportStrut(string Id, string ForeSlotId, string? AftSlotI
 }
 
 /// <summary>
-/// The structural supports of a laid-out design, worked out from its layout: every part inside the hull or through the armour (not
-/// the parts outside it) rests on the nearest such part aft of it whose width it shares (or the nearest aft of it, <see cref="FarGapM"/> nearer), through four struts across the gap.
-/// A part through the armour on the hull's side (a turret, a launcher: <see cref="IsRadial"/>) instead rests on the nearest part
+/// The structural supports of a laid-out design, worked out from its layout: every part not mounted on another part rests on the
+/// nearest part aft of it whose width it shares (or the nearest aft of it, <see cref="FarGapM"/> nearer), through four struts across
+/// the gap; a part inside the armour never rests on one outside it. A part through the armour on the hull's side (a turret, a
+/// launcher), or outside the armour to one side of the centreline (a solar panel: <see cref="IsRadial"/>), instead rests on the nearest part
 /// inboard of it whose length it shares, or on the keel (the centreline), through four struts running in toward the centreline. A strut
 /// set is sized to hold its load at <see cref="DesignLoadG"/> with a <see cref="SafetyFactor"/>: each strut, a solid rod, neither
 /// yields (the material's yield strength) nor buckles (Euler, pinned ends: the material's Young's modulus), and is never thinner than
@@ -87,11 +88,14 @@ public static class ShipSupports
 
     /// <summary>
     /// Designer-fixes item 1: whether <paramref name="slot"/> is held by struts running in toward the centreline: a part through the
-    /// armour (<see cref="SlotSide.Straddle"/>) on the hull's port or starboard side (<see cref="LayoutRules.FaceOf"/>). A part
-    /// through the armour at the bow or stern (an engine, a spinal gun) is held along the ship.
+    /// armour (<see cref="SlotSide.Straddle"/>) on the hull's port or starboard side (<see cref="LayoutRules.FaceOf"/>), or
+    /// (designer-fixes-1218 item 4) a part outside the armour on its port or starboard face (<see cref="LayoutRules.OutwardFace"/>:
+    /// a solar panel, also one beside a narrow nose). A part through or outside the armour at the bow or stern (an engine, a
+    /// sensor on the nose) is held along the ship.
     /// </summary>
     public static bool IsRadial(SlotPlacement slot, Polygon2 outline)
-        => slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard;
+        => slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard
+           || slot.Side == SlotSide.Outside && LayoutRules.OutwardFace(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard;
 
     /// <summary>The design's support material: its own, else <see cref="DefaultMaterialId"/>, else the faction's first armour; null with none.</summary>
     public static ArmorBlueprint? MaterialOf(ShipDesign design, FactionDataStore? data)
@@ -134,7 +138,9 @@ public static class ShipSupports
     public static List<SupportStrut> For(ShipLayout layout, Func<string, double> massOf, double densityKgM3, double yieldPa, double youngsPa)
     {
         var supports = new List<SupportStrut>();
-        var all = layout.Slots.Where(s => s.Side != SlotSide.Outside && s.MountedOnSlotId == null)
+        // Designer-fixes-1218 item 4: the parts outside the armour are held too (they used to be left out, so a solar panel or a
+        // sensor on the nose had no support); a part mounted on another part is held by that part.
+        var all = layout.Slots.Where(s => s.MountedOnSlotId == null)
             .OrderByDescending(s => s.RectM.Centre.X).ThenBy(s => s.SlotId, StringComparer.Ordinal).ToList();
         if (all.Count < 2)
             return supports;
@@ -166,7 +172,8 @@ public static class ShipSupports
         foreach (var part in held)
         {
             var r = part.RectM;
-            var aft = held.Where(o => o != part && o.RectM.MaxX <= r.MinX + Tolerance)
+            // A part outside the armour holds up nothing inside it (an aft sensor past the engines is no floor for them).
+            var aft = held.Where(o => o != part && o.RectM.MaxX <= r.MinX + Tolerance && (o.Side != SlotSide.Outside || part.Side == SlotSide.Outside))
                 .OrderByDescending(o => o.RectM.MaxX).ThenBy(o => Math.Abs(o.RectM.Centre.Y - r.Centre.Y)).ThenBy(o => o.SlotId, StringComparer.Ordinal)
                 .ToList();
             var below = aft.FirstOrDefault(o => Math.Min(o.RectM.MaxY, r.MaxY) - Math.Max(o.RectM.MinY, r.MinY) > Tolerance);
