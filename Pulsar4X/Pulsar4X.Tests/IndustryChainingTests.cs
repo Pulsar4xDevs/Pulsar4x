@@ -222,7 +222,7 @@ public class IndustryChainingTests
     }
 
     /// <summary>
-    /// The EarlyTech playthrough's four mines got one Space-Crete feeder: the first job's feeder counted as supply for
+    /// The EarlyTech playthrough's four mines got one Concrete feeder: the first job's feeder counted as supply for
     /// every later job. Each job's feeder now covers its own need on top of what the other queued jobs still need.
     /// </summary>
     [TestCase(0, 160)]

@@ -232,18 +232,15 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "space-crete",
-      "Name": "Space-Crete",
-      "Description": "A composite material for extraterrestrial construction, utilizing local regolith and minerals.",
+      "Name": "Concrete",
+      "Description": "Construction concrete made at the refinery from local regolith and a little water.",
       "CargoTypeID": "general-storage",
       "PartMatUniqueID": "concrete",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.000417,
       "ResourceCosts": {
-        "regolith": 70, 
-        "silicon": 10, 
-        "aluminium": 10,
-        "iron": 5,
-        "water": 5 
+        "regolith": 95,
+        "water": 5
       },
       "IndustryPointCosts": 25,
       "EnergyCost": 50,
