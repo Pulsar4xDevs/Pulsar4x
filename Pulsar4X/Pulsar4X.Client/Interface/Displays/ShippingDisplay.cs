@@ -76,7 +76,7 @@ namespace Pulsar4X.Client
                     + "    From " + from
                     + "    To " + to);
                 ImGui.TextWrapped("Ship " + ClaimantName(system, row));
-                IntelDisplay.HaulButtons(office.Id, row, canEdit, uiState);
+                IntelDisplay.HaulButtons(office.Id, row, canEdit, system, uiState);
                 ImGui.PopID();
                 ImGui.Spacing();
             }

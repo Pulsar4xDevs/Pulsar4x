@@ -374,7 +374,7 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Production, Construction. Home: Production (done).
    - Warehouse. Home: Stock & Logistics (done).
    - Market, including another faction's office with Buy and ship. Home: Market (done).
-   - Shipping (relocations and hauls of one office). Home: Market, a "Relocations and hauls" section under the selected office (new). This changes §4.3, which put hauls in Stock & Logistics: the display is per office and works for other factions' offices too, so it stays whole beside the office. Hauls in Stock & Logistics can come later.
+   - Shipping (relocations and hauls of one office). Home: Stock & Logistics, a Relocations and hauls view over every office (decided 18 Dec).
    - Mining. Home: Mining & Survey (done). Power: Power (done). Defences: Defence (done).
    - Staffing, Industry and Market seats. Home: People, Posts: picking an industry or market head row shows `IndustrySeatDisplay.DrawStaffing` / `MarketSeatDisplay.DrawStaffing` beside the table (new); the seat choosers are drawn by the People panel too.
    - Staffing, Crew pool, Recruitment, Naval Academy, Crew market. Home: People, Crew & training: picking a colony shows these four for it beside the list (new). The code moves out of CMW into `ColonyStaffingDisplay` (crew pool, recruitment, academy with its class, command and crew courses), unchanged.
@@ -400,7 +400,7 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - People, Posts: Fill/Change on an industry or market head shows that seat under the table (the seat displays CMW used); the seat choosers are drawn by the panel.
    - `ColonyLayoutWindow` ("Colony Layout", wide only) holds the 3D site; the pane's Layout section opens it. The card hides under it, as under the designers.
    - The card's Colony Management button is gone (the pane is the colony view); the colony links on a body select the colony. The System Viewer's colony link selects it. The pane's People row opens People.
-   - Market: the office detail has a "Relocations and hauls (n)" button that shows `ShippingDisplay` in place of the listings.
+   - Relocations and hauls (decided 18 Dec: Stock & Logistics): the Stock panel has two views, Goods and "Relocations and hauls (n)", the second listing every office you can see with any (yours first, then other factions' offices that grant you trade), each with `ShippingDisplay`. A haul's "Claim with..." lists your ships with a hold in that system (it used the hidden primary selection). The Market office detail links there when the office has any.
    - Hotkeys: `3` opens Production, `6` People (open question 8 still decides the full scheme).
    - Tutorial: the "colony window opened" step now passes when a colony is selected. The steps that point at Colony Management tabs (`colony-tab:*`) point at nothing until the tutorial is rewritten.
    - CommanderWindow stays as the roster's drawing code (People draws it) and is no longer opened on its own. CreateTransferWindow stays: Stock & Logistics uses it.

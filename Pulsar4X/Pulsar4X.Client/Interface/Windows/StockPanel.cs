@@ -11,7 +11,7 @@ namespace Pulsar4X.Client
     /// <summary>
     /// The Stock &amp; Logistics function: what every colony and ship of the faction holds, in one table grouped by system and
     /// location, with each good's stock rule as numbers; the selected location's warehouse rules, installations and cargo
-    /// (or one good's rule) beside it.
+    /// (or one good's rule) beside it. Hauls: the relocations and hauls of every market office the faction can see.
     /// </summary>
     public class StockPanel : UniquePulsarGuiWindow<StockPanel>
     {
@@ -32,6 +32,7 @@ namespace Pulsar4X.Client
         bool _rulesOnly;
         bool _belowOnly;
         string? _warehouseRefusal;
+        bool _hauls;
 
         private StockPanel() { }
 
@@ -42,8 +43,16 @@ namespace Pulsar4X.Client
             return _uiState.AddUniqueWindow(new StockPanel());
         }
 
+        /// <summary>Open on the Hauls view.</summary>
+        internal void OpenHauls()
+        {
+            _hauls = true;
+            SetActive(true);
+        }
+
         internal void Open(int? entityId)
         {
+            _hauls = false;
             if (entityId is { } id)
             {
                 _entityId = id;
@@ -61,6 +70,17 @@ namespace Pulsar4X.Client
             using (var w = Window.Scope(Title, ref IsActive))
             {
                 if (!w.Visible) return;
+
+                var offices = HaulOffices(galaxy);
+                int haulCount = offices.Sum(o => o.Count);
+                SectionButton(false, "Goods");
+                ImGui.SameLine();
+                SectionButton(true, $"Relocations and hauls ({haulCount})");
+                if (_hauls)
+                {
+                    DisplayHauls(offices);
+                    return;
+                }
 
                 var locations = Locations(galaxy);
                 if (locations.Count == 0)
@@ -92,6 +112,63 @@ namespace Pulsar4X.Client
                     DisplayDetail(selected, galaxy);
                 ImGui.EndChild();
             }
+        }
+
+        private void SectionButton(bool hauls, string label)
+        {
+            bool on = _hauls == hauls;
+            if (on)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+            if (ImGui.Button(label + "##stock-section"))
+                _hauls = hauls;
+            if (on)
+                ImGui.PopStyleColor();
+        }
+
+        /// <summary>Every market office with relocations or hauls the faction can see: yours first, then other factions' that grant you trade.</summary>
+        private static List<(string SystemId, EntitySnapshot Office, int Count)> HaulOffices(IClientGalaxy galaxy)
+        {
+            var list = new List<(string, EntitySnapshot, int)>();
+            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            {
+                var system = galaxy.GetSystem(summary.SystemId);
+                if (system == null) continue;
+                foreach (var e in system.Entities)
+                {
+                    if (e.Kind != BodyKind.Colony) continue;
+                    int relocations = e.GetView<MarketView>()?.Goods.Count(g => g.Relocation) ?? 0;
+                    int hauls = e.GetView<IntelBookView>()?.Rows.Count(r => r.Kind == IntelKind.Haul) ?? 0;
+                    if (relocations + hauls > 0)
+                        list.Add((summary.SystemId, e, relocations + hauls));
+                }
+            }
+            return list.OrderBy(o => o.Item2.Relation != OwnerRelation.Owned).ToList();
+        }
+
+        private void DisplayHauls(List<(string SystemId, EntitySnapshot Office, int Count)> offices)
+        {
+            if (offices.Count == 0)
+            {
+                ImGui.TextDisabled("No relocations or hauls at any office you can see.");
+                return;
+            }
+            if (!ImGui.BeginChild("##hauls", new Vector2(0, 0)))
+            {
+                ImGui.EndChild();
+                return;
+            }
+            foreach (var (systemId, office, count) in offices)
+            {
+                string name = office.GetView<NameView>()?.Name ?? "?";
+                string owner = office.Relation == OwnerRelation.Owned ? "" : " (another faction's office)";
+                if (!ImGui.CollapsingHeader($"{name}{owner}  ({count})###hauls-{office.Id}", ImGuiTreeNodeFlags.DefaultOpen))
+                    continue;
+                ImGui.PushID(office.Id);
+                ShippingDisplay.Display(office, office.GetView<MarketView>(), office.GetView<IntelBookView>(),
+                    _uiState.GameClient?.Galaxy?.GetSystem(systemId), _uiState);
+                ImGui.PopID();
+            }
+            ImGui.EndChild();
         }
 
         private static List<Location> Locations(IClientGalaxy galaxy)

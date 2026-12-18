@@ -257,9 +257,6 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>The office's market as the colony window shows it: head, price intel, listings with chart and editor, intel, and buy and ship for another faction's office.</summary>
-        // The office's relocations and hauls in place of its listings.
-        bool _shipping;
-
         private void DisplayOffice(Office office, IClientGalaxy galaxy)
         {
             var system = galaxy.GetSystem(office.SystemId);
@@ -269,13 +266,13 @@ namespace Pulsar4X.Client
 
             int relocations = office.Market.Goods.Count(g => g.Relocation);
             int hauls = colony.GetView<IntelBookView>()?.Rows.Count(r => r.Kind == IntelKind.Haul) ?? 0;
-            ImGui.SameLine();
-            if (ImGui.SmallButton(_shipping ? "Back to listings##mkt-shipping" : $"Relocations and hauls ({relocations + hauls})##mkt-shipping"))
-                _shipping = !_shipping;
-            if (_shipping)
+            if (relocations + hauls > 0)
             {
-                ShippingDisplay.Display(colony, office.Market, colony.GetView<IntelBookView>(), system, _uiState);
-                return;
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"Relocations and hauls ({relocations + hauls})##mkt-shipping"))
+                    StockPanel.GetInstance().OpenHauls();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Open them in Stock & Logistics");
             }
 
             float bottomReserve = 0f;
