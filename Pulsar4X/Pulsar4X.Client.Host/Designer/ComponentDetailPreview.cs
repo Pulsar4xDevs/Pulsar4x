@@ -13,6 +13,7 @@ using Pulsar4X.Damage;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Client
 {
@@ -39,6 +40,12 @@ namespace Pulsar4X.Client
         /// <summary>A ship part is shown in 3D (its zones' solids, as a ship's damage scene builds them) instead of in plan.</summary>
         static bool _show3D;
         static readonly Model3DView View3D = new();
+
+        /// <summary>Dev autotest: shows the 3D view (true) or the 2D plan.</summary>
+        internal static bool AutotestShow3D { set => _show3D = value; }
+
+        /// <summary>Dev autotest: the 3D view, for its camera.</summary>
+        internal static Model3DView AutotestView3D => View3D;
         static ReplayModel3D? _model3D;
         static (ComponentDesigner Designer, double Volume, double Length, double Width, long Mass, ComponentShapeSpec Spec)? _model3DKey;
 
@@ -98,7 +105,7 @@ namespace Pulsar4X.Client
             if (spec.Site != null && _side)
                 DrawSide(designer, spec, footprint, origin, size, hovered);
             else
-                DrawCanvas(designer, spec, footprint, origin, size, hovered);
+                DrawCanvas(designer, spec, footprint, origin, size, hovered, ComponentDetailPreviewMath.PackOf(designer, template));
         }
 
         /// <summary>
@@ -108,15 +115,26 @@ namespace Pulsar4X.Client
         static void Draw3D(ComponentDesigner designer, ComponentTemplateBlueprint template, ComponentShapeSpec spec, ComponentFootprint footprint, ModDataStore data)
         {
             var draft = designer.Draft;
-            var key = (designer, designer.VolumeM3Value, footprint.LengthM, footprint.WidthM, draft.MassPerUnit, spec);
+            // A shuttlebay's shape is made afresh each frame from its pack; its template's stands in for it in the key.
+            var key = (designer, designer.VolumeM3Value, footprint.LengthM, footprint.WidthM, draft.MassPerUnit,
+                ComponentDetailPreviewMath.PackOf(designer, template) != null ? template.Shape! : spec);
             bool reframe = _model3DKey?.Designer != designer;
             if (_model3D == null || _model3DKey != key)
             {
-                var volumes = ShipSceneBuilder.BuildForComponent(draft, spec, footprint.LengthM, footprint.WidthM, data);
                 string name = !string.IsNullOrEmpty(draft.Name) ? draft.Name : template.Name;
-                var module = new SceneModule("preview", draft.UniqueID, name, DamageRoles.Of(draft), Math.Max(0, draft.MassPerUnit),
-                    Math.Max(0, draft.VolumePerUnit), Math.Max(0, draft.CrewReq), ModuleMount.Internal, Array.Empty<ModuleRole>());
-                _model3D = DesignModel3D.FromPart(volumes, module);
+                // Spaceport rework 1219: a shuttlebay is its own model (bay, shuttles and doors from its pack), not its zones' solids.
+                if (ComponentDetailPreviewMath.PackOf(designer, template) is { } pack)
+                {
+                    var (bayVolumes, bayModules) = ShuttlebayModel3D.Build(pack, name);
+                    _model3D = DesignModel3D.FromParts(bayVolumes, bayModules);
+                }
+                else
+                {
+                    var volumes = ShipSceneBuilder.BuildForComponent(draft, spec, footprint.LengthM, footprint.WidthM, data);
+                    var module = new SceneModule("preview", draft.UniqueID, name, DamageRoles.Of(draft), Math.Max(0, draft.MassPerUnit),
+                        Math.Max(0, draft.VolumePerUnit), Math.Max(0, draft.CrewReq), ModuleMount.Internal, Array.Empty<ModuleRole>());
+                    _model3D = DesignModel3D.FromPart(volumes, module);
+                }
                 _model3DKey = key;
             }
             var avail = ImGui.GetContentRegionAvail();
@@ -191,7 +209,8 @@ namespace Pulsar4X.Client
             }
         }
 
-        static void DrawCanvas(ComponentDesigner designer, ComponentShapeSpec spec, ComponentFootprint footprint, Vector2 origin, Vector2 size, bool hovered)
+        static void DrawCanvas(ComponentDesigner designer, ComponentShapeSpec spec, ComponentFootprint footprint, Vector2 origin, Vector2 size, bool hovered,
+            ShuttlebayPack? pack = null)
         {
             var draw = ImGui.GetWindowDrawList();
             draw.PushClipRect(origin, origin + size, true);
@@ -224,7 +243,8 @@ namespace Pulsar4X.Client
 
             var pieces = ShipLayoutShapes.Project(placement, spec);
             float minSidePx = (float)(Math.Min(footprint.LengthM, footprint.WidthM) * ppm);
-            bool names = minSidePx >= 40f;
+            // A shuttlebay's shuttles and doors say what its zones are; their names would only print over the shuttles.
+            bool names = minSidePx >= 40f && pack == null;
             foreach (var piece in pieces)
             {
                 var rgb = ShipLayoutShapes.ZoneColour(piece.Zone, category);
@@ -232,6 +252,8 @@ namespace Pulsar4X.Client
                 if (names)
                     ZoneName(draw, S, piece);
             }
+            if (pack != null)
+                DrawShuttlesAndDoors(draw, S, pieces, ppm);
             draw.AddRect(envA, envB, U32(new Vector4(0.75f, 0.8f, 0.9f, 0.95f)), 0, ImDrawFlags.None, 1.5f);
 
             if (ComponentDetailPreviewMath.ArmorLineOf(spec) is double line)
@@ -254,6 +276,8 @@ namespace Pulsar4X.Client
             // Labels and scale bar.
             // A ground installation is a plan of its lot: the shape's fore is east, its port north.
             draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), spec.Site != null ? "<- east   north v" : "<- nose   port v");
+            if (pack != null)
+                draw.AddText(origin + new Vector2(6, 4 + ImGui.GetTextLineHeightWithSpacing()), U32(Styles.DescriptiveColor), ShuttlebayCaption(pack));
             string gridText = $"grid {ComponentDetailPreviewMath.Metres(ComponentDetailPreviewMath.GridFadeFor(scale.SpanM).LabelStepM)}";
             var gs = ImGui.CalcTextSize(gridText);
             draw.AddText(new Vector2(origin.X + size.X - gs.X - 6, origin.Y + 4), U32(Styles.DescriptiveColor), gridText);
@@ -276,6 +300,57 @@ namespace Pulsar4X.Client
                 {
                     var masses = ComponentDetailPreviewMath.ZoneMasses(spec, designer.ResourceCostValues, designer.MassValue);
                     ImGui.SetTooltip(ComponentDetailPreviewMath.ZoneTooltip(spec, index, masses, footprint));
+                }
+            }
+        }
+
+        /// <summary>"6 shuttles, 2 rows x 2 x 2 decks (top shown)": short enough for the narrow detail panel.</summary>
+        internal static string ShuttlebayCaption(ShuttlebayPack pack)
+        {
+            string decks = pack.Decks == 1 ? "1 deck" : pack.Decks + " decks (top shown)";
+            string rows = pack.Rows == 1 ? "1 row" : pack.Rows + " rows";
+            string shuttles = pack.Count == 1 ? "1 shuttle" : pack.Count + " shuttles";
+            return $"{shuttles}, {rows} x {pack.SideBySide} x {decks}";
+        }
+
+        /// <summary>
+        /// Over a shuttlebay's zones: each shuttle as a shuttle seen from above (body, nose inboard, wings at the tail by its door)
+        /// and each door zone as a split door (a heavy edge and its split), so the count and the doors read at a glance.
+        /// </summary>
+        static void DrawShuttlesAndDoors(ImDrawListPtr draw, Func<double, double, Vector2> s, IReadOnlyList<ZonePiece> pieces, double ppm)
+        {
+            uint hull = U32(new Vector4(0.92f, 0.94f, 0.98f, 0.95f));
+            uint edge = U32(new Vector4(0.1f, 0.12f, 0.16f, 0.9f));
+            uint doorColour = U32(new Vector4(1.0f, 0.72f, 0.25f, 0.95f));
+            foreach (var piece in pieces)
+            {
+                var b = piece.Bounds;
+                if (piece.Zone.Id == "shuttle")
+                {
+                    // Across the ship (Y) is its length; it points inboard: a port row to starboard, the single row to port.
+                    double dir = b.Centre.Y > 1e-6 ? -1 : 1;
+                    double tail = dir > 0 ? b.Centre.Y - b.Width / 2 : b.Centre.Y + b.Width / 2;
+                    double len = b.Width * 0.92, half = b.Length * 0.22, cx = b.Centre.X;
+                    double t0 = tail + dir * b.Width * 0.04, noseStart = t0 + dir * len * 0.72, tip = t0 + dir * len;
+                    var body = new[] { s(cx - half, t0), s(cx + half, t0), s(cx + half, noseStart), s(cx, tip), s(cx - half, noseStart) };
+                    draw.AddConvexPolyFilled(ref body[0], body.Length, hull);
+                    draw.AddPolyline(ref body[0], body.Length, edge, ImDrawFlags.Closed, 1f);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        var wing = new[] { s(cx + side * half, t0 + dir * len * 0.05), s(cx + side * b.Length * 0.46, t0 + dir * len * 0.05),
+                            s(cx + side * half, t0 + dir * len * 0.45) };
+                        draw.AddTriangleFilled(wing[0], wing[1], wing[2], hull);
+                        draw.AddTriangle(wing[0], wing[1], wing[2], edge);
+                    }
+                }
+                else if (Pulsar4X.Ships.Layout.BayDoorSpans.IsDoorZone(piece.Zone.Id))
+                {
+                    var a = s(b.MinX, b.Centre.Y);
+                    var c = s(b.MaxX, b.Centre.Y);
+                    float thick = Math.Max(3f, (float)(b.Width * ppm));
+                    draw.AddLine(a, c, doorColour, thick);
+                    var mid = s(b.Centre.X, b.Centre.Y);
+                    draw.AddLine(mid - new Vector2(0, thick), mid + new Vector2(0, thick), edge, 1.5f);
                 }
             }
         }

@@ -61,10 +61,15 @@ public class ShuttlebayVisualTests
     {
         var pack = ShuttlebayPack.Of(n, cls);
         Assert.That((pack.Rows, pack.Decks, pack.SideBySide), Is.EqualTo((rows, decks, side)));
-        Assert.That(pack.WidthM, Is.EqualTo(rows * pack.CellY).Within(1e-9), "width: rows x cell across");
+        Assert.That(pack.WidthM, Is.GreaterThanOrEqualTo(rows * pack.CellY - 1e-9), "width: at least rows x cell across");
         Assert.That(pack.HeightM, Is.EqualTo(decks * pack.CellZ).Within(1e-9), "height: decks x cell high");
         Assert.That(pack.LengthM * pack.WidthM * pack.HeightM, Is.EqualTo(pack.VolumeM3).Within(1e-6), "the box holds the bay's volume");
         Assert.That(pack.LengthM, Is.GreaterThanOrEqualTo(side * pack.CellX - 1e-9), "the cells fit along it");
+        Assert.That(pack.Column(side - 1).To, Is.EqualTo(1).Within(1e-9), "spaceport rework 1219: the shuttles at the fore end");
+        if (pack.WidthM > rows * pack.CellY + 1e-9)
+            Assert.That(pack.LengthM, Is.EqualTo(side * pack.CellX + pack.HandlingM).Within(1e-9), "the handling strip aft, the rest of the volume in width");
+        if (side <= 2)
+            Assert.That(pack.WidthM, Is.GreaterThan(pack.LengthM), "wider than long (Jon)");
         Assert.That(pack.Doors(), Has.Count.EqualTo(2 * side), "a door per column, each side");
         Assert.That(pack.DoorCount, Is.EqualTo(2 * side * decks), "door leaves (the mass formula's)");
         var (w, h) = cls switch { ShuttleClass.Light => (3.0, 2.6), ShuttleClass.Standard => (4.4, 3.8), _ => (5.5, 5.0) };
@@ -82,7 +87,7 @@ public class ShuttlebayVisualTests
         var pack = ShuttlebayPack.Of(_warp.ComponentDesigns["default-design-shuttlebay"])!;
         foreach (var slot in new[] { a, b })
         {
-            Assert.That(slot.RectM.Width, Is.EqualTo(pack.WidthM).Within(1e-6), "17.6 m across: two rows of Standard cells");
+            Assert.That(slot.RectM.Width, Is.EqualTo(pack.WidthM).Within(1e-6), "at least 17.6 m across: two rows of Standard cells");
             Assert.That(slot.RectM.Length, Is.EqualTo(pack.LengthM).Within(1e-6));
             Assert.That(slot.HeightM, Is.EqualTo(pack.HeightM).Within(1e-6), "two decks");
         }

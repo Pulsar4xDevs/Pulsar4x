@@ -69,8 +69,12 @@ namespace Pulsar4X.Damage
         /// solids, named and coloured as <paramref name="module"/> says. For the Component Designer's 3D view.
         /// </summary>
         public static ReplayModel3D FromPart(IReadOnlyList<ModuleVolume3D> volumes, SceneModule module)
+            => FromParts(volumes, new[] { module });
+
+        /// <summary>As <see cref="FromPart"/>, its solids in several groups (one module each, by slot): a shuttlebay's bay, shuttles and doors.</summary>
+        public static ReplayModel3D FromParts(IReadOnlyList<ModuleVolume3D> volumes, IReadOnlyList<SceneModule> sceneModules)
         {
-            var modules = Modules(volumes, new[] { module });
+            var modules = Modules(volumes, sceneModules);
             double Extent(Func<ModuleVolume3D, double> centre, Func<ModuleVolume3D, double> half)
                 => volumes.Count > 0 ? volumes.Max(v => centre(v) + half(v)) - volumes.Min(v => centre(v) - half(v)) : 0;
             return new ReplayModel3D(new List<Vec3d>(), new List<ReplayPlate3D>(), modules,
