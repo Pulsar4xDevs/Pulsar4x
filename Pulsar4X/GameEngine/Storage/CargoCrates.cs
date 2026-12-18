@@ -162,7 +162,7 @@ public static class CargoCrates
         return crates;
     }
 
-    static bool CanThrowCrates(Entity source, out Entity parent, out EntityManager manager)
+    internal static bool CanThrowCrates(Entity source, out Entity parent, out EntityManager manager)
     {
         parent = Entity.InvalidEntity;
         manager = null!;
@@ -179,7 +179,7 @@ public static class CargoCrates
     }
 
     /// <summary>Where the source is and how it moves, relative to its parent. False when that cannot be read as numbers.</summary>
-    static bool TryGetFrame(Entity source, Entity parent, out Vector3 position, out Vector3 velocity)
+    internal static bool TryGetFrame(Entity source, Entity parent, out Vector3 position, out Vector3 velocity)
     {
         position = source.GetDataBlob<PositionDB>().RelativePosition;
         velocity = Vector3.Zero;
@@ -275,7 +275,7 @@ public static class CargoCrates
     /// A circular-or-elliptical orbit that continues the source's motion. A source that is warping, outside the parent's sphere of
     /// influence, or on an escape path has no closed orbit to continue, so the crate takes a circular orbit at its radius.
     /// </summary>
-    static OrbitDB? MakeOrbit(Entity parent, double mass, Vector3 position, Vector3 velocity, DateTime now)
+    internal static OrbitDB? MakeOrbit(Entity parent, double mass, Vector3 position, Vector3 velocity, DateTime now)
     {
         double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
         try

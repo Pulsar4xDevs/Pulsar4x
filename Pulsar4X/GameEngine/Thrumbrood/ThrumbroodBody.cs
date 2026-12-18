@@ -53,11 +53,10 @@ public static class ThrumbroodBody
         Step(creature, db, ThrumbroodFactory.FactionDBOf(creature).Settings);
     }
 
-    /// <summary>A dead creature goes, as a ship whose last part went (<see cref="ShipFactory.DestroyShip"/>), and its body with it.</summary>
+    /// <summary>A dead creature goes and leaves a wreck of its organs, as a wrecked ship does (<see cref="Pulsar4X.Salvage.Wrecks.WreckAndDestroy"/>), and its body with it.</summary>
     public static void Kill(Entity creature)
     {
-        ForgetBody(creature);
-        ShipFactory.DestroyShip(creature);
+        Pulsar4X.Salvage.Wrecks.WreckAndDestroy(creature, "it starved");
     }
 
     /// <summary>Takes a dying creature's body off its faction's list.</summary>

@@ -288,6 +288,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         }
         AdoptDesign(yard, ship, job);
+        // A refit at a yard is the repair (docs/plans/wrecks-salvage-spec.md): the hull's plates are whole again.
+        Pulsar4X.Damage.ShipArmor.RestoreAllArmorPlates(ship);
         // Crew plan phase 3: crew the refitted ship cannot berth (or no longer needs) go to the yard's pool.
         Pulsar4X.Ships.ShipCrew.AfterRefit(ship, yard);
         return true;

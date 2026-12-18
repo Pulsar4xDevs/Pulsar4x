@@ -17,7 +17,7 @@ namespace Pulsar4X.Damage;
 /// <param name="ComponentsDamaged">Components whose health went down.</param>
 /// <param name="ComponentsDisabled">Components that were working and no longer are (<see cref="Pulsar4X.Components.ComponentInstance.IsWorking"/>).</param>
 /// <param name="ComponentsDestroyed">Components removed at 0 health.</param>
-/// <param name="ShipDestroyed">The last component went, and the ship with it.</param>
+/// <param name="ShipDestroyed">The ship was wrecked (docs/plans/wrecks-salvage-spec.md) or its last component went, and it is gone.</param>
 /// <param name="ResourcesLostKg">Stored resources (cargo id) taken off the ship for the result's <see cref="DamageResult.ContentsLost"/>, kg;
 /// null when none were.</param>
 /// <param name="StructureLostKg">Structure the result reports burned (<see cref="DamageResult.StructureLost"/>, metal fire), kg. Information only:
@@ -32,7 +32,9 @@ public static class DamageResultApplier
 {
     /// <summary>
     /// Sets each reported slot's health (slots the ship does not have are ignored, except armour plates, "armor.*", and structural supports, "support.*", which go to <see cref="ShipArmorDamageDB"/>), removes components at 0 health,
-    /// destroys the ship when none are left (or, for a Thrumbrood creature, when its kill rule says it is dead: <see cref="ThrumbroodBody.IsDead"/>), else recalculates it. A cancelled or failed result changes nothing.
+    /// wrecks the ship when a wreck trigger fires (<see cref="Pulsar4X.Salvage.Wrecks.WreckReason"/>: its last bridge, all its power supply,
+    /// all its crew, or its last part; for a Thrumbrood creature its kill rule, <see cref="ThrumbroodBody.IsDead"/>), else recalculates it.
+    /// Crew bunked in destroyed quarters die (<see cref="Pulsar4X.Salvage.Wrecks.KillCrewInLostQuarters"/>). A cancelled or failed result changes nothing.
     /// First, while every tank is still aboard, the contents the engine reports lost come off the ship's stores (<see cref="TakeContentsLost"/>).
     /// The structure it reports burned is counted (<see cref="DamageApplication.StructureLostKg"/>) but not taken off the ship: a fire
     /// damages components through their health, and the ship keeps its dry mass.
@@ -43,6 +45,8 @@ public static class DamageResultApplier
             || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances))
             return new DamageApplication(result, 0, 0, 0, false);
 
+        // What the ship had before the hit: the wreck triggers compare with it (docs/plans/wrecks-salvage-spec.md).
+        var before = Pulsar4X.Salvage.Wrecks.StateOf(ship);
         var lost = TakeContentsLost(ship, instances, result.ContentsLost);
         double structureLost = result.StructureLost?.Where(l => l.LostKg > 0).Sum(l => l.LostKg) ?? 0;
         int damaged = 0, disabled = 0, destroyed = 0;
@@ -95,16 +99,29 @@ public static class DamageResultApplier
             creatureDead = ThrumbroodBody.IsDead(ship, creature, checkStarving: false);
         }
 
-        // A colony outlives its installations: only a ship (or another body of parts) goes with its last one.
-        if ((instances.AllComponents.Count == 0 || creatureDead) && !ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+        // Crew bunked in destroyed quarters die with them.
+        if (destroyed > 0 && ship.HasDataBlob<ShipInfoDB>())
+            Pulsar4X.Salvage.Wrecks.KillCrewInLostQuarters(ship, before);
+
+        // A colony outlives its installations. A ship is wrecked by its last bridge, its power supply or its crew going (or its
+        // last part); a creature by its kill rule. Either leaves a wreck (docs/plans/wrecks-salvage-spec.md).
+        if (!ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
         {
-            if (creature != null)
-                ThrumbroodBody.ForgetBody(ship);
-            if (ship.HasDataBlob<ShipInfoDB>())
-                ShipFactory.DestroyShip(ship);
-            else
+            string? wrecked = creatureDead ? "it was killed" : Pulsar4X.Salvage.Wrecks.WreckReason(ship, before);
+            if (wrecked != null)
+            {
+                if (plates != null)
+                    foreach (var plate in plates)
+                        if (float.IsFinite(plate.NewHealth))
+                            ShipArmor.SetArmorPlateHealth(ship, plate.SlotId, plate.Destroyed ? 0f : plate.NewHealth);
+                Pulsar4X.Salvage.Wrecks.WreckAndDestroy(ship, wrecked, structureLost > 0);
+                return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost, cookOffs);
+            }
+            if (instances.AllComponents.Count == 0)
+            {
                 ship.Destroy();
-            return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost, cookOffs);
+                return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost, cookOffs);
+            }
         }
 
         // Armour health keeps breaches open until repaired. It has no effect on the ship's parts or its survival.

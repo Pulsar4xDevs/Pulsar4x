@@ -103,13 +103,14 @@ public class CargoTransferOrder : EntityAction
     }
 
     /// <summary>
-    /// Orders <paramref name="collector"/> (a ship with a shuttlebay) to take everything out of a salvage crate. The crate is neutral,
-    /// so any faction may do this; it removes itself once emptied.
+    /// Orders <paramref name="collector"/> (a ship with a shuttlebay) to take everything out of a salvage crate, or the cargo and
+    /// fuel out of a wreck. Both are neutral, so any faction may do this; a crate removes itself once emptied, a wreck once nothing
+    /// else is left in it either.
     /// </summary>
-    /// <returns>False when <paramref name="crate"/> is not a crate, is empty, or an order was refused.</returns>
+    /// <returns>False when <paramref name="crate"/> is not a crate or a wreck, is empty, or an order was refused.</returns>
     public static bool CreateCollectCommands(int faction, Entity collector, Entity crate)
     {
-        if (!CargoCrates.IsCrate(crate) || !collector.HasDataBlob<CargoStorageDB>())
+        if (!(CargoCrates.IsCrate(crate) || Pulsar4X.Salvage.Wrecks.IsWreck(crate)) || !collector.HasDataBlob<CargoStorageDB>())
             return false;
         var items = CargoCrates.Contents(crate);
         if (items.Count == 0)
@@ -356,11 +357,11 @@ public class CargoTransferOrder : EntityAction
         {
             return true;
         }
-        // A salvage crate belongs to no one: any faction may use it as the other half of a transfer.
+        // A salvage crate or a wreck belongs to no one: any faction may use it as the other half of a transfer.
         if (!IsPrimaryEntity
             && game.Factions.ContainsKey(RequestingFactionGuid)
             && game.GlobalManager.TryGetGlobalEntityById(EntityCommandingGuid, out var crate)
-            && CargoCrates.IsCrate(crate))
+            && (CargoCrates.IsCrate(crate) || Pulsar4X.Salvage.Wrecks.IsWreck(crate)))
         {
             _entityCommanding = crate;
             return true;
@@ -420,8 +421,9 @@ public class CargoTransferOrder : EntityAction
             //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);
             _entityCommanding.GetDataBlob<CargoStorageDB>().EscroItems.Remove(TransferData);
             _entityCommanding.RemoveDataBlob<CargoTransferDB>();
-            // A salvage crate with nothing left in it goes away.
+            // A salvage crate with nothing left in it goes away, and so does a wreck with nothing left to salvage.
             CargoCrates.DestroyIfEmpty(_entityCommanding);
+            Pulsar4X.Salvage.Wrecks.RemoveIfSpent(_entityCommanding);
         }
         return _isFinished;
     }
