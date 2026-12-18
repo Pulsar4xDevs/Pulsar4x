@@ -19,12 +19,21 @@ namespace Pulsar4X.Client
             "Production", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
         };
 
+        /// <summary>Ship plotting tools: they open in the detail pane's place, wider, and the card waits under them.</summary>
+        static readonly string[] _toolTitlePrefixes =
+        {
+            "Nav Control: ", "Change Orbit: ",
+        };
+
         static readonly string[] _wideTitles =
         {
             "Ship Design", "Component Designer", "Missile Designer",
         };
 
         const float Gap = 4f;
+
+        /// <summary>Room under the status strip for the map's filter bar, above the detail pane.</summary>
+        internal const float DetailTopOffset = 30f;
         const float MinPanelWidth = 420f;
 
         /// <summary>The function panel covers the map up to the Navigator.</summary>
@@ -86,6 +95,16 @@ namespace Pulsar4X.Client
                 return docked | ImGuiWindowFlags.NoResize;
             }
 
+            if (Array.Exists(_toolTitlePrefixes, p => title.StartsWith(p, StringComparison.Ordinal)))
+            {
+                float toolTop = Top + DetailTopOffset;
+                float toolWidth = Math.Clamp(work.WorkSize.X * 0.3f, 520f, 860f);
+                float maxHeight = Math.Max(120f, Bottom - toolTop - Gap);
+                ImGui.SetNextWindowPos(new Vector2(RightEdge - toolWidth - Gap, toolTop), ImGuiCond.Always);
+                ImGui.SetNextWindowSizeConstraints(new Vector2(toolWidth, 0), new Vector2(toolWidth, maxHeight));
+                return docked;
+            }
+
             bool wideOnly = Array.IndexOf(_wideTitles, title) >= 0;
             if (!wideOnly && Array.IndexOf(_panelTitles, title) < 0)
                 return ImGuiWindowFlags.None;
@@ -111,10 +130,22 @@ namespace Pulsar4X.Client
             return docked;
         }
 
+        /// <summary>A ship plotting tool is open in the detail pane's place.</summary>
+        internal static bool ToolOpen
+        {
+            get
+            {
+                var ui = UniquePulsarGuiWindow._uiState;
+                return (ui.TryGetUniqueWindow<NavWindow>(out var nav) && nav.GetActive())
+                    || (ui.TryGetUniqueWindow<ChangeCurrentOrbitWindow>(out var orbit) && orbit.GetActive());
+            }
+        }
+
         /// <summary>After Begin: keep the width the player dragged the function panel to.</summary>
         internal static void Placed(string title, ImGuiWindowFlags dockFlags)
         {
-            if (dockFlags == ImGuiWindowFlags.None || Wide || title == LogTitle || Array.IndexOf(_wideTitles, title) >= 0)
+            if (dockFlags == ImGuiWindowFlags.None || Wide || title == LogTitle || Array.IndexOf(_wideTitles, title) >= 0
+                || Array.Exists(_toolTitlePrefixes, p => title.StartsWith(p, StringComparison.Ordinal)))
                 return;
             _panelWidth = ImGui.GetWindowWidth();
         }

@@ -109,6 +109,25 @@ namespace Pulsar4X.Client
                 yield return 30;
                 Shot("10-fleets-summary");
                 yield return 3;
+
+                var shipSystem = galaxy!.KnownSystems.FirstOrDefault(k => galaxy.GetSystem(k.SystemId)?.GetEntity(ownShip.Id) != null)?.SystemId;
+                var shipEntity = shipSystem == null ? null : galaxy.GetSystem(shipSystem)?.GetEntity(ownShip.Id);
+                if (shipEntity != null)
+                {
+                    var state = new EntityState(shipEntity, shipSystem!);
+                    var planner = NavWindow.GetInstance(state);
+                    planner.SetActive(true);
+                    yield return 30;
+                    Shot("11-burn-planner");
+                    yield return 3;
+                    planner.SetActive(false);
+                    var burn = ChangeCurrentOrbitWindow.GetInstance(state);
+                    burn.SetActive(true);
+                    yield return 30;
+                    Shot("12-burn-now");
+                    yield return 3;
+                    burn.SetActive(false);
+                }
             }
 
             _state.GameSettings.ShowTutorial = showTutorial;

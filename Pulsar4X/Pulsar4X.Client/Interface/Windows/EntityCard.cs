@@ -106,8 +106,6 @@ namespace Pulsar4X.Client
         private int _logShownId = -1;
         private int _logShownCount;
         private const float DetailWidth = 420f;
-        // Room under the status strip for the map's filter bar.
-        private const float DetailTopOffset = 30f;
 
 
         // Animation state
@@ -229,7 +227,7 @@ namespace Pulsar4X.Client
             UpdateAnimation();
 
             // Don't render if fully closed. Wide mode covers the pane's place, so the card waits under it.
-            if (_animationState == AnimationState.Closed || DockLayout.Wide)
+            if (_animationState == AnimationState.Closed || DockLayout.Wide || DockLayout.ToolOpen)
                 return;
 
             _system = _uiState.GameClient?.Galaxy.GetSystem(SystemId);
@@ -251,7 +249,7 @@ namespace Pulsar4X.Client
             // Navigator, sliding out from the Navigator's edge.
             float width = DetailWidth;
             var work = ImGui.GetMainViewport();
-            float top = Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + DetailTopOffset;
+            float top = Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + DockLayout.DetailTopOffset;
             float workHeight = Math.Max(0f, DockLayout.Bottom - top);
             float maxHeight = MaxLaidOutHeight(48f, workHeight);
             float paneRight = work.WorkPos.X + work.WorkSize.X - Navigator.Width;

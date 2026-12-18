@@ -314,7 +314,7 @@ namespace Pulsar4X.Client
                     ImGui.NewLine();
                     double fuelMass = thrust.TotalFuelKg;
                     double cargoMass = entity.GetView<CargoStorageView>()?.TotalStoredMassKg ?? 0;
-                    ImGui.Text("Availible Δv: " + Stringify.Velocity(thrust.DeltaVMps));
+                    ImGui.Text("Available Δv: " + Stringify.Velocity(thrust.DeltaVMps));
                     ImGui.Text("Dry Mass:" + Stringify.Mass(massVolume.DryMassKg, "0.######"));
                     ImGui.Text("Total Mass: " + Stringify.Mass(massVolume.MassKg));
                     ImGui.Text("Non Fuel Cargo: " + Stringify.Mass(cargoMass - fuelMass));
@@ -409,7 +409,7 @@ namespace Pulsar4X.Client
             } ImGui.SameLine();
             if (ImGui.Button("+Apsis##t"))
             {
-                _atDatetime -= TimeSpan.FromSeconds(halfPeriod);
+                _atDatetime += TimeSpan.FromSeconds(halfPeriod);
                 tseconds += halfPeriod;
                 changes = true;
             } ImGui.SameLine();
@@ -491,7 +491,7 @@ namespace Pulsar4X.Client
             } ImGui.SameLine();
             if (ImGui.Button("+Apsis##t"))
             {
-                _atDatetime -= TimeSpan.FromSeconds(halfPeriod);
+                _atDatetime += TimeSpan.FromSeconds(halfPeriod);
                 tseconds += halfPeriod;
                 changes = true;
             } //ImGui.SameLine();

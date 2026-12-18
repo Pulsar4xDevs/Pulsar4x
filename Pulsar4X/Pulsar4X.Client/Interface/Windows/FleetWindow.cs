@@ -82,7 +82,7 @@ namespace Pulsar4X.Client
         private readonly Dictionary<int, int> unloadAmounts = new();
         private double plotAltitudeM;
         private int tripTargetId = -1;
-        private string targetSearch = "";
+        private readonly Dictionary<string, string> targetSearch = new();
         private string? moveReject;
         private MoveOrderOptions moveOptions = new();
         private readonly MovePreviewSession moveSession = new();
@@ -1017,10 +1017,14 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.RefuelAt, plot: true);
             if (CrewBars.GatedSelectable("Wait...", selectedIssueOrderType == IssueOrderType.Wait, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.Wait, plot: true);
-            if (orderShip != null && warp && CrewBars.GatedSelectable("Warp plotter...", false, CrewRules.OrderRefusal(orderShip)))
+            if (orderShip != null && warp && CrewBars.GatedSelectable("Warp to a new orbit (pick on the map)...", false, CrewRules.OrderRefusal(orderShip)))
                 OpenPlotter(orderShip, warp: true);
-            if (orderShip != null && thrust && CrewBars.GatedSelectable("Nav plotter...", false, CrewRules.OrderRefusal(orderShip)))
+            if (orderShip != null && thrust && CrewBars.GatedSelectable("Burn planner...", false, CrewRules.OrderRefusal(orderShip)))
                 OpenPlotter(orderShip, warp: false);
+            if (orderShip != null && thrust && CrewBars.GatedSelectable("Burn now...", false, CrewRules.OrderRefusal(orderShip)))
+                OpenBurnNow(orderShip);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Prograde and radial burn from the ship's present orbit, beside the map");
         }
 
         private EntitySnapshot? LogSubject(IClientGalaxy galaxy)
@@ -1135,6 +1139,14 @@ namespace Pulsar4X.Client
                 window.SetActive(true);
                 _uiState.ActiveWindow = window;
             }
+        }
+
+        private void OpenBurnNow(ShipSnapshot ship)
+        {
+            string systemId = string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId;
+            var snapshot = _uiState.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(ship.Id);
+            if (snapshot == null || string.IsNullOrEmpty(systemId)) return;
+            ChangeCurrentOrbitWindow.GetInstance(new EntityState(snapshot, systemId)).SetActive(true);
         }
 
         private void IssueOrdersDisplay(IClientGalaxy galaxy, Vector2 size)
@@ -1626,9 +1638,12 @@ namespace Pulsar4X.Client
             foreach(var entity in candidates)
                 byId[entity.Id] = entity;
 
+            targetSearch.TryGetValue(buttonPrefix, out var typed);
+            typed ??= "";
             ImGui.SetNextItemWidth(Math.Min(240f, ImGui.GetContentRegionAvail().X));
-            ImGui.InputTextWithHint("##target-search-" + buttonPrefix, "Search targets", ref targetSearch, 64);
-            string search = targetSearch.Trim();
+            if (ImGui.InputTextWithHint("##target-search-" + buttonPrefix, "Search targets", ref typed, 64))
+                targetSearch[buttonPrefix] = typed;
+            string search = typed.Trim();
 
             var included = new Dictionary<int, EntitySnapshot>();
             foreach(var entity in byId.Values)
@@ -1701,6 +1716,9 @@ namespace Pulsar4X.Client
             foreach(var root in SortNodes(roots, stars, null))
                 DisplayTargetNode(root, children, stars, isTarget, coversWork, buttonPrefix, submit, starTargetsSystem, markDone, selectedId, span, blocked, select, selectOnClick, hint);
         }
+
+        private bool Searching(string buttonPrefix)
+            => targetSearch.TryGetValue(buttonPrefix, out var typed) && typed.Trim().Length > 0;
 
         private static void AddTreeChild(Dictionary<int, List<EntitySnapshot>> children, Dictionary<int, int> parentOf, int parentId, EntitySnapshot child)
         {
@@ -1957,7 +1975,7 @@ namespace Pulsar4X.Client
             bool revealColony = buttonPrefix is "refuel-from" or "load-from" or "unload-to";
             if(node.IsBand)
             {
-                if(revealColony || targetSearch.Trim().Length > 0)
+                if(revealColony || Searching(buttonPrefix))
                     ImGui.SetNextItemOpen(true, ImGuiCond.Always);
                 bool bandOpen = ImGui.TreeNodeEx($"{node.Label}###{buttonPrefix}-band-{node.Id}");
                 if(bandOpen)
@@ -2003,7 +2021,7 @@ namespace Pulsar4X.Client
                 flags |= ImGuiTreeNodeFlags.DefaultOpen;
             if(childList == null)
                 flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
-            if(revealColony || targetSearch.Trim().Length > 0)
+            if(revealColony || Searching(buttonPrefix))
                 ImGui.SetNextItemOpen(true, ImGuiCond.Always);
 
             bool open = ImGui.TreeNodeEx($"##{buttonPrefix}-node-{entity.Id}", flags);
@@ -4121,12 +4139,21 @@ namespace Pulsar4X.Client
                 }
                 ImGui.Separator();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
-                if(ImGui.MenuItem("Disband###delete-" + fleet.Id))
+                // A submenu, so a stray click cannot disband: the second click confirms.
+                if(ImGui.BeginMenu("Disband###delete-" + fleet.Id))
                 {
-                    SubmitFleetCommand(new DisbandFleetCommand(fleet.Id));
-                    SelectFleet(null);
+                    ImGui.PopStyleColor();
+                    if(ImGui.MenuItem($"Yes, disband {fleet.Name}"))
+                    {
+                        SubmitFleetCommand(new DisbandFleetCommand(fleet.Id));
+                        SelectFleet(null);
+                    }
+                    ImGui.EndMenu();
                 }
-                ImGui.PopStyleColor();
+                else
+                {
+                    ImGui.PopStyleColor();
+                }
                 ImGui.EndPopup();
             }
         }

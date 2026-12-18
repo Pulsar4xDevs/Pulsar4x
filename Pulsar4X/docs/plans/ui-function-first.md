@@ -315,7 +315,12 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Target lists have a search box that opens the path to every match, and planets start open, so moons show without a click.
    - `FleetWindow.ShowOrders` opens a ship on its Orders tab: used by the detail pane's Fleets & Orders row, the map menu's Give orders and the bar's Fleets & Orders on a selected ship.
    - The detail pane hides while wide mode is on (it would cover the wide panel).
-   - Part B, not built: Warp Order, Nav Control and Change Orbit folded into Move to and Manual burn (and the maneuver node panel as Manual burn's map side); OrdersListWindow replaced by the one queue; table editors for Bootstrap and Standing orders; rename and disband in the table.
+   Progress, part B, built 2026-12-17, not played:
+   - The ship plotting tools open in the detail pane's place beside the map (`DockLayout`, titles "Nav Control: " and "Change Orbit: "), 30% of the screen wide (520 to 860 px); the card waits under them. Their names say what they do: "Burn planner..." (Nav Control: manual thrust, Hohmann, transfer windows, interplanetary, phase change, escape), "Burn now..." (Change Orbit: prograde and radial from the present orbit, newly listed under Plotted moves) and "Warp to a new orbit (pick on the map)..." (Warp Order, still a small floating map tool).
+   - A ship's right-click menu no longer offers "Orders Window": its queue is the fleet window's Orders tab (Give orders). Other entities keep their orders list.
+   - Disband is a submenu: the second click confirms.
+   - Fixed while there: Nav Control's "+Apsis" moved the burn date back (agent-notes, done); "Availible".
+   - Not done, left for a later pass with a decision each: folding the three tools into Move to's form (each has map state and its own maths; Nav Control's phase change and escape have no Move to equivalent yet); table editors for Bootstrap and Standing orders (they change how those lists are edited); rename in the table.
 
 5. **Stock & Logistics and Market**, together because they share the rule editor.
 6. **People**: posts, roster, chooser with skills, workforce and welfare, crew and training.

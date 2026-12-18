@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Nav Control "+Apsis" moves the time back
+
+2026-12-17, UI slice 4: both "+Apsis" buttons in `NavWindow` now move the burn date forward half a period (they subtracted it); "Availible" typo fixed.
+
 ### Ground strikes ignore the air
 
 2026-12-16, job impact-trajectory. Kinetic ground strikes now come down through the air: `GroundStrike.Strike` runs each kinetic round through `ThroughTheAir` (`AtmosphericEntry` with the round's PartMat), so the damage takes the slowed, ablated round, or an air burst at its height. Airless bodies are unchanged (plans/colony-impact.md §4.3).
@@ -308,10 +312,6 @@ armoured Dart (5 mm `stainless-steel-armor`) still loses `fuel`, `m00.0` and `m0
 fails the same on the DamageSim3D plugin before this job (engine 6e75361) and after it (78123cd), so it is not the engine update.
 Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
 
-### Nav Control "+Apsis" moves the time back
-
-2026-12-17, UI inventory. `NavWindow.cs:410-415`: the "+Apsis" button does `_atDatetime -= halfPeriod` while `tseconds += halfPeriod`, so the
-burn date goes back half a period instead of forward. "-Apsis" above it is right. Not changed.
 
 ### "Destroy" in the cargo and installation right-click menus does nothing
 
