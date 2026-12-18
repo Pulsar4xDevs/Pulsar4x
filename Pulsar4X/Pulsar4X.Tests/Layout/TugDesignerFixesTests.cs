@@ -155,6 +155,24 @@ public class TugDesignerFixesTests
     }
 
     /// <summary>Item 5: the nose cap of the stock Tug is unchanged by the fix (the sensor already sits on its tip).</summary>
+    /// <summary>
+    /// Job bay-doors-1218: the Tug has no bay, so nothing opens: its plan outline is drawn as one closed loop, its 3D skin has no
+    /// opening and its armour no gap, and its outer parts are under no door rule (also with the panel moved aft).
+    /// </summary>
+    [Test]
+    public void WithNoBay_TheOutlineAndTheSkinStayWhole()
+    {
+        var design = Tug();
+        TugMoves.SolarBeside(design, _data, "fuel-tank");
+        var doors = BayDoorSpans.Of(design.Layout!, ShipDesignLayout.SlotInputs(design, _data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+        Assert.That(doors, Is.Empty);
+        Assert.That(ShipLayoutView.OutlineStrokes(design.Layout!.ArmorOutlineM, doors).Single().Closed, Is.True, "one closed outline");
+        var scene = ShipSceneBuilder.BuildForDesign(design, _data)!;
+        Assert.That(scene.Hull!.Openings, Is.Null.Or.Empty, "no opening in the skin");
+        Assert.That(scene.Geometry3D!.Modules.Any(m => m.Solid?.Section != null), Is.False, "no lozenge");
+        Assert.That(design.ValidateLayout(_data).Has(LayoutIssueCode.BlocksBayDoor), Is.False);
+    }
+
     [Test]
     public void AsDesigned_TheSensorSitsOnTheNoseTip()
     {

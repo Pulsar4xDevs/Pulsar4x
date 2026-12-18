@@ -14,16 +14,16 @@ public sealed record BayDoorInput(string ZoneId, int Side, double From, double T
 /// <summary>
 /// A bay door that opens through the armour (<see cref="BayDoorSpans"/>): slot <see cref="SlotId"/>'s door zone <see cref="ZoneId"/>,
 /// from <see cref="MinX"/> to <see cref="MaxX"/> along the ship on the port (<see cref="Side"/> +1) or starboard (-1) side. Its outer
-/// face is <see cref="DoorY"/> out from the centreline (|Y|), <see cref="DepthM"/> deep; the armour's outer face beside its middle
-/// is <see cref="ArmourY"/> out.
+/// face is <see cref="DoorY"/> out from the centreline (|Y|), <see cref="DepthM"/> deep; the armour's outer face beside it (where
+/// nearest) is <see cref="ArmourY"/> out.
 /// </summary>
 public sealed record BayDoorSpan(string SlotId, string ZoneId, double MinX, double MaxX, int Side, double DoorY, double DepthM, double ArmourY);
 
 /// <summary>
 /// Bay doors through the armour (job bay-doors-1218): which parts' doors open onto the hull, where the armour is cut for them (in the
 /// plan, the damage scene's plates, the designer's 2D outline and 3D skin alike), and where no outer part may stand.
-/// <para>A door opens when its part lies on the hull's side there: the armour outline beside the door's middle is no further out
-/// from its outer face than the bulkhead gap and <see cref="ReachM"/> (the armour between). A part turned across the ship or set
+/// <para>A door opens when its part lies on the hull's side there: the armour outline beside the door (where it is nearest, of
+/// a few points along it) is no further out from its outer face than the bulkhead gap and <see cref="ReachM"/> (the armour between). A part turned across the ship or set
 /// at a free angle has no door that opens. Over an open door's span the armour is cut away on its side, whatever the edges there
 /// are: straight along the ship, slanted, or the many short edges of a curve.</para>
 /// </summary>
@@ -34,6 +34,9 @@ public static class BayDoorSpans
 
     /// <summary>How far beyond the bulkhead gap the armour's outer face may be from a door's outer face for the door to open, metres.</summary>
     public const double ReachM = 0.75;
+
+    /// <summary>Where along a door (shares of its span) the armour beside it is looked at.</summary>
+    static readonly double[] DoorSamples = { 0.5, 0.1, 0.3, 0.7, 0.9 };
 
     /// <summary>Whether a zone id is a door's.</summary>
     public static bool IsDoorZone(string? zoneId) => zoneId != null && zoneId.StartsWith(ZonePrefix, StringComparison.Ordinal);
@@ -62,8 +65,16 @@ public static class BayDoorSpans
                 // A part across the centreline on this side only: its door face must lie out on that side.
                 if (!(doorY > 0) || !(maxX > minX))
                     continue;
-                double? armourY = SideY(outline, (minX + maxX) / 2, side);
-                if (armourY is not { } y || y < doorY - 1e-6 || y - doorY > Math.Max(0, bulkheadGapM) + ReachM)
+                // The armour beside it, at points along it: the nearest (a part on the armour there, the hull bulging round it, does
+                // not close it).
+                double? armourY = null;
+                foreach (double f in DoorSamples)
+                {
+                    double? at = SideY(outline, minX + (maxX - minX) * f, side);
+                    if (at is { } a && a >= doorY - 1e-6 && (armourY == null || a < armourY))
+                        armourY = a;
+                }
+                if (armourY is not { } y || y - doorY > Math.Max(0, bulkheadGapM) + ReachM)
                     continue;
                 spans.Add(new BayDoorSpan(slot.SlotId, door.ZoneId, minX, maxX, side, doorY, door.Depth * r.Width, y));
             }

@@ -104,6 +104,75 @@ namespace Pulsar4X.Client
         /// <summary>A group's colour: the 3D view's for the same parts (<see cref="PartColours"/>, designer-fixes-1218 item 2).</summary>
         public static Vector4 ColourOf(LayoutColourGroup group) => new(PartColours.Of(PartColours.CategoryOf(group))!.Value, 1f);
 
+        /// <summary>
+        /// The strokes the plan draws <paramref name="outline"/> with (job bay-doors-1218): one closed loop where no bay door opens
+        /// through it, else the open runs between the doors, each door's span on its side left out (as the armour plates leave it,
+        /// <see cref="BayDoorSpans.Stretches"/>), however the edges run there. The spaced-armour skin is broken the same way.
+        /// </summary>
+        public static List<(List<Vec2> Points, bool Closed)> OutlineStrokes(Polygon2 outline, IReadOnlyList<BayDoorSpan> doors)
+        {
+            var v = outline.Vertices;
+            var strokes = new List<(List<Vec2> Points, bool Closed)>();
+            if (v.Count < 2)
+                return strokes;
+            List<Vec2>? run = null;
+            bool brokenAtStart = false;
+            for (int i = 0; i < v.Count; i++)
+            {
+                var p = v[i];
+                var q = v[(i + 1) % v.Count];
+                var stretches = BayDoorSpans.Stretches(p, q, doors);
+                for (int k = 0; k < stretches.Count; k++)
+                {
+                    var (from, to) = stretches[k];
+                    var a = p + (q - p) * from;
+                    var b = p + (q - p) * to;
+                    if (from > 1e-9)
+                    {
+                        if (i == 0 && k == 0)
+                            brokenAtStart = true;
+                        if (run != null)
+                            strokes.Add((run, false));
+                        run = null;
+                    }
+                    run ??= new List<Vec2> { a };
+                    run.Add(b);
+                    if (to < 1 - 1e-9)
+                    {
+                        strokes.Add((run, false));
+                        run = null;
+                    }
+                }
+                if (stretches.Count == 0)
+                {
+                    if (i == 0)
+                        brokenAtStart = true;
+                    if (run != null)
+                        strokes.Add((run, false));
+                    run = null;
+                }
+            }
+            if (run != null)
+            {
+                if (strokes.Count == 0 && !brokenAtStart)
+                {
+                    // Never broken: the closed outline (its last point is its first again).
+                    run.RemoveAt(run.Count - 1);
+                    strokes.Add((run, true));
+                }
+                else if (!brokenAtStart && strokes.Count > 0)
+                {
+                    // The run over vertex 0 goes on into the first one.
+                    var first = strokes[0].Points;
+                    run.AddRange(first.Skip(1));
+                    strokes[0] = (run, false);
+                }
+                else
+                    strokes.Add((run, false));
+            }
+            return strokes;
+        }
+
         /// <summary>Everything the canvas draws: the armour outline, the spaced-armour skin and every slot.</summary>
         public static RectM PlanBounds(ShipLayout layout)
         {
@@ -955,10 +1024,13 @@ namespace Pulsar4X.Client
             var bounds = ShipLayoutView.PlanBounds(layout);
             draw.AddLine(t.ToScreen(bounds.MinX - 1000, 0), t.ToScreen(bounds.MaxX + 1000, 0), ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.08f)), 1f);
 
+            // Job bay-doors-1218: the armour (and the spaced-armour skin) is cut over each bay door that opens through it.
+            var doors = DoorsOf(design, data, layout);
             if (layout.SpacedArmorOutlineM != null)
-                Outline(draw, t, layout.SpacedArmorOutlineM, ImGui.GetColorU32(new Vector4(0.55f, 0.60f, 0.70f, 0.55f)), 1f, 0);
+                Outline(draw, t, layout.SpacedArmorOutlineM, ImGui.GetColorU32(new Vector4(0.55f, 0.60f, 0.70f, 0.55f)), 1f, 0, doors);
             Outline(draw, t, layout.ArmorOutlineM, ImGui.GetColorU32(new Vector4(0.80f, 0.84f, 0.90f, 1f)), 2f,
-                ImGui.GetColorU32(new Vector4(0.30f, 0.34f, 0.40f, 0.25f)));
+                ImGui.GetColorU32(new Vector4(0.30f, 0.34f, 0.40f, 0.25f)), doors);
+            DoorMarks(draw, t, doors);
 
             NoseMarker(draw, t, layout.ArmorOutlineM.Bounds, layout.SpacedArmorOutlineM?.Bounds);
 
@@ -1286,7 +1358,8 @@ namespace Pulsar4X.Client
             draw.AddQuadFilled(p + new Vector2(0, -3.5f), p + new Vector2(3.5f, 0), p + new Vector2(0, 3.5f), p + new Vector2(-3.5f, 0), c);
         }
 
-        static void Outline(ImDrawListPtr draw, PlanTransform t, Polygon2 polygon, uint colour, float thickness, uint fill)
+        static void Outline(ImDrawListPtr draw, PlanTransform t, Polygon2 polygon, uint colour, float thickness, uint fill,
+            IReadOnlyList<BayDoorSpan> doors)
         {
             var points = polygon.Vertices.Select(t.ToScreen).ToArray();
             if (points.Length < 3)
@@ -1294,7 +1367,42 @@ namespace Pulsar4X.Client
             // The contoured armour is concave, which AddConvexPolyFilled cannot fill.
             if (fill != 0)
                 draw.AddConcavePolyFilled(ref points[0], points.Length, fill);
-            draw.AddPolyline(ref points[0], points.Length, colour, ImDrawFlags.Closed, thickness);
+            foreach (var (run, closed) in ShipLayoutView.OutlineStrokes(polygon, doors))
+            {
+                var line = run.Select(t.ToScreen).ToArray();
+                if (line.Length >= 2)
+                    draw.AddPolyline(ref line[0], line.Length, colour, closed ? ImDrawFlags.Closed : ImDrawFlags.None, thickness);
+            }
+        }
+
+        /// <summary>The open bay doors of the layout on the plan (<see cref="BayDoorSpans"/>), worked out again when the layout changes.</summary>
+        List<BayDoorSpan> DoorsOf(ShipDesign design, ModDataStore? data, ShipLayout layout)
+        {
+            if (!ReferenceEquals(layout, _doorsLayout))
+            {
+                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+                _doorsLayout = layout;
+            }
+            return _doors;
+        }
+
+        ShipLayout? _doorsLayout;
+        List<BayDoorSpan> _doors = new();
+
+        /// <summary>
+        /// Each open bay door in the gap the armour leaves for it: an amber line along the door's outer face, and its two leaves at
+        /// the ends of the opening, from the door out to where the armour stops.
+        /// </summary>
+        static void DoorMarks(ImDrawListPtr draw, PlanTransform t, IReadOnlyList<BayDoorSpan> doors)
+        {
+            uint colour = ImGui.GetColorU32(new Vector4(1f, 0.72f, 0.25f, 1f));
+            foreach (var d in doors)
+            {
+                double y = d.Side * d.DoorY, armour = d.Side * d.ArmourY;
+                draw.AddLine(t.ToScreen(d.MinX, y), t.ToScreen(d.MaxX, y), colour, 3f);
+                foreach (double x in new[] { d.MinX, d.MaxX })
+                    draw.AddLine(t.ToScreen(x, y), t.ToScreen(x, armour), colour, 2f);
+            }
         }
 
         static void NoseMarker(ImDrawListPtr draw, PlanTransform t, RectM armour, RectM? skin)

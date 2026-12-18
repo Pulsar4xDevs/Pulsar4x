@@ -696,14 +696,16 @@ public class Designer3DTests
     /// <summary>
     /// Jon's answer: a shuttlebay's doors cut through the armour. Over each door's span on its side there is no armour, in the plan
     /// or in 3D (the edge stands in pieces either side); the door, at its own shape, stands in that gap.
+    /// <para>Job bay-doors-1218: a cargo hold against the armour opens its doors through it the same way.</para>
     /// </summary>
-    [TestCase("Freighter")]
-    [TestCase("Tanker")]
-    public void ShuttlebayDoors_CutThroughTheArmour(string name)
+    [TestCase("Freighter", "Shuttlebay")]
+    [TestCase("Tanker", "Shuttlebay")]
+    [TestCase("Freighter", "cargo-hold")]
+    public void ShuttlebayDoors_CutThroughTheArmour(string name, string part)
     {
         var design = Stock(name);
         var scene = ShipSceneBuilder.BuildForDesign(design, _store)!;
-        var bay = design.Layout!.Slots.Single(s => s.ComponentDesignId.Contains("Shuttlebay", StringComparison.OrdinalIgnoreCase));
+        var bay = design.Layout!.Slots.Single(s => s.ComponentDesignId.Contains(part, StringComparison.OrdinalIgnoreCase));
         var doors = scene.Geometry3D!.Modules.Where(v => v.SlotId == bay.SlotId && v.ZoneId is "bay-doors-port" or "bay-doors-starboard").ToList();
         Assert.That(doors.Select(v => v.ZoneId).Distinct().Count(), Is.EqualTo(2), "a door each side");
         var outline = design.Layout.ArmorOutlineM.Vertices;

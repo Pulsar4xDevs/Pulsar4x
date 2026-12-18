@@ -395,6 +395,9 @@ namespace Pulsar4X.Ships
                 .OfType<Polygon2>()
                 .ToList();
 
+            // Open bay doors, which it must stay off (job bay-doors-1218).
+            var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM).Where(d => d.SlotId != slotId && d.SlotId != twinId).ToList();
+
             var seen = new HashSet<(long, long, int)>();
             int fullChecks = 0;
             foreach (var (centre, _) in spots)
@@ -434,7 +437,8 @@ namespace Pulsar4X.Ships
                 if (twin != null && (Math.Abs(rect.Centre.Y) < rect.Width / 2 || Math.Sign(rect.Centre.Y) != Math.Sign(at.Y)))
                     continue;
                 if (others.Any(o => o.RectM.OverlapArea(rect) > settings.AreaToleranceM2 && slot.MountedOnSlotId != o.SlotId)
-                    || otherArcs.Any(a => a.IntersectionArea(rect) > settings.AreaToleranceM2))
+                    || otherArcs.Any(a => a.IntersectionArea(rect) > settings.AreaToleranceM2)
+                    || BayDoorSpans.Blocked(rect, doors, settings.AreaToleranceM2).Any())
                     continue;
                 var arc = LayoutRules.EffectiveArc(input, kind, rect, face, settings);
                 double? tilt = arc == null ? 0 : tilts.Cast<double?>().FirstOrDefault(t =>

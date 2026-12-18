@@ -43,6 +43,8 @@ public enum LayoutIssueCode
     UnknownSlot,
     /// <summary>Two placements share a slot id.</summary>
     DuplicateSlot,
+    /// <summary>An outer part (a gun, sensor, solar panel or anything else through or outside the armour) stands over a bay door.</summary>
+    BlocksBayDoor,
 
     // Soft warnings.
     /// <summary>A more protected internal slot sits shallower than a less protected one.</summary>
@@ -202,6 +204,19 @@ public sealed class LayoutValidator
                 // Parts in decks share a footprint at different heights.
                 if (a.RectM.OverlapArea(b.RectM) > areaTol && a.SharesHeightWith(b, distTol))
                     Report(LayoutIssueCode.OverlappingSlots, a.SlotId, $"Slot '{a.SlotId}' overlaps slot '{b.SlotId}'.");
+            }
+        }
+
+        // Job bay-doors-1218: nothing through or outside the armour stands over a bay door that opens through it.
+        var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM);
+        if (doors.Count > 0)
+        {
+            foreach (var slot in byId.Values)
+            {
+                if (!inputById.TryGetValue(slot.SlotId, out var slotInput) || LayoutRules.ClassifyKind(slotInput) == LayoutMountKind.Internal)
+                    continue;
+                foreach (var door in BayDoorSpans.Blocked(slot.RectM, doors, areaTol).Where(d => d.SlotId != slot.SlotId).Take(1))
+                    Report(LayoutIssueCode.BlocksBayDoor, slot.SlotId, $"Slot stands over the bay door of '{door.SlotId}'.");
             }
         }
 
