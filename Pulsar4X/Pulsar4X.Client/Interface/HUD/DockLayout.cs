@@ -90,9 +90,12 @@ namespace Pulsar4X.Client
 
             if (title == LogTitle)
             {
+                // At most a 1080p screen's width, centred on a wider screen but kept clear of the Navigator.
                 float height = LogHeight;
-                ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X, work.WorkPos.Y + work.WorkSize.Y - height), ImGuiCond.Always);
-                ImGui.SetNextWindowSize(new Vector2(RightEdge - work.WorkPos.X, height), ImGuiCond.Always);
+                float width = Math.Min(RightEdge - work.WorkPos.X, 1920f);
+                float x = Math.Clamp(work.WorkPos.X + (work.WorkSize.X - width) / 2, work.WorkPos.X, RightEdge - width);
+                ImGui.SetNextWindowPos(new Vector2(x, work.WorkPos.Y + work.WorkSize.Y - height), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(width, height), ImGuiCond.Always);
                 return docked | ImGuiWindowFlags.NoResize;
             }
 
