@@ -770,6 +770,19 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design_solarpanel-half",
+      "Name": "Solar Panel (Half)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 50 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-local-construction",
       "Name": "Prefab Construction Office",
       "TemplateId": "local-construction",

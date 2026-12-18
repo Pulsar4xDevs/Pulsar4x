@@ -30,8 +30,8 @@
           "Amount": 1
         },
         {
-          "Id": "default-design_solarpanel",
-          "Amount": 1
+          "Id": "default-design_solarpanel-half",
+          "Amount": 2
         },
         {
           "Id": "default-design-rs-25",
@@ -79,8 +79,8 @@
           "Amount": 1
         },
         {
-          "Id": "default-design_solarpanel",
-          "Amount": 1
+          "Id": "default-design_solarpanel-half",
+          "Amount": 2
         },
         {
           "Id": "default-design-raptor",
