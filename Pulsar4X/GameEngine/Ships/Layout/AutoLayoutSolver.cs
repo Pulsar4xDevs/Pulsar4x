@@ -49,13 +49,14 @@ public sealed class AutoLayoutSolver
         ArgumentNullException.ThrowIfNull(style);
         if (!(hull.DiameterM > 0))
             throw new ArgumentOutOfRangeException(nameof(hull), hull.DiameterM, "Hull diameter must be above zero.");
-        // Job solar-panels-1219: ventral solar panels hang under the hull, so the rest is laid out without them and they go under it after.
-        var ventral = slots.Where(s => s.Ventral && LayoutRules.CanMountVentral(s)).ToList();
-        var rest = ventral.Count == 0 ? slots : slots.Where(s => !ventral.Contains(s)).ToList();
+        // Job solar-mounts-layout-1219: solar panels stand on the hull's spine unless the player mounted them on a side, so the rest
+        // is laid out without them and they go on the spine after.
+        var spine = slots.Where(s => !s.SideMount && LayoutRules.CanMountOnSpine(s)).ToList();
+        var rest = spine.Count == 0 ? slots : slots.Where(s => !spine.Contains(s)).ToList();
         // Designer overhaul (Q3): the style's own ends are always kept. A rounded nose is no longer swapped quietly for a plainer
         // one when it adds a layout error; the error shows, and the designer moves the part in the way (LayoutFix).
         var layout = new Run(Settings, rest, hull, style, previous, style.Ends).Execute();
-        return VentralMounts.Place(layout, ventral, hull, style, style.ApplyTo(Settings), previous);
+        return SpineMounts.Place(layout, spine, slots, hull, style, style.ApplyTo(Settings), previous);
     }
 
     private sealed class Item
@@ -379,15 +380,24 @@ public sealed class AutoLayoutSolver
 
         /// <summary>
         /// Spine items fore to aft: in the design's list order (designer overhaul phase 4, Q2), except that the rules come first:
-        /// engines always go aft. Then the style's sections, most protected first, biggest, and by id.
+        /// engines always go aft, and the fuel tanks right in front of them (job solar-mounts-layout-1219: wherever they are in the
+        /// list; among themselves they keep its order). Then the style's sections, most protected first, biggest, and by id.
         /// </summary>
         List<Item> SpineOrder(IEnumerable<Item> items)
-            => items.OrderBy(i => i.Input.Category == CoreCategory.Engines ? 1 : 0).ThenBy(i => i.Input.ListOrder)
+            => items.OrderBy(AftRank).ThenBy(i => i.Input.ListOrder)
                 .ThenBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
                 .ThenBy(i => i, Comparer<Item>.Create((a, b) => LayoutRules.CompareProtection(a.Input, b.Input, _style)))
                 .ThenByDescending(i => FootLength(i) * FootWidth(i))
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
                 .ToList();
+
+        /// <summary>Where the rules put a spine item: 2 for engines (aft-most), 1 for fuel tanks (just fore of them), 0 for the rest.</summary>
+        static int AftRank(Item item) => item.Input.Category switch
+        {
+            CoreCategory.Engines => 2,
+            CoreCategory.Fuel => 1,
+            _ => 0,
+        };
 
         private RectM? LayInternals(List<Item> parts)
         {
@@ -424,7 +434,7 @@ public sealed class AutoLayoutSolver
             // Sections in spine order (a list row, or a category where the list order is not known); inside a section, most
             // protected first, then biggest, then by id.
             var sections = SpineOrder(internals)
-                .GroupBy(i => (i.Input.Category == CoreCategory.Engines ? 1 : 0, i.Input.ListOrder, SectionRank(i.Input.Category), (int)i.Input.Category))
+                .GroupBy(i => (AftRank(i), i.Input.ListOrder, SectionRank(i.Input.Category), (int)i.Input.Category))
                 .Select(g => g.ToList())
                 .ToList();
 
@@ -1079,15 +1089,31 @@ public sealed class AutoLayoutSolver
             if (lo > hi)
                 lo = hi = (_aftX + _foreX) / 2;
             // A side weapon aims amidships (item 11): its scan starts at the middle of the hull, unless a spinal mount draws the
-            // weapons to the bow.
+            // weapons to the bow. A side solar panel (job solar-mounts-layout-1219) starts at the middle of the fuel tanks.
+            if (item.Input.Category == CoreCategory.Solar)
+                return (lo, hi, Math.Clamp(SolarX(), lo, hi));
             if (Amidships(item))
                 return (lo, hi, Math.Clamp((_aftX + _foreX) / 2, lo, hi));
             return (lo, hi, hi);
         }
 
-        /// <summary>A small weapon on a side, placed from amidships out (nearest the middle first) instead of from the bow.</summary>
+        /// <summary>
+        /// Where along the ship a side solar panel goes first (job solar-mounts-layout-1219, as <see cref="SpineMounts.TargetX"/>):
+        /// the middle of the fuel tanks' span; with none, the middle of the hull.
+        /// </summary>
+        private double SolarX()
+        {
+            var fuel = _items.Where(i => i.Input.Category == CoreCategory.Fuel && i.Rect != null).Select(i => i.Rect!.Value).ToList();
+            return fuel.Count > 0 ? (fuel.Min(r => r.MinX) + fuel.Max(r => r.MaxX)) / 2 : (_aftX + _foreX) / 2;
+        }
+
+        /// <summary>
+        /// A part on a side placed from its start out (nearest it first) instead of from the bow: a small weapon (amidships) or a
+        /// solar panel (the middle of the fuel tanks).
+        /// </summary>
         private bool Amidships(Item item)
-            => item.Input.Category == CoreCategory.Weapons && !_spinal && item.Face is LayoutFace.Port or LayoutFace.Starboard;
+            => item.Face is LayoutFace.Port or LayoutFace.Starboard
+               && (item.Input.Category == CoreCategory.Solar || item.Input.Category == CoreCategory.Weapons && !_spinal);
 
         private void Commit(Item item, RectM rect)
         {

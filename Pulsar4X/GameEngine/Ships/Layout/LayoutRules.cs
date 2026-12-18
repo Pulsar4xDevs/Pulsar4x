@@ -41,8 +41,12 @@ public static class LayoutRules
         return (aspect * k, k, k);
     }
 
-    /// <summary>Job solar-panels-1219: whether the slot may mount ventrally (<see cref="SlotPlacement.Ventral"/>): a solar panel outside the armour.</summary>
-    public static bool CanMountVentral(LayoutSlotInput slot)
+    /// <summary>
+    /// Job solar-mounts-layout-1219: whether the slot may stand on the hull's spine (<see cref="SlotPlacement.Spine"/>): a solar
+    /// panel outside the armour, not mounted on another part. Such a panel does so unless the player mounted it on a side
+    /// (<see cref="LayoutSlotInput.SideMount"/>).
+    /// </summary>
+    public static bool CanMountOnSpine(LayoutSlotInput slot)
         => slot.Category == CoreCategory.Solar && slot.MountedOnSlotId == null && ClassifyKind(slot) is LayoutMountKind.External or LayoutMountKind.Surface;
 
     public static bool IsValidRotation(int rotationDeg)

@@ -693,9 +693,13 @@ namespace Pulsar4X.Client
                         .Where(s => s.Pinned || s.Held)
                         .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held))
                         .ToList();
-                    // Job solar-panels-1219: the solar panels mounted ventrally (always sent: empty mounts every panel on the sides).
-                    var ventral = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
-                        .Where(s => s.Ventral)
+                    // Job solar-mounts-layout-1219: the solar panels mounted on the sides (always sent: empty puts every panel on the spine).
+                    var solarDesigns = (_workingDesign?.Components ?? new List<(ComponentDesign design, int count)>())
+                        .Where(c => ShipDesignLayout.CategoryOf(c.design) == Pulsar4X.Ships.Layout.CoreCategory.Solar)
+                        .Select(c => c.design.UniqueID)
+                        .ToHashSet(StringComparer.Ordinal);
+                    var sideMounted = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
+                        .Where(s => !s.OnSpine && solarDesigns.Contains(s.ComponentDesignId))
                         .Select(s => s.SlotId)
                         .ToList();
                     string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign).Id;
@@ -717,7 +721,7 @@ namespace Pulsar4X.Client
                         pins,
                         layoutRules,
                         _workingDesign?.SupportMaterialId,
-                        ventral),
+                        sideMounted),
                         result =>
                         {
                             if (!result.Accepted)

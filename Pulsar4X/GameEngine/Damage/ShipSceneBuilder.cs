@@ -219,6 +219,7 @@ public static class ShipSceneBuilder
         // A bay's lozenge solids are fitted inside the hull already (Lozenges): the rest of the parts inside wrap it.
         hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid is { Section: null } && v.ZoneId != "strut").Select(v => v.Solid!), margin);
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
+        HangSpinePanels(volumes, layout, hull, ShipDesignLayout.StyleFor(design).ApplyTo(LayoutSettings.Default).ExternalStandoffM);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
@@ -798,7 +799,12 @@ public static class ShipSceneBuilder
     {
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
-        var (lengthM, widthM) = Envelope(placement);
+        // Job solar-mounts-layout-1219: a panel on the hull's spine is built as the wing it is (its span across the plan, its gimbal
+        // to starboard of it), then stood upright on its root (Upright); its plan blocks are the thin strip it shows from above.
+        var wing = placement.OnSpine
+            ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.RectM.Length, placement.HeightM), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
+            : placement;
+        var (lengthM, widthM) = Envelope(wing);
         bool thruster = component.HasAttribute<NewtonionThrustAtb>();
         var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
         // A missile's sections: no solid taller than its body (the slice is πD/4 deep). A ship's parts: no cap (capM infinite), each
@@ -837,7 +843,9 @@ public static class ShipSceneBuilder
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
-            var solid = ZoneSolids.Of(placement, zone, forms[i], heights[i]);
+            var solid = ZoneSolids.Of(wing, zone, forms[i], heights[i]);
+            if (placement.OnSpine)
+                solid = Upright(solid, placement);
             double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
                 : i == fallbackZone ? (double)component.MassPerUnit : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
@@ -888,6 +896,60 @@ public static class ShipSceneBuilder
                 goods = null; // the goods go in the first contents zone
             }
         }
+    }
+
+    /// <summary>
+    /// Job solar-mounts-layout-1219: <paramref name="solid"/>, a zone of a spine panel built as a wing lying in the plan along
+    /// <paramref name="placement"/>'s centreline (its span to port), turned a quarter turn about the ship's axis so the span
+    /// rises (dorsal) or hangs (ventral) from its root, and raised to the placement's height. Its axis stays along the ship.
+    /// </summary>
+    internal static ZoneSolid3D Upright(ZoneSolid3D solid, SlotPlacement placement)
+    {
+        int sign = placement.Spine == SpineMount.Ventral ? -1 : 1;
+        var c = solid.CenterM;
+        // Dorsal: port (+Y) turns up (+Z) and up turns to starboard; ventral the other way.
+        var centre = new Vec3d(c.X, -sign * c.Z, sign * c.Y + placement.ZM);
+        return solid with
+        {
+            CenterM = centre,
+            WidthM = solid.HeightM,
+            HeightM = solid.WidthM,
+            Section = solid.Section?.Select(p => new Vec2d(-sign * p.Y, sign * p.X)).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// Job solar-mounts-layout-1219: each spine panel's solids moved up (dorsal) or down (ventral) so its root stands the style's
+    /// external standoff plus <see cref="SpineMounts.ClearanceM"/> off the 3D <paramref name="hull"/> as built (its stations' highest
+    /// point over the panel's length, bay boxes and wrapped parts included), not the layout's reckoning of it.
+    /// </summary>
+    internal static void HangSpinePanels(List<ModuleVolume3D> volumes, ShipLayout layout, HullBody3D hull, double standoffM)
+    {
+        foreach (var slot in layout.Slots.Where(s => s.OnSpine))
+        {
+            double top = HullTopAt(hull, slot.RectM.MinX, slot.RectM.MaxX);
+            int sign = slot.Spine == SpineMount.Ventral ? -1 : 1;
+            double shift = sign * (top + Math.Max(0, standoffM) + SpineMounts.ClearanceM + slot.HeightM / 2) - slot.ZM;
+            if (Math.Abs(shift) < 1e-9)
+                continue;
+            var lift = new Vec3d(0, 0, shift);
+            for (int i = 0; i < volumes.Count; i++)
+            {
+                var v = volumes[i];
+                if (v.SlotId != slot.SlotId)
+                    continue;
+                volumes[i] = v with { CenterM = v.CenterM + lift, Solid = v.Solid is { } solid ? solid with { CenterM = solid.CenterM + lift } : null };
+            }
+        }
+    }
+
+    /// <summary>The 3D hull's highest half-height from <paramref name="minX"/> to <paramref name="maxX"/>: at both ends and every station between.</summary>
+    public static double HullTopAt(HullBody3D hull, double minX, double maxX)
+    {
+        double top = Math.Max(HullHalvesAt(hull, minX).HalfHeight, HullHalvesAt(hull, maxX).HalfHeight);
+        foreach (var st in hull.Stations.Where(st => st.XM > minX && st.XM < maxX))
+            top = Math.Max(top, st.HalfHeightM);
+        return top;
     }
 
     /// <summary>

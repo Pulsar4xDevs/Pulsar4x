@@ -2990,18 +2990,18 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
-            // Job solar-panels-1219: ventral mounts name solar panels of the saved component list.
-            if (save.VentralSlots != null)
+            // Job solar-mounts-layout-1219: side mounts name solar panels of the saved component list.
+            if (save.SideMountSlots != null)
             {
                 var solarSlots = new HashSet<string>(StringComparer.Ordinal);
                 for (int row = 0; row < components.Count; row++)
                     if (Pulsar4X.Ships.ShipDesignLayout.CategoryOf(components[row].design) == Pulsar4X.Ships.Layout.CoreCategory.Solar)
                         for (int n = 0; n < components[row].count; n++)
                             solarSlots.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n));
-                foreach (var slotId in save.VentralSlots)
+                foreach (var slotId in save.SideMountSlots)
                 {
                     if (slotId == null || !solarSlots.Contains(slotId))
-                        return CommandResult.Reject($"Ventral mount names slot {slotId}, which is not a solar panel of the design.");
+                        return CommandResult.Reject($"Side mount names slot {slotId}, which is not a solar panel of the design.");
                 }
             }
 
@@ -3063,9 +3063,9 @@ namespace Pulsar4X.Engine.Api
                     design.SupportMaterialId = save.SupportMaterialId;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
-                if (save.VentralSlots != null)
+                if (save.SideMountSlots != null)
                 {
-                    design.SetVentralSlots(save.VentralSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.SetSideMountSlots(save.SideMountSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
                     design.Recalculate(factionInfo);
                 }
                 if (save.LayoutPins != null)
