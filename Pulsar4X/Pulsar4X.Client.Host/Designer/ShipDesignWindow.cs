@@ -277,6 +277,13 @@ namespace Pulsar4X.Client
 
         internal ShipLayoutEditor AutotestLayoutEditor => _layoutEditor;
 
+        /// <summary>Developer-only (layout autotest): opens <paramref name="design"/> for editing.</summary>
+        internal void AutotestSelect(ShipDesign design) => Select(design);
+
+        /// <summary>Developer-only (autotests, while <see cref="DesignerUiHooks.Recording"/>): the window's position and size on the
+        /// last frame, and whether it was collapsed (its size is then the title bar's).</summary>
+        internal (Vector2 Pos, Vector2 Size, bool Collapsed) AutotestFrame;
+
         /// <summary>Developer-only (designer play test): the next frame places the window at this spot and size.</summary>
         internal (Vector2 Pos, Vector2 Size)? AutotestPlaceNext;
 
@@ -293,10 +300,19 @@ namespace Pulsar4X.Client
             // Fit the viewport left of the 256 px selector (Systems / Celestial Bodies tree), so at 1280 px the
             // tree doesn't cover the Statistics column and its warnings.
             var viewport = ImGui.GetMainViewport();
-            var fit = FitDesignerSize(viewport.WorkSize, SelectorWidth);
+            // While the app is minimised the viewport is 0x0: no fit to it (the first-use size would be the 320x240 floor).
+            var fit = WindowSizeKeeper.IsDegenerate(viewport.WorkSize) ? PreferredDesignerSize : FitDesignerSize(viewport.WorkSize, SelectorWidth);
             ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(DesignerMargin, DesignerTop), ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSize(fit, ImGuiCond.FirstUseEver);
-            ImGui.SetNextWindowSizeConstraints(new Vector2(Math.Min(640f, fit.X), Math.Min(400f, fit.Y)), viewport.WorkSize);
+            // The size constraints come from the viewport, so they are left out while it is 0x0 (minimised), and the keeper puts
+            // the player's size back when it has been clamped (see WindowSizeKeeper).
+            var plan = _sizeKeeper.Before(viewport.WorkPos, viewport.WorkSize, MinDesignerSize(fit));
+            if (plan.Constrain)
+                ImGui.SetNextWindowSizeConstraints(plan.Min, plan.Max);
+            if (plan.Size is { } keptSize)
+                ImGui.SetNextWindowSize(keptSize, ImGuiCond.Always);
+            if (plan.Pos is { } keptPos)
+                ImGui.SetNextWindowPos(keptPos, ImGuiCond.Always);
             if (AutotestPlaceNext is { } place)
             {
                 ImGui.SetNextWindowPos(place.Pos, ImGuiCond.Always);
@@ -306,8 +322,12 @@ namespace Pulsar4X.Client
 
             using (var w = Window.Scope("Ship Design", ref IsActive, _flags))
             {
+                if (DesignerUiHooks.Recording)
+                    AutotestFrame = (ImGui.GetWindowPos(), ImGui.GetWindowSize(), ImGui.IsWindowCollapsed());
                 if (w.Visible)
                 {
+                    // Drawn, so not collapsed: the size is the window's own, not just its title bar.
+                    _sizeKeeper.After(ImGui.GetWindowPos(), ImGui.GetWindowSize());
                     DesignerUiHooks.Box("window", ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
                     if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
                     {
@@ -458,10 +478,19 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
+        // Keeps the window's size over an app minimise and restore, and puts it back after a smaller app window (see DisplayWindow).
+        readonly WindowSizeKeeper _sizeKeeper = new();
+
+        /// <summary>Developer-only (layout autotest): the size the window keeps, and its size and position on the last drawn frame.</summary>
+        internal WindowSizeKeeper AutotestSizeKeeper => _sizeKeeper;
+
+        /// <summary>The smallest the player may make the designer: 640x400, or the first-use size when the viewport is smaller.</summary>
+        internal static Vector2 MinDesignerSize(Vector2 fit) => new(Math.Min(640f, fit.X), Math.Min(400f, fit.Y));
+
         internal const float SelectorWidth = 256f;
         internal const float DesignerMargin = 8f;
         internal const float DesignerTop = 48f;
-        static readonly Vector2 PreferredDesignerSize = new(1350, 825);
+        internal static readonly Vector2 PreferredDesignerSize = new(1350, 825);
 
         /// <summary>
         /// The designer's first-use size: its preferred 1350x825, shrunk to fit the viewport left of the right-hand
