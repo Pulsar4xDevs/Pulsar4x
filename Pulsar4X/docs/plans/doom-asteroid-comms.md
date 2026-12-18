@@ -10,6 +10,7 @@ This joins [doom-asteroid-sandsim.md](doom-asteroid-sandsim.md) (the rock) to [o
 | When | Who speaks | Category | Key | Hook |
 |---|---|---|---|---|
 | The faction first sees the rock | home colony administrator | Alert | `asteroid-alert:<id>` | `DoomAsteroidProcessor` (hourly) → `CheckDetection` |
+| Late discovery: nobody else has seen it 5 years before impact (campaign starts) | each unaware faction's home administrator, naming the NPC that went public | Alert | `asteroid-alert:<id>` (the same key, so never a second alert) | `DoomAsteroidProcessor` (hourly) → `CheckLateDiscovery` |
 | 10 years and 1 year to impact, still inbound | home administrator | Alert | `doom-countdown-<n>:<id>` | same, `CheckCountdown` |
 | A geo survey finds the alien guidance core | captain of the surveying ship (a fleet's flagship captain when a fleet surveys) | Discovery | `doom-alien-tech:<id>` | `GeoSurveyProcessor` → `DoomAsteroidScan.Scan(…, surveyor)` → `AlienTechFound` |
 | Deflected | home administrator | Event | `doom-deflected:<id>` | `DoomAsteroidDamage.Announce` → `Outcome` |
@@ -17,6 +18,9 @@ This joins [doom-asteroid-sandsim.md](doom-asteroid-sandsim.md) (the rock) to [o
 | Impact (sombre) | home administrator | Alert | `doom-impacted:<id>` | `DoomAsteroidProcessor.Impact` → `Outcome` |
 
 - **Detection** is recorded in the new `DoomsdayAsteroidDB.DetectedBy` (faction → date). A faction sees an inbound rock when it has a sensor contact on it: a passive sensor picked up the sunlight it reflects (albedo 0.1, 500 m radius). Since 2026-12-14 there is no proximity rule. See [sensor-rework.md](sensor-rework.md).
+- **The rock comes with the alert** (2026-12-18, job doom-alert-1218). `Detected` makes the faction track the rock (`DoomTracking.Track`): its contact is pushed to the faction's clients at once, so the alert's rock is on the map. Before, a sensor scan's contact was never pushed (agent-notes, "A sensor scan's new contact never reaches the client mid-game"), so the player got the alert with no rock to see: it looked like an alert before any detection. The rock is owned by the game master faction, so a contact is the only way a faction sees it. `KeepTracked` (hourly) keeps each finder's contact: a passive sensor drops the rock when its reflection fades as it swings away (about three months after the Warp Tech Start's first sighting).
+- **When, measured 2026-12-18.** In the Warp Tech and Early Tech starts (Ellie 5.5 km of rock, impact 2100-01-01) Earth HQ's passive sensor first sees her on 2051-03-24, about 2.0 AU out, 15 months in. The contact holds about 89 days, then she swings out of reach. Luna Concord's sensor sees her the same day. The older figures below are for the 1 km default rock.
+- **Late discovery** (campaign starts, 2026-12-18). The game setup sets `DoomsdayAsteroidDB.LateDiscoveryDate` for an end-of-life rock: `LateDiscoveryYears` (5) before the impact, but never before `LateDiscoveryEarliestShare` (75 %) of the time from the start has passed (`DoomAsteroidComms.LateDiscoveryDate`). On that date, if the rock is still inbound, an NPC comes across it by chance (`LateDiscoverer`: an NPC with a colony on the target, else in the rock's system; a colony with a sensor first, then the lowest faction id; Americas Compact in the Warp Tech Start, Euro Consortium in Early Tech). The NPC records its own detection, then every faction that had not seen the rock gets the alert naming the NPC, the `DoomAsteroidDetected` event ("made public by …", which pauses the player's clock) and the rock on its map. A faction that already found it hears nothing more. It runs once (`LateDiscoveryBy` keeps the NPC). With no NPC in the system nothing happens. An NPC's own earlier sighting stays private: only the date makes the rock public. Rocks made outside the game setup (tests, dev tools) have no date.
 - **When.** Earth's starting Passive Scanner sees the rock at about 0.41 AU when it is fully lit (0.46 AU before sensor-rework phase 2 counted only the in-band light). On the last approach it comes from the Sun's side and is only about 5 % lit. Measured in phase 1: a 50-year rock is first seen about 15 years in; a rock placed 10 years or less out is seen about 38 days before impact. Phase 2 makes these slightly later; they were not re-measured.
 - **The alert** names the target and the impact date, with the years left, and focuses the rock. A rock without a `DoomsdayAsteroidDB` keeps the old wording.
 - **A survey find** also counts as detection. The alert is posted first, then the captain's report.
@@ -41,6 +45,8 @@ Decided by Jon, 2026-12-14: the **detection alert** and the **impact** pause the
 ## Test start: Doom Asteroid Impact (Test)
 
 The scenario `Pulsar4x.Scenario.DoomAsteroidImpact` (`GameData/scenarios/doom-asteroid-impact`) is the Warp Tech Start with end-of-life on, plus `"DoomAsteroidDays": 3` in its DefaultStart. `GameSetup.Create` then makes Ellie hit the starting body 3 days after the start, and marks it detected by the player (the alert is already in Officer Comms). The player's Warp Tech ships are at Earth. Pick it on the new-game screen, then advance time: about 3 days in, the clock pauses, the impact briefing opens and the impact replay is saved.
+
+Its alert at the start comes with the rock already on the player's map (the detection tracks it). This forced detection is kept: the rock is about 0.03 AU out and the home sensors see its reflection within the first hours anyway (`DoomAsteroidImpactScenarioTests`).
 
 `DoomAsteroidDays` is a new DefaultStart field (`ScenarioManifest.ScenarioStart`). Any scenario can set it. It does nothing when end-of-life is off.
 
@@ -73,5 +79,7 @@ The scenario `Pulsar4x.Scenario.DoomAsteroidImpact` (`GameData/scenarios/doom-as
 - the deflected briefing to a shooter that never detected the rock;
 - the sombre impact briefing to a faction with a colony on the target, once;
 - detection pausing the player's clock once, when its log halts on it.
+
+`Pulsar4X.Tests/DoomAsteroidDetectionGateTests.cs` (2026-12-18) covers: no alert, event or map contact in the first 180 days of the Warp Tech and Early Tech starts; the alert within the hour of the home sensors' first contact, once, with the rock kept on the map for 200 days after; the late discovery's alert to the player naming the Earth NPC, once, with the rock on the map; no second alert when the player found it first; the late discovery date; the impact test start's rock on the map from the start.
 
 `Pulsar4X.Tests/DoomAsteroidImpactScenarioTests.cs` builds the test start and runs it: the rock starts detected, hits about 3 days in, and the clock stops within two hours of the hit with the impact as the pause reason.

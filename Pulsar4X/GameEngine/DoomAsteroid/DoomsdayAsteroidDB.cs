@@ -95,6 +95,16 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     /// </summary>
     [JsonProperty] public Dictionary<int, DateTime> DetectedBy { get; internal set; } = new();
 
+    /// <summary>
+    /// A campaign start (end-of-life on): when an NPC faction in the rock's system comes across it by chance and makes it public,
+    /// alerting every faction that has not seen it yet (<see cref="DoomAsteroidComms.CheckLateDiscovery"/>). Set by the game setup
+    /// (<see cref="DoomAsteroidComms.LateDiscoveryDate"/>). Null: no late discovery, or it has already run.
+    /// </summary>
+    [JsonProperty] public DateTime? LateDiscoveryDate { get; internal set; }
+
+    /// <summary>The NPC faction that made the rock public (<see cref="LateDiscoveryDate"/>); null before then, or when there was none.</summary>
+    [JsonProperty] public int? LateDiscoveryBy { get; internal set; }
+
     /// <summary>True once weapons have destroyed the alien device's slot of the impact-site scene.</summary>
     [JsonProperty] public bool AlienCoreDestroyed { get; internal set; }
 
@@ -148,6 +158,8 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         AlienDeviceName = other.AlienDeviceName;
         AlienTechFoundBy = new Dictionary<int, DateTime>(other.AlienTechFoundBy);
         DetectedBy = new Dictionary<int, DateTime>(other.DetectedBy);
+        LateDiscoveryDate = other.LateDiscoveryDate;
+        LateDiscoveryBy = other.LateDiscoveryBy;
         AlienCoreDestroyed = other.AlienCoreDestroyed;
         BaseMissM = other.BaseMissM;
         TrackedSince = other.TrackedSince;
