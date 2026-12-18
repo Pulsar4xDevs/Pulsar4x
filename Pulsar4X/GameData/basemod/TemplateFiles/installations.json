@@ -184,7 +184,7 @@
       "UniqueID": "automine",
       "Name": "Prefab RoboMiner",
       "Formulas": {
-        "Description": "A freightable unmanned resources collector. The site mine is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable unmanned resources collector. The site mine is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size') * 800",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -825,7 +825,7 @@
       "UniqueID": "refinery",
       "Name": "Prefab Refinery",
       "Formulas": {
-        "Description": "A freightable refinery. The site refinery is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable refinery. The site refinery is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -1243,7 +1243,7 @@
       "UniqueID": "factory",
       "Name": "Prefab Factory",
       "Formulas": {
-        "Description": "A freightable factory. The site factory is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable factory. The site factory is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -1841,7 +1841,7 @@
       "UniqueID": "logistics-office",
       "Name": "Prefab Logistics Office",
       "Formulas": {
-        "Description": "A freightable office for import and export. The site office handles more goods. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable office for import and export. The site office handles more goods. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -2715,7 +2715,7 @@
       "UniqueID": "planetary-spaceport-crate",
       "Name": "Prefab Spaceport",
       "Formulas": {
-        "Description": "A freightable launch pad with small ground-launched rockets: the colony end of cargo transfers, to and from ships in orbit, the climb to orbit included. Enough to lift cargo off Mars or Luna; a world like Earth needs a site-built Spaceport. It moves cargo and does not store it. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable launch pad with small ground-launched rockets: the colony end of cargo transfers, to and from ships in orbit, the climb to orbit included. Enough to lift cargo off Mars or Luna; a world like Earth needs a site-built Spaceport. It moves cargo and does not store it. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
         "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -3572,7 +3572,8 @@
             "H": 0.4,
             "Resources": {
               "aluminium": 1.0,
-              "copper": 1.0
+              "copper": 1.0,
+              "silicon": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           },

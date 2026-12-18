@@ -76,7 +76,7 @@ namespace Pulsar4X.Client
             if (!construction.IsShip && construction.RateNote != null)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, construction.EffectivePointsPerDay <= 0 ? Styles.BadColor : Styles.MediocreColor);
-                ImGui.TextWrapped(construction.RateNote);
+                ImGui.TextWrapped(construction.RateNote.Replace("%", "%%"));
                 ImGui.PopStyleColor();
             }
 
@@ -134,7 +134,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
                 foreach (var colony in construction.ColoniesBlocked)
-                    ImGui.TextWrapped(colony.Name + ": " + colony.Blocked);
+                    ImGui.TextWrapped((colony.Name + ": " + colony.Blocked).Replace("%", "%%"));
                 ImGui.PopStyleColor();
             }
         }
@@ -302,18 +302,24 @@ namespace Pulsar4X.Client
                         ImGui.SetTooltip($"Progress: {progress * 100:F1}%\n{job.PointsAccumulated:N0} of {job.PointCost:N0} installation points");
                     }
 
-                    // Estimated completion time
+                    // Estimated completion time, at what the offices build today (staff and power)
                     if (construction.PointsPerDay > 0)
                     {
                         long pointsRemaining = job.PointCost - job.PointsAccumulated;
-                        double totalDays = (double)(pointsAccumulatedBefore + pointsRemaining) / construction.PointsPerDay;
+                        double totalDays = (double)(pointsAccumulatedBefore + pointsRemaining) / System.Math.Max(1, construction.EffectivePointsPerDay);
 
                         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                         ImGui.Text("Est:");
                         ImGui.PopStyleColor();
                         ImGui.SameLine();
 
-                        if (totalDays < 1)
+                        if (construction.EffectivePointsPerDay <= 0)
+                        {
+                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                            ImGui.Text("not building");
+                            ImGui.PopStyleColor();
+                        }
+                        else if (totalDays < 1)
                         {
                             ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
                             ImGui.Text("< 1 day");
