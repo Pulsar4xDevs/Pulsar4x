@@ -13,20 +13,8 @@ namespace Pulsar4X.Client
                 ? e.GetView<ColonyView>()?.PlanetEntityId ?? e.GetView<PositionView>()?.ParentId
                 : e.GetView<OrbitView>()?.ParentId ?? e.GetView<PositionView>()?.ParentId;
 
-        /// <summary>A colony opens in Colony Management; anything else is selected and centred. Switches the map's system when needed.</summary>
-        internal static void Select(EntitySnapshot e, string systemId)
-        {
-            if (e.Kind == BodyKind.Colony)
-            {
-                if (UiState.SelectedStarSystemId != systemId)
-                    UiState.SetActiveSystem(systemId);
-                var window = ColonyManagementWindow.GetInstance();
-                window.SelectColony(e.Id, systemId);
-                window.SetActive(true);
-                return;
-            }
-            Focus(e.Id, systemId);
-        }
+        /// <summary>Selected and centred, with its detail pane open. Switches the map's system when needed.</summary>
+        internal static void Select(EntitySnapshot e, string systemId) => Focus(e.Id, systemId);
 
         /// <summary>Selects an entity as a map click would and centres the camera on it.</summary>
         internal static void Focus(int entityId, string systemId)

@@ -359,7 +359,7 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
                 // Only the owner is sent the layout, so the tab shows for own colonies only.
-                if (selectedColony.GetView<ColonyLayoutView>() is { } layout && ImGui.BeginTabItem("Layout"))
+                if (selectedColony.GetView<ColonyLayoutView>() is { } layout && Tab("Layout", Focus("Layout")))
                 {
                     _layoutDisplay ??= new ColonyLayoutDisplay();
                     _layoutDisplay.Display(selectedColony.Id, layout, _uiState.Lifecycle as IColonySite3DView);

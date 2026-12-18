@@ -382,15 +382,7 @@ namespace Pulsar4X.Client
             }
         }
 
-        private static bool IsSelected(EntitySnapshot e)
-        {
-            if (e.Kind == BodyKind.Colony)
-            {
-                var window = ColonyManagementWindow.GetInstance();
-                return window.GetActive() && window.SelectedColonyId == e.Id;
-            }
-            return _uiState.LastClickedEntity?.Id == e.Id;
-        }
+        private static bool IsSelected(EntitySnapshot e) => _uiState.LastClickedEntity?.Id == e.Id;
 
         private static string Tooltip(EntitySnapshot e)
         {
@@ -399,7 +391,7 @@ namespace Pulsar4X.Client
                 ? e.Relation == OwnerRelation.Owned ? ", yours" : $", {e.Relation.ToString().ToLowerInvariant()}"
                 : "";
             string fleet = e.Kind == BodyKind.Ship && FleetOf(e.Id) is { } name ? $"\nFleet: {name}" : "";
-            string action = e.Kind == BodyKind.Colony ? "Click to open it in Colony Management." : "Click to select it.";
+            string action = "Click to select it and open its details.";
             return $"{NameOf(e)} ({kind}{owner}){fleet}\n{action} Right-click for actions.";
         }
 

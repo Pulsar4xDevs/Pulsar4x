@@ -299,6 +299,14 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Tutorial: the steps still teach Colony Management. The Production button no longer carries `toolbar:colony`; the autotest opens the colony from the Navigator. With that, the tutorial autotest stops at the warehouse step (the Warehouse tab click does not switch tabs). Left for the end, as asked (17 Dec).
 
 3. **Entity detail pane**: replaces EntityCard and the colony Summary and Layout tabs; links into functions.
+   Progress, built 2026-12-17, not played:
+   - The entity card is the detail pane (docked in slice 1). For a colony of yours, or a body with one: a row of sections, Overview, Layout and Log. Layout opens the colony's 3D site in Colony Management, wide over the map (Esc comes back). Log shows the colony's (or ship's) log in the pane, 320 px tall.
+   - Under the overview, "At <colony>": one row per function with what it holds there now, a click opening it on that colony. Production (jobs, how many short) opens the Production panel; Mining & Survey (mines), Stock & Logistics (% full), Market (listed / capacity), People (empty posts: administrator, industry head, market head) and Power (generation less demand) open Colony Management on that tab until their own panels exist. Warnings are red.
+   - For a ship of yours: Fleets & Orders (how many orders), Defence (fire controls) and Production (when it has lines or a construction office).
+   - A colony picked in the Navigator or the breadcrumb now selects it and opens the detail pane, not Colony Management (one click more to Colony Management, from the pane's button or a link).
+   - Dynamic coloured text in the Production panel and the pane is drawn unformatted (a "%" in it was read as a format code).
+   - Not yet: the administrator chip with Assign in the pane; pinning the pane; removing Colony Management's Summary and Layout tabs (with slice 11). The tutorial's "open Colony Management" step can no longer be done from the Navigator (left for the end).
+
 4. **Fleets & Orders**: fleet table, one order queue, Give order list, Move to and Manual burn, Bootstrap and Standing orders editors. Removes five windows.
 5. **Stock & Logistics and Market**, together because they share the rule editor.
 6. **People**: posts, roster, chooser with skills, workforce and welfare, crew and training.

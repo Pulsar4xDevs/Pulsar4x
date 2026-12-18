@@ -100,6 +100,11 @@ namespace Pulsar4X.Client
         // Animation constants
         private const float AnimationDuration = 0.2f; // seconds
         private const float RightMargin = 4f;
+
+        enum Section { Overview, Log }
+        private Section _section = Section.Overview;
+        private int _logShownId = -1;
+        private int _logShownCount;
         private const float DetailWidth = 420f;
         // Room under the status strip for the map's filter bar.
         private const float DetailTopOffset = 30f;
@@ -281,7 +286,10 @@ namespace Pulsar4X.Client
                     _accentColor = accentColor;
                     DrawWindowAccents(accentColor);
                     DisplayHeader(accentColor);
-                    DisplayContent();
+                    if (DisplaySectionRow() == Section.Log)
+                        DisplayLog();
+                    else
+                        DisplayContent();
                 }
             }
 
@@ -527,6 +535,155 @@ namespace Pulsar4X.Client
             DisplayOrders();
         }
 
+        /// <summary>
+        /// Overview, Layout and Log for a colony or ship of yours (or a body with your colony on it). Layout opens the colony's
+        /// 3D site wide over the map. Returns the section to draw.
+        /// </summary>
+        private Section DisplaySectionRow()
+        {
+            if (_entity == null || _commander != null)
+                return Section.Overview;
+            var colony = GetColony();
+            bool ownShip = _entity.Kind == BodyKind.Ship && _entity.Relation == OwnerRelation.Owned;
+            bool hasLog = (ownShip ? _entity : colony)?.GetView<ShipLogView>() != null;
+            bool hasLayout = colony?.GetView<ColonyLayoutView>() != null;
+            if (!hasLog && !hasLayout)
+                return Section.Overview;
+
+            SectionButton(Section.Overview, "Overview");
+            if (hasLayout)
+            {
+                ImGui.SameLine(0, 3);
+                if (ImGui.SmallButton("Layout##card-section"))
+                {
+                    ColonyManagementWindow.GetInstance().OpenOnTab("Layout", colony!.Id, SystemId);
+                    DockLayout.Wide = true;
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The colony's site in 3D, over the map (Esc to come back)");
+            }
+            if (hasLog)
+            {
+                ImGui.SameLine(0, 3);
+                SectionButton(Section.Log, "Log");
+            }
+            ImGui.Spacing();
+            return _section;
+        }
+
+        private void SectionButton(Section section, string label)
+        {
+            bool on = _section == section;
+            if (on)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+            if (ImGui.SmallButton(label + "##card-section"))
+                _section = section;
+            if (on)
+                ImGui.PopStyleColor();
+        }
+
+        private void DisplayLog()
+        {
+            var owner = _entity!.Kind == BodyKind.Ship ? _entity : GetColony();
+            if (ImGui.BeginChild("##card-log", new Vector2(0, 320f)))
+                ShipLogDisplay.Draw(owner, _uiState.GameSettings.ShipLogFilter, ref _logShownId, ref _logShownCount);
+            ImGui.EndChild();
+        }
+
+        /// <summary>One row per function for a colony of yours: what it holds there now, and a click to open it on this colony.</summary>
+        private void DisplayColonyFunctionLinks(EntitySnapshot colony)
+        {
+            SectionLabel("At " + (colony.GetView<NameView>()?.Name ?? "this colony"));
+            if (!ImGui.BeginTable("##card-links", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                return;
+            ImGui.TableSetupColumn("Function", ImGuiTableColumnFlags.None, 0.4f);
+            ImGui.TableSetupColumn("Now", ImGuiTableColumnFlags.None, 0.6f);
+
+            if (colony.GetView<IndustryView>() is { } industry)
+            {
+                int jobs = industry.ProductionLines.Sum(l => l.Jobs.Count);
+                int shortJobs = industry.ProductionLines.Sum(l => l.Jobs.Count(j => j.MissingResources || j.MissingInputs.Count > 0));
+                string now = jobs == 0 ? "idle" : jobs == 1 ? "1 job" : $"{jobs} jobs";
+                if (shortJobs > 0)
+                    now += $", {shortJobs} short";
+                if (LinkRow("Production", now, shortJobs > 0))
+                    ProductionPanel.GetInstance().Open(colony.Id, SystemId);
+            }
+            if (colony.GetView<ColonyMiningView>() is { } mining)
+            {
+                if (LinkRow("Mining & Survey", mining.NumberOfMines == 1 ? "1 mine" : $"{mining.NumberOfMines:N0} mines", false))
+                    ColonyManagementWindow.GetInstance().OpenOnTab("Mining", colony.Id, SystemId);
+            }
+            if (colony.GetView<CargoStorageView>() is { } cargo && cargo.Stores.Count > 0)
+            {
+                double max = cargo.Stores.Sum(st => st.MaxVolume);
+                double used = max - cargo.Stores.Sum(st => st.FreeVolume);
+                string fill = max > 0 ? $"{used / max * 100:0}% full" : "no storage";
+                if (LinkRow("Stock & Logistics", fill, max > 0 && used / max > 0.95))
+                    ColonyManagementWindow.GetInstance().OpenOnTab("Warehouse", colony.Id, SystemId);
+            }
+            if (colony.GetView<MarketView>() is { } market)
+            {
+                if (LinkRow("Market", $"{MarketTabDisplay.OfficeSlots(market)} / {market.Capacity} listed", false))
+                    ColonyManagementWindow.GetInstance().OpenOnTab("Market", colony.Id, SystemId);
+            }
+            if (colony.GetView<ColonyView>() is { } colonyView)
+            {
+                int empty = 0;
+                if (colonyView.AdministratorId < 0) empty++;
+                if ((colony.GetView<IndustryView>()?.IndustryHeadId ?? 0) < 0) empty++;
+                if (colonyView.MarketHeadId < 0) empty++;
+                string people = empty == 0 ? "all posts held" : empty == 1 ? "1 post empty" : $"{empty} posts empty";
+                if (LinkRow("People", people, empty > 0))
+                    ColonyManagementWindow.GetInstance().OpenOnTab("Staffing", colony.Id, SystemId);
+            }
+            if (colony.GetView<ColonyPowerView>() is { } power)
+            {
+                double balance = power.Generation_kW - power.Demand_kW;
+                if (LinkRow("Power", (balance >= 0 ? "+" : "") + Stringify.Power(balance), balance < 0))
+                    ColonyManagementWindow.GetInstance().OpenOnTab("Power", colony.Id, SystemId);
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>For a ship of yours: its orders, and its fire control and production when it has them.</summary>
+        private void DisplayShipFunctionLinks(EntitySnapshot ship)
+        {
+            if (!ImGui.BeginTable("##card-links", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                return;
+            ImGui.TableSetupColumn("Function", ImGuiTableColumnFlags.None, 0.4f);
+            ImGui.TableSetupColumn("Now", ImGuiTableColumnFlags.None, 0.6f);
+            int orders = ship.GetView<OrdersView>()?.Orders.Count ?? 0;
+            if (LinkRow("Fleets & Orders", orders == 0 ? "no orders" : orders == 1 ? "1 order" : $"{orders} orders", false))
+                FleetWindow.GetInstance().OrderShip(ship.Id);
+            if (ship.GetView<FireControlView>() is { FireControls.Count: > 0 } fire)
+            {
+                if (LinkRow("Defence", fire.FireControls.Count == 1 ? "1 fire control" : $"{fire.FireControls.Count} fire controls", false))
+                    FleetWindow.GetInstance().ShowFireControl(ship.Id);
+            }
+            if (ship.GetView<IndustryView>() is { ProductionLines.Count: > 0 } || ship.GetView<ConstructionView>() != null)
+            {
+                if (LinkRow("Production", "lines and construction", false))
+                    ProductionPanel.GetInstance().Open(ship.Id, SystemId);
+            }
+            ImGui.EndTable();
+        }
+
+        private static bool LinkRow(string label, string now, bool warn)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            bool clicked = ImGui.Selectable(label + "##link", false, ImGuiSelectableFlags.SpanAllColumns);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Open " + label + " here");
+            ImGui.TableNextColumn();
+            if (warn)
+                Finances.ColouredText(Styles.BadColor, now);
+            else
+                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], now);
+            return clicked;
+        }
+
         private void DisplayContent()
         {
             if (_entity == null) return;
@@ -561,6 +718,11 @@ namespace Pulsar4X.Client
                     DisplayGenericContent();
                     break;
             }
+
+            if (GetColony() is { Relation: OwnerRelation.Owned } colony)
+                DisplayColonyFunctionLinks(colony);
+            else if (_entity is { Kind: BodyKind.Ship, Relation: OwnerRelation.Owned } ship)
+                DisplayShipFunctionLinks(ship);
         }
 
         /// <summary>

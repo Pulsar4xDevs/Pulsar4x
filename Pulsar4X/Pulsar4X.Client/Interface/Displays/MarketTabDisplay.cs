@@ -1107,7 +1107,7 @@ namespace Pulsar4X.Client
             return ui;
         }
 
-        static int OfficeSlots(MarketView market)
+        internal static int OfficeSlots(MarketView market)
         {
             int count = 0;
             foreach (var good in market.Goods)

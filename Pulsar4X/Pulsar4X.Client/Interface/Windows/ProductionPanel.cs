@@ -318,10 +318,10 @@ namespace Pulsar4X.Client
             if (idle > 0)
                 parts.Add(idle == lines.Count ? "all lines idle" : idle == 1 ? "1 line idle" : $"{idle} lines idle");
             if (parts.Count > 0)
-                ImGui.TextDisabled(string.Join(" · ", parts));
+                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], string.Join(" · ", parts));
             ImGui.TableNextColumn();
             if (shortJobs > 0)
-                ImGui.TextColored(Styles.BadColor, shortJobs == 1 ? "1 job short" : $"{shortJobs} jobs short");
+                Finances.ColouredText(Styles.BadColor, shortJobs == 1 ? "1 job short" : $"{shortJobs} jobs short");
             if (wide)
                 ImGui.TableNextColumn();
             ImGui.TableNextColumn();
@@ -367,7 +367,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
             ImGui.TableNextColumn();
             if (line.CurrentRatePerDay > 0)
-                ImGui.TextDisabled($"{RefitJobDisplay.ProgressPerDay(line)} points/day");
+                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], $"{RefitJobDisplay.ProgressPerDay(line)} points/day");
             ImGui.TableNextColumn();
             if (wide)
                 ImGui.TableNextColumn();
@@ -427,13 +427,13 @@ namespace Pulsar4X.Client
                 : job.Status == "Processing" ? $"Processing {job.PercentComplete:0.#}%"
                 : job.Status;
             if (stalled)
-                ImGui.TextColored(Styles.BadColor, status);
+                Finances.ColouredText(Styles.BadColor, status);
             else
                 ImGui.TextUnformatted(status);
             if (job.IsRefit && RefitJobDisplay.Eta(job) is { } eta)
             {
                 ImGui.SameLine();
-                ImGui.TextDisabled(eta);
+                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], eta);
             }
             if (job.FundsReason.Length > 0)
             {
@@ -464,7 +464,7 @@ namespace Pulsar4X.Client
             if (job.MissingInputs.Count > 0)
             {
                 string text = string.Join(", ", job.MissingInputs.Select(m => $"{m.Name} {m.Short:N0}"));
-                ImGui.TextColored(Styles.BadColor, text);
+                Finances.ColouredText(Styles.BadColor, text);
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
@@ -488,14 +488,14 @@ namespace Pulsar4X.Client
                     foreach (var m in job.MissingInputs)
                     {
                         if (m.CanBuild)
-                            ImGui.TextDisabled($"{m.Name}: {location.Name}'s {m.LineName} can make it");
+                            Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], $"{m.Name}: {location.Name}'s {m.LineName} can make it");
                     }
                     ImGui.EndTooltip();
                 }
             }
             else if (job.MissingResources)
             {
-                ImGui.TextColored(Styles.BadColor, "inputs");
+                Finances.ColouredText(Styles.BadColor, "inputs");
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
@@ -586,7 +586,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
             ImGui.TableNextColumn();
             if (construction.PointsPerDay > 0)
-                ImGui.TextDisabled($"{construction.PointsPerDay:N0} points/day");
+                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], $"{construction.PointsPerDay:N0} points/day");
             ImGui.TableNextColumn();
             if (wide)
                 ImGui.TableNextColumn();
@@ -615,7 +615,7 @@ namespace Pulsar4X.Client
                 if (wide)
                 {
                     ImGui.TableNextColumn();
-                    ImGui.TextDisabled(job.Kind);
+                    Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], job.Kind);
                 }
                 ImGui.TableNextColumn();
                 long remaining = job.PointCost - job.PointsAccumulated;
@@ -881,7 +881,7 @@ namespace Pulsar4X.Client
                     ImGui.TableNextColumn();
                     bool short_ = cost.Available < total;
                     if (short_)
-                        ImGui.TextColored(cost.CanProduce ? Styles.BadColor : Styles.TerribleColor, Stringify.Quantity(cost.Available));
+                        Finances.ColouredText(cost.CanProduce ? Styles.BadColor : Styles.TerribleColor, Stringify.Quantity(cost.Available));
                     else
                         ImGui.TextUnformatted(Stringify.Quantity(cost.Available));
                     if (short_ && ImGui.IsItemHovered())
@@ -910,7 +910,7 @@ namespace Pulsar4X.Client
             }
 
             if (QueueConstructionOnCompletion.Tooltip(design) is { Length: > 0 } installNote)
-                ImGui.TextDisabled(installNote);
+                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], installNote);
         }
     }
 }

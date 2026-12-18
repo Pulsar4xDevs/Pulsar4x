@@ -64,6 +64,34 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("04-production-with-log");
             yield return 3;
+            GameLogWindow.GetInstance().SetActive(false);
+            ProductionPanel.GetInstance().SetActive(false);
+
+            // The detail pane on the colony, on its planet, and on a ship of the player's.
+            if (colony != null)
+            {
+                string systemId = galaxy!.KnownSystems.First(k => galaxy.GetSystem(k.SystemId)?.GetEntity(colony.Id) != null).SystemId;
+                Navigation.Focus(colony.Id, systemId);
+                yield return 40;
+                Shot("05-detail-colony");
+                yield return 3;
+                if (colony.GetView<Pulsar4X.Api.ColonyView>()?.PlanetEntityId is { } planet)
+                {
+                    Navigation.Focus(planet, systemId);
+                    yield return 40;
+                    Shot("06-detail-planet");
+                    yield return 3;
+                }
+                var ship = galaxy.GetSystem(systemId)?.Entities.FirstOrDefault(e => e.Kind == Pulsar4X.Api.BodyKind.Ship && e.Relation == Pulsar4X.Api.OwnerRelation.Owned);
+                if (ship != null)
+                {
+                    Navigation.Focus(ship.Id, systemId);
+                    yield return 40;
+                    Shot("07-detail-ship");
+                    yield return 3;
+                }
+            }
+
             _state.GameSettings.ShowTutorial = showTutorial;
         }
     }
