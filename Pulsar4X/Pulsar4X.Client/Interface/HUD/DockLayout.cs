@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _panelTitles =
         {
-            "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
+            "Production", "Manage Colonies", "Commanders", "Fleets and Ships", "Research and Development", "Transactions",
         };
 
         static readonly string[] _wideTitles =

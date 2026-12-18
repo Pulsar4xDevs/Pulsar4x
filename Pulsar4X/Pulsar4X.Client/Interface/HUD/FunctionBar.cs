@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly (Function Function, string Label, string Tip, string? TutorialId)[] _buttons =
         {
-            (Function.Production, "Production", "Production lines, jobs, refits and the construction queue (Colony Management)", "toolbar:colony"),
+            (Function.Production, "Production", "Every production line, job and construction queue, with the job form beside them", null),
             (Function.Mining, "Mining & Survey", "Mines, deposits and survey (Colony Management)", null),
             (Function.Stock, "Stock & Logistics", "Warehouse stock and stock rules (Colony Management)", null),
             (Function.Market, "Market", "Listings, prices, intel and supply orders (Colony Management)", null),
@@ -125,6 +125,7 @@ namespace Pulsar4X.Client
         {
             var list = new List<(string, Func<bool>, Action)>
             {
+                ("production", () => ProductionPanel.GetInstance().GetActive(), () => ProductionPanel.GetInstance().SetActive(false)),
                 ("colony", () => ColonyManagementWindow.GetInstance().GetActive(), () => ColonyManagementWindow.GetInstance().SetActive(false)),
                 ("people", () => CommanderWindow.GetInstance().GetActive(), () => CommanderWindow.GetInstance().SetActive(false)),
                 ("fleets", () => FleetWindow.GetInstance().GetActive(), () => FleetWindow.GetInstance().SetActive(false)),
@@ -187,7 +188,10 @@ namespace Pulsar4X.Client
         {
             switch (function)
             {
-                case Function.Production: OpenColonyTab("Production"); break;
+                case Function.Production:
+                    var colony = Navigation.SelectedColony();
+                    ProductionPanel.GetInstance().Open(colony?.ColonyId, colony?.SystemId);
+                    break;
                 case Function.Mining: OpenColonyTab("Mining"); break;
                 case Function.Stock: OpenColonyTab("Warehouse"); break;
                 case Function.Market: OpenColonyTab("Market"); break;
@@ -218,7 +222,8 @@ namespace Pulsar4X.Client
 
         private static bool IsOpen(Function function) => function switch
         {
-            Function.Production or Function.Mining or Function.Stock or Function.Market or Function.Power
+            Function.Production => ProductionPanel.GetInstance().GetActive(),
+            Function.Mining or Function.Stock or Function.Market or Function.Power
                 => ColonyManagementWindow.GetInstance().GetActive(),
             Function.Defence => ColonyManagementWindow.GetInstance().GetActive() || FleetWindow.GetInstance().GetActive(),
             Function.People => CommanderWindow.GetInstance().GetActive(),
@@ -241,7 +246,7 @@ namespace Pulsar4X.Client
         {
             switch (function)
             {
-                case Function.Production:
+                case Function.Production: ProductionPanel.GetInstance().SetActive(false); break;
                 case Function.Mining:
                 case Function.Stock:
                 case Function.Market:

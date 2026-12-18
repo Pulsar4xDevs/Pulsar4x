@@ -237,7 +237,7 @@ namespace Pulsar4X.Client
         /// One compact row per launch pad: tonnage, what holds it and, for a ship that will go short of
         /// crew, the boarding share as a thin amber bar plus the crew warning under the rows.
         /// </summary>
-        private static void LaunchPads(IReadOnlyList<LaunchPadStateView> pads)
+        internal static void LaunchPads(IReadOnlyList<LaunchPadStateView> pads)
         {
             if (pads.Count == 0 || !ImGui.CollapsingHeader("Launch pads", ImGuiTreeNodeFlags.DefaultOpen))
                 return;
@@ -638,7 +638,7 @@ namespace Pulsar4X.Client
                 ImGui.EndDisabled();
         }
 
-        private void UpgradeSection(int entityId, ProductionLineView line, GlobalUIState uiState)
+        internal void UpgradeSection(int entityId, ProductionLineView line, GlobalUIState uiState)
         {
             if (line.FacilityDesignName.Length > 0)
                 ImGui.Text("Current design: " + line.FacilityDesignName);
@@ -744,7 +744,7 @@ namespace Pulsar4X.Client
             _ => Stringify.Quantity(value) + " " + unit,
         };
 
-        private void RefitSection(int entityId, IndustryView industry, ProductionLineView line, GlobalUIState uiState)
+        internal void RefitSection(int entityId, IndustryView industry, ProductionLineView line, GlobalUIState uiState)
         {
             if (_refitLineId != line.Id)
             {
@@ -993,7 +993,7 @@ namespace Pulsar4X.Client
             }
         }
 
-        private static void YardList(ProductionLineView line)
+        internal static void YardList(ProductionLineView line)
         {
             if (!double.IsPositiveInfinity(line.SlipSize))
                 ImGui.Text("Slip " + line.SlipSize.ToString("0"));

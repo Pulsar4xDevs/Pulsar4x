@@ -323,3 +323,15 @@ empty body. Either wire a command or remove the item. Not changed.
 2026-12-17, UI inventory. Its only entry is `EntityUIWindowSelector`, and nothing calls `EntityUIWindowSelector.GetInstance()`, so the
 window is unreachable. `PowerGenWindow` also reads `_uiState.LastClickedEntity`, not the entity it was opened for. The power tabs in the
 Colony and Fleet windows cover the same data. See [design/ui-inventory.md](design/ui-inventory.md). Not changed.
+
+### Dev autotests that turn the tutorial off save that into the player's settings
+
+2026-12-17, UI work. `DevAutotest.BodyScenes`, `.DesignerFixes`, `.Map3D`, `.Map3DEarthLimb` and `.Map3DEarthShip` set
+`GameSettings.ShowTutorial = false` ("not saved: the run never saves settings"), but `PulsarMainWindow.Exit` saves the game
+settings, so `game-settings.json` keeps `ShowTutorial: false` and the next real game starts with no tutorial. `DevAutotest.UiFrame`
+puts the old value back before it ends; the others do not. Not changed.
+
+### ACharter_StartsWithASmallConstructionSite_ALab_AndTheFacilityItsOutputNeeds("food", ...) finds two labs
+
+2026-12-17, seen on `ui-work` (engine unchanged from DamageBranch `785c83114` but for tutorial text). The test expects one lab entity
+owned by the company and gets 2. The other cases of the test pass. Not looked into.

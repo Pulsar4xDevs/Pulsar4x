@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Comms;
+
+namespace Pulsar4X.Client
+{
+    public sealed partial class DevAutotest
+    {
+        /// <summary>With <see cref="Flag"/>: the function-first UI frame on Early Tech (<see cref="UiFrameScript"/>).</summary>
+        public const string UiFrameFlag = "--dev-autotest-ui-frame";
+
+        static bool UiFrameFrom() => Environment.GetCommandLineArgs().Any(a => string.Equals(a, UiFrameFlag, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// The function-first UI (docs/plans/ui-function-first.md) on Early Tech, with screenshots: the Production panel beside the
+        /// map and wide over it, with the game log docked along the bottom.
+        /// </summary>
+        IEnumerable<int> UiFrameScript()
+        {
+            _window.Maximize();
+            yield return 30;
+            var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
+            // The settings file can be written during the run, so the player's choice is put back at the end.
+            bool showTutorial = _state.GameSettings.ShowTutorial;
+            _state.GameSettings.ShowTutorial = false;
+            Log("Starting Pulsar4x.Scenario.EarlyTech");
+            var activation = lifecycle.QuickstartScenario("Pulsar4x.Scenario.EarlyTech", 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            _state.ActivateGameUI(activation);
+            MainMenuItems.GetInstance().SetActive(false);
+            yield return 60;
+            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+                comms.SetActive(false);
+
+            ProductionPanel.GetInstance().Open(null, null);
+            yield return 30;
+            Shot("01-production");
+            yield return 3;
+
+            DockLayout.Wide = true;
+            yield return 30;
+            Shot("02-production-wide");
+            yield return 3;
+            DockLayout.Wide = false;
+
+            // A job whose input Earth does not hold, so the Short of column has something to show.
+            var galaxy = _state.GameClient?.Galaxy;
+            var colony = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null)
+                .SelectMany(x => x!.Entities).FirstOrDefault(e => e.Relation == Pulsar4X.Api.OwnerRelation.Owned && e.GetView<Pulsar4X.Api.IndustryView>() != null);
+            var line = colony?.GetView<Pulsar4X.Api.IndustryView>()?.ProductionLines
+                .FirstOrDefault(l => l.Constructibles.Any(d => d.DesignId == TutorialDirector.TutorialFacilityId));
+            if (colony != null && line != null)
+            {
+                _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.QueueIndustryJobCommand(
+                    colony.Id, line.Id, TutorialDirector.TutorialFacilityId, 2, false, false));
+                Log($"Queued 2 {TutorialDirector.TutorialFacilityId} on {line.Name}");
+            }
+            yield return 60;
+            Shot("03-production-short");
+            yield return 3;
+
+            GameLogWindow.GetInstance().SetActive(true);
+            yield return 30;
+            Shot("04-production-with-log");
+            yield return 3;
+            _state.GameSettings.ShowTutorial = showTutorial;
+        }
+    }
+}

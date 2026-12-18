@@ -113,7 +113,7 @@ namespace Pulsar4X.Client
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (UiFrameFrom() ? UiFrameScript() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -318,7 +318,7 @@ namespace Pulsar4X.Client
                 Snap("comms"), Next("welcome"),
                 Snap("outline"), Click("selector-body"),
                 Snap("outline"), Click("card-zoom"),
-                Snap("outline"), Click("toolbar:colony"),
+                Snap("outline"), Click("selector-colony"),
                 Snap("outline"), Click("colony-tab:Production"),
                 Snap("new-job"), Click("production-new-job"), Snap("combo"), Click("production-design-combo"),
                 Snap("design"), Click("production-design:" + TutorialDirector.TutorialFacilityId), Snap("queue"), Click("production-queue"),
