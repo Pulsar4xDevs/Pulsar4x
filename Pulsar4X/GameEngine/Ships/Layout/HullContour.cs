@@ -4,8 +4,9 @@ using System.Linq;
 
 namespace Pulsar4X.Ships.Layout;
 
-/// <summary>One placed slot as the armour contour sees it: its footprint, how it sits against the armour, and for a straddler the face it crosses.</summary>
-public readonly record struct HullPart(RectM Rect, LayoutMountKind Kind, LayoutFace Face);
+/// <summary>One placed slot as the armour contour sees it: its footprint, how it sits against the armour, and for a straddler the face it crosses.
+/// <see cref="Pinned"/>: the player placed it there (designer-fixes-1218 item 5: a pinned part outside the armour on the nose stops the nose cap).</summary>
+public readonly record struct HullPart(RectM Rect, LayoutMountKind Kind, LayoutFace Face, bool Pinned = false);
 
 /// <summary>The nose and stern shapes the contour is wrapped to, and the slope of its sides. The default is the 45-degree cut at
 /// both ends and 45-degree sides.</summary>
@@ -54,7 +55,7 @@ public static class HullContour
 
     /// <summary>
     /// The armour outline round <paramref name="parts"/> (the outer face of the armour), or the spaced-armour skin when
-    /// <paramref name="extraM"/> is the spaced-armour gap. Surface and external parts are left out.
+    /// <paramref name="extraM"/> is the spaced-armour gap. Surface and external parts are left out, except that a pinned one on the centreline in front of a capped end (a sensor on the nose) stops the cap at its inner face.
     /// </summary>
     /// <param name="gapM">Bulkhead gap between internal slots and the armour.</param>
     /// <param name="armorM">Armour thickness.</param>
@@ -137,6 +138,7 @@ public static class HullContour
 
             // The caps are fitted to the armour (no skin gap); the skin's caps are the same grown by g.
             var armourInternals = new List<RectM>();
+            var exposed = new List<RectM>();
             var noseHeld = new List<HeldPart>();
             var sternHeld = new List<HeldPart>();
             foreach (var part in parts)
@@ -153,6 +155,10 @@ public static class HullContour
                     if (IsHeld(part, ends))
                         (part.Face == LayoutFace.Fore ? noseHeld : sternHeld).Add(new HeldPart(inside, part.Rect));
                 }
+                else if (part.Kind is LayoutMountKind.External or LayoutMountKind.Surface && part.Pinned)
+                {
+                    exposed.Add(part.Rect);
+                }
             }
             if (Internals.Count == 0 && Straddlers.Count == 0)
             {
@@ -161,9 +167,9 @@ public static class HullContour
             }
             double keel = Math.Max(MinKeelHalfWidthM, e);
             if (ends.Nose != HullEndShape.Cut45)
-                Nose = Cap.Fit(armourInternals, noseHeld, ends.Nose, ends.NoseFineness, keel, mirror: false, ends.SideSlope);
+                Nose = Cap.Fit(armourInternals, noseHeld, ends.Nose, ends.NoseFineness, keel, mirror: false, ends.SideSlope, exposed);
             if (ends.Stern != HullEndShape.Cut45)
-                Stern = Cap.Fit(armourInternals, sternHeld, ends.Stern, ends.SternFineness, keel, mirror: true, ends.SideSlope);
+                Stern = Cap.Fit(armourInternals, sternHeld, ends.Stern, ends.SternFineness, keel, mirror: true, ends.SideSlope, exposed);
         }
     }
 
@@ -232,9 +238,11 @@ public static class HullContour
 
         /// <summary>
         /// The cap round <paramref name="internals"/> and the inside parts of <paramref name="held"/> (real coordinates): as long as
-        /// the style asks, unless its tip would pass a held slot's outer face, then the longest that does not.
+        /// the style asks, unless its tip would pass a held slot's outer face, or the inner face of a part outside the armour across
+        /// the centreline in front of the hull (<paramref name="exposed"/>: a sensor on the nose), then the longest that does not.
         /// </summary>
-        public static Cap? Fit(List<RectM> internals, List<HeldPart> held, HullEndShape shape, double fineness, double keel, bool mirror, double slope)
+        public static Cap? Fit(List<RectM> internals, List<HeldPart> held, HullEndShape shape, double fineness, double keel, bool mirror, double slope,
+            IReadOnlyList<RectM>? exposed = null)
         {
             RectM Forward(RectM r) => mirror ? RectM.FromMinMax(-r.MaxX, r.MinY, -r.MinX, r.MaxY) : r;
             var rects = internals.Select(Forward).Concat(held.Select(h => Forward(h.Inside))).ToList();
@@ -273,6 +281,15 @@ public static class HullContour
 
             // No hull in front of a held slot, where its arc would widen into it: the tip does not pass any held slot's outer face.
             double limit = wholes.Count > 0 ? wholes.Min(w => w.MaxX) : double.PositiveInfinity;
+            // Designer-fixes-1218 item 5: a part the player pinned outside the armour on the centreline in front of the hull (a
+            // sensor on the nose, dragged aft) sits on the tip: the cap reaches no further than its inner face, so the nose shortens
+            // when the part is moved aft (no shorter than the hull itself: a part moved in beside the body leaves the shortest cap).
+            // A part the solver placed follows the hull instead.
+            foreach (var part in (exposed ?? Array.Empty<RectM>()).Select(Forward))
+            {
+                if (part.MinY < -1e-9 && part.MaxY > 1e-9 && part.MaxX > front + 1e-9)
+                    limit = Math.Min(limit, Math.Max(part.MinX, front));
+            }
             bool Clear(Cap cap) => cap.X0 + cap.A <= limit + 1e-9;
 
             var cap = Try(a);

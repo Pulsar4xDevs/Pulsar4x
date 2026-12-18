@@ -371,7 +371,7 @@ namespace Pulsar4X.Ships
             var parts = others.Select(o =>
             {
                 var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
-                return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+                return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
             }).ToList();
             var armour = HullContour.Outline(parts, Math.Max(0, style.BulkheadGapM), hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
             // Other parts' arcs, which the spot must stay out of.
@@ -566,7 +566,7 @@ namespace Pulsar4X.Ships
             {
                 // A slot the design no longer has is left out of the armour.
                 var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
-                return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+                return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None, s.Pinned);
             }).ToList();
             double gap = Math.Max(0, style.BulkheadGapM);
             // The ends the layout was made with, which may be simpler than the style's (see AutoLayoutSolver).
