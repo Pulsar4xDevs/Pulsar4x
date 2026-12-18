@@ -79,6 +79,9 @@ public class ComponentShapeTests
                 bool turned = slot.RotationDeg is 90 or 270;
                 double placedL = turned ? slot.RectM.Width : slot.RectM.Length;
                 double placedW = turned ? slot.RectM.Length : slot.RectM.Width;
+                // Job solar-mounts-layout-1219: a panel on the spine stands upright, its width (span) up and its height (thickness) across.
+                if (slot.OnSpine)
+                    (w, h) = (h, w);
                 string name = $"{scenario} {design.Name} {part.Name} ({slot.SlotId})";
                 if (!Near(placedL, l) || !Near(placedW, w) || !Near(slot.HeightM, h))
                     failures.Add($"{name}: placed {placedL:0.00} x {placedW:0.00} x {slot.HeightM:0.00}, own {l:0.00} x {w:0.00} x {h:0.00}");
@@ -87,6 +90,14 @@ public class ComponentShapeTests
                 // A warp drive's ring zone is drawn as the ring round the hull (its beads), so its own solids may stand lower.
                 bool ring = part.HasAttribute<Pulsar4X.Movement.WarpDriveAtb>();
                 double tallest = solids.Count > 0 ? solids.Max(s => s.HeightM) : h;
+                if (slot.OnSpine)
+                {
+                    // Its zones one above another along its span: together as tall as it, each as thick as it.
+                    if (!Near(solids.Sum(s => s.HeightM), h) || !Near(solids.Max(s => s.WidthM), w))
+                        failures.Add($"{name}: upright on the spine, its solids stand {solids.Sum(s => s.HeightM):0.00} m by {solids.Max(s => s.WidthM):0.00} m, own span {h:0.00} m, thickness {w:0.00} m");
+                    checkedParts++;
+                    continue;
+                }
                 if (ring ? tallest > h * (1 + Tolerance) : !Near(tallest, h))
                     failures.Add($"{name}: its tallest solid stands {solids.Max(s => s.HeightM):0.00} m, own height {h:0.00} m");
                 checkedParts++;

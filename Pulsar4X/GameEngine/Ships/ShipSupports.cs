@@ -91,11 +91,12 @@ public static class ShipSupports
     /// armour (<see cref="SlotSide.Straddle"/>) on the hull's port or starboard side (<see cref="LayoutRules.FaceOf"/>), or
     /// (designer-fixes-1218 item 4) a part outside the armour on its port or starboard face (<see cref="LayoutRules.OutwardFace"/>:
     /// a solar panel, also one beside a narrow nose). A part through or outside the armour at the bow or stern (an engine, a
-    /// sensor on the nose) is held along the ship.
+    /// sensor on the nose) is held along the ship. A solar panel on the hull's spine is neither: its own gimbal holds it.
     /// </summary>
     public static bool IsRadial(SlotPlacement slot, Polygon2 outline)
-        => slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard
-           || slot.Side == SlotSide.Outside && LayoutRules.OutwardFace(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard;
+        => !slot.OnSpine
+           && (slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard
+               || slot.Side == SlotSide.Outside && LayoutRules.OutwardFace(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard);
 
     /// <summary>The design's support material: its own, else <see cref="DefaultMaterialId"/>, else the faction's first armour; null with none.</summary>
     public static ArmorBlueprint? MaterialOf(ShipDesign design, FactionDataStore? data)

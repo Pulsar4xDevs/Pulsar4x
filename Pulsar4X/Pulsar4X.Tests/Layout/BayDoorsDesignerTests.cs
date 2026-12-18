@@ -379,6 +379,8 @@ public class BayDoorsDesignerTests
     public void AnOuterPart_DroppedOnADoor_SnapsToTheNearestSpotClearOfIt()
     {
         var design = Starship(false);
+        // Job solar-mounts-layout-1219: the panels on the sides (they stand on the hull's spine by default, clear of the doors).
+        design.SetSideMountSlots(design.Layout!.Slots.Where(s => s.ComponentDesignId.Contains("solarpanel")).Select(s => s.SlotId).ToList(), _earlyData);
         var hold = Slot(design, "cargo-hold");
         var door = Doors(design, _earlyData).Single(d => d.SlotId == hold.SlotId && d.Side > 0);
         var solar = Slot(design, "solarpanel");
@@ -400,6 +402,8 @@ public class BayDoorsDesignerTests
     public void APartAlreadyOverADoor_IsFlagged_NotMoved()
     {
         var design = Starship(false);
+        // Job solar-mounts-layout-1219: the panels on the sides (they stand on the hull's spine by default, clear of the doors).
+        design.SetSideMountSlots(design.Layout!.Slots.Where(s => s.ComponentDesignId.Contains("solarpanel")).Select(s => s.SlotId).ToList(), _earlyData);
         var hold = Slot(design, "cargo-hold");
         var door = Doors(design, _earlyData).Single(d => d.SlotId == hold.SlotId && d.Side > 0);
         var solar = Slot(design, "solarpanel");

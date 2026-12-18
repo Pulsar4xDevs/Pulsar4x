@@ -210,6 +210,7 @@ public sealed class LayoutValidator
             }
         }
 
+        bool IsInternal(SlotPlacement s) => inputById.TryGetValue(s.SlotId, out var input) && LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal;
         for (int i = 0; i < slots.Count; i++)
         {
             for (int j = i + 1; j < slots.Count; j++)
@@ -221,7 +222,12 @@ public sealed class LayoutValidator
                     continue;
                 // Parts in decks share a footprint at different heights.
                 if (a.RectM.OverlapArea(b.RectM) > areaTol && a.SharesHeightWith(b, distTol))
+                {
+                    // An outer part pushed onto an internal one is the one out of place: the error is its, so Fix moves it.
+                    if (IsInternal(a) && !IsInternal(b))
+                        (a, b) = (b, a);
                     Report(LayoutIssueCode.OverlappingSlots, a.SlotId, $"Slot '{a.SlotId}' overlaps slot '{b.SlotId}'.");
+                }
             }
         }
 
