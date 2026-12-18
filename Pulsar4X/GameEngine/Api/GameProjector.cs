@@ -2648,6 +2648,8 @@ namespace Pulsar4X.Engine.Api
                         percent, job.ProductionPointsLeft)
                     {
                         RemainingRequirements = requirements,
+                        DesignId = job.Refit == null && job.Recycle == null ? job.ItemGuid : "",
+                        WaitReason = job.Refit == null && job.Recycle == null ? job.WaitReason ?? "" : "",
                         MissingInputs = ProjectMissingInputs(entity, industry, storage, factionInfo, job),
                         CrewRequired = factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var jobDesign) && jobDesign is ShipDesign jobShip
                             ? jobShip.CrewReq : 0,
@@ -2722,6 +2724,7 @@ namespace Pulsar4X.Engine.Api
                         isColonyInstallation && hasInstallationRate)
                     {
                         Costs = costs,
+                        LinePointsPerDay = line.IndustryTypeRates.TryGetValue(design.IndustryTypeID, out var lineRate) ? lineRate : 0,
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,

@@ -421,6 +421,9 @@ Each slice can ship alone. Old windows stay reachable until the slice that repla
    - Design panel hosts the designers: a row or New button shows the designer to the right of the list in the same window, which goes wide (over the map; the detail pane hides). The designers drop their own design lists there; the component designer keeps its template list only for a new component, and the ship designer keeps Copy Design as a button above it. "Close designer" goes back to the list alone. The palette and the missile designer's "Open Component Designer" open the panel. The designers' own windows remain for the GM toolbar.
    - The person chooser (administrator, heads, captains) shows each person's experience, skills and bonuses on hover and under the list for the one picked.
 
+13. **Inside the windows (asked 18 Dec)**: each window redone from what the player asks of it, not from its old layout; the
+    frame's open questions wait. Production first, built 2026-12-18: [design/ui-production-window.md](../design/ui-production-window.md).
+
 Engine work these depend on, not part of the slices: per-value history for sparklines and per-type alert settings (show, pause, hide). Both are research suggestions and need a yes before they are built.
 
 ## 11. Open questions

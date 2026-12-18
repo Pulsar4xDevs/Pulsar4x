@@ -115,6 +115,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Balance](design/balance.md) | Costs, time and propulsion philosophy. Do not retune until asked. |
 | [API layer](design/api-layer.md) | `Pulsar4X.Api` design. Phases 1–6 built; phase 7 is open (section 4). |
 | [UI inventory](design/ui-inventory.md) | Every client window, its entry points, controls and click depth from the map (2026-12-17). Input for the UI redesign. |
+| [Production window](design/ui-production-window.md) | The first window redone inside, hierarchy first (asked 18 Dec): what the player asks of Production, what the old layout got wrong, the overview / detail split, wording and colour rules. Built 2026-12-18 on `ui-work`, **not played**. The other windows follow the same way. |
 | [Dense information and shallow navigation](design/ui-dense-information-research.md) | Research for the UI redesign: display theory, professional and 4X precedent, navigation patterns, tables, Dear ImGui. Ends with principles and four candidate layouts. |
 
 Code-adjacent note left where it is: [`NewtonManuvers.txt`](../Pulsar4X.Client/Rendering/ManuverNodes/NewtonManuvers.txt) (Newton maneuvers). Not touched because it is a `.txt` design note next to the code it describes. (`HowDamageWorks.txt` went with the legacy damage sim on 2026-12-12.)

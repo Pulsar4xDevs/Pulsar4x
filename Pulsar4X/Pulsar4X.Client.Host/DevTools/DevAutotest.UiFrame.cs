@@ -60,6 +60,33 @@ namespace Pulsar4X.Client
             Shot("03-production-short");
             yield return 3;
 
+            // The job form with a design picked, the waiting job, and the place.
+            if (colony != null && line != null)
+            {
+                string facility = TutorialDirector.TutorialFacilityId;
+                TutorialHighlight.SetTargets("ui-frame", $"production-new-job:{line.Id} > production-design:{facility} > production-queue:{facility}");
+                foreach (var prefix in new[] { "production-new-job", "production-design:" })
+                    foreach (int wait in Fixes1217Click(prefix))
+                        yield return wait;
+                TutorialHighlight.SetTargets(null, null);
+                yield return 20;
+                Shot("03b-production-composer");
+                yield return 3;
+                var job = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null).SelectMany(x => x!.Entities)
+                    .FirstOrDefault(e => e.Id == colony.Id)?.GetView<Pulsar4X.Api.IndustryView>()?.ProductionLines
+                    .FirstOrDefault(l => l.Id == line.Id)?.Jobs.FirstOrDefault();
+                foreach (var (target, shot) in new[] { ($"production-job:{job?.JobId}", "03c-production-job"), ($"production-location:{colony.Id}", "03d-production-place") })
+                {
+                    TutorialHighlight.SetTargets("ui-frame", target);
+                    foreach (int wait in Fixes1217Click(target))
+                        yield return wait;
+                    TutorialHighlight.SetTargets(null, null);
+                    yield return 20;
+                    Shot(shot);
+                    yield return 3;
+                }
+            }
+
             GameLogWindow.GetInstance().SetActive(true);
             yield return 30;
             Shot("04-production-with-log");

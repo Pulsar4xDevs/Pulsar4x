@@ -2272,6 +2272,12 @@ public sealed record IndustryJobView(
     /// <summary>What the job still needs (names pre-resolved), for status tooltips.</summary>
     public IReadOnlyList<ResourceRequirement> RemainingRequirements { get; init; } = Array.Empty<ResourceRequirement>();
 
+    /// <summary>The design the job makes (the line's <see cref="ConstructibleItemView.DesignId"/>). Empty for refit and recycle jobs.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>Why a production job waits when it is not an input, e.g. a sifting job on a body with nothing to sift. Empty otherwise.</summary>
+    public string WaitReason { get; init; } = "";
+
     /// <summary>
     /// Owning faction only. The inputs this job's current item needs more of than the colony's stockpile holds,
     /// raw resources and buildable parts alike (empty when nothing is short, and for refit jobs). Each entry says
@@ -2407,6 +2413,12 @@ public sealed record ConstructibleItemView(
     bool CanAutoInstall)
 {
     public IReadOnlyList<IndustryCostItem> Costs { get; init; } = Array.Empty<IndustryCostItem>();
+
+    /// <summary>
+    /// Industry points a day this line puts into the design's industry type, before power, staffing and infrastructure
+    /// scale it. 0 when the line has no rate for that type.
+    /// </summary>
+    public double LinePointsPerDay { get; init; }
 
     /// <summary>Why the checkbox is disabled. Empty when it can queue a mount.</summary>
     public string AutoInstallReason { get; init; } = "";

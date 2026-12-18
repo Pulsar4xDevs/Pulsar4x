@@ -403,3 +403,10 @@ TheTree_HasNoCycle, RollWeights). Not looked into.
 ### Removing a component recalculates before the part is gone
 
 2026-12-19, job spaceport-shuttlebay-1219. `Entity.RemoveComponent` calls each attribute's `OnComponentUninstallation` before `ComponentInstancesDB.RemoveComponentInstance`. `CargoTransferAtb` and the storage attributes recalculate there (`StorageSpaceProcessor.RecalcVolumeCapacityAndRates`), so they still count the removed part. A colony whose Spaceport is scrapped or destroyed keeps its transfer rate and range, and a ship that loses a cargo hold keeps its capacity, until something else recalculates. Seen in the spaceport-shuttlebay autotest, which now recalculates again after removing Earth's Spaceport. The fix is to run the hooks after the instance is removed, but every attribute's uninstall hook would then see the part already gone. Not changed: ask Jon first.
+
+### The UI-frame autotest leaves ShowTutorial off when it dies
+
+2026-12-18, ui-work. `DevAutotest.UiFrame` turns `GameSettings.ShowTutorial` off for its run and puts the player's value back
+only at its last step. A run that ends early (the burn-window out-of-memory crash did) leaves it off in the saved settings,
+and the next tutorial autotest never starts the tutorial. It was set back by hand. Restoring it on any exit, or not saving
+settings during autotests, would fix it.

@@ -24,6 +24,8 @@ namespace Pulsar4X.Client
         bool _showInbox;
         bool _startSent;
         bool _skipSent;
+        // True while a tutorial step's targets are set; once it ends they are cleared once, and other targets (dev scripts) are left alone.
+        bool _ownsTargets;
         bool _raise;
         string? _advanceSent;
         readonly HashSet<int> _readSent = new();
@@ -100,7 +102,11 @@ namespace Pulsar4X.Client
                 Submit(new SkipTutorialCommand(_uiState.FactionId));
             }
 
-            TutorialHighlight.SetTargets(comms.TutorialStepId, comms.TutorialTargets);
+            if (comms.TutorialStepId != null || _ownsTargets)
+            {
+                TutorialHighlight.SetTargets(comms.TutorialStepId, comms.TutorialTargets);
+                _ownsTargets = comms.TutorialStepId != null;
+            }
             if (comms.TutorialStepId is not { } stepId || _advanceSent == stepId)
                 return;
             bool done = comms.TutorialStepTrigger switch

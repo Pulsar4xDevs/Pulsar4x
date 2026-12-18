@@ -112,8 +112,8 @@ public static class TutorialDirector
         new TutorialStep("first-job", CommsSpeakerRole.Administrator,
             "Our first job",
             "Production lists each colony's lines, and each line works through its own queue. Let us build something small: "
-            + "a {facility}, a sensor we can mount on {planet}. Press + Job on {colony}'s {facility-line} line, pick {facility} "
-            + "in the list beside it, and press Queue. It needs some {item}, and we have none.",
+            + "a {facility}, a sensor we can mount on {planet}. Press Add job on {colony}'s {facility-line} line, pick {facility} "
+            + "under What to make, and press its Queue button. It needs some {item}, and we have none.",
             TutorialFocus.HomeColony, TutorialTrigger.JobQueued,
             "Queue a {facility} job on the {facility-line} line.",
             "function:Production > production-new-job:{facility-line} > production-design:{facility} > production-queue:{facility}"),
