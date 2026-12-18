@@ -86,7 +86,7 @@ public class MoveGoodsPlan : IGoalPlanner
 
     static PlanResult PlanUnload(Entity ship, Goal goal, Entity dest)
     {
-        // Prefab drop pods 1219: drop pods alone need no Spaceport or drop shuttles, only a low enough orbit.
+        // Prefab drop pods 1219: drop pods alone need no Spaceport or shuttles that reach, only a low enough orbit.
         bool podsOnly = AboardAreDropPods(ship, goal.MoveGoodsLines);
         if (!podsOnly && SurfaceLaunch.NoSpaceportReason(ship, dest, ship.FactionOwnerID) is { } noLanding)
             return PlanResult.Fail(noLanding);

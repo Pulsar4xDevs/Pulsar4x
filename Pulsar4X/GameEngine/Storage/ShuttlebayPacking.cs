@@ -10,13 +10,11 @@ using Pulsar4X.Ships.Shapes;
 namespace Pulsar4X.Storage;
 
 /// <summary>
-/// The shuttle classes of the cargo-Shuttlebay's Shuttle Class dropdown (0 Drop, 1 Light, 2 Standard, 3 Long-range). Drop shuttles
-/// are aerobraking gliders that only carry cargo down onto a world with an atmosphere (<see cref="SurfaceLaunch"/>).
+/// The shuttle classes of the cargo-Shuttlebay's Shuttle Class dropdown (1 Light, 2 Standard, 3 Long-range). Cargo drop pods 1219: the
+/// numbers are the ones stock designs store; 0 was the retired drop shuttle (cargo now goes down packed in drop pods, <see cref="DropPods"/>).
 /// </summary>
 public enum ShuttleClass
 {
-    [Description("Drop shuttle (aerobraking, one way down)")]
-    Drop = 0,
     Light = 1,
     Standard = 2,
     [Description("Long-range")]
@@ -77,7 +75,6 @@ public sealed record ShuttlebayPack(int Count, ShuttleClass Class, int Rows, int
     /// <summary>Envelope per class (length, width, height, gap; metres): the template's Shuttle Length, Width, Height and Gap.</summary>
     public static (double L, double W, double H, double Gap) Envelope(ShuttleClass shuttleClass) => shuttleClass switch
     {
-        ShuttleClass.Drop => (6.0, 3.0, 2.6, 0.6),
         ShuttleClass.Light => (5.0, 2.4, 2.0, 0.6),
         ShuttleClass.LongRange => (12.0, 4.5, 4.0, 1.0),
         _ => (8.0, 3.6, 3.0, 0.8),
@@ -119,7 +116,7 @@ public sealed record ShuttlebayPack(int Count, ShuttleClass Class, int Rows, int
         }
         if (count is not { } n || !(n >= 1))
             return null;
-        var cls = (ShuttleClass)Math.Clamp((int)Math.Round(shuttleClass ?? 2), 0, 3);
+        var cls = (ShuttleClass)Math.Clamp((int)Math.Round(shuttleClass ?? 2), 1, 3);
         return Of((int)Math.Round(n), cls, design.VolumePerUnit > 0 ? design.VolumePerUnit : null);
     }
 

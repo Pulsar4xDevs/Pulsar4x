@@ -73,11 +73,12 @@ namespace Pulsar4X.Client
                 }
             }
 
-            // The shuttlebay with drop shuttles (class 0). Long-range shuttles need Composite Materials, which this start lacks.
+            // Cargo drop pods 1219: Light shuttles (class 1), with the row on cargo packed in drop pods. Long-range shuttles need
+            // Composite Materials, which this start lacks.
             if (ComponentDesignWindow.SelectTemplate("cargo-Shuttlebay") && display.AutotestDesigner is { } bay
                 && bay.TryGetProperty("Shuttle Class", out var shuttleClass))
             {
-                foreach (var (cls, tag, bodies) in new[] { (0, "drop", new[] { "Earth", "Luna" }) })
+                foreach (var (cls, tag, bodies) in new[] { (1, "light", new[] { "Earth", "Luna" }) })
                 {
                     shuttleClass.SetValueFromInput(cls);
                     Log($"Shuttle Class set to {cls}: now {shuttleClass.Value}");

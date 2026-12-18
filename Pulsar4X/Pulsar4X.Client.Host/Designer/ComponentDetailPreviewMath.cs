@@ -239,7 +239,7 @@ namespace Pulsar4X.Client
                 return null;
             try
             {
-                var shuttleClass = (ShuttleClass)Math.Clamp((int)Math.Round(cls.Value), 0, 3);
+                var shuttleClass = (ShuttleClass)Math.Clamp((int)Math.Round(cls.Value), 1, 3);
                 return ShuttlebayPack.Of((int)Math.Round(count.Value), shuttleClass, designer.VolumeM3Value > 0 ? designer.VolumeM3Value : null);
             }
             catch (Exception)

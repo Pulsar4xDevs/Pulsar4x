@@ -753,7 +753,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
     /// Construction bay seeding 1219: in range for <paramref name="ship"/>'s Construction Bay to work on <paramref name="colony"/>. The bay
     /// is a team and its equipment: they shuttle down, do the work and come back up, so cargo-transfer rules must hold both ways
     /// (<see cref="InTransferRange"/> down and up): the ship's own shuttles reach the ground and lift off again, or the colony's Spaceport
-    /// reaches the ship's orbit. Drop shuttles and drop pods only go down, so they do not count. Off a planetary surface (a colony in
+    /// reaches the ship's orbit. Drop pods only go down, so they do not count. Off a planetary surface (a colony in
     /// orbit) both ways are the plain transfer, as before.
     /// </summary>
     public static bool InMountRange(Entity ship, Entity colony)
@@ -817,7 +817,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
     /// </summary>
     public static string BayNeedsSpaceport(string colonyName)
         => $"Out of range for the Construction Bay: its team shuttles down to {colonyName} and back up, and nothing lifts off {colonyName} without a Spaceport "
-           + "(drop pods and drop shuttles only go down). Drop a Prefab Spaceport and assemble it there first, "
+           + "(drop pods only go down). Drop a Prefab Spaceport and assemble it there first, "
            + "or send a Prefab Construction Office with colonists.";
 
     /// <summary>

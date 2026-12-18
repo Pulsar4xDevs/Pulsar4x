@@ -124,7 +124,7 @@ public class SpaceportShuttlebayTests
         Assert.That(cls.GuiHint, Is.EqualTo(GuiHint.GuiEnumSelectionList));
         Assert.That(cls.EnumType, Is.EqualTo(typeof(ShuttleClass)));
         Assert.That(cls.Value, Is.EqualTo((double)ShuttleClass.Standard));
-        Assert.That(cls.MinValue, Is.EqualTo((double)ShuttleClass.Drop));
+        Assert.That(cls.MinValue, Is.EqualTo((double)ShuttleClass.Light), "cargo drop pods 1219: no drop shuttles");
         Assert.That(cls.MaxValue, Is.EqualTo((double)ShuttleClass.Standard), "Long-range needs Composite Materials");
         Assert.That((int)ShuttleClass.Light, Is.EqualTo(1), "stock designs keep their numbers");
         Assert.That((int)ShuttleClass.LongRange, Is.EqualTo(3));
@@ -142,17 +142,6 @@ public class SpaceportShuttlebayTests
         Assert.That(volume.Value, Is.GreaterThan(15));
     }
 
-    [Test]
-    public void DropShuttles_AreAOneWayDownBay()
-    {
-        var drop = Design("cargo-Shuttlebay", ("Shuttle Count", 2), ("Shuttle Class", 0)).GetAttribute<CargoTransferAtb>();
-        Assert.That(drop.OneWayDown, Is.True);
-        Assert.That(drop.TransferRate_kgs, Is.EqualTo(2 * 8000 / 3600.0).Within(1e-6));
-        Assert.That(drop.TransferRange_ms, Is.EqualTo(1500).Within(1e-6));
-        Assert.That(Design("cargo-Shuttlebay", ("Shuttle Count", 2), ("Shuttle Class", 2)).GetAttribute<CargoTransferAtb>().OneWayDown, Is.False);
-        Assert.That(ShuttlebayPack.Of(2, ShuttleClass.Drop).ShuttleLengthM, Is.EqualTo(6.0));
-    }
-
     // ---- task 3: spaceport ----
 
     [Test]
@@ -163,7 +152,6 @@ public class SpaceportShuttlebayTests
         Assert.That(transfer.TransferRate_kgs, Is.EqualTo(4 * 50000 / 3600.0).Within(1e-6), "4 pads x 50 t an hour");
         Assert.That(transfer.TransferRange_ms, Is.EqualTo(14000).Within(1e-6));
         Assert.That(port.VolumePerUnit, Is.EqualTo(100000).Within(1), "the old stock size");
-        Assert.That(transfer.OneWayDown, Is.False);
 
         var superHeavy = Design("spaceport", ("Launch Pads", 4), ("Launch Vehicle", 1)).GetAttribute<CargoTransferAtb>();
         var highEnergy = Design("spaceport", ("Launch Pads", 4), ("Launch Vehicle", 3)).GetAttribute<CargoTransferAtb>();
@@ -227,7 +215,7 @@ public class SpaceportShuttlebayTests
     static readonly TestCargoItem Goods = new() { ID = 9001, UniqueID = "port-goods", Name = "Goods", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0.001 };
 
     (Entity colony, Entity ship) GroundAndOrbit(string bodyName, (double Rate, double Range)[] groundBays, (double Rate, double Range)[] shipBays,
-        (double Rate, double Range)[]? dropBays = null, double altitude_m = 400_000)
+        double altitude_m = 400_000)
     {
         var sol = Sol();
         var body = Body(sol, bodyName);
@@ -245,8 +233,6 @@ public class SpaceportShuttlebayTests
         var ship = Entity.Create();
         var hold = new CargoStorageDB("general-storage", 1e6);
         hold.SetTransferBays(shipBays.ToList());
-        if (dropBays != null)
-            hold.DropBays = dropBays.ToList();
         sol.AddEntity(ship, new BaseDataBlob[]
         {
             hold, new PositionDB(new Vector3(radius + altitude_m, 0, 0), body), new MassVolumeDB { MassDry = 10000 }, new NameDB("Test Ship"),
@@ -275,7 +261,7 @@ public class SpaceportShuttlebayTests
         Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(0), "ship shuttles do not reach the ground either");
         Assert.That(SurfaceLaunch.BlockedReason(colony, ship, _faction.Id), Does.StartWith("Build a Spaceport on Test Colony to lift cargo to orbit"));
         Assert.That(SurfaceLaunch.NoSpaceportReason(colony, ship, _faction.Id), Does.StartWith("Build a Spaceport on Test Colony"));
-        Assert.That(SurfaceLaunch.BlockedReason(ship, colony, _faction.Id), Does.Contain("drop shuttles"));
+        Assert.That(SurfaceLaunch.BlockedReason(ship, colony, _faction.Id), Does.Contain("load cargo packed in drop pods"));
     }
 
     [Test]
@@ -288,28 +274,11 @@ public class SpaceportShuttlebayTests
     }
 
     [Test]
-    public void DropShuttles_LandOnEarth_ButLiftNothing()
+    public void Luna_IsAirless_ShipShuttlesThatReachWorkBothWays()
     {
-        var (colony, ship) = GroundAndOrbit("Earth", Array.Empty<(double, double)>(), new[] { (10.0, 1500.0) }, new[] { (4.0, 1500.0) });
-        Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(4), "down by drop shuttle");
-        Assert.That(SurfaceLaunch.Rate(colony, ship), Is.EqualTo(0), "nothing back up without a Spaceport");
-
-        // Through the processor: a two-way transfer moves the down half only.
-        var items = new List<(ICargoable, long)> { (Goods, -100) };
-        RunTransfer(ship, colony, items, seconds: 60);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(Goods, false), Is.EqualTo(1100), "landed by drop shuttle");
-
-        var (colony2, ship2) = GroundAndOrbit("Earth", Array.Empty<(double, double)>(), new[] { (10.0, 1500.0) }, new[] { (4.0, 1500.0) });
-        RunTransfer(ship2, colony2, new List<(ICargoable, long)> { (Goods, 100) }, seconds: 600);
-        Assert.That(ship2.GetDataBlob<CargoStorageDB>().GetUnitsStored(Goods, false), Is.EqualTo(1000), "nothing lifted");
-    }
-
-    [Test]
-    public void Luna_IsAirless_ShipShuttlesThatReachWorkBothWays_DropShuttlesDoNothing()
-    {
-        var (colony, ship) = GroundAndOrbit("Luna", Array.Empty<(double, double)>(), new[] { (12.0, 3000.0) }, new[] { (4.0, 1500.0) }, altitude_m: 100_000);
+        var (colony, ship) = GroundAndOrbit("Luna", Array.Empty<(double, double)>(), new[] { (12.0, 3000.0) }, altitude_m: 100_000);
         Assert.That(SurfaceLaunch.Rate(colony, ship), Is.EqualTo(12), "Long-range shuttles lift off Luna without a Spaceport");
-        Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(12), "and land; no air for the drop shuttles");
+        Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(12), "and land");
 
         var (colony2, ship2) = GroundAndOrbit("Luna", Array.Empty<(double, double)>(), new[] { (16.0, 1500.0) }, altitude_m: 100_000);
         Assert.That(SurfaceLaunch.Rate(colony2, ship2), Is.EqualTo(0), "Standard shuttles fall short of the 1.9 km/s climb");
@@ -329,7 +298,7 @@ public class SpaceportShuttlebayTests
     /// bay holds, and no two solids overlapping, bar a shuttle's own pieces, so nothing z-fights; the shuttles at the fore end.
     /// </summary>
     [TestCase(1, ShuttleClass.Standard)]
-    [TestCase(2, ShuttleClass.Drop)]
+    [TestCase(2, ShuttleClass.Light)]
     [TestCase(3, ShuttleClass.Light)]
     [TestCase(6, ShuttleClass.Standard)]
     [TestCase(13, ShuttleClass.LongRange)]
