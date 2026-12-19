@@ -553,6 +553,10 @@ namespace Pulsar4X.Client
                 return;
             }
 
+            // A foreign contact: what our sensors make of it (identification ladder, estimates, its spectrum).
+            if (_entity.GetView<ContactView>() is { } contact)
+                SensorContactPanel.Display(contact);
+
             switch (_bodyType)
             {
                 case UserOrbitSettings.OrbitBodyType.Ship:

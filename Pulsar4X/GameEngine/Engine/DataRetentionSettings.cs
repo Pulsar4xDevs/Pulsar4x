@@ -120,6 +120,7 @@ namespace Pulsar4X.Engine
             { EventType.OrdersCompleted, new EventLogLimit(500, 365) },
             { EventType.ContactGained, new EventLogLimit(500, 365) },
             { EventType.MissileShotDown, new EventLogLimit(500, 365) },
+            { EventType.BeingPainted, new EventLogLimit(500, 365) },
         };
 
         public int MaxCountFor(EventType type)

@@ -19,8 +19,11 @@ namespace Pulsar4X.Sensors
         /// target's echo (<see cref="AddEcho"/>) is added to what it receives.</param>
         /// <param name="scanner">The entity scanning: a colony below its horizon, or a ship below a scanning colony's, is not
         /// seen through the body (<see cref="Pulsar4X.Weapons.FireControlTracking.InSight"/>). Null: not checked.</param>
+        /// <param name="echoFilter">For a pointed torch (<see cref="SensorReceiverAbility.Pointing"/>): only targets it lets
+        /// through are lit. Null: everyone (the sweep).</param>
+        /// <param name="echoGain">Extra gain on the echo for a torch held on a sector or a target (longer dwell). 1 for a sweep.</param>
         public static SensorReturnValues[] GetDetectedEntites(SensorReceiverAtb sensorAtb, Vector3 position, List<Entity> detectableEntities, DateTime atDate, int factionOwnerId,  bool filterSameFaction = true, bool torchOn = false,
-            Entity? scanner = null)
+            Entity? scanner = null, Func<Entity, Vector3, bool>? echoFilter = null, double echoGain = 1)
         {
             SensorReturnValues[] detectionValues = new SensorReturnValues[detectableEntities.Count];
             for (int i = 0; i < detectableEntities.Count; i++)
@@ -45,12 +48,24 @@ namespace Pulsar4X.Sensors
                     //     SetReflectedEMProfile.SetEntityProfile(detectableEntity, atDate);
 
                     var detectableProfile = detectableEntity.GetDataBlob<SensorProfileDB>();
+                    double range = (detectablePosDB.AbsolutePosition - position).Length();
+                    bool echo = torchOn && sensorAtb.IsActive && (echoFilter == null || echoFilter(detectableEntity, detectablePosDB.AbsolutePosition));
+                    double sigmaRho = echo ? detectableProfile.ReflectionCoefficentAt(sensorAtb.RecevingWaveformCapabilty.WavelengthAverage_nm) : 0;
+                    // Phase 6 early-out: nothing it sends can be over the threshold, so skip the waveform work.
+                    if (EnableEarlyOut && CannotDetect(sensorAtb, detectableProfile, range, echo ? sigmaRho * echoGain : 0))
+                        continue;
                     var attentuatedSignal = AttenuatedForDistance(detectableProfile, detectablePosDB.AbsolutePosition, position);
-                    if (torchOn && sensorAtb.IsActive)
-                        AddEcho(attentuatedSignal, sensorAtb, detectableProfile.ReflectionCoefficent, (detectablePosDB.AbsolutePosition - position).Length());
+                    double echoFlux = 0;
+                    if (echo)
+                        echoFlux = AddEcho(attentuatedSignal, sensorAtb, sigmaRho, range, echoGain);
                     SensorReturnValues detectionValue = DetectonQuality(sensorAtb, attentuatedSignal);
-                    //if(detectionValue.SignalStrength_W > 0)
-                        detectionValues[i] = detectionValue;
+                    if (detectionValue.SignalStrength_W > 0)
+                    {
+                        // The echo alone over the threshold: the round trip gives the range.
+                        detectionValue.EchoRanged = echoFlux > sensorAtb.BestSensitivity_W;
+                        detectionValue.ResolutionElements = SensorResolution.ResolutionElements(sensorAtb, TargetSize_m(detectableEntity), range);
+                    }
+                    detectionValues[i] = detectionValue;
                 }
             }
 
@@ -63,22 +78,72 @@ namespace Pulsar4X.Sensors
         /// receiver's band: P σρ / (4π Ω R⁴) times the processing gain (<see cref="ActiveSensorMath"/>). The gain stands
         /// for comparing the echo with T / G: only the sender knows its waveform, so only its own echoes get it.
         /// </summary>
-        public static void AddEcho(Dictionary<EMWaveForm, double> signalAtPosition, SensorReceiverAtb receiver, double sigmaRho_m2, double range_m)
+        /// <returns>The echo flux added, W/m² (gain included).</returns>
+        public static double AddEcho(Dictionary<EMWaveForm, double> signalAtPosition, SensorReceiverAtb receiver, double sigmaRho_m2, double range_m, double extraGain = 1)
         {
-            double echo = ActiveSensorMath.EchoFlux_Wm2(receiver.TorchPower_W, receiver.BeamSolidAngle_sr, sigmaRho_m2, range_m) * receiver.ProcessingGain;
+            double echo = ActiveSensorMath.EchoFlux_Wm2(receiver.TorchPower_W, receiver.BeamSolidAngle_sr, sigmaRho_m2, range_m) * receiver.ProcessingGain * extraGain;
             if (echo <= 0)
-                return;
+                return 0;
             var band = receiver.RecevingWaveformCapabilty;
             signalAtPosition.TryGetValue(band, out double sum);
             signalAtPosition[band] = sum + echo;
+            return echo;
         }
+
+        /// <summary>
+        /// Phase 6 early-out switch. The bound (<see cref="CannotDetect"/>) never drops a detection, so this is only for
+        /// tests that compare the scan with and without it.
+        /// </summary>
+        internal static bool EnableEarlyOut = true;
+
+        /// <summary>
+        /// Upper bound, W, on what <paramref name="profile"/> sends in all directions: every emission and torch at full
+        /// strength plus every reflection at full phase (<see cref="SensorProfileDB.PeakReflected_W"/>, kept by the
+        /// reflection pass). The emissions' sum is read each time: missiles, colonies and torches change it between passes.
+        /// </summary>
+        public static double PeakTotal_W(SensorProfileDB profile)
+        {
+            double total = 0;
+            foreach (var emdat in profile.EmittedEMSpectra)
+                total += emdat.Magnitude;
+            foreach (var emdat in profile.TorchEmissions.Values)
+                total += emdat.Magnitude;
+            double reflected = profile.PeakReflected_W;
+            if (reflected < 0)
+            {
+                reflected = 0;
+                foreach (var emdat in profile.ReflectedEMSpectra)
+                    reflected += emdat.Magnitude;
+            }
+            return total + reflected;
+        }
+
+        /// <summary>
+        /// True when <paramref name="receiver"/> cannot pick up anything from <paramref name="profile"/> at
+        /// <paramref name="range_m"/>: the whole of it (<see cref="PeakTotal_W"/>) over 4π d², plus the receiver's own
+        /// echo (<paramref name="echoSigmaRhoGain_m2"/> = σρ × any extra gain, 0 without a torch), is not over its best
+        /// threshold. Every in-band share, phase and state factor is at most 1, so no detection is lost (phase 6).
+        /// </summary>
+        public static bool CannotDetect(SensorReceiverAtb receiver, SensorProfileDB profile, double range_m, double echoSigmaRhoGain_m2 = 0)
+        {
+            double bound = PeakTotal_W(profile) * AttenuationFactor(range_m);
+            if (echoSigmaRhoGain_m2 > 0)
+                bound += ActiveSensorMath.EchoFlux_Wm2(receiver.TorchPower_W, receiver.BeamSolidAngle_sr, echoSigmaRhoGain_m2, range_m) * receiver.ProcessingGain;
+            return bound <= receiver.BestSensitivity_W;
+        }
+
+        /// <summary>A target's size for resolution, m: its diameter from <see cref="MassVolumeDB"/>, else 10 m.</summary>
+        public static double TargetSize_m(Entity target)
+            => target.TryGetDataBlob<MassVolumeDB>(out var mv) && mv.RadiusInM > 0 ? 2 * mv.RadiusInM : 10;
 
         /// <summary>
         /// Puts the torch <paramref name="key"/> on <paramref name="owner"/>'s profile: an emission at
         /// <paramref name="band"/> of the torch's effective isotropic power (<see cref="ActiveSensorMath.EffectiveIsotropicPower_W"/>),
         /// heard one-way by every other faction's receivers. An owner with no profile gets one.
         /// </summary>
-        public static void SetTorch(Entity owner, string key, EMWaveForm band, double torch_W, double beam_sr)
+        /// <param name="beamAxis">A pointed torch's axis (absolute direction); null for a sweep, heard by everyone at main-beam strength.</param>
+        /// <param name="beamHalfAngle_rad">Half-angle of the cone heard at main-beam strength; outside it, <see cref="ActiveSensorMath.SidelobeShare"/>.</param>
+        public static void SetTorch(Entity owner, string key, EMWaveForm band, double torch_W, double beam_sr, Vector3? beamAxis = null, double beamHalfAngle_rad = 0)
         {
             if (!owner.TryGetDataBlob<SensorProfileDB>(out var profile))
             {
@@ -90,6 +155,9 @@ namespace Pulsar4X.Sensors
                 SourceEntity = owner,
                 WaveForm = band,
                 Magnitude = ActiveSensorMath.EffectiveIsotropicPower_W(torch_W, beam_sr),
+                BeamAxis = beamAxis,
+                BeamHalfAngle_rad = beamAxis == null ? 0 : beamHalfAngle_rad,
+                SidelobeShare = ActiveSensorMath.SidelobeShare,
             };
         }
 
@@ -166,6 +234,7 @@ namespace Pulsar4X.Sensors
             double halfBand = (bandMax - bandMin) / 2;
             PercentValue quality = new PercentValue(0.0f);
             double detectedMagnatude = 0;
+            double snr = 0;
             foreach (var waveSpectra in signalAtPosition)
             {
                 var signal = waveSpectra.Key;
@@ -181,13 +250,15 @@ namespace Pulsar4X.Sensors
                 if (waveMagnitude > detectedMagnatude)
                 {
                     detectedMagnatude = waveMagnitude;
+                    snr = threshold_W > 0 ? inBand_W / threshold_W : double.MaxValue;
                     quality = new PercentValue((float)Math.Clamp(1 - SignalDistortion(signal, bandMin, bandPeak, bandMax), 0, 1));
                 }
             }
             return new SensorReturnValues()
             {
                 SignalStrength_W = detectedMagnatude,
-                SignalQuality = quality
+                SignalQuality = quality,
+                SignalToNoise = snr,
             };
         }
 
@@ -284,15 +355,32 @@ namespace Pulsar4X.Sensors
         {
             var dict = new Dictionary<EMWaveForm, double>();
             double factor = AttenuationFactor((targetPosition - sensorPosition).Length());
+            var owner = emissionProfile.OwningEntity;
+            double throttle = -1, reactorLoad = -1;
             foreach (var emdat in emissionProfile.EmittedEMSpectra)
             {
+                double magnitude = emdat.Magnitude;
+                if (emdat.Kind == EmissionKind.Drive)
+                {
+                    if (throttle < 0)
+                        throttle = DriveLoad(owner);
+                    magnitude *= throttle;
+                }
+                else if (emdat.Kind == EmissionKind.Reactor)
+                {
+                    if (reactorLoad < 0)
+                        reactorLoad = ReactorLoad(owner);
+                    magnitude *= reactorLoad;
+                }
+                if (magnitude <= 0)
+                    continue;
                 dict.TryGetValue(emdat.WaveForm, out double sum);
-                dict[emdat.WaveForm] = sum + emdat.Magnitude * factor;
+                dict[emdat.WaveForm] = sum + magnitude * factor;
             }
             foreach (var emdat in emissionProfile.TorchEmissions.Values)
             {
                 dict.TryGetValue(emdat.WaveForm, out double sum);
-                dict[emdat.WaveForm] = sum + emdat.Magnitude * factor;
+                dict[emdat.WaveForm] = sum + emdat.Magnitude * BeamShare(emdat, targetPosition, sensorPosition) * factor;
             }
             foreach (var emdat in emissionProfile.ReflectedEMSpectra)
             {
@@ -303,6 +391,64 @@ namespace Pulsar4X.Sensors
                 dict[emdat.WaveForm] = sum + emdat.Magnitude * phase * factor;
             }
             return dict;
+        }
+
+        /// <summary>
+        /// Share of a drive plume's nameplate a ship shows now (phase 2b): its engines' current throttle
+        /// (<see cref="EngineThrottle.Of"/>), so a coasting ship is dark in the plume's band and a burning one loud. A
+        /// missile's plume is put on and taken off its profile by its guidance, so it is always 1 here.
+        /// </summary>
+        public static double DriveLoad(Entity? owner)
+        {
+            if (owner == null || !owner.IsValid)
+                return 1;
+            if (owner.HasDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>())
+                return 1;
+            return EngineThrottle.Of(owner);
+        }
+
+        /// <summary>
+        /// Share of its reactors' nameplate heat a ship shows now: output over the most it can make
+        /// (<see cref="Pulsar4X.Energy.EnergyGenAbilityDB.Output"/> / TotalOutputMax), never below a tenth (a hot core idles warm).
+        /// 1 when there is nothing to read.
+        /// </summary>
+        public static double ReactorLoad(Entity? owner)
+        {
+            if (owner == null || !owner.IsValid || !owner.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var gen))
+                return 1;
+            double max = gen.TotalOutputMax;
+            if (!(max > 0))
+                return 1;
+            return Math.Clamp(gen.Output / max, IdleReactorShare, 1);
+        }
+
+        /// <summary>The least share of nameplate heat a reactor shows: a core kept hot at idle.</summary>
+        public const double IdleReactorShare = 0.1;
+
+        /// <summary>
+        /// Share of a torch's main-beam flux a listener at <paramref name="sensorPosition"/> hears: 1 inside the beam
+        /// (or for an unpointed, sweeping torch), its <see cref="EMData.SidelobeShare"/> outside.
+        /// </summary>
+        public static double BeamShare(EMData torch, Vector3 emitterPosition, Vector3 sensorPosition)
+        {
+            if (torch.BeamAxis is not { } axis || !(torch.BeamHalfAngle_rad > 0))
+                return 1;
+            var toListener = sensorPosition - emitterPosition;
+            double length = toListener.Length() * axis.Length();
+            if (length <= 0)
+                return 1;
+            double cos = Math.Clamp(Vector3.Dot(toListener, axis) / length, -1, 1);
+            return Math.Acos(cos) <= torch.BeamHalfAngle_rad ? 1 : Math.Clamp(torch.SidelobeShare, 0, 1);
+        }
+
+        /// <summary>
+        /// A blackbody's waveform at <paramref name="kelvin"/>: from half its Wien peak to three times it (the width the
+        /// colonies' waste heat uses; docs/plans/sensor-rework.md, phase 2b).
+        /// </summary>
+        public static EMWaveForm BlackbodyWaveform(double kelvin)
+        {
+            double peak = 2898000.0 / Math.Max(1, kelvin);
+            return new EMWaveForm(peak * 0.5, peak, peak * 3);
         }
 
         /// <summary>
@@ -444,8 +590,8 @@ namespace Pulsar4X.Sensors
             var surfaceArea = 4 * Math.PI * massVolDB.RadiusInM * massVolDB.RadiusInM;
             var magnitude = j * surfaceArea; // watts
 
-            //-400 & +600, semi arbitrary number pulled outa my ass from 0min of internet research.
-            EMWaveForm waveform = new EMWaveForm(wavelength - 400, wavelength, wavelength + 600);
+            // A blackbody is wide: about half to three times its Wien peak (phase 2b).
+            EMWaveForm waveform = BlackbodyWaveform(kelvin);
 
             EMData emdata = new EMData()
             {

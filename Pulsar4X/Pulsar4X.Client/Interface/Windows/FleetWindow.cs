@@ -555,6 +555,20 @@ namespace Pulsar4X.Client
                     }
                 }
 
+                // Owner-only: emission control and active-sensor pointing, for a ship or a whole fleet.
+                if (SubjectEntity(galaxy) is { } sensorSubject
+                    && sensorSubject.GetView<EmconView>() is { } emcon
+                    && TabItem.Begin("Sensors", ImGuiTabItemFlags.None))
+                {
+                    var contacts = new List<(int, string)>();
+                    if (galaxy.GetSystem(SubjectSystemId() ?? "") is { } sensorSystem)
+                        foreach (var e in sensorSystem.Entities)
+                            if (e.Relation != OwnerRelation.Owned && e.GetView<ContactView>() is { } c)
+                                contacts.Add((e.Id, c.Label));
+                    SensorEmconDisplay.Display(emcon, sensorSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command), contacts);
+                    ImGui.EndTabItem();
+                }
+
                 if (orderShip == null)
                     DisplayStandingOrdersTab();
 

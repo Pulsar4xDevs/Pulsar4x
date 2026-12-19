@@ -29,6 +29,7 @@ namespace Pulsar4X.Client
             ("Surveys and exploration", new[]
             {
                 ("GeoSurveyCompleted", "Geological survey completed"),
+                ("SensorScanCompleted", "Sensor scan of a body completed"),
                 ("JumpPointSurveyCompleted", "Jump point survey completed"),
                 ("JumpPointFound", "Jump point found"),
                 ("NewSystemDiscovered", "New system discovered"),
@@ -56,6 +57,7 @@ namespace Pulsar4X.Client
                 ("ShipDestroyed", "Ship destroyed"),
                 ("ContactGained", "New contact"),
                 ("MissileShotDown", "Missile shot down"),
+                ("BeingPainted", "Being painted"),
             }),
         };
 

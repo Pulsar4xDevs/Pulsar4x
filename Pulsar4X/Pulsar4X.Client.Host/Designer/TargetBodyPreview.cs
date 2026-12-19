@@ -45,10 +45,10 @@ namespace Pulsar4X.Client
         /// <summary>Attributes whose statistics depend on the world the part is used at.</summary>
         static readonly Type[] BodyDependent =
         {
-            typeof(EnergySolarGenerationAtb), typeof(CargoTransferAtb), typeof(DropPodAtb),
+            typeof(EnergySolarGenerationAtb), typeof(CargoTransferAtb), typeof(DropPodAtb), typeof(Pulsar4X.Sensors.SensorReceiverAtb),
         };
 
-        /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer or drop pods.</summary>
+        /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer, drop pods or a sensor (its star).</summary>
         public static bool IsBodyDependent(ComponentDesigner designer)
             => designer.ComponentDesignProperties.Values.Any(p => p.IsEnabled && p.AttributeType != null && BodyDependent.Contains(p.AttributeType));
 
@@ -345,9 +345,12 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>All the preview rows for the part being designed, at <paramref name="body"/>.</summary>
-        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId)
+        /// <param name="sensorStar">For a sensor: a preset star to light the reference targets instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>
+        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId, PreviewStar? sensorStar = null)
         {
             var rows = new List<PreviewRow>();
+            if (Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } receiver)
+                rows.AddRange(SensorDesignPreview.Rows(body, factionId, receiver, sensorStar));
             bool onGround = designer.GetActiveMountTypes().Contains(ComponentMountType.PlanetInstallation);
             if (Live<EnergySolarGenerationAtb>(designer) is { } panel)
             {

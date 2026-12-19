@@ -36,4 +36,10 @@ public class GeoSurveyableDB : BaseDataBlob
 
     /// <summary>Points left on a seabed survey, per faction. Missing = not started; 0 = complete.</summary>
     public SafeDictionary<int, uint> SeabedPointsLeft { get; set; } = new ();
+
+    /// <summary>
+    /// Each faction's passive-sensor reading of the body (<see cref="Pulsar4X.Sensors.PlanetScan"/>). A record with
+    /// <see cref="Pulsar4X.Sensors.PlanetScanRecord.Scanned"/> is the first planet scan: it lets the faction found a colony.
+    /// </summary>
+    public SafeDictionary<int, Pulsar4X.Sensors.PlanetScanRecord> SensorScans { get; set; } = new ();
 }

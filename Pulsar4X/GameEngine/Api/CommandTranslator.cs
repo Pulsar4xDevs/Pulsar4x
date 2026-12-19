@@ -143,6 +143,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SaveNamingRuleCommand)] = TranslateSaveNamingRule,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
+                [typeof(SetEmconCommand)] = TranslateSetEmcon,
+                [typeof(SetSensorPointingCommand)] = TranslateSetSensorPointing,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
                 [typeof(CollectCargoCommand)] = TranslateCollectCargo,
                 [typeof(SalvageCommand)] = TranslateSalvage,
@@ -3296,6 +3298,52 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // ----- sensors: emission control and pointing (docs/plans/sensor-rework.md, steps 4 and 5) -----
+
+        private CommandResult TranslateSetEmcon(Entity faction, Entity commanded, GameCommand command)
+        {
+            var emcon = (SetEmconCommand)command;
+            if (!commanded.HasDataBlob<Pulsar4X.Fleets.FleetDB>() && !commanded.HasDataBlob<ShipInfoDB>() && !commanded.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("Emission control is set on a ship, a colony or a fleet.");
+            int set = Pulsar4X.Sensors.Emcon.Set(commanded, (Pulsar4X.Sensors.EmconLevel)emcon.Level);
+            if (set == 0)
+                return CommandResult.Reject("The fleet has no ships.");
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetSensorPointing(Entity faction, Entity commanded, GameCommand command)
+        {
+            var point = (SetSensorPointingCommand)command;
+            if (!commanded.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var ability))
+                return CommandResult.Reject("No sensors.");
+            if (point.Pointing == SensorPointingSetting.Lock
+                && (commanded.Manager == null || !commanded.Manager.GetSensorContacts(faction.Id).SensorContactExists(point.LockTargetId)))
+                return CommandResult.Reject("A sensor can only be locked on a contact your faction holds.");
+            var axis = new Pulsar4X.Orbital.Vector3(point.AxisX, point.AxisY, point.AxisZ);
+            if (point.Pointing == SensorPointingSetting.Sector && axis.Length() <= 0)
+                return CommandResult.Reject("A sector needs a direction.");
+            int changed = 0;
+            for (int i = 0; i < ability.InstanceStates.Count && i < ability.InstanceAtributes.Count; i++)
+            {
+                var state = ability.InstanceStates[i];
+                if (!ability.InstanceAtributes[i].IsActive)
+                    continue;
+                if (point.ComponentInstanceId.Length > 0 && state.ComponentInstance.UniqueID != point.ComponentInstanceId)
+                    continue;
+                state.Pointing = (Pulsar4X.Sensors.SensorPointing)point.Pointing;
+                state.LockTargetId = point.Pointing == SensorPointingSetting.Lock ? point.LockTargetId : -1;
+                if (point.Pointing == SensorPointingSetting.Sector)
+                {
+                    state.SectorAxis = axis;
+                    state.SectorHalfAngle_rad = Math.Clamp(point.HalfAngleDeg, 0.01, 179) * Math.PI / 180;
+                }
+                changed++;
+            }
+            if (changed == 0)
+                return CommandResult.Reject("No active sensor to point.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

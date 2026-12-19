@@ -929,6 +929,43 @@ public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, strin
 
 #endregion
 
+#region Sensors
+
+/// <summary>Emission control (docs/plans/sensor-rework.md): what a ship, colony or fleet may emit.</summary>
+public enum EmconSetting
+{
+    /// <summary>Active sensors' torches and fire controls' torches may be on.</summary>
+    Active = 0,
+    /// <summary>Active sensors' torches off; fire controls may still light a target.</summary>
+    PassiveOnly = 1,
+    /// <summary>No torch at all, fire controls included.</summary>
+    Silent = 2,
+}
+
+/// <summary>Where an active sensor's torch points.</summary>
+public enum SensorPointingSetting
+{
+    /// <summary>Sweep the whole sky each scan: lights everyone, heard by everyone.</summary>
+    Sweep = 0,
+    /// <summary>Hold a cone round an axis: longer dwell (more echo gain), heard at full strength only inside it.</summary>
+    Sector = 1,
+    /// <summary>Hold the beam on one target: the most echo gain, heard at full strength only along the beam.</summary>
+    Lock = 2,
+}
+
+/// <summary>Sets emission control on a ship, a colony, or every ship of a fleet. Commanded entity: that ship, colony or fleet.</summary>
+public sealed record SetEmconCommand(int TargetEntityId, EmconSetting Level) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Points an active sensor (<paramref name="ComponentInstanceId"/>, or every active sensor on the entity when empty): a
+/// sweep, a sector round (<paramref name="AxisX"/>, <paramref name="AxisY"/>, <paramref name="AxisZ"/>) of
+/// <paramref name="HalfAngleDeg"/>, or a lock on <paramref name="LockTargetId"/> (a contact the faction holds).
+/// </summary>
+public sealed record SetSensorPointingCommand(int TargetEntityId, string ComponentInstanceId, SensorPointingSetting Pointing,
+    int LockTargetId = -1, double AxisX = 1, double AxisY = 0, double AxisZ = 0, double HalfAngleDeg = 30) : GameCommand(TargetEntityId);
+
+#endregion
+
 // ----- industry / local construction (commanded entity: the colony) -----
 #region Colony Development Commands
 

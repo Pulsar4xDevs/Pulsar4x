@@ -1636,7 +1636,15 @@ public sealed record GeoSurveyView(
     /// Crust stays on <see cref="Level"/> / <see cref="PercentComplete"/>. Null when the body
     /// has neither a mantle nor a seabed. Added for Uxie; trailing and optional.
     /// </summary>
-    IReadOnlyList<GeoSurveyLayerView>? Layers = null) : IComponentView;
+    IReadOnlyList<GeoSurveyLayerView>? Layers = null,
+    /// <summary>The faction's passive sensors resolved the body to the first-scan gate (100 elements): it may found a colony (docs/plans/sensor-rework.md).</summary>
+    bool SensorScanned = false,
+    /// <summary>Most resolution elements across the body's disc in any of the faction's sensor readings, n (100 passes the gate).</summary>
+    double SensorElements = 0,
+    /// <summary>Best quality, 0-1, of the faction's sensor readings of the body.</summary>
+    double SensorQuality = 0,
+    /// <summary>What the sensor scan read: "body type, temperature, …", and a spectral hint; empty before a scan.</summary>
+    string SensorKnown = "") : IComponentView;
 
 /// <summary>Marks a body the faction could found a colony on (once geo-surveyed).</summary>
 public sealed record ColonizableView : IComponentView;
@@ -1955,6 +1963,63 @@ public sealed record PointDefenceSnapshot(
     int ShotsPerIncoming,
     int Mounts,
     int InterceptorsInFlight);
+
+/// <summary>
+/// Emission control and sensor pointing for the owner of a ship, colony or fleet (docs/plans/sensor-rework.md, steps 4
+/// and 5). For a fleet, <see cref="Level"/> is the most emitting of its ships and <see cref="Mixed"/> says they differ.
+/// </summary>
+public sealed record EmconView(EmconSetting Level, bool Mixed = false) : IComponentView
+{
+    /// <summary>When a hostile torch last reached this ship or colony at main-beam strength (it was painted), and by what.</summary>
+    public DateTime? LastPaintedAt { get; init; }
+    public string LastPaintedBy { get; init; } = "";
+    /// <summary>The ship's or colony's active sensors and where each points.</summary>
+    public IReadOnlyList<ActiveSensorPointingRow> ActiveSensors { get; init; } = Array.Empty<ActiveSensorPointingRow>();
+}
+
+/// <summary>One active sensor: its torch power, its pointing and (for a lock) its target.</summary>
+public sealed record ActiveSensorPointingRow(string ComponentInstanceId, string Name, double TorchPower_W, SensorPointingSetting Pointing,
+    int LockTargetId, string LockTargetName, bool TorchOn, double SweepPointings, double SweepDwell_s);
+
+/// <summary>Contact identification levels (the engine's ContactIdLevel).</summary>
+public enum ContactIdLevelView
+{
+    Blip = 0,
+    Size = 1,
+    Class = 2,
+    Identified = 3,
+}
+
+/// <summary>
+/// What the viewing faction's sensors know of an entity it does not own (docs/plans/sensor-rework.md, phase 5 and the
+/// identification ladder): the level reached, a label at that level ("Unknown object", "Object, ~40 m", "Ship, Frigate
+/// class" or the name), the estimates with error bars, whether the range is known or only a bearing, and the spectra for
+/// the contact panel's triangle view.
+/// </summary>
+public sealed record ContactView(ContactIdLevelView Level, string Label, double Quality, double SignalToNoise, double ResolutionElements,
+    bool RangeKnown, double RangeRelativeError, double EstimateRelativeError) : IComponentView
+{
+    /// <summary>Mass estimate, kg, and its ±; null below Size.</summary>
+    public double? MassEstimateKg { get; init; }
+    public double MassErrorKg { get; init; }
+    /// <summary>Speed estimate, m/s, and its ±.</summary>
+    public double? SpeedEstimate_ms { get; init; }
+    public double SpeedError_ms { get; init; }
+    /// <summary>When it was last detected.</summary>
+    public DateTime LastDetection { get; init; }
+    /// <summary>It is painting us (a torch of its reached one of ours at main-beam strength) within the last scan or so.</summary>
+    public bool PaintingUs { get; init; }
+    /// <summary>The flux, W/m² per waveform, reaching the faction's best-placed receiver (min, peak, max nm; magnitude).</summary>
+    public IReadOnlyList<SpectrumTriangle> Spectrum { get; init; } = Array.Empty<SpectrumTriangle>();
+    /// <summary>That receiver's upside-down V: band min, ideal, max nm, best and worst sensitivity, W/m².</summary>
+    public SensorV? BestSensor { get; init; }
+}
+
+/// <summary>A signal triangle: zero at min and max, peak at the middle (an EMWaveForm and its magnitude).</summary>
+public sealed record SpectrumTriangle(double Min_nm, double Peak_nm, double Max_nm, double Magnitude);
+
+/// <summary>A receiver's upside-down V: best sensitivity at its ideal wavelength, worst at its band's edges.</summary>
+public sealed record SensorV(double Min_nm, double Ideal_nm, double Max_nm, double Best_Wm2, double Worst_Wm2, string Name = "");
 
 /// <summary>One fire-control component: its current target, engagement state, and assigned weapons.</summary>
 public sealed record FireControlSnapshot(
