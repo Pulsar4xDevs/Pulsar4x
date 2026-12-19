@@ -126,6 +126,23 @@ public class SoiTransferAction : EntityAction
         return OrderProgress.Elapsed(start, now, end);
     }
 
+    /// <summary>
+    /// The plan as the map's predicted path reads it. False before the plan, once it has
+    /// failed or arrived, and in the capture phase (the ship is already in the target's sphere).
+    /// <paramref name="beforeDeparture"/> is true while the ship still waits for its window:
+    /// <paramref name="departure"/> from <paramref name="departAt"/> is then the conic it will fly.
+    /// <paramref name="arriveAt"/> is the planned arrival, or the deadline when there is none.
+    /// </summary>
+    internal bool TryGetPredictionPlan(
+        out bool beforeDeparture, out KeplerElements departure, out DateTime departAt, out DateTime arriveAt)
+    {
+        beforeDeparture = _phase == Phase.Depart && _db == null;
+        departure = _departEnd;
+        departAt = _departAt;
+        arriveAt = _arriveAt != default ? _arriveAt : _deadline;
+        return _planned && !_isFinished && Status != ActionStatus.Failed && _phase != Phase.Capture;
+    }
+
     /// <summary>Mid-course Δv actually burned, in m/s. Zero when it was skipped.</summary>
     internal double CorrectionDeltaV => _correctionDv;
 

@@ -439,6 +439,34 @@ public sealed record NewtonSimpleMoveView(
     public double ThrottleFraction { get; init; }
 }
 
+/// <summary>
+/// The path ahead of a ship across sphere-of-influence crossings, for the map's predicted trajectory (drawn for the
+/// selected ship only). Owner only. View data only.
+/// <paramref name="Legs"/> are in time order: the first is the conic the ship flies now (or the planned departure conic
+/// while a transfer waits for its window) up to the first crossing; each later leg is the conic in the next sphere.
+/// <paramref name="Crossings"/>[i] ends <paramref name="Legs"/>[i]. <paramref name="TargetId"/> is the transfer's target,
+/// null for an unscripted escape.
+/// </summary>
+public sealed record PredictedTrajectoryView(
+    IReadOnlyList<PredictedLegView> Legs,
+    IReadOnlyList<SoiCrossingView> Crossings,
+    int? TargetId) : IComponentView;
+
+/// <summary>
+/// One conic of a <see cref="PredictedTrajectoryView"/>, flown from <paramref name="From"/> to <paramref name="Until"/>.
+/// <paramref name="Conic"/> is relative to its <see cref="OrbitView.ParentId"/>. It is drawn around
+/// <paramref name="AnchorId"/>'s position now plus <paramref name="AnchorOffsetM"/>: a leg entered by falling into a body's
+/// sphere is drawn around where that body will be at the crossing.
+/// </summary>
+public sealed record PredictedLegView(OrbitView Conic, DateTime From, DateTime Until, int AnchorId, Vec3 AnchorOffsetM);
+
+/// <summary>
+/// A sphere-of-influence crossing on a <see cref="PredictedTrajectoryView"/> at <paramref name="At"/>: the ship leaves
+/// <paramref name="FromBodyId"/>'s sphere (<paramref name="Exit"/>) or falls into <paramref name="ToBodyId"/>'s. The point
+/// is <paramref name="AnchorId"/>'s position now plus <paramref name="AnchorOffsetM"/>, on the line of the leg it ends.
+/// </summary>
+public sealed record SoiCrossingView(DateTime At, int FromBodyId, int ToBodyId, bool Exit, int AnchorId, Vec3 AnchorOffsetM);
+
 /// <summary>Marks an in-flight projectile (missile).</summary>
 public sealed record ProjectileView : IComponentView
 {

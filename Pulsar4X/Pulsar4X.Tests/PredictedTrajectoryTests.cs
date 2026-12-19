@@ -1,0 +1,466 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameEngine.Engine.Orders;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// The selected ship's predicted trajectory across sphere crossings: the engine's path
+/// (<see cref="PredictedTrajectory"/>, projected as <see cref="PredictedTrajectoryView"/>) and the
+/// client's pure arc and dash geometry (<see cref="PredictedTrajectoryGeometry"/>).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class PredictedTrajectoryTests
+{
+    const string BaseMod = "Pulsar4x";
+    const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
+
+    Game _game = null!;
+    Entity _faction = null!;
+    Entity _earth = null!;
+    Entity _luna = null!;
+    ShipDesign _design = null!;
+    ICargoable _methalox = null!;
+    double _fuelKg;
+
+    [SetUp]
+    public void StartEarlyTech()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == BaseMod).Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), EarlyTech);
+        var catalog = GameLifecycle.BuildCatalog(store);
+        var systems = catalog.Systems.Where(s => s.StartingBodies.Count > 0).ToList();
+        var request = new NewGameRequest(
+            ModManifestPaths: paths,
+            FactionName: "United Earth Corp",
+            FactionAbbreviation: "UEC",
+            SpeciesId: catalog.Species.First().Id,
+            ColonyId: catalog.Colonies.First().Id,
+            SystemId: systems.First().Id,
+            BodyId: systems.First().StartingBodies.First().Id,
+            EnabledSystems: systems.Select(s => s.Id).ToList(),
+            MaxSystems: 10,
+            MasterSeed: 12345678,
+            StartingFunds: 100_000_000,
+            EleStart: true,
+            SMPassword: "",
+            PlayerPassword: "");
+        var result = GameLifecycle.CreateGameCore(store, request);
+        Assert.That(result, Is.Not.Null);
+        _game = result!.Value.game;
+        _game.Settings.EnforceSingleThread = true;
+        _faction = result.Value.faction;
+        var starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        _earth = starship.GetSOIParentEntity();
+        _luna = _earth.GetDataBlob<OrbitDB>().Children.First(c => c.GetName(_faction.Id) == "Luna");
+        _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
+        _methalox = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
+        _fuelKg = starship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+    }
+
+    // ----- snapshot projection from SoiTransferAction -----
+
+    [Test]
+    public void PlanUp_LunaToEarth_DrawsEscapeToLunasSphere_ThenTheEarthOrbit()
+    {
+        var ship = FuelledShip("Up", _luna);
+        PlaceCircular(ship, _luna, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
+        var now = ship.StarSysDateTime;
+        Plan(ship, _earth, now);
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.TargetId, Is.EqualTo(_earth.Id));
+        Assert.That(view.Legs.Count, Is.EqualTo(2), Describe(view));
+        Assert.That(view.Crossings.Count, Is.EqualTo(1), Describe(view));
+
+        var escape = view.Legs[0];
+        var crossing = view.Crossings[0];
+        Assert.That(escape.Conic.ParentId, Is.EqualTo(_luna.Id));
+        Assert.That(escape.AnchorId, Is.EqualTo(_luna.Id));
+        Assert.That(escape.From, Is.GreaterThanOrEqualTo(now));
+        Assert.That(crossing.Exit, Is.True);
+        Assert.That(crossing.FromBodyId, Is.EqualTo(_luna.Id));
+        Assert.That(crossing.ToBodyId, Is.EqualTo(_earth.Id));
+        Assert.That(escape.Until, Is.EqualTo(crossing.At));
+
+        // The client reads the conic back from the view: it ends on Luna's sphere, at the marker.
+        double soi = _luna.GetSOI_m();
+        var exitPos = OrbitalMath.GetPosition(escape.Conic.ToKeplerElements(), crossing.At);
+        Assert.That(exitPos.Length(), Is.EqualTo(soi).Within(soi * 1e-3));
+        Assert.That((exitPos - PredictedTrajectoryGeometry.ToVector3(crossing.AnchorOffsetM)).Length(), Is.LessThan(soi * 1e-3));
+
+        // The next leg is about Earth, drawn around Earth, starts where Luna plus the exit point is, and comes down to low orbit.
+        var earthLeg = view.Legs[1];
+        Assert.That(earthLeg.Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(earthLeg.AnchorId, Is.EqualTo(_earth.Id));
+        Assert.That(earthLeg.From, Is.EqualTo(crossing.At));
+        var moonAtExit = MoonState(_luna, crossing.At).pos;
+        var startPos = OrbitalMath.GetPosition(earthLeg.Conic.ToKeplerElements(), earthLeg.From);
+        Assert.That((startPos - (moonAtExit + exitPos)).Length(), Is.LessThan(soi * 1e-2));
+        var earthKE = earthLeg.Conic.ToKeplerElements();
+        double peri = earthKE.SemiMajorAxis * (1 - earthKE.Eccentricity);
+        Assert.That(peri, Is.GreaterThan(_earth.GetDataBlob<MassVolumeDB>().RadiusInM));
+        Assert.That(peri, Is.LessThan(OrbitMath.LowOrbitRadius(_earth) * 1.5), Describe(view));
+    }
+
+    [Test]
+    public void DropDown_EarthToLuna_FallsIntoLunasSphere_AroundWhereLunaWillBe()
+    {
+        var ship = FuelledShip("Down", _earth);
+        PlaceCircular(ship, _earth, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        SnapToWindow(ship);
+        var now = ship.StarSysDateTime;
+        Plan(ship, _luna, now);
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.Legs.Count, Is.EqualTo(2), Describe(view));
+        Assert.That(view.Crossings.Count, Is.EqualTo(1), Describe(view));
+
+        var transfer = view.Legs[0];
+        var crossing = view.Crossings[0];
+        Assert.That(transfer.Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(transfer.Conic.Eccentricity, Is.LessThan(1));
+        Assert.That(crossing.Exit, Is.False);
+        Assert.That(crossing.FromBodyId, Is.EqualTo(_earth.Id));
+        Assert.That(crossing.ToBodyId, Is.EqualTo(_luna.Id));
+
+        // The entry point is on Luna's sphere where Luna will be then.
+        double soi = _luna.GetSOI_m();
+        var entry = PredictedTrajectoryGeometry.ToVector3(crossing.AnchorOffsetM);
+        var moonAtEntry = MoonState(_luna, crossing.At).pos;
+        Assert.That((entry - moonAtEntry).Length(), Is.EqualTo(soi).Within(soi * 1e-3));
+
+        // The arrival leg is a hyperbola about Luna, anchored at Earth and moved to Luna's place at the crossing,
+        // and it runs in to periapsis, the capture point.
+        var arrival = view.Legs[1];
+        Assert.That(arrival.Conic.ParentId, Is.EqualTo(_luna.Id));
+        Assert.That(arrival.AnchorId, Is.EqualTo(_earth.Id));
+        Assert.That((PredictedTrajectoryGeometry.ToVector3(arrival.AnchorOffsetM) - moonAtEntry).Length(), Is.LessThan(1));
+        Assert.That(arrival.Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
+        var arrivalKE = arrival.Conic.ToKeplerElements();
+        var startRel = OrbitalMath.GetPosition(arrivalKE, arrival.From);
+        Assert.That((PredictedTrajectoryGeometry.ToVector3(arrival.AnchorOffsetM) + startRel - entry).Length(), Is.LessThan(soi * 1e-2));
+        double rEnd = OrbitalMath.GetPosition(arrivalKE, arrival.Until).Length();
+        double peri = arrivalKE.SemiMajorAxis * (1 - arrivalKE.Eccentricity);
+        Assert.That(rEnd, Is.EqualTo(peri).Within(peri * 0.01), Describe(view));
+        Assert.That(peri, Is.LessThan(soi * 0.8));
+    }
+
+    [Test]
+    public void Interplanetary_EarthToMars_ChainsEscapeCruiseAndArrival()
+    {
+        var mars = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<OrbitDB>())
+            .First(body => body.GetName(_faction.Id) == "Mars");
+        var ship = FuelledShip("Cruiser", _earth);
+        PlaceCircular(ship, _earth, new Vector3(0, 0, 1), new Vector3(1, 0, 0), OrbitMath.LowOrbitRadius(_earth));
+        var now = ship.StarSysDateTime;
+        Plan(ship, mars, now);
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.TargetId, Is.EqualTo(mars.Id));
+        Assert.That(view.Legs.Count, Is.EqualTo(3), Describe(view));
+        Assert.That(view.Legs[0].Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(view.Legs[0].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
+        Assert.That(view.Crossings[0].Exit, Is.True);
+        var sun = _earth.GetSOIParentEntity();
+        Assert.That(view.Legs[1].Conic.ParentId, Is.EqualTo(sun.Id));
+        Assert.That(view.Legs[1].AnchorId, Is.EqualTo(sun.Id));
+        Assert.That(view.Crossings[1].Exit, Is.False);
+        Assert.That(view.Crossings[1].ToBodyId, Is.EqualTo(mars.Id));
+        Assert.That(view.Legs[2].Conic.ParentId, Is.EqualTo(mars.Id));
+        Assert.That(view.Legs[2].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
+        for (int i = 1; i < view.Legs.Count; i++)
+            Assert.That(view.Legs[i].From, Is.EqualTo(view.Crossings[i - 1].At));
+    }
+
+    [Test]
+    public void NoTransfer_CircularOrbit_HasNoPredictedPath()
+    {
+        var ship = FuelledShip("Parked", _earth);
+        PlaceCircular(ship, _earth, new Vector3(0, 0, 1), new Vector3(1, 0, 0), OrbitMath.LowOrbitRadius(_earth));
+        Assert.That(GameProjector.ToPredictedTrajectoryView(ship), Is.Null);
+    }
+
+    [Test]
+    public void UnplannedOrFailedTransfer_InParkingOrbit_HasNoPredictedPath()
+    {
+        var ship = FuelledShip("Waiting", _luna);
+        PlaceCircular(ship, _luna, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
+        var cmd = SoiTransferAction.CreateCommand(ship, _earth, ship.StarSysDateTime);
+        ship.GetDataBlob<ActionQueueDB>().Enqueue(cmd);
+        Assert.That(GameProjector.ToPredictedTrajectoryView(ship), Is.Null, "not planned yet");
+
+        var stray = FuelledShip("Stray", _luna);
+        PlaceCircular(stray, _luna, LunaNormal(stray), MoonState(_luna, stray.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
+        var toSelf = SoiTransferAction.CreateCommand(stray, _luna, stray.StarSysDateTime);
+        stray.GetDataBlob<ActionQueueDB>().Enqueue(toSelf);
+        toSelf.Execute(stray.StarSysDateTime);
+        Assert.That(GameProjector.ToPredictedTrajectoryView(stray), Is.Null, "a transfer to its own parent has no plan");
+    }
+
+    [Test]
+    public void Projector_OwnerOnly()
+    {
+        var ship = EscapingFromLuna("Seen");
+        var ownView = new GameProjector(_game).ProjectEntity(ship, _faction.Id);
+        Assert.That(ownView.GetView<PredictedTrajectoryView>(), Is.Not.Null);
+        var other = _game.Factions.Keys.Where(id => id != _faction.Id).ToList();
+        Assume.That(other, Is.Not.Empty, "no second faction in this start");
+        var otherView = new GameProjector(_game).ProjectEntity(ship, other[0]);
+        Assert.That(otherView.GetView<PredictedTrajectoryView>(), Is.Null);
+    }
+
+    // ----- unscripted escape: forward arc to the sphere, crossing, parent conic -----
+
+    [Test]
+    public void UnscriptedEscape_ArcStartsAtShip_EndsOnSphere_ThenProjectsTheEarthConic()
+    {
+        var ship = EscapingFromLuna("Runaway");
+        var now = ship.StarSysDateTime;
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.TargetId, Is.Null);
+        Assert.That(view.Crossings.Count, Is.GreaterThanOrEqualTo(1), Describe(view));
+        Assert.That(view.Legs.Count, Is.EqualTo(view.Crossings.Count + 1), Describe(view));
+
+        var leg = view.Legs[0];
+        Assert.That(leg.From, Is.EqualTo(now));
+        var points = PredictedTrajectoryGeometry.LegWorldPoints(leg, Vector3.Zero, now);
+        Assert.That(points.Count, Is.GreaterThan(10));
+        var shipRel = ship.GetDataBlob<OrbitDB>().GetPosition(now);
+        Assert.That((points[0] - shipRel).Length(), Is.LessThan(10), "arc starts at the ship");
+        double soi = _luna.GetSOI_m();
+        Assert.That(points[^1].Length(), Is.EqualTo(soi).Within(soi * 1e-3), "arc ends on the sphere");
+        for (int i = 1; i < points.Count; i++)
+            Assert.That(points[i].Length(), Is.GreaterThanOrEqualTo(points[i - 1].Length() - 1), "outbound past periapsis");
+
+        var crossing = view.Crossings[0];
+        Assert.That(crossing.Exit, Is.True);
+        Assert.That(crossing.ToBodyId, Is.EqualTo(_earth.Id));
+        Assert.That((PredictedTrajectoryGeometry.ToVector3(crossing.AnchorOffsetM) - points[^1]).Length(), Is.LessThan(soi * 1e-3));
+
+        // Parent conic: from the exit state vector plus Luna's, about Earth.
+        var next = view.Legs[1];
+        Assert.That(next.Conic.ParentId, Is.EqualTo(_earth.Id));
+        var exit = PredictedTrajectory.StateOn(ship.GetDataBlob<OrbitDB>().GetElements(), crossing.At);
+        var moon = PatchedConic.StateRelativeToAncestor(_luna, _earth, crossing.At);
+        var expected = OrbitalMath.KeplerFromPositionAndVelocity(
+            OrbitMath.SGP(_earth, ship), exit.pos + moon.pos, exit.vel + moon.vel, crossing.At);
+        var got = next.Conic.ToKeplerElements();
+        Assert.That(got.Eccentricity, Is.EqualTo(expected.Eccentricity).Within(1e-6));
+        Assert.That(got.SemiMajorAxis, Is.EqualTo(expected.SemiMajorAxis).Within(Math.Abs(expected.SemiMajorAxis) * 1e-6));
+        var later = crossing.At.AddHours(6);
+        Assert.That((OrbitalMath.GetPosition(got, later) - OrbitalMath.GetPosition(expected, later)).Length(), Is.LessThan(1000));
+    }
+
+    // ----- pure engine conic helpers -----
+
+    [Test]
+    public void RadiusCrossing_Hyperbola_FindsTheSphere_AndBoundEllipseNever()
+    {
+        double mu = 3.986e14;
+        var t0 = new DateTime(2050, 1, 1);
+        var hyper = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(7e6, 0, 0), new Vector3(0, 12_000, 0), t0);
+        Assert.That(hyper.Eccentricity, Is.GreaterThan(1));
+        Assert.That(PredictedTrajectory.TryRadiusCrossing(hyper, 9.2e8, t0, out var at), Is.True);
+        Assert.That(OrbitalMath.GetPosition(hyper, at).Length(), Is.EqualTo(9.2e8).Within(9.2e8 * 1e-4));
+        Assert.That(PredictedTrajectory.PeriapsisBetween(hyper, t0, at), Is.EqualTo(t0).Within(TimeSpan.FromSeconds(5)));
+
+        var bound = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(7e6, 0, 0), new Vector3(0, 7_600, 0), t0);
+        Assert.That(PredictedTrajectory.TryRadiusCrossing(bound, 9.2e8, t0, out _), Is.False);
+
+        var escaping = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(7e6, 0, 0), new Vector3(0, 10_650, 0), t0);
+        Assert.That(escaping.Eccentricity, Is.LessThan(1));
+        Assert.That(escaping.SemiMajorAxis * (1 + escaping.Eccentricity), Is.GreaterThan(9.2e8));
+        Assert.That(PredictedTrajectory.TryRadiusCrossing(escaping, 9.2e8, t0, out var outAt), Is.True);
+        Assert.That(OrbitalMath.GetPosition(escaping, outAt).Length(), Is.EqualTo(9.2e8).Within(9.2e8 * 1e-4));
+    }
+
+    // ----- pure client geometry -----
+
+    [Test]
+    public void ArcPoints_Hyperbola_RunsFromStartToEnd_InSmallTurns()
+    {
+        double mu = 4.9e12;
+        var t0 = new DateTime(2050, 1, 1);
+        var ke = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(-5e7, 1e7, 0), new Vector3(1_500, 0, 0), t0);
+        Assert.That(ke.Eccentricity, Is.GreaterThan(1));
+        var until = t0.AddDays(3);
+        var points = PredictedTrajectoryGeometry.ArcPoints(ke, t0, until);
+        Assert.That(points.Count, Is.GreaterThan(PredictedTrajectoryGeometry.BaseSamples));
+        Assert.That((points[0] - OrbitalMath.GetPosition(ke, t0)).Length(), Is.LessThan(1));
+        Assert.That((points[^1] - OrbitalMath.GetPosition(ke, until)).Length(), Is.LessThan(1));
+        for (int i = 1; i < points.Count; i++)
+            Assert.That(PredictedTrajectoryGeometry.Turn(points[i - 1], points[i]),
+                Is.LessThanOrEqualTo(PredictedTrajectoryGeometry.MaxTurnRadians + 1e-9), $"step {i}");
+    }
+
+    [Test]
+    public void ArcPoints_FullEllipse_Closes()
+    {
+        double mu = 3.986e14;
+        var t0 = new DateTime(2050, 1, 1);
+        var ke = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(7e6, 0, 0), new Vector3(0, 9_000, 0), t0);
+        double period = 2 * Math.PI * Math.Sqrt(Math.Pow(ke.SemiMajorAxis, 3) / mu);
+        var points = PredictedTrajectoryGeometry.ArcPoints(ke, t0, t0.AddSeconds(period));
+        Assert.That((points[0] - points[^1]).Length(), Is.LessThan(1000));
+        Assert.That(PredictedTrajectoryGeometry.ArcPoints(ke, t0, t0), Is.Empty);
+    }
+
+    [Test]
+    public void LegWorldPoints_AddsAnchorAndOffset_AndStartsNoEarlierThanNow()
+    {
+        double mu = 3.986e14;
+        var t0 = new DateTime(2050, 1, 1);
+        var ke = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(7e6, 0, 0), new Vector3(0, 8_000, 0), t0);
+        var orbit = new OrbitView(ke.SemiMajorAxis / 1000, ke.Eccentricity, ke.Period, 1)
+        {
+            SemiMajorAxisM = ke.SemiMajorAxis,
+            InclinationRad = ke.Inclination,
+            LongitudeOfAscendingNodeRad = ke.LoAN,
+            ArgumentOfPeriapsisRad = ke.AoP,
+            MeanAnomalyAtEpochRad = ke.MeanAnomalyAtEpoch,
+            MeanMotionRadPerSec = ke.MeanMotion,
+            Epoch = ke.Epoch,
+            StandardGravParameter = ke.StandardGravParameter,
+        };
+        var leg = new PredictedLegView(orbit, t0, t0.AddHours(1), 1, new Vec3(1e9, 0, 0));
+        var anchor = new Vector3(0, 2e9, 0);
+        var now = t0.AddMinutes(10);
+        var points = PredictedTrajectoryGeometry.LegWorldPoints(leg, anchor, now);
+        var expected = anchor + new Vector3(1e9, 0, 0) + OrbitalMath.GetPosition(ke, now);
+        Assert.That((points[0] - expected).Length(), Is.LessThan(10));
+        Assert.That(PredictedTrajectoryGeometry.LegWorldPoints(leg, anchor, t0.AddHours(2)), Is.Empty);
+
+        var crossing = new SoiCrossingView(t0, 1, 2, true, 1, new Vec3(5, 6, 0));
+        Assert.That(PredictedTrajectoryGeometry.CrossingWorldPoint(crossing, anchor), Is.EqualTo(anchor + new Vector3(5, 6, 0)));
+    }
+
+    [Test]
+    public void Dashes_CarryThePatternAcrossSegments()
+    {
+        // 100 px in four 25 px pieces; 10 on, 5 off: dashes at 0-10, 15-25, 30-40, 45-55, 60-70, 75-85, 90-100.
+        var segments = new List<(Vector2 a, Vector2 b)>();
+        for (int i = 0; i < 4; i++)
+            segments.Add((new Vector2(25 * i, 0), new Vector2(25 * (i + 1), 0)));
+        var dashes = PredictedTrajectoryGeometry.Dashes(segments, 10, 5);
+        double drawn = dashes.Sum(d => (d.b - d.a).Length());
+        Assert.That(drawn, Is.EqualTo(70).Within(1e-9));
+        // 15-25 ends exactly at the first joint, and 45-55 and 90-100 are not cut; 30-40 and 60-70 are whole, 75-85 crosses 75.
+        Assert.That(dashes.Select(d => d.a.X).ToArray(), Is.EqualTo(new double[] { 0, 15, 30, 45, 50, 60, 75, 90 }));
+        foreach (var (a, b) in dashes)
+            Assert.That((b - a).Length(), Is.LessThanOrEqualTo(10 + 1e-9));
+        Assert.That(PredictedTrajectoryGeometry.Dashes(segments, 0, 5), Is.Empty);
+    }
+
+    // ----- helpers -----
+
+    void Plan(Entity ship, Entity target, DateTime now)
+    {
+        var cmd = SoiTransferAction.CreateCommand(ship, target, now);
+        ship.GetDataBlob<ActionQueueDB>().Enqueue(cmd);
+        cmd.Execute(now);
+        Assert.That(cmd.Status, Is.Not.EqualTo(ActionStatus.Failed), cmd.Details);
+        Assert.That(cmd.TryGetPredictionPlan(out _, out _, out _, out _), Is.True, cmd.Details);
+    }
+
+    Entity EscapingFromLuna(string name)
+    {
+        var ship = FuelledShip(name, _luna);
+        var now = ship.StarSysDateTime;
+        double r = OrbitMath.LowOrbitRadius(_luna);
+        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        double moonMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
+        double mu = GeneralMath.StandardGravitationalParameter(myMass + moonMass);
+        var pos = new Vector3(r, 0, 0);
+        var vel = new Vector3(0, Math.Sqrt(2 * mu / r) * 1.3, 0);
+        ship.SetDataBlob(OrbitDB.FromVector(_luna, myMass, moonMass, pos, vel, now));
+        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThan(1));
+        return ship;
+    }
+
+    Vector3 LunaNormal(Entity ship)
+    {
+        var moon = MoonState(_luna, ship.StarSysDateTime);
+        return Vector3.Normalise(Vector3.Cross(moon.pos, moon.vel));
+    }
+
+    Entity FuelledShip(string name, Entity parent)
+    {
+        var ship = ShipFactory.CreateShip(_design, _faction, parent, name);
+        CargoTransferProcessor.AddRemoveCargoMass(ship, _methalox, _fuelKg);
+        return ship;
+    }
+
+    static void PlaceCircular(Entity ship, Entity parent, Vector3 normal, Vector3 radialHint, double radius)
+    {
+        var now = ship.StarSysDateTime;
+        Vector3 n = Vector3.Normalise(normal);
+        Vector3 radial = radialHint - n * Vector3.Dot(radialHint, n);
+        if (radial.Length() < 1)
+            radial = Vector3.Cross(n, new Vector3(0, 0, 1));
+        radial = Vector3.Normalise(radial);
+        var pos = radial * radius;
+        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
+        var vel = Vector3.Normalise(Vector3.Cross(n, pos)) * Math.Sqrt(sgp / radius);
+        ship.SetDataBlob(OrbitDB.FromVector(parent, myMass, parentMass, pos, vel, now));
+    }
+
+    /// <summary>Move the ship and Luna on to the planned departure, at the current time, so the window is now.</summary>
+    void SnapToWindow(Entity ship)
+    {
+        var now = ship.StarSysDateTime;
+        double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        var first = SoiTransferMath.Evaluate(
+            ship, _luna, _earth, ship.GetDataBlob<OrbitDB>(), _luna.GetDataBlob<OrbitDB>(), now, budget);
+        Assert.That(first.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), first.Reason);
+        var shipAt = OrbitalMath.GetStateVectors(ship.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
+        var moonAt = OrbitalMath.GetStateVectors(_luna.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
+        double shipMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        double moonMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
+        double earthMass = _earth.GetDataBlob<MassVolumeDB>().MassDry;
+        ship.SetDataBlob(OrbitDB.FromVector(_earth, shipMass, earthMass, shipAt.position, (Vector3)shipAt.velocity, now));
+        _luna.SetDataBlob(OrbitDB.FromVector(_earth, moonMass, earthMass, moonAt.position, (Vector3)moonAt.velocity, now));
+    }
+
+    static (Vector3 pos, Vector3 vel) MoonState(Entity moon, DateTime at)
+    {
+        var state = OrbitalMath.GetStateVectors(moon.GetDataBlob<OrbitDB>().GetElements(), at);
+        return (state.position, (Vector3)state.velocity);
+    }
+
+    static string Describe(PredictedTrajectoryView? view)
+    {
+        if (view == null)
+            return "no view";
+        var legs = view.Legs.Select(l =>
+            $"[parent {l.Conic.ParentId} e {l.Conic.Eccentricity:F4} a {l.Conic.SemiMajorAxisM / 1000:F0} km {l.From:yyyy-MM-dd HH:mm}..{l.Until:yyyy-MM-dd HH:mm} anchor {l.AnchorId}]");
+        var crossings = view.Crossings.Select(c => $"[{(c.Exit ? "exit" : "entry")} {c.FromBodyId}->{c.ToBodyId} {c.At:yyyy-MM-dd HH:mm}]");
+        return "legs " + string.Join(" ", legs) + " crossings " + string.Join(" ", crossings);
+    }
+}
