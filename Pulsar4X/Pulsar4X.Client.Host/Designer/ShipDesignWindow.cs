@@ -134,6 +134,9 @@ namespace Pulsar4X.Client
         private bool _editingNewDesign;
 
         private FactionInfoDB _factionInfoDB;
+        // The Name field follows the faction's ship naming rule for a new design until the player types a name.
+        private readonly AutoNameField _autoName = new();
+        private readonly NameRulePopup _nameRule = new(ship: true);
 
         private ShipDesignWindow()
         {
@@ -250,6 +253,8 @@ namespace Pulsar4X.Client
             _workingDesign = design.Clone(_factionInfoDB);
             SelectedExistingDesignID = design.UniqueID;
             _editingNewDesign = false;
+            // An existing design keeps its name; the Auto button renames it by the rule.
+            _autoName.KeepName();
             SelectedDesignName = Utils.BytesFromString(_workingDesign.Name, ShipDesignUi.NameBufferSize);
             SelectedComponents = _workingDesign.Components;
             SelectedDesignObsolete = _workingDesign.IsObsolete;
@@ -730,6 +735,8 @@ namespace Pulsar4X.Client
             SelectedDesignTanker = false;
             SelectedExistingDesignID = String.Empty;
             _editingNewDesign = true;
+            // The generated name stands until the parts give the naming rule something to name.
+            _autoName.StartNew();
             ShowNoDesigns = false;
             _saveError = null;
         }
@@ -762,6 +769,7 @@ namespace Pulsar4X.Client
                 SupportMaterialId = source?.SupportMaterialId,
             };
             SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
+            _autoName.KeepName();
             SelectedDesignObsolete = false;
             SelectedExistingDesignID = String.Empty;
             _editingNewDesign = true;
@@ -1417,8 +1425,7 @@ namespace Pulsar4X.Client
             ImGui.Text(_dirty ? "Design Name: *" : "Design Name:");
             if (ImGui.IsItemHovered() && _dirty)
                 ImGui.SetTooltip("This design has unsaved changes.");
-            if (ImGui.InputText("###Design Name", SelectedDesignName, (uint)SelectedDesignName.Length))
-                _dirty = true;
+            DisplayNameField();
             ImGui.NewLine();
             ImGui.Text("Is Obsolete?");
             if (ImGui.Checkbox("###IsObsolete", ref SelectedDesignObsolete))
@@ -1731,6 +1738,65 @@ namespace Pulsar4X.Client
             _dv = OrbitMath.TsiolkovskyRocketEquation(_massWet, _massDry, ev);
 
             DesignChanged = false;
+        }
+
+        /// <summary>
+        /// The Name field, the naming rule button and the Auto button. While auto-naming, the name follows the faction's ship
+        /// rule as parts are added; typing a name pauses that, Auto resumes it.
+        /// </summary>
+        void DisplayNameField()
+        {
+            var rules = _factionInfoDB.NamingRules;
+            var facts = Pulsar4X.Naming.DesignNaming.ShipFacts(SelectedComponents, SelectedDesignTanker, _massDry, _dv,
+                _workingDesign?.IndustryPointCosts ?? 0);
+            // The design being edited does not count against its own name.
+            var existing = _factionInfoDB.ShipDesigns.Values
+                .Where(d => _editingNewDesign || d.UniqueID != SelectedExistingDesignID)
+                .Select(d => d.Name)
+                .ToList();
+            string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ShipName(pattern, facts, existing);
+
+            void SetName(string name)
+                => SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
+
+            if (_autoName.NameToShow(Utils.StringFromBytes(SelectedDesignName), AutoName(rules.ShipRule)) is { } autoName)
+                SetName(autoName);
+
+            float buttons = ImGui.CalcTextSize("Aa").X + ImGui.CalcTextSize("Auto").X + ImGui.GetStyle().FramePadding.X * 4
+                            + ImGui.GetStyle().ItemSpacing.X * 2;
+            ImGui.SetNextItemWidth(Math.Max(80f, ImGui.GetContentRegionAvail().X - buttons));
+            if (ImGui.InputText("###Design Name", SelectedDesignName, (uint)SelectedDesignName.Length))
+            {
+                _dirty = true;
+                _autoName.Typed();
+            }
+            ImGui.SameLine();
+            // Applying a rule renames the design by it: an existing design then has an unsaved change.
+            void Resume()
+            {
+                string before = Utils.StringFromBytes(SelectedDesignName);
+                _autoName.Resume();
+                if (_autoName.NameToShow(before, AutoName(_factionInfoDB.NamingRules.ShipRule)) is { } name)
+                {
+                    SetName(name);
+                    if (!_editingNewDesign)
+                        _dirty = true;
+                }
+            }
+            _nameRule.Draw(rules, null, null, Array.Empty<string>(), AutoName,
+                _uiState.GameClient?.Session.FactionId ?? 0, _uiState.GameClient != null ? SubmitCommand : null, Resume);
+            ImGui.SameLine();
+            bool auto = _autoName.Auto;
+            if (auto)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+            if (ImGui.Button("Auto###ship-auto-name"))
+                Resume();
+            if (auto)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(auto
+                    ? "Auto-naming: the name follows the ship naming rule as the design changes. Type a name to stop."
+                    : "Name this design by the ship naming rule again, and keep following it.");
         }
 
         void MarkEdited()
