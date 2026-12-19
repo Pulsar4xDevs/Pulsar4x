@@ -2320,6 +2320,9 @@ public sealed record ProductionLineView(
     /// <summary>Ship-refit points per day on this colony. Zero when the yard has no refit rate.</summary>
     public long RefitPointsPerDay { get; init; }
 
+    /// <summary>Refit points every refit pays once on top of its parts' <see cref="RefitPartView.Cost"/> (ShipRefitJob.SetupCost).</summary>
+    public long RefitSetupCost { get; init; }
+
     public IReadOnlyList<RefitShipView> RefitShips { get; init; } = Array.Empty<RefitShipView>();
 
     public IReadOnlyList<RefitPartView> RefitCargo { get; init; } = Array.Empty<RefitPartView>();
@@ -2383,7 +2386,7 @@ public sealed record RefitShipView(int EntityId, string Name, long Mass, bool Ov
     public IReadOnlyList<RefitPartView> Parts { get; init; } = Array.Empty<RefitPartView>();
 }
 
-/// <summary>A ship part on the ship or in the warehouse. Cost is the mass formula.</summary>
+/// <summary>A ship part on the ship or in the warehouse. Cost is the refit points to remove or mount it (ShipRefitJob.PartCost).</summary>
 public sealed record RefitPartView(int ComponentId, string Name, long Mass, long Cost)
 {
     /// <summary>Component design id. The refit diff matches on this, not on the instance.</summary>
@@ -2400,10 +2403,18 @@ public sealed record RefitTargetView(string DesignId, string Name)
 }
 
 /// <summary>One component design and how many copies a target ship design carries.</summary>
-public sealed record RefitTargetPartView(string DesignId, string Name, int Count);
+public sealed record RefitTargetPartView(string DesignId, string Name, int Count)
+{
+    /// <summary>Refit points to mount one of these (ShipRefitJob.PartCost).</summary>
+    public long Cost { get; init; }
+}
 
 /// <summary>A component design the target needs that is not on the ship or in the warehouse.</summary>
-public sealed record RefitMissingPartView(string DesignId, string Name, int Count);
+public sealed record RefitMissingPartView(string DesignId, string Name, int Count)
+{
+    /// <summary>Refit points to mount one of these once built (ShipRefitJob.PartCost).</summary>
+    public long Cost { get; init; }
+}
 
 /// <summary>Suggested checks and the parts still to build, for one target design.</summary>
 public sealed record RefitDesignDiffResult(

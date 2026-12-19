@@ -13,7 +13,7 @@ namespace Pulsar4X.Industry;
 
 /// <summary>
 /// One shipyard refit. It names a ship and the instances to remove and to mount.
-/// The point cost is copied from the mass formula when the job is queued.
+/// The point cost is copied from <see cref="RefitCost"/> when the job is queued.
 /// </summary>
 public class ShipRefitJob
 {
@@ -48,7 +48,7 @@ public class ShipRefitJob
     /// </summary>
     public List<string> MountDesignIds { get; set; } = new();
 
-    /// <summary>Copied at queue time. A later edit to a part's mass does not change it. The industry job spends it.</summary>
+    /// <summary>Copied at queue time from <see cref="RefitCost"/>. A later edit to a part's mass does not change it. The industry job spends it.</summary>
     public long PointCost { get; set; }
 
     /// <summary>When set, a finished refit whose parts match this design adopts it. Null keeps the old design.</summary>
@@ -65,16 +65,51 @@ public class ShipRefitJob
         ShipEntityId = shipEntityId;
         Remove = remove;
         Mount = mount;
-        long cost = CostOf(remove) + CostOf(mount);
         if (wanted != null)
         {
             foreach (var design in wanted)
-            {
                 MountDesignIds.Add(design.UniqueID);
-                cost += LocalConstructionJob.MountCost(design.MassPerUnit);
-            }
         }
-        PointCost = Math.Max(1, cost);
+        PointCost = RefitCost(remove, mount, wanted);
+    }
+
+    // Refit cost, in ship-refit points.
+    //
+    // A yard's refit rate is 1/40 of its assembly rate (basemod shipyard: Crew x 0.005 against Crew x 0.2,
+    // 10 and 400 a day at the default 2000 crew), and a new hull costs 0.1 assembly points per kg
+    // (ShipDesign). So assembling 1 kg of ship is worth 0.1 / 40 = 1/400 refit point.
+    //
+    // Each part taken off or put on costs a quarter of that: mass / 1600. Replacing every part of a ship
+    // (all off, all on) then costs about half of assembling a new hull of the same mass, before the
+    // components of either are built. Ship mass is almost all parts, so this is close to half the
+    // new-build assembly time.
+    //
+    // Small parts still need cutting free, craning, cabling and testing, so a part costs at least
+    // MinPartCost. Every refit also pays SetupCost once for docking, opening the hull and trials, so a
+    // one-part swap takes days, not hours. At the default yard (10 refit points a day):
+    // swapping one 2 t battery is 20 + 2 + 2 = 24 points, 3 days; replacing every part of the stock
+    // Freighter (19 parts, 76 t each way) is 156 points, about 16 days, against about 19 days to assemble
+    // a new Freighter hull (and its 40,000 points of components besides). Many small parts sit on the
+    // minimum, so a full refit of a stock design lands at 65-90 % of its hull's assembly time.
+
+    /// <summary>Points every refit pays once: docking, opening the hull, trials.</summary>
+    public const long SetupCost = 20;
+
+    /// <summary>The least a single part costs to remove or mount.</summary>
+    public const long MinPartCost = 2;
+
+    /// <summary>Points to remove or to mount one part of this mass (kg): a quarter of assembling that mass into a hull.</summary>
+    public static long PartCost(long massPerUnit) => Math.Max(MinPartCost, massPerUnit / 1600);
+
+    /// <summary>The whole refit: <see cref="SetupCost"/> plus <see cref="PartCost"/> for each part removed, mounted or still to be built and mounted.</summary>
+    public static long RefitCost(
+        IEnumerable<ComponentInstance> remove, IEnumerable<ComponentInstance> mount,
+        IEnumerable<ComponentDesign>? wanted = null)
+    {
+        long cost = SetupCost + CostOf(remove) + CostOf(mount);
+        foreach (var design in wanted ?? Array.Empty<ComponentDesign>())
+            cost += PartCost(design.MassPerUnit);
+        return cost;
     }
 
     /// <summary>Why a hold that still has contents cannot come off yet.</summary>
@@ -87,7 +122,7 @@ public class ShipRefitJob
     {
         long sum = 0;
         foreach (var part in parts)
-            sum += LocalConstructionJob.MountCost(part.MassPerUnit);
+            sum += PartCost(part.MassPerUnit);
         return sum;
     }
 

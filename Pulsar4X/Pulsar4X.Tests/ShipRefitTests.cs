@@ -47,8 +47,11 @@ public class ShipRefitTests
             sys.SetActivityState(SystemActivityState.Stasis);
     }
 
+    /// <summary>A yard rate that finishes a one- or two-part refit of these light test parts in a single day.</summary>
+    const long OneDayRefit = 50;
+
     [Test]
-    public void Yard_SwapsOneComponent_AndCopiesTheMassCost()
+    public void Yard_SwapsOneComponent_AndCopiesTheRefitCost()
     {
         var world = NewSystem();
         var design = Hull(world, "Light Hull", 1000);
@@ -58,7 +61,7 @@ public class ShipRefitTests
         var incoming = Part(world, "Spare", 1000);
         var spare = new ComponentInstance(incoming);
         Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
-        long expected = LocalConstructionJob.MountCost(mounted.MassPerUnit) + LocalConstructionJob.MountCost(spare.MassPerUnit);
+        long expected = ShipRefitJob.SetupCost + ShipRefitJob.PartCost(mounted.MassPerUnit) + ShipRefitJob.PartCost(spare.MassPerUnit);
         var office = MountColonyPart(colony);
         colony.RemoveDataBlob<InfrastructureDB>(); // the stand-in office would otherwise demand capacity the test yard lacks
         int ships = ShipCount(world);
@@ -71,7 +74,7 @@ public class ShipRefitTests
         var job = Refits(colony).Single();
         Assert.That(job.Refit!.PointCost, Is.EqualTo(expected));
         Assert.That(job.ProductionPointsCost, Is.EqualTo(expected));
-        Assert.That(job.ProductionPointsCost, Is.EqualTo(2));
+        Assert.That(job.ProductionPointsCost, Is.EqualTo(24), "20 setup plus the 2-point minimum for each 1 t part");
         var blocked = translator.Translate(world.Faction, ship, new AddToConstructionQueueCommand(ship.Id, "no-such-design"));
         Assert.That(blocked.Accepted, Is.False);
         Assert.That(blocked.RejectionReason, Does.Contain("in refit"));
@@ -95,6 +98,11 @@ public class ShipRefitTests
         Assert.That(listed.NumberOrdered, Is.EqualTo(1));
         Assert.That(line.RefitJobs, Is.Empty);
 
+        // 24 points at 5 a day: four days leave 4 points to go, the fifth finishes it.
+        for (int day = 0; day < 4; day++)
+            new IndustryProcessor().ProcessEntity(colony, 0);
+        Assert.That(Refits(colony).Single().ProductionPointsLeft, Is.EqualTo(4));
+        Assert.That(ShipRefitJob.OnShip(ship, mounted.ID), Is.True, "the parts move only when the points are paid");
         new IndustryProcessor().ProcessEntity(colony, 0);
 
         Assert.That(Refits(colony), Is.Empty, Refits(colony).FirstOrDefault()?.Status + " " + Refits(colony).FirstOrDefault()?.WaitReason + " left " + Refits(colony).FirstOrDefault()?.ProductionPointsLeft);
@@ -367,7 +375,7 @@ public class ShipRefitTests
     {
         var world = NewSystem();
         var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
-        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
+        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
         Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
@@ -388,7 +396,7 @@ public class ShipRefitTests
     {
         var world = NewSystem();
         var (freighter, _, bay) = FreighterAndColonyShip(world);
-        var colony = Colony(world, freighter.MassPerUnit, refitPoints: 5);
+        var colony = Colony(world, freighter.MassPerUnit, refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
         Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
@@ -408,7 +416,7 @@ public class ShipRefitTests
     {
         var world = NewSystem();
         var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
-        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
+        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var kept = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single();
         var spare = new ComponentInstance(bay);
@@ -464,7 +472,7 @@ public class ShipRefitTests
     {
         var world = NewSystem();
         var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
-        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
+        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
         Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
@@ -483,6 +491,104 @@ public class ShipRefitTests
         Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(colonyShip.UniqueID));
         Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
     }
+
+    // The basemod shipyard at its default 2000 crew: Ship Assembly Points = Crew x 0.2, Refit Points = Crew x 0.005.
+    const long DefaultAssemblyPerDay = 400;
+    const long DefaultRefitPerDay = 10;
+
+    /// <summary>Swapping one 2 t part used to cost 2 points (under a day). It now pays the setup and takes days.</summary>
+    [Test]
+    public void RefitCost_MinorSwap_TakesDaysAtADefaultYard()
+    {
+        var world = NewSystem();
+        var battery = Part(world, "Battery", 2_000);
+
+        long cost = ShipRefitJob.RefitCost(
+            new[] { new ComponentInstance(battery) }, new[] { new ComponentInstance(battery) });
+
+        Assert.That(cost, Is.EqualTo(24), "20 setup, 2 off, 2 on");
+        Assert.That(Days(cost, DefaultRefitPerDay), Is.EqualTo(3));
+    }
+
+    /// <summary>
+    /// Replacing every part of an 80 t ship costs about half of assembling a new hull of that mass,
+    /// and runs through the processor in the days the cost says.
+    /// </summary>
+    [Test]
+    public void RefitCost_MajorRefit_IsASubstantialShareOfANewBuild_AndCompletesThroughTheProcessor()
+    {
+        var world = NewSystem();
+        world.Info.Data.Unlock("plastic");
+        world.Info.Data.Unlock("plastic-armor");
+        var oldPart = Part(world, "Old Module", 8_000);
+        var newPart = Part(world, "New Module", 8_000);
+        var design = new ShipDesign(
+            world.Info, "Hauler", new List<(ComponentDesign, int)> { (oldPart, 10) },
+            (world.Info.Data.Armor["plastic-armor"], 0f));
+        design.Initialise(world.Info);
+        design.ResourceCosts.Clear();
+        var colony = Colony(world, design.MassPerUnit * 2, refitPoints: DefaultRefitPerDay);
+        var ship = Ship(world, colony, design);
+        var removeIds = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(part => part.ID).ToList();
+        var mountIds = new List<int>();
+        for (int i = 0; i < 10; i++)
+        {
+            var spare = new ComponentInstance(newPart);
+            Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+            mountIds.Add(spare.ID);
+        }
+
+        var line = YardLine(world, colony);
+        long preview = line.RefitSetupCost
+            + line.RefitShips.Single().Parts.Where(part => removeIds.Contains(part.ComponentId)).Sum(part => part.Cost)
+            + line.RefitCargo.Where(part => mountIds.Contains(part.ComponentId)).Sum(part => part.Cost);
+
+        var queued = new CommandTranslator(Game).Translate(world.Faction, colony, new QueueShipRefitCommand(
+            colony.Id, LineId, ship.Id, removeIds, mountIds));
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+        long cost = Refits(colony).Single().ProductionPointsCost;
+        Assert.That(cost, Is.EqualTo(20 + 20 * 5), "setup plus 8000 / 1600 for each of 20 parts");
+        Assert.That(preview, Is.EqualTo(cost), "the refit pane's preview matches the queued cost");
+
+        long refitDays = Days(cost, DefaultRefitPerDay);
+        long newBuildDays = Days(design.IndustryPointCosts, DefaultAssemblyPerDay);
+        Assert.That(refitDays, Is.EqualTo(12));
+        Assert.That(newBuildDays, Is.EqualTo(21));
+        Assert.That((double)refitDays / newBuildDays, Is.InRange(0.4, 0.8), "a full refit is a substantial share of a new hull");
+
+        int days = 0;
+        while (Refits(colony).Count > 0 && days < 100)
+        {
+            new IndustryProcessor().ProcessEntity(colony, 0);
+            days++;
+        }
+        Assert.That(Refits(colony), Is.Empty, "the refit completed");
+        Assert.That(days, Is.EqualTo(refitDays));
+        Assert.That(mountIds.All(id => ShipRefitJob.OnShip(ship, id)), Is.True);
+        Assert.That(removeIds.Any(id => ShipRefitJob.OnShip(ship, id)), Is.False);
+    }
+
+    /// <summary>A part still to be built is counted in the queued cost and in the pane's missing-part preview.</summary>
+    [Test]
+    public void RefitCost_CountsWantedParts_AndTheDiffCarriesTheirCost()
+    {
+        var world = NewSystem();
+        var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
+        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
+        var ship = Ship(world, colony, freighter);
+
+        var line = YardLine(world, colony);
+        var target = line.RefitTargets.Single(view => view.DesignId == colonyShip.UniqueID);
+        var diff = RefitDesignDiff.Compute(target, line.RefitShips.Single().Parts, line.RefitCargo);
+        var missing = diff.Missing.Single();
+        Assert.That(missing.Cost, Is.EqualTo(ShipRefitJob.PartCost(bay.MassPerUnit)));
+
+        Assert.That(ShipRefitJob.RefitCost(
+                Array.Empty<ComponentInstance>(), Array.Empty<ComponentInstance>(), new[] { bay }),
+            Is.EqualTo(line.RefitSetupCost + missing.Cost * missing.Count));
+    }
+
+    static long Days(long points, long perDay) => (points + perDay - 1) / perDay;
 
     static (ShipDesign Freighter, ShipDesign ColonyShip, ComponentDesign Bay) FreighterAndColonyShip(World world)
     {

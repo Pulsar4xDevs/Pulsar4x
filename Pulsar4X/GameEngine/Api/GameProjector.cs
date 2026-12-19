@@ -3073,6 +3073,7 @@ namespace Pulsar4X.Engine.Api
                     SlipSize = line.MaxVolume,
                     Hulls = hulls,
                     RefitPointsPerDay = refitPoints,
+                    RefitSetupCost = ShipRefitJob.SetupCost,
                     RefitShips = refitShips,
                     RefitCargo = refitCargo,
                     RefitJobs = refitJobs,
@@ -3261,7 +3262,7 @@ namespace Pulsar4X.Engine.Api
                         if (!ShipRefitJob.IsShipPart(part.Design) || reserved.Contains(part.ID))
                             continue;
                         parts.Add(new RefitPartView(
-                            part.ID, part.Name, part.MassPerUnit, LocalConstructionJob.MountCost(part.MassPerUnit))
+                            part.ID, part.Name, part.MassPerUnit, ShipRefitJob.PartCost(part.MassPerUnit))
                         {
                             DesignId = part.Design.UniqueID,
                         });
@@ -3286,7 +3287,7 @@ namespace Pulsar4X.Engine.Api
                         if (!ShipRefitJob.IsShipPart(instance.Design) || reserved.Contains(instance.ID))
                             continue;
                         cargo.Add(new RefitPartView(
-                            instance.ID, instance.Name, instance.MassPerUnit, LocalConstructionJob.MountCost(instance.MassPerUnit))
+                            instance.ID, instance.Name, instance.MassPerUnit, ShipRefitJob.PartCost(instance.MassPerUnit))
                         {
                             DesignId = instance.Design.UniqueID,
                         });
@@ -3298,7 +3299,7 @@ namespace Pulsar4X.Engine.Api
 
         static RefitTargetView ToRefitTarget(ShipDesign design)
         {
-            var counts = new Dictionary<string, (string Name, int Count)>();
+            var counts = new Dictionary<string, (string Name, int Count, long Cost)>();
             var order = new List<string>();
             if (design.Components != null)
             {
@@ -3309,9 +3310,9 @@ namespace Pulsar4X.Engine.Api
                     if (!counts.TryGetValue(part.UniqueID, out var row))
                     {
                         order.Add(part.UniqueID);
-                        row = (part.Name, 0);
+                        row = (part.Name, 0, ShipRefitJob.PartCost(part.MassPerUnit));
                     }
-                    counts[part.UniqueID] = (row.Name, row.Count + count);
+                    counts[part.UniqueID] = (row.Name, row.Count + count, row.Cost);
                 }
             }
 
@@ -3319,7 +3320,7 @@ namespace Pulsar4X.Engine.Api
             foreach (var id in order)
             {
                 var row = counts[id];
-                parts.Add(new RefitTargetPartView(id, row.Name, row.Count));
+                parts.Add(new RefitTargetPartView(id, row.Name, row.Count) { Cost = row.Cost });
             }
             return new RefitTargetView(design.UniqueID, design.Name) { Parts = parts, IsObsolete = design.IsObsolete };
         }
