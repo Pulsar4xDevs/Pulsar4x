@@ -421,6 +421,8 @@ namespace Pulsar4X.Engine.Api
                 : e.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var spiral) ? ToSpiralNewtonMoveView(spiral, e)
                 : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns, e) : null,
+            // The path ahead across sphere crossings, for the selected ship's predicted trajectory on the map (view data only).
+            (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToPredictedTrajectoryView(e) : null,
             (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
                 ? ToProjectileView(e)
                 : null,
@@ -835,6 +837,21 @@ namespace Pulsar4X.Engine.Api
                 Burning = true,
                 ThrottleFraction = thrust > 0 ? Math.Clamp(leg.LastThrottle, 0, 1) : 0,
             };
+        }
+
+        /// <summary>The ship's predicted path across sphere crossings (<see cref="Pulsar4X.Movement.PredictedTrajectory"/>); null when there is none.</summary>
+        internal static PredictedTrajectoryView? ToPredictedTrajectoryView(Entity ship)
+        {
+            var path = Pulsar4X.Movement.PredictedTrajectory.Build(ship, ship.StarSysDateTime);
+            if (path == null)
+                return null;
+            var legs = path.Legs
+                .Select(l => new PredictedLegView(ToOrbitView(l.Conic, l.Parent.Id), l.From, l.Until, l.Anchor.Id, ToVec3(l.AnchorOffset)))
+                .ToList();
+            var crossings = path.Crossings
+                .Select(c => new SoiCrossingView(c.At, c.FromBody.Id, c.ToBody.Id, c.Exit, c.Anchor.Id, ToVec3(c.AnchorOffset)))
+                .ToList();
+            return new PredictedTrajectoryView(legs, crossings, path.Target?.Id);
         }
 
         private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n, Entity entity)

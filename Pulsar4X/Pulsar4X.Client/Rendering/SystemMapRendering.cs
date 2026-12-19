@@ -103,6 +103,7 @@ namespace Pulsar4X.Client.Rendering
 
         internal List<IDrawData> SelectedEntityExtras = new List<IDrawData>();
         MissileInterceptOverlay? _missileInterceptOverlay;
+        PredictedTrajectoryOverlay? _predictedTrajectoryOverlay;
         internal Vector2 GalacticMapPosition = new Vector2();
 
         bool _updateLabels = false;
@@ -736,6 +737,12 @@ namespace Pulsar4X.Client.Rendering
                     _missileInterceptOverlay = new MissileInterceptOverlay(_state, _systemId);
                 _missileInterceptOverlay.OnFrameUpdate(_camera.GetZoomMatrix(), _camera);
                 _missileInterceptOverlay.Draw(_window.Renderer, _camera);
+
+                // Selected ship: the path ahead across sphere-of-influence crossings. Draws nothing unless the primary
+                // entity carries a PredictedTrajectoryView.
+                if (_predictedTrajectoryOverlay == null || _predictedTrajectoryOverlay.SystemId != _systemId)
+                    _predictedTrajectoryOverlay = new PredictedTrajectoryOverlay(_state, _systemId);
+                _predictedTrajectoryOverlay.Draw(_window.Renderer, _camera);
             }
 
             s_PerfMarkDrawExtra.Begin();
