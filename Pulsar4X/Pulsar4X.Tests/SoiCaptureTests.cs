@@ -337,6 +337,86 @@ public class SoiCaptureTests
         Assert.That(_starship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Count(), Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// The return from low Luna orbit must aim at Earth's low orbit, not overshoot it.
+    /// A first aim that dives into Earth used to be raised by a fixed factor and kept,
+    /// so the ship arrived thousands of kilometres high and the departure burn was short.
+    /// Several starting phases, since the sphere exit point moves with the burn.
+    /// </summary>
+    [TestCase(0.0, 0.0)]
+    [TestCase(90.0, 0.0)]
+    [TestCase(200.0, 0.0)]
+    [TestCase(300.0, 0.0)]
+    [TestCase(0.0, 30_000e3)]
+    public void LunaToEarth_PlanAimsAtEarthLowOrbit(double phaseDeg, double arrival)
+    {
+        var ship = FuelledShip("Aim" + phaseDeg, _luna);
+        var now = ship.StarSysDateTime;
+        var moon = MoonState(_luna, now);
+        Vector3 normal = Vector3.Normalise(Vector3.Cross(moon.pos, moon.vel));
+        double a = phaseDeg * Math.PI / 180.0;
+        Vector3 x = Vector3.Normalise(moon.pos - normal * Vector3.Dot(moon.pos, normal));
+        Vector3 y = Vector3.Cross(normal, x);
+        PlaceCircular(ship, _luna, normal, x * Math.Cos(a) + y * Math.Sin(a), OrbitMath.LowOrbitRadius(_luna));
+
+        double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        var plan = SoiTransferMath.Evaluate(
+            ship, _earth, _luna, ship.GetDataBlob<OrbitDB>(), _luna.GetDataBlob<OrbitDB>(), now, budget, arrival);
+        Assert.That(plan.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), plan.Reason);
+
+        double target = arrival > 0 ? arrival : OrbitMath.LowOrbitRadius(_earth);
+        double surface = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        double peri = PredictedParentPeriapsis(plan, ship, _luna, _earth);
+        var startV = OrbitalMath.GetStateVectors(plan.Start, plan.DepartAt).velocity;
+        var endV = OrbitalMath.GetStateVectors(plan.End, plan.DepartAt).velocity;
+        double departDv = ((Vector3)endV - (Vector3)startV).Length();
+        string why = $"phase {phaseDeg} depart dv {departDv:F2} m/s total {plan.DeltaV:F1} m/s "
+            + $"Earth periapsis {peri / 1000:F0} km, target {target / 1000:F0} km";
+        TestContext.Out.WriteLine(why);
+        Assert.That(peri, Is.GreaterThan(surface), why);
+        Assert.That(peri, Is.GreaterThanOrEqualTo(target * 0.999).And.LessThanOrEqualTo(target * 1.05), why);
+    }
+
+    /// <summary>
+    /// Earth periapsis of a planned up transfer: coast the moon-frame escape out to
+    /// the sphere edge, add the moon's state there, and read the Earth conic.
+    /// </summary>
+    static double PredictedParentPeriapsis(SoiTransferMath.Plan plan, Entity ship, Entity moon, Entity parent)
+    {
+        double soi = moon.GetSOI_m();
+        var esc = plan.End;
+        double hi = 30;
+        while (OrbitalMath.GetPosition(esc, plan.DepartAt.AddSeconds(hi)).Length() < soi)
+            hi *= 2;
+        double lo = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (OrbitalMath.GetPosition(esc, plan.DepartAt.AddSeconds(mid)).Length() < soi)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        var at = plan.DepartAt.AddSeconds(hi);
+        var rel = State3(esc, at);
+        var moonKE = moon.GetDataBlob<OrbitDB>().GetElements();
+        var m = State3(moonKE, at);
+        var parentKE = OrbitalMath.KeplerFromPositionAndVelocity(
+            OrbitMath.SGP(parent, ship), rel.pos + m.pos, rel.vel + m.vel, at);
+        return parentKE.SemiMajorAxis * (1.0 - parentKE.Eccentricity);
+    }
+
+    /// <summary>State with the out-of-plane velocity kept, as the planner's sphere exit uses.</summary>
+    static (Vector3 pos, Vector3 vel) State3(KeplerElements ke, DateTime t)
+    {
+        Vector3 pos = OrbitalMath.GetPosition(ke, t);
+        double ta = OrbitalMath.TrueAnomalyFromTime(
+            ke.StandardGravParameter, ke.SemiMajorAxis, ke.Eccentricity, ke.MeanAnomalyAtEpoch, (t - ke.Epoch).TotalSeconds);
+        Vector3 vel = OrbitalMath.ParentLocalVeclocityVector(
+            ke.StandardGravParameter, pos, ke.SemiMajorAxis, ke.Eccentricity, ta, ke.AoP, ke.Inclination, ke.LoAN);
+        return (pos, vel);
+    }
+
     Entity ShipInLunasPlane(string name)
     {
         var ship = FuelledShip(name, _earth);
