@@ -4302,6 +4302,7 @@ namespace Pulsar4X.Engine.Api
                     Progress = action.IsWaiting
                         ? null
                         : GameEngine.Engine.Orders.EntityActionProgress.TryGet(action, entity.StarSysDateTime),
+                    PhaseText = action is Pulsar4X.Movement.SoiTransferAction transfer ? transfer.SubstepText : "",
                 });
             }
             return orders;

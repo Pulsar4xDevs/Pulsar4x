@@ -2981,6 +2981,12 @@ public sealed record OrderSnapshot(
     /// Empty when there is no extra status. Render this as the waiting caption.
     /// </summary>
     public string StatusText { get; init; } = "";
+
+    /// <summary>
+    /// Short name of the step the order is on, e.g. "Injection burn" or "Coasting".
+    /// Shown small under the order name. Empty for orders without steps.
+    /// </summary>
+    public string PhaseText { get; init; } = "";
 }
 
 /// <summary>The entity's own order queue (owner-only; fleets/ships also carry orders in the

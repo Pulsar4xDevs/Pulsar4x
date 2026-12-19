@@ -41,13 +41,90 @@ public class SoiTransferAction : EntityAction
     public double ArrivalApoapsis { get; private set; }
 
     // Append only. Newtonsoft stores the integer, and an old save is Depart, Coast, or Capture.
-    enum Phase { Depart, Coast, Capture, Escape, Cruise, Correct, Approach }
+    internal enum Phase { Depart, Coast, Capture, Escape, Cruise, Correct, Approach }
 
     [JsonProperty]
     Phase _phase = Phase.Depart;
 
     /// <summary>Phase name for tests. Save/load keeps the same word.</summary>
     internal string PhaseText => _phase.ToString();
+
+    /// <summary>Short step name for the orders list, under the order name. Empty before the plan.</summary>
+    public string SubstepText => SubstepLabel(_phase, _planned, _isFinished, Status == ActionStatus.Failed, IsBurning);
+
+    /// <summary>
+    /// Time from the start of the wait for the window to the end of the capture burn.
+    /// Null before the plan and after a failure. 1 when arrived.
+    /// </summary>
+    public double? TryGetProgress(DateTime now)
+    {
+        DateTime arrive = _arriveAt != default ? _arriveAt : _deadline;
+        return ProgressFor(
+            _planned, _isFinished, Status == ActionStatus.Failed,
+            _plannedAt, now, PlannedEnd(_departAt, arrive),
+            _phase == Phase.Capture && IsBurning ? _burnEndAt : default);
+    }
+
+    // A burn that completed is still counted until the next wake moves the phase on.
+    bool IsBurning => _db != null && !_db.IsFailed;
+
+    internal static string SubstepLabel(Phase phase, bool planned, bool finished, bool failed, bool burning)
+    {
+        if (failed)
+            return "Failed";
+        if (finished)
+            return "Arrived";
+        if (!planned)
+            return "";
+        return phase switch
+        {
+            Phase.Depart => burning ? "Injection burn" : "Awaiting window",
+            Phase.Escape => "Leaving SOI",
+            Phase.Coast => "Coasting",
+            Phase.Cruise => "Cruise",
+            Phase.Correct => "Midcourse burn",
+            Phase.Approach => "Approach",
+            Phase.Capture => burning ? "Capture burn" : "Nearing capture",
+            _ => "",
+        };
+    }
+
+    /// <summary>
+    /// Planned end of the capture burn: the arrival plus an allowance for reaching
+    /// periapsis and burning there, 2% of the trip, from 10 minutes to 2 days.
+    /// </summary>
+    internal static DateTime PlannedEnd(DateTime departAt, DateTime arriveAt)
+    {
+        if (arriveAt == default)
+            return default;
+        double trip = (arriveAt - departAt).TotalSeconds;
+        double allowance = double.IsFinite(trip) && trip > 0 ? trip * 0.02 : 0;
+        return After(arriveAt, Math.Clamp(allowance, 600, 86400 * 2));
+    }
+
+    /// <summary>
+    /// Elapsed share of <paramref name="start"/>..end. The end is the running capture
+    /// burn's end when there is one, else <paramref name="plannedEnd"/>. An unfinished
+    /// transfer always has a minute left, so a late one creeps toward 1 and never reaches it.
+    /// </summary>
+    internal static double? ProgressFor(
+        bool planned, bool finished, bool failed,
+        DateTime start, DateTime now, DateTime plannedEnd, DateTime captureBurnEnd)
+    {
+        if (failed)
+            return null;
+        if (finished)
+            return 1.0;
+        if (!planned || start == default || plannedEnd <= start)
+            return null;
+        if (now < start)
+            return 0.0;
+        DateTime end = captureBurnEnd > start ? captureBurnEnd : plannedEnd;
+        DateTime floor = After(now, 60);
+        if (end < floor)
+            end = floor;
+        return OrderProgress.Elapsed(start, now, end);
+    }
 
     /// <summary>Mid-course Δv actually burned, in m/s. Zero when it was skipped.</summary>
     internal double CorrectionDeltaV => _correctionDv;
@@ -87,6 +164,14 @@ public class SoiTransferAction : EntityAction
 
     [JsonProperty]
     DateTime _escapeDeadline;
+
+    /// <summary>When the plan was made and the wait for the window began. Start of the progress bar.</summary>
+    [JsonProperty]
+    DateTime _plannedAt;
+
+    /// <summary>Expected end of the burn now running, from the fuel it needs.</summary>
+    [JsonProperty]
+    DateTime _burnEndAt;
 
     [JsonProperty]
     DateTime _approachDeadline;
@@ -249,6 +334,8 @@ public class SoiTransferAction : EntityAction
         _departEnd = plan.End;
         _departAt = plan.DepartAt;
         _deadline = plan.Deadline;
+        _arriveAt = After(now, plan.EtaSeconds);
+        _plannedAt = now;
         _phase = Phase.Depart;
         _planned = true;
         IsRunning = true;
@@ -345,7 +432,8 @@ public class SoiTransferAction : EntityAction
             double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, dv);
             seconds = fuel / thrust.FuelBurnRate + 5;
         }
-        Wake(at.AddSeconds(Math.Clamp(seconds, 5, 86400)));
+        _burnEndAt = at.AddSeconds(Math.Clamp(seconds, 5, 86400));
+        Wake(_burnEndAt);
     }
 
     bool PlanPatched(Entity target, DateTime now, double budget)
@@ -397,6 +485,7 @@ public class SoiTransferAction : EntityAction
             trip = 86400 * 260;
         _approachDeadline = After(_departAt, trip * 1.5);
         _deadline = _approachDeadline;
+        _plannedAt = now;
 
         _phase = Phase.Depart;
         _planned = true;
@@ -569,7 +658,8 @@ public class SoiTransferAction : EntityAction
             double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, dv);
             seconds = fuel / thrust.FuelBurnRate + 5;
         }
-        Wake(at.AddSeconds(Math.Clamp(seconds, 5, 86400)));
+        _burnEndAt = at.AddSeconds(Math.Clamp(seconds, 5, 86400));
+        Wake(_burnEndAt);
     }
 
     void BeginApproach(DateTime at)
@@ -792,7 +882,8 @@ public class SoiTransferAction : EntityAction
             double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, dv);
             seconds = fuel / thrust.FuelBurnRate + 5;
         }
-        Wake(at.AddSeconds(Math.Clamp(seconds, 5, 86400)));
+        _burnEndAt = at.AddSeconds(Math.Clamp(seconds, 5, 86400));
+        Wake(_burnEndAt);
     }
 
     /// <summary>
