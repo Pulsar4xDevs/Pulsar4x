@@ -72,6 +72,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ContractStaffCommand)] = TranslateStaff,
                 [typeof(RelocateCommutersCommand)] = TranslateStaff,
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
+                [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
@@ -938,6 +939,9 @@ namespace Pulsar4X.Engine.Api
             {
                 case SetStaffTargetCommand t:
                     Pulsar4X.Colonies.Workforce.SetTarget(commanded, t.Target);
+                    return CommandResult.Ok("");
+                case SetColonyWageLevelCommand w:
+                    Pulsar4X.Colonies.Workforce.SetWageLevel(commanded, w.WageLevel);
                     return CommandResult.Ok("");
                 case ContractStaffCommand c:
                     if (!TryResolve(c.BlocColonyId, out var bloc) || !bloc.HasDataBlob<ColonyInfoDB>())

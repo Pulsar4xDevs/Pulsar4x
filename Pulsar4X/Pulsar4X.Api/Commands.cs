@@ -159,6 +159,12 @@ public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int 
 /// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
 public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// The colony's wage level: a multiple of the game's staff wage paid to its own staff and commuters. Clamped to 0..3 and
+/// rounded to 0.1; 1 is the baseline. Higher costs more and raises satisfaction and migration pull; lower saves and lowers them.
+/// </summary>
+public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLevel) : GameCommand(TargetEntityId);
+
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
 

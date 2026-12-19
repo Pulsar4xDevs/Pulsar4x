@@ -88,8 +88,10 @@ namespace Pulsar4X.Engine.Api
             // Multi-faction phase 6: staff wages on own staff and commuters, and a bloc's tax.
             long staff = Pulsar4X.Factions.FactionSpending.StaffOnPayroll(info);
             long commuters = Pulsar4X.Factions.FactionSpending.CommutersByBloc(info).Values.Sum();
-            decimal staffWage = Pulsar4X.Factions.FactionSpending.StaffWagePerDay(_game, factionId);
-            decimal staffPerDay = (staff + commuters) * staffWage;
+            decimal baseStaffWage = Pulsar4X.Factions.FactionSpending.StaffWagePerDay(_game, factionId);
+            // Each colony pays its staff at its own wage level; the faction wage shown is the average per head.
+            decimal staffPerDay = Pulsar4X.Factions.FactionSpending.StaffWagesPerDay(info, baseStaffWage);
+            decimal staffWage = staff + commuters > 0 ? staffPerDay / (staff + commuters) : baseStaffWage;
             decimal running = payroll + labCosts + staffPerDay;
             // Monthly billing: costs accrue daily and are billed on the 1st; a month's bill is the daily rate x its days.
             DateTime now = _game.TimePulse.GameGlobalDateTime;
@@ -1390,12 +1392,14 @@ namespace Pulsar4X.Engine.Api
                     });
                 }
             }
-            decimal wage = Pulsar4X.Factions.FactionSpending.StaffWagePerDay(game, e.FactionOwnerID);
+            decimal baseWage = Pulsar4X.Factions.FactionSpending.StaffWagePerDay(game, e.FactionOwnerID);
+            decimal wage = Pulsar4X.Factions.FactionSpending.ColonyStaffWage(e, baseWage);
             int days = Pulsar4X.Factions.FactionSpending.DaysInMonth(game.TimePulse.GameGlobalDateTime);
             return new WorkforceView
             {
                 Required = db.Required, Employed = db.Employed, Commuters = db.CommuterTotal, Civilians = Workforce.Civilians(e),
                 Target = db.Target ?? db.Required, TargetSet = db.Target.HasValue,
+                WageLevel = db.WageLevel, BaseStaffWagePerDay = baseWage,
                 StaffWagePerDay = wage, StaffWagesPerMonth = (db.Employed + db.CommuterTotal) * wage * days,
                 Tiers = tiers, Facilities = rows.OrderBy(r => r.TierRank).ThenBy(r => r.Name, StringComparer.Ordinal).ToList(),
                 Contracts = contracts,

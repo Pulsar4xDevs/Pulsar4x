@@ -228,10 +228,11 @@ public sealed record FactionSnapshot(
     /// <summary>Contract staff (commuters) the faction employs; their wage is paid into their bloc's funds.</summary>
     public long CommutersOnPayroll { get; init; }
 
-    /// <summary>Wage per employee per day, cr (GameSettings.StaffWagePerDay, default 2). 0 when the faction pays no wages.</summary>
+    /// <summary>Average wage per employee per day, cr: GameSettings.StaffWagePerDay (default 2) × each colony's wage level,
+    /// averaged over the staff (the game's wage when there are none). 0 when the faction pays no wages.</summary>
     public decimal StaffWagePerDay { get; init; }
 
-    /// <summary>(<see cref="StaffOnPayroll"/> + <see cref="CommutersOnPayroll"/>) × <see cref="StaffWagePerDay"/>, cr/day.</summary>
+    /// <summary>Staff and commuters × the game's staff wage × their colony's wage level, summed over colonies, cr/day.</summary>
     public decimal StaffWagesPerDay { get; init; }
 
     /// <summary><see cref="StaffWagesPerDay"/> × <see cref="DaysInMonth"/>, cr.</summary>
@@ -938,7 +939,11 @@ public sealed record WorkforceView : IComponentView
     public long Target { get; init; }
     /// <summary>True when the player set a target below or above Required.</summary>
     public bool TargetSet { get; init; }
-    /// <summary>Staff wage per employee per day, cr (phase 6; own staff and commuters alike).</summary>
+    /// <summary>The colony's wage level, a multiple of <see cref="BaseStaffWagePerDay"/> (0 to 3 in steps of 0.1; 1 is the baseline).</summary>
+    public double WageLevel { get; init; } = 1;
+    /// <summary>The faction's staff wage per employee per day at wage level 1, cr (0 when it pays no wages).</summary>
+    public decimal BaseStaffWagePerDay { get; init; }
+    /// <summary>This colony's staff wage per employee per day, cr: <see cref="BaseStaffWagePerDay"/> × <see cref="WageLevel"/> (own staff and commuters alike).</summary>
     public decimal StaffWagePerDay { get; init; }
     /// <summary>(Employed + Commuters) × wage × days in the month, cr.</summary>
     public decimal StaffWagesPerMonth { get; init; }
@@ -1003,7 +1008,7 @@ public sealed record ColonyNeedsView : IComponentView
     public double MedicalFactor { get; init; } = 1;
     /// <summary>Population growth multiplier from goods alone (consumer met ×1.10; medical met ×1.10, missing ×0.75); already part of <see cref="GrowthFactor"/>.</summary>
     public double GoodsGrowthFactor { get; init; } = 1;
-    /// <summary>Migration destination rank multiplier: 1.2 while luxuries are met.</summary>
+    /// <summary>Migration destination rank multiplier: 1.2 while luxuries are met, × the wage level pull (0.5 + level / 2) when the owner pays wages.</summary>
     public double LuxuryMigrationPull { get; init; } = 1;
     /// <summary>The satisfaction target itemised for a tooltip: Base 50, then each term (food/water short, goods, wages, overcrowding).</summary>
     public IReadOnlyList<SatisfactionPartView> SatisfactionParts { get; init; } = Array.Empty<SatisfactionPartView>();
