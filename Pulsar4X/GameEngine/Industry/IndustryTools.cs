@@ -246,12 +246,11 @@ namespace Pulsar4X.Industry
                     if(industryPointsToUse < 1) continue;
 
                     //total number of resources requred for a single job in this batch
-                    var resourceSum = batchJob.ResourcesCosts.Sum(item => item.Value);
+                    var resourceSum = batchJob.ResourcesCosts?.Sum(item => item.Value) ?? 0;
                     //how many construction points each resourcepoint is worth.
-                    if (resourceSum == 0)
-                        throw new Exception("resources can't cost 0");
-
-                    float pointPerResource = (float)designInfo.IndustryPointCosts / (float)resourceSum;
+                    // A job whose design costs no resources (an old design, or one whose costs all cut to 0) is not
+                    // held up by inputs: it builds on industry points alone instead of crashing the time step.
+                    float pointPerResource = resourceSum > 0 ? (float)designInfo.IndustryPointCosts / (float)resourceSum : 0;
 
                     while (
                         batchJob.NumberCompleted < batchJob.NumberOrdered &&
@@ -279,9 +278,11 @@ namespace Pulsar4X.Industry
 
                         int pointsToUse = 0;
                         industryPointsToUse = Math.Min(industryPointsRemaining[designInfo.IndustryTypeID], batchJob.ProductionPointsLeft);
-                        if (totalResourceStillReq == 0)
+                        if (totalResourceStillReq == 0 || resourceSum <= 0)
                         {
-                            pointsToUse = Math.Max((int)industryPointsToUse, 1);
+                            // A design with 0 build points (a tiny design whose build cost cut to 0) is done once its
+                            // inputs are in: spend nothing rather than pushing its points below 0 and never finishing.
+                            pointsToUse = batchJob.ProductionPointsLeft <= 0 ? 0 : Math.Max((int)industryPointsToUse, 1);
                         }
                         else
                         {
@@ -320,7 +321,7 @@ namespace Pulsar4X.Industry
                             batchJob.Status = IndustryJobStatus.Processing;
                         }
 
-                        if (batchJob.ProductionPointsLeft == 0 && totalResourceStillReq == 0)
+                        if (batchJob.ProductionPointsLeft <= 0 && (totalResourceStillReq == 0 || resourceSum <= 0))
                         {
                             batchJob.Status = IndustryJobStatus.Completed;
                             designInfo.OnConstructionComplete(industryEntity, stockpile, prodLineID, batchJob, designInfo);
