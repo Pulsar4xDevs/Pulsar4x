@@ -17,7 +17,7 @@ public class LayoutStyleRulesTests
         {
             NoseShape = HullEndShape.Taper, SternShape = HullEndShape.Rounded, SternFineness = 0.8, SideSlopeDeg = 30, SolarFace = LayoutFace.Port | LayoutFace.Fore,
             StraddleInsideFraction = 0.4, MountSpacingM = 0.3, ExternalStandoffM = 0.2, PlumeHalfAngleDeg = 20,
-            CrossSection = HullSectionShape.Blocky, CornerRounding = 0.15, HullMoulding = 0.5,
+            CrossSection = HullSectionShape.Blocky, CornerRounding = 0.15, HullMoulding = 0.5, ArmorStandoffM = 0.75,
         };
         var style = LayoutStyle.From(resolved, "house-x", "House X");
         var back = LayoutStyleRules.FromRules(LayoutStyleRules.ToRules(style), "house-x", "House X", LayoutStyleScope.Faction, out var error);

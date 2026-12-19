@@ -333,6 +333,8 @@ public static class LayoutSnap
             .ToList();
         var own = kinds.TryGetValue(slotId, out var ownKind) ? ownKind : LayoutMountKind.Internal;
         double gap = Math.Max(0, style.BulkheadGapM);
+        // Between a part and the armour: the bulkhead gap and the armour standoff (armour-standoff-1219).
+        double clear = style.ArmorClearanceM;
         var obstacles = others.Select(o =>
         {
             var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
@@ -340,7 +342,7 @@ public static class LayoutSnap
             double clearance = internalOther && (!o.Pinned || own == LayoutMountKind.Straddle) ? gap
                 : own != LayoutMountKind.Internal || internalOther ? 0
                 : kind == LayoutMountKind.Straddle ? gap
-                : gap + Math.Max(0, armorM);
+                : clear + Math.Max(0, armorM);
             return new SnapObstacle(o.RectM, clearance, Target: o.Pinned || internalOther);
         }).ToList();
         if (own == LayoutMountKind.Straddle)
@@ -351,7 +353,7 @@ public static class LayoutSnap
                 var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
                 return new HullPart(o.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
             }).ToList();
-            var armour = HullContour.Outline(parts, gap, Math.Max(0, armorM), f, 0, layout.Ends);
+            var armour = HullContour.Outline(parts, clear, Math.Max(0, armorM), f, 0, layout.Ends);
             var onArmour = OntoArmour(slot.RectM, obstacles, armour, f);
             if (onArmour != null)
                 return onArmour;

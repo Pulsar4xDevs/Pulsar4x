@@ -46,6 +46,12 @@ public sealed record LayoutStyle
     public LayoutFace? SensorFace { get; init; }
     /// <summary>Clearance between internals and the armor, and between spine sections.</summary>
     public double? BulkheadGapM { get; init; }
+    /// <summary>
+    /// Armour standoff (armour-standoff-1219), metres: clearance between the internal parts and the inside of the armour on top of
+    /// <see cref="BulkheadGapM"/> (which is also the space between sections and stays so). 0 (the default) is the armour where it
+    /// always was, the bulkhead gap off the parts. See <see cref="ResolvedLayoutStyle.ArmorClearanceM"/>.
+    /// </summary>
+    public double? ArmorStandoffM { get; init; }
     public bool? SpacedArmor { get; init; }
     /// <summary>Gap between the armor belt and the spaced-armor skin.</summary>
     public double? SpacedArmorGapM { get; init; }
@@ -57,15 +63,18 @@ public sealed record LayoutStyle
     public HullEndShape? SternShape { get; init; }
     /// <summary>As <see cref="NoseFineness"/>, for the stern.</summary>
     public double? SternFineness { get; init; }
-    /// <summary>The angle to the axis at which the hull's side falls from a taller part to a lower one (see <see cref="HullEnds.SideSlopeDeg"/>).</summary>
+    /// <summary>The angle to the axis at which the hull's side falls from a taller part to a lower one (see <see cref="HullEnds.SideSlopeDeg"/>);
+    /// across the ship too, the 3D section's skin falling from one part to a lower or narrower one beside it (ShipSceneBuilder.Mould).</summary>
     public double? SideSlopeDeg { get; init; }
     /// <summary>Hull moulding 1219: the 3D hull's section seen from the bow (Oval, Chamfered or Blocky). A blocky or chamfered
     /// hull holds a box-shaped hold without ballooning wide round its corners.</summary>
     public HullSectionShape? CrossSection { get; init; }
     /// <summary>How much of each corner of a Chamfered or Blocky section is taken off, 0..1 (see <see cref="HullBody3D.SectionCorner"/>).</summary>
     public double? CornerRounding { get; init; }
-    /// <summary>How tightly the armour moulds to each part along the ship, 0..1: 1 hugs every part, dipping into each gap between
-    /// two; less bridges the shorter gaps at the lower part's height (0 bridges every gap). See <see cref="HullEnds.Relax"/>.</summary>
+    /// <summary>How tightly the armour moulds to each part along the ship and across it, 0..1: 1 hugs every part, dipping into each gap
+    /// between two; less bridges the shorter gaps at the lower part's height (0 bridges every gap). See <see cref="HullEnds.Relax"/>.
+    /// Across the ship (armour-standoff-1219, ShipSceneBuilder.Mould) the 3D section comes in round the parts that share of the way
+    /// from the plain section (oval, chamfered or blocky): 1 follows the parts' own sections, 0 is the plain section.</summary>
     public double? HullMoulding { get; init; }
     /// <summary>Overrides <see cref="LayoutSettings.StraddleInsideFraction"/>.</summary>
     public double? StraddleInsideFraction { get; init; }
@@ -97,6 +106,7 @@ public sealed record LayoutStyle
             SolarFace = design.SolarFace ?? faction.SolarFace,
             SensorFace = design.SensorFace ?? faction.SensorFace,
             BulkheadGapM = design.BulkheadGapM ?? faction.BulkheadGapM,
+            ArmorStandoffM = design.ArmorStandoffM ?? faction.ArmorStandoffM,
             SpacedArmor = design.SpacedArmor ?? faction.SpacedArmor,
             SpacedArmorGapM = design.SpacedArmorGapM ?? faction.SpacedArmorGapM,
             Symmetric = design.Symmetric ?? faction.Symmetric,
@@ -132,6 +142,7 @@ public sealed record LayoutStyle
             SolarFace = merged.SolarFace ?? d.SolarFace,
             SensorFace = merged.SensorFace ?? d.SensorFace,
             BulkheadGapM = merged.BulkheadGapM ?? d.BulkheadGapM,
+            ArmorStandoffM = merged.ArmorStandoffM ?? d.ArmorStandoffM,
             SpacedArmor = merged.SpacedArmor ?? d.SpacedArmor,
             SpacedArmorGapM = merged.SpacedArmorGapM ?? d.SpacedArmorGapM,
             Symmetric = merged.Symmetric ?? d.Symmetric,
@@ -153,7 +164,7 @@ public sealed record LayoutStyle
 
     /// <summary>True when no rule field is set (an override that overrides nothing).</summary>
     public bool IsEmpty => TargetAspect == null && CoreOrderForeToAft == null && ProtectFirst == null && SolarFace == null
-                           && SensorFace == null && BulkheadGapM == null && SpacedArmor == null && SpacedArmorGapM == null
+                           && SensorFace == null && BulkheadGapM == null && ArmorStandoffM == null && SpacedArmor == null && SpacedArmorGapM == null
                            && Symmetric == null && NoseShape == null && NoseFineness == null && SternShape == null
                            && SternFineness == null && SideSlopeDeg == null && CrossSection == null && CornerRounding == null
                            && HullMoulding == null && StraddleInsideFraction == null && MountSpacingM == null
@@ -171,6 +182,7 @@ public sealed record LayoutStyle
         SolarFace = resolved.SolarFace,
         SensorFace = resolved.SensorFace,
         BulkheadGapM = resolved.BulkheadGapM,
+        ArmorStandoffM = resolved.ArmorStandoffM,
         SpacedArmor = resolved.SpacedArmor,
         SpacedArmorGapM = resolved.SpacedArmorGapM,
         Symmetric = resolved.Symmetric,
@@ -208,6 +220,7 @@ public sealed record ResolvedLayoutStyle
         SolarFace = LayoutFace.Both,
         SensorFace = LayoutFace.Fore,
         BulkheadGapM = 0.5,
+        ArmorStandoffM = 0,
         SpacedArmor = false,
         SpacedArmorGapM = 1.0,
         Symmetric = true,
@@ -230,6 +243,9 @@ public sealed record ResolvedLayoutStyle
     /// <summary>Lowest and highest corner rounding and hull moulding the style accepts.</summary>
     public const double MinShare = 0, MaxShare = 1;
 
+    /// <summary>The most armour standoff the style accepts, metres (<see cref="ArmorStandoffM"/>; the least is 0).</summary>
+    public const double MaxArmorStandoffM = 3;
+
     public required string Id { get; init; }
     public required string Name { get; init; }
     public LayoutStyleScope Scope { get; init; }
@@ -239,6 +255,8 @@ public sealed record ResolvedLayoutStyle
     public LayoutFace SolarFace { get; init; }
     public LayoutFace SensorFace { get; init; }
     public double BulkheadGapM { get; init; }
+    /// <summary>Clearance between the internal parts and the armour on top of the bulkhead gap (<see cref="LayoutStyle.ArmorStandoffM"/>).</summary>
+    public double ArmorStandoffM { get; init; }
     public bool SpacedArmor { get; init; }
     public double SpacedArmorGapM { get; init; }
     public bool Symmetric { get; init; }
@@ -267,6 +285,13 @@ public sealed record ResolvedLayoutStyle
     /// ends. Ends from a preset or the defaults are not kept.
     /// </summary>
     public bool KeepEnds { get; init; }
+
+    /// <summary>
+    /// Armour standoff (armour-standoff-1219): how far the inside of the armour stands off the internal parts, metres: the bulkhead
+    /// gap plus the armour standoff. What the plan's contour, the 3D hull, the bay doors, the spine mounts and the hull's sizing keep
+    /// between a part and the armour; the space between sections stays the bulkhead gap alone.
+    /// </summary>
+    public double ArmorClearanceM => Math.Max(0, BulkheadGapM) + Math.Max(0, ArmorStandoffM);
 
     /// <summary>The nose and stern shapes, the side slope and how far the armour bridges gaps, as the contour takes them.</summary>
     public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness, SideSlopeDeg, 1 - HullMoulding);
@@ -300,6 +325,8 @@ public sealed record ResolvedLayoutStyle
             problems.Add("SensorFace must name at least one face.");
         if (!(BulkheadGapM >= 0))
             problems.Add("BulkheadGapM must not be negative.");
+        if (!(ArmorStandoffM >= 0 && ArmorStandoffM <= MaxArmorStandoffM))
+            problems.Add($"ArmorStandoffM must be between 0 and {MaxArmorStandoffM}.");
         if (SpacedArmor && !(SpacedArmorGapM > 0))
             problems.Add("SpacedArmorGapM must be above zero when SpacedArmor is on.");
         if (!Enum.IsDefined(NoseShape) || !Enum.IsDefined(SternShape))

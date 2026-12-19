@@ -11,7 +11,7 @@ namespace Pulsar4X.Ships.Layout;
 /// <item>Classify every slot (internal, surface, external, straddle), its allowed faces and clear arc (<see cref="LayoutRules"/>).</item>
 /// <item>Lay the internal spine fore to aft in the style's CoreOrderForeToAft, engines always aft-most. Each row is symmetric:
 /// one slot on the centreline (the most protected lone one), and pairs of one design mirrored port and starboard outward.</item>
-/// <item>Size a working box round the internals with BulkheadGapM clearance plus the armor; the exposed slots are placed against it.</item>
+/// <item>Size a working box round the internals with the armour clearance (BulkheadGapM plus ArmorStandoffM) plus the armor; the exposed slots are placed against it.</item>
 /// <item>Place straddlers across the armor line: aft and fore in centred rows, port and starboard along the sides. With a rounded or
 /// blunt nose (stern) the fore (aft) row crosses where the cap round the internals is as wide as the row (see <see cref="HullContour"/>),
 /// and the side slots keep to the straight part of the hull between the caps.</item>
@@ -110,6 +110,8 @@ public sealed class AutoLayoutSolver
         private double _diameter;
         private readonly List<UnfittedPart> _unfitted = new();
         private readonly double _gap;
+        /// <summary>Between an internal part and the armour: the bulkhead gap and the armour standoff (armour-standoff-1219).</summary>
+        private readonly double _clear;
         private readonly double _armor;
         private readonly HullEnds _ends;
         // Where the nose and stern caps begin (infinity outward for a 45-degree end), once the fore and aft rows are placed.
@@ -142,6 +144,7 @@ public sealed class AutoLayoutSolver
             _diameter = hull.DiameterM;
             _sliceDepth = LayoutRules.SliceDepthM(hull.DiameterM);
             _gap = Math.Max(0, style.BulkheadGapM);
+            _clear = style.ArmorClearanceM;
             _armor = Math.Max(0, hull.ArmorThicknessM);
             _fuelAft = style.CoreOrderForeToAft.Where(c => c != CoreCategory.Engines).Select(c => (CoreCategory?)c).LastOrDefault() == CoreCategory.Fuel;
             _items = slots.OrderBy(s => s.SlotId, StringComparer.Ordinal).Select(s => new Item(s)).ToList();
@@ -171,7 +174,7 @@ public sealed class AutoLayoutSolver
             BuildOutline(box, exposed);
             PlaceRow(exposed, LayoutFace.Aft);
             PlaceRow(exposed, LayoutFace.Fore);
-            (_sternBase, _noseBase) = HullContour.EndStations(Parts(), _gap, _armor, _s.StraddleInsideFraction, _ends);
+            (_sternBase, _noseBase) = HullContour.EndStations(Parts(), _clear, _armor, _s.StraddleInsideFraction, _ends);
             PlaceSideStraddlers(exposed);
             // Mounts on internals and straddlers go on before the externals, so the externals flow around them too.
             PlaceMounts(final: false);
@@ -280,7 +283,7 @@ public sealed class AutoLayoutSolver
         /// </summary>
         private void FitDiameter()
         {
-            double margin = 2 * (_armor + _gap);
+            double margin = 2 * (_armor + _clear);
             var held = _items.Where(i => !i.IsMount && i.Kind is LayoutMountKind.Internal or LayoutMountKind.Straddle).ToList();
             double tallest = held.Select(i => i.Height + 2 * Math.Abs(i.Z)).DefaultIfEmpty(0).Max();
             if (!_hull.FixedDiameter)
@@ -418,12 +421,12 @@ public sealed class AutoLayoutSolver
 
         private RectM? LayInternals(List<Item> parts)
         {
-            double innerD = _diameter - 2 * (_armor + _gap);
+            double innerD = _diameter - 2 * (_armor + _clear);
             var internals = StackDecks(parts, Math.Max(0, innerD));
             double totalArea = internals.Sum(i => FootLength(i) * FootWidth(i));
             double width;
             if (_hull.LengthHintM is > 0)
-                width = totalArea / Math.Max(_hull.LengthHintM.Value - 2 * (_armor + _gap), 1e-9);
+                width = totalArea / Math.Max(_hull.LengthHintM.Value - 2 * (_armor + _clear), 1e-9);
             else
                 width = Math.Sqrt(totalArea / (_style.TargetAspect > 0 ? _style.TargetAspect : 1.0));
             if (innerD > 0)
@@ -685,13 +688,13 @@ public sealed class AutoLayoutSolver
 
             var inner = box ?? new RectM(0, 0, 0, 0);
             double halfInner = Math.Max(Math.Abs(inner.MinY), Math.Abs(inner.MaxY));
-            double e = _gap + _armor;
-            // The 45-degree corner cut keeps at least BulkheadGapM between the cut and the internal box corner.
-            _chamfer = Math.Max(0, Math.Min(e, 2 * e - Math.Sqrt(2) * _gap));
+            double e = _clear + _armor;
+            // The 45-degree corner cut keeps at least the armour clearance (bulkhead gap and armour standoff) between the cut and the internal box corner.
+            _chamfer = Math.Max(0, Math.Min(e, 2 * e - Math.Sqrt(2) * _clear));
 
-            _aftX = inner.MinX - _gap - Math.Max(_armor, aftDepth);
-            _foreX = inner.MaxX + _gap + Math.Max(_armor, foreDepth);
-            _halfY = halfInner + _gap + Math.Max(_armor, sideDepth);
+            _aftX = inner.MinX - _clear - Math.Max(_armor, aftDepth);
+            _foreX = inner.MaxX + _clear + Math.Max(_armor, foreDepth);
+            _halfY = halfInner + _clear + Math.Max(_armor, sideDepth);
             _halfY = Math.Max(_halfY, RowWidth(straddlers, LayoutFace.Aft) / 2 + _chamfer);
             _halfY = Math.Max(_halfY, RowWidth(straddlers, LayoutFace.Fore) / 2 + _chamfer);
             _box = LayoutRules.ChamferedOutline(_aftX, _foreX, _halfY, _chamfer);
@@ -720,7 +723,7 @@ public sealed class AutoLayoutSolver
         /// <summary>
         /// Aft or fore straddlers: one row across the belt line, centred on the centreline (a palindrome when Symmetric). With a rounded
         /// or blunt end the row crosses the armour where the cap round the internals is still as wide as the row, so it sits inside the
-        /// curve, but at least the bulkhead gap clear of the internals behind each slot.
+        /// curve, but its armour line at least the armour clearance (bulkhead gap and armour standoff) clear of the internals behind each slot.
         /// <para>Designer-fixes item 2: at the stern, three or more of one engine design stand in a ring round the ship's axis (one at
         /// the top, the rest evenly round), unless the style puts them side by side (<see cref="ResolvedLayoutStyle.EnginesSideBySide"/>)
         /// or the hull's fixed diameter cannot hold the ring. The ring takes the middle of the row, as wide as it is across.</para>
@@ -738,7 +741,7 @@ public sealed class AutoLayoutSolver
             var rings = new List<(List<Item> Members, double Radius, double Across)>();
             if (face == LayoutFace.Aft && !_style.EnginesSideBySide)
             {
-                double margin = 2 * (_armor + _gap);
+                double margin = 2 * (_armor + _clear);
                 foreach (var group in row.Where(i => i.Input.Category == CoreCategory.Engines)
                              .GroupBy(i => (i.Input.ComponentDesignId, i.Length, i.Width, i.Height)))
                 {
@@ -793,7 +796,7 @@ public sealed class AutoLayoutSolver
             double total = entries.Sum(e => e.Across) + _s.MountSpacingM * (entries.Count - 1);
             double y = -total / 2;
             bool capped = face == LayoutFace.Fore ? _ends.Nose != HullEndShape.Cut45 : _ends.Stern != HullEndShape.Cut45;
-            double? station = capped ? HullContour.CapStation(Parts(), _gap, _armor, f, _ends, face, -total / 2, total / 2) : null;
+            double? station = capped ? HullContour.CapStation(Parts(), _clear, _armor, f, _ends, face, -total / 2, total / 2) : null;
             foreach (var (members, radius, width) in entries)
             {
                 var item = members[0];
@@ -807,12 +810,12 @@ public sealed class AutoLayoutSolver
                         .Select(i => i.Rect!.Value).ToList();
                     if (face == LayoutFace.Fore)
                     {
-                        double clear = behind.Count > 0 ? behind.Max(r => r.MaxX) + _gap + f * item.Length : double.NegativeInfinity;
+                        double clear = behind.Count > 0 ? behind.Max(r => r.MaxX) + _clear + f * item.Length : double.NegativeInfinity;
                         centreX = Math.Max(station.Value, clear) - f * item.Length + item.Length / 2;
                     }
                     else
                     {
-                        double clear = behind.Count > 0 ? behind.Min(r => r.MinX) - _gap - f * item.Length : double.PositiveInfinity;
+                        double clear = behind.Count > 0 ? behind.Min(r => r.MinX) - _clear - f * item.Length : double.PositiveInfinity;
                         centreX = Math.Min(station.Value, clear) + f * item.Length - item.Length / 2;
                     }
                 }
@@ -1192,7 +1195,7 @@ public sealed class AutoLayoutSolver
         /// working box it is nearest. With a rounded or blunt end, the end is a cap round the internals and the slots it holds.
         /// </summary>
         private Polygon2 Contour(double extra)
-            => HullContour.Outline(Parts(), _gap, _armor, _s.StraddleInsideFraction, extra, _ends);
+            => HullContour.Outline(Parts(), _clear, _armor, _s.StraddleInsideFraction, extra, _ends);
 
         /// <summary>Every placed slot as the contour sees it.</summary>
         private List<HullPart> Parts() => _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,

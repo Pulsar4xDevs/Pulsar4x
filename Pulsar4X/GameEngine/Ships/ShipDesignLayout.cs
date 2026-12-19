@@ -425,7 +425,7 @@ namespace Pulsar4X.Ships
                 var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
                 return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
             }).ToList();
-            var armour = HullContour.Outline(parts, Math.Max(0, style.BulkheadGapM), hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
+            var armour = HullContour.Outline(parts, style.ArmorClearanceM, hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
             // Other parts' arcs, which the spot must stay out of.
             var otherArcs = others
                 .Where(o => kinds.TryGetValue(o.SlotId, out var k) && k != LayoutMountKind.Internal)
@@ -437,7 +437,7 @@ namespace Pulsar4X.Ships
                 .ToList();
 
             // Open bay doors, which it must stay off (job bay-doors-1218).
-            var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM).Where(d => d.SlotId != slotId && d.SlotId != twinId).ToList();
+            var doors = BayDoorSpans.Of(layout, inputs, style.ArmorClearanceM).Where(d => d.SlotId != slotId && d.SlotId != twinId).ToList();
 
             var seen = new HashSet<(long, long, int)>();
             int fullChecks = 0;
@@ -625,7 +625,8 @@ namespace Pulsar4X.Ships
                 var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
                 return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None, s.Pinned);
             }).ToList();
-            double gap = Math.Max(0, style.BulkheadGapM);
+            // Armour-standoff-1219: the armour stands the bulkhead gap and the armour standoff off the parts.
+            double gap = style.ArmorClearanceM;
             // The ends the layout was made with, which may be simpler than the style's (see AutoLayoutSolver).
             var outline = HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
             var skin = style.SpacedArmor && style.SpacedArmorGapM > 0
@@ -919,7 +920,7 @@ namespace Pulsar4X.Ships
                     var style = StyleFor(design);
                     var kind = SlotInputs(design, data).FirstOrDefault(i => i.SlotId == slotId) is { } input ? LayoutRules.ClassifyKind(input) : LayoutMountKind.Internal;
                     stops.Add(kind == LayoutMountKind.Internal
-                        ? edge - HullFor(design, style).ArmorThicknessM - Math.Max(0, style.BulkheadGapM) - half
+                        ? edge - HullFor(design, style).ArmorThicknessM - style.ArmorClearanceM - half
                         : edge);
                 }
             }

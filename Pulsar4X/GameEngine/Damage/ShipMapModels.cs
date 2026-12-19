@@ -190,6 +190,9 @@ namespace Pulsar4X.Damage
             var stations = hull.Stations;
             if (p.X < stations[0].XM || p.X > stations[^1].XM)
                 return false;
+            // A moulded hull (lateral moulding): its section at p's X as drawn.
+            if (hull.Mould is { Count: > 0 })
+                return HullSection.Gauge(HullSection.Ring(hull, p.X), p.Y, p.Z) < 0.97;
             int i = 1;
             while (i < stations.Count - 1 && stations[i].XM < p.X)
                 i++;

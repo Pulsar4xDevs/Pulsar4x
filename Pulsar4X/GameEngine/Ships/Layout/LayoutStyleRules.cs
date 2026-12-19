@@ -33,7 +33,8 @@ public static class LayoutStyleRules
         style.EnginesSideBySide,
         style.CrossSection?.ToString(),
         style.CornerRounding,
-        style.HullMoulding);
+        style.HullMoulding,
+        style.ArmorStandoffM);
 
     /// <summary>
     /// The style <paramref name="rules"/> describe, with <paramref name="id"/> and <paramref name="name"/>; null with
@@ -94,6 +95,7 @@ public static class LayoutStyleRules
             CrossSection = section,
             CornerRounding = rules.CornerRounding,
             HullMoulding = rules.HullMoulding,
+            ArmorStandoffM = rules.ArmorStandoffM,
         };
     }
 

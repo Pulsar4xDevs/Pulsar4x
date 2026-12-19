@@ -366,3 +366,7 @@ Still failing after job single-shuttlebay-1219 made the smallest stock bay Shutt
 ### SaveRoundTripTests.EarthColony_RoundTripsTheSavedGame already fails at cad5842e9
 
 2026-12-19, job cargo-transfer-rate-1219. Line 33: `StockRules.QueueTowardMin(colony)` returns 0 after `StockRules.Set(colony, "stainless-steel", 1_000_000, null)`, so the test stops before any save. Same failure with the base engine files (checked by reverting the cargo transfer change). Not looked into.
+
+### Armour standoff does not reach the design's armour mass or cost
+
+2026-12-19, job armour-standoff-1219. The new `ArmorStandoffM` layout rule moves the armour skin out in the plan, the 3D loft and the damage scene, so the scene's armour blocks and skin area grow. The design's own armour mass and cost come from `ShipDesign.GetArmorMass`, which reads the legacy `EntityDamageProfileDB.ArmorVertex` outline and ignores the layout, so neither changes with the standoff (nor with hull moulding). Making the design mass follow the layout skin would change every stock ship's mass, so ask Jon before doing it. Also: the lateral moulding pass (`ShipSceneBuilder.Mould`) adds about 10–20 ms to each scene build; the designer only rebuilds on a layout or armour change, but `DamageService` and wrecks build too. Cheaper ray marching would help if that shows up.

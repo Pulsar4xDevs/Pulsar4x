@@ -149,7 +149,7 @@ public sealed class LayoutValidator
                 string what = slotInput.Category == CoreCategory.Solar ? "solar panel" : slotInput.Scanner ? "scanner" : "part";
                 if (!LayoutRules.CanMountOnSpine(slotInput))
                     Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel or a sensor or scanner outside the armour may mount dorsally or ventrally.");
-                else if (SpineMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
+                else if (SpineMounts.IntoHull(layout, slot, style.ArmorClearanceM))
                     Report(slotInput.Category switch
                     {
                         CoreCategory.Solar => LayoutIssueCode.BuriedSolar,
@@ -250,7 +250,7 @@ public sealed class LayoutValidator
         }
 
         // Job bay-doors-1218: nothing through or outside the armour stands over a bay door that opens through it.
-        var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM);
+        var doors = BayDoorSpans.Of(layout, inputs, style.ArmorClearanceM);
         if (doors.Count > 0)
         {
             foreach (var slot in byId.Values)

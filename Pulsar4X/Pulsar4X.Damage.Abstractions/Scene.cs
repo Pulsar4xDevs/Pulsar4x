@@ -148,6 +148,16 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
     /// The oval has no corners and ignores it.
     /// </summary>
     public double SectionCorner { get; init; }
+
+    /// <summary>
+    /// Lateral moulding (armour-standoff-1219): how far out the section reaches at each station, one list per station (in
+    /// <see cref="Stations"/> order) of factors at equal angles round the section from port (angle 2πk / count, counter-clockwise
+    /// seen from the bow: port, up, starboard, down). Each factor (0..1] scales the section's point at that angle, so the skin
+    /// can come in round the parts it holds across the ship, port and starboard alike or not. The section drawn there is the
+    /// polygon through those points. Null or empty: every factor 1 (the plain section). Init-only, a view hint like
+    /// <see cref="Section"/>: an engine that does not read it sees the plain section, which holds the moulded one.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<double>>? Mould { get; init; }
 }
 
 /// <summary>The shape of a hull's section (<see cref="HullBody3D.Section"/>), seen from the bow.</summary>

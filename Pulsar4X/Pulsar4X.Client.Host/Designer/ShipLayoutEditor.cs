@@ -1547,7 +1547,7 @@ namespace Pulsar4X.Client
         {
             if (!ReferenceEquals(layout, _doorsLayout))
             {
-                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).ArmorClearanceM);
                 _doorsLayout = layout;
             }
             return _doors;

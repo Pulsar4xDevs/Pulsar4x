@@ -70,7 +70,8 @@ public static class HullContour
     /// The armour outline round <paramref name="parts"/> (the outer face of the armour), or the spaced-armour skin when
     /// <paramref name="extraM"/> is the spaced-armour gap. Surface and external parts are left out, except that a pinned one on the centreline in front of a capped end (a sensor on the nose) stops the cap at its inner face.
     /// </summary>
-    /// <param name="gapM">Bulkhead gap between internal slots and the armour.</param>
+    /// <param name="gapM">Clearance between internal slots and the armour: the bulkhead gap and the armour standoff
+    /// (<see cref="ResolvedLayoutStyle.ArmorClearanceM"/>).</param>
     /// <param name="armorM">Armour thickness.</param>
     /// <param name="straddleInsideFraction">Share of a straddler's depth that lies inside the armour line (0..1).</param>
     /// <param name="extraM">How far the outline stands off the armour's outer face (0 for the armour itself).</param>

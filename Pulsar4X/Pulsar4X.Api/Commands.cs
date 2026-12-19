@@ -856,7 +856,9 @@ public sealed record ShipSpineMount(string SlotId, bool Ventral);
 /// section, Oval (the default), Chamfered or Blocky; <see cref="CornerRounding"/> how much of each corner of a Chamfered or Blocky
 /// section is taken off (0 a crisp box corner to 1 the whole corner: the oval, or a lozenge; 0.3 by default);
 /// <see cref="HullMoulding"/> how tightly the armour moulds to each part along the ship (1 hugs every part, less bridges the
-/// shorter gaps between parts, 0 every gap; 0.8 by default).
+/// shorter gaps between parts, 0 every gap; 0.8 by default; across the ship 1 hugs each part's own section and 0 keeps the plain
+/// section). <see cref="ArmorStandoffM"/> is the clearance between the internal parts and the inside of the armour on top of the
+/// bulkhead gap, metres (0 to 3; 0 by default).
 /// </summary>
 public sealed record ShipLayoutRules(
     double? TargetAspect = null,
@@ -880,7 +882,8 @@ public sealed record ShipLayoutRules(
     bool? EnginesSideBySide = null,
     string? CrossSection = null,
     double? CornerRounding = null,
-    double? HullMoulding = null);
+    double? HullMoulding = null,
+    double? ArmorStandoffM = null);
 
 /// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
 /// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>

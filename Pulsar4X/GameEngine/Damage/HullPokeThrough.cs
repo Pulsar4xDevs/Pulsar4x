@@ -11,7 +11,7 @@ namespace Pulsar4X.Damage
     /// <summary>
     /// Designer overhaul (point 10): which parts inside the hull poke out through the 3D hull as it is drawn. Each part's solids
     /// (their corners for a block, points round each end for a round one) are tested against the lofted hull: at each X the hull
-    /// is a <paramref name="segments"/>-sided polygon through the station's section (<see cref="HullSection"/>: an ellipse, or the style's blocky or chamfered shape; <see cref="DesignModel3D.Segments"/>), its
+    /// is a <paramref name="segments"/>-sided polygon through the station's section (<see cref="HullSection"/>: an ellipse, or the style's blocky or chamfered shape; <see cref="DesignModel3D.Segments"/>; a moulded hull's own ring, <see cref="HullSection.Ring"/>), its
     /// half-width and half-height met between stations in a straight line. Read only: nothing is changed.
     /// </summary>
     public static class HullPokeThrough
@@ -63,6 +63,15 @@ namespace Pulsar4X.Damage
                 return st[0].XM - p.X;
             if (p.X > st[^1].XM)
                 return p.X - st[^1].XM;
+            if (hull.Mould is { Count: > 0 })
+            {
+                // A moulded hull (lateral moulding): its section at p's X as drawn, round it however it is shaped.
+                double g = HullSection.Gauge(HullSection.Ring(hull, p.X, segments), p.Y, p.Z);
+                double reach = Math.Sqrt(p.Y * p.Y + p.Z * p.Z);
+                if (g <= 1)
+                    return 0;
+                return double.IsPositiveInfinity(g) ? reach : reach * (1 - 1 / g);
+            }
             int i = 1;
             while (i < st.Count - 1 && st[i].XM < p.X)
                 i++;

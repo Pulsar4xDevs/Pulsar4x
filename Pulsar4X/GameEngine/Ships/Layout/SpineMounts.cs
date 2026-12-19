@@ -143,7 +143,7 @@ public static class SpineMounts
     {
         if (spine.Count == 0)
             return layout;
-        double margin = Math.Max(0, hull.ArmorThicknessM) + Math.Max(0, style.BulkheadGapM);
+        double margin = Math.Max(0, hull.ArmorThicknessM) + style.ArmorClearanceM;
         double spacing = Math.Max(0, settings.MountSpacingM);
         var placed = new List<SlotPlacement>();
 
@@ -259,7 +259,7 @@ public static class SpineMounts
     {
         if (!layout.Slots.Any(s => s.OnSpine))
             return layout;
-        double margin = Math.Max(0, hull.ArmorThicknessM) + Math.Max(0, style.BulkheadGapM);
+        double margin = Math.Max(0, hull.ArmorThicknessM) + style.ArmorClearanceM;
         double standoff = style.ApplyTo(LayoutSettings.Default).ExternalStandoffM;
         return layout with
         {

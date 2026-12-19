@@ -166,6 +166,12 @@ namespace Pulsar4X.Damage
             foreach (double x in new[] { Math.Max(min.X, st[0].XM), (min.X + max.X) / 2, Math.Min(max.X, st[^1].XM) })
                 foreach (double z in new[] { min.Z, max.Z })
                 {
+                    if (hull.Mould is { Count: > 0 })
+                    {
+                        // A moulded hull (lateral moulding): its section there as drawn, on the part's side.
+                        skin = Math.Min(skin, HullSection.SideReach(HullSection.Ring(hull, x), z, side));
+                        continue;
+                    }
                     var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, x);
                     double f = hh > 1e-9 ? z / hh : 1;
                     double across = hull.Section == HullSectionShape.Oval ? Math.Sqrt(1 - f * f) * Math.Cos(Math.PI / Segments) : HullSection.Across(hull, f, 1);
@@ -272,7 +278,9 @@ namespace Pulsar4X.Damage
             var stations = hull.Stations;
             double minX = stations[0].XM, lengthM = Math.Max(stations[^1].XM - minX, 1e-9);
             double mm = thicknessM * 1000;
-            var angles = Enumerable.Range(0, segments).Select(k => 2 * Math.PI * k / segments).ToList();
+            // A moulded hull (lateral moulding) is drawn at its mould's own angles.
+            int sides = HullSection.Sides(hull, segments);
+            var angles = Enumerable.Range(0, sides).Select(k => 2 * Math.PI * k / sides).ToList();
             var cuts = Cuts(hull);
             foreach (var cut in cuts)
             {
@@ -284,13 +292,13 @@ namespace Pulsar4X.Damage
                 if (angles[k] - angles[k - 1] < 1e-6)
                     angles.RemoveAt(k);
             int n = angles.Count;
-            int Ring(HullStation s)
+            int Ring(int station)
             {
                 int first = vertices.Count;
                 foreach (double a in angles)
                 {
-                    var (u, v) = HullSection.Unit(hull, a);
-                    vertices.Add(new Vec3d(s.XM, s.HalfWidthM * u, s.HalfHeightM * v));
+                    var (y, z) = HullSection.Point(hull, station, a);
+                    vertices.Add(new Vec3d(stations[station].XM, y, z));
                 }
                 return first;
             }
@@ -317,10 +325,10 @@ namespace Pulsar4X.Damage
                 return z > 0.7 ? "Dorsal" : z < -0.7 ? "Ventral" : "Broadside";
             }
 
-            int previous = Ring(stations[0]);
+            int previous = Ring(0);
             for (int i = 1; i < stations.Count; i++)
             {
-                int ring = Ring(stations[i]);
+                int ring = Ring(i);
                 double x0 = stations[i - 1].XM, x1 = stations[i].XM, x = (x0 + x1) / 2;
                 for (int k = 0; k < n; k++)
                 {
