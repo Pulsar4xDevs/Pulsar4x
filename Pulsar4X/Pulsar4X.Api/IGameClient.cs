@@ -36,6 +36,9 @@ public interface IGameClient
 
     /// <summary>Same-body trade-partner price snapshot for this colony. See <see cref="PriceIntelView"/> for locked vs empty.</summary>
     PriceIntelView GetPriceIntel(int colonyId);
+
+    /// <summary>The market head's Profit hints for this colony. See <see cref="ProfitHintsView"/> for locked vs empty.</summary>
+    ProfitHintsView GetProfitHints(int colonyId);
     /// <summary>Transfer windows from one body to every other body in this system, for the System window column.
     /// A null <paramref name="originBodyId"/> uses the start colony body; the table's OriginId says which body was used.</summary>
     TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null);

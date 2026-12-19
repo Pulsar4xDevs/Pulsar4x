@@ -314,8 +314,12 @@ namespace Pulsar4X.Client
                             selectedColony.Id, marketColony, marketGalaxy, _uiState, ref _marketSeatRefusal);
                     }
                     if (!ForeignEntities.IsReadOnly(selectedColony))
+                    {
                         PriceIntelDisplay.Draw(selectedColony.Id, _uiState.GameClient,
                             DateDisplay.FormatDateTime(selectedSystem.DateTime));
+                        ProfitHintsDisplay.Draw(selectedColony.Id, _uiState.GameClient,
+                            DateDisplay.FormatDateTime(selectedSystem.DateTime));
+                    }
                     MarketTabDisplay.Display(
                         selectedColony,
                         marketView,

@@ -95,6 +95,13 @@ public sealed class InProcessAdapter : IGameClient
         return _server.GetPriceIntel(Session, colonyId);
     }
 
+    public ProfitHintsView GetProfitHints(int colonyId)
+    {
+        if (!IsConnected)
+            return ProfitHintsView.Locked(colonyId, "not connected");
+        return _server.GetProfitHints(Session, colonyId);
+    }
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
     {
         if (!IsConnected)
