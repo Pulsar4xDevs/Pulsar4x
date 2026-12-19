@@ -119,6 +119,7 @@ public class DesignerSliderTemplateTests
         "missile-warhead-submunitions/Submunition Count",
         "missile-srb/Engine Mass",
         "ordnance-cargo-hold/Rack Size",
+        "planetary-spaceport-crate/Transfer Range",
         "reactor/Mass",
         "refinery/Size",
         "refinery-site/Size",

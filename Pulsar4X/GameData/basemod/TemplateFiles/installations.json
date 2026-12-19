@@ -2843,7 +2843,7 @@
           "Name": "Transfer Range",
           "Units": "m/s",
           "DescriptionFormula": "'Delta-v from the ground to a ship in orbit its rockets can make, the climb to orbit included (about 4600 m/s to low orbit round Mars, 1900 off Luna, a few hundred off Ceres). Heavier with more range.'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "10000",
           "MinFormula": "1000",
