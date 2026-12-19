@@ -24,6 +24,7 @@ namespace Pulsar4X.Client
 
         /// <summary>The star's true radius on screen last frame, pixels.</summary>
         public double TrueRadiusPx => _radiusPx;
+        public double WorldRadiusM => Distance.AuToMt(_bodyRadiusAU);
 
         /// <summary>Drawn radius (px) from which the star is a sphere (or disc) and glow, not the spiked icon.</summary>
         public const double SphereFromPx = 12;
@@ -148,7 +149,7 @@ namespace Pulsar4X.Client
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            var viewRadius = camera.ViewDistance(_bodyRadiusAU);
+            var viewRadius = camera.ViewDistanceAt(_bodyRadiusAU, WorldPosition_m);
             _radiusPx = viewRadius;
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(UserOrbitSettings.OrbitBodyType.Star)

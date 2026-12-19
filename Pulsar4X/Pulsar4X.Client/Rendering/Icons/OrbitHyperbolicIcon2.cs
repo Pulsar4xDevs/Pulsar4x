@@ -70,12 +70,16 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
 
         _drawPoints[0] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y};
 
+        bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+        var origin = WorldPosition_m;
         int i2 = 1;
         if (IsRetrogradeOrbit)
         {
             for (int i = _index - 1; i >= 0 && i2 < _drawPoints.Length; i--)
             {
-                _drawPoints[i2] = mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
+                _drawPoints[i2] = perspective
+                    ? camera.ViewCoordinate_m(new Vector2(origin.X + _points[i].X, origin.Y + _points[i].Y))
+                    : mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
                 i2++;
             }
         }
@@ -83,7 +87,9 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
         {
             for (int i = _index + 1; i < _points.Length && i2 < _drawPoints.Length; i++)
             {
-                _drawPoints[i2] = mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
+                _drawPoints[i2] = perspective
+                    ? camera.ViewCoordinate_m(new Vector2(origin.X + _points[i].X, origin.Y + _points[i].Y))
+                    : mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
                 i2++;
             }
         }
@@ -116,6 +122,28 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
         if (_drawPoints.Length <= _numberOfDrawSegments - 1)
             return;
         float alpha = _userSettings.MaxAlpha;
+        if (camera.TiltRad > 0 && camera.PerspectiveBlend > 0 && _points != null && _points.Length > 1)
+        {
+            var origin = WorldPosition_m;
+            var prev = _bodyAbsolutePos;
+            int step = IsRetrogradeOrbit ? -1 : 1;
+            int idx = _index + step;
+            int drawn = 0;
+            while (idx >= 0 && idx < _points.Length && drawn < _drawPoints.Length - 1)
+            {
+                var next = new Vector2(origin.X + _points[idx].X, origin.Y + _points[idx].Y);
+                if (camera.TryProjectSegment_m(prev, next, out var sa, out var sb))
+                {
+                    SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, (byte)alpha);
+                    DrawPrimitive.RenderLineClipped(rendererPtr, camera, (float)sa.X, (float)sa.Y, (float)sb.X, (float)sb.Y);
+                }
+                prev = next;
+                idx += step;
+                drawn++;
+                alpha -= _alphaChangeAmount;
+            }
+            return;
+        }
         for (int i = 0; i < _drawPoints.Length - 1; i++)
         {
             SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, (byte)alpha);//we cast the alpha here to stop rounding errors creaping up.

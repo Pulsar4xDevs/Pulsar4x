@@ -195,7 +195,7 @@ namespace Pulsar4X.Client
             _puffsShown = false;
             if (_hull == null)
                 return;
-            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel) * camera.PerspectiveScale(WorldPosition_m);
             _blend = TrueScaleOutline.Blend(_hullLengthM, ppm, TrueScaleOutline.ShipMinLengthPx);
             if (_blend <= 0)
                 return;
@@ -999,7 +999,7 @@ namespace Pulsar4X.Client
             _blend3D = 0;
             if (_body == null)
                 return;
-            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel) * camera.PerspectiveScale(WorldPosition_m);
             double blend = TrueScaleOutline.Blend(_bodyLengthM, ppm, TrueScaleOutline.MissileMinLengthPx);
             if (blend <= 0)
                 return;

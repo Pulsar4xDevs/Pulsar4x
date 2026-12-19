@@ -717,10 +717,14 @@ namespace Pulsar4X.Client.Rendering
             {
                 if (item is StarIcon star)
                 {
-                    if (BehindCamera(item, star.TrueRadiusPx))
+                    if (_camera.IsBehindCamera(item.WorldPosition_m, star.WorldRadiusM))
                         continue;
                     if (star.TrueRadiusPx > bigR && OnScreen(item, star.TrueRadiusPx))
                         (big, bigR) = (item, star.TrueRadiusPx);
+                }
+                else if (_camera.IsPointBehindCamera(item.WorldPosition_m))
+                {
+                    continue;
                 }
                 _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
             }
@@ -728,20 +732,27 @@ namespace Pulsar4X.Client.Rendering
             {
                 if (item is SysBodyIcon body)
                 {
-                    if (BehindCamera(item, body.TrueRadiusPx))
+                    if (_camera.IsBehindCamera(item.WorldPosition_m, body.WorldRadiusM))
                         continue;
                     if (body.TrueRadiusPx > bigR && OnScreen(item, body.TrueRadiusPx))
                         (big, bigR) = (item, body.TrueRadiusPx);
+                }
+                else if (_camera.IsPointBehindCamera(item.WorldPosition_m))
+                {
+                    continue;
                 }
                 _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
             }
             _depthOrder.Sort((a, b) => a.depth != b.depth ? a.depth.CompareTo(b.depth) : a.kind.CompareTo(b.kind));
 
-            // Lines in the plane behind the biggest sphere are those drawn above its centre on screen: inside the box over its
-            // upper half they go before it (it covers them), everywhere else after it.
-            bool split = big != null && bigR >= MapLod.BodyDiscMinPx;
+            // Lines in the plane behind the biggest sphere are above its centre when looking down (cos(tilt) > 0),
+            // and below its centre when looking upward from below the orbital plane (cos(tilt) < 0).
+            double cosTilt = _camera.TiltScaleY;
+            bool split = big != null && bigR >= MapLod.BodyDiscMinPx && Math.Abs(cosTilt) >= 1e-4;
+            bool behindIsUpper = cosTilt >= 0;
             var bigAt = split ? _camera.ViewCoordinateV2_m(big!.WorldPosition_m) : default;
-            var behind = split ? ClipBox(bigAt.X - bigR, bigAt.Y - bigR, 2 * bigR, bigR) : default;
+            double behindTop = behindIsUpper ? bigAt.Y - bigR : bigAt.Y;
+            var behind = split ? ClipBox(bigAt.X - bigR, behindTop, 2 * bigR, bigR) : default;
             s_PerfMarkDrawMoveIcons.Begin();
             if (split && behind.W > 0 && behind.H > 0)
             {
@@ -756,9 +767,9 @@ namespace Pulsar4X.Client.Rendering
             foreach (var (_, _, icon) in _depthOrder)
             {
                 icon.Draw(renderer, _camera);
-                if (ReferenceEquals(icon, big))
+                if (split && ReferenceEquals(icon, big))
                 {
-                    DrawLinesOutside(big!, bigR);
+                    DrawLinesOutside(bigAt.X, bigAt.Y, bigR, behindIsUpper);
                     linesDone = true;
                 }
             }
@@ -766,9 +777,6 @@ namespace Pulsar4X.Client.Rendering
                 DrawShipLines();
             s_PerfMarkDrawEntity.End();
         }
-
-        // A sphere drawn radiusPx across, back in metres for the camera's eye test.
-        bool BehindCamera(Icon icon, double radiusPx) => _camera.IsBehindCamera(icon.WorldPosition_m, _camera.WorldDistance_m((float)radiusPx));
 
         bool OnScreen(Icon icon, double r)
         {
@@ -787,19 +795,20 @@ namespace Pulsar4X.Client.Rendering
             return new SDL.Rect { X = (int)Math.Floor(x0), Y = (int)Math.Floor(y0), W = (int)Math.Ceiling(x1 - x0), H = (int)Math.Ceiling(y1 - y0) };
         }
 
-        // The ship lines outside the box over the big sphere's upper half: four rectangles round it.
-        void DrawLinesOutside(Icon big, double r)
+        // The ship lines outside the box over the big sphere's occluded half: four rectangles round it.
+        void DrawLinesOutside(double cx, double cy, double r, bool behindIsUpper)
         {
             var renderer = _window.Renderer;
             var v = _camera.ViewPortSize;
-            double cx = big.ViewScreenPos.X, cy = big.ViewScreenPos.Y;
             double far = 4 * Math.Max(v.X, v.Y) + 10;
+            double boxTop = behindIsUpper ? cy - r : cy;
+            double boxBottom = behindIsUpper ? cy : cy + r;
             Span<SDL.Rect> rects = stackalloc SDL.Rect[]
             {
-                ClipBox(-far, -far, 2 * far + v.X, cy - r + far),
-                ClipBox(-far, cy, 2 * far + v.X, far + v.Y - cy),
-                ClipBox(-far, cy - r, cx - r + far, r),
-                ClipBox(cx + r, cy - r, far + v.X - cx - r, r),
+                ClipBox(-far, -far, 2 * far + v.X, boxTop + far),
+                ClipBox(-far, boxBottom, 2 * far + v.X, far + v.Y - boxBottom),
+                ClipBox(-far, boxTop, cx - r + far, r),
+                ClipBox(cx + r, boxTop, far + v.X - cx - r, r),
             };
             foreach (var rect in rects)
             {

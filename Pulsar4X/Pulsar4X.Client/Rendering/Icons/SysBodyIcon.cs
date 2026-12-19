@@ -51,6 +51,7 @@ namespace Pulsar4X.Client
 
         /// <summary>The body's true radius on screen last frame, pixels.</summary>
         public double TrueRadiusPx => _viewRadius;
+        public double WorldRadiusM => Distance.AuToMt(_bodyRadiusAU);
 
         public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
             : base(position)
@@ -160,7 +161,7 @@ namespace Pulsar4X.Client
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            _viewRadius = camera.ViewDistance(_bodyRadiusAU);
+            _viewRadius = camera.ViewDistanceAt(_bodyRadiusAU, WorldPosition_m);
             var bodyType = UserOrbitSettings.FromBodyKind(_bodyType);
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
