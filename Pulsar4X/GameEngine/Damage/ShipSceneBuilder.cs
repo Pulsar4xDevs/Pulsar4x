@@ -801,7 +801,9 @@ public static class ShipSceneBuilder
             shape = ComponentShapes.Default(component.ResourceCosts);
         // Job solar-mounts-layout-1219: a panel on the hull's spine is built as the wing it is (its span across the plan, its gimbal
         // to starboard of it), then stood upright on its root (Upright); its plan blocks are the thin strip it shows from above.
-        var wing = placement.OnSpine
+        // Job dorsal-ventral-sensors-1219: a sensor or scanner on the spine is built as it is, at its height on top of or under the hull.
+        bool fin = placement.OnSpine && SpineMounts.IsFin(ShipDesignLayout.CategoryOf(component));
+        var wing = fin
             ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.RectM.Length, placement.HeightM), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
             : placement;
         var (lengthM, widthM) = Envelope(wing);
@@ -844,7 +846,7 @@ public static class ShipSceneBuilder
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
             var solid = ZoneSolids.Of(wing, zone, forms[i], heights[i]);
-            if (placement.OnSpine)
+            if (fin)
                 solid = Upright(solid, placement);
             double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
                 : i == fallbackZone ? (double)component.MassPerUnit : 0;

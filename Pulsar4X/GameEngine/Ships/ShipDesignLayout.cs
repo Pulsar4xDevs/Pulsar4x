@@ -260,9 +260,19 @@ namespace Pulsar4X.Ships
                 AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
                 ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
                 SpansBeam = own?.Placement.SpansBeam ?? false,
+                Scanner = IsScanner(design, category),
                 BayDoors = own != null ? (own.Placement.SpansBeam ? Pulsar4X.Storage.ShuttlebayPack.Of(design)?.Doors() : null) ?? BayDoorsOf(own, length) : null,
             };
         }
+
+        /// <summary>
+        /// Job dorsal-ventral-sensors-1219: whether <paramref name="design"/> is a sensor or survey scanner, which the player may
+        /// mount dorsal or ventral when it is outside the armour (<see cref="LayoutSlotInput.Scanner"/>): a sensor receiver, or a
+        /// geological or gravitational surveyor. Fire control is targeting electronics inside the hull, not a scanner.
+        /// </summary>
+        public static bool IsScanner(ComponentDesign design, CoreCategory category)
+            => category == CoreCategory.Sensors
+               || category == CoreCategory.Other && (design.HasAttribute<Pulsar4X.GeoSurveys.GeoSurveyAtb>() || design.HasAttribute<Pulsar4X.JumpPoints.GravSurveyAtb>());
 
         /// <summary>
         /// The doors of <paramref name="shape"/>: its door zones (ids starting "bay-doors", on its port or starboard side), or, with
@@ -302,11 +312,15 @@ namespace Pulsar4X.Ships
         public static ShipLayout Solve(ShipDesign design, IReadOnlyList<LayoutSlotInput> slots, ShipLayout? previous)
         {
             var style = StyleFor(design);
+            // Job dorsal-ventral-sensors-1219: a scanner keeps the side of the hull it was mounted on (only while the slot holds
+            // the same part).
+            SpineMount SpineOf(LayoutSlotInput s, SlotPlacement p) => p.ComponentDesignId == s.ComponentDesignId ? p.Spine : SpineMount.None;
             var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
             {
-                { Pinned: true } p => s with { Pinned = true, SideMount = !p.OnSpine },
-                { Held: true } p => s with { Held = true, SideMount = !p.OnSpine },
+                { Pinned: true } p => s with { Pinned = true, SideMount = !p.OnSpine, Spine = SpineOf(s, p) },
+                { Held: true } p => s with { Held = true, SideMount = !p.OnSpine, Spine = SpineOf(s, p) },
                 { OnSpine: false } => s with { SideMount = true },
+                { } p => s with { Spine = SpineOf(s, p) },
                 _ => s,
             }).ToList();
             var hull = HullFor(design, style);
@@ -729,10 +743,13 @@ namespace Pulsar4X.Ships
         {
             var slot = design.Layout?.Find(slotId);
             var component = slot != null ? design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design : null;
-            if (slot == null || component == null || slot.OnSpine == spine || !LayoutRules.CanMountOnSpine(SlotInput(slotId, component, data)))
+            if (slot == null || component == null || slot.OnSpine == spine)
+                return false;
+            var input = SlotInput(slotId, component, data);
+            if (!LayoutRules.CanMountOnSpine(input) || !LayoutRules.SpineByDefault(input))
                 return false;
             var inputs = SlotInputs(design, data);
-            var ids = design.Layout!.Slots.Where(s => !s.OnSpine && inputs.Any(i => i.SlotId == s.SlotId && LayoutRules.CanMountOnSpine(i)))
+            var ids = design.Layout!.Slots.Where(s => !s.OnSpine && inputs.Any(i => i.SlotId == s.SlotId && LayoutRules.CanMountOnSpine(i) && LayoutRules.SpineByDefault(i)))
                 .Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
             string? twin = mirror ? MirrorTwinOf(design.Layout, slotId) : null;
             foreach (var id in new[] { slotId, twin }.OfType<string>())
@@ -745,6 +762,51 @@ namespace Pulsar4X.Ships
             design.SetSideMountSlots(ids, data);
             return true;
         }
+
+        /// <summary>
+        /// Job dorsal-ventral-sensors-1219: the Ship Designer's mount switch for a sensor or scanner. Slot <paramref name="slotId"/>
+        /// sits on top of the hull (<see cref="SpineMount.Dorsal"/>), under it (<see cref="SpineMount.Ventral"/>), or at its usual
+        /// mount (<see cref="SpineMount.None"/>). With <paramref name="mirror"/> its mirror twin (<see cref="MirrorTwinOf"/>) goes to
+        /// the other side of the hull (dorsal for ventral), so a pair stays balanced, or back to its usual mount with it. The other
+        /// scanners keep their mounts (<see cref="ShipDesign.SetSpineMountSlots"/>). False when the design has no layout, no such
+        /// slot, the slot is no scanner that may mount on the spine (a solar panel uses <see cref="MountOnSpine"/>), or it is mounted
+        /// that way already.
+        /// </summary>
+        public static bool SetSpineMount(ShipDesign design, string slotId, SpineMount mount, ModDataStore? data, bool mirror = true)
+        {
+            var slot = design.Layout?.Find(slotId);
+            var component = slot != null ? design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design : null;
+            if (slot == null || component == null || slot.Spine == mount)
+                return false;
+            var input = SlotInput(slotId, component, data);
+            if (!LayoutRules.CanMountOnSpine(input) || LayoutRules.SpineByDefault(input))
+                return false;
+            var mounts = design.Layout!.Slots.Where(s => s.OnSpine).ToDictionary(s => s.SlotId, s => s.Spine, StringComparer.Ordinal);
+            string? twin = mirror ? MirrorTwinOf(design.Layout, slotId) : null;
+            void Set(string id, SpineMount m)
+            {
+                if (m == SpineMount.None)
+                    mounts.Remove(id);
+                else
+                    mounts[id] = m;
+            }
+            Set(slotId, mount);
+            if (twin != null)
+                Set(twin, mount switch { SpineMount.Dorsal => SpineMount.Ventral, SpineMount.Ventral => SpineMount.Dorsal, _ => SpineMount.None });
+            design.SetSpineMountSlots(mounts, data);
+            return true;
+        }
+
+        /// <summary>
+        /// Job dorsal-ventral-sensors-1219: the mount after <paramref name="mount"/> in the designer's mount button for a scanner:
+        /// its usual mount, then dorsal, then ventral, then back.
+        /// </summary>
+        public static SpineMount NextScannerMount(SpineMount mount) => mount switch
+        {
+            SpineMount.None => SpineMount.Dorsal,
+            SpineMount.Dorsal => SpineMount.Ventral,
+            _ => SpineMount.None,
+        };
 
         /// <summary>
         /// The arrow-key nudge: slot <paramref name="slotId"/> moves by (<paramref name="dx"/>, <paramref name="dy"/>) metres and is

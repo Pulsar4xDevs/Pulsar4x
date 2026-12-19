@@ -550,6 +550,12 @@ namespace Pulsar4X.Client
                         .Where(s => !s.OnSpine && solarDesigns.Contains(s.ComponentDesignId))
                         .Select(s => s.SlotId)
                         .ToList();
+                    // Job dorsal-ventral-sensors-1219: the sensors and scanners mounted dorsal or ventral (always sent: empty puts
+                    // every one back at its usual mount).
+                    var spineMounted = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
+                        .Where(s => s.OnSpine && !solarDesigns.Contains(s.ComponentDesignId))
+                        .Select(s => new ShipSpineMount(s.SlotId, s.Spine == Pulsar4X.Ships.Layout.SpineMount.Ventral))
+                        .ToList();
                     string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign).Id;
                     // Always sent: rules with nothing set clear the design's overrides.
                     var layoutRules = _workingDesign?.LayoutStyleOverrides is { } overrides
@@ -569,7 +575,8 @@ namespace Pulsar4X.Client
                         pins,
                         layoutRules,
                         _workingDesign?.SupportMaterialId,
-                        sideMounted),
+                        sideMounted,
+                        spineMounted),
                         result =>
                         {
                             if (!result.Accepted)

@@ -141,15 +141,33 @@ public sealed class LayoutValidator
             var kind = LayoutRules.ClassifyKind(slotInput);
             // Job solar-mounts-layout-1219: a spine panel stands above or below the hull; it has no face of the plan. It must stand
             // over the hull and clear of it. (Overlaps at its height, arcs and doors are checked below.)
+            // Job dorsal-ventral-sensors-1219: so may a sensor or scanner, sitting on the hull's top or under its bottom; its clear
+            // arc is checked against the parts standing at its height.
             if (slot.OnSpine)
             {
                 string where = slot.Spine == SpineMount.Dorsal ? "Dorsal" : "Ventral";
+                string what = slotInput.Category == CoreCategory.Solar ? "solar panel" : slotInput.Scanner ? "scanner" : "part";
                 if (!LayoutRules.CanMountOnSpine(slotInput))
-                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel may mount dorsally or ventrally.");
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel or a sensor or scanner outside the armour may mount dorsally or ventrally.");
                 else if (SpineMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
-                    Report(LayoutIssueCode.BuriedSolar, slot.SlotId, $"{where} solar panel reaches into the hull.");
+                    Report(slotInput.Category switch
+                    {
+                        CoreCategory.Solar => LayoutIssueCode.BuriedSolar,
+                        CoreCategory.Sensors => LayoutIssueCode.BuriedSensor,
+                        _ => LayoutIssueCode.BuriedMount,
+                    }, slot.SlotId, $"{where} {what} reaches into the hull.");
                 if (!SpineMounts.OverHull(outline, rect))
-                    Report(LayoutIssueCode.OffTheHull, slot.SlotId, $"{where} solar panel's root is off the hull's end or side.");
+                    Report(LayoutIssueCode.OffTheHull, slot.SlotId, $"{where} {what}'s root is off the hull's end or side.");
+                var spineArc = LayoutRules.EffectiveArc(slotInput, kind, rect, LayoutRules.NaturalFace(slotInput), settings);
+                if (spineArc != null && LayoutRules.CanMountOnSpine(slotInput))
+                {
+                    var region = LayoutRules.ArcPolygon(rect, spineArc.Value, 0);
+                    var blockers = slots.Where(o => !string.Equals(o.SlotId, slot.SlotId, StringComparison.Ordinal) && o.SharesHeightWith(slot, distTol)
+                                                    && region.IntersectionArea(o.RectM) > areaTol)
+                        .Select(o => o.SlotId).ToList();
+                    if (blockers.Count > 0)
+                        Report(LayoutIssueCode.BlockedClearArc, slot.SlotId, $"{spineArc.Value.Direction} clear arc is blocked by {string.Join(", ", blockers)}.");
+                }
                 continue;
             }
             double inside = outline.IntersectionArea(rect);

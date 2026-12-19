@@ -819,7 +819,11 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para>
 /// <para><see cref="SideMountSlots"/> (job solar-mounts-layout-1219): the layout slot ids of the solar panels mounted on the plan's
 /// sides; every other solar panel stands upright on the hull's spine, dorsal or ventral (the default). Null keeps the design's
-/// mounts, else replaces them (empty puts every panel on the spine). A slot that is not a solar panel is refused.</para></summary>
+/// mounts, else replaces them (empty puts every panel on the spine). A slot that is not a solar panel is refused.</para>
+/// <para><see cref="SpineMountSlots"/> (job dorsal-ventral-sensors-1219): the sensors and scanners mounted on the hull's spine,
+/// each on top of the hull (dorsal) or under it (ventral); every other one keeps its usual mount (the default). Null keeps the
+/// design's mounts, else replaces them (empty puts every one back at its usual mount). A slot that is not a sensor or scanner
+/// outside the armour, or is named twice, is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -833,7 +837,11 @@ public sealed record SaveShipDesignCommand(
     IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
     ShipLayoutRules? LayoutOverrides = null,
     string? SupportMaterialId = null,
-    IReadOnlyList<string>? SideMountSlots = null) : GameCommand(TargetEntityId);
+    IReadOnlyList<string>? SideMountSlots = null,
+    IReadOnlyList<ShipSpineMount>? SpineMountSlots = null) : GameCommand(TargetEntityId);
+
+/// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner mounted on the hull's spine, under the hull when <see cref="Ventral"/>, else on top of it.</summary>
+public sealed record ShipSpineMount(string SlotId, bool Ventral);
 
 /// <summary>
 /// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from

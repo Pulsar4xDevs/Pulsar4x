@@ -23,6 +23,12 @@ namespace Pulsar4X.Ships.Layout;
 /// <para>A spine panel is left out of the armour contour, the supports (its own gimbal holds it) and the plan's sides: with its root
 /// over the armour outline it is above or below every side gun's arc and every side door. One the player moves out past the
 /// outline is reported (<see cref="LayoutIssueCode.OffTheHull"/>) and is checked against arcs and doors as any outer part.</para>
+/// <para>Job dorsal-ventral-sensors-1219: a sensor or survey scanner the player mounts dorsal or ventral
+/// (<see cref="LayoutSlotInput.Spine"/>) stands on the spine too, but as it is, not turned into a fin (<see cref="IsFin"/>): its
+/// own length along the ship, its own width across, its own height up, sitting on the hull's top (or hanging under its bottom)
+/// on the centreline, still looking where it looks. Its side is the player's; a dorsal and a ventral one of one design pair off
+/// at one spot. The scanners stand in a row of their own after the solar panels, centred half-way between amidships and the
+/// bow (<see cref="ScannerX"/>), and are placed as the panels are (over the hull, clear of the parts at their height).</para>
 /// </summary>
 public static class SpineMounts
 {
@@ -35,11 +41,30 @@ public static class SpineMounts
     /// <summary>The share of a spine panel's length at its middle that is its root, its gimbal (the solar array's middle fifth), which must stand over the hull.</summary>
     public const double RootShare = 0.2;
 
-    /// <summary>A spine panel's strip in the plan and its span: its own length along the ship, its own height (thickness) across, its own width up.</summary>
+    /// <summary>
+    /// A spine part's strip in the plan and its span: for a fin (<see cref="IsFin"/>) its own length along the ship, its own height
+    /// (thickness) across, its own width up; for a scanner its own length, width and height as they are.
+    /// </summary>
     public static (double Length, double Thickness, double Span) SizeOf(LayoutSlotInput input)
     {
         var (length, width, height) = LayoutRules.OwnSize(input);
-        return (length, height, width);
+        return IsFin(input.Category) ? (length, height, width) : (length, width, height);
+    }
+
+    /// <summary>
+    /// Job dorsal-ventral-sensors-1219: whether a spine part of <paramref name="category"/> stands as a fin, turned so its width
+    /// rises from the hull (a solar panel), rather than sitting on the hull as it is (a sensor or scanner).
+    /// </summary>
+    public static bool IsFin(CoreCategory category) => category == CoreCategory.Solar;
+
+    /// <summary>
+    /// Job dorsal-ventral-sensors-1219: where along the ship the dorsal and ventral scanners go by default: half-way between the
+    /// middle of the hull and its bow, forward where they see over the bow, clear of the engines.
+    /// </summary>
+    public static double ScannerX(ShipLayout layout)
+    {
+        var box = layout.ArmorOutlineM.Bounds;
+        return box.Centre.X + box.Length / 4;
     }
 
     /// <summary>
@@ -152,45 +177,75 @@ public static class SpineMounts
             free.Add(input);
         }
 
-        // Pairs of one design, in slot order: the first of each pair dorsal, the second ventral; an odd one dorsal.
-        var units = new List<(LayoutSlotInput Dorsal, LayoutSlotInput? Ventral)>();
+        // Pairs of one design, in slot order, a dorsal one and a ventral one at one spot. A solar panel's side is the layout's:
+        // the first of each two dorsal, the second ventral, an odd one dorsal. A scanner's is the player's; the dorsal and ventral
+        // ones of one design pair off in slot order and the rest stand alone.
+        var units = new List<(LayoutSlotInput? Dorsal, LayoutSlotInput? Ventral)>();
         foreach (var design in free.GroupBy(i => i.ComponentDesignId, StringComparer.Ordinal))
         {
             var members = design.ToList();
-            for (int k = 0; k < members.Count; k += 2)
-                units.Add((members[k], k + 1 < members.Count ? members[k + 1] : null));
+            var dorsals = members.Where((m, k) => LayoutRules.SpineByDefault(m) ? k % 2 == 0 : m.Spine != SpineMount.Ventral).ToList();
+            var ventrals = members.Except(dorsals).ToList();
+            for (int k = 0; k < Math.Max(dorsals.Count, ventrals.Count); k++)
+                units.Add((k < dorsals.Count ? dorsals[k] : null, k < ventrals.Count ? ventrals[k] : null));
         }
+        static LayoutSlotInput Lead((LayoutSlotInput? Dorsal, LayoutSlotInput? Ventral) u) => (u.Dorsal ?? u.Ventral)!;
         var outline = layout.ArmorOutlineM;
         var box = outline.Bounds;
-        double target = TargetX(layout, inputs);
-        units = units.OrderBy(u => u.Dorsal.SlotId, StringComparer.Ordinal).ToList();
-        // The row of them, fore to aft, centred on the target.
-        double cursor = target + (units.Sum(u => SizeOf(u.Dorsal).Length) + spacing * Math.Max(0, units.Count - 1)) / 2;
-        foreach (var (dorsal, ventral) in units)
-        {
-            var (length, _, _) = SizeOf(dorsal);
-            double start = cursor - length / 2;
-            cursor -= length + spacing;
-            List<SlotPlacement> At(double x) => ventral != null
-                ? new List<SlotPlacement> { Placement(dorsal, x, SpineMount.Dorsal, false), Placement(ventral, x, SpineMount.Ventral, false) }
-                : new List<SlotPlacement> { Placement(dorsal, x, SpineMount.Dorsal, false) };
-            // Clear of every part it would meet at its height: the other spine panels, and anything standing out above or below the hull.
-            bool Clear(List<SlotPlacement> unit) => unit.All(p => layout.Slots.Concat(placed).All(o =>
-                o.RectM.Expanded(spacing).OverlapArea(p.RectM) <= settings.AreaToleranceM2 || !p.SharesHeightWith(o)));
+        units = units.OrderBy(u => Lead(u).SlotId, StringComparer.Ordinal).ToList();
+        // The solar panels' row centred on the fuel tanks, then the scanners' row forward of amidships.
+        Row(units.Where(u => IsFin(Lead(u).Category)).ToList(), TargetX(layout, inputs));
+        Row(units.Where(u => !IsFin(Lead(u).Category)).ToList(), ScannerX(layout));
 
-            // Its spot in the row first, then aft and fore in steps, aft before fore at each distance, its middle along the hull.
-            var xs = new List<double> { start };
-            for (double d = StepM; d <= box.Length + Math.Abs(start - box.Centre.X) + 1e-9; d += StepM)
+        void Row(List<(LayoutSlotInput? Dorsal, LayoutSlotInput? Ventral)> row, double target)
+        {
+            // The row of them, fore to aft, centred on the target.
+            double cursor = target + (row.Sum(u => SizeOf(Lead(u)).Length) + spacing * Math.Max(0, row.Count - 1)) / 2;
+            foreach (var (dorsal, ventral) in row)
             {
-                if (start - d >= box.MinX - 1e-9)
-                    xs.Add(start - d);
-                if (start + d <= box.MaxX + 1e-9)
-                    xs.Add(start + d);
+                var (length, _, _) = SizeOf((dorsal ?? ventral)!);
+                double start = cursor - length / 2;
+                cursor -= length + spacing;
+                List<SlotPlacement> At(double x)
+                {
+                    var unit = new List<SlotPlacement>();
+                    if (dorsal != null)
+                        unit.Add(Placement(dorsal, x, SpineMount.Dorsal, false));
+                    if (ventral != null)
+                        unit.Add(Placement(ventral, x, SpineMount.Ventral, false));
+                    return unit;
+                }
+                // Clear of every part it would meet at its height: the other spine parts, and anything standing out above or below the hull.
+                bool Clear(List<SlotPlacement> unit) => unit.All(p => layout.Slots.Concat(placed).All(o =>
+                    o.RectM.Expanded(spacing).OverlapArea(p.RectM) <= settings.AreaToleranceM2 || !p.SharesHeightWith(o)));
+
+                // Its spot in the row first, then aft and fore in steps, aft before fore at each distance, its middle along the hull.
+                var xs = new List<double> { start };
+                for (double d = StepM; d <= box.Length + Math.Abs(start - box.Centre.X) + 1e-9; d += StepM)
+                {
+                    if (start - d >= box.MinX - 1e-9)
+                        xs.Add(start - d);
+                    if (start + d <= box.MaxX + 1e-9)
+                        xs.Add(start + d);
+                }
+                // A scanner's clear arc (its sensor's field of view) clear of the parts at its height too, where it can be.
+                bool ArcClear(List<SlotPlacement> unit) => unit.All(p =>
+                {
+                    var input = (p.Spine == SpineMount.Dorsal ? dorsal : ventral)!;
+                    var arc = IsFin(input.Category) ? null
+                        : LayoutRules.EffectiveArc(input, LayoutRules.ClassifyKind(input), p.RectM, LayoutRules.NaturalFace(input), settings);
+                    if (arc == null)
+                        return true;
+                    var region = LayoutRules.ArcPolygon(p.RectM, arc.Value);
+                    return layout.Slots.Concat(placed).All(o => !p.SharesHeightWith(o) || region.IntersectionArea(o.RectM) <= settings.AreaToleranceM2);
+                });
+                bool Rooted(List<SlotPlacement> unit) => unit.All(p => OverHull(outline, p.RectM));
+                var found = xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u) && ArcClear(u))
+                            ?? xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u))
+                            ?? xs.Select(At).FirstOrDefault(Clear)
+                            ?? At(start);
+                placed.AddRange(found);
             }
-            var unit = xs.Select(At).FirstOrDefault(u => Clear(u) && u.All(p => OverHull(outline, p.RectM)))
-                       ?? xs.Select(At).FirstOrDefault(Clear)
-                       ?? At(start);
-            placed.AddRange(unit);
         }
 
         return layout with { Slots = layout.Slots.Concat(placed).OrderBy(s => s.SlotId, StringComparer.Ordinal).ToList() };
