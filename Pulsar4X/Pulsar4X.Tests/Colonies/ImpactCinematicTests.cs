@@ -30,7 +30,7 @@ public class ImpactCinematicTests
 
     static ImpactCinematic Ellie()
     {
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var created = DoomImpactStart.Create();
         created.Game.Settings.EnforceSingleThread = true;
         var rock = created.System.GetAllDataBlobsOfType<DoomAsteroid.DoomsdayAsteroidDB>().Single().OwningEntity!;
         return DoomAsteroidStrike.Run(rock)!.Cinematic!;

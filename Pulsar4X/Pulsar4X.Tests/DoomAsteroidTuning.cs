@@ -111,7 +111,7 @@ public class DoomAsteroidTuning
         var ci = CultureInfo.InvariantCulture;
 
         // The scenario as it is: Ellie's speed, the Earth, its colony, the rock's PartMat.
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var created = DoomImpactStart.Create();
         var game = created.Game;
         var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
         var earth = created.Body;

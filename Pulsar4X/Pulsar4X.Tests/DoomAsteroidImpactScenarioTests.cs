@@ -25,7 +25,7 @@ public class DoomAsteroidImpactScenarioTests
     [Test]
     public void TheScenario_StartsDetected_AndPausesAtTheImpactAboutThreeDaysOut()
     {
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var created = DoomImpactStart.Create();
         var game = created.Game;
         var player = created.Faction;
         game.Settings.EnforceSingleThread = true;
@@ -66,7 +66,7 @@ public class DoomAsteroidImpactScenarioTests
     [Test]
     public void TheScenario_SetsEllie_FromItsData()
     {
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var created = DoomImpactStart.Create();
         var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
         double density = created.Game.StartingGameData.ParticleMaterials["rock"].Density;
         Assert.That(doom.RadiusM, Is.EqualTo(2750).Within(1e-6));
@@ -79,7 +79,7 @@ public class DoomAsteroidImpactScenarioTests
     [Test]
     public void TheScenario_HomeSensorsPickUpTheRockByItsReflection_InTheFirstHours()
     {
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var created = DoomImpactStart.Create();
         var game = created.Game;
         game.Settings.EnforceSingleThread = true;
         game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;

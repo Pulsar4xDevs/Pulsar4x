@@ -23,7 +23,7 @@ public class DoomAsteroidStrikeTests
 {
     static NewGameResult DoomScenario()
     {
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var created = DoomImpactStart.Create();
         created.Game.Settings.EnforceSingleThread = true;
         created.Game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
         created.Game.Damage.ResetEngines();

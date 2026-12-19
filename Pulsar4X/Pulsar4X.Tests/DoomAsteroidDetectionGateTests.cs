@@ -25,9 +25,12 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class DoomAsteroidDetectionGateTests
 {
-    static NewGameResult Start(string scenario)
+    static NewGameResult Start(string scenario) => Prepare(GameSetup.NewFromScenario("Data", scenario, 12345));
+
+    static NewGameResult Start(NewGameResult created) => Prepare(created);
+
+    static NewGameResult Prepare(NewGameResult created)
     {
-        var created = GameSetup.NewFromScenario("Data", scenario, 12345);
         var game = created.Game;
         game.Settings.EnforceSingleThread = true;
         game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
@@ -201,7 +204,7 @@ public class DoomAsteroidDetectionGateTests
     [Test]
     public void TheImpactTestStart_StartsDetected_WithTheRockOnTheMap()
     {
-        var created = Start("Pulsar4x.Scenario.DoomAsteroidImpact");
+        var created = DoomImpactStart.Create();
         var rock = Rock(created);
         Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().DetectedBy.ContainsKey(created.Faction.Id), Is.True);
         Assert.That(Alerts(created.Faction, rock), Is.EqualTo(1));

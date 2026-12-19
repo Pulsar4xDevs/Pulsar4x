@@ -26,7 +26,7 @@ public class ColonySiteTests
 {
     static NewGameResult DoomScenario(int seed = 12345)
     {
-        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", seed);
+        var created = DoomImpactStart.Create(seed);
         created.Game.Settings.EnforceSingleThread = true;
         created.Game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
         created.Game.Damage.ResetEngines();
