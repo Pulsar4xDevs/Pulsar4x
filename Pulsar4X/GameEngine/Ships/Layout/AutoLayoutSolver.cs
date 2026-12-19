@@ -50,16 +50,18 @@ public sealed class AutoLayoutSolver
         if (!(hull.DiameterM > 0))
             throw new ArgumentOutOfRangeException(nameof(hull), hull.DiameterM, "Hull diameter must be above zero.");
         // Job solar-mounts-layout-1219: solar panels stand on the hull's spine unless the player mounted them on a side, so the rest
-        // is laid out without them and they go on the spine after.
-        var spine = slots.Where(s => !s.SideMount && LayoutRules.CanMountOnSpine(s)).ToList();
+        // is laid out without them and they go on the spine after. Job dorsal-ventral-sensors-1219: so do the sensors and scanners
+        // the player mounted dorsal or ventral.
+        var spine = slots.Where(LayoutRules.StandsOnSpine).ToList();
         var rest = spine.Count == 0 ? slots : slots.Where(s => !spine.Contains(s)).ToList();
         // Designer overhaul (Q3): the style's own ends are always kept. A rounded nose is no longer swapped quietly for a plainer
         // one when it adds a layout error; the error shows, and the designer moves the part in the way (LayoutFix).
         var layout = new Run(Settings, rest, hull, style, previous, style.Ends).Execute();
         layout = SpineMounts.Place(layout, spine, slots, hull, style, style.ApplyTo(Settings), previous);
         // A hull too small to hold a panel's root anywhere (a probe shorter than its wings): that panel, and its twin, go on the
-        // sides instead, as they would have been before the spine was the default.
-        var homeless = spine.Where(s => !s.Pinned && !s.Held && !SpineMounts.OverHull(layout.ArmorOutlineM, layout.Find(s.SlotId)!.RectM))
+        // sides instead, as they would have been before the spine was the default. A scanner stays where the player mounted it
+        // (the validator reports it off the hull).
+        var homeless = spine.Where(s => LayoutRules.SpineByDefault(s) && !s.Pinned && !s.Held && !SpineMounts.OverHull(layout.ArmorOutlineM, layout.Find(s.SlotId)!.RectM))
             .Select(s => s.ComponentDesignId).ToHashSet(StringComparer.Ordinal);
         if (homeless.Count == 0)
             return layout;

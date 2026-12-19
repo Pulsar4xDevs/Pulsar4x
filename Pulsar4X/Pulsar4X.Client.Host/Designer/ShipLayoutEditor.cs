@@ -719,6 +719,30 @@ namespace Pulsar4X.Client
                                      "with a D badge just above the centreline, a ventral one a dashed strip with a V badge just below it.\n" +
                                      "Click to switch back and forth; its mirror twin follows (Shift: alone).");
             }
+            // Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour keeps its usual mount (the default), or sits on
+            // top of the hull (dorsal) or under it (ventral). The button steps through the three.
+            else if (CanMountScannerOnSpine(design, data, slot))
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Mount: " + ScannerMountName(slot.Spine) + "##spine"))
+                {
+                    var next = ShipDesignLayout.NextScannerMount(slot.Spine);
+                    bool done = ShipDesignLayout.SetSpineMount(design, slot.SlotId, next, data, mirror);
+                    moved |= done;
+                    SetStatus(next switch
+                    {
+                        SpineMount.Dorsal => "Mounted dorsal: on top of the hull, looking over the bow.",
+                        SpineMount.Ventral => "Mounted ventral: under the hull.",
+                        _ => "Mounted on its usual face of the hull.",
+                    }, done);
+                }
+                DesignerUiHooks.Item("mount-spine");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Sensor or scanner mount: on its usual face of the hull (Face, the default), on top of the hull\n" +
+                                     "on the centreline (Dorsal) or under it (Ventral). On the plan a dorsal one is a solid box with a D badge\n" +
+                                     "just above the centreline, a ventral one a dashed box with a V badge just below it.\n" +
+                                     "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).");
+            }
 
             // Turning (designer overhaul point 5, Q5): quarter turns for every part; free angles for outer parts only.
             bool outer = IsOuter(design, data, slot);
@@ -833,8 +857,29 @@ namespace Pulsar4X.Client
         static bool CanMountOnSpine(ShipDesign design, ModDataStore? data, SlotPlacement slot)
         {
             var component = ComponentOf(design, slot);
-            return component != null && LayoutRules.CanMountOnSpine(ShipDesignLayout.SlotInput(slot.SlotId, component, data));
+            if (component == null)
+                return false;
+            var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
+            return LayoutRules.CanMountOnSpine(input) && LayoutRules.SpineByDefault(input);
         }
+
+        /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour, which the player may mount dorsal or ventral.</summary>
+        static bool CanMountScannerOnSpine(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        {
+            var component = ComponentOf(design, slot);
+            if (component == null)
+                return false;
+            var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
+            return LayoutRules.CanMountOnSpine(input) && !LayoutRules.SpineByDefault(input);
+        }
+
+        /// <summary>Job dorsal-ventral-sensors-1219: a scanner's mount as the mount button names it.</summary>
+        static string ScannerMountName(SpineMount mount) => mount switch
+        {
+            SpineMount.Dorsal => "Dorsal",
+            SpineMount.Ventral => "Ventral",
+            _ => "Face",
+        };
 
         static readonly Vector4 PinColour = new(1f, 0.85f, 0.3f, 1f);
 
@@ -1339,6 +1384,23 @@ namespace Pulsar4X.Client
                 ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.OnSpine, data, mirror);
                 edited = true;
             }
+            if (CanMountScannerOnSpine(design, data, slot))
+            {
+                foreach (var mount in new[] { SpineMount.None, SpineMount.Dorsal, SpineMount.Ventral }.Where(m => m != slot.Spine))
+                {
+                    string label = mount switch
+                    {
+                        SpineMount.Dorsal => "Mount dorsal (on top of the hull)",
+                        SpineMount.Ventral => "Mount ventral (under the hull)",
+                        _ => "Mount on its usual face",
+                    };
+                    if (ImGui.MenuItem(label))
+                    {
+                        ShipDesignLayout.SetSpineMount(design, slot.SlotId, mount, data, mirror);
+                        edited = true;
+                    }
+                }
+            }
             DesignerUiHooks.Item("menu-spine");
             ImGui.EndPopup();
             return edited;
@@ -1359,8 +1421,10 @@ namespace Pulsar4X.Client
             {
                 bool dorsal = slot.Spine == SpineMount.Dorsal;
                 double root = Math.Abs(slot.ZM) - slot.HeightM / 2;
+                bool fin = component == null || SpineMounts.IsFin(category);
+                string how = fin ? (dorsal ? "dorsal, upright above" : "ventral, upright below") : (dorsal ? "dorsal, on top of" : "ventral, under");
                 ImGui.Text(FormattableString.Invariant(
-                    $"Mount: {(dorsal ? "dorsal, upright above" : "ventral, upright below")} the hull, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
+                    $"Mount: {how} the hull, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
             }
             ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout (click the pin to unpin)" : "Not pinned: Auto-Layout may move it");
             if (component != null)

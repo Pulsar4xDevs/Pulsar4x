@@ -349,7 +349,8 @@ namespace Pulsar4X.Ships
         /// <summary>
         /// Job solar-mounts-layout-1219: mounts the solar panels named in <paramref name="slotIds"/> on the plan's sides, and every
         /// other solar panel upright on the hull's spine, dorsal or ventral (<see cref="SlotPlacement.Spine"/>, the default); a slot
-        /// that may not mount on the spine (<see cref="LayoutRules.CanMountOnSpine"/>) stays as it is. A panel whose mount changes is
+        /// that may not mount on the spine (<see cref="LayoutRules.CanMountOnSpine"/>), or is no solar panel (a scanner goes through
+        /// <see cref="SetSpineMountSlots"/>), stays as it is. A panel whose mount changes is
         /// let go (unpinned, unheld) so it is placed afresh; then the design is laid out again round the other pins. Auto-Layout and
         /// Reset Pins keep the choice (<see cref="ShipDesignLayout.Solve"/>).
         /// </summary>
@@ -357,7 +358,7 @@ namespace Pulsar4X.Ships
         {
             var slots = ShipDesignLayout.SlotInputs(this, data);
             var layout = GetOrCreateLayout(data);
-            var mountable = slots.Where(LayoutRules.CanMountOnSpine).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            var mountable = slots.Where(s => LayoutRules.CanMountOnSpine(s) && LayoutRules.SpineByDefault(s)).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
             Layout = layout with
             {
                 Slots = layout.Slots.Select(s =>
@@ -366,6 +367,34 @@ namespace Pulsar4X.Ships
                         return s;
                     // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine.
                     return s with { Spine = s.OnSpine ? SpineMount.None : SpineMount.Dorsal, Pinned = false, Held = false };
+                }).ToList(),
+            };
+            Layout = ShipDesignLayout.Solve(this, slots, Layout);
+            return Layout;
+        }
+
+        /// <summary>
+        /// Job dorsal-ventral-sensors-1219: mounts each sensor or scanner named in <paramref name="mounts"/> on the hull's spine,
+        /// on top of the hull (<see cref="SpineMount.Dorsal"/>) or under it (<see cref="SpineMount.Ventral"/>), and every other
+        /// one at its usual mount (the default). A slot that is no scanner that may mount on the spine
+        /// (<see cref="LayoutRules.CanMountOnSpine"/>; solar panels go through <see cref="SetSideMountSlots"/>) stays as it is.
+        /// A scanner whose mount changes is let go (unpinned, unheld)
+        /// so it is placed afresh; then the design is laid out again round the other pins. Auto-Layout and Reset Pins keep the
+        /// choice (<see cref="ShipDesignLayout.Solve"/>).
+        /// </summary>
+        public ShipLayout SetSpineMountSlots(IReadOnlyDictionary<string, SpineMount> mounts, ModDataStore? data)
+        {
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            var layout = GetOrCreateLayout(data);
+            var mountable = slots.Where(s => LayoutRules.CanMountOnSpine(s) && !LayoutRules.SpineByDefault(s)).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            Layout = layout with
+            {
+                Slots = layout.Slots.Select(s =>
+                {
+                    var mount = mounts.TryGetValue(s.SlotId, out var m) ? m : SpineMount.None;
+                    if (!mountable.Contains(s.SlotId) || mount == s.Spine)
+                        return s;
+                    return s with { Spine = mount, Pinned = false, Held = false };
                 }).ToList(),
             };
             Layout = ShipDesignLayout.Solve(this, slots, Layout);

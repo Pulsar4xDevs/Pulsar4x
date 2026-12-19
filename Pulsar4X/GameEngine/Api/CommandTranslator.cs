@@ -3042,6 +3042,29 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
+            // Job dorsal-ventral-sensors-1219: spine mounts name sensors and scanners of the saved component list that may stand there.
+            if (save.SpineMountSlots != null)
+            {
+                var scanData = Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo);
+                var scannerSlots = new HashSet<string>(StringComparer.Ordinal);
+                for (int row = 0; row < components.Count; row++)
+                    for (int n = 0; n < components[row].count; n++)
+                    {
+                        string id = Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n);
+                        var input = Pulsar4X.Ships.ShipDesignLayout.SlotInput(id, components[row].design, scanData);
+                        if (Pulsar4X.Ships.Layout.LayoutRules.CanMountOnSpine(input) && !Pulsar4X.Ships.Layout.LayoutRules.SpineByDefault(input))
+                            scannerSlots.Add(id);
+                    }
+                var named = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var mount in save.SpineMountSlots)
+                {
+                    if (mount?.SlotId == null || !scannerSlots.Contains(mount.SlotId))
+                        return CommandResult.Reject($"Spine mount names slot {mount?.SlotId}, which is not a sensor or scanner of the design that may mount dorsal or ventral.");
+                    if (!named.Add(mount.SlotId))
+                        return CommandResult.Reject($"Spine mount names slot {mount.SlotId} twice.");
+                }
+            }
+
             // The design's own layout rules, checked on top of the style the design will have.
             Pulsar4X.Ships.Layout.LayoutStyle? overrides = null;
             if (save.LayoutOverrides != null)
@@ -3103,6 +3126,13 @@ namespace Pulsar4X.Engine.Api
                 if (save.SideMountSlots != null)
                 {
                     design.SetSideMountSlots(save.SideMountSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.Recalculate(factionInfo);
+                }
+                if (save.SpineMountSlots != null)
+                {
+                    design.SetSpineMountSlots(save.SpineMountSlots.ToDictionary(m => m.SlotId,
+                            m => m.Ventral ? Pulsar4X.Ships.Layout.SpineMount.Ventral : Pulsar4X.Ships.Layout.SpineMount.Dorsal, StringComparer.Ordinal),
+                        Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
                     design.Recalculate(factionInfo);
                 }
                 if (save.LayoutPins != null)

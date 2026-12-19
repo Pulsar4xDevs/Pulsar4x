@@ -41,13 +41,15 @@ namespace Pulsar4X.Ships
                     continue;
                 var mount = LayoutRules.ClassifyKind(input);
                 // A ventral solar panel (job solar-mounts-layout-1219) hangs under the hull, hidden in the top-down drawing; a dorsal
-                // one shows from above as the thin strip it is edge-on.
+                // one shows from above as the thin strip it is edge-on. So for a ventral sensor or scanner, under the hull, and a
+                // dorsal one, on top of it.
                 if (mount == LayoutMountKind.Internal || slot.Spine == SpineMount.Ventral)
                     continue;
                 var kind = KindOf(input.Category);
                 var spec = ShipDesignLayout.ShapeOf(component, data);
                 var aft = ZonePlacement.Turn(slot, -1, 0);
-                if (mount == LayoutMountKind.Straddle)
+                // A dorsal sensor or scanner (job dorsal-ventral-sensors-1219) sits wholly on top of the hull: all of it shows.
+                if (mount == LayoutMountKind.Straddle && !slot.OnSpine)
                 {
                     var face = LayoutRules.FaceOf(slot.RectM, layout.ArmorOutlineM);
                     double cut = ArmorCut(layout.ArmorOutlineM, slot.RectM, face);
