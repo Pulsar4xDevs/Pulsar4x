@@ -88,6 +88,15 @@ namespace Pulsar4X.Client
         private readonly Dictionary<int, int> goodsAmounts = new();
         private readonly Dictionary<int, int> loadAmounts = new();
         private readonly Dictionary<int, int> unloadAmounts = new();
+        // Move goods cargo picker 1220: each picker's search, category and in-stock filter.
+        private readonly CargoPickFilter goodsFilter = new();
+        private readonly CargoPickFilter loadFilter = new();
+        private readonly CargoPickFilter unloadFilter = new();
+        // Move goods trip cost: the hull's previews to the source and to the destination, priced once per ship and pair
+        // (and again on "Re-price"), never every frame.
+        private (int Ship, int Source, int Dest) goodsTripKey = (-1, -1, -1);
+        private TripPreview? goodsTripToSource;
+        private TripPreview? goodsTripToDest;
         private double plotAltitudeM;
         private int tripTargetId = -1;
         private string? moveReject;
@@ -1417,7 +1426,7 @@ namespace Pulsar4X.Client
                             DisplayBootstrapFleet(galaxy, candidates, selectedFleet!, selectedBand);
                         break;
                     case IssueOrderType.LoadGoods:
-                        DisplayLoadGoods(candidates, commanded.Value);
+                        DisplayLoadGoods(galaxy, candidates, commanded.Value);
                         break;
                     case IssueOrderType.UnloadGoods:
                         DisplayUnloadGoods(galaxy, candidates, commanded.Value);
@@ -2218,7 +2227,8 @@ namespace Pulsar4X.Client
                 ImGui.Text("Nothing in the warehouse.");
                 return;
             }
-            DrawPileAmounts(goodsAmounts, piles);
+            var goodsRows = MoveGoodsCargoUi.Rows(source.GetView<CargoStorageView>());
+            DrawPileAmounts("goods", goodsFilter, goodsAmounts, goodsRows, "move");
 
             // Drop-pod ship orders 1219: the ship (a fleet: its flagship) says which colonies only drop pods reach.
             var hull = SubjectEntity(galaxy);
@@ -2241,6 +2251,11 @@ namespace Pulsar4X.Client
             }
             if(DisplayPackInDropPods(ref goodsPack, goodsAmounts, piles, NameOf(source)))
                 goodsPackByHand = goodsPack;
+
+            // Move goods cargo picker 1220: what the queued cargo weighs and fills, and what it does to the hull's Δv.
+            var totals = MoveGoodsCargoUi.Totals(goodsRows, goodsAmounts, goodsPack);
+            DrawCargoTotals(totals, hull, orderShip == null ? "flagship" : "ship");
+            DrawGoodsDeltaV(galaxy, totals, hull, source, dest);
 
             if(!ImGui.Button("Move goods"))
                 return;
@@ -2948,7 +2963,7 @@ namespace Pulsar4X.Client
             return label;
         }
 
-        private void DisplayLoadGoods(IEnumerable<EntitySnapshot> candidates, int shipId)
+        private void DisplayLoadGoods(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int shipId)
         {
             ImGui.TextWrapped("Load from a colony in cargo range. Goods that do not fit stay behind.");
             var colonies = OwnedWarehouses(candidates).Where(InCargoRange).ToList();
@@ -2979,8 +2994,13 @@ namespace Pulsar4X.Client
                 ImGui.Text("Nothing in the warehouse.");
                 return;
             }
-            DrawPileAmounts(loadAmounts, piles);
+            var loadRows = MoveGoodsCargoUi.Rows(source.GetView<CargoStorageView>());
+            DrawPileAmounts("load", loadFilter, loadAmounts, loadRows, "load");
             DisplayPackInDropPods(ref loadPack, loadAmounts, piles, NameOf(source));
+            var loadHull = SubjectEntity(galaxy);
+            var loadTotals = MoveGoodsCargoUi.Totals(loadRows, loadAmounts, loadPack);
+            DrawCargoTotals(loadTotals, loadHull, "ship");
+            DrawDeltaVWithCargo(loadTotals.MassKg, loadHull);
             if(!ImGui.Button("Load"))
                 return;
             var items = Chosen(loadAmounts, piles);
@@ -3024,7 +3044,7 @@ namespace Pulsar4X.Client
                 ImGui.Text("Nothing aboard.");
                 return;
             }
-            DrawPileAmounts(unloadAmounts, piles);
+            DrawPileAmounts("unload", unloadFilter, unloadAmounts, MoveGoodsCargoUi.Rows(ship.GetView<CargoStorageView>()), "unload");
             if(!ImGui.Button("Unload"))
                 return;
             var items = Chosen(unloadAmounts, piles);
@@ -3098,42 +3118,292 @@ namespace Pulsar4X.Client
                 amounts.Remove(id);
         }
 
-        static void DrawPileAmounts(Dictionary<int, int> amounts, List<CargoItemView> piles)
+        /// <summary>
+        /// Move goods cargo picker 1220: the cargo picker Move goods, Load and Unload share. A filter bar (name search, category,
+        /// in stock only), a "Queued to ..." table of the lines with an amount (typed, -/+, All, remove), and a bounded, scrolling
+        /// table of the lines the filter keeps (queued ones always stay). Amounts are clamped to 0..stock; a line with no stock has
+        /// no controls.
+        /// </summary>
+        static void DrawPileAmounts(string id, CargoPickFilter filter, Dictionary<int, int> amounts, List<CargoPickRow> rows, string verb)
         {
-            if(ImGui.SmallButton("All###piles-all"))
-            {
-                foreach(var item in piles)
-                    amounts[item.Id] = item.Units > int.MaxValue ? int.MaxValue : (int)item.Units;
-            }
-            ImGui.SameLine();
-            if(ImGui.SmallButton("None###piles-none"))
-            {
-                foreach(var item in piles)
-                    amounts[item.Id] = 0;
-            }
-            ImGui.SameLine();
-            ImGui.Text("Amounts start at zero.");
+            ImGui.PushID("cargo-picker-" + id);
 
-            foreach(var item in piles)
+            // Filter bar.
+            ImGui.SetNextItemWidth(170);
+            ImGui.InputTextWithHint("##search", "Search cargo...", ref filter.Search, 64);
+            ImGui.SameLine();
+            var categories = MoveGoodsCargoUi.Categories(rows);
+            string shownCategory = string.IsNullOrEmpty(filter.Category) ? MoveGoodsCargoUi.AllCategories : filter.Category;
+            ImGui.SetNextItemWidth(150);
+            if(ImGui.BeginCombo("##category", shownCategory))
             {
-                if(!amounts.TryGetValue(item.Id, out var amount))
-                    continue;
-                int cap = item.Units > int.MaxValue ? int.MaxValue : (int)item.Units;
-                ImGui.Text(item.Name);
+                foreach(var category in categories)
+                {
+                    if(ImGui.Selectable(category, string.Equals(category, shownCategory, StringComparison.OrdinalIgnoreCase)))
+                        filter.Category = category == MoveGoodsCargoUi.AllCategories ? "" : category;
+                }
+                ImGui.EndCombo();
+            }
+            ImGui.SameLine();
+            ImGui.Checkbox("In stock only", ref filter.InStockOnly);
+
+            var visible = MoveGoodsCargoUi.Visible(rows, filter, amounts);
+            var queued = MoveGoodsCargoUi.Queued(rows, amounts);
+
+            // Queued section: what goes, clearly apart from what is on offer.
+            ImGui.Spacing();
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+            ImGui.Text($"Queued to {verb} ({queued.Count})");
+            ImGui.PopStyleColor();
+            if(queued.Count > 0)
+            {
                 ImGui.SameLine();
-                ImGui.Text(Stringify.Quantity(item.Units));
-                ImGui.SetNextItemWidth(120);
-                ImGui.InputInt("###pile-" + item.Id, ref amount);
+                if(ImGui.SmallButton("Clear all"))
+                {
+                    foreach(var row in queued)
+                        amounts[row.Id] = 0;
+                }
+                if(ImGui.BeginTable("queued", 5, Styles.TableFlags | ImGuiTableFlags.BordersOuter))
+                {
+                    ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.None, 0.40f);
+                    ImGui.TableSetupColumn("Amount", ImGuiTableColumnFlags.None, 0.20f);
+                    ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.15f);
+                    ImGui.TableSetupColumn("Volume", ImGuiTableColumnFlags.None, 0.15f);
+                    ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 30);
+                    ImGui.TableHeadersRow();
+                    foreach(var row in queued)
+                    {
+                        int amount = amounts[row.Id];
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn();
+                        ImGui.Text(row.Name);
+                        ImGui.TableNextColumn();
+                        ImGui.SetNextItemWidth(-1);
+                        int step = MoveGoodsCargoUi.Step(row.Units);
+                        ImGui.InputInt("##q-" + row.Id, ref amount, step, step * 10);
+                        if(ImGui.IsItemHovered())
+                            ImGui.SetTooltip($"{Stringify.Quantity(amount)} of {Stringify.Quantity(row.Units)} in stock. The +/- buttons step by {step}.");
+                        ImGui.TableNextColumn();
+                        ImGui.Text(Stringify.Mass(Math.Max(0, amount) * row.MassPerUnitKg));
+                        ImGui.TableNextColumn();
+                        ImGui.Text(Stringify.Volume(Math.Max(0, amount) * row.VolumePerUnit));
+                        ImGui.TableNextColumn();
+                        if(ImGui.SmallButton("x##q-x-" + row.Id))
+                            amount = 0;
+                        if(ImGui.IsItemHovered())
+                            ImGui.SetTooltip("Take " + row.Name + " off the list.");
+                        amounts[row.Id] = MoveGoodsCargoUi.Clamp(amount, row.Units);
+                    }
+                    ImGui.EndTable();
+                }
+            }
+            else
+                ImGui.TextDisabled($"Nothing queued yet: set an amount below, or All.");
+
+            // Available section.
+            ImGui.Spacing();
+            ImGui.Text($"Available ({visible.Count} of {rows.Count})");
+            ImGui.SameLine();
+            if(ImGui.SmallButton("All shown"))
+            {
+                foreach(var row in visible)
+                {
+                    if(amounts.ContainsKey(row.Id))
+                        amounts[row.Id] = MoveGoodsCargoUi.Clamp(row.Units, row.Units);
+                }
+            }
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip("Queue the whole stock of every line the filter shows.");
+            ImGui.SameLine();
+            if(ImGui.SmallButton("None"))
+            {
+                foreach(var key in amounts.Keys.ToList())
+                    amounts[key] = 0;
+            }
+            int hidden = MoveGoodsCargoUi.HiddenQueued(rows, filter, amounts);
+            if(hidden > 0)
+            {
                 ImGui.SameLine();
-                if(ImGui.SmallButton("All###pile-all-" + item.Id))
-                    amount = cap;
-                if(amount < 0)
-                    amount = 0;
-                if(amount > cap)
-                    amount = cap;
-                amounts[item.Id] = amount;
+                ImGui.TextDisabled($"({hidden} queued shown outside the filter)");
+            }
+
+            if(visible.Count == 0)
+            {
+                ImGui.TextDisabled(rows.Count == 0 ? "No cargo." : "Nothing matches the filter.");
+                ImGui.PopID();
+                return;
+            }
+
+            float rowHeight = ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y;
+            float height = Math.Min((visible.Count + 1) * rowHeight + 6, 12 * rowHeight);
+            if(ImGui.BeginTable("available", 4, Styles.TableFlags | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.ScrollY,
+                   new Vector2(0, height)))
+            {
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.None, 0.42f);
+                ImGui.TableSetupColumn("In stock", ImGuiTableColumnFlags.None, 0.18f);
+                ImGui.TableSetupColumn(char.ToUpperInvariant(verb[0]) + verb[1..], ImGuiTableColumnFlags.None, 0.28f);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 34);
+                ImGui.TableHeadersRow();
+                foreach(var row in visible)
+                {
+                    ImGui.TableNextRow();
+                    bool live = amounts.TryGetValue(row.Id, out var amount);
+                    bool isQueued = live && amount > 0;
+                    if(isQueued)
+                        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(new Vector4(0.2f, 0.45f, 0.2f, 0.45f)));
+                    ImGui.TableNextColumn();
+                    if(row.Units <= 0)
+                        ImGui.TextDisabled(row.Name);
+                    else if(isQueued)
+                        ImGui.TextColored(Styles.HighlightColor, row.Name);
+                    else
+                        ImGui.Text(row.Name);
+                    if(ImGui.IsItemHovered())
+                        ImGui.SetTooltip($"{row.Name}\n{row.ItemKind} ({row.TypeName})\n{Stringify.Mass(row.MassPerUnitKg)} and {Stringify.Volume(row.VolumePerUnit)} a unit");
+                    ImGui.TableNextColumn();
+                    if(row.Units <= 0)
+                        ImGui.TextDisabled("0");
+                    else
+                        ImGui.Text(Stringify.Quantity(row.Units));
+                    ImGui.TableNextColumn();
+                    if(!live)
+                    {
+                        ImGui.TextDisabled("-");
+                        ImGui.TableNextColumn();
+                        continue;
+                    }
+                    int step = MoveGoodsCargoUi.Step(row.Units);
+                    ImGui.SetNextItemWidth(-1);
+                    ImGui.InputInt("##a-" + row.Id, ref amount, step, step * 10);
+                    ImGui.TableNextColumn();
+                    if(ImGui.SmallButton("All##a-all-" + row.Id))
+                        amount = MoveGoodsCargoUi.Clamp(row.Units, row.Units);
+                    amounts[row.Id] = MoveGoodsCargoUi.Clamp(amount, row.Units);
+                }
+                ImGui.EndTable();
+            }
+            ImGui.PopID();
+        }
+
+        /// <summary>
+        /// Move goods cargo picker 1220: the queued cargo's mass and volume against the hull's free hold space, per store type, with
+        /// a red line for each store it overfills. <paramref name="hullWord"/> names the hull ("ship" or "flagship").
+        /// </summary>
+        static void DrawCargoTotals(CargoTotals totals, EntitySnapshot? hull, string hullWord)
+        {
+            if(totals.ByStore.Count == 0)
+                return;
+            string shells = totals.ShellKg > 0 ? $" (incl. {Stringify.Mass(totals.ShellKg)} of drop-pod shells)" : "";
+            ImGui.TextWrapped($"Queued: {Stringify.Mass(totals.MassKg)}{shells}, {Stringify.Volume(totals.VolumeM3)}.");
+            var storage = hull?.GetView<CargoStorageView>();
+            if(storage == null)
+            {
+                ImGui.TextDisabled($"The {hullWord}'s hold is not known here.");
+                return;
+            }
+            foreach(var fit in MoveGoodsCargoUi.Fits(totals, storage))
+            {
+                string line = fit.MaxVolume <= 0
+                    ? $"{fit.TypeName}: the {hullWord} has no {fit.TypeName} hold for {Stringify.Volume(fit.AddedVolume)}."
+                    : $"{fit.TypeName} hold: +{Stringify.Volume(fit.AddedVolume)}, {Stringify.Volume(Math.Max(0, fit.RemainingVolume))} left of "
+                      + $"{Stringify.Volume(fit.FreeVolume)} free ({Stringify.Volume(fit.MaxVolume)} total).";
+                if(fit.Over)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                    ImGui.TextWrapped(line + (fit.MaxVolume > 0 ? $" Over by {Stringify.Volume(-fit.RemainingVolume)}: the rest stays behind." : ""));
+                    ImGui.PopStyleColor();
+                }
+                else
+                    ImGui.TextWrapped(line);
             }
         }
+
+        /// <summary>Move goods cargo picker 1220: the hull's Δv now and with <paramref name="addedKg"/> aboard; n/a without a reaction drive.</summary>
+        static bool DrawDeltaVWithCargo(double addedKg, EntitySnapshot? hull)
+        {
+            var thrust = hull?.GetView<ThrustView>();
+            double mass = hull?.GetView<MassVolumeView>()?.MassKg ?? 0;
+            if(thrust == null || !(thrust.ExhaustVelocityMps > 0) || !(mass > 0))
+            {
+                ImGui.TextDisabled(hull?.HasView<WarpAbilityView>() == true ? "Δv: n/a (warp drive only)" : "Δv: n/a (no reaction drive)");
+                return false;
+            }
+            double with = MoveGoodsCargoUi.DeltaVWithCargo(thrust.DeltaVMps, thrust.ExhaustVelocityMps, mass, thrust.TotalFuelKg, addedKg);
+            ImGui.Text($"Δv {Stringify.Velocity(thrust.DeltaVMps)} now, {Stringify.Velocity(with)} with this cargo aboard".Replace("%", "%%"));
+            return true;
+        }
+
+        /// <summary>
+        /// Move goods cargo picker 1220: Δv now and with the cargo, and the trip cost from the hull's move previews (to the source,
+        /// then to the destination), priced once per hull and pair. Red when the cargo leaves less Δv than the loaded leg needs.
+        /// </summary>
+        void DrawGoodsDeltaV(IClientGalaxy galaxy, CargoTotals totals, EntitySnapshot? hull, EntitySnapshot source, EntitySnapshot dest)
+        {
+            if(!DrawDeltaVWithCargo(totals.MassKg, hull) || hull == null)
+                return;
+            var client = _uiState.GameClient;
+            if(client == null)
+                return;
+            var thrust = hull.GetView<ThrustView>()!;
+            double mass = hull.GetView<MassVolumeView>()!.MassKg;
+
+            var key = (hull.Id, source.Id, dest.Id);
+            bool reprice = ImGui.SmallButton("Re-price trip##goods-reprice");
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip("The trip is priced once for this ship and pair of colonies. Price it again from where the ship is now.");
+            if(reprice || goodsTripKey != key)
+            {
+                goodsTripKey = key;
+                // A ship already at the source flies the empty leg for nothing.
+                bool atSource = orderShip != null && orderShip.ColoniesInCargoRange.Contains(source.Id);
+                goodsTripToSource = atSource ? null : client.PreviewMove(hull.Id, BodyOf(source));
+                goodsTripToDest = client.PreviewMove(hull.Id, BodyOf(dest));
+            }
+
+            double leg1 = 0;
+            string sourceLine;
+            if(goodsTripToSource == null)
+                sourceLine = $"already at {NameOf(source)}";
+            else if(goodsTripToSource.Feasible)
+            {
+                leg1 = goodsTripToSource.DeltaV;
+                sourceLine = $"{Stringify.Velocity(leg1)} to {NameOf(source)} ({goodsTripToSource.Mode})";
+            }
+            else
+                sourceLine = $"to {NameOf(source)}: not priced ({goodsTripToSource.Reason})";
+
+            ImGui.SameLine();
+            ImGui.TextWrapped(("Trip: " + sourceLine).Replace("%", "%%"));
+            var toDest = goodsTripToDest;
+            if(toDest == null || !toDest.Feasible || toDest.DeltaV <= 0 && toDest.Mode != "Warp")
+            {
+                ImGui.TextDisabled(("Loaded leg to " + NameOf(dest) + ": not priced" + (toDest == null || toDest.Feasible ? "." : " (" + toDest.Reason + ")."))
+                    .Replace("%", "%%"));
+                return;
+            }
+            if(toDest.Mode == "Warp")
+            {
+                ImGui.TextWrapped($"Loaded leg to {NameOf(dest)} by warp: no Δv needed.");
+                return;
+            }
+            double leg2 = toDest.DeltaV;
+            double left = MoveGoodsCargoUi.DeltaVWithCargoAfterLeg(thrust.DeltaVMps, thrust.ExhaustVelocityMps, mass, thrust.TotalFuelKg, leg1, totals.MassKg);
+            string estimate = goodsTripToSource == null ? "" : " (estimate: priced from where the ship is now)";
+            string text = $"Loaded leg to {NameOf(dest)}: {Stringify.Velocity(leg2)}{estimate}; Δv left at {NameOf(source)} with the cargo: {Stringify.Velocity(left)}.";
+            if(left < leg2 || thrust.DeltaVMps < leg1)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+                ImGui.TextWrapped((text + " Not enough Δv for this trip with this cargo: take less, or refuel first.").Replace("%", "%%"));
+                ImGui.PopStyleColor();
+            }
+            else
+                ImGui.TextWrapped(text.Replace("%", "%%"));
+        }
+
+        /// <summary>The body a colony sits on (its planet), the target a move preview prices; the colony itself when unknown.</summary>
+        static int BodyOf(EntitySnapshot colony)
+            => colony.GetView<ColonyView>()?.PlanetEntityId is int planet ? planet : colony.Id;
 
         static List<CargoTransferItem> Chosen(Dictionary<int, int> amounts, List<CargoItemView> piles)
         {
