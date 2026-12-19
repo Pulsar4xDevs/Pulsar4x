@@ -65,15 +65,34 @@ public static class WarehouseStockFilter
         return names.ToList();
     }
 
+    /// <summary>
+    /// A row is in stock when it holds at least one unit. Queued units are incoming, not stock,
+    /// so a row with Stock 0 and Queued above 0 is not in stock.
+    /// </summary>
+    public static bool InStock(WarehouseStockRow row) => row.Stock > 0;
+
     /// <summary>Rows that pass the name search and whose producing sector is <paramref name="sector"/> (blank keeps all), in order.</summary>
     public static IReadOnlyList<WarehouseStockRow> ApplySector(
         IEnumerable<WarehouseStockRow>? rows,
         string? search,
         string? sector,
         IReadOnlyDictionary<string, string>? producers)
+        => ApplySector(rows, search, sector, producers, onlyInStock: false);
+
+    /// <summary>
+    /// As <see cref="ApplySector(IEnumerable{WarehouseStockRow}?, string?, string?, IReadOnlyDictionary{string, string}?)"/>,
+    /// and when <paramref name="onlyInStock"/> is set, also drops rows that are not <see cref="InStock"/>.
+    /// </summary>
+    public static IReadOnlyList<WarehouseStockRow> ApplySector(
+        IEnumerable<WarehouseStockRow>? rows,
+        string? search,
+        string? sector,
+        IReadOnlyDictionary<string, string>? producers,
+        bool onlyInStock)
     {
         var source = rows ?? Array.Empty<WarehouseStockRow>();
-        return source.Where(row => NameMatches(row.Name, search)
+        return source.Where(row => (!onlyInStock || InStock(row))
+                                   && NameMatches(row.Name, search)
                                    && (string.IsNullOrWhiteSpace(sector)
                                        || string.Equals(WarehouseSectors.SectorOf(row, producers), sector, StringComparison.OrdinalIgnoreCase)))
             .ToList();
