@@ -853,6 +853,193 @@ public class PassengerTransportTests
     }
 
     /// <summary>
+    /// Third-party carrier: Settlers (Home) send people to Rivals (Dest), and a ship of a third faction that
+    /// never owned the species carries them. Both colonies are the other factions'. Trade is mutual all round.
+    /// </summary>
+    static (Entity Carrier, FactionInfoDB CarrierInfo) ThirdPartyCarrier(Scene scene, bool grantCarrier = true)
+    {
+        scene.Dest.FactionOwnerID = scene.Other.Id;
+        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
+        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
+        FactionStanceRules.SetGrant(rival, scene.Faction.Id, FactionGrants.Trade, true);
+
+        var carrier = FactionFactory.CreateFaction(scene.Game, "Carriers");
+        var carrierInfo = carrier.GetDataBlob<FactionInfoDB>();
+        if (grantCarrier)
+            GrantCarrier(scene, carrier);
+        scene.Ship.FactionOwnerID = carrier.Id;
+        return (carrier, carrierInfo);
+    }
+
+    static void GrantCarrier(Scene scene, Entity carrier)
+    {
+        var carrierInfo = carrier.GetDataBlob<FactionInfoDB>();
+        foreach (var party in new[] { scene.Faction, scene.Other })
+        {
+            var partyInfo = party.GetDataBlob<FactionInfoDB>();
+            FactionStanceRules.SetGrant(carrierInfo, party.Id, FactionGrants.Trade, true);
+            FactionStanceRules.SetGrant(partyInfo, carrier.Id, FactionGrants.Trade, true);
+        }
+    }
+
+    /// <summary>
+    /// Fly a Trade goal (what the trade UI's accept button issues) from Home to Dest with the scene ship,
+    /// running every market exchange it asks for. Returns the funds the carrier earned.
+    /// </summary>
+    static decimal RunThirdPartyTrade(Scene scene, FactionInfoDB carrierInfo, string peopleId)
+    {
+        var goal = new Goal(GoalType.Trade)
+        {
+            CargoId = peopleId,
+            SourceEntityId = scene.Home.Id,
+            DestEntityId = scene.Dest.Id,
+        };
+
+        scene.AtHome();
+        var load = new TradePlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
+        Assert.That(load.Message, Is.Not.EqualTo("listing gone"));
+        Assert.That(load.Status, Is.EqualTo(GoalStatus.Active), load.Message ?? "pickup leg should be active");
+        var buys = load.Actions.OfType<MarketExchangeAction>().ToList();
+        Assert.That(buys, Has.Count.EqualTo(1), "the carrier is told to board people at the origin");
+        Assert.That(buys[0].Side, Is.EqualTo(MarketSide.BuyFromMarket));
+        foreach (var action in buys)
+        {
+            Run(scene, action);
+            Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
+        }
+
+        decimal before = carrierInfo.Money.GetCurrentFunds();
+        scene.AtDest();
+        var deliver = new TradePlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
+        Assert.That(deliver.Message, Is.Not.EqualTo("listing gone"));
+        Assert.That(deliver.Status, Is.EqualTo(GoalStatus.Active), deliver.Message ?? "delivery leg should be active");
+        var sells = deliver.Actions.OfType<MarketExchangeAction>().ToList();
+        Assert.That(sells, Has.Count.EqualTo(1), "the carrier is told to land people at the destination");
+        Assert.That(sells[0].Side, Is.EqualTo(MarketSide.SellToMarket));
+        foreach (var action in sells)
+        {
+            Run(scene, action);
+            Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
+        }
+        return carrierInfo.Money.GetCurrentFunds() - before;
+    }
+
+    [Test]
+    public void ThirdPartyCarrier_AcceptsAndCarriesAMigrationBetweenTwoOtherFactions()
+    {
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
+        var (carrier, carrierInfo) = ThirdPartyCarrier(scene);
+        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        string peopleId = scene.People.UniqueID;
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False, "the carrier starts not knowing the species");
+
+        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+
+        Assert.That(MarketBook.TryGet(scene.Home, peopleId, out var leaving), Is.True);
+        Assert.That(leaving.Relocation, Is.True);
+        Assert.That(MarketBook.TryGet(scene.Dest, peopleId, out var accepting), Is.True);
+        Assert.That(accepting.Relocation, Is.True);
+        // Origin and destination species tracking still happens, and the carrier now resolves the id too.
+        Assert.That(scene.Faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.Contains(peopleId), Is.True);
+        Assert.That(rival.Data.CargoGoods.Contains(peopleId), Is.True);
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.True,
+            "the listing pass registers the species with a carrier that trades with both ends");
+        Assert.That(carrierInfo.Species, Does.Not.Contain(scene.Species), "a cargo definition is not species ownership");
+        Assert.That(rival.Species, Does.Not.Contain(scene.Species));
+
+        decimal earned = RunThirdPartyTrade(scene, carrierInfo, peopleId);
+
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0), "everyone aboard landed");
+        Assert.That(scene.Population(scene.Home), Is.EqualTo(1100));
+        Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
+        Assert.That(scene.SpeciesAt(scene.Dest), Is.EqualTo(scene.Species.Id), "the species is kept at the destination");
+        Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest), Is.EqualTo(1200), "nobody is created or lost");
+        Assert.That(earned, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * 100), "the carrier is paid the fare on delivery");
+        Assert.That(rival.Money.GetCurrentFunds(), Is.EqualTo(0), "the destination is not charged");
+        Assert.That(carrierInfo.Species, Does.Not.Contain(scene.Species));
+        Assert.That(scene.Ship.FactionOwnerID, Is.EqualTo(carrier.Id));
+    }
+
+    [Test]
+    public void ThirdPartyCarrier_ResolvesTheSpecies_WhenTradeIsGrantedAfterTheListingPass()
+    {
+        // The carrier only gains trade after the book was written, so the listing pass never registered it
+        // (the lunaAttempt3 case: a listing the carrier's library had never seen).
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
+        var (carrier, carrierInfo) = ThirdPartyCarrier(scene, grantCarrier: false);
+        string peopleId = scene.People.UniqueID;
+
+        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        Assert.That(MarketBook.TryGet(scene.Home, peopleId, out _), Is.True);
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False,
+            "no trade with the ends yet, so the listing pass did not register the carrier");
+
+        GrantCarrier(scene, carrier);
+        decimal earned = RunThirdPartyTrade(scene, carrierInfo, peopleId);
+
+        Assert.That(scene.Population(scene.Home), Is.EqualTo(1100));
+        Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
+        Assert.That(scene.SpeciesAt(scene.Dest), Is.EqualTo(scene.Species.Id));
+        Assert.That(earned, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * 100));
+        Assert.That(carrierInfo.Species, Does.Not.Contain(scene.Species));
+    }
+
+    [Test]
+    public void ThirdPartyCarrier_LandsPeopleAlreadyAboard_AfterListingsAreRetired()
+    {
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
+        var (_, carrierInfo) = ThirdPartyCarrier(scene);
+        string peopleId = scene.People.UniqueID;
+        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+
+        var goal = new Goal(GoalType.Trade) { CargoId = peopleId, SourceEntityId = scene.Home.Id, DestEntityId = scene.Dest.Id };
+        scene.AtHome();
+        var load = new TradePlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
+        Assert.That(load.Status, Is.EqualTo(GoalStatus.Active), load.Message);
+        foreach (var action in load.Actions.OfType<MarketExchangeAction>())
+            Run(scene, action);
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100));
+
+        // A refresh mid-haul retires the offers, and the carrier's library is as a fresh load would leave it.
+        MigrationBook.Retire(scene.Home.Manager);
+        carrierInfo.Data.CargoGoods.Remove(carrierInfo.Data.CargoGoods.GetAny(peopleId)!);
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False);
+
+        decimal before = carrierInfo.Money.GetCurrentFunds();
+        scene.AtDest();
+        var deliver = new TradePlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
+        Assert.That(deliver.Message, Is.Not.EqualTo("listing gone"));
+        Assert.That(deliver.Status, Is.EqualTo(GoalStatus.Active), deliver.Message);
+        var landing = deliver.Actions.OfType<MarketExchangeAction>().ToList();
+        Assert.That(landing, Has.Count.EqualTo(1));
+        foreach (var action in landing)
+            Run(scene, action);
+
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0));
+        Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
+        Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest), Is.EqualTo(1200));
+        Assert.That(carrierInfo.Money.GetCurrentFunds() - before, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * 100));
+    }
+
+    [Test]
+    public void SpeciesEnsureKnown_IgnoresIdsThatAreNotASpecies()
+    {
+        var scene = Scene.Build(population: 100, capacity: 1000, berths: 100);
+        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        int before = rival.Data.CargoGoods.GetAll().Count;
+
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, scene.Home.Id.ToString()), Is.False, "a colony is not a species");
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, "not-a-number"), Is.False);
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, "-5"), Is.False);
+        Assert.That(rival.Data.CargoGoods.GetAll().Count, Is.EqualTo(before));
+
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, scene.People.UniqueID), Is.True);
+        Assert.That(rival.Data.CargoGoods.GetAny(scene.People.UniqueID), Is.InstanceOf<SpeciesCargo>());
+        Assert.That(rival.Species, Does.Not.Contain(scene.Species));
+    }
+
+    /// <summary>
     /// The queue binds the ship in <see cref="EntityAction.IsValidCommand"/> before
     /// <see cref="EntityAction.Execute"/>. These tests call Execute directly, so bind first.
     /// </summary>

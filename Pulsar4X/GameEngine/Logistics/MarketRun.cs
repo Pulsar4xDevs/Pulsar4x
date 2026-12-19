@@ -62,14 +62,18 @@ static class MarketRun
     {
         good = null!;
         var library = ship.GetFactionCargoDefinitions();
-        if (library == null || !library.Contains(cargoId))
+        if (library == null)
+            return false;
+        // A carrier faction hauling another faction's migrants learns the species on first sight.
+        if (!library.Contains(cargoId) && !SpeciesCargo.EnsureKnown(ship.Manager?.Game, ship.FactionOwnerID, cargoId))
             return false;
         var found = library.GetAny(cargoId);
         if (found == null || !ship.TryGetDataBlob<CargoStorageDB>(out var store))
             return false;
         if (!store.TypeStores.ContainsKey(found.CargoTypeID))
             return false;
-        good = found;
+        // People boarded at another faction's colony sit in the hold under that faction's instance.
+        good = SpeciesCargo.AsStoredIn(store, found);
         return true;
     }
 

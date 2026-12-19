@@ -91,6 +91,9 @@ public static class MigrationBook
                 Relocation = true,
             };
 
+            // Any faction that may trade with both ends can carry the people, so it must resolve the id too.
+            EnsureCarriers(offer.Origin, offer.Destination, species);
+
             bool atOrigin = MarketBook.SetListing(offer.Origin, leaving);
             bool atDestination = MarketBook.SetListing(offer.Destination, accepting);
             if (atOrigin)
@@ -158,6 +161,28 @@ public static class MigrationBook
         if (!faction.TryGetDataBlob<Factions.FactionInfoDB>(out var info))
             return;
         SpeciesCargo.Register(info.Data, new[] { species });
+    }
+
+    /// <summary>
+    /// Register the species with every third-party faction that can trade with both the origin and the
+    /// destination owner, so its ships can plan, load and land the migrants. Origin and destination are
+    /// handled by <see cref="EnsureSpecies"/>; this adds only a cargo definition, not species ownership.
+    /// </summary>
+    static void EnsureCarriers(Entity origin, Entity destination, Entity species)
+    {
+        var game = origin?.Manager?.Game;
+        if (game == null || destination == null)
+            return;
+        foreach (var (factionId, faction) in game.Factions)
+        {
+            if (factionId == origin.FactionOwnerID || factionId == destination.FactionOwnerID)
+                continue;
+            if (!Factions.FactionStanceRules.CanTrade(game, factionId, origin.FactionOwnerID)
+                || !Factions.FactionStanceRules.CanTrade(game, factionId, destination.FactionOwnerID))
+                continue;
+            if (faction.TryGetDataBlob<Factions.FactionInfoDB>(out var info))
+                SpeciesCargo.Register(info.Data, new[] { species });
+        }
     }
 
     static bool CanResolve(Entity colony, string cargoId)

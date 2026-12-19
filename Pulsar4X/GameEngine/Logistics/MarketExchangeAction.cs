@@ -418,7 +418,10 @@ public class MarketExchangeAction : EntityAction
             why = "Unknown good";
             return false;
         }
-        people = passengers;
+        // Keep one hold key per species: people already aboard under another faction's instance stay under it.
+        people = ship.TryGetDataBlob<CargoStorageDB>(out var hold)
+            ? (SpeciesCargo)SpeciesCargo.AsStoredIn(hold, passengers)
+            : passengers;
         // Ship must be allowed to trade with the colony; market permission was checked earlier.
         var game = colony.Manager?.Game ?? ship.Manager?.Game;
         if (game == null
@@ -458,7 +461,7 @@ public class MarketExchangeAction : EntityAction
             return false;
         if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return false;
-        if (!info.Data.CargoGoods.Contains(cargoId))
+        if (!info.Data.CargoGoods.Contains(cargoId) && !SpeciesCargo.EnsureKnown(game, factionId, cargoId))
             return false;
         var found = info.Data.CargoGoods.GetAny(cargoId);
         if (found == null)

@@ -421,7 +421,9 @@ static class FleetParcel
     {
         good = null!;
         var library = entity.GetFactionCargoDefinitions();
-        if (library == null || !library.Contains(cargoId))
+        if (library == null)
+            return false;
+        if (!library.Contains(cargoId) && !SpeciesCargo.EnsureKnown(entity.Manager?.Game, entity.FactionOwnerID, cargoId))
             return false;
         var found = library.GetAny(cargoId);
         if (found == null)
