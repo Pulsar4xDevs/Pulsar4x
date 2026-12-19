@@ -211,10 +211,11 @@ namespace Pulsar4X.Client.Rendering
         /// Adds the shuttles out of their bay at transfer <paramref name="progress"/> to <paramref name="b"/>: <paramref name="count"/>
         /// of them, each flying <paramref name="trips"/> round trips, from <paramref name="bay"/> to <paramref name="target"/> (ship
         /// frame). Each goes out of the door on the target's side; with the target straight fore or aft (within the doors), they take
-        /// turns, port first. Returns how many were added.
+        /// turns, port first. With <paramref name="refuel"/>, they bring fuel to a partner ship's refuelling node: each turns belly to
+        /// its hull as it stops at the hold there and runs its hose to the node (<see cref="RefuelHose.AddHeld"/>). Returns how many were added.
         /// </summary>
         public static int AddFleet(ModelMeshBuilder b, ShuttleBay bay, double progress, int count, int trips,
-            (double X, double Y, double Z) target, bool landsAtTarget)
+            (double X, double Y, double Z) target, bool landsAtTarget, RefuelHose.Hold? refuel = null)
         {
             double length = LengthOf(bay);
             int added = 0;
@@ -226,10 +227,17 @@ namespace Pulsar4X.Client.Rendering
                 var (sx, sz, rowSide) = Station(bay, i);
                 int side = rowSide != 0 ? rowSide
                     : Math.Abs(target.Y - bay.Y) > bay.DoorY ? Math.Sign(target.Y - bay.Y) : (i % 2 == 0 ? 1 : -1);
-                var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, bay.ShuttleCount > 0 ? 0.15 * length : 0.35 * length, landsAtTarget);
+                double laneM = bay.ShuttleCount > 0 ? 0.15 * length : 0.35 * length;
+                var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget);
                 if (!visible)
                     continue;
-                b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                if (refuel is { } hold)
+                {
+                    var arriving = Pose(Arrive - 1e-6, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget).Heading;
+                    RefuelHose.AddHeld(b, Model, length, phase, Arrive, Leave, at, heading, arriving, hold);
+                }
+                else
+                    b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
                 added++;
             }
             return added;
@@ -320,19 +328,28 @@ namespace Pulsar4X.Client.Rendering
         /// (<paramref name="offsetX"/>, <paramref name="offsetY"/>) away in the ship's frame with radius <paramref name="planetRadiusM"/>,
         /// and this ship's docking points (<paramref name="points"/>: cargo hatches, or fuel tanks for <paramref name="fuel"/>; any
         /// kind when it has none of that kind), taken in turn; with no docking point, beside the hull on the planet's side,
-        /// <paramref name="hullHalfWidthM"/> out. Returns how many were added.
+        /// <paramref name="hullHalfWidthM"/> out. Fuel brought to a fuel docking point is handed over at its refuelling node: the
+        /// shuttle holds belly to the hull off it and runs its hose to it (<see cref="RefuelHose.AddHeld"/>). Returns how many were added.
         /// </summary>
         public static int AddVisitors(ModelMeshBuilder b, IReadOnlyList<DockingPoint> points, bool fuel, double progress, int count,
             int trips, double offsetX, double offsetY, double planetRadiusM, double hullHalfWidthM)
         {
             double length = VisitorLengthM;
             var docks = new List<(double X, double Y, double Z)>();
+            var holds = new List<RefuelHose.Hold?>();
             bool any = !points.Any(p => p.Fuel == fuel);
             foreach (var p in points)
                 if (any || p.Fuel == fuel)
-                    docks.Add((p.X, p.Y + p.Side * length / 2, p.Z));
+                {
+                    RefuelHose.Hold? hold = fuel && p.Fuel ? RefuelHose.HoldAt(p, length) : null;
+                    docks.Add(hold?.At ?? (p.X, p.Y + p.Side * length / 2, p.Z));
+                    holds.Add(hold);
+                }
             if (docks.Count == 0)
+            {
                 docks.Add((0, (offsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
+                holds.Add(null);
+            }
             int added = 0;
             for (int i = 0; i < count; i++)
             {
@@ -347,7 +364,10 @@ namespace Pulsar4X.Client.Rendering
                     ? (dock.X + dx / dist * reach, dock.Y + dy / dist * reach, dock.Z)
                     : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
                 var (at, heading) = VisitorPose(phase, far, dock);
-                b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                if (holds[i % docks.Count] is { } hold)
+                    RefuelHose.AddHeld(b, Model, length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold);
+                else
+                    b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
                 added++;
             }
             return added;

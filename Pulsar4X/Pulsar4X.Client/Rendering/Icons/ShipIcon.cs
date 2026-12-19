@@ -276,8 +276,8 @@ namespace Pulsar4X.Client
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
                 var mesh = lengthPx >= MapLod.ShipFineMinPx
-                    ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
-                    : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
+                    ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
+                    : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
                 mesh = WithShuttles(mesh, model);
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
@@ -440,7 +440,9 @@ namespace Pulsar4X.Client
                     if (count == 0)
                         continue;
                     var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
-                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, target, lands);
+                    // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
+                    var refuel = view.Fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel);
                 }
             }
             if (visitors)
