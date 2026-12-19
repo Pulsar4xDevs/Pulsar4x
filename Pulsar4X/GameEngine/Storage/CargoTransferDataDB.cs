@@ -90,6 +90,9 @@ public class CargoTransferDataDB : BaseDataBlob
         }
 
         MovePassengersOffColonies();
+        // Passengers held for the shuttles have left the ship's store: they no longer draw its life support.
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(PrimaryEntity);
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(SecondaryEntity);
     }
 
     bool CrossesFactions(List<(ICargoable item, long amount)> itemsToTransfer)
@@ -296,6 +299,9 @@ public class CargoTransferDataDB : BaseDataBlob
         }
         EscroHeldInSecondary.Clear();
         EscroHeldInPrimary.Clear();
+        // Passengers put back in a ship's store draw its life support again.
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(PrimaryEntity);
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(SecondaryEntity);
         PrimaryStorageDB?.EscroItems.Remove(this);
         SecondaryStorageDB?.EscroItems.Remove(this);
         DropBlob(PrimaryEntity);

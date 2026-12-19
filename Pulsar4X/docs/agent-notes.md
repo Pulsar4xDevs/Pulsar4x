@@ -410,3 +410,7 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### AddRemoveCargoByMass multiplies by the unit mass
 
 2026-12-20, job fix-zero-storage-rows. `CargoMath.AddRemoveCargoByMass` works out the units as `cargoItem.MassPerUnit * mass` rather than `mass / cargoItem.MassPerUnit`, so for any item whose MassPerUnit is not 1 it adds or removes the wrong number of units (every fuel burn goes through it via `CargoTransferProcessor.AddRemoveCargoMass`). It is right only for 1 kg units. Fixing it changes fuel and start-cargo amounts, so it waits for a decision.
+
+### Passengers draw life support: the Warp Tech Freighter cannot carry a full load, and the designer does not count them
+
+2026-12-20, job rebalance-passenger-quarters. Passengers in a ship's passenger store now book 1 kW each x the life-support factor into the must-run demand (`ShipCrew.RefreshLifeSupport`, `ShipCrew.PassengersAboard`). The warp-tech-start Freighter (`default-ship-design-freighter`) has a 49 kW reactor for about 25 crew; with its Passenger Quarters 100 full it needs about 125 kW, so life support fails and `WarpMath.PriceCruise` has no output left for the bubble. The ship designer's life-support row and `WarpMath.DesignWarpWarnings` count crew capacity only (`ShipDesignWindow` `_lifeSupportCapacity = crewTotals.PeopleCapacity`), so a design shows no warning. Needs a choice: a bigger Freighter plant, fewer berths on it, and/or passenger berths in the designer's life-support total.
