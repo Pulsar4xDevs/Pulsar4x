@@ -2338,6 +2338,8 @@ namespace Pulsar4X.Engine.Api
                 foreach (var (itemId, units) in typeStore.CurrentStoreInUnits)
                 {
                     if (!cargoables.TryGetValue(itemId, out var cargoable)) continue;
+                    // Cargo drop pods 1219: an emptied pack wrapper (all dropped or unloaded) is not shown; it comes back when packs are loaded.
+                    if (cargoable is PackedCargo && units <= 0) continue;
 
                     string kind = "", description = "";
                     bool canInstall = false;
