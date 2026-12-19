@@ -4195,7 +4195,7 @@ namespace Pulsar4X.Client
                     ImGui.TableNextColumn();
                     // Progress is null while waiting for stock (and for any unknown order); the bar stays hidden.
                     bool hasPhase = !string.IsNullOrEmpty(order.PhaseText);
-                    OrderRowProgress.DrawBehindLabel(order.Progress, hasPhase ? 2 : 1);
+                    OrderRowProgress.DrawBehindLabel(order.Progress, OrderRowProgress.LabelLines(order));
                     string caption = WaitOrderUi.OrderLabel(order);
                     if (order.IsEditableManeuver && orderShip != null && orderShip.SystemId.Length > 0)
                     {
@@ -4221,7 +4221,7 @@ namespace Pulsar4X.Client
                         }
                     }
                     if (hasPhase)
-                        OrderRowProgress.PhaseLine(order.PhaseText);
+                        OrderRowProgress.PhaseLine(order.PhaseText, order.PhaseProgress);
                     ImGui.TableNextColumn();
                     if (order.OrderId.Length > 0)
                     {
