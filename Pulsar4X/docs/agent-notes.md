@@ -386,3 +386,15 @@ Still failing after job single-shuttlebay-1219 made the smallest stock bay Shutt
 ### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails before any save
 
 2026-12-20, job soi-planup-periapsis. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` fails at DevBranch 74b0c3914 with or without the PlanUp change: "Mars e 0 peri 3.73758E+06 no action log [… Departure burn, 2.74 Km/s. | Capture burn, 2.13 Km/s. | Arrived at Mars.] day 681". The ship arrives and the transfer action is gone, so the loop's `action == null` check fails (line 115). No save point is reached first, which suggests the ship never shows the `Cruise` phase under a non-Earth, non-Mars parent that the test waits for. Not looked into further.
+
+### Large prefabs run past their 12-pod limit
+
+Found 2026-12-20, job prefab-minimums. `DropPodAtb.PodsFor` clamps to `MaxPods` (12), so a prefab over 9,000 kg drops in 12 pods whatever it weighs. Over the limit at the top of their sliders: Prefab RoboMiner from Size 12 (800 kg a Size; Size 5000 is 4,000 t), Prefab Power Generator (solar) from about 430 kW (2000 kW is 44 t), Prefab Construction Office (solar) from Level 3. Either cap those sliders, or let a heavy unit need more pods or refuse drop pods (a design choice; not changed).
+
+### The site Warehouse is lighter per m3 than the Prefab Warehouse
+
+Found 2026-12-20, job prefab-minimums. `warehouse-site` (storage.json) weighs `Size Efficiency * 4`, 0.04 kg per m3 of storage (1,000,000 m3 is 40 t; `docs/design/balance.md` says 1.5 %, 15 t), while the Prefab Warehouse is now 200 kg plus 2 kg per m3. The site twin should be the heavier build per m3 (industry-overview.md). Not changed: it is a balance choice for the site store.
+
+### The Prefab Warehouse's volume is its deployed size, not its packed crate
+
+Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 packed; `warehouse-facility` is `Storage Volume + Size Efficiency` (the stock 500 m3 store takes 505 m3 of hold). The colony footprint (`FacilityFootprints.Of`) and ground-strike size also read `VolumePerUnit`, so a packed volume would shrink the warehouse building on the colony map. Left as it is; needs a choice (a separate packed volume, or accept the smaller footprint).

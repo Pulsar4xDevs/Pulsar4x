@@ -100,8 +100,12 @@ public class ZeroCostResourceTests
     {
         var (faction, data) = Faction();
         var design = Design(faction, data, "warehouse-facility", ("Storage Volume", 500));
-        Assert.That(design.MassPerUnit, Is.EqualTo(3));
-        Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["aluminium"] = 1 }));
+        // 200 kg of frame and 2 kg of racking per m3 (PrefabMinimumsTests); it was 3 kg and 1 aluminium.
+        Assert.That(design.MassPerUnit, Is.EqualTo(1200));
+        Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long>
+        {
+            ["aluminium"] = 540, ["titanium"] = 360, ["plastic"] = 180, ["copper"] = 120,
+        }));
     }
 
     [Test]
@@ -129,8 +133,8 @@ public class ZeroCostResourceTests
         var design = Design(faction, data, "warehouse-facility", ("Storage Volume", 100));
         var (colony, line) = ColonyWithLine(faction, design.IndustryTypeID);
         var store = colony.GetDataBlob<CargoStorageDB>();
-        foreach (var (id, _) in design.ResourceCosts)
-            store.AddCargoByUnit(data.CargoGoods.GetAny(id)!, 100);
+        foreach (var (id, units) in design.ResourceCosts)
+            store.AddCargoByUnit(data.CargoGoods.GetAny(id)!, units);
 
         var job = new IndustryJob(design);
         job.InitialiseJob(1, false);
