@@ -210,16 +210,21 @@ public static class ShipSceneBuilder
         foreach (var d in doors.Where(d => d.Kind == BayDoorKind.CargoRamp).Select(d => d.SlotId).Distinct(StringComparer.Ordinal))
             if (layout.Find(d) is { } held)
                 tops.Add((held.RectM.MinX, held.RectM.MaxX, 0.0));
-        var lozenges = Lozenges(layout, doors, volumes, outlineM, depth, tops, margin);
-        var hull = BoxWidths(HullOf(outlineM, depth, tops), layout, lozenges, margin);
+        // Hull moulding 1219: the style's section (oval, chamfered or blocky) for the 3D hull and everything fitted inside it.
+        var style = ShipDesignLayout.StyleFor(design);
+        var lozenges = Lozenges(layout, doors, volumes, outlineM, depth, tops, margin, style.CrossSection, style.CornerRounding);
+        var plan = HullOf(outlineM, depth, tops) with { Section = style.CrossSection, SectionCorner = style.CornerRounding };
+        var hull = BoxWidths(plan, layout, lozenges, margin);
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
         RoundBalls(volumes, storedVolumes, liveParts, data);
         ShapeBays(volumes, storedVolumes, lozenges, doors);
         var insideSlots = layout.Slots.Where(s => liveSlots.Contains(s.SlotId) && s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
         // A bay's lozenge solids are fitted inside the hull already (Lozenges): the rest of the parts inside wrap it.
         hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid is { Section: null } && v.ZoneId != "strut").Select(v => v.Solid!), margin);
+        hull = Slopes(hull, plan, layout.Ends.SideSlope,
+            doors.Select(d => layout.Find(d.SlotId)).Where(slot => slot != null).Select(slot => (slot!.RectM.MinX, slot.RectM.MaxX)).ToList());
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
-        HangSpinePanels(volumes, layout, hull, ShipDesignLayout.StyleFor(design).ApplyTo(LayoutSettings.Default).ExternalStandoffM);
+        HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM);
         AddWarpRings(volumes, storedVolumes, hull, liveParts);
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
@@ -310,14 +315,20 @@ public static class ShipSceneBuilder
     /// <summary>
     /// The hull wraps the parts inside it (designer overhaul Q7): each test point of <paramref name="solids"/> (a block's corners,
     /// points round a round one: <see cref="HullPokeThrough"/>), <paramref name="marginM"/> further out each way (the armour and
-    /// the bulkhead gap), must lie inside the hull's <paramref name="segments"/>-sided section where it is. The two stations either
+    /// the bulkhead gap), must lie inside the hull's <paramref name="segments"/>-sided section where it is (its
+    /// <see cref="HullBody3D.Section"/>: the oval, or the style's blocky or chamfered shape, <see cref="HullSection"/>). The two stations either
     /// side of a point grow until it does (what lies between two stations that both hold a point holds it too); a station is added
     /// at the point first where one of them is a pointed end, so the nose and stern keep their points. A station grows taller to
     /// hold the point, so the hull keeps the plan armour's width; it grows wider only where the point lies more than 80% of the
     /// way out (then just enough that it lies 80% of the way), or where growing taller would take it past the hull's diameter
-    /// (no station is taller than that, unless a part's own height has raised it past already). A point too high to hold even so
-    /// is left out. Stations only grow.
+    /// (no station is taller than that, unless a part's own height has raised it past already, or only a section more than
+    /// <see cref="MaxWrapWiden"/> times the station's width or the diameter would pass over the point: then it stands taller).
+    /// A point above the section's reach at the diameter is too high to hold, and is left out. Stations only grow.
     /// </summary>
+    /// <summary>The most <see cref="Wrap"/> widens a station to pass over a point under the diameter: this times the larger of its
+    /// half-width and the diameter's half. Past it the station stands taller instead.</summary>
+    public const double MaxWrapWiden = 1.25;
+
     internal static HullBody3D Wrap(HullBody3D hull, IEnumerable<ZoneSolid3D> solids, double marginM, int segments = DesignModel3D.Segments)
     {
         if (hull.Stations.Count < 2)
@@ -343,25 +354,33 @@ public static class ShipSceneBuilder
                 st.Insert(i, new HullStation(p.X, w, h));
             }
         }
-        // Slightly inside the polygon's inscribed circle: a point exactly on it would sit on the skin.
-        double c = Math.Cos(Math.PI / segments) * 0.999;
+        // Slightly inside the section (the oval's inscribed circle): a point exactly on it would sit on the skin.
+        const double fill = 0.999;
+        double Across(double u) => HullSection.Across(hull, u, fill, segments);
+        double c = Across(0);
         HullStation Grow(HullStation s, double y, double z)
         {
             double hw = s.HalfWidthM, hh = s.HalfHeightM;
-            if (hw > 1e-9 && hh > 1e-9 && (y / hw) * (y / hw) + (z / hh) * (z / hh) <= c * c)
+            if (hw > 1e-9 && hh > 1e-9 && z / hh <= Across(y / hw))
                 return s;
             // Taller first, so the hull stays as wide as the plan's armour: wider only where the point takes more than 80% of it.
             double w = Math.Max(hw, y / (0.8 * c));
-            double h = z / Math.Sqrt(c * c - (y / w) * (y / w));
+            double h = z / Across(y / w);
+            if (h < hh)
+                return s with { HalfWidthM = Math.Max(hw, y / Across(z / hh)) };
             // Never taller than the hull's diameter (the slice's depth is sized to it): wider instead. A station a part's own height
-            // has already raised past it (HullOf's tops) grows on up as it needs.
+            // has already raised past it (HullOf's tops) grows on up as it needs. A point above the section's reach at the diameter
+            // is too high to hold, and is left out. Hull moulding 1219: where only a section more than MaxWrapWiden times as wide as
+            // the station or the diameter would pass over the point (one just under the top, where the width needed runs away to
+            // infinity; or a round part in a lozenge section), it stands taller after all rather than balloon.
             double top = hh > hull.DiameterM / 2 + 1e-9 ? double.MaxValue : hull.DiameterM / 2;
-            if (h < hh || h > top)
+            if (h > top)
             {
-                h = h < hh ? hh : top;
-                if (z >= c * h)
+                if (z >= c * top)
                     return s;
-                w = Math.Max(hw, y / Math.Sqrt(c * c - (z / h) * (z / h)));
+                double wider = Math.Max(hw, y / Across(z / top));
+                if (wider <= MaxWrapWiden * Math.Max(hw, top))
+                    return s with { HalfWidthM = wider, HalfHeightM = top };
             }
             return s with { HalfWidthM = w, HalfHeightM = h };
         }
@@ -377,6 +396,49 @@ public static class ShipSceneBuilder
             }
         }
         return hull with { Stations = st };
+    }
+
+    /// <summary>
+    /// Hull moulding 1219: where the 3D hull stands wider than the plan's armour (<paramref name="plan"/>: a round tank or a
+    /// hold's box that <see cref="Wrap"/> or <see cref="BoxWidths"/> grew it round) or taller than the plan's width or the
+    /// diameter (a part's own height, <see cref="Tops"/>), its sides fall back to the plan from there at the side slope
+    /// (<paramref name="slope"/>, tan of <see cref="HullEnds.SideSlopeDeg"/>), as the plan's own sides do, instead of stepping
+    /// back down by the next station. Without it a station grown at a part's end met the plan-wide station half a metre on in a
+    /// sudden ridge round the hull (the early-tech Starship's, between its fuel tank and its cargo hold). A pointed nose or stern
+    /// station keeps its point, and a station over a part with bay doors (<paramref name="doorParts"/>, each part's span along
+    /// the ship) keeps the width its doors were fitted to, so the doors stay on the plan's armour. Stations only grow, so what
+    /// <see cref="Wrap"/> held stays held.
+    /// </summary>
+    internal static HullBody3D Slopes(HullBody3D hull, HullBody3D plan, double slope, IReadOnlyList<(double MinX, double MaxX)> doorParts)
+    {
+        var st = hull.Stations;
+        var wide = new bool[st.Count];
+        var tall = new bool[st.Count];
+        for (int j = 0; j < st.Count; j++)
+        {
+            var (w, _) = HullHalvesAt(plan, st[j].XM);
+            wide[j] = st[j].HalfWidthM > w + 1e-6;
+            tall[j] = st[j].HalfHeightM > Math.Min(w, hull.DiameterM / 2) + 1e-6;
+        }
+        var result = new List<HullStation>(st.Count);
+        for (int i = 0; i < st.Count; i++)
+        {
+            double w = st[i].HalfWidthM, h = st[i].HalfHeightM;
+            double x = st[i].XM;
+            if (w > 1e-6 && h > 1e-6 && !doorParts.Any(p => x >= p.MinX - 1e-6 && x <= p.MaxX + 1e-6))
+            {
+                for (int j = 0; j < st.Count; j++)
+                {
+                    double fall = slope * Math.Abs(st[i].XM - st[j].XM);
+                    if (wide[j])
+                        w = Math.Max(w, st[j].HalfWidthM - fall);
+                    if (tall[j])
+                        h = Math.Max(h, st[j].HalfHeightM - fall);
+                }
+            }
+            result.Add(st[i] with { HalfWidthM = w, HalfHeightM = h });
+        }
+        return hull with { Stations = result };
     }
 
     /// <summary>
@@ -469,11 +531,12 @@ public static class ShipSceneBuilder
     /// The hull widened round each hold's box (<see cref="Lozenge.SideHalf"/>) over the hold's length: just enough that the top and
     /// bottom of its upright sides, with the armour and the bulkhead gap (<paramref name="marginM"/>), lie inside the oval (as
     /// <see cref="Lozenges"/> fits a lozenge). An upright wall at the plan's edge cannot sit inside an oval that is no wider, so the
-    /// 3D hull is a little wider than the plan there (shuttlebay rework 1219).
+    /// 3D hull is a little wider than the plan there (shuttlebay rework 1219); a blocky or chamfered section (hull moulding 1219)
+    /// holds the box with little or no widening.
     /// </summary>
     internal static HullBody3D BoxWidths(HullBody3D hull, ShipLayout layout, List<Lozenge> boxes, double marginM)
     {
-        double c = Math.Cos(Math.PI / DesignModel3D.Segments) * 0.98;
+        double Across(double u) => HullSection.Across(hull, u, 0.98);
         var st = hull.Stations.ToList();
         for (int b = 0; b < boxes.Count; b++)
         {
@@ -490,19 +553,19 @@ public static class ShipSceneBuilder
                 if (st[i].XM < r.MinX - 1e-6 || st[i].XM > r.MaxX + 1e-6)
                     continue;
                 double hh = st[i].HalfHeightM, hw = st[i].HalfWidthM;
-                double room = c * c - (zSide / hh) * (zSide / hh);
-                if (room > 1e-6)
-                    hw = Math.Max(hw, y / Math.Sqrt(room));
+                double room = Across(zSide / hh);
+                if (room > 1e-3)
+                    hw = Math.Max(hw, y / room);
                 // The top's corners widen it a little more at most (BoxTopWiden); where the hull is as tall as it may be and that
                 // is not enough, the flat top narrows to BoxMinFlat and then the roof comes down, rather than the hull ballooning.
-                double top = c * c - (zTop / hh) * (zTop / hh);
-                if (top > 1e-6)
-                    hw = Math.Max(hw, Math.Min(BoxTopWiden * hw, yTop / Math.Sqrt(top)));
-                double fits = top > 0 ? (hw * Math.Sqrt(top) - Math.Abs(box.CentreY) - marginM) / box.HalfWidth : 0;
+                double top = Across(zTop / hh);
+                if (top > 1e-3)
+                    hw = Math.Max(hw, Math.Min(BoxTopWiden * hw, yTop / top));
+                double fits = top > 0 ? (hw * top - Math.Abs(box.CentreY) - marginM) / box.HalfWidth : 0;
                 if (fits < BoxMinFlat)
                 {
-                    double across = (Math.Abs(box.CentreY) + Math.Min(k, BoxMinFlat) * box.HalfWidth + marginM) / hw;
-                    double roof = c * c > across * across ? hh * Math.Sqrt(c * c - across * across) - Math.Abs(box.CentreZ) - marginM : 0;
+                    double across = Across((Math.Abs(box.CentreY) + Math.Min(k, BoxMinFlat) * box.HalfWidth + marginM) / hw);
+                    double roof = across > 0 ? hh * across - Math.Abs(box.CentreZ) - marginM : 0;
                     if (roof > box.SideHalf)
                     {
                         high = Math.Min(high, roof);
@@ -527,14 +590,15 @@ public static class ShipSceneBuilder
     /// <paramref name="tops"/>), as for a tall part. Its points lie in the plan's armour already.
     /// </summary>
     internal static List<Lozenge> Lozenges(ShipLayout layout, List<BayDoorSpan> doors, List<ModuleVolume3D> volumes, List<Vec2d> outline, double depth,
-        List<(double MinX, double MaxX, double HalfHeightM)> tops, double marginM)
+        List<(double MinX, double MaxX, double HalfHeightM)> tops, double marginM, HullSectionShape section, double corner)
     {
         var result = new List<Lozenge>();
         if (doors.Count == 0)
             return result;
-        var hull = HullOf(outline, depth, tops);
+        var hull = HullOf(outline, depth, tops) with { Section = section, SectionCorner = corner };
         // As Wrap's test, a little further in, so Wrap and the poke-through check find them inside.
-        double c = Math.Cos(Math.PI / DesignModel3D.Segments) * 0.98;
+        double Across(double u) => HullSection.Across(hull, u, 0.98);
+        double c = Across(0);
         foreach (string slotId in doors.Select(d => d.SlotId).Distinct(StringComparer.Ordinal))
         {
             // Shuttlebay rework 1219: only a shuttlebay is a lozenge; a cargo hold is a box with upright sides as high as its hatch.
@@ -558,18 +622,18 @@ public static class ShipSceneBuilder
             if (!(a > 0) || !(b > 0))
                 continue;
             double y0 = Math.Abs(cy) + marginM, z = Math.Abs(cz) + high + marginM;
-            double room = c * c - (z / b) * (z / b);
-            double k = room > 0 ? (a * Math.Sqrt(room) - y0) / half : double.NegativeInfinity;
+            double room = Across(z / b);
+            double k = room > 0 ? (a * room - y0) / half : double.NegativeInfinity;
             if (hatch != null)
             {
                 // A hold: upright sides over its hatch and a little more, chamfered corners; the hull fits round it (BoxWidths).
                 double side = Math.Min(high, (hatch.HeightM ?? BayDoorSpans.CargoDoorHeightM) / 2 + BoxSideExtraM);
                 k = Math.Clamp(k, BoxMinFlat, BoxMaxFlat);
-                if (room <= 0 || (a * Math.Sqrt(room) - y0) / half < BoxMinFlat)
+                if (room <= 0 || (a * room - y0) / half < BoxMinFlat)
                 {
                     // Taller there, never past the hull's diameter (depth x 4/π); BoxWidths widens it the rest of the way.
                     double across = Math.Min(0.97 * c, (y0 + k * half) / a);
-                    tops.Add((r.MinX, r.MaxX, Math.Min(depth * 2 / Math.PI, z / Math.Sqrt(c * c - across * across))));
+                    tops.Add((r.MinX, r.MaxX, Math.Min(depth * 2 / Math.PI, z / Across(across))));
                 }
                 result.Add(new Lozenge(slotId, cy, cz, half, high, k) { SideHalf = side });
                 continue;
@@ -580,13 +644,13 @@ public static class ShipSceneBuilder
                 // Taller there, as a tall part raises it: as much as the flats at their least need (or a point, where those cannot fit).
                 k = LozengeMinFlat;
                 double across = (y0 + k * half) / a;
-                if (c * c - across * across <= 0)
+                if (Across(across) <= 0)
                 {
                     k = 0;
                     across = y0 / a;
                 }
-                if (c * c - across * across > 0)
-                    tops.Add((r.MinX, r.MaxX, z / Math.Sqrt(c * c - across * across)));
+                if (Across(across) > 0)
+                    tops.Add((r.MinX, r.MaxX, z / Across(across)));
             }
             result.Add(new Lozenge(slotId, cy, cz, half, high, k));
         }
@@ -1241,7 +1305,7 @@ public static class ShipSceneBuilder
         IReadOnlyDictionary<string, ComponentDesign> parts)
     {
         var placed = new List<(double X, double TubeRadius)>();
-        double hullRadius = hull.Stations.Count > 0 ? hull.Stations.Max(st => Math.Max(st.HalfWidthM, st.HalfHeightM)) : hull.DiameterM / 2;
+        double hullRadius = hull.Stations.Count > 0 ? hull.Stations.Max(st => HullSection.Reach(hull, st)) : hull.DiameterM / 2;
         double shrink = Math.Cbrt(1 - WarpRingShare);
         foreach (var (slotId, component) in parts.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
@@ -1473,7 +1537,7 @@ public static class ShipSceneBuilder
         // The module and 3D layer: derived from what is hashed already, but a change to how it is built must drop stale blobs too.
         foreach (var m in modules)
             text.Append(inv, $"|m:{m.SlotId},{m.DesignId},{m.Name},{m.Role},{m.MassKg:R},{m.VolumeM3:R},{m.Crew},{m.Mount},{string.Join("+", m.AlsoRoles)}");
-        text.Append(inv, $"|hull:{hull.LengthM:R},{hull.BeamM:R},{hull.DiameterM:R}");
+        text.Append(inv, $"|hull:{hull.LengthM:R},{hull.BeamM:R},{hull.DiameterM:R},{hull.Section},{hull.SectionCorner:R}");
         foreach (var st in hull.Stations)
             text.Append(inv, $";{st.XM:R},{st.HalfWidthM:R},{st.HalfHeightM:R}");
         foreach (var o in hull.Openings ?? Array.Empty<HullOpening>())

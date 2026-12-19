@@ -201,6 +201,8 @@ namespace Pulsar4X.Damage
             if (halfW <= 0 || halfH <= 0)
                 return false;
             double u = p.Y / halfW, v = p.Z / halfH;
+            if (hull.Section != HullSectionShape.Oval)
+                return HullSection.Gauge(hull, u, v) < 0.97;
             return u * u + v * v < 0.97 * 0.97;
         }
 

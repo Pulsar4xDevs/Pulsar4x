@@ -479,7 +479,7 @@ namespace Pulsar4X.Client
                             ImGui.TableNextColumn();
                             ImGui.Text("");
                             ImGui.SameLine();
-                            ImGui.Text(attribute.Name); // "Fuel Type" on engines, "Launch Fuel" on a launch complex
+                            ImGui.Text(attribute.Name); // "Fuel Type" on engines, "Launch Fuel" on a Spaceport
                             ImGui.TableNextColumn();
                             ImGui.Text(cargo?.Name ?? attribute.ValueString);
                             if(cargo is ProcessedMaterial fuel && ImGui.IsItemHovered())

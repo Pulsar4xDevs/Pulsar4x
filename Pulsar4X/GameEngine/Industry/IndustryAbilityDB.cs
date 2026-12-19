@@ -9,7 +9,7 @@ namespace Pulsar4X.Industry
 {
     public class IndustryAbilityDB : BaseDataBlob, IAbilityDescription
     {
-        /// <summary>A finished hull waiting on a shipyard line. The launch pad is what puts it in orbit.</summary>
+        /// <summary>A finished hull waiting on a shipyard line. A Spaceport launch pad is what puts it in orbit.</summary>
         public class YardHull
         {
             public string DesignId = "";

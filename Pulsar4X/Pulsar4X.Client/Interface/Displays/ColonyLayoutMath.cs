@@ -177,7 +177,6 @@ namespace Pulsar4X.Client
             ["academy"] = new(0.88f, 0.60f, 0.75f, 1f),
             ["survey"] = new(0.78f, 0.72f, 0.45f, 1f),
             ["farm"] = new(0.55f, 0.82f, 0.30f, 1f),
-            ["launch"] = new(0.92f, 0.40f, 0.55f, 1f),
         };
 
         /// <summary>The colour of a facility kind; grey for a kind not in the list.</summary>

@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Tests.Layout;
@@ -16,6 +17,7 @@ public class LayoutStyleRulesTests
         {
             NoseShape = HullEndShape.Taper, SternShape = HullEndShape.Rounded, SternFineness = 0.8, SideSlopeDeg = 30, SolarFace = LayoutFace.Port | LayoutFace.Fore,
             StraddleInsideFraction = 0.4, MountSpacingM = 0.3, ExternalStandoffM = 0.2, PlumeHalfAngleDeg = 20,
+            CrossSection = HullSectionShape.Blocky, CornerRounding = 0.15, HullMoulding = 0.5,
         };
         var style = LayoutStyle.From(resolved, "house-x", "House X");
         var back = LayoutStyleRules.FromRules(LayoutStyleRules.ToRules(style), "house-x", "House X", LayoutStyleScope.Faction, out var error);
@@ -29,6 +31,8 @@ public class LayoutStyleRulesTests
         Assert.That(LayoutStyleRules.FromRules(new ShipLayoutRules(SolarFace: "None"), "d", null, LayoutStyleScope.Design, out error), Is.Null);
         Assert.That(LayoutStyleRules.FromRules(new ShipLayoutRules(NoseShape: "9"), "d", null, LayoutStyleScope.Design, out error), Is.Null,
             "a number that is not a shape");
+        Assert.That(LayoutStyleRules.FromRules(new ShipLayoutRules(CrossSection: "Round"), "d", null, LayoutStyleScope.Design, out error), Is.Null,
+            "not a cross-section");
         Assert.That(error, Is.Not.Null);
     }
 

@@ -22,10 +22,10 @@ using Pulsar4X.Technology;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Jon: "the launch complex should be a design choice on which fuel it uses." The launch complex
-/// design picks one launch fuel (the engines' fuel picker, rocket propellants only). Its pads burn
-/// only that fuel and hold a launch with "Not enough {fuel}" when it is short. A design or pad
-/// with no choice (the default design, an old save) burns RP-1.
+/// Jon: "the launch complex should be a design choice on which fuel it uses." Ship launching is now
+/// part of the site-built Spaceport: its design picks one launch fuel (the engines' fuel picker,
+/// rocket propellants only). Its pads burn only that fuel and hold a launch with "Not enough {fuel}"
+/// when it is short. A design or pad with no choice (the default design, an old save) burns RP-1.
 /// </summary>
 [TestFixture]
 public class LaunchFuelChoiceTests
@@ -84,18 +84,26 @@ public class LaunchFuelChoiceTests
         return OrbitMath.FuelCostToOrbit(_planet, design.MassPerUnit, OrbitMath.LowOrbitRadius(_planet));
     }
 
+    ComponentDesigner SpaceportDesigner(string name)
+    {
+        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, _player.GetDataBlob<FactionTechDB>())
+        {
+            Name = name,
+        };
+        // One pad, so each test follows a single ship pad.
+        designer.ComponentDesignProperties["Launch Pads"].SetValueFromInput(1);
+        return designer;
+    }
+
     ComponentDesign MethaloxComplex()
     {
-        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["launch-complex"], _info.Data, _player.GetDataBlob<FactionTechDB>())
-        {
-            Name = "Methalox Launch Complex",
-        };
+        var designer = SpaceportDesigner("Methalox Spaceport");
         designer.ComponentDesignProperties["Launch Fuel"].SetValueFromString("methalox");
         designer.EvalAll();
         return designer.CreateDesign(_player);
     }
 
-    /// <summary>Installs a methalox launch complex and takes out the default pad, so Hermes goes to the new one.</summary>
+    /// <summary>Installs a one-pad methalox Spaceport and takes out the default Spaceport's pads, so Hermes goes to the new one.</summary>
     LaunchPad UseMethaloxPad()
     {
         var launch = _earth.GetDataBlob<LaunchComplexDB>();
@@ -109,7 +117,7 @@ public class LaunchFuelChoiceTests
     [Test]
     public void Designer_PicksTheLaunchFuel_WithTheEnginesFuelPicker()
     {
-        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["launch-complex"], _info.Data, _player.GetDataBlob<FactionTechDB>());
+        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, _player.GetDataBlob<FactionTechDB>());
         var fuel = designer.ComponentDesignProperties["Launch Fuel"];
         Assert.That(fuel.GuiHint, Is.EqualTo(GuiHint.GuiFuelTypeSelection));
         Assert.That(fuel.ValueString, Is.EqualTo("rp-1"), "the template default");
@@ -120,11 +128,11 @@ public class LaunchFuelChoiceTests
         Assert.That(design.GetAttribute<LaunchComplexAtb>().AtbDescription(), Does.Contain("methalox"));
 
         // The client's submit path carries the choice to the server's designer.
-        var methaloxDesigner = new ComponentDesigner(_info.Data.ComponentTemplates["launch-complex"], _info.Data, _player.GetDataBlob<FactionTechDB>());
+        var methaloxDesigner = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, _player.GetDataBlob<FactionTechDB>());
         methaloxDesigner.ComponentDesignProperties["Launch Fuel"].SetValueFromString("methalox");
         var inputs = DesignerInputs.Extract(methaloxDesigner);
         Assert.That(inputs.Single(i => i.PropertyName == "Launch Fuel").StringValue, Is.EqualTo("methalox"));
-        var rebuilt = DesignerInputs.Build(_info.Data, _player.GetDataBlob<FactionTechDB>(), _info.Data.ComponentTemplates["launch-complex"], inputs);
+        var rebuilt = DesignerInputs.Build(_info.Data, _player.GetDataBlob<FactionTechDB>(), _info.Data.ComponentTemplates["spaceport"], inputs);
         Assert.That(rebuilt.ComponentDesignProperties["Launch Fuel"].ValueString, Is.EqualTo("methalox"));
     }
 
@@ -153,10 +161,7 @@ public class LaunchFuelChoiceTests
         Assert.That(atb.LaunchFuelId, Is.EqualTo(expected));
 
         // The design property path: the designer's Launch Fuel value reaches the design and the pad it installs.
-        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["launch-complex"], _info.Data, _player.GetDataBlob<FactionTechDB>())
-        {
-            Name = "Launch Complex " + (input ?? "null"),
-        };
+        var designer = SpaceportDesigner("Spaceport " + (input ?? "null"));
         if (input != null)
             designer.ComponentDesignProperties["Launch Fuel"].SetValueFromString(input);
         designer.EvalAll();
@@ -173,12 +178,14 @@ public class LaunchFuelChoiceTests
     [Test]
     public void DefaultDesign_BurnsRp1_AndEarthsPadSaysSo()
     {
-        Assert.That(_info.ComponentDesigns["default-design-launch-complex"].GetAttribute<LaunchComplexAtb>().LaunchFuel, Is.EqualTo("rp-1"));
-        var pad = _earth.GetDataBlob<LaunchComplexDB>().Pads.Values.Single();
-        Assert.That(pad.LaunchFuelId, Is.EqualTo("rp-1"));
+        Assert.That(_info.ComponentDesigns["default-design-spaceport"].GetAttribute<LaunchComplexAtb>().LaunchFuel, Is.EqualTo("rp-1"));
+        var pads = _earth.GetDataBlob<LaunchComplexDB>().Pads.Values;
+        Assert.That(pads.Count, Is.EqualTo(4), "one ship pad per Spaceport launch pad");
+        Assert.That(pads.Select(p => p.LaunchFuelId), Is.All.EqualTo("rp-1"));
 
         var view = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<IndustryView>()!;
-        Assert.That(view.Pads.Single().LaunchFuel, Is.EqualTo("RP-1"));
+        Assert.That(view.Pads.Count, Is.EqualTo(4));
+        Assert.That(view.Pads.Select(p => p.LaunchFuel), Is.All.EqualTo("RP-1"));
     }
 
     [Test]

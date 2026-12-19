@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Damage.Abstractions;
 
 namespace Pulsar4X.Ships.Layout;
 
@@ -58,6 +59,14 @@ public sealed record LayoutStyle
     public double? SternFineness { get; init; }
     /// <summary>The angle to the axis at which the hull's side falls from a taller part to a lower one (see <see cref="HullEnds.SideSlopeDeg"/>).</summary>
     public double? SideSlopeDeg { get; init; }
+    /// <summary>Hull moulding 1219: the 3D hull's section seen from the bow (Oval, Chamfered or Blocky). A blocky or chamfered
+    /// hull holds a box-shaped hold without ballooning wide round its corners.</summary>
+    public HullSectionShape? CrossSection { get; init; }
+    /// <summary>How much of each corner of a Chamfered or Blocky section is taken off, 0..1 (see <see cref="HullBody3D.SectionCorner"/>).</summary>
+    public double? CornerRounding { get; init; }
+    /// <summary>How tightly the armour moulds to each part along the ship, 0..1: 1 hugs every part, dipping into each gap between
+    /// two; less bridges the shorter gaps at the lower part's height (0 bridges every gap). See <see cref="HullEnds.Relax"/>.</summary>
+    public double? HullMoulding { get; init; }
     /// <summary>Overrides <see cref="LayoutSettings.StraddleInsideFraction"/>.</summary>
     public double? StraddleInsideFraction { get; init; }
     /// <summary>Overrides <see cref="LayoutSettings.MountSpacingM"/>.</summary>
@@ -96,6 +105,9 @@ public sealed record LayoutStyle
             SternShape = design.SternShape ?? faction.SternShape,
             SternFineness = design.SternFineness ?? faction.SternFineness,
             SideSlopeDeg = design.SideSlopeDeg ?? faction.SideSlopeDeg,
+            CrossSection = design.CrossSection ?? faction.CrossSection,
+            CornerRounding = design.CornerRounding ?? faction.CornerRounding,
+            HullMoulding = design.HullMoulding ?? faction.HullMoulding,
             StraddleInsideFraction = design.StraddleInsideFraction ?? faction.StraddleInsideFraction,
             MountSpacingM = design.MountSpacingM ?? faction.MountSpacingM,
             ExternalStandoffM = design.ExternalStandoffM ?? faction.ExternalStandoffM,
@@ -128,6 +140,9 @@ public sealed record LayoutStyle
             SternShape = merged.SternShape ?? d.SternShape,
             SternFineness = merged.SternFineness ?? d.SternFineness,
             SideSlopeDeg = merged.SideSlopeDeg ?? d.SideSlopeDeg,
+            CrossSection = merged.CrossSection ?? d.CrossSection,
+            CornerRounding = merged.CornerRounding ?? d.CornerRounding,
+            HullMoulding = merged.HullMoulding ?? d.HullMoulding,
             StraddleInsideFraction = merged.StraddleInsideFraction ?? d.StraddleInsideFraction,
             MountSpacingM = merged.MountSpacingM ?? d.MountSpacingM,
             ExternalStandoffM = merged.ExternalStandoffM ?? d.ExternalStandoffM,
@@ -140,7 +155,8 @@ public sealed record LayoutStyle
     public bool IsEmpty => TargetAspect == null && CoreOrderForeToAft == null && ProtectFirst == null && SolarFace == null
                            && SensorFace == null && BulkheadGapM == null && SpacedArmor == null && SpacedArmorGapM == null
                            && Symmetric == null && NoseShape == null && NoseFineness == null && SternShape == null
-                           && SternFineness == null && SideSlopeDeg == null && StraddleInsideFraction == null && MountSpacingM == null
+                           && SternFineness == null && SideSlopeDeg == null && CrossSection == null && CornerRounding == null
+                           && HullMoulding == null && StraddleInsideFraction == null && MountSpacingM == null
                            && ExternalStandoffM == null && PlumeHalfAngleDeg == null && EnginesSideBySide == null;
 
     /// <summary>A faction-scope style with every field of <paramref name="resolved"/> set, named <paramref name="id"/>.</summary>
@@ -163,6 +179,9 @@ public sealed record LayoutStyle
         SternShape = resolved.SternShape,
         SternFineness = resolved.SternFineness,
         SideSlopeDeg = resolved.SideSlopeDeg,
+        CrossSection = resolved.CrossSection,
+        CornerRounding = resolved.CornerRounding,
+        HullMoulding = resolved.HullMoulding,
         StraddleInsideFraction = resolved.StraddleInsideFraction,
         MountSpacingM = resolved.MountSpacingM,
         ExternalStandoffM = resolved.ExternalStandoffM,
@@ -197,6 +216,9 @@ public sealed record ResolvedLayoutStyle
         SternShape = HullEndShape.Cut45,
         SternFineness = 0.5,
         SideSlopeDeg = 45,
+        CrossSection = HullSectionShape.Oval,
+        CornerRounding = 0.3,
+        HullMoulding = 0.8,
     };
 
     /// <summary>Lowest and highest nose or stern fineness the style accepts.</summary>
@@ -204,6 +226,9 @@ public sealed record ResolvedLayoutStyle
 
     /// <summary>Lowest and highest side slope the style accepts, degrees.</summary>
     public const double MinSideSlopeDeg = 10, MaxSideSlopeDeg = 80;
+
+    /// <summary>Lowest and highest corner rounding and hull moulding the style accepts.</summary>
+    public const double MinShare = 0, MaxShare = 1;
 
     public required string Id { get; init; }
     public required string Name { get; init; }
@@ -222,6 +247,12 @@ public sealed record ResolvedLayoutStyle
     public HullEndShape SternShape { get; init; }
     public double SternFineness { get; init; }
     public double SideSlopeDeg { get; init; }
+    /// <summary>The 3D hull's section (<see cref="LayoutStyle.CrossSection"/>); the default is the oval.</summary>
+    public HullSectionShape CrossSection { get; init; }
+    /// <summary>How much of each corner of a Chamfered or Blocky section is taken off (<see cref="LayoutStyle.CornerRounding"/>).</summary>
+    public double CornerRounding { get; init; }
+    /// <summary>How tightly the armour moulds to each part (<see cref="LayoutStyle.HullMoulding"/>): 1 hugs every part.</summary>
+    public double HullMoulding { get; init; }
     /// <summary>The <see cref="LayoutSettings"/> knobs this style sets; null keeps the solver's own setting.</summary>
     public double? StraddleInsideFraction { get; init; }
     public double? MountSpacingM { get; init; }
@@ -237,8 +268,8 @@ public sealed record ResolvedLayoutStyle
     /// </summary>
     public bool KeepEnds { get; init; }
 
-    /// <summary>The nose and stern shapes and the side slope as the contour takes them.</summary>
-    public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness, SideSlopeDeg);
+    /// <summary>The nose and stern shapes, the side slope and how far the armour bridges gaps, as the contour takes them.</summary>
+    public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness, SideSlopeDeg, 1 - HullMoulding);
 
     /// <summary><paramref name="settings"/> with this style's knobs on top.</summary>
     public LayoutSettings ApplyTo(LayoutSettings settings) => settings with
@@ -277,6 +308,12 @@ public sealed record ResolvedLayoutStyle
             problems.Add($"NoseFineness and SternFineness must be between {MinFineness} and {MaxFineness}.");
         if (!(SideSlopeDeg >= MinSideSlopeDeg && SideSlopeDeg <= MaxSideSlopeDeg))
             problems.Add($"SideSlopeDeg must be between {MinSideSlopeDeg} and {MaxSideSlopeDeg}.");
+        if (!Enum.IsDefined(CrossSection))
+            problems.Add("CrossSection must be Oval, Chamfered or Blocky.");
+        if (!(CornerRounding >= MinShare && CornerRounding <= MaxShare))
+            problems.Add($"CornerRounding must be between {MinShare} and {MaxShare}.");
+        if (!(HullMoulding >= MinShare && HullMoulding <= MaxShare))
+            problems.Add($"HullMoulding must be between {MinShare} and {MaxShare}.");
         if (StraddleInsideFraction is { } f && !(f >= 0 && f <= 1))
             problems.Add("StraddleInsideFraction must be between 0 and 1.");
         if (MountSpacingM is { } m && !(m >= 0))

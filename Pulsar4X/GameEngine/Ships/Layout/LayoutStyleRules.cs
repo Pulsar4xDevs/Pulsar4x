@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Api;
+using Pulsar4X.Damage.Abstractions;
 
 namespace Pulsar4X.Ships.Layout;
 
@@ -29,11 +30,14 @@ public static class LayoutStyleRules
         style.ExternalStandoffM,
         style.PlumeHalfAngleDeg,
         style.SideSlopeDeg,
-        style.EnginesSideBySide);
+        style.EnginesSideBySide,
+        style.CrossSection?.ToString(),
+        style.CornerRounding,
+        style.HullMoulding);
 
     /// <summary>
     /// The style <paramref name="rules"/> describe, with <paramref name="id"/> and <paramref name="name"/>; null with
-    /// <paramref name="error"/> set when a name is not a known core category, face or end shape.
+    /// <paramref name="error"/> set when a name is not a known core category, face, end shape or cross-section.
     /// </summary>
     public static LayoutStyle? FromRules(ShipLayoutRules rules, string id, string? name, LayoutStyleScope scope, out string? error)
     {
@@ -50,6 +54,7 @@ public static class LayoutStyleRules
         }
         LayoutFace? solar = null, sensor = null;
         HullEndShape? nose = null, stern = null;
+        HullSectionShape? section = null;
         if (rules.SolarFace != null && (solar = Face(rules.SolarFace)) == null)
             error = $"Unknown solar face '{rules.SolarFace}'.";
         else if (rules.SensorFace != null && (sensor = Face(rules.SensorFace)) == null)
@@ -58,6 +63,8 @@ public static class LayoutStyleRules
             error = $"Unknown nose shape '{rules.NoseShape}'.";
         else if (rules.SternShape != null && (stern = Shape(rules.SternShape)) == null)
             error = $"Unknown stern shape '{rules.SternShape}'.";
+        else if (rules.CrossSection != null && (section = Section(rules.CrossSection)) == null)
+            error = $"Unknown cross-section '{rules.CrossSection}'.";
         if (error != null)
             return null;
         return new LayoutStyle
@@ -84,6 +91,9 @@ public static class LayoutStyleRules
             PlumeHalfAngleDeg = rules.PlumeHalfAngleDeg,
             SideSlopeDeg = rules.SideSlopeDeg,
             EnginesSideBySide = rules.EnginesSideBySide,
+            CrossSection = section,
+            CornerRounding = rules.CornerRounding,
+            HullMoulding = rules.HullMoulding,
         };
     }
 
@@ -92,4 +102,7 @@ public static class LayoutStyleRules
 
     static HullEndShape? Shape(string text)
         => Enum.TryParse<HullEndShape>(text, out var shape) && Enum.IsDefined(shape) ? shape : null;
+
+    static HullSectionShape? Section(string text)
+        => Enum.TryParse<HullSectionShape>(text, out var section) && Enum.IsDefined(section) ? section : null;
 }

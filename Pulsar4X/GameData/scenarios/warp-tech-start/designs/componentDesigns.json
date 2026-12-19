@@ -819,14 +819,6 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-launch-complex",
-      "Name": "Launch Complex",
-      "TemplateId": "launch-complex"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
       "UniqueId": "default-design-Cockpit",
       "Name": "Ship Bridge",
       "TemplateId": "ship-command",

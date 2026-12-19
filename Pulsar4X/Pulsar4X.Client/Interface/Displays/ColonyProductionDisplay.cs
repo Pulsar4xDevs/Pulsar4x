@@ -253,12 +253,12 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// One compact row per launch pad: tonnage, what holds it and, for a ship that will go short of
+        /// One compact row per Spaceport launch pad: the heaviest ship it lifts, what holds it and, for a ship that will go short of
         /// crew, the boarding share as a thin amber bar plus the crew warning under the rows.
         /// </summary>
         private static void LaunchPads(IReadOnlyList<LaunchPadStateView> pads)
         {
-            if (pads.Count == 0 || !ImGui.CollapsingHeader("Launch pads", ImGuiTreeNodeFlags.DefaultOpen))
+            if (pads.Count == 0 || !ImGui.CollapsingHeader("Spaceport pads", ImGuiTreeNodeFlags.DefaultOpen))
                 return;
             var rows = new List<PowerRow>();
             for (int i = 0; i < pads.Count; i++)
@@ -279,7 +279,7 @@ namespace Pulsar4X.Client
                 {
                     Id = "pad-" + i,
                     Chip = pad.Free ? PowerBars.UnservedColour : held ? CrewBars.ShortColour : PowerRing.FullColour,
-                    Name = "Pad " + (i + 1) + "  " + pad.MaxTonnage.ToString("N0") + " t",
+                    Name = "Pad " + (i + 1) + "  " + (pad.MaxTonnage / 1000.0).ToString("N0") + " t",
                     Value = pad.Free ? "" : crewKnown
                         ? pad.CrewToBoard.ToString("N0") + "/" + pad.CrewRequired.ToString("N0") + " crew"
                         : pad.CrewRequired.ToString("N0") + " crew",
