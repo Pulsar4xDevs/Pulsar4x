@@ -318,7 +318,8 @@ namespace Pulsar4X.Engine.Api
 
         private static readonly Func<Entity, int, IComponentView?>[] ViewProjectors =
         {
-            (e, f) => e.TryGetDataBlob<NameDB>(out var n) ? new NameView(n.GetName(f)) : null,
+            // A foreign ship seen only as a weak contact is named by what the sensors make of it (ContactIdentification).
+            (e, f) => e.TryGetDataBlob<NameDB>(out var n) ? new NameView(ContactLabel(e, f) ?? n.GetName(f)) : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var p) ? ToPositionView(p) : null,
             (e, _) => e.TryGetDataBlob<OrbitDB>(out var o) ? ToOrbitView(o) : null,
             (e, _) => e.TryGetDataBlob<MassVolumeDB>(out var m)
@@ -353,8 +354,10 @@ namespace Pulsar4X.Engine.Api
             (e, _) => e.TryGetDataBlob<AtmosphereDB>(out var a) ? ToAtmosphereView(a, a.OwningEntity?.Manager?.Game) : null,
             // Non-owners see a ship's class but not its internals (health, armor, crew).
             (e, f) => e.TryGetDataBlob<ShipInfoDB>(out var sh)
-                ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(sh.Design?.Name ?? ""), sh))
+                ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(ContactKnowsClass(e, f) ? sh.Design?.Name ?? "" : ""), sh))
                 : null,
+            (e, f) => e.FactionOwnerID != f ? ToContactView(e, f) : null,
+            (e, f) => e.FactionOwnerID == f ? ToEmconView(e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
             (e, f) => ToGeoSurveyView(e, f),
             (e, _) => e.HasDataBlob<ColonizeableDB>() ? new ColonizableView() : null,
@@ -872,6 +875,149 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
+        /// <summary>The viewing faction's sensor contact on <paramref name="e"/>, or null.</summary>
+        private static Pulsar4X.Sensors.SensorContact? ContactOf(Entity e, int factionId)
+        {
+            if (e.Manager == null || e.FactionOwnerID == factionId)
+                return null;
+            return e.Manager.GetSensorContacts(factionId).TryGetSensorContact(e.Id, out var contact) && contact?.SensorInfo != null ? contact : null;
+        }
+
+        /// <summary>A foreign ship's or missile's name below <see cref="Pulsar4X.Sensors.ContactIdLevel.Identified"/>: what the sensors make of it. Null otherwise.</summary>
+        private static string? ContactLabel(Entity e, int factionId)
+        {
+            if (!e.HasDataBlob<ShipInfoDB>())
+                return null;
+            var contact = ContactOf(e, factionId);
+            if (contact == null || contact.SensorInfo.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Identified)
+                return null;
+            e.TryGetDataBlob<ShipInfoDB>(out var ship);
+            return Pulsar4X.Sensors.ContactIdentification.Label(contact.SensorInfo.IdLevel, "Ship",
+                Pulsar4X.Sensors.SensorTools.TargetSize_m(e), ship?.Design?.Name ?? "", contact.Name);
+        }
+
+        /// <summary>The viewing faction may see a foreign ship's class: it has no contact on it (shared or scripted sight), or one at Class or better.</summary>
+        private static bool ContactKnowsClass(Entity e, int factionId)
+        {
+            var contact = ContactOf(e, factionId);
+            return contact == null || contact.SensorInfo.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Class;
+        }
+
+        /// <summary>The viewing faction's contact on a foreign entity (docs/plans/sensor-rework.md, identification ladder).</summary>
+        private static ContactView? ToContactView(Entity e, int factionId)
+        {
+            var contact = ContactOf(e, factionId);
+            if (contact == null)
+                return null;
+            var info = contact.SensorInfo;
+            bool isShip = e.TryGetDataBlob<ShipInfoDB>(out var ship);
+            string kind = isShip ? "Ship" : e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>() ? "Missile" : e.HasDataBlob<ColonyInfoDB>() ? "Colony" : "Object";
+            string label = Pulsar4X.Sensors.ContactIdentification.Label(info.IdLevel, kind, Pulsar4X.Sensors.SensorTools.TargetSize_m(e),
+                isShip ? ship!.Design?.Name ?? "" : "", contact.Name);
+            var view = new ContactView((ContactIdLevelView)info.IdLevel, label, info.HighestDetectionQuality.SignalQuality.Percent,
+                info.BestSignalToNoise, info.BestElements, info.RangeKnown, info.RangeError, info.EstimateError)
+            {
+                LastDetection = info.LastDetection,
+                PaintingUs = info.PaintingUsAt != default && info.LastDetection - info.PaintingUsAt <= TimeSpan.FromHours(2),
+            };
+            if (info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Size && e.TryGetDataBlob<MassVolumeDB>(out var mv))
+            {
+                var (mass, massErr) = info.Estimate(mv.MassTotal);
+                view = view with { MassEstimateKg = mass, MassErrorKg = massErr };
+            }
+            if (e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var pos) && (e.HasDataBlob<Pulsar4X.Movement.NewtonMoveDB>() || e.HasDataBlob<OrbitDB>()))
+            {
+                double speed = Pulsar4X.Movement.MoveMath.GetRelativeState(e).Velocity.Length();
+                var (est, err) = info.Estimate(speed);
+                view = view with { SpeedEstimate_ms = est, SpeedError_ms = err };
+            }
+            if (isShip || e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>())
+                view = WithSpectrum(view, e, factionId);
+            return view;
+        }
+
+        /// <summary>The contact's spectrum at the faction's nearest scanner in the system, and that scanner's most sensitive receiver.</summary>
+        private static ContactView WithSpectrum(ContactView view, Entity e, int factionId)
+        {
+            if (e.Manager == null || !e.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile) || !e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var there))
+                return view;
+            Entity? nearest = null;
+            double best = double.MaxValue;
+            Orbital.Vector3 here = default;
+            foreach (var scanner in e.Manager.GetAllEntitiesWithDataBlob<Pulsar4X.Sensors.SensorAbilityDB>())
+            {
+                if (scanner.FactionOwnerID != factionId || Pulsar4X.Sensors.SensorScan.ScannerPosition(scanner) is not { } at)
+                    continue;
+                double d = (at - there.AbsolutePosition).Length();
+                if (d < best)
+                {
+                    best = d;
+                    nearest = scanner;
+                    here = at;
+                }
+            }
+            if (nearest == null)
+                return view;
+            var spectrum = Pulsar4X.Sensors.SensorTools.AttenuatedForDistance(profile, there.AbsolutePosition, here)
+                .Select(kv => new SpectrumTriangle(kv.Key.WavelengthMin_nm, kv.Key.WavelengthAverage_nm, kv.Key.WavelengthMax_nm, kv.Value))
+                .ToList();
+            SensorV? v = null;
+            foreach (var receiver in nearest.GetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>().InstanceAtributes)
+            {
+                if (receiver.IsEnergyGen)
+                    continue;
+                var band = receiver.RecevingWaveformCapabilty;
+                if (v == null || receiver.BestSensitivity_W < v.Best_Wm2)
+                    v = new SensorV(band.WavelengthMin_nm, band.WavelengthAverage_nm, band.WavelengthMax_nm, receiver.BestSensitivity_W, receiver.WorstSensitivity_W, nearest.GetName(factionId));
+            }
+            return view with { Spectrum = spectrum, BestSensor = v };
+        }
+
+        /// <summary>Emission control and active-sensor pointing for the owner (ships, colonies and fleets).</summary>
+        private static EmconView? ToEmconView(Entity e, int factionId)
+        {
+            if (e.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleet) && !e.HasDataBlob<ShipInfoDB>())
+            {
+                var levels = new HashSet<Pulsar4X.Sensors.EmconLevel>();
+                foreach (var child in fleet.Children)
+                    if (child.HasDataBlob<ShipInfoDB>())
+                        levels.Add(Pulsar4X.Sensors.Emcon.LevelOf(child));
+                if (levels.Count == 0)
+                    return null;
+                return new EmconView((EmconSetting)levels.Min(), levels.Count > 1);
+            }
+            if (!e.HasDataBlob<ShipInfoDB>() && !e.HasDataBlob<ColonyInfoDB>())
+                return null;
+            var view = new EmconView((EmconSetting)Pulsar4X.Sensors.Emcon.LevelOf(e));
+            if (e.TryGetDataBlob<Pulsar4X.Sensors.EmconDB>(out var db) && db.LastPaintedBy >= 0)
+            {
+                string by = e.Manager != null && e.Manager.GetSensorContacts(factionId).TryGetSensorContact(db.LastPaintedBy, out var painter) && painter != null
+                    ? painter.Name : "an unknown emitter";
+                view = view with { LastPaintedAt = db.LastPaintedAt, LastPaintedBy = by };
+            }
+            if (e.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var ability))
+            {
+                var rows = new List<ActiveSensorPointingRow>();
+                for (int i = 0; i < ability.InstanceStates.Count && i < ability.InstanceAtributes.Count; i++)
+                {
+                    var atb = ability.InstanceAtributes[i];
+                    if (!atb.IsActive)
+                        continue;
+                    var state = ability.InstanceStates[i];
+                    string target = "";
+                    if (state.LockTargetId >= 0 && e.Manager != null && e.Manager.TryGetEntityById(state.LockTargetId, out var locked))
+                        target = locked.GetName(factionId);
+                    rows.Add(new ActiveSensorPointingRow(state.ComponentInstance.UniqueID, state.ComponentInstance.Name, atb.TorchPower_W,
+                        (SensorPointingSetting)state.Pointing, state.LockTargetId, target,
+                        Pulsar4X.Sensors.SensorTools.TorchIsOn(e, state.ComponentInstance.UniqueID),
+                        Pulsar4X.Sensors.ActiveSensorMath.SweepPointings(atb.BeamSolidAngle_sr),
+                        Pulsar4X.Sensors.ActiveSensorMath.SweepDwell_s(atb.ScanTime, atb.BeamSolidAngle_sr)));
+                }
+                view = view with { ActiveSensors = rows };
+            }
+            return view;
+        }
+
         private static GeoSurveyView? ToGeoSurveyView(Entity body, int factionId)
         {
             bool hasGeo = body.TryGetDataBlob<GeoSurveyableDB>(out var g);
@@ -926,11 +1072,25 @@ namespace Pulsar4X.Engine.Api
             if (projected > level)
             {
                 bool done = projected >= GeoSurveyLevels.CrustLevel;
-                return new GeoSurveyView(g.IsSurveyComplete(factionId) || done, true, done ? 100 : percent,
-                    done ? g.PointsRequired : stageCost, done ? g.PointsRequired : completed, projected, tier, layerList);
+                return WithSensorScan(new GeoSurveyView(g.IsSurveyComplete(factionId) || done, true, done ? 100 : percent,
+                    done ? g.PointsRequired : stageCost, done ? g.PointsRequired : completed, projected, tier, layerList), g, factionId);
             }
 
-            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier, layerList);
+            return WithSensorScan(new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier, layerList), g, factionId);
+        }
+
+        /// <summary>The faction's passive-sensor reading of the body (<see cref="Pulsar4X.Sensors.PlanetScan"/>) on its survey view.</summary>
+        private static GeoSurveyView WithSensorScan(GeoSurveyView view, GeoSurveyableDB geo, int factionId)
+        {
+            if (geo.SensorScans == null || !geo.SensorScans.TryGetValue(factionId, out var record) || record == null)
+                return view;
+            return view with
+            {
+                SensorScanned = record.Scanned,
+                SensorElements = record.BestElements,
+                SensorQuality = record.BestQuality,
+                SensorKnown = Pulsar4X.Sensors.PlanetScan.KnownText(record),
+            };
         }
 
         private static GravSurveyView ToGravSurveyView(JPSurveyableDB j, int factionId)

@@ -152,6 +152,8 @@ public class ActiveSensorTests
         instance.IsEnabled = false;
         new SensorScan().TriggerProcess(HomeColony, Now);
         Assert.That(HomeColony.GetDataBlob<SensorProfileDB>().TorchEmissions.ContainsKey(instance.UniqueID), Is.False);
-        Assert.That(_sol.HasSensorContact(_player.Id, rock.Id), Is.False, "and the rock is lost");
+        Assert.That(_sol.HasSensorContact(_player.Id, rock.Id), Is.True, "the contact is held through the fade hold");
+        new SensorScan().TriggerProcess(HomeColony, Now + SensorScan.ContactHold(atb.ScanTime) + TimeSpan.FromSeconds(1));
+        Assert.That(_sol.HasSensorContact(_player.Id, rock.Id), Is.False, "and the rock is lost once the hold runs out");
     }
 }

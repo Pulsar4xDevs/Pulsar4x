@@ -76,7 +76,11 @@ namespace Pulsar4X.Client
         private Entity? _previewBody;
         private bool _previewAllBodies;
         private List<PreviewRow> _previewRows = new();
-        private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass) _previewKey;
+        /// <summary>The light a sensor design is previewed under: 0 the previewed body's star, else a <see cref="SensorDesignPreview.Presets"/> entry + 1.</summary>
+        private int _sensorStarPreset;
+        /// <summary>Range, m, the sensor triangle view puts its reference targets at.</summary>
+        private double _sensorPlotRange_m = 1e8;
+        private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass, object? Sensor, int Light) _previewKey;
         /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
         internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
 
@@ -734,14 +738,19 @@ namespace Pulsar4X.Client
         {
             if (_componentDesigner == null)
                 return;
+            var receiver = TargetBodyPreview.Live<Pulsar4X.Sensors.SensorReceiverAtb>(_componentDesigner);
             var key = (body, (object?)TargetBodyPreview.Live<EnergySolarGenerationAtb>(_componentDesigner),
                 (object?)TargetBodyPreview.Live<CargoTransferAtb>(_componentDesigner),
-                (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue);
+                (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue,
+                (object?)receiver, _sensorStarPreset);
+            PreviewStar? presetStar = _sensorStarPreset > 0 ? SensorDesignPreview.Presets[_sensorStarPreset - 1] : null;
             if (key != _previewKey)
             {
                 _previewKey = key;
-                _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1);
+                _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1, presetStar);
             }
+            if (receiver is { IsEnergyGen: false })
+                GuiSensorPreview(body, receiver, presetStar);
             if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 return;
             ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
@@ -765,6 +774,77 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip(row.Tooltip);
             }
             ImGui.EndTable();
+        }
+
+        /// <summary>
+        /// The sensor designer's star hook (docs/plans/sensor-rework.md): which light the reference targets are under (the
+        /// "Preview at" body's star or a preset), "Tune to star" and "Tune to thermal", and the triangle view of the
+        /// receiver's V over the reference targets at a chosen range. The numbers are in the preview rows below.
+        /// </summary>
+        private void GuiSensorPreview(Entity body, Pulsar4X.Sensors.SensorReceiverAtb receiver, PreviewStar? presetStar)
+        {
+            int factionId = GameLifecycle.Instance?.Faction?.Id ?? -1;
+            var star = presetStar ?? SensorDesignPreview.StarFor(body, factionId);
+            var labels = new List<string> { "Star of " + body.GetName(factionId) };
+            labels.AddRange(SensorDesignPreview.Presets.Select(p => p.Name + " (1 AU)"));
+            ImGui.Text("Light");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("##sensorLight", labels[Math.Clamp(_sensorStarPreset, 0, labels.Count - 1)]))
+            {
+                for (int i = 0; i < labels.Count; i++)
+                    if (ImGui.Selectable(labels[i], i == _sensorStarPreset))
+                        _sensorStarPreset = i;
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The star lighting the reference targets in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
+
+            if (_componentDesigner != null
+                && _componentDesigner.ComponentDesignProperties.TryGetValue("Min Detection Wavelength", out var low)
+                && low.PairedPropertyName is { Length: > 0 } pair
+                && _componentDesigner.ComponentDesignProperties.TryGetValue(pair, out var high))
+            {
+                if (star != null)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("Tune to star"))
+                        Tune(low, high, star.Peak_nm);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip($"Centre the band on {star.Name}'s peak ({star.Peak_nm:0} nm) at the widest band your Antenna Bandwidth allows there. Narrow it afterwards for sensitivity.");
+                }
+                ImGui.SameLine();
+                double thermal = SensorDesignPreview.ThermalPeak_nm(body);
+                if (ImGui.SmallButton("Tune to thermal"))
+                    Tune(low, high, thermal);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip($"Centre the band on {body.GetName(factionId)}'s thermal peak ({thermal:0} nm, Wien's law from its temperature) at the widest band allowed. Ships' hulls at 300 K peak near 9,700 nm.");
+            }
+
+            if (star != null)
+            {
+                double km = _sensorPlotRange_m / 1000;
+                ImGui.SetNextItemWidth(220);
+                if (ImGui.InputDouble("Plot range (km)##sensorPlotRange", ref km, 0, 0, "%.0f"))
+                    _sensorPlotRange_m = Math.Clamp(km, 1, 1e13) * 1000;
+                var (signals, names) = SensorDesignPreview.TrianglesAt(star, _sensorPlotRange_m);
+                SensorTriangleView.Draw("##sensorTriangles", SensorDesignPreview.VOf(receiver, "This design"), signals, names);
+            }
+        }
+
+        /// <summary>Sets the band to <see cref="SensorDesignPreview.TuneBand"/> round <paramref name="peak_nm"/>.</summary>
+        private void Tune(ComponentDesignProperty low, ComponentDesignProperty high, double peak_nm)
+        {
+            low.SetMin(); low.SetMax(); low.SetMaxRange(); high.SetMin(); high.SetMax();
+            double ideal = (low.Value + high.Value) / 2;
+            double fraction = ideal > 0 && low.MaxRangeValue > 0 ? low.MaxRangeValue / ideal : 1;
+            double trackMin = Math.Min(low.MinValue, high.MinValue);
+            double trackMax = Math.Max(low.MaxValue, high.MaxValue);
+            var (min, max) = SensorDesignPreview.TuneBand(peak_nm, fraction, trackMin, trackMax);
+            // Widen first so neither handle passes the other on the way.
+            high.SetValueFromInput(Math.Max(max, low.Value));
+            low.SetValueFromInput(min);
+            high.SetValueFromInput(max);
         }
 
         /// <summary>
