@@ -2460,6 +2460,7 @@ namespace Pulsar4X.Engine.Api
                 DropPodColonyIds = dropPodColonies.Select(colony => colony.Id).ToList(),
                 UnpackedCargoBlockedColonyIds = dropPodColonies
                     .Where(colony => SurfaceLaunch.BlockedReason(holder, colony, holder.FactionOwnerID) != null).Select(colony => colony.Id).ToList(),
+                DropPodsOnlyColonyIds = isColony ? Array.Empty<int>() : DropPodsOnlyColonies(holder),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
@@ -2468,6 +2469,15 @@ namespace Pulsar4X.Engine.Api
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
                 MarketSeatFilled = isColony && MarketSeat.ManagesMarket(holder),
             };
+        }
+
+        /// <summary>Drop-pod ship orders 1219: the faction's colonies that unpacked cargo from <paramref name="holder"/> can never go down to (<see cref="SurfaceLaunch.ReceivesUnpacked"/>).</summary>
+        private static IReadOnlyList<int> DropPodsOnlyColonies(Entity holder)
+        {
+            if (holder.Manager?.Game is not { } game || !game.Factions.TryGetValue(holder.FactionOwnerID, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return Array.Empty<int>();
+            return info.Colonies.Where(colony => colony.IsValid && !SurfaceLaunch.ReceivesUnpacked(holder, colony)).Select(colony => colony.Id).ToList();
         }
 
         /// <summary>Prefab drop pods 1219: same-faction colonies on the body below that <paramref name="holder"/> can drop drop pods onto now.</summary>
