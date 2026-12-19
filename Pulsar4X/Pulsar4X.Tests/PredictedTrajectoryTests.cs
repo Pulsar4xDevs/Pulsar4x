@@ -376,6 +376,60 @@ public class PredictedTrajectoryTests
         Assert.That(PredictedTrajectoryGeometry.Dashes(segments, 0, 5), Is.Empty);
     }
 
+    [Test]
+    public void Dashes_ZoomedInHugeSegments_StayBoundedAndMatchTheUnclippedPattern()
+    {
+        // Zoomed in on a ship, projected later-leg segments run billions of pixels past the screen. Dashing the whole
+        // segment allocated gigabytes (the game was killed for running out of memory); only the on-screen part is dashed.
+        const double w = 1920, h = 1080, m = PredictedTrajectoryGeometry.ClipMarginPx;
+        var segments = new List<(Vector2 a, Vector2 b)>
+        {
+            (new Vector2(300, 200), new Vector2(4.0e9, 1.5e9)),          // starts on screen, leaves it
+            (new Vector2(4.0e9, 1.5e9), new Vector2(-3.0e9, 2.0e9)),     // crosses the screen
+            (new Vector2(-3.0e9, 2.0e9), new Vector2(-3.0e9, -2.5e9)),   // wholly off screen
+            (new Vector2(-3.0e9, -2.5e9), new Vector2(900, 700)),        // comes back on screen
+            (new Vector2(-5.0e8, 540), new Vector2(5.0e8, 540)),         // horizontal through the screen
+        };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var clipped = PredictedTrajectoryGeometry.Dashes(segments, 10, 7, w, h);
+        sw.Stop();
+        Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(2)));
+        Assert.That(clipped, Is.Not.Empty);
+        Assert.That(clipped.Count, Is.LessThan(2000));
+        foreach (var (a, b) in clipped)
+        {
+            foreach (var p in new[] { a, b })
+            {
+                Assert.That(p.X, Is.InRange(-m - 1e-6, w + m + 1e-6));
+                Assert.That(p.Y, Is.InRange(-m - 1e-6, h + m + 1e-6));
+            }
+        }
+
+        // Same dash positions as dashing everything, for the dashes that touch the viewport itself.
+        var moderate = new List<(Vector2 a, Vector2 b)>
+        {
+            (new Vector2(300, 200), new Vector2(6000, 2500)),
+            (new Vector2(6000, 2500), new Vector2(-4000, 3000)),
+            (new Vector2(-4000, 3000), new Vector2(-4000, -3500)),
+            (new Vector2(-4000, -3500), new Vector2(900, 700)),
+            (new Vector2(-5000, 540), new Vector2(5000, 540)),
+        };
+        var all = PredictedTrajectoryGeometry.Dashes(moderate, 10, 7);
+        var some = PredictedTrajectoryGeometry.Dashes(moderate, 10, 7, w, h);
+        static bool Inside(Vector2 p, double w, double h) => p.X >= 0 && p.X <= w && p.Y >= 0 && p.Y <= h;
+        var expected = all.Where(s => Inside(s.a, w, h) || Inside(s.b, w, h)).ToList();
+        var actual = some.Where(s => Inside(s.a, w, h) || Inside(s.b, w, h)).ToList();
+        Assert.That(expected, Is.Not.Empty);
+        Assert.That(actual.Count, Is.EqualTo(expected.Count));
+        for (int i = 0; i < expected.Count; i++)
+        {
+            Assert.That((actual[i].a - expected[i].a).Length(), Is.LessThan(1e-6), $"dash {i} start");
+            Assert.That((actual[i].b - expected[i].b).Length(), Is.LessThan(1e-6), $"dash {i} end");
+        }
+
+        Assert.That(PredictedTrajectoryGeometry.Dashes(moderate, 10, 7, 0, h), Is.Empty);
+    }
+
     // ----- helpers -----
 
     void Plan(Entity ship, Entity target, DateTime now)

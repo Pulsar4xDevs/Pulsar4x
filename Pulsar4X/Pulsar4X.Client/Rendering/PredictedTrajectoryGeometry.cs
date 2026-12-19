@@ -114,6 +114,25 @@ namespace Pulsar4X.Client.Rendering
         /// the pattern carried on from one segment to the next so it does not restart at every point.
         /// </summary>
         internal static List<(Vector2 a, Vector2 b)> Dashes(IReadOnlyList<(Vector2 a, Vector2 b)> segments, double dash, double gap)
+            => DashesCore(segments, dash, gap, false, 0, 0, 0, 0);
+
+        /// <summary>Extra pixels around the viewport still dashed, so dashes at the edge are not cut short.</summary>
+        internal const double ClipMarginPx = 32;
+
+        /// <summary>
+        /// <see cref="Dashes(IReadOnlyList{(Vector2, Vector2)}, double, double)"/> limited to the viewport
+        /// [0, <paramref name="viewWidth"/>] x [0, <paramref name="viewHeight"/>] plus <see cref="ClipMarginPx"/>, so the
+        /// work and memory stay bounded however far off screen the segments reach (zoomed in close on a ship).
+        /// </summary>
+        internal static List<(Vector2 a, Vector2 b)> Dashes(IReadOnlyList<(Vector2 a, Vector2 b)> segments, double dash, double gap, double viewWidth, double viewHeight)
+        {
+            if (!(viewWidth > 0) || !(viewHeight > 0) || !double.IsFinite(viewWidth) || !double.IsFinite(viewHeight))
+                return new List<(Vector2 a, Vector2 b)>();
+            return DashesCore(segments, dash, gap, true, -ClipMarginPx, -ClipMarginPx, viewWidth + ClipMarginPx, viewHeight + ClipMarginPx);
+        }
+
+        static List<(Vector2 a, Vector2 b)> DashesCore(IReadOnlyList<(Vector2 a, Vector2 b)> segments, double dash, double gap,
+            bool clip, double clipLeft, double clipTop, double clipRight, double clipBottom)
         {
             var result = new List<(Vector2 a, Vector2 b)>();
             if (!(dash > 0) || !(gap >= 0))
@@ -127,26 +146,98 @@ namespace Pulsar4X.Client.Rendering
                 if (!(length > 0) || !double.IsFinite(length))
                     continue;
                 double s = 0;
-                while (s < length)
+                double endS = length;
+                if (clip)
+                {
+                    // Only the part inside the viewport (plus a margin) is dashed. Zoomed in on a ship, a projected
+                    // segment can be billions of pixels long; dashing all of it allocated gigabytes and the game was
+                    // killed for running out of memory. The dash phase still follows the whole segment, so the pattern
+                    // is the same as if the off-screen part had been dashed too.
+                    if (!ClipRange(a, d, clipLeft, clipTop, clipRight, clipBottom, out double t0, out double t1))
+                    {
+                        phase = Wrap(phase + length, period);
+                        continue;
+                    }
+                    if (t0 > 0)
+                    {
+                        s = t0 * length;
+                        phase = Wrap(phase + s, period);
+                    }
+                    endS = t1 * length;
+                }
+                while (s < endS)
                 {
                     if (phase < dash)
                     {
-                        double end = Math.Min(length, s + (dash - phase));
+                        double end = Math.Min(endS, s + (dash - phase));
                         result.Add((a + d * (s / length), a + d * (end / length)));
-                        phase += end - s;
+                        phase += Math.Max(0, end - s);
+                        if (!(end > s))
+                            // Floating-point stall: the step is below the spacing of doubles at s (happens when phase
+                            // lands a hair under a dash or gap end). Step to the next representable distance instead of
+                            // spinning forever and piling up dashes until the game runs out of memory.
+                            end = Math.BitIncrement(s);
                         s = end;
                     }
                     else
                     {
-                        double end = Math.Min(length, s + (period - phase));
-                        phase += end - s;
+                        double end = Math.Min(endS, s + (period - phase));
+                        phase += Math.Max(0, end - s);
+                        if (!(end > s))
+                            // Floating-point stall: the step is below the spacing of doubles at s (happens when phase
+                            // lands a hair under a dash or gap end). Step to the next representable distance instead of
+                            // spinning forever and piling up dashes until the game runs out of memory.
+                            end = Math.BitIncrement(s);
                         s = end;
                     }
                     if (phase >= period)
                         phase -= period;
                 }
+                if (clip && endS < length)
+                    phase = Wrap(phase + (length - endS), period);
             }
             return result;
+        }
+
+        static double Wrap(double phase, double period)
+        {
+            double w = phase % period;
+            return w < 0 ? w + period : w;
+        }
+
+        /// <summary>
+        /// Liang-Barsky: the part of the segment <paramref name="a"/> + t * <paramref name="d"/>, t in [0, 1], inside the
+        /// rectangle, as a parameter range. False when none of it is inside or the input is not finite.
+        /// </summary>
+        static bool ClipRange(Vector2 a, Vector2 d, double left, double top, double right, double bottom, out double t0, out double t1)
+        {
+            t0 = 0;
+            t1 = 1;
+            if (!double.IsFinite(a.X) || !double.IsFinite(a.Y) || !double.IsFinite(d.X) || !double.IsFinite(d.Y))
+                return false;
+            return Edge(-d.X, a.X - left, ref t0, ref t1)
+                && Edge(d.X, right - a.X, ref t0, ref t1)
+                && Edge(-d.Y, a.Y - top, ref t0, ref t1)
+                && Edge(d.Y, bottom - a.Y, ref t0, ref t1)
+                && t0 <= t1;
+        }
+
+        static bool Edge(double p, double q, ref double t0, ref double t1)
+        {
+            if (p == 0)
+                return q >= 0;
+            double r = q / p;
+            if (p < 0)
+            {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            }
+            else
+            {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+            return true;
         }
     }
 }

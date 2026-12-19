@@ -108,7 +108,7 @@ namespace Pulsar4X.Client.Rendering
                 else
                 {
                     SDL.SetRenderDrawColor(rendererPtr, NextColour.r, NextColour.g, NextColour.b, NextColour.a);
-                    foreach (var (a, b) in PredictedTrajectoryGeometry.Dashes(_screen, PredictedTrajectoryGeometry.DashPx, PredictedTrajectoryGeometry.GapPx))
+                    foreach (var (a, b) in PredictedTrajectoryGeometry.Dashes(_screen, PredictedTrajectoryGeometry.DashPx, PredictedTrajectoryGeometry.GapPx, camera.ViewPortSize.X, camera.ViewPortSize.Y))
                         DrawPrimitive.RenderLineClipped(rendererPtr, camera, a.X, a.Y, b.X, b.Y);
                 }
             }
