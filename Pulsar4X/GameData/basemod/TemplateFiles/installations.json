@@ -1244,10 +1244,10 @@
       "Name": "Prefab Factory",
       "Formulas": {
         "Description": "A freightable factory; the site factory is the heavier twin. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
-        "Mass": "PropertyValue('Size') * 0.4",
+        "Mass": "300 + PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 200, -0.25)",
+        "CrewReq": "PropertyValue('Size') * 0.008 * Pow(PropertyValue('Size') / 200, -0.25)",
         "ResearchCost": "0",
         "CreditCost": "120 * Pow(PropertyValue('Size') / 200, 1.1)",
         "BuildPointCost": "PropertyValue('Size') * 9 * Pow(PropertyValue('Size') / 200, 0.15)"
@@ -2716,7 +2716,7 @@
       "Name": "Prefab Spaceport",
       "Formulas": {
         "Description": "A freightable launch pad with small ground-launched rockets for moving cargo to and from orbit; Earth-like worlds need a site-built Spaceport. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
-        "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
+        "Mass": "250 + 1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "2 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)",
@@ -2882,10 +2882,10 @@
         "BuildPointCost": "100"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.2",
+        "iron": "[Mass] * 0.3",
         "aluminium": "[Mass] * 0.1",
-        "titanium": "[Mass] * 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962",
-        "tungsten": "[Mass] * 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2"
+        "titanium": "[Mass] * (0.05 + 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962)",
+        "tungsten": "[Mass] * (0.05 + 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2)"
       },
       "Shape": {
         "Envelope": {
