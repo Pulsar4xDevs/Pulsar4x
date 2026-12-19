@@ -2559,8 +2559,10 @@ namespace Pulsar4X.Engine.Api
                 foreach (var (itemId, units) in typeStore.CurrentStoreInUnits)
                 {
                     if (!cargoables.TryGetValue(itemId, out var cargoable)) continue;
-                    // Cargo drop pods 1219: an emptied pack wrapper (all dropped or unloaded) is not shown; it comes back when packs are loaded.
-                    if (cargoable is PackedCargo && units <= 0) continue;
+                    // An emptied item (unloaded, used up, or an emptied pack wrapper) is not shown. One whose units are all
+                    // in a transfer still in progress is, with its units in escrow.
+                    long inEscrow = CargoMath.GetUnitCountInEscro(storage, cargoable);
+                    if (units <= 0 && inEscrow <= 0) continue;
 
                     string kind = "", description = "";
                     bool canInstall = false;
@@ -2625,7 +2627,7 @@ namespace Pulsar4X.Engine.Api
                         kind,
                         description,
                         units * perPack,
-                        CargoMath.GetUnitCountInEscro(storage, cargoable) * perPack,
+                        inEscrow * perPack,
                         storage.GetMassStored(cargoable, true),
                         cargoable.MassPerUnit / (double)perPack,
                         storage.GetVolumeStored(cargoable, true),

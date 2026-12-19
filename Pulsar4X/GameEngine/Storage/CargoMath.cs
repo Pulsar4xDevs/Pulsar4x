@@ -54,6 +54,8 @@ namespace Pulsar4X.Storage
             double volumeStoring = unitsStoring * cargoItem.VolumePerUnit;
             double massStoring = unitsStoring * cargoItem.MassPerUnit;
 
+            if (unitsStoring == 0)
+                return 0;
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
                 store.CurrentStoreInUnits.Add(cargoItem.ID, unitsStoring);
@@ -63,6 +65,7 @@ namespace Pulsar4X.Storage
             {
                 store.CurrentStoreInUnits[cargoItem.ID] += unitsStoring;
             }
+            DropIfEmpty(store, cargoItem.ID);
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
@@ -100,6 +103,8 @@ namespace Pulsar4X.Storage
             double volumeStoring = unitsStoring * cargoItem.VolumePerUnit;
             double massStoring = unitsStoring * cargoItem.MassPerUnit;
 
+            if (unitsStoring == 0)
+                return 0;
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
                 store.CurrentStoreInUnits.Add(cargoItem.ID, unitsStoring);
@@ -109,6 +114,7 @@ namespace Pulsar4X.Storage
             {
                 store.CurrentStoreInUnits[cargoItem.ID] += unitsStoring;
             }
+            DropIfEmpty(store, cargoItem.ID);
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
@@ -157,6 +163,9 @@ namespace Pulsar4X.Storage
                 ? count
                 : Math.Max(0, (long)(store.FreeVolume / cargoItem.VolumePerUnit));
 
+            // Nothing fitted: no entry is made, so a full hold does not list the item at 0.
+            if (amountToAdd == 0)
+                return 0;
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
                 store.CurrentStoreInUnits.Add(cargoItem.ID, amountToAdd);
@@ -166,6 +175,7 @@ namespace Pulsar4X.Storage
             {
                 store.CurrentStoreInUnits[cargoItem.ID] += amountToAdd;
             }
+            DropIfEmpty(store, cargoItem.ID);
 
             store.FreeVolume -= amountToAdd * volumePerUnit;
             db.TotalStoredMass += amountToAdd * cargoItem.MassPerUnit;
@@ -256,13 +266,22 @@ namespace Pulsar4X.Storage
             store.FreeVolume += amountToRemove * volumePerUnit;
             db.TotalStoredMass -= amountToRemove * cargoItem.MassPerUnit;
 
-            if (store.CurrentStoreInUnits[cargoItem.ID] == 0)
-            {
-                store.CurrentStoreInUnits.Remove(cargoItem.ID);
-                store.Cargoables.Remove(cargoItem.ID);
-            }
+            DropIfEmpty(store, cargoItem.ID);
 
             return amountToRemove;
+        }
+
+        /// <summary>
+        /// Removes an item's entry once it holds no units, so an emptied item is not kept (and listed) at 0.
+        /// Only the entry goes: free volume and mass are the caller's to settle.
+        /// </summary>
+        internal static void DropIfEmpty(TypeStore store, int cargoID)
+        {
+            if (store.CurrentStoreInUnits.TryGetValue(cargoID, out var units) && units == 0)
+            {
+                store.CurrentStoreInUnits.Remove(cargoID);
+                store.Cargoables.Remove(cargoID);
+            }
         }
 
 

@@ -406,3 +406,7 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### MapOutlineSnapshotTests: ships of one design no longer share the parts array
 
 2026-12-20, job ship-burn-orientation-rcs. `MapOutlineSnapshotTests.ShipsCarryTheirHullOutline_AndMissilesTheirBodySize` fails at line 69 ("ships of one design share the parts array"): two ships with the same hull outline get different `ShipView.ExternalParts` instances. The burn-orientation job does not touch `ShipView` or its parts; likely from the ring-panel/mount commits (d1a07eefb, ac7546e76) giving parts per ship. Not looked into: either the parts cache should key per design again, or the test should allow per-ship parts.
+
+### AddRemoveCargoByMass multiplies by the unit mass
+
+2026-12-20, job fix-zero-storage-rows. `CargoMath.AddRemoveCargoByMass` works out the units as `cargoItem.MassPerUnit * mass` rather than `mass / cargoItem.MassPerUnit`, so for any item whose MassPerUnit is not 1 it adds or removes the wrong number of units (every fuel burn goes through it via `CargoTransferProcessor.AddRemoveCargoMass`). It is right only for 1 kg units. Fixing it changes fuel and start-cargo amounts, so it waits for a decision.
