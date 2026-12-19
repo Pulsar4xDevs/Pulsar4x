@@ -5,7 +5,10 @@ using Pulsar4X.Api;
 
 namespace Pulsar4X.Client;
 
-/// <summary>Colony Production Recycle section: ships at a shipyard, warehouse items at a factory.</summary>
+/// <summary>
+/// Colony Production right pane in recycle mode, opened by a line's Recycle button: the ships (shipyard) or
+/// warehouse items (factory) that line can take apart.
+/// </summary>
 public static class RecycleDisplay
 {
     static readonly Dictionary<string, int> Quantities = new(StringComparer.Ordinal);
@@ -21,34 +24,31 @@ public static class RecycleDisplay
         _pendingReady = false;
     }
 
-    public static bool HasRows(IndustryView industry)
-        => industry.RecycleShips.Count > 0 || industry.RecycleItems.Count > 0;
-
-    public static void Draw(int colonyId, IndustryView industry, GlobalUIState uiState, ref string? refusal)
+    public static void Draw(int colonyId, IndustryView industry, ProductionLineView line, GlobalUIState uiState, ref string? refusal)
     {
         TakePendingRefusal(ref refusal);
-        if (!ImGui.CollapsingHeader("Recycle", ImGuiTreeNodeFlags.DefaultOpen))
-        {
-            DrawRefusal(refusal);
-            return;
-        }
 
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-        ImGui.TextUnformatted("Ships go to a shipyard, warehouse items to a factory. Returns are "
+        ImGui.TextWrapped("Ships go to a shipyard, warehouse items to a factory. Returns are "
             + RecycleUi.ReturnFractionText() + " of the build resources.");
         ImGui.PopStyleColor();
 
-        if (industry.RecycleShips.Count > 0)
+        var ships = RecycleUi.ShipsFor(industry, line);
+        var items = RecycleUi.ItemsFor(industry, line);
+        if (ships.Count == 0 && items.Count == 0)
+            ImGui.TextDisabled("Nothing here for this line to recycle.");
+
+        if (ships.Count > 0)
         {
             ImGui.TextUnformatted("Ships");
-            foreach (var ship in industry.RecycleShips)
+            foreach (var ship in ships)
                 DrawShipRow(colonyId, ship, uiState, ref refusal);
         }
 
-        if (industry.RecycleItems.Count > 0)
+        if (items.Count > 0)
         {
             ImGui.TextUnformatted("Warehouse items");
-            foreach (var item in industry.RecycleItems)
+            foreach (var item in items)
                 DrawItemRow(colonyId, item, uiState, ref refusal);
         }
 

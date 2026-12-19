@@ -21,6 +21,7 @@ namespace Pulsar4X.Client
         private bool _newJobAutoInstall = QueueConstructionOnCompletion.Default;
         private bool _rightPaneIsRefit;
         private bool _rightPaneIsUpgrade;
+        private bool _rightPaneIsRecycle;
         private string? _upgradeDesignId;
         // Why the last facility upgrade was refused (the selection clears on click, so this draws above it).
         private readonly CommandRefusalNotice _upgradeNotice = new();
@@ -86,9 +87,6 @@ namespace Pulsar4X.Client
 
             IndustrySeatDisplay.DrawProduction(entityId, industry, galaxy, uiState, ref industrySeatRefusal);
 
-            if (RecycleDisplay.HasRows(industry))
-                RecycleDisplay.Draw(entityId, industry, uiState, ref _recycleRefusal);
-
             _missingInputsPins.Prune(entityId, industry);
             var pinnedJobs = MissingInputsUi.Enabled
                 ? _missingInputsPins.PinnedJobs(entityId, industry)
@@ -113,6 +111,11 @@ namespace Pulsar4X.Client
                     {
                         DisplayHelpers.Header("Upgrade " + selectedLine.Name);
                         UpgradeSection(entityId, selectedLine, uiState);
+                    }
+                    else if (_rightPaneIsRecycle)
+                    {
+                        DisplayHelpers.Header("Recycle with: " + selectedLine.Name);
+                        RecycleDisplay.Draw(entityId, industry, selectedLine, uiState, ref _recycleRefusal);
                     }
                     else if (_rightPaneIsRefit && selectedLine.IsShipyard)
                     {
@@ -172,6 +175,7 @@ namespace Pulsar4X.Client
                             _selectedProdLine = line.Id;
                             _rightPaneIsRefit = false;
                             _rightPaneIsUpgrade = false;
+                            _rightPaneIsRecycle = false;
                             _newJobDesignId = null;
                             _newJobBatchCount = 1;
                         }
@@ -184,6 +188,20 @@ namespace Pulsar4X.Client
                                 _selectedProdLine = line.Id;
                                 _rightPaneIsRefit = true;
                                 _rightPaneIsUpgrade = false;
+                                _rightPaneIsRecycle = false;
+                            }
+                        }
+
+                        if (RecycleUi.HasRecycleButton(industry, line))
+                        {
+                            ImGui.SameLine();
+                            if (ImGui.Button("Recycle"))
+                            {
+                                _selectedProdLine = line.Id;
+                                _rightPaneIsRefit = false;
+                                _rightPaneIsUpgrade = false;
+                                _rightPaneIsRecycle = true;
+                                _recycleRefusal = null;
                             }
                         }
 
@@ -197,6 +215,7 @@ namespace Pulsar4X.Client
                             _selectedProdLine = line.Id;
                             _rightPaneIsRefit = false;
                             _rightPaneIsUpgrade = true;
+                            _rightPaneIsRecycle = false;
                             _upgradeDesignId = null;
                         }
                         if (noUpgrade)
