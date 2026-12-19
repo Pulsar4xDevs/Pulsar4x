@@ -25,9 +25,9 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Part of the ferry's off-white upper hull.</summary>
         public const byte Hull = 248;
         /// <summary>Part of the ferry's charcoal heat-shield belly (and its engine bells).</summary>
-        public const byte HeatShield = 238;
+        public const byte HeatShield = 236;
         /// <summary>Part of the ferry's blue markings.</summary>
-        public const byte Stripe = 237;
+        public const byte Stripe = 235;
 
         /// <summary>True for a lit part only the ferry has (its windscreen and glow are the orbital shuttle's).</summary>
         public static bool IsPart(byte part) => part is Hull or HeatShield or Stripe;

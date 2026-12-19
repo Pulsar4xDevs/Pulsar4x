@@ -446,7 +446,14 @@ namespace Pulsar4X.Client.Rendering
 
         // From one heading to the next over the first fifth of a leg (t, 0..1 of the leg).
         static (double X, double Y, double Z) Turn((double X, double Y, double Z) from, (double X, double Y, double Z) to, double t)
-            => Unit(Lerp(from, to, Smooth(t / 0.2)), to);
+        {
+            // Straight between the two headings, unless they are opposite (a visitor turning round while stopped): there the
+            // straight line passes through zero and the heading would flip in one step, so swing round to port instead.
+            if (from.X * to.X + from.Y * to.Y + from.Z * to.Z > -0.999 || t <= 0)
+                return Unit(Lerp(from, to, Smooth(t / 0.2)), to);
+            double a = Math.PI * Smooth(t / 0.2), c = Math.Cos(a), s = Math.Sin(a);
+            return (from.X * c - from.Y * s, from.X * s + from.Y * c, from.Z);
+        }
 
         /// <summary>
         /// One shuttle, 1 m long, nose along +X, up +Z, middle at the origin: a chamfered body (eight sides round) that slopes down to

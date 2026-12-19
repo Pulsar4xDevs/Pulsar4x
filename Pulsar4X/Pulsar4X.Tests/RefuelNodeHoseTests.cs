@@ -183,7 +183,8 @@ public class RefuelNodeHoseTests
         // As before: nose in, half a shuttle out from the hatch's point.
         var expected = new ModelMeshBuilder();
         var dock = (X: 5.0, Y: -4 - CargoShuttle.VisitorLengthM / 2, Z: 0.0);
-        expected.AddPlaced(CargoShuttle.Model, dock.X, dock.Y, dock.Z, (0, 1, 0), CargoShuttle.VisitorLengthM);
+        // Spaceport visitors are drawn as the winged ferry since the Spaceport shuttle design.
+        expected.AddPlaced(SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), dock.X, dock.Y, dock.Z, (0, 1, 0), CargoShuttle.VisitorLengthM);
         Assert.That(mesh.Points, Is.EqualTo(expected.ToMesh().Points).Within(1e-4));
 
         var fleet = new ModelMeshBuilder();
