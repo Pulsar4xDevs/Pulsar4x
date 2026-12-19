@@ -350,11 +350,12 @@ public class CargoInDropPodsTests
     // ---- task 4: the tutorial ----
 
     [Test]
-    public void Tutorial_HasACargoDropPodsStep_AfterThePrefabs_SaidByTheCaptain()
+    public void Tutorial_HasACargoDropPodsStep_AfterTheRefuel_SaidByTheCaptain()
     {
         var ids = TutorialDirector.Steps.Select(s => s.Id).ToList();
         int step = ids.IndexOf("cargo-drop-pods");
-        Assert.That(step, Is.EqualTo(ids.IndexOf("prefabs") + 1));
+        Assert.That(ids.IndexOf("prefabs"), Is.LessThan(step), "the note follows the prefabs");
+        Assert.That(step, Is.EqualTo(ids.IndexOf("refuel") + 1), "the refuel is the last action step");
         Assert.That(ids.IndexOf("done"), Is.EqualTo(step + 1));
         var pods = TutorialDirector.Steps[step];
         Assert.That(pods.Speaker, Is.EqualTo(CommsSpeakerRole.Captain));

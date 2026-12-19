@@ -23,8 +23,9 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// The Early Tech tutorial past the survey order, on a fresh quickstart per test (the steps move the clock and change the
-/// faction): the survey finishing hands over to seating a captain, the captain then speaks; Colonize, a refuel order, a saved
-/// cargo design, a cargo ship (built or refit) and a queued prefab each finish their step.
+/// faction): the survey finishing hands over to seating a captain, the captain then speaks; a saved cargo design, a cargo
+/// ship (built, or Starship I refit at Earth), Colonize, a Prefab Warehouse design of the player's own, a queued job for
+/// it and, last, a refuel order each finish their step.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -109,28 +110,20 @@ public class TutorialEarlyTechFlowTests
         Assert.That(captainStep.SpeakerEntityId, Is.GreaterThanOrEqualTo(0));
         Assert.That(comms.TutorialTargets, Does.Contain("captain-seat:" + ship.Id).And.EndWith("assign-confirm"));
 
+        // She is at Luna now, outside the reach of Earth's yard: the refit path has to bring her home first.
+        Assert.That(LocalConstructionProcessor.InTransferRange(Earth, ship), Is.False, "Earth's yard does not reach Starship I at Luna");
+
         var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
             && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
         Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"), "seating the captain finishes the step");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "seating the captain finishes the step; the ship design comes next");
 
         // From here the captain speaks.
-        var colonise = Message("colonise");
-        Assert.That(colonise.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
-        Assert.That(colonise.SpeakerEntityId, Is.EqualTo(officer.Id), "Starship I's new captain");
-        Assert.That(colonise.SpeakerTitle, Does.Contain("Starship I"));
-        Assert.That(colonise.Title, Is.EqualTo("Colonise Luna"));
-        Assert.That(Projected().TutorialTargets, Does.EndWith("card-colonize:" + moon.Id));
-        Assert.That(Submit(new CreateColonyCommand(_player.Id, moon.Id)).Accepted, Is.True);
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"), "founding the colony finishes the step");
-
-        Assert.That(Message("refuel").SpeakerEntityId, Is.EqualTo(officer.Id));
-        Assert.That(Projected().TutorialTargets, Does.Contain("fleet-order:RefuelAt-Ship").And.EndWith("refuelAt-button:" + Earth.Id));
-        var refuel = Submit(new RefuelAtCommand(ship.Id, Earth.Id));
-        Assert.That(refuel.Accepted, Is.True, refuel.RejectionReason);
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "the refuel order finishes the step");
-
-        Assert.That(Message("design").SpeakerEntityId, Is.EqualTo(officer.Id));
+        var design = Message("design");
+        Assert.That(design.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
+        Assert.That(design.SpeakerEntityId, Is.EqualTo(officer.Id), "Starship I's new captain");
+        Assert.That(design.SpeakerTitle, Does.Contain("Starship I"));
+        Assert.That(Projected().TutorialTargets, Is.EqualTo("toolbar:ship-design > shipdesign-save"));
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "no starting design carries cargo");
         var starship = Info.ShipDesigns["early-ship-design-starship"];
         var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
@@ -143,22 +136,54 @@ public class TutorialEarlyTechFlowTests
 
         TutorialDirector.ShipyardLine(_player, out var yardLineId);
         Assert.That(Projected().TutorialTargets, Does.Contain("production-new-job:" + yardLineId).And.Contain("production-new-refit:" + yardLineId));
-        Assert.That(Message("build").Body, Does.Contain("Ship Yard").And.Not.Contain("{"));
+        Assert.That(Message("build").Body, Does.Contain("Ship Yard").And.Contain("Move to").And.Not.Contain("{"));
+        var refitAtLuna = Submit(new QueueShipRefitCommand(Earth.Id, yardLineId, ship.Id, Array.Empty<int>(), Array.Empty<int>()));
+        Assert.That(refitAtLuna.Accepted, Is.False);
+        Assert.That(refitAtLuna.RejectionReason, Does.Contain(ShipRefitJob.OutOfRange), "as the step says: a refit waits until she is home");
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the design alone does not finish the build step");
         // What a finished build job leaves: a new ship of the design at Earth (the job itself is the shipyard's, tested elsewhere).
-        var design = Info.ShipDesigns.Values.Single(d => d.Name == "Starship Cargo");
-        ShipFactory.CreateShip(design, _player, Earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Starship II");
+        var cargoDesign = Info.ShipDesigns.Values.Single(d => d.Name == "Starship Cargo");
+        ShipFactory.CreateShip(cargoDesign, _player, Earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Starship II");
         Assert.That(TutorialDirector.Check(_player, Now), Is.True, "a newly built cargo ship finishes the step");
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("prefabs"));
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"), "the colony comes after the ship that can carry for it");
 
-        var prefabLine = TutorialDirector.TutorialLine(_player, TutorialDirector.TutorialPrefabId, out var prefabLineId);
-        Assert.That(prefabLine, Is.Not.Null, "Earth has a line that builds the Prefab Warehouse");
-        Assert.That(Message("prefabs").Body, Does.Contain("Prefab Warehouse").And.Not.Contain("{"));
+        var colonise = Message("colonise");
+        Assert.That(colonise.SpeakerEntityId, Is.EqualTo(officer.Id));
+        Assert.That(colonise.Title, Is.EqualTo("Colonise Luna"));
+        Assert.That(Projected().TutorialTargets, Does.EndWith("card-colonize:" + moon.Id));
+        Assert.That(Submit(new CreateColonyCommand(_player.Id, moon.Id)).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colony-design"), "founding the colony finishes the step");
+
+        // Designing for the colony: a Prefab Warehouse of the player's own, which needs no research.
+        var colonyDesign = Message("colony-design");
+        Assert.That(colonyDesign.SpeakerEntityId, Is.EqualTo(officer.Id));
+        Assert.That(colonyDesign.Body, Does.Contain("Component Designer").And.Contain("Prefab Warehouse").And.Not.Contain("{"));
+        Assert.That(Projected().TutorialTargets, Is.EqualTo("toolbar:component-design > componentdesign-template:"
+            + TutorialDirector.TutorialPrefabTemplateId + " > componentdesign-save"));
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the stock Prefab Warehouse is not the player's design");
+        var created = Submit(new CreateComponentDesignCommand(_player.Id, TutorialDirector.TutorialPrefabTemplateId, "Luna Warehouse",
+            new[] { new DesignerInput("Storage Volume", 1000) }));
+        Assert.That(created.Accepted, Is.True, created.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("prefabs"), "saving the design finishes the step");
+        var lunaWarehouse = TutorialDirector.OwnPrefabDesign(_player)!;
+        Assert.That(lunaWarehouse.Name, Is.EqualTo("Luna Warehouse"));
+        Assert.That(Info.IndustryDesigns.ContainsKey(lunaWarehouse.UniqueID), Is.True, "no research: it can be built at once");
+
+        var prefabLine = TutorialDirector.TutorialLine(_player, lunaWarehouse.UniqueID, out var prefabLineId);
+        Assert.That(prefabLine, Is.Not.Null, "Earth has a line that builds the new warehouse");
+        Assert.That(Message("prefabs").Body, Does.Contain("Luna Warehouse").And.Not.Contain("{"));
         Assert.That(Projected().TutorialTargets, Does.Contain("production-new-job:" + prefabLineId)
-            .And.EndWith("production-queue:" + TutorialDirector.TutorialPrefabId));
-        var queued = Submit(new QueueIndustryJobCommand(Earth.Id, prefabLineId, TutorialDirector.TutorialPrefabId, 1, false, false));
+            .And.EndWith("production-queue:" + lunaWarehouse.UniqueID));
+        var queued = Submit(new QueueIndustryJobCommand(Earth.Id, prefabLineId, lunaWarehouse.UniqueID, 1, false, false));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("cargo-drop-pods"), "queuing the prefab finishes the step");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"), "queuing the warehouse finishes the step");
+
+        // The refuel is the last thing the captain asks for.
+        Assert.That(Message("refuel").SpeakerEntityId, Is.EqualTo(officer.Id));
+        Assert.That(Projected().TutorialTargets, Does.Contain("fleet-order:RefuelAt-Ship").And.EndWith("refuelAt-button:" + Earth.Id));
+        var refuel = Submit(new RefuelAtCommand(ship.Id, Earth.Id));
+        Assert.That(refuel.Accepted, Is.True, refuel.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("cargo-drop-pods"), "the refuel order finishes the step");
 
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "cargo-drop-pods")).Accepted, Is.True);
         Assert.That(Message("done").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
@@ -168,13 +193,28 @@ public class TutorialEarlyTechFlowTests
     }
 
     [Test, Timeout(300000)]
+    public void EveryStep_IsPosted_InEarlyTech_NoneIsPassedOver()
+    {
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.True);
+        var seen = new List<string>();
+        while (Projected().TutorialStepId is { } current)
+        {
+            seen.Add(current);
+            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, current)).Accepted, Is.True, current);
+        }
+        Assert.That(seen, Is.EqualTo(TutorialDirector.Steps.Select(s => s.Id).ToList()), "nothing in the Early Tech start already meets a step");
+        Assert.That(Projected().Messages.Count(m => m.Category == CommsCategory.Tutorial), Is.EqualTo(TutorialDirector.Steps.Count));
+    }
+
+    [Test, Timeout(300000)]
     public void BuildStep_AlsoFinishes_WhenStarshipIIsRefitWithACargoHold()
     {
         var ship = TutorialDirector.TutorialShip(_player)!;
         RunTo("build");
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "no ship carries cargo at the start");
 
-        // A Cargo Hold crate in Earth's warehouse, mounted on Starship I by Earth's shipyard.
+        // Starship I at home (as after Move to Earth): a Cargo Hold crate in Earth's warehouse, mounted on her by Earth's shipyard.
+        Assert.That(LocalConstructionProcessor.InTransferRange(Earth, ship), Is.True, "in Earth orbit the yard reaches her");
         var earth = Earth;
         var yard = TutorialDirector.ShipyardLine(_player, out var yardLineId)!;
         Assert.That(yard, Is.Not.Null);
@@ -188,6 +228,6 @@ public class TutorialEarlyTechFlowTests
             new IndustryProcessor().ProcessEntity(earth, 0);
         Assert.That(ShipRefitJob.OnShip(ship, crate.ID), Is.True, "the refit finished");
         Assert.That(TutorialDirector.Check(_player, Now), Is.True, "a refit that adds a cargo hold finishes the step");
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("prefabs"));
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"));
     }
 }

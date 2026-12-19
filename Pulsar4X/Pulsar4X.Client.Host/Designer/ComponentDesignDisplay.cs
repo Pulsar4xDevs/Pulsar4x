@@ -223,7 +223,9 @@ namespace Pulsar4X.Client
                 if (_saveError != null)
                     ImGui.TextColored(Styles.BadColor, _saveError);
                 ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
-                if(ImGui.Button("Save", new Vector2(sizeAvailable.X, 0)))
+                bool save = ImGui.Button("Save", new Vector2(sizeAvailable.X, 0));
+                TutorialHighlight.Item("componentdesign-save");
+                if (save)
                 {
                     if(!_nameInputBuffer.All(b => b == 0)
                        && _componentDesigner != null

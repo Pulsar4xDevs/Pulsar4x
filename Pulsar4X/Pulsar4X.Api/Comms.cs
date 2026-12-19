@@ -31,9 +31,10 @@ public enum TutorialState
 }
 
 /// <summary>
-/// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> is checked by the engine;
-/// <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the client,
-/// which then sends <see cref="AdvanceTutorialCommand"/> for that step.
+/// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> and the triggers marked so are checked
+/// by the engine; <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the
+/// client, which then sends <see cref="AdvanceTutorialCommand"/> for that step. A step whose engine-checked trigger is already
+/// met when its turn comes is passed over without a message.
 /// </summary>
 public enum TutorialTrigger
 {
@@ -71,8 +72,10 @@ public enum TutorialTrigger
     CargoDesignSaved,
     /// <summary>One of the faction's ships has a cargo hold or a shuttle bay: a new one built, or a refit finished. Checked by the engine.</summary>
     CargoShipReady,
-    /// <summary>The home colony has a job for the tutorial prefab (Prefab Warehouse). Checked by the engine.</summary>
+    /// <summary>The home colony has a job for a Prefab Warehouse, the stock design or one the player made. Checked by the engine.</summary>
     PrefabQueued,
+    /// <summary>The faction has a Prefab Warehouse design of its own, besides the stock one. Checked by the engine.</summary>
+    ColonyDesignSaved,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>

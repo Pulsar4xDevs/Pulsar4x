@@ -332,11 +332,12 @@ namespace Pulsar4X.Client
                 Snap("luna"), Click("geosurvey-button:"),
                 Snap("comms"), Next("time"),
                 Snap("captain"), Click("captain-seat"), Snap("chooser"), Click("assign-person"), Click("assign-confirm"),
-                Snap("comms"), Next("colonise"),
-                Snap("comms"), Next("refuel"),
                 Snap("comms"), Next("design"),
                 Snap("comms"), Next("build"),
+                Snap("comms"), Next("colonise"),
+                Snap("comms"), Next("colony-design"),
                 Snap("comms"), Next("prefabs"),
+                Snap("comms"), Next("refuel"),
                 Snap("comms"), Next("cargo-drop-pods"),
                 Snap("comms"), Next("done")))
                 yield return wait;

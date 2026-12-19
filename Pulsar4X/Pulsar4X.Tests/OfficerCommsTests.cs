@@ -225,13 +225,36 @@ public class OfficerCommsTests
         Assert.That(ship.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)));
         Assert.That(ship.FocusEntityId, Is.EqualTo(TutorialDirector.TutorialShip(_player)!.Id));
 
-        foreach (var step in TutorialDirector.Steps.SkipWhile(s => s.Id != "ship"))
-            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, step.Id)).Accepted, Is.True, step.Id);
+        var seen = new List<string>();
+        while (Projected().TutorialStepId is { } current)
+        {
+            seen.Add(current);
+            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, current)).Accepted, Is.True, current);
+        }
         comms = Projected();
         Assert.That(comms.TutorialState, Is.EqualTo(TutorialState.Completed));
         Assert.That(comms.TutorialStepId, Is.Null);
-        Assert.That(comms.Messages.Count, Is.EqualTo(TutorialDirector.Steps.Count));
+        Assert.That(seen.Last(), Is.EqualTo("done"));
+        Assert.That(comms.Messages.Select(m => m.TutorialStepId).SkipWhile(id => id != "ship"), Is.EqualTo(seen),
+            "a passed-over step posts no message");
         Assert.That(comms.Messages.All(m => m.Dismissed), Is.True);
+    }
+
+    [Test]
+    public void Tutorial_PassesOverStepsAlreadyDone_InAStartWithACaptainedCargoShip()
+    {
+        // Warp Tech's first ship is captained and its designs carry cargo: those steps would finish one per tick and flash past.
+        var ship = TutorialDirector.TutorialShip(_player)!;
+        Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.GreaterThanOrEqualTo(0), "the Warp Tech ship has a captain");
+        var ids = TutorialDirector.Steps.Select(s => s.Id).ToList();
+        TutorialDirector.Start(_player, Now);
+        while (TutorialDirector.Current(FactionComms.Of(_player)) is { } step && ids.IndexOf(step.Id) <= ids.IndexOf("build"))
+            Assert.That(TutorialDirector.Advance(_player, step.Id, Now), Is.Null, step.Id);
+
+        var posted = FactionComms.Of(_player).Messages.Select(m => m.TutorialStepId).ToList();
+        Assert.That(posted, Has.Member("ship"), "steps the client checks are still posted");
+        Assert.That(posted, Has.No.Member("captain").And.No.Member("design").And.No.Member("build"), "with no message");
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the step that is posted waits for its own action");
     }
 
     [Test]

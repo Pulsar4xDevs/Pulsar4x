@@ -5,6 +5,7 @@ using GameEngine.Engine.Orders;
 using GameEngine.People;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.DataStructures;
@@ -54,8 +55,8 @@ public sealed record TutorialStep(
 
 /// <summary>
 /// The first-steps tutorial: a short run of officer messages, one at a time. Each step finishes on its Next button
-/// (<see cref="Advance"/>) or on its trigger (the engine checks <see cref="TutorialTrigger.TimeAdvanced"/> in
-/// <see cref="Check"/>; the client reports the others). Skip stops it for good.
+/// (<see cref="Advance"/>) or on its trigger (the engine checks its own triggers in <see cref="Check"/>; the client reports
+/// the others). A step whose engine trigger is already met is passed over without a message. Skip stops it for good.
 /// </summary>
 public static class TutorialDirector
 {
@@ -73,10 +74,16 @@ public static class TutorialDirector
     public const string TutorialFacilityId = "default-design-passive-sensor-s50";
 
     /// <summary>
-    /// The prefab the new-colony step queues: the Prefab Warehouse, a crate-able store a new colony needs first. Built on the
-    /// factory line, carried as cargo and dropped in a drop pod.
+    /// The stock Prefab Warehouse, a crate-able store a new colony needs first. Built on the factory line, carried as cargo
+    /// and dropped in a drop pod. The prefabs step names it when the player has no warehouse design of their own.
     /// </summary>
     public const string TutorialPrefabId = "default-design-warehouse-prefab";
+
+    /// <summary>
+    /// The template the colony-design step has the player design from: the Prefab Warehouse. Its research cost is 0, so a
+    /// new design is buildable at once (unlike Prefab Infrastructure for Luna, which needs Low-Gravity Habitat Engineering).
+    /// </summary>
+    public const string TutorialPrefabTemplateId = "warehouse-facility";
 
     /// <summary>The cargo store a general cargo hold adds (the <c>general-cargo-hold</c> template's <c>CargoStorageAtb</c>).</summary>
     const string GeneralStore = "general-storage";
@@ -176,7 +183,7 @@ public static class TutorialDirector
             "Back on the Warehouse tab, each slider now has two more handles, for the market head. Buy: while stock is below it, "
             + "the head bids for the good. Sell: the head offers whatever we hold above it; it is a threshold, not a cap on stock. "
             + "Buy what we cannot make and let Make cover what we can. The market slots line shows how many goods the head "
-            + "can list at once. That is the colony; your captain is waiting.",
+            + "can list at once. That is the colony; now for our ship.",
             TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
             "Look over the Buy and Sell handles, then press Next.",
             OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
@@ -216,49 +223,59 @@ public static class TutorialDirector
             TutorialFocus.TutorialShip, TutorialTrigger.CaptainSeated,
             "Seat a captain on the {ship}.",
             "selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"),
-        new TutorialStep("colonise", CommsSpeakerRole.Captain,
-            "Colonise {moon}",
-            "Captain here, and glad to be aboard. Our survey says {moon} can take a colony. Claim it: select {moon} "
-            + "and press Colonize on its card, in the survey tree. The colony starts as a claim on the ground: "
-            + "no people, no power, no stores. We will fix that next.",
-            TutorialFocus.TutorialShip, TutorialTrigger.ColonyFounded,
-            "Found a colony on {moon}: Colonize on its card.",
-            "selector-section:Celestial Bodies > selector-body:{moon} > card-colonize:{moon}"),
-        new TutorialStep("refuel", CommsSpeakerRole.Captain,
-            "Refuel at {planet}",
-            "The trip out and the survey cost us fuel, and anything we do for the new colony starts at {colony}. "
-            + "Send us home: the Orders tab, Refuel at ..., then {colony}. I plot the flight and take on fuel when we arrive.",
-            TutorialFocus.TutorialShip, TutorialTrigger.RefuelOrdered,
-            "Order the {ship} to refuel at {colony}.",
-            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship"
-            + " > refuelAt-button-node:{planet} > refuelAt-button:{colony}"),
         new TutorialStep("design", CommsSpeakerRole.Captain,
-            "A ship for the colony",
-            "A new colony gets everything from orbit: prefab facilities, colonists, supplies. The {ship} has no cargo hold "
-            + "and no shuttle bay, so she cannot carry any of it. Let us design a ship that can. Open the Ship Designer "
-            + "from the toolbar, start from our Starship (or a new hull), add a Cargo Hold and a Shuttlebay, "
-            + "and save it under a new name.",
+            "A ship that can carry",
+            "Captain here, and glad to be aboard. {moon} can take a colony, but a new colony gets everything from orbit: "
+            + "prefab facilities, colonists, supplies. The {ship} has no cargo hold and no shuttle bay, so she cannot carry "
+            + "any of it. Let us design a ship that can. Open the Ship Designer from the toolbar, start from our Starship "
+            + "(or a new hull), add a Cargo Hold and a Shuttlebay, and save it under a new name.",
             TutorialFocus.TutorialShip, TutorialTrigger.CargoDesignSaved,
             "Save a ship design with a cargo hold or a shuttle bay.",
             "toolbar:ship-design > shipdesign-save"),
         new TutorialStep("build", CommsSpeakerRole.Captain,
             "Build it, or refit us",
-            "Now the {yard-line} at {colony} can make that design real, two ways. Build a new ship: + New Job on the "
-            + "{yard-line} line and pick the design. Or refit the {ship} to it: + New Refit, pick us and the new design, "
-            + "and Queue refit; we must be at {planet} for that, so let the refuel trip finish first. "
+            "The {yard-line} at {colony} can make that design real, two ways. Build a new ship: + New Job on the "
+            + "{yard-line} line and pick the design; that starts straight away. Or refit the {ship} to it: the yard only "
+            + "reaches ships near {planet}, and we are out at {moon}. Bring us home first (the Orders tab, Move to ..., "
+            + "{planet}), then + New Refit, pick us and the new design, and Queue refit. "
             + "Either works. Keep the clock running; I will report when she is ready.",
             TutorialFocus.TutorialShip, TutorialTrigger.CargoShipReady,
             "Build a ship of the new design, or refit the {ship} to it.",
             OpenColony + " > colony-tab:Production > production-new-job:{yard-line} | production-new-refit:{yard-line}"),
+        new TutorialStep("colonise", CommsSpeakerRole.Captain,
+            "Colonise {moon}",
+            "We have a hull that can carry. Now claim {moon}: select it and press Colonize on its card, in the survey tree. "
+            + "Our survey says it can take a colony. The colony starts as a claim on the ground: "
+            + "no people, no power, no stores. We will fix that next.",
+            TutorialFocus.TutorialShip, TutorialTrigger.ColonyFounded,
+            "Found a colony on {moon}: Colonize on its card.",
+            "selector-section:Celestial Bodies > selector-body:{moon} > card-colonize:{moon}"),
+        new TutorialStep("colony-design", CommsSpeakerRole.Captain,
+            "Design for {moon}",
+            "{moon} needs somewhere to put things before anything else. A Prefab Warehouse is built at {colony} as a crate, "
+            + "rides down in drop pods and unpacks on the ground. Let us design one for {moon}: open the Component Designer "
+            + "from the toolbar, pick the Prefab Warehouse template, set its Storage Volume (bigger holds more, but is more "
+            + "crates to carry), name it for {moon}, and Save. A warehouse needs no research, so it can be built at once.",
+            TutorialFocus.TutorialShip, TutorialTrigger.ColonyDesignSaved,
+            "Save a Prefab Warehouse design of your own.",
+            "toolbar:component-design > componentdesign-template:" + TutorialPrefabTemplateId + " > componentdesign-save"),
         new TutorialStep("prefabs", CommsSpeakerRole.Captain,
             "Prefabs for {moon}",
-            "We have a hull that can carry. What {moon} needs first is somewhere to put things. A {prefab} is built at "
-            + "{colony} as a crate, rides down in a drop pod and unpacks on the ground. Queue one: on the {prefab-line} line "
-            + "press + New Job, choose {prefab}, and queue it. Infrastructure, power and a Prefab Spaceport follow the same way.",
+            "Now build it. Queue the {prefab}: on the {prefab-line} line press + New Job, choose {prefab}, and queue it. "
+            + "Infrastructure, power and a Prefab Spaceport follow the same way.",
             TutorialFocus.TutorialShip, TutorialTrigger.PrefabQueued,
             "Queue a {prefab} job on the {prefab-line} line.",
             OpenColony + " > colony-tab:Production > production-new-job:{prefab-line} > production-design-combo"
             + " > production-design:{prefab} > production-queue:{prefab}"),
+        new TutorialStep("refuel", CommsSpeakerRole.Captain,
+            "Refuel at {planet}",
+            "One more thing before the crates are ready: the trip out and the survey cost us fuel, and we will be flying "
+            + "back and forth to {moon}. Order a refuel at {colony}: the Orders tab, Refuel at ..., then {colony}. "
+            + "I plot the flight and take on fuel when we arrive.",
+            TutorialFocus.TutorialShip, TutorialTrigger.RefuelOrdered,
+            "Order the {ship} to refuel at {colony}.",
+            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship"
+            + " > refuelAt-button-node:{planet} > refuelAt-button:{colony}"),
         // Cargo drop pods 1219: how cargo reaches a new colony with no Spaceport. Outlines the box when Create Transfer is open.
         new TutorialStep("cargo-drop-pods", CommsSpeakerRole.Captain,
             "Cargo for a colony without a Spaceport",
@@ -315,6 +332,8 @@ public static class TutorialDirector
         }
 
         db.TutorialStepIndex++;
+        while (db.TutorialStepIndex < Steps.Count && AlreadyDone(faction, Steps[db.TutorialStepIndex]))
+            db.TutorialStepIndex++;
         if (db.TutorialStepIndex >= Steps.Count)
         {
             db.TutorialState = TutorialState.Completed;
@@ -350,9 +369,18 @@ public static class TutorialDirector
     {
         if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step)
             return false;
-        bool done = step.Trigger switch
+        bool done = step.Trigger == TutorialTrigger.TimeAdvanced ? now > db.TutorialStepPostedOn : AlreadyDone(faction, step);
+        return done && Advance(faction, step.Id, now) == null;
+    }
+
+    /// <summary>
+    /// True when the step's engine-checked trigger is met. Advance passes over a step that is met before it is posted (in
+    /// a start where the ship already has a captain and a hold), so its message never flashes past. False for the triggers
+    /// the client reports, for Next, and for <see cref="TutorialTrigger.TimeAdvanced"/>.
+    /// </summary>
+    static bool AlreadyDone(Entity faction, TutorialStep step)
+        => step.Trigger switch
         {
-            TutorialTrigger.TimeAdvanced => now > db.TutorialStepPostedOn,
             TutorialTrigger.SurveyOrdered => TutorialShip(faction) is { } ship && HomeMoon(faction) is { } moon
                 && (OrderedToSurvey(ship, moon) || PlottedSurvey(ship, moon) || (FleetOf(ship) is { } fleet && OrderedToSurvey(fleet, moon))
                     || Surveyed(faction, moon)),
@@ -363,7 +391,8 @@ public static class TutorialDirector
             TutorialTrigger.CargoDesignSaved => faction.TryGetDataBlob<FactionInfoDB>(out var designs)
                 && designs.ShipDesigns.Values.Any(d => !d.IsObsolete && DesignCarriesCargo(d)),
             TutorialTrigger.CargoShipReady => OwnShips(faction).Any(ShipCarriesCargo),
-            TutorialTrigger.PrefabQueued => DesignJobs(HomeColony(faction), TutorialPrefabId).Any(),
+            TutorialTrigger.ColonyDesignSaved => OwnPrefabDesign(faction) != null,
+            TutorialTrigger.PrefabQueued => PrefabDesigns(faction).Any(d => DesignJobs(HomeColony(faction), d.UniqueID).Any()),
             TutorialTrigger.JobQueued => DesignJobs(HomeColony(faction), TutorialFacilityId).Any(),
             TutorialTrigger.IndustryHeadSeated => HomeColony(faction) is { } colony && IndustrySeat.HasHead(colony),
             TutorialTrigger.MakeTargetSet => HomeColony(faction) is { } stocked
@@ -371,8 +400,6 @@ public static class TutorialDirector
             TutorialTrigger.MarketHeadSeated => HomeColony(faction) is { } market && MarketSeat.HasHead(market),
             _ => false,
         };
-        return done && Advance(faction, step.Id, now) == null;
-    }
 
     /// <summary>
     /// The ship the ship steps are about: the first captained ship that can geo-survey, else any captained ship, else the first
@@ -434,6 +461,25 @@ public static class TutorialDirector
         }
         return null;
     }
+
+    /// <summary>The faction's buildable, current Prefab Warehouse designs: the stock one and any the player made.</summary>
+    static IEnumerable<ComponentDesign> PrefabDesigns(Entity faction)
+    {
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
+            yield break;
+        foreach (var design in info.IndustryDesigns.Values)
+        {
+            if (design is ComponentDesign component && component.TemplateID == TutorialPrefabTemplateId && !component.IsObsolete)
+                yield return component;
+        }
+    }
+
+    /// <summary>The newest Prefab Warehouse design the player made (not the stock one), or null.</summary>
+    public static ComponentDesign? OwnPrefabDesign(Entity faction)
+        => PrefabDesigns(faction).LastOrDefault(d => d.UniqueID != TutorialPrefabId);
+
+    /// <summary>The Prefab Warehouse the prefabs step asks for: the player's own design, else the stock one.</summary>
+    static string PrefabId(Entity faction) => OwnPrefabDesign(faction)?.UniqueID ?? TutorialPrefabId;
 
     static IEnumerable<IndustryJob> DesignJobs(Entity? colony, string designId)
     {
@@ -540,7 +586,8 @@ public static class TutorialDirector
         Entity? ship = TutorialShip(faction);
         TutorialLine(faction, TutorialItemId, out var lineId);
         TutorialLine(faction, TutorialFacilityId, out var facilityLineId);
-        TutorialLine(faction, TutorialPrefabId, out var prefabLineId);
+        string prefabId = PrefabId(faction);
+        TutorialLine(faction, prefabId, out var prefabLineId);
         ShipyardLine(faction, out var yardLineId);
         return step.Targets.Replace("{colony}", (colony?.Id ?? -1).ToString())
             .Replace("{planet}", (planet?.Id ?? -1).ToString())
@@ -551,7 +598,7 @@ public static class TutorialDirector
             .Replace("{yard-line}", yardLineId)
             .Replace("{line}", lineId)
             .Replace("{facility}", TutorialFacilityId)
-            .Replace("{prefab}", TutorialPrefabId)
+            .Replace("{prefab}", prefabId)
             .Replace("{item}", TutorialItemId);
     }
 
@@ -575,14 +622,15 @@ public static class TutorialDirector
         string item = info != null && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design) ? design.Name : "Plastic";
         string facility = info != null && info.IndustryDesigns.TryGetValue(TutorialFacilityId, out var facilityDesign)
             ? facilityDesign.Name : "Passive Sensor S50";
-        string prefab = info != null && info.IndustryDesigns.TryGetValue(TutorialPrefabId, out var prefabDesign)
+        string prefabId = PrefabId(faction);
+        string prefab = info != null && info.IndustryDesigns.TryGetValue(prefabId, out var prefabDesign)
             ? prefabDesign.Name : "Prefab Warehouse";
         return text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
             .Replace("{planet}", planet?.GetName(faction.Id) ?? "our home world")
             .Replace("{moon}", HomeMoon(faction)?.GetName(faction.Id) ?? "the nearest moon")
             .Replace("{ship}", TutorialShip(faction)?.GetName(faction.Id) ?? "our first ship")
             .Replace("{facility-line}", TutorialLine(faction, TutorialFacilityId, out _)?.Name ?? "factory")
-            .Replace("{prefab-line}", TutorialLine(faction, TutorialPrefabId, out _)?.Name ?? "factory")
+            .Replace("{prefab-line}", TutorialLine(faction, prefabId, out _)?.Name ?? "factory")
             .Replace("{yard-line}", ShipyardLine(faction, out _)?.Name ?? "shipyard")
             .Replace("{line}", TutorialLine(faction, TutorialItemId, out _)?.Name ?? "refinery")
             .Replace("{facility}", facility)
