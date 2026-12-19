@@ -186,6 +186,9 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Projected().TutorialStepId, Is.EqualTo("cargo-drop-pods"), "the refuel order finishes the step");
 
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "cargo-drop-pods")).Accepted, Is.True);
+        Assert.That(Message("migration").SpeakerEntityId, Is.EqualTo(officer.Id), "the captain explains migration");
+        Assert.That(Projected().TutorialTargets, Does.EndWith("colony-tab:Shipping"));
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "migration")).Accepted, Is.True);
         Assert.That(Message("done").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);
         Assert.That(Projected().TutorialState, Is.EqualTo(TutorialState.Completed));

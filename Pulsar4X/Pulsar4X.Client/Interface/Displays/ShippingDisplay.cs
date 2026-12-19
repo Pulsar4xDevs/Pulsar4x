@@ -6,7 +6,7 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// Relocation listings and haul rows for one office. The commands are the ones the market and intel lists used.
+    /// Migration offers (relocation listings of colonists) and haul rows for one office. The commands are the ones the market and intel lists used.
     /// </summary>
     public static class ShippingDisplay
     {
@@ -35,24 +35,26 @@ namespace Pulsar4X.Client
 
             if (relocations.Count == 0 && hauls.Count == 0)
             {
-                ImGui.Text("No relocations or hauls at this office.");
+                ImGui.Text("No migration offers or hauls at this office.");
                 return;
             }
 
             if (relocations.Count > 0)
             {
-                ImGui.TextDisabled("Relocations");
+                ImGui.TextDisabled(MigrationLabels.SectionTitle);
                 foreach (var good in relocations)
                 {
                     ImGui.PushID("reloc-" + good.CargoId);
-                    ImGui.Text(good.Name);
+                    ImGui.Text(MigrationLabels.ListingName(good));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(MigrationLabels.ListingTooltip);
                     if (!string.IsNullOrEmpty(good.Note))
                         ImGui.TextWrapped(good.Note);
                     ImGui.TextWrapped("Stock " + good.Stock.ToString("N0", CultureInfo.InvariantCulture)
                         + "    Sell " + good.SellQuantity.ToString("N0", CultureInfo.InvariantCulture)
                         + "    Buy " + good.BuyQuantity.ToString("N0", CultureInfo.InvariantCulture)
                         + "    Reserve " + good.Reserve.ToString("N0", CultureInfo.InvariantCulture));
-                    ImGui.TextWrapped("This follows the population. It does not use an office slot.");
+                    ImGui.TextWrapped("Colonists, not freight: this follows the population and does not use an office slot.");
                     if (market != null && market.CanEdit && ImGui.Button("Remove"))
                         uiState.GameClient?.SubmitCommandAsync(new ClearMarketListingCommand(office.Id, good.CargoId));
                     ImGui.PopID();

@@ -330,7 +330,7 @@ namespace Pulsar4X.Client
                         MarketBarsDisplay.DisplayBuyAndShip(selectedColony, marketView, selectedSystem, _uiState);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Shipping) && ImGui.BeginTabItem("Shipping"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Shipping) && Tab("Shipping"))
                 {
                     ShippingDisplay.Display(
                         selectedColony,

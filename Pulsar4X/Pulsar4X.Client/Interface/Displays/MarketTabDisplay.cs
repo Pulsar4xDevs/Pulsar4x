@@ -173,6 +173,13 @@ namespace Pulsar4X.Client
                 DrawAutoPricingBanner(entity);
                 DrawSupplyStatus(entity);
             }
+            // Migration offers are not listed here; say where they are.
+            if (listed.Count < market.Goods.Count)
+            {
+                ImGui.TextDisabled(MigrationLabels.MarketTabNote);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+            }
 
             // Narrow (the entity card, or a small window): the goods list sits above the detail at full width.
             if (compact || ImGui.GetContentRegionAvail().X < 600f)

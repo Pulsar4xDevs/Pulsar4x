@@ -2609,6 +2609,10 @@ namespace Pulsar4X.Engine.Api
                                 ? "Sealed for delivery. Paid for, and waiting for a carrier."
                                 : "Sealed for delivery to a fleet order.";
                             break;
+                        case SpeciesCargo:
+                            kind = MigrationLabels.CargoKind;
+                            description = MigrationLabels.CargoDescription;
+                            break;
                         case SealedLineCargo:
                             kind = "Sealed";
                             description = "Part of a sealed shipment. It unseals on arrival.";
