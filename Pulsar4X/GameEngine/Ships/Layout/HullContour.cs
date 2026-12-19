@@ -14,7 +14,11 @@ public readonly record struct HullPart(RectM Rect, LayoutMountKind Kind, LayoutF
 /// atan(1 / (2 × fineness)), see <see cref="TaperAngleDeg"/>). Blunt: its corner radius as a share of half the width.</param>
 /// <param name="SideSlopeDeg">The angle to the ship's axis at which a side falls from a taller part to a lower one (sloped armour):
 /// 45 is the old fall-off, less is a longer, shallower slope. Zero or less (a default value) is 45.</param>
-public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, HullEndShape Stern, double SternFineness, double SideSlopeDeg = 45)
+/// <param name="Relax">Hull moulding 1219 (1 − <see cref="ResolvedLayoutStyle.HullMoulding"/>): how far the armour bridges a gap along
+/// the ship between two internal parts instead of dipping into it. 0 (a default value) hugs every part; otherwise a gap up to
+/// Relax / (1 − Relax) of the hull's width is bridged at the lower part's height (a fifth: a quarter of the width; 1: any gap).</param>
+public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, HullEndShape Stern, double SternFineness, double SideSlopeDeg = 45,
+    double Relax = 0)
 {
     public static HullEnds Cut => default;
 
@@ -26,6 +30,13 @@ public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, H
 
     /// <summary>The fineness of a taper with half-angle <paramref name="degrees"/> at the tip.</summary>
     public static double TaperFineness(double degrees) => 1 / (2 * Math.Tan(degrees * Math.PI / 180));
+
+    /// <summary>The longest gap between two internal parts the armour bridges (<see cref="Relax"/>) on a hull <paramref name="widthM"/> wide.</summary>
+    public double BridgeM(double widthM)
+    {
+        double r = Math.Clamp(Relax, 0, 1);
+        return r >= 1 ? double.PositiveInfinity : widthM * r / (1 - r);
+    }
 }
 
 /// <summary>
@@ -47,6 +58,8 @@ public readonly record struct HullEnds(HullEndShape Nose, double NoseFineness, H
 /// <para>The result is a simple polygon, usually concave, with edges along the axes, at the side slope or at 45 degrees at cut
 /// ends (or along the caps).
 /// Deterministic.</para>
+/// <para>Hull moulding 1219: a relaxed wrap (<see cref="HullEnds.Relax"/>) bridges a short gap between two internal parts at the
+/// lower one's height, so a small part between two big ones (a battery between a tank and a bay) leaves no notch.</para>
 /// </summary>
 public static class HullContour
 {
@@ -164,6 +177,27 @@ public static class HullContour
             {
                 Internals.Add(new RectM(0, 0, 0, 0).Expanded(e + g));
                 armourInternals.Add(new RectM(0, 0, 0, 0).Expanded(e));
+            }
+            // Hull moulding 1219: a gap along the ship between two internals no longer than the bridge is spanned at the lower one's
+            // height (where they overlap across the ship), as if a part filled it.
+            double bridge = armourInternals.Count > 1
+                ? ends.BridgeM(armourInternals.Max(r => r.MaxY) - armourInternals.Min(r => r.MinY)) : 0;
+            if (bridge > 0)
+            {
+                var bridges = new List<RectM>();
+                foreach (var a in armourInternals)
+                    foreach (var b in armourInternals)
+                    {
+                        double span = b.MinX - a.MaxX;
+                        double minY = Math.Max(a.MinY, b.MinY), maxY = Math.Min(a.MaxY, b.MaxY);
+                        if (span > 1e-9 && span <= bridge && maxY > minY)
+                            bridges.Add(RectM.FromMinMax(a.MaxX, minY, b.MinX, maxY));
+                    }
+                foreach (var r in bridges.Distinct())
+                {
+                    armourInternals.Add(r);
+                    Internals.Add(r.Expanded(g));
+                }
             }
             double keel = Math.Max(MinKeelHalfWidthM, e);
             if (ends.Nose != HullEndShape.Cut45)
@@ -367,10 +401,21 @@ public static class HullContour
         // The end cuts: lines rising at 45 degrees from the aft end and falling to the fore end, c below the internals' edge there.
         double _aftCut, _foreCut;
 
+        /// <summary>
+        /// The end cuts, each c below the internals' edge at its end, and never more than c into an internal's corner: at a side
+        /// slope steeper than 45 degrees the edge has fallen far at the end (past an engine row), and a 45-degree cut from there
+        /// ran through the part beside it (the early-tech Starship's fuel tank at 80 degrees left most of it outside the armour).
+        /// At 45 degrees or less the corners are clear already and the cut is as it always was.
+        /// </summary>
         public void Prepare()
         {
             _aftCut = Envelope(Internals, MinX) - Chamfer;
             _foreCut = Envelope(Internals, MaxX) - Chamfer;
+            foreach (var t in Internals)
+            {
+                _aftCut = Math.Max(_aftCut, t.H - (t.P - MinX) - Chamfer);
+                _foreCut = Math.Max(_foreCut, t.H - (MaxX - t.Q) - Chamfer);
+            }
         }
 
         double AftLine(double x) => Stern != null ? double.PositiveInfinity : _aftCut + (x - MinX);

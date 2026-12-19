@@ -11,7 +11,7 @@ namespace Pulsar4X.Damage
     /// <summary>
     /// Designer overhaul (point 10): which parts inside the hull poke out through the 3D hull as it is drawn. Each part's solids
     /// (their corners for a block, points round each end for a round one) are tested against the lofted hull: at each X the hull
-    /// is a <paramref name="segments"/>-sided polygon through the station's ellipse (<see cref="DesignModel3D.Segments"/>), its
+    /// is a <paramref name="segments"/>-sided polygon through the station's section (<see cref="HullSection"/>: an ellipse, or the style's blocky or chamfered shape; <see cref="DesignModel3D.Segments"/>), its
     /// half-width and half-height met between stations in a straight line. Read only: nothing is changed.
     /// </summary>
     public static class HullPokeThrough
@@ -74,15 +74,8 @@ namespace Pulsar4X.Damage
             double r = Math.Sqrt(p.Y * p.Y + p.Z * p.Z);
             if (hw <= 1e-9 || hh <= 1e-9)
                 return r;
-            // In the ellipse's own frame the section is a regular polygon of circumradius 1, its first corner on +Y.
-            double u = p.Y / hw, v = p.Z / hh;
-            double ru = Math.Sqrt(u * u + v * v);
-            if (ru < 1e-12)
-                return 0;
-            double phi = Math.Atan2(v, u);
-            double step = 2 * Math.PI / segments;
-            double mid = Math.Round((phi - step / 2) / step) * step + step / 2;
-            double inner = ru * Math.Cos(phi - mid) / Math.Cos(step / 2);
+            // In the section's own frame (half-width and half-height 1) it is the polygon the loft draws (HullSection).
+            double inner = HullSection.Gauge(hull, p.Y / hw, p.Z / hh, segments);
             if (inner <= 1)
                 return 0;
             // Back to metres along the ray: the skin lies at r / inner.

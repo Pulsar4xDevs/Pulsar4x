@@ -844,7 +844,11 @@ public sealed record SaveShipDesignCommand(
 /// next four are the solver's spacing knobs in metres (StraddleInsideFraction is the share of a gun or engine inside the armour,
 /// 0 to 1; the plume half-angle is in degrees). <see cref="SideSlopeDeg"/> is the angle to the axis at which the hull's side falls
 /// from a taller part to a lower one (10 to 80; 45 by default). <see cref="EnginesSideBySide"/>: a cluster of one engine design
-/// stands side by side across the stern instead of in a ring round it (the default).
+/// stands side by side across the stern instead of in a ring round it (the default). <see cref="CrossSection"/> is the 3D hull's
+/// section, Oval (the default), Chamfered or Blocky; <see cref="CornerRounding"/> how much of each corner of a Chamfered or Blocky
+/// section is taken off (0 a crisp box corner to 1 the whole corner: the oval, or a lozenge; 0.3 by default);
+/// <see cref="HullMoulding"/> how tightly the armour moulds to each part along the ship (1 hugs every part, less bridges the
+/// shorter gaps between parts, 0 every gap; 0.8 by default).
 /// </summary>
 public sealed record ShipLayoutRules(
     double? TargetAspect = null,
@@ -865,7 +869,10 @@ public sealed record ShipLayoutRules(
     double? ExternalStandoffM = null,
     double? PlumeHalfAngleDeg = null,
     double? SideSlopeDeg = null,
-    bool? EnginesSideBySide = null);
+    bool? EnginesSideBySide = null,
+    string? CrossSection = null,
+    double? CornerRounding = null,
+    double? HullMoulding = null);
 
 /// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
 /// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>

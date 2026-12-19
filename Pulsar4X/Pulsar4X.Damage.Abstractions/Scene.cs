@@ -134,6 +134,31 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
     /// hint: an engine that does not read it sees the plates as they are.
     /// </summary>
     public IReadOnlyList<HullOpening>? Openings { get; init; }
+
+    /// <summary>
+    /// Hull moulding 1219: the shape of the section at every station, within its half-width by half-height (default
+    /// <see cref="HullSectionShape.Oval"/>, the ellipse). Init-only, a view hint like <see cref="Openings"/>: an engine that does not
+    /// read it sees an oval hull.
+    /// </summary>
+    public HullSectionShape Section { get; init; }
+
+    /// <summary>
+    /// How much of each corner of a <see cref="HullSectionShape.Blocky"/> or <see cref="HullSectionShape.Chamfered"/> section is
+    /// taken off, 0..1: 0 a crisp box corner; 1 the whole corner (Blocky: rounded off to the oval; Chamfered: cut to a lozenge).
+    /// The oval has no corners and ignores it.
+    /// </summary>
+    public double SectionCorner { get; init; }
+}
+
+/// <summary>The shape of a hull's section (<see cref="HullBody3D.Section"/>), seen from the bow.</summary>
+public enum HullSectionShape
+{
+    /// <summary>An ellipse through the half-width and half-height.</summary>
+    Oval,
+    /// <summary>A box with each corner cut off by a flat bevel (an octagon; a lozenge when the whole corner is cut).</summary>
+    Chamfered,
+    /// <summary>A box with rounded corners (a superellipse; a crisp box with none, the oval with the whole corner rounded).</summary>
+    Blocky,
 }
 
 /// <summary>
