@@ -75,14 +75,6 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-cargo-hold-1t",
-          "Amount": 1
-        },
-        {
-          "Id": "default-design-shuttlebay-light-2",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-battery-2t",
           "Amount": 1
         },

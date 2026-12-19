@@ -372,6 +372,7 @@
             {
               "DesignId": "early-ship-design-starship",
               "Name": "Starship I",
+              "CaptainAshore": true,
               "Cargo": [
                 {
                   "Id": "methalox",

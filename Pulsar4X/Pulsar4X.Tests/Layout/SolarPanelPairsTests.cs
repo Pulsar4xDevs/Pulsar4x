@@ -210,7 +210,8 @@ public class SolarPanelPairsTests
         var off = layout with { Slots = layout.Slots.Select(s => s.SlotId == ids[0] ? s with { RectM = s.RectM with { Centre = new Vec2(box.MaxX + 1, 0) } } : s).ToList() };
         Assert.That(new LayoutValidator().Validate(off, inputs, style).Has(LayoutIssueCode.OffTheHull, ids[0]), Is.True, "past the nose");
 
-        var cargo = inputs.First(i => i.Category == CoreCategory.Cargo).SlotId;
+        // The fuel tank (the Starship had a cargo hold here until the Early Tech tutorial 1219): any part but a panel is refused the spine.
+        var cargo = inputs.First(i => i.Category == CoreCategory.Fuel).SlotId;
         var wrong = layout with { Slots = layout.Slots.Select(s => s.SlotId == cargo ? s with { Spine = SpineMount.Dorsal } : s).ToList() };
         Assert.That(new LayoutValidator().Validate(wrong, inputs, style).Has(LayoutIssueCode.ForbiddenFace, cargo), Is.True);
 

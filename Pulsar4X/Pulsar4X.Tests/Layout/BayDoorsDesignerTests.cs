@@ -58,9 +58,12 @@ public class BayDoorsDesignerTests
     ShipDesign Starship(bool withShuttlebay)
     {
         var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
-        // Shuttlebay rework 1219: the stock Starship carries a 2 Light bay; without one, it is taken out.
-        if (!withShuttlebay)
-            design.Components.RemoveAll(c => c.design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>());
+        // Early Tech tutorial 1219: the stock Starship starts with no hold or bay (the player designs them in). These tests fit the
+        // 1000 m³ hold it had, and its 2 Light bay when asked, where they were: after the fuel tank.
+        int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;
+        design.Components.Insert(at, (_early.ComponentDesigns["default-design-cargo-hold-1t"], 1));
+        if (withShuttlebay)
+            design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-2"], 1));
         design.Recalculate(_early);
         design.GetOrCreateLayout(_earlyData);
         return design;

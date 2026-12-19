@@ -233,7 +233,8 @@ namespace Pulsar4X.Colonies
                         commanderDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
                         commanderDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
                         var commander = CommanderFactory.Create(startingSystem, faction.Id, commanderDB);
-                        shipEntity.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
+                        if (!ship.CaptainAshore)
+                            shipEntity.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
                     }
 
                     if(fleetDB.FlagShipID < 0)

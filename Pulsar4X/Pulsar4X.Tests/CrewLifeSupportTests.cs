@@ -231,12 +231,12 @@ public class CrewLifeSupportTests
         Assert.That(CrewTech.LifeSupportFactor(early), Is.EqualTo(1));
         var starship = ShipOfDesign(earlyGame, earlyPlayer, "early-ship-design-starship");
         int earlyAboard = ShipCrew.Aboard(starship);
-        Assert.That(earlyAboard, Is.GreaterThanOrEqualTo(7), "the Mk0 Starship's part crew plus any seated captain");
+        Assert.That(earlyAboard, Is.GreaterThanOrEqualTo(6), "the Mk0 Starship's part crew (her captain starts ashore)");
         Assert.That(ShipCrew.KWPerCrew(starship), Is.EqualTo(1));
         Assert.That(ShipCrew.LifeSupport(starship), Is.EqualTo(earlyAboard * 1.0).Within(1e-9));
         var earlyPower = starship.GetDataBlob<EnergyGenAbilityDB>();
         Assert.That(earlyPower.TotalOutputMax, Is.GreaterThan(earlyPower.Demand),
-            "solar covers must-run life support for the new crew of 7");
+            "solar covers must-run life support for the new crew");
         Assert.That(starship.GetDataBlob<ShipCrewDB>().LifeSupportFailing, Is.False);
     }
 

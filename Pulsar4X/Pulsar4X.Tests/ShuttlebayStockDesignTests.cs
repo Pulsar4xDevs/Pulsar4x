@@ -71,7 +71,6 @@ public class ShuttlebayStockDesignTests
     [TestCase(WarpTech, "default-ship-design-colony-ship", "default-design-shuttlebay-standard-4", 4, 11.111)]
     [TestCase(WarpTech, "default-ship-design-starship", "default-design-shuttlebay-light-2", 2, 1.667)]
     [TestCase(WarpTech, "default-ship-design-courier", "default-design-shuttlebay-light-2", 2, 1.667)]
-    [TestCase(EarlyTech, "early-ship-design-starship", "default-design-shuttlebay-light-2", 2, 1.667)]
     public void StockShip_CarriesItsShuttlebay_AndItsCrewFits(string scenario, string designId, string bayId, int shuttles, double rate)
     {
         var (_, faction) = Start(scenario);
@@ -86,13 +85,13 @@ public class ShuttlebayStockDesignTests
         Assert.That(m.RateKgS, Is.EqualTo(rate).Within(0.01));
         Assert.That(m.Crew, Is.LessThanOrEqualTo(m.Berths), "the crew fits the bunks");
         Assert.That(ShipCrew.DesignCrewWarnings(design.Components), Is.Empty);
-        if (designId == "early-ship-design-starship")
-            Assert.That(m.DvMps, Is.GreaterThan(8400), "Earth to Mars with margin (EarlyTechStartTests)");
     }
 
     [TestCase(WarpTech, "default-ship-design-miner")]
     [TestCase(WarpTech, "default-ship-design-gunship")]
     [TestCase(WarpTech, "default-ship-design-surveyor")]
+    // Early Tech tutorial 1219: the Starship starts with no bay; the tutorial has the player design one in.
+    [TestCase(EarlyTech, "early-ship-design-starship")]
     public void OtherStockShips_HaveNoShuttlebay(string scenario, string designId)
     {
         var (_, faction) = Start(scenario);

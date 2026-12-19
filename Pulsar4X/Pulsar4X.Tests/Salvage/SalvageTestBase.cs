@@ -51,10 +51,12 @@ public abstract class SalvageTestBase
         _info = _faction.GetDataBlob<FactionInfoDB>();
         // Shuttlebay rework 1219: the stock Starship carries 2 Light shuttles and a bunk for their crew now; these tests start from the
         // Starship as it was, without them (a bay is added where a test needs one).
+        // Early Tech tutorial 1219: the stock Starship has no cargo hold or shuttle bay now either; the hold these tests load is put back.
         var starship = _info.ShipDesigns["early-ship-design-starship"];
-        _design = new ShipDesign(_info, "Starship",
-            starship.Components.Where(c => !c.design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>()
-                                           && c.design.UniqueID != "default-design-crew-quarters-1").ToList(), starship.Armor);
+        var parts = starship.Components.Where(c => !c.design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>()
+                                                   && c.design.UniqueID != "default-design-crew-quarters-1").ToList();
+        parts.Add((_info.ComponentDesigns["default-design-cargo-hold-1t"], 1));
+        _design = new ShipDesign(_info, "Starship", parts, starship.Armor);
         _shuttlebay = _info.ComponentDesigns["default-design-shuttlebay"];
     }
 
