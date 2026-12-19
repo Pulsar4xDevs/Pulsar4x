@@ -137,7 +137,9 @@ namespace Pulsar4X.Storage
 
             UpdateMassFuelAndDeltaV(primary);
             UpdateMassFuelAndDeltaV(secondary);
-
+            // Passengers the colony could not take were put back in the hold (PutUnitsBack): rebook their life support.
+            Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(primary);
+            Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(secondary);
         }
 
         /// <summary>

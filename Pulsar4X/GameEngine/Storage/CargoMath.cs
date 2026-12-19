@@ -66,6 +66,7 @@ namespace Pulsar4X.Storage
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
+            PassengersMoved(db, cargoItem);
 
             return volumeStoring;
         }
@@ -112,6 +113,7 @@ namespace Pulsar4X.Storage
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
+            PassengersMoved(db, cargoItem);
 
             return massStoring;
         }
@@ -169,6 +171,7 @@ namespace Pulsar4X.Storage
 
             store.FreeVolume -= amountToAdd * volumePerUnit;
             db.TotalStoredMass += amountToAdd * cargoItem.MassPerUnit;
+            PassengersMoved(db, cargoItem);
 
             return amountToAdd;
         }
@@ -261,8 +264,18 @@ namespace Pulsar4X.Storage
                 store.CurrentStoreInUnits.Remove(cargoItem.ID);
                 store.Cargoables.Remove(cargoItem.ID);
             }
+            PassengersMoved(db, cargoItem);
 
             return amountToRemove;
+        }
+
+        /// <summary>
+        /// People in a ship's passenger store draw life support like crew: rebook it when passengers board or leave.
+        /// </summary>
+        static void PassengersMoved(CargoStorageDB db, ICargoable cargoItem)
+        {
+            if (cargoItem is Pulsar4X.Colonies.SpeciesCargo && db.OwningEntity != null)
+                ShipCrew.RefreshLifeSupport(db.OwningEntity);
         }
 
 

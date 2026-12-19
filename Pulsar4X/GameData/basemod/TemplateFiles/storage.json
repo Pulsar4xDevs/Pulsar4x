@@ -493,14 +493,14 @@
       "UniqueID": "passenger-hold",
       "Name": "Passenger Quarters",
       "Formulas": {
-        "Description": "Berths for people in transit between colonies. One person takes about 0.065 m^3 and 100 kg. Holds no freight.",
-        "Mass": "PropertyValue('Berths') * 0.1",
-        "Volume": "PropertyValue('Berths') * 4",
+        "Description": "Cabins, seats and a share of galley and washroom for people in transit between colonies. Packed tighter than crew quarters: each berth is four fifths of a crew berth, about 100 kg and 10 m^3 at 100 berths, less in bigger quarters. Each passenger aboard draws life support like a crew member, 1 kW x the Closed-Loop Life Support factor. A passenger (about 100 kg) is carried on top. Holds no freight.",
+        "Mass": "200 * Pow(PropertyValue('Berths'), 0.85)",
+        "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.06 * Pow(PropertyValue('Berths'), 0.7))",
         "ResearchCost": "0",
-        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Berths') / 100, 0.1)",
-        "BuildPointCost": "[Mass] * 4.5 * Pow(PropertyValue('Berths') / 100, 0.15)"
+        "CreditCost": "[Mass] * 0.12",
+        "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
         "stainless-steel": "[Mass] * 0.4",
@@ -582,6 +582,13 @@
           "StepFormula": "10",
           "LogScale": true,
           "PropertyFormula": "100"
+        },
+        {
+          "Name": "Life Support at Full Berths",
+          "Units": "kW",
+          "DescriptionFormula": "'Life support with every berth filled: 1 kW per passenger x the Closed-Loop Life Support factor at design time. Display only; the ship books life support for the passengers actually aboard.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Berths') * TechData('tech-life-support-efficiency')"
         },
         {
           "Name": "DBargsStor",
