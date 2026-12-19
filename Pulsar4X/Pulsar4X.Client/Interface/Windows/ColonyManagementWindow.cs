@@ -578,7 +578,7 @@ namespace Pulsar4X.Client
                         ImGui.Columns(2, "##colony-stockpile", true);
                         DisplayHelpers.PrintRow("Total Mass in Storage", Stringify.Mass(storage.TotalStoredMassKg));
                         DisplayHelpers.PrintRow("Transfer Rate", storage.TransferRateKgPerSec.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " kg/s");
-                        DisplayHelpers.PrintRow("Transfer Range", storage.TransferRangeDvMps.ToString("0.#") + " dV m/s", tooltipOne: "This is confusing as hell :D", separator: false);
+                        DisplayHelpers.PrintRow("Transfer Range", storage.TransferRangeDvMps.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " dV m/s", tooltipOne: "This is confusing as hell :D", separator: false);
                         ImGui.Columns(1);
                         storage.Display(colony.Id, _uiState, ImGuiTreeNodeFlags.None, readOnly: readOnly);
                     }
