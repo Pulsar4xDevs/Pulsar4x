@@ -345,6 +345,7 @@ Look at the armoured missile scene (skin thickness or material reaching DamageSi
 ### Shuttlebays' own volume no longer matches their design volume
 
 2026-12-19, job solar-mounts-layout-1219. `ComponentShapeTests.EveryPlacedPart_HoldsItsDesignVolume` fails on the warp-tech shuttlebays: `ShipDesignLayout.OwnVolumeOf` gives 109.1 m³ for Shuttlebay 2 Light (design 160.6), 946.3 for Shuttlebay 4 Standard (995.9), 1383.1 for Shuttlebay 6 Standard (1486.4). It depends only on the part and its shape, not the layout, so it came in with the shuttlebay shape work (spaceport-shuttlebay-1219 step 1), not with the solar mounts. Not changed: the bay's shape is that job's.
+Still failing after job single-shuttlebay-1219 made the smallest stock bay Shuttlebay 1 Light (`default-design-shuttlebay-light-1`): own volume 63.0 m³, design 87.8.
 
 ### Armour plates and the scene's armour blocks disagree over a bay door
 

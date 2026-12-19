@@ -169,7 +169,7 @@ public class CargoInDropPodsTests
             classes[id] = ShuttlebayPack.Of(design)!.Class;
         }
         Assert.That(classes["default-design-shuttlebay"], Is.EqualTo(ShuttleClass.Standard));
-        Assert.That(classes["default-design-shuttlebay-light-2"], Is.EqualTo(ShuttleClass.Light));
+        Assert.That(classes["default-design-shuttlebay-light-1"], Is.EqualTo(ShuttleClass.Light));
 
         var light = Design("cargo-Shuttlebay", ("Shuttle Count", 1), ("Shuttle Class", 1)).GetAttribute<CargoTransferAtb>();
         Assert.That(light.TransferRange_ms, Is.EqualTo(500).Within(1e-6), "Light: 500 m/s, as before");

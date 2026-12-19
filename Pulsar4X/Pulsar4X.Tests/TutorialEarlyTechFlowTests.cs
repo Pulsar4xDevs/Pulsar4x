@@ -128,7 +128,7 @@ public class TutorialEarlyTechFlowTests
         var starship = Info.ShipDesigns["early-ship-design-starship"];
         var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
         components.Add(new ShipComponentCount("default-design-cargo-hold-1t", 1));
-        components.Add(new ShipComponentCount("default-design-shuttlebay-light-2", 1));
+        components.Add(new ShipComponentCount("default-design-shuttlebay-light-1", 1));
         var saved = Submit(new SaveShipDesignCommand(_player.Id, null, "Starship Cargo", components,
             starship.Armor.type.UniqueID, starship.Armor.thickness, false));
         Assert.That(saved.Accepted, Is.True, saved.RejectionReason);

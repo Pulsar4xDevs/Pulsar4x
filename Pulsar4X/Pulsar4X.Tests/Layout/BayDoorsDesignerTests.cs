@@ -59,11 +59,11 @@ public class BayDoorsDesignerTests
     {
         var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
         // Early Tech tutorial 1219: the stock Starship starts with no hold or bay (the player designs them in). These tests fit the
-        // 1000 m³ hold it had, and its 2 Light bay when asked, where they were: after the fuel tank.
+        // 1000 m³ hold it had, and the stock 1 Light bay when asked, where they were: after the fuel tank.
         int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;
         design.Components.Insert(at, (_early.ComponentDesigns["default-design-cargo-hold-1t"], 1));
         if (withShuttlebay)
-            design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-2"], 1));
+            design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-1"], 1));
         design.Recalculate(_early);
         design.GetOrCreateLayout(_earlyData);
         return design;
@@ -444,7 +444,7 @@ public class BayDoorsDesignerTests
         Assert.That(checkedDesigns, Is.GreaterThan(0), "a gunship with a cargo hold whose doors open");
     }
 
-    /// <summary>Item 6 (shuttlebay rework 1219: its stock 2 Light bay): the Early Tech Starship with a shuttlebay wraps it with no poke-through, in the plan and in 3D, and its doors open.</summary>
+    /// <summary>Item 6 (shuttlebay rework 1219: its stock 1 Light bay): the Early Tech Starship with a shuttlebay wraps it with no poke-through, in the plan and in 3D, and its doors open.</summary>
     [Test]
     public void TheEarlyStarship_WithAShuttlebay_WrapsItWithoutPokeThrough()
     {
@@ -459,7 +459,7 @@ public class BayDoorsDesignerTests
         Assert.That(scene.Hull!.Openings!.Count(o => o.SlotId == bay.SlotId), Is.EqualTo(Doors(design, _earlyData).Count(d => d.SlotId == bay.SlotId))
             .And.GreaterThanOrEqualTo(2), "the bay's doors open through it");
         // The hull is raised round the bay only as much as the lozenge needs, not ballooned round a box.
-        // Over the bay (shuttlebay rework 1219: the stock 2 Light bay is narrower than the fuel tank, whose round side widens the
+        // Over the bay (shuttlebay rework 1219: the stock 1 Light bay is narrower than the fuel tank, whose round side widens the
         // hull elsewhere as Wrap always has): no wider than the plan's armour there.
         foreach (var st in scene.Hull.Stations.Where(s => s.XM > bay.RectM.MinX + 1e-6 && s.XM < bay.RectM.MaxX - 1e-6))
             Assert.That(st.HalfWidthM, Is.EqualTo(BayDoorSpans.SideY(design.Layout.ArmorOutlineM, st.XM, 1)!.Value).Within(1e-6), "no wider than the plan over the bay");

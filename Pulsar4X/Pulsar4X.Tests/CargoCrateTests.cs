@@ -62,7 +62,7 @@ public class CargoCrateTests
         var starship = info.ShipDesigns["early-ship-design-starship"];
         var parts = starship.Components.ToList();
         parts.Add((info.ComponentDesigns["default-design-cargo-hold-1t"], 1));
-        parts.Add((info.ComponentDesigns["default-design-shuttlebay-light-2"], 1));
+        parts.Add((info.ComponentDesigns["default-design-shuttlebay-light-1"], 1));
         _design = new ShipDesign(info, "Starship Cargo", parts, starship.Armor);
         _shuttlebay = info.ComponentDesigns["default-design-shuttlebay"];
         _goods = info.Data.CargoGoods.GetAll().Values
