@@ -410,13 +410,26 @@ public sealed record NewtonMoveView(
     /// <see cref="Burning"/>), 1 at full thrust, between for a throttled burn (a low-thrust spiral short of power). The map
     /// scales the engine plumes by it. View data only.</summary>
     public double ThrottleFraction { get; init; }
+
+    /// <summary>When the manoeuvre's engines light (game time); default (<see cref="DateTime.MinValue"/>) when unknown, read as
+    /// already lit. The map turns the ship's nose to <see cref="ManeuverDeltaVMps"/> a little before this. View data only.</summary>
+    public DateTime BurnStartsAt { get; init; }
 }
 
 /// <summary>Simplified newtonian movement: the current trajectory around the SOI parent.</summary>
 public sealed record NewtonSimpleMoveView(
     int? SoiParentId,
     double SoiRadiusM,
-    OrbitView CurrentTrajectory) : IComponentView;
+    OrbitView CurrentTrajectory) : IComponentView
+{
+    /// <summary>The burn's thrust direction and size now (m/s, SOI-parent frame, world axes): the change in velocity from the
+    /// start trajectory to the target one, turned with the ship as it moves round the parent since the burn's node. Zero once
+    /// the burn has finished or failed. The map points the ship's nose along it. View data only.</summary>
+    public Vec3 BurnDeltaVMps { get; init; }
+
+    /// <summary>When the burn's engines light (game time). View data only.</summary>
+    public DateTime BurnStartsAt { get; init; }
+}
 
 /// <summary>Marks an in-flight projectile (missile).</summary>
 public sealed record ProjectileView : IComponentView

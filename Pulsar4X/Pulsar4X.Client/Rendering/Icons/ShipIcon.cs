@@ -115,20 +115,30 @@ namespace Pulsar4X.Client
         IReadOnlyList<IPosition>? _dropPodPlanets;
         ShipModelRenderer? _pods3D;
         bool _podsShown;
+        // Burn orientation 1220: the drawn nose turns toward the heading source's heading at a limited rate (ShipAttitude, kept
+        // per ship across rebuilds), and while it turns the RCS jets puff near the nose and the tail (RcsPuffs).
+        ShipAttitude? _attitude;
+        RcsPuff[]? _puffsAnticlockwise, _puffsClockwise;
+        SDL.Vertex[]? _puffVertices;
+        bool _puffsShown;
+        static readonly int[] PuffIndices = { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
 
         /// <summary>
         /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
         /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
         /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
-        /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>).
+        /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>), and the
+        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
             Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0,
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
-            DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null) : this(position)
+            DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
+            ShipAttitude? attitude = null) : this(position)
         {
+            _attitude = attitude;
             _clock = clock;
             if (dropPods != null && dropPodPlanets != null && dropPodPlanets.Count == dropPods.Streams.Count)
             {
@@ -182,6 +192,7 @@ namespace Pulsar4X.Client
             _blend = 0;
             _detail = 0;
             _blend3D = 0;
+            _puffsShown = false;
             if (_hull == null)
                 return;
             double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
@@ -189,6 +200,8 @@ namespace Pulsar4X.Client
             if (_blend <= 0)
                 return;
             var h = _headingSource?.Invoke();
+            if (_attitude != null)
+                h = _attitude.Update(h, WallSeconds()) ?? h;
             if (h.HasValue)
                 _lastHeading = h.Value;
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
@@ -239,6 +252,7 @@ namespace Pulsar4X.Client
             _cy = centre.Y;
             double lengthPx = _hullLengthM * ppm;
             _detail = HullDetail.Blend(lengthPx);
+            UpdatePuffs();
 
             _mesh ??= HullMesh.For(_hull);
             _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
@@ -321,6 +335,43 @@ namespace Pulsar4X.Client
                     };
                 }
             }
+        }
+
+        static double WallSeconds() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+
+        // The RCS puffs while the ship turns: a short soft cone from each jet (RcsPuffs.For), as long as a tenth of the hull and
+        // flickering, fading with the jets (ShipAttitude.Puff) and with the hull's blend.
+        void UpdatePuffs()
+        {
+            _puffsShown = false;
+            if (_attitude is not { Puff: > 0.02 } attitude || _hull == null || attitude.TorqueSign == 0)
+                return;
+            var puffs = attitude.TorqueSign > 0
+                ? _puffsAnticlockwise ??= RcsPuffs.For(_hull, 1)
+                : _puffsClockwise ??= RcsPuffs.For(_hull, -1);
+            if (puffs.Length != 2)
+                return;
+            _puffVertices ??= new SDL.Vertex[8];
+            double t = WallSeconds();
+            float alpha = (float)(0.8 * attitude.Puff * _blend);
+            for (int k = 0; k < 2; k++)
+            {
+                var p = puffs[k];
+                double flicker = 0.75 + 0.25 * Math.Sin(t * 47.0 + k * 2.1) * Math.Sin(t * 31.0 + k);
+                double length = 0.1 * _hullLengthM * (0.6 + 0.4 * attitude.Puff) * flicker;
+                double spread = 0.4 * length;
+                // Across the exhaust (a quarter turn from its direction).
+                double ax = -p.DirY, ay = p.DirX;
+                double mx = p.X + p.DirX * 0.65 * length, my = p.Y + p.DirY * 0.65 * length;
+                var core = new SDL.FColor { R = 0.92f, G = 0.95f, B = 1f, A = alpha };
+                var edge = new SDL.FColor { R = 0.85f, G = 0.9f, B = 1f, A = 0.35f * alpha };
+                var tip = new SDL.FColor { R = 0.85f, G = 0.9f, B = 1f, A = 0 };
+                _puffVertices[4 * k] = new SDL.Vertex { Position = ToScreen(p.X, p.Y), Color = core };
+                _puffVertices[4 * k + 1] = new SDL.Vertex { Position = ToScreen(mx + ax * spread, my + ay * spread), Color = edge };
+                _puffVertices[4 * k + 2] = new SDL.Vertex { Position = ToScreen(p.X + p.DirX * length, p.Y + p.DirY * length), Color = tip };
+                _puffVertices[4 * k + 3] = new SDL.Vertex { Position = ToScreen(mx - ax * spread, my - ay * spread), Color = edge };
+            }
+            _puffsShown = true;
         }
 
         // A ship-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
@@ -412,6 +463,8 @@ namespace Pulsar4X.Client
             DrawBreaches(renderer, camera);
             if (flat && _detail > 0)
                 DrawParts(renderer, camera, overHull: true);
+            if (_puffsShown)
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _puffVertices!, _puffVertices!.Length, PuffIndices, PuffIndices.Length);
             SDL.SetRenderDrawBlendMode(renderer, oldMode);
         }
 

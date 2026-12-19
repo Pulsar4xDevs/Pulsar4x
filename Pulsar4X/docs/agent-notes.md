@@ -398,3 +398,7 @@ Found 2026-12-20, job prefab-minimums. `warehouse-site` (storage.json) weighs `S
 ### The Prefab Warehouse's volume is its deployed size, not its packed crate
 
 Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 packed; `warehouse-facility` is `Storage Volume + Size Efficiency` (the stock 500 m3 store takes 505 m3 of hold). The colony footprint (`FacilityFootprints.Of`) and ground-strike size also read `VolumePerUnit`, so a packed volume would shrink the warehouse building on the colony map. Left as it is; needs a choice (a separate packed volume, or accept the smaller footprint).
+
+### MapOutlineSnapshotTests: ships of one design no longer share the parts array
+
+2026-12-20, job ship-burn-orientation-rcs. `MapOutlineSnapshotTests.ShipsCarryTheirHullOutline_AndMissilesTheirBodySize` fails at line 69 ("ships of one design share the parts array"): two ships with the same hull outline get different `ShipView.ExternalParts` instances. The burn-orientation job does not touch `ShipView` or its parts; likely from the ring-panel/mount commits (d1a07eefb, ac7546e76) giving parts per ship. Not looked into: either the parts cache should key per design again, or the test should allow per-ship parts.
