@@ -80,6 +80,9 @@ namespace Pulsar4X.Engine.Api
         {
             if (snapshot.Version != DesignDataSnapshot.CurrentVersion)
                 throw new InvalidOperationException($"Unsupported design data version {snapshot.Version}.");
+            // A joined client has no game: the cargoable ids the copy's constructors draw while it is read come from a
+            // counter of its own (thrown away with it), never from a game current on this thread.
+            using var ids = EntityIDGenerator.EnterModStore(new IdCounters());
             var package = JsonConvert.DeserializeObject<Package>(snapshot.Json, Settings())
                 ?? throw new InvalidOperationException("Empty design data.");
             var info = new FactionInfoDB(package.Data, new List<Entity>(), new List<string>(), new List<Entity>(),
