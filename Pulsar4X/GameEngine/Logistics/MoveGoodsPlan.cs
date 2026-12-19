@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GameEngine.Engine.Orders;
+using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
@@ -63,7 +64,7 @@ public class MoveGoodsPlan : IGoalPlanner
             return PlanResult.Continue(moves);
         }
 
-        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false);
+        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack: goal.PackInDropPods);
         if (clamped.Count == 0)
             return PlanResult.Fail("nothing to load");
 
@@ -124,15 +125,19 @@ public class MoveGoodsPlan : IGoalPlanner
         return PlanResult.Continue(new List<EntityAction> { primary }, "Unloading");
     }
 
-    /// <summary>True when every line still aboard to deliver is a drop pod (a prefab facility), and there is at least one.</summary>
-    static bool AboardAreDropPods(Entity ship, IReadOnlyList<MoveGoodsLine> lines)
+    /// <summary>
+    /// True when every line still to deliver is a drop pod (a prefab facility, or goods packed in drop pods), and there is at least one.
+    /// <paramref name="useLoaded"/>: what is aboard of what was loaded, as in <see cref="ClampLines"/>; else what is requested.
+    /// </summary>
+    internal static bool AboardAreDropPods(Entity ship, IReadOnlyList<MoveGoodsLine> lines, bool useLoaded = true)
     {
         bool any = false;
         foreach (var line in lines)
         {
-            if (line.Loaded - line.Delivered <= 0 || line.ItemId == 0)
+            long left = useLoaded ? line.Loaded - line.Delivered : line.Requested;
+            if (left <= 0 || line.ItemId == 0)
                 continue;
-            if (!TryCargo(ship, line.ItemId, out var cargo) || !DropPods.IsDropPod(cargo))
+            if (!line.Packed && (!TryCargo(ship, line.ItemId, out var cargo) || !DropPods.IsDropPod(cargo)))
                 return false;
             any = true;
         }
@@ -239,9 +244,13 @@ public class MoveGoodsPlan : IGoalPlanner
     /// <summary>
     /// Earlier lines get the hold first. Free volume does not shrink inside one constructor call,
     /// so this clamps the batch before escrow. A zero volume per unit takes nothing.
+    /// <para>Cargo drop pods 1219: the lines count goods' units. A <see cref="MoveGoodsLine.Packed"/> line is taken from the source's
+    /// packed goods in whole packs (rounded up), and unpacks at a colony whatever its room. With <paramref name="pack"/>, goods that can
+    /// be packed (<see cref="PackedCargo.CanPack"/>) going aboard a ship are picked as packs, whole packs within the stock, as the
+    /// Create Transfer box packs them.</para>
     /// </summary>
     internal static List<(ICargoable item, long amount)> ClampLines(
-        Entity source, Entity receiver, IReadOnlyList<MoveGoodsLine> lines, bool useLoaded)
+        Entity source, Entity receiver, IReadOnlyList<MoveGoodsLine> lines, bool useLoaded, bool pack = false)
     {
         var picked = new List<(ICargoable item, long amount)>();
         if (!source.TryGetDataBlob<CargoStorageDB>(out var fromStore)
@@ -254,11 +263,28 @@ public class MoveGoodsPlan : IGoalPlanner
             long cap = useLoaded ? Math.Max(0, line.Loaded - line.Delivered) : line.Requested;
             if (cap <= 0 || line.ItemId == 0)
                 continue;
+            if (line.Packed && PackedCargo.In(fromStore, line.ItemId) is { } aboard)
+            {
+                long packs = Math.Min((cap + aboard.UnitsPerPack - 1) / aboard.UnitsPerPack, Math.Max(0, fromStore.GetUnitsStored(aboard, false)));
+                long packsOut = DropPods.UnpacksOn(aboard, receiver) ? packs : Fit(toStore, aboard, room, packs);
+                if (packsOut > 0)
+                    picked.Add((aboard, packsOut));
+                continue;
+            }
             if (!TryCargo(source, line.ItemId, out var cargo) || cargo.VolumePerUnit <= 0)
                 continue;
             long stock = fromStore.GetUnitsStored(cargo, false);
             // Prefab drop pods 1219: a drop-pod facility a colony has no room for sets itself up there or lands packed beside it.
             long want = Math.Min(cap, Math.Max(0, stock));
+            if (pack && PackedCargo.CanPack(cargo) && !receiver.HasDataBlob<ColonyInfoDB>())
+            {
+                var packed = PackedCargo.In(toStore, cargo) ?? new PackedCargo(cargo);
+                var (packs, _) = DropPodPacking.Packed(want, stock, cargo.MassPerUnit);
+                long fit = Fit(toStore, packed, room, packs);
+                if (fit > 0)
+                    picked.Add((packed, fit));
+                continue;
+            }
             long take = DropPods.DeploysOn(cargo, receiver) ? Math.Max(Fit(toStore, cargo, room, want), want) : Fit(toStore, cargo, room, want);
             if (take > 0)
                 picked.Add((cargo, take));
@@ -300,13 +326,17 @@ public class MoveGoodsPlan : IGoalPlanner
         return false;
     }
 
+    /// <summary>Cargo drop pods 1219: packs are counted as the goods they hold, and a load that packed marks the line <see cref="MoveGoodsLine.Packed"/>.</summary>
     internal static void NoteMoved(CargoTransferOrder order, List<MoveGoodsLine> lines, bool loading)
     {
         foreach (var line in lines)
         {
-            long moved = order.Taken(line.ItemId);
+            long moved = order.TakenGoods(line.ItemId, out bool packed);
             if (loading)
+            {
                 line.Loaded = moved;
+                line.Packed = packed;
+            }
             else
                 line.Delivered = moved;
         }
@@ -323,6 +353,7 @@ public class MoveGoodsPlan : IGoalPlanner
                 Requested = line.Requested,
                 Loaded = line.Loaded,
                 Delivered = line.Delivered,
+                Packed = line.Packed,
             });
         }
         return copy;
@@ -405,6 +436,7 @@ public class FleetMoveGoodsPlan : IGoalPlanner
             SourceEntityId = source.Id,
             DestEntityId = dest.Id,
             MoveGoodsLines = MoveGoodsPlan.CopyLines(goal.MoveGoodsLines),
+            PackInDropPods = goal.PackInDropPods,
         };
         return PlanResult.Continue(new List<(Entity, Goal)> { (best, childGoal) });
     }

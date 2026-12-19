@@ -544,6 +544,7 @@ namespace Pulsar4X.Engine.Api
                 SourceEntityId = cmd.SourceId,
                 DestEntityId = cmd.DestId,
                 MoveGoodsLines = lines,
+                PackInDropPods = cmd.PackInDropPods,
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
@@ -754,7 +755,7 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject(string.IsNullOrEmpty(reason) ? "out of range" : reason);
                 actions.AddRange(moves);
             }
-            actions.Add(LoadGoodsAction.Create(commanded, cmd.SourceId, cmd.DestId, lines, plotDestination: true));
+            actions.Add(LoadGoodsAction.Create(commanded, cmd.SourceId, cmd.DestId, lines, plotDestination: true, packInDropPods: cmd.PackInDropPods));
             return DispatchActions(actions, "Nothing to move.");
         }
 
@@ -773,7 +774,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject(SurfaceLaunch.BlockedReason(colony, commanded, faction.Id) ?? "out of range");
             if (RejectLines(colony, cmd.Items, aboard: false, out var lines) is { } linesBad)
                 return linesBad;
-            return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false));
+            return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false, packInDropPods: cmd.PackInDropPods));
         }
 
 
@@ -824,10 +825,23 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
             if (RejectWarehouse(faction, colony) is { } bad)
                 return bad;
-            if (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(commanded, colony) <= 0)
-                return CommandResult.Reject(SurfaceLaunch.BlockedReason(commanded, colony, faction.Id) ?? "out of range");
             if (RejectLines(commanded, cmd.Items, aboard: true, out var lines) is { } linesBad)
                 return linesBad;
+            // Cargo drop pods 1219: packed cargo is asked for in its goods' units; the unload takes it in whole packs, and it alone (with
+            // the other drop pods) can be dropped onto a colony with no Spaceport.
+            foreach (var line in lines)
+            {
+                if (MoveGoodsPlan.TryCargo(commanded, line.ItemId, out var aboard) && aboard is PackedCargo packed)
+                {
+                    line.ItemId = packed.Contents.ID;
+                    line.Packed = true;
+                }
+            }
+            bool podsOnly = MoveGoodsPlan.AboardAreDropPods(commanded, lines, useLoaded: false);
+            if (!(podsOnly && DropPods.CanDrop(commanded, colony))
+                && (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(commanded, colony) <= 0))
+                return CommandResult.Reject((podsOnly ? DropPods.WhyNot(commanded, colony, faction.Id) : null)
+                    ?? SurfaceLaunch.BlockedReason(commanded, colony, faction.Id) ?? "out of range");
             return Dispatch(UnloadGoodsAction.Create(commanded, colony.Id, lines));
         }
 
@@ -846,6 +860,7 @@ namespace Pulsar4X.Engine.Api
                 SourceEntityId = cmd.SourceId,
                 DestEntityId = cmd.DestId,
                 MoveGoodsLines = lines,
+                PackInDropPods = cmd.PackInDropPods,
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
