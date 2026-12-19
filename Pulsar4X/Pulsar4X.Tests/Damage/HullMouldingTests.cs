@@ -44,6 +44,11 @@ public class HullMouldingTests
     ShipDesign Starship(LayoutStyle? overrides = null)
     {
         var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
+        // Early Tech tutorial 1219: the stock Starship starts with no hold or bay (the player designs them in). These tests are about
+        // the cargo Starship, so fit the 1000 m3 hold and the 2 Light bay it had, where they were: after the fuel tank.
+        int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;
+        design.Components.Insert(at, (_early.ComponentDesigns["default-design-cargo-hold-1t"], 1));
+        design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-2"], 1));
         design.LayoutStyleOverrides = overrides;
         design.Recalculate(_early);
         design.Relayout(_data);
