@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Industry;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 
@@ -80,6 +83,21 @@ public static class DropPods
 
     /// <summary>True when the design is a prefab facility packed as drop pods.</summary>
     public static bool IsDropPod(ComponentDesign? design) => design?.HasAttribute<DropPodAtb>() == true;
+
+    /// <summary>
+    /// Prefab audit 1219: true when <paramref name="design"/> is a genuine prefab facility: it mounts on a colony, rides in a ship's
+    /// hold as a crate, and packs as drop pods (<see cref="DropPodAtb"/>). What the Prefab filters select; a site-built facility, or a
+    /// crate-able part with no drop pods (a sensor, a fuel tank), is not one.
+    /// </summary>
+    public static bool IsPrefab(ComponentDesign? design)
+        => design != null && LocalConstructionJob.IsCrate(design) && IsDropPod(design);
+
+    /// <summary>Prefab audit 1219: true when designs from <paramref name="template"/> are prefab facilities (<see cref="IsPrefab(ComponentDesign?)"/>).</summary>
+    public static bool IsPrefab(ComponentTemplateBlueprint? template)
+        => template != null
+           && template.MountType.HasFlag(ComponentMountType.PlanetInstallation)
+           && template.MountType.HasFlag(ComponentMountType.ShipCargo)
+           && template.Properties?.Any(p => p.AttributeType == typeof(DropPodAtb).FullName) == true;
 
     /// <summary>Pods one unit of <paramref name="item"/> is packed into (by its mass); 0 when it is not a drop pod.</summary>
     public static int PodsPerUnit(ICargoable? item)

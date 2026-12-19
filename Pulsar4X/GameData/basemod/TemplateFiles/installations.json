@@ -4005,7 +4005,7 @@
       "UniqueID": "farm-site",
       "Name": "Farm",
       "Formulas": {
-        "Description": "A site-built hydroponic farm: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, run by 500 staff.",
+        "Description": "A site-built hydroponic farm: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, run by 500 staff. Assembled in place; it cannot be freighted. The Prefab Farm is the lighter, freightable twin.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -4174,6 +4174,170 @@
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 20"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "farm",
+      "Name": "Prefab Farm",
+      "Formulas": {
+        "Description": "A freightable hydroponic farm: stacked grow racks in light modules, 1 kg water and 1 kWh make 1 kg food, the same food per size as the site Farm. The site Farm is the heavier twin. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
+        "Mass": "PropertyValue('Size') * 0.4",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.15 * Pow(PropertyValue('Size') / 2500, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 2500, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 2500, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.15",
+        "aluminium": "[Mass] * 0.35",
+        "titanium": "[Mass] * 0.15",
+        "stainless-steel": "[Mass] * 0.25",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "farm",
+          "Albedo": 0.6,
+          "Hardness": "Light",
+          "HeightM": 5,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "grow-rack-port",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.6,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
+          },
+          {
+            "Id": "grow-rack-starboard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.6,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
+          },
+          {
+            "Id": "water-tank",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.68,
+            "W": 0.3,
+            "H": 0.3,
+            "Resources": {
+              "titanium": 1.0,
+              "iron": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "plant-room",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.3,
+            "H": 0.4,
+            "Resources": {
+              "copper": 1.0,
+              "iron": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'1 kWh per kg of food. The installed load equals the process capacity; a farm has no extra hotel load yet.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the farm can turn into work: 1 kWh per kg of food. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Farm Points') / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation. Food per size is the same as the site Farm.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "2500"
+        },
+        {
+          "Name": "Farm Points",
+          "DescriptionFormula": "'Grows kg of food per day'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.4"
+        },
+        {
+          "Name": "FarmAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "agriculture": "PropertyValue('Farm Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 8"
         }
       ]
     }

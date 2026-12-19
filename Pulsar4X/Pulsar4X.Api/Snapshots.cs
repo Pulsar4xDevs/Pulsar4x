@@ -1845,6 +1845,9 @@ public sealed record CargoItemView(
     /// <summary>A finished facility a Construction Bay can mount: the design is crate-able.</summary>
     public bool IsCrate { get; init; }
 
+    /// <summary>Prefab audit 1219: a prefab facility (a crate that packs as drop pods).</summary>
+    public bool IsPrefab { get; init; }
+
     /// <summary>
     /// Prefab drop pods 1219: the drop pods one unit is packed into (by its mass), 0 when it is not a drop pod. A drop pod can be dropped
     /// from low orbit one way down onto a colony without a Spaceport. Colonists: 1, and <see cref="PeoplePerPod"/> says how many share a pod.
@@ -2523,6 +2526,9 @@ public sealed record ConstructibleItemView(
 
     public bool IsMaterial { get; init; }
 
+    /// <summary>Prefab audit 1219: a prefab facility (colony mount, freightable crate, drop pods). False for ships, materials and site-built facilities.</summary>
+    public bool IsPrefab { get; init; }
+
     /// <summary>The faction marked this design obsolete: a new job for it is refused.</summary>
     public bool IsObsolete { get; init; }
 
@@ -2791,6 +2797,9 @@ public enum ComponentMountFlags
 public sealed record ComponentTemplateSummary(string Id, string Name, string ComponentType, string Description)
 {
     public ComponentMountFlags MountFlags { get; init; }
+
+    /// <summary>Prefab audit 1219: designs from this template are prefab facilities (colony mount, freightable crate, drop pods).</summary>
+    public bool IsPrefab { get; init; }
 }
 
 /// <summary>An amount of one resource, by cargo id, with its display name.</summary>
@@ -2802,6 +2811,8 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
 {
     /// <summary>Can be mounted on a planet and carried in a ship's hold. A fleet Bootstrap order can ship these.</summary>
     public bool IsCrate { get; init; }
+    /// <summary>Prefab audit 1219: a prefab facility: a crate that also packs as drop pods.</summary>
+    public bool IsPrefab { get; init; }
     /// <summary>Mounts on a planet but cannot ride in a hold. It is built on site, from hauled resources.</summary>
     public bool IsSiteOnly { get; init; }
     /// <summary>What one unit costs to build, per resource.</summary>
