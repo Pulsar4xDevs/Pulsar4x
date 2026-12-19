@@ -51,6 +51,30 @@ namespace Pulsar4X.Client
         public static string HaveNeedText(long have, long need)
             => "Have " + have.ToString("N0") + ", need " + need.ToString("N0");
 
+        /// <summary>How well stock covers a need: enough, some but short, or none at all.</summary>
+        public enum HaveNeedStatus { Enough, Partial, Missing }
+
+        /// <summary>A need of 0 or less is always enough; a negative stock counts as none.</summary>
+        public static HaveNeedStatus ClassifyHaveNeed(long have, long need)
+        {
+            if (need <= 0 || have >= need)
+                return HaveNeedStatus.Enough;
+            if (have > 0)
+                return HaveNeedStatus.Partial;
+            return HaveNeedStatus.Missing;
+        }
+
+        /// <summary>Green for enough, amber for short, red for none.</summary>
+        private static Vector4 HaveNeedColor(HaveNeedStatus status)
+        {
+            switch (status)
+            {
+                case HaveNeedStatus.Enough: return Styles.GoodColor;
+                case HaveNeedStatus.Partial: return Styles.MediocreColor;
+                default: return Styles.BadColor;
+            }
+        }
+
         /// <summary>Units on hand matching <paramref name="name"/>, or 0 when there is no store.</summary>
         public static long StockOnHand(CargoStorageView? storage, string name)
         {
@@ -425,10 +449,14 @@ namespace Pulsar4X.Client
 
                             foreach (var requirement in job.RemainingRequirements)
                             {
+                                long have = StockOnHand(cargo, requirement.Name);
+                                var color = HaveNeedColor(ClassifyHaveNeed(have, requirement.Amount));
+                                ImGui.PushStyleColor(ImGuiCol.Text, color);
                                 ImGui.TableNextColumn();
                                 ImGui.TextUnformatted(requirement.Name);
                                 ImGui.TableNextColumn();
-                                ImGui.TextUnformatted(HaveNeedText(StockOnHand(cargo, requirement.Name), requirement.Amount));
+                                ImGui.TextUnformatted(HaveNeedText(have, requirement.Amount));
+                                ImGui.PopStyleColor();
                             }
                             if (job.CrewRequired > 0)
                             {
@@ -1096,15 +1124,16 @@ namespace Pulsar4X.Client
 
                     if (short_)
                     {
+                        ImGui.PopStyleColor();
+
                         if (ImGui.IsItemHovered())
                         {
-                            if (cost.CanProduce)
-                                ImGui.SetTooltip(HaveNeedText(cost.Available, totalCost) + ". Import or produce some!");
-                            else
-                                ImGui.SetTooltip(HaveNeedText(cost.Available, totalCost) + ". This colony cannot produce it.");
+                            ImGui.BeginTooltip();
+                            ImGui.TextColored(HaveNeedColor(ClassifyHaveNeed(cost.Available, totalCost)), HaveNeedText(cost.Available, totalCost));
+                            ImGui.SameLine(0, 0);
+                            ImGui.TextUnformatted(cost.CanProduce ? ". Import or produce some!" : ". This colony cannot produce it.");
+                            ImGui.EndTooltip();
                         }
-
-                        ImGui.PopStyleColor();
                     }
                     ImGui.TableNextRow();
                 }
