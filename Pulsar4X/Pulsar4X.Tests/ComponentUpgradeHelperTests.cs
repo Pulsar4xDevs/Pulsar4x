@@ -21,7 +21,7 @@ public class ComponentUpgradeHelperTests
         Assert.That(ComponentUpgradeHelper.ClassifyStat("Power Draw"), Is.EqualTo(StatDirection.LowerIsBetter));
         Assert.That(ComponentUpgradeHelper.ClassifyStat("Fuel Consumption"), Is.EqualTo(StatDirection.LowerIsBetter));
         Assert.That(ComponentUpgradeHelper.ClassifyStat("Bubble Sustain Energy Cost"), Is.EqualTo(StatDirection.LowerIsBetter));
-        Assert.That(ComponentUpgradeHelper.ClassifyStat("Thermal Output"), Is.EqualTo(StatDirection.LowerIsBetter));
+        Assert.That(ComponentUpgradeHelper.ClassifyStat("Waste Heat"), Is.EqualTo(StatDirection.LowerIsBetter));
     }
 
     [Test]
@@ -31,10 +31,10 @@ public class ComponentUpgradeHelperTests
         Assert.That(ComponentUpgradeHelper.ClassifyStat("power output"), Is.EqualTo(StatDirection.HigherIsBetter));
         Assert.That(ComponentUpgradeHelper.ClassifyStat("Energy Storage"), Is.EqualTo(StatDirection.HigherIsBetter));
         Assert.That(ComponentUpgradeHelper.ClassifyStat("Thrust"), Is.EqualTo(StatDirection.HigherIsBetter));
-        Assert.That(ComponentUpgradeHelper.ClassifyStat("Conversion Efficency"), Is.EqualTo(StatDirection.HigherIsBetter));
+        Assert.That(ComponentUpgradeHelper.ClassifyStat("Efficiency"), Is.EqualTo(StatDirection.HigherIsBetter));
         Assert.That(ComponentUpgradeHelper.ClassifyStat("MiningAmount"), Is.EqualTo(StatDirection.HigherIsBetter));
         Assert.That(ComponentUpgradeHelper.ClassifyStat("Tank Volume"), Is.EqualTo(StatDirection.HigherIsBetter));
-        Assert.That(ComponentUpgradeHelper.ClassifyStat("Input Light"), Is.EqualTo(StatDirection.HigherIsBetter));
+        Assert.That(ComponentUpgradeHelper.ClassifyStat("Pulse Energy"), Is.EqualTo(StatDirection.HigherIsBetter));
     }
 
     [Test]

@@ -123,10 +123,10 @@ namespace Pulsar4X.Ships
 
         public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>();
 
-        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays.</summary>
+        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules.</summary>
         public static bool IsWorkPart(ComponentDesign d)
             => d.HasAttribute<GeoSurveyAtb>() || d.HasAttribute<GravSurveyAtb>() || d.HasAttribute<AsteroidMinerAtb>()
-               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>();
+               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>();
 
         public static CrewSplit Split(IEnumerable<(ComponentDesign design, int count)> components)
         {
@@ -461,7 +461,7 @@ namespace Pulsar4X.Ships
             if (failing && !db.LifeSupportFailing)
             {
                 db.LifeSupportFailing = true;
-                EventManager.Instance.Publish(Event.Create(
+                ship.Manager?.Game?.Events.Publish(Event.Create(
                     EventType.LifeSupportFailing,
                     at,
                     LifeSupportFailingText(ship.GetName(ship.FactionOwnerID), energy.Demand, energy.TotalOutputMax),
@@ -492,7 +492,7 @@ namespace Pulsar4X.Ships
             db.Aboard = boarded + captain;
             if (boarded < split.Required && colony.Manager != null)
             {
-                EventManager.Instance.Publish(Event.Create(
+                colony.Manager.Game.Events.Publish(Event.Create(
                     EventType.ShipUnderCrewed,
                     at,
                     LaunchShortText(ship.GetName(ship.FactionOwnerID), boarded, split.Required),

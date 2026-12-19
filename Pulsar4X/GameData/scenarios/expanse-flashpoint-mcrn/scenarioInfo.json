@@ -1,0 +1,21 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Sol Flashpoint (Expanse Combat Test) - MCRN",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN",
+  "Description": "The Sol Flashpoint combat test played as the Martian Congressional Republic Navy (home: Mars). Same factions, fleets and opening engagement off Ceres as the UNN entry.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.ExpanseFlashpoint"
+  ],
+  "DataFiles": [],
+  "DefaultStart": {
+    "Colony": "colony-flashpoint-mcrn-mars",
+    "Body": "mars",
+    "FactionName": "Martian Congressional Republic Navy",
+    "FactionAbbreviation": "MCRN"
+  }
+}

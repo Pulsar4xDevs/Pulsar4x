@@ -102,6 +102,9 @@ public sealed class InProcessAdapter : IGameClient
         return _server.PreviewTransferWindows(Session, systemId, originBodyId);
     }
 
+    public ShipMapModel? GetShipModel(int shipId)
+        => IsConnected ? _server.GetShipModel(Session, shipId) : null;
+
     public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -211,6 +214,10 @@ public sealed class InProcessAdapter : IGameClient
 
             case GameEventType.LogEvent:
                 if (evt.Log != null) galaxy.AddLogEvents(evt.Log);
+                return;
+
+            case GameEventType.CommsChanged:
+                if (evt.Comms != null) galaxy.Comms = evt.Comms;
                 return;
 
             case GameEventType.SystemRevealed:

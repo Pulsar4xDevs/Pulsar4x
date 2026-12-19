@@ -945,6 +945,75 @@
         <member name="M:Pulsar4X.Orbital.HohmannWindow.WrapPi(System.Double)">
             <summary>Angle in (−π, π].</summary>
         </member>
+        <member name="T:Pulsar4X.Orbital.InterceptBurn">
+            <summary>The burn <see cref="M:Pulsar4X.Orbital.InterceptRendezvousMath.TerminalBurn(Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3,System.Double,System.Double,System.Double,System.Double)"/> asks for, and the geometry it came from.</summary>
+        </member>
+        <member name="P:Pulsar4X.Orbital.InterceptBurn.DeltaV">
+            <summary>Δv to burn now, m/s, in the frame of the inputs. Zero when no burn is needed.</summary>
+        </member>
+        <member name="P:Pulsar4X.Orbital.InterceptBurn.BurnTime_s">
+            <summary>Time to burn <see cref="P:Pulsar4X.Orbital.InterceptBurn.DeltaV"/> at the given acceleration, s.</summary>
+        </member>
+        <member name="P:Pulsar4X.Orbital.InterceptBurn.ClosingSpeed_ms">
+            <summary>Rate the range shrinks before the burn, m/s. Negative when opening.</summary>
+        </member>
+        <member name="P:Pulsar4X.Orbital.InterceptBurn.LateralVelocity_ms">
+            <summary>The target's velocity relative to the chaser across the line of sight, before the burn, m/s.</summary>
+        </member>
+        <member name="P:Pulsar4X.Orbital.InterceptBurn.TimeToIntercept_s">
+            <summary>Time until the range reaches zero once the burn is flown, s. Infinity when it never closes.</summary>
+        </member>
+        <member name="T:Pulsar4X.Orbital.InterceptRendezvousMath">
+            <summary>
+            Pure intercept and rendezvous maths: plain vectors and doubles, no entities, no game state. Every position and
+            velocity passed in must be in the same frame (for example relative to the same SOI parent).
+            </summary>
+        </member>
+        <member name="F:Pulsar4X.Orbital.InterceptRendezvousMath.DeltaVDeadband_ms">
+            <summary>A requested burn smaller than this is no burn, m/s.</summary>
+        </member>
+        <member name="M:Pulsar4X.Orbital.InterceptRendezvousMath.ClosingSpeed(Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3)">
+            <summary>
+            Rate the range shrinks, m/s; negative when opening. <paramref name="relativePosition"/> is target minus chaser,
+            <paramref name="relativeVelocity"/> target velocity minus chaser velocity. At zero range: the relative speed.
+            </summary>
+        </member>
+        <member name="M:Pulsar4X.Orbital.InterceptRendezvousMath.LateralVelocity(Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3)">
+            <summary>
+            The part of the relative velocity across the line of sight, m/s. While it is not zero the line of sight
+            turns and a coasting chaser passes wide. Zero at zero range.
+            </summary>
+        </member>
+        <member name="M:Pulsar4X.Orbital.InterceptRendezvousMath.LineOfSightRate(Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3)">
+            <summary>Turn rate of the line of sight, rad/s: |r × v| / |r|². Zero at zero range.</summary>
+        </member>
+        <member name="M:Pulsar4X.Orbital.InterceptRendezvousMath.TimeToIntercept(System.Double,System.Double,System.Double,System.Double)">
+            <summary>
+            Time for the range to reach zero, s, closing at <paramref name="closingSpeed_ms"/> while the closing speed
+            grows at <paramref name="closingAccel_ms2"/> for <paramref name="burnTime_s"/> and then holds. Infinity when
+            the range never closes. Zero at zero range.
+            </summary>
+        </member>
+        <member name="M:Pulsar4X.Orbital.InterceptRendezvousMath.TerminalBurn(Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3,Pulsar4X.Orbital.Vector3,System.Double,System.Double,System.Double,System.Double)">
+            <summary>
+            The terminal intercept burn (parallel navigation): match the target's velocity across the line of sight, so
+            the line of sight stops turning and the chaser flies straight at the target, and raise the closing speed to
+            at least <paramref name="minClosingSpeed_ms"/> (this also turns back a chaser whose range is opening).
+            Cancelling the lateral velocity comes first; the closing burn gets what is left of what can be burned now:
+            <paramref name="deltaVAvailable_ms"/>, and no more than <paramref name="maxAccel_ms2"/> over
+            <paramref name="burnWindow_s"/> when that is given. (A burn longer than the time to the next solution would
+            let a large closing burn crowd out the lateral one.) Whatever propellant is not asked for now stays for later
+            corrections. Call it again as the geometry changes: each call is a fresh solution from the current state.
+            </summary>
+            <param name="chaserPosition">Chaser position, m.</param>
+            <param name="chaserVelocity">Chaser velocity, m/s.</param>
+            <param name="targetPosition">Target position, m, same frame.</param>
+            <param name="targetVelocity">Target velocity, m/s, same frame.</param>
+            <param name="maxAccel_ms2">The chaser's acceleration at full thrust. Only used for the burn time and time to intercept.</param>
+            <param name="deltaVAvailable_ms">Δv the chaser may spend. The returned burn is never larger.</param>
+            <param name="minClosingSpeed_ms">Closing speed the burn raises the closing speed to when it is lower.</param>
+            <param name="burnWindow_s">Time until the next solution, s. Zero or less: no limit but the Δv available.</param>
+        </member>
         <member name="T:Pulsar4X.Orbital.LambertSolver">
             <summary>
             Universal-variable Lambert solver, zero revolutions (Curtis, algorithm 5.2).

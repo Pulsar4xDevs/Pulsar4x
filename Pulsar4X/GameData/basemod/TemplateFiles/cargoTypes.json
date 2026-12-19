@@ -3,6 +3,7 @@
     "Type": "CargoType",
     "Payload": {
       "UniqueID": "general-storage",
+      "Roles": ["general-storage"],
       "Name": "General",
       "Description": "Storage for general cargo items"
     }
@@ -11,6 +12,7 @@
     "Type": "CargoType",
     "Payload": {
       "UniqueID": "fuel-storage",
+      "Roles": ["fuel-storage"],
       "Name": "Fuel",
       "Description": "Storage for fuel"
     }
@@ -35,6 +37,7 @@
     "Type": "CargoType",
     "Payload": {
       "UniqueID": "passenger-storage",
+      "Roles": ["passenger-storage"],
       "Name": "Passengers",
       "Description": "Storage for people"
     }
@@ -43,6 +46,7 @@
     "Type": "CargoType",
     "Payload": {
       "UniqueID": "ordnance-storage",
+      "Roles": ["ordnance-storage"],
       "Name": "Ordnance Storage",
       "Description": "Storage for ammo, missiles etc"
     }

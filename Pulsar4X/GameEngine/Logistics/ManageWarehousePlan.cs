@@ -157,7 +157,7 @@ public class ManageWarehousePlan : IGoalPlanner
     {
         // Farms grow food on their own (ColonyNeeds.FarmDays); it is never an industry job, so a job's food input is
         // bought, not made (an output row's Make for food is the farms' and output's stop, set above).
-        if (id == Pulsar4X.Colonies.ColonyNeeds.FoodId)
+        if (id == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.FoodId))
             return false;
         var faction = colony.GetFactionOwner;
         if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)

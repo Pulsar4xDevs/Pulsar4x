@@ -339,7 +339,7 @@ public class FleetDeliverShipmentPlan : IGoalPlanner
             if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold) || !drive)
                 continue;
             anyShip = true;
-            if (ship.GetDataBlob<ShipInfoDB>().CommanderID < 0)
+            if (!CommandGate.TakesLogisticsHandDown(ship, fleetEntity))
                 continue;
             if (OwnTrip(ship, goal) is { Status: GoalStatus.Failed })
                 continue;

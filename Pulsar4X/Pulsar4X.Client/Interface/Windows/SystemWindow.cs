@@ -237,13 +237,11 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         }
         else
         {
-            if(GeoSurveyUi.CanFoundColony(geoSurvey) && entity.HasView<ColonizableView>())
+            // No colony of any faction is listed on this body here, so none of the player's either.
+            if(ColonizeAction.CanColonize(entity, playerHasColonyOnBody: false))
             {
-                if(ImGui.SmallButton("Colonize") && _uiState.GameClient != null)
-                {
-                    _uiState.GameClient.SubmitCommandAsync(
-                        new CreateColonyCommand(_uiState.GameClient.Session.FactionId, entity.Id));
-                }
+                if(ImGui.SmallButton("Colonize"))
+                    ColonizeAction.Submit(_uiState.GameClient, entity.Id);
             }
             else
             {
@@ -287,7 +285,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                 ImGui.TableNextColumn();
                 ImGui.Text(Stringify.Quantity(atmosphere.PressureAtm));
                 ImGui.TableNextColumn();
-                var oxygen = atmosphere.Composition.FirstOrDefault(g => g.Id == "oxygen");
+                var oxygen = atmosphere.Composition.FirstOrDefault(g => g.Id == CoreIds.Oxygen);
                 if(oxygen != null)
                 {
                     ImGui.Text(oxygen.PartialPressureAtm > 0.001 ? oxygen.PartialPressureAtm.ToString("0.0#") : "trace");

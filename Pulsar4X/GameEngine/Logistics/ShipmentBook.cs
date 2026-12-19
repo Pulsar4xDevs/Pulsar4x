@@ -470,7 +470,7 @@ public static class ShipmentBook
                 MarketTradeDigest.Note(buyer, now, sold: false, units, amount);
                 continue;
             }
-            Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+            (seller.Manager ?? buyer.Manager)?.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                 Pulsar4X.Events.EventType.MarketTradeSettled,
                 now,
                 $"{seller.GetName(seller.FactionOwnerID)} sold {units:N0} {item} to {buyer.GetName(buyer.FactionOwnerID)} for {amount:N0} cr (same body, no fee)",

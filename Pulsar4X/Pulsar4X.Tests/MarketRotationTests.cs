@@ -33,7 +33,7 @@ public class MarketRotationTests : WarehouseRangeFixture
             _earth.SetDataBlob(new ColonyMarketPolicyDB());
         Policy.Rows.Clear();
         Book.Listings.Clear();
-        Book.History.Clear();
+        Book.PriceHistory.Clear();
         Book.Capacity = capacity;
         foreach (var line in _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
             line.Jobs.Clear();
@@ -118,7 +118,7 @@ public class MarketRotationTests : WarehouseRangeFixture
         Clean(1);
         Row("titanium", autoPriced: false); Row("tungsten", autoPriced: false);
         Holding("titanium", Now.AddDays(-(MarketRotation.StaleAfterDays + 1)));
-        Book.History["titanium"] = new List<PriceBucket> { new() { Day = Now.Date.AddDays(-3), Volume = 40 } };
+        Book.PriceHistory["titanium"] = new TieredHistory<PriceBucket> { Daily = new List<PriceBucket> { new() { Day = Now.Date.AddDays(-3), Volume = 40 } } };
         Pass();
         Assert.That(MarketBook.TryGet(_earth, "titanium", out _), Is.True, "it trades: 10,000 x 1.25 keeps the slot");
         Assert.That(Policy.Rows["titanium"].SlotScore, Does.Contain("fills 1.25"));
@@ -172,7 +172,7 @@ public class MarketRotationTests : WarehouseRangeFixture
         Row("titanium", autoPriced: false);
         Assert.That(StockRules.SetRange(_earth, "stainless-steel", null, null, null, 0), Is.Null);
         Row("stainless-steel", autoPriced: true).NoSlotSince = Now.AddDays(-365);
-        Book.History["stainless-steel"] = new List<PriceBucket> { new() { Day = Now.Date, Volume = 1_000 } };
+        Book.PriceHistory["stainless-steel"] = new TieredHistory<PriceBucket> { Daily = new List<PriceBucket> { new() { Day = Now.Date, Volume = 1_000 } } };
         Assert.That(Pass(), Is.EqualTo(new[] { "titanium" }), "a tiny priced row beats a huge, trading, long-waiting ruled row");
     }
 

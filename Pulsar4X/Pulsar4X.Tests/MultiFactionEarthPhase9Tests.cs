@@ -77,7 +77,7 @@ public class MultiFactionEarthPhase9Tests
         decimal fundsBefore = Funds(_amc);
         var seen = new List<Event>();
         void OnEvent(Event e) => seen.Add(e);
-        EventManager.Instance.Subscribe(EventType.NpcCompanySpawned, OnEvent);
+        _game.Events.Subscribe(EventType.NpcCompanySpawned, OnEvent);
         try
         {
             var colony = ForceSpawn();
@@ -110,7 +110,7 @@ public class MultiFactionEarthPhase9Tests
         }
         finally
         {
-            EventManager.Instance.Unsubscribe(EventType.NpcCompanySpawned, OnEvent);
+            _game.Events.Unsubscribe(EventType.NpcCompanySpawned, OnEvent);
         }
     }
 
@@ -178,7 +178,7 @@ public class MultiFactionEarthPhase9Tests
 
         var seen = new List<Event>();
         void OnEvent(Event e) => seen.Add(e);
-        EventManager.Instance.Subscribe(EventType.NpcCompanyFolded, OnEvent);
+        _game.Events.Subscribe(EventType.NpcCompanyFolded, OnEvent);
         try
         {
             FactionSpawner.TickSystem(_game, _sol, Now);
@@ -194,7 +194,7 @@ public class MultiFactionEarthPhase9Tests
         }
         finally
         {
-            EventManager.Instance.Unsubscribe(EventType.NpcCompanyFolded, OnEvent);
+            _game.Events.Unsubscribe(EventType.NpcCompanyFolded, OnEvent);
         }
     }
 
@@ -259,9 +259,7 @@ public class MultiFactionEarthPhase9Tests
         var company = colony.GetFactionOwner;
         int id = company.Id;
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.Factions.ContainsKey(id), Is.True);
         var loadedCompany = loaded.Factions[id];
@@ -354,43 +352,5 @@ public class MultiFactionEarthPhase9Tests
         // The sponsor can now lose the head cleanly: the seat empties and the sponsor's NPC refills it.
         Pulsar4X.People.CommanderFactory.DestroyCommander(head);
         Assert.That(GameEngine.People.IndustrySeat.HasHead(colony), Is.False);
-    }
-
-    [Test]
-    public void Fold_ClearsTheStockLevels_SoTheSponsorsJobsRepeatAsPlainJobs()
-    {
-        var colony = ForceSpawn();
-        var company = colony.GetFactionOwner;
-        int companyId = company.Id;
-        var info = company.GetDataBlob<FactionInfoDB>();
-        // A chartered company now has its own industry lines. Keep a known refining line for the job this test tracks.
-        const string lineId = "refinery-line";
-        if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
-        {
-            industry = new Pulsar4X.Industry.IndustryAbilityDB(new Dictionary<string, Pulsar4X.Industry.IndustryAbilityDB.ProductionLine>
-            {
-                [lineId] = new() { Name = "Refinery", IndustryTypeRates = new() { ["refining"] = 100 } },
-            });
-            colony.SetDataBlob(industry);
-        }
-        else if (!industry.ProductionLines.ContainsKey(lineId))
-        {
-            industry.ProductionLines[lineId] = new() { Name = "Refinery", IndustryTypeRates = new() { ["refining"] = 100 } };
-        }
-        var plastic = (Pulsar4X.Interfaces.IConstructableDesign)info.Data.CargoGoods.GetAny("plastic")!;
-        var job = new Pulsar4X.Industry.IndustryJob(plastic);
-        job.InitialiseJob(1, true);
-        Pulsar4X.Industry.IndustryTools.AddJob(colony, lineId, job);
-        job.StockThreshold = 1_000_000;
-        Drain(info, colony);
-        _game.NpcCompanies.Spawned.Single(s => s.FactionId == companyId).BrokeSince = Now.AddDays(-FactionSpawner.FoldDays);
-
-        FactionSpawner.TickSystem(_game, _sol, Now);
-
-        Assert.That(_game.Factions.ContainsKey(companyId), Is.False);
-        Assert.That(job.StockThreshold, Is.Null);
-        Assert.That(job.Auto, Is.True, "it carries on as a plain repeat job");
-        Assert.That(colony.GetDataBlob<GameEngine.Engine.Orders.ShipLogDB>().Entries.Select(e => e.Text),
-            Has.Some.Contains("lost its stock level because the colony changed hands; it now repeats as a plain job"));
     }
 }

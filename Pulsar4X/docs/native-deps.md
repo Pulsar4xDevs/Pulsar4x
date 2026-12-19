@@ -67,7 +67,7 @@ do not hard-code versions in the scripts.
    dotnet test Pulsar4X.Tests/Pulsar4X.Tests.csproj --no-build -m:2
    ```
 
-   After the client build, `Pulsar4X.Client.Host/bin/Debug/net8.0/` (or the
+   After the client build, `Pulsar4X.Client.Host/bin/Debug/net10.0/` (or the
    matching Configuration) should contain `cimgui.so`, `libSDL3.so`,
    `libSDL3.so.0`, and the image/ttf pair. Play-test the client on Linux if
    natives changed.

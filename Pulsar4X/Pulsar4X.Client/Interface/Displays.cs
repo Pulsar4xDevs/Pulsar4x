@@ -3,6 +3,7 @@ using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Client;
 using Stringify = Pulsar4X.Api.Stringify;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Interface;
 
@@ -125,7 +126,7 @@ public class Displays
             if (atmo != null)
             {
                 TooltipLabel("Oxygen");
-                var oxygen = atmo.Composition.FirstOrDefault(g => g.Id == "oxygen");
+                var oxygen = atmo.Composition.FirstOrDefault(g => g.Id == CoreIds.Oxygen);
                 if (oxygen != null)
                 {
                     if (oxygen.PartialPressureAtm > 0.001f)

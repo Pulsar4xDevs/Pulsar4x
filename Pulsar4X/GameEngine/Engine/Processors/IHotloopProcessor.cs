@@ -46,4 +46,16 @@ namespace Pulsar4X.Interfaces
         /// <value>The type of the get parameter.</value>
         Type GetParameterType { get; }
     }
+
+    /// <summary>
+    /// A hotloop processor that runs at its own <see cref="IHotloopProcessor.RunFrequency"/> whatever the system's
+    /// activity state: the Background <see cref="Pulsar4X.Engine.ManagerSubPulse.FrequencyMultiplier"/> (10x) is not
+    /// applied to it. For the one-second combat passes (Newtonian movement, missile guidance and fuzes, ships in combat
+    /// moving along their orbit, weapons firing), whose maths assumes one-second steps: at ten seconds a missile's fuze
+    /// checked a straight line across ten seconds of terminal steering, and missiles flew past their targets. They sleep
+    /// while nothing of their datablob type is set, so a quiet Background system costs nothing extra.
+    /// </summary>
+    public interface IFullRateHotloopProcessor : IHotloopProcessor
+    {
+    }
 }

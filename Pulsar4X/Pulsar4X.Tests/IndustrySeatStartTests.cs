@@ -22,7 +22,8 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Start colonies fill every empty post (city-hall chairs, industry seat, market seat), one person per post.
+/// Start colonies fill every city-hall chair. An NPC colony also starts with an industry head and a market head, one
+/// person per post; a player colony, in every start, starts with both seats empty and two unassigned civilians to appoint.
 /// A monthly auto-hire back-fills an empty NPC industry seat; a player faction never auto-hires.
 /// Colonies founded in play are not pre-seated (see CivilianRecruitmentTests).
 /// </summary>
@@ -80,6 +81,25 @@ public class IndustrySeatStartTests
             Recruitment.Refresh(colony, colony.StarSysDateTime);
     }
 
+    // A player start colony: chairs filled, no industry or market head, and spare civilians to appoint.
+    static void AssertPlayerStart(Entity colony)
+    {
+        string name = colony.GetDataBlob<NameDB>().DefaultName;
+        Assert.That(IndustrySeat.HasHead(colony), Is.False, name + ": no industry head at the start");
+        Assert.That(MarketSeat.HasHead(colony), Is.False, name + ": no market head at the start");
+        if (colony.TryGetDataBlob<AdminSpaceDB>(out var admin))
+        {
+            foreach (var seat in admin.CommanderSeats)
+                Assert.That(seat.CommanderID, Is.GreaterThanOrEqualTo(0), name + " chair is filled");
+        }
+        Assert.That(SpareCivilians(colony.GetFactionOwner).Count, Is.GreaterThanOrEqualTo(2), name + ": someone to appoint");
+    }
+
+    static List<Entity> SpareCivilians(Entity faction)
+        => faction.GetDataBlob<FactionInfoDB>().Commanders
+            .Where(c => c.TryGetDataBlob<CommanderDB>(out var db) && db.Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && db.AssignedTo < 0)
+            .ToList();
+
     static void AssertStartingPostsFilled(Entity colony)
     {
         string name = colony.GetDataBlob<NameDB>().DefaultName;
@@ -115,8 +135,8 @@ public class IndustrySeatStartTests
         var mars = Named(game, "Mars HQ");
         Assert.That(IsPlayer(game, earth), Is.True);
         Assert.That(IsPlayer(game, mars), Is.True);
-        AssertStartingPostsFilled(earth);
-        AssertStartingPostsFilled(mars);
+        AssertPlayerStart(earth);
+        AssertPlayerStart(mars);
     }
 
     [Test]
@@ -153,7 +173,7 @@ public class IndustrySeatStartTests
 
         var earth = Named(game, "Earth HQ");
         Assert.That(IsPlayer(game, earth), Is.True);
-        AssertStartingPostsFilled(earth);
+        AssertPlayerStart(earth);
         foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
             AssertStartingPostsFilled(Named(game, name));
     }
@@ -165,7 +185,12 @@ public class IndustrySeatStartTests
         {
             var game = Start(scenario);
             foreach (var colony in Colonies(game))
-                AssertStartingPostsFilled(colony);
+            {
+                if (IsPlayer(game, colony))
+                    AssertPlayerStart(colony);
+                else
+                    AssertStartingPostsFilled(colony);
+            }
         }
     }
 
@@ -219,6 +244,8 @@ public class IndustrySeatStartTests
         var earth = Named(game, "Earth HQ");
         Assert.That(TryFindChainableJob(earth, out var line, out var design), Is.True, "a chainable job on Earth");
 
+        Assert.That(QueueAndCount(game, earth, line, design), Is.EqualTo(1), "no head at the start: nothing is chained");
+        IndustrySeat.Seat(earth, SpareCivilians(earth.GetFactionOwner).First(), earth.StarSysDateTime);
         Assert.That(QueueAndCount(game, earth, line, design), Is.GreaterThan(1), "a head is seated: feeders are chained");
     }
 
@@ -229,18 +256,18 @@ public class IndustrySeatStartTests
         var earth = Named(game, "Earth HQ");
         Assert.That(TryFindChainableJob(earth, out var line, out var design), Is.True, "a chainable job on Earth");
 
+        Assert.That(QueueAndCount(game, earth, line, design), Is.EqualTo(1), "no head at the start: nothing is chained");
+        IndustrySeat.Seat(earth, SpareCivilians(earth.GetFactionOwner).First(), earth.StarSysDateTime);
         Assert.That(QueueAndCount(game, earth, line, design), Is.GreaterThan(1), "a head is seated: feeders are chained");
     }
 
     // ----- the blueprint rule -----
 
     [Test]
-    public void Blueprint_SeatsAnNpc_EvenWithoutTheFlag()
+    public void Blueprint_SeatsHeadsOnAnNpcOnly()
     {
-        Assert.That(new ColonyBlueprint { OwnerFaction = "Some Co." }.ShouldSeatIndustryHead(), Is.True);
-        Assert.That(new ColonyBlueprint { OwnerFaction = "Some Co.", SeatIndustryHead = false }.ShouldSeatIndustryHead(), Is.True);
-        Assert.That(new ColonyBlueprint().ShouldSeatIndustryHead(), Is.False, "a player colony needs the flag");
-        Assert.That(new ColonyBlueprint { SeatIndustryHead = true }.ShouldSeatIndustryHead(), Is.True);
+        Assert.That(new ColonyBlueprint { OwnerFaction = "Some Co." }.ShouldSeatHeads(), Is.True);
+        Assert.That(new ColonyBlueprint().ShouldSeatHeads(), Is.False, "a player colony starts without heads");
     }
 
     // ----- back-fill -----
@@ -287,7 +314,6 @@ public class IndustrySeatStartTests
     {
         var game = Start(EarlyTech);
         var earth = Named(game, "Earth HQ");
-        Assert.That(IndustrySeat.Unseat(earth, earth.StarSysDateTime), Is.Null);
         Assert.That(IndustrySeat.HasHead(earth), Is.False);
         Recruitment.Refresh(earth, earth.StarSysDateTime);
 

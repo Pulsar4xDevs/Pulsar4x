@@ -46,8 +46,15 @@ namespace Pulsar4X.Client
         public void HardRefresh()
         {
             var entityState = _uiState.LastClickedEntity;
+            // The click comes from the client's snapshot, which can still list a missile the
+            // engine has already removed (hit or self-destructed). Nothing to debug then.
+            var entity = entityState?.GetEntity();
+            if (entityState == null || entity == null || !entity.IsValid)
+            {
+                DropWidget();
+                return;
+            }
             bool wasActive = IsActive;
-            var entity = entityState.GetEntity()!;
             var hasParent = entity.GetSOIParentEntity() != null;
             IsActive = wasActive;
             bool hasOrbit = entity.HasDataBlob<OrbitDB>()
@@ -58,8 +65,16 @@ namespace Pulsar4X.Client
                 _debugWidget = new OrbitalDebugWidget(entityState);
             else
             {
-                IsActive = false;
+                DropWidget();
             }
+        }
+
+        void DropWidget()
+        {
+            if (_debugWidget != null)
+                _uiState.SelectedSysMapRender?.SelectedEntityExtras.Remove(_debugWidget);
+            _debugWidget = null;
+            IsActive = false;
         }
 
         private Dictionary<string, bool> lineEnabledPersistance = new Dictionary<string, bool>();
@@ -69,7 +84,8 @@ namespace Pulsar4X.Client
             if (_uiState.LastClickedEntity == null)
                 return;
             var entityID = _uiState.LastClickedEntity.Id;
-            if (_debugWidget == null || entityID != _debugWidget.EntityGuid)
+            if (_debugWidget == null || entityID != _debugWidget.EntityGuid
+                || _uiState.LastClickedEntity.GetEntity() is not { IsValid: true })
             {
                 HardRefresh();
             }

@@ -96,7 +96,7 @@ public class SupplyLocalPlan : IGoalPlanner
 
     static bool InSpan(Entity colony, Entity root, Entity anchor, CommandSpanKind span)
     {
-        if (span == CommandSpanKind.Neighbor)
+        if (CommandSpan.CrossesJumps(span))
             return colony.Manager != null && LogisticsSpan.ReachesManager(root, colony.Manager);
         if (span == CommandSpanKind.System)
             return colony.Manager == root.Manager;

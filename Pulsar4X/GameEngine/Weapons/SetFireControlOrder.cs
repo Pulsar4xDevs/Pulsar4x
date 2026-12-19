@@ -8,9 +8,84 @@ using Pulsar4X.Components;
 using Pulsar4X.Factions;
 using Pulsar4X.Sensors;
 using Pulsar4X.Engine.Orders;
+using Pulsar4X.DataStructures;
 
 namespace Pulsar4X.Weapons
 {
+    /// <summary>
+    /// Sets a ship's point defence settings: mount mode, targeting priority, interceptor doctrine and interceptors per
+    /// incoming missile. Gives the ship a <see cref="PointDefenceDB"/> when it has none (a ship that only has launchers).
+    /// </summary>
+    public class SetPointDefenceSettingsOrder : EntityAction
+    {
+        public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
+        public override bool IsBlocking => false;
+        public override string Name => "Point Defence Settings";
+        public override string Details => $"{Mode}, {Priority}, interceptors {Doctrine} x{ShotsPerIncoming}";
+
+        [JsonIgnore]
+        Entity _factionEntity;
+
+        internal override Entity EntityCommanding { get { return _entityCommanding; } }
+
+        [JsonProperty] public PointDefenceMode Mode;
+        [JsonProperty] public TargetingPriority Priority;
+        [JsonProperty] public InterceptorDoctrine Doctrine;
+        [JsonProperty] public int ShotsPerIncoming;
+
+        public static bool CreateCommand(Game game, int factionId, int shipEntityId, PointDefenceMode mode, TargetingPriority priority,
+            InterceptorDoctrine doctrine, int shotsPerIncoming)
+        {
+            var cmd = new SetPointDefenceSettingsOrder()
+            {
+                RequestingFactionGuid = factionId,
+                EntityCommandingGuid = shipEntityId,
+                CreatedDate = game.TimePulse.GameGlobalDateTime,
+                Mode = mode,
+                Priority = priority,
+                Doctrine = doctrine,
+                ShotsPerIncoming = shotsPerIncoming,
+                UseActionLanes = false,
+            };
+            return game.OrderHandler.HandleOrder(cmd);
+        }
+
+        internal override void Execute(DateTime atDateTime)
+        {
+            if (!IsRunning)
+            {
+                if (!_entityCommanding.TryGetDataBlob<PointDefenceDB>(out var db))
+                {
+                    db = new PointDefenceDB();
+                    _entityCommanding.SetDataBlob(db);
+                }
+                db.Mode = Mode;
+                db.Priority = Priority;
+                db.Doctrine = Doctrine;
+                db.ShotsPerIncoming = Math.Clamp(ShotsPerIncoming, 1, PointDefenceDB.MaxShotsPerIncoming);
+                IsRunning = true;
+            }
+        }
+
+        internal override bool IsFinished()
+        {
+            _isFinished = IsRunning;
+            return _isFinished;
+        }
+
+        internal override bool IsValidCommand(Game game)
+        {
+            return Enum.IsDefined(Mode) && Enum.IsDefined(Priority) && Enum.IsDefined(Doctrine)
+                && CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _factionEntity, out _entityCommanding)
+                && _entityCommanding.HasDataBlob<ComponentInstancesDB>();
+        }
+
+        public override EntityAction Clone()
+        {
+            throw new NotImplementedException();
+        }
+    }
+
     public class SetWeaponsFireControlOrder : EntityAction
     {
         public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
@@ -58,6 +133,7 @@ namespace Pulsar4X.Weapons
                 var fcState = _fireControlComponent.GetAbilityState<FireControlAbilityState>();
 
                 fcState.SetChildren(_weaponsAssigned.ToArray());
+                Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
                 IsRunning = true;
             }
         }
@@ -128,6 +204,13 @@ namespace Pulsar4X.Weapons
 
         [JsonProperty]
         public int TargetSensorEntityGuid { get; set; }
+
+        /// <summary>With a colony target: the installation (slot id) to aim at; null for the whole colony.</summary>
+        [JsonProperty]
+        public string? AimSlotId { get; set; }
+        /// <summary>With a colony target: when its ground attack missiles should strike; null: as soon as they can.</summary>
+        [JsonProperty]
+        public DateTime? GroundStrikeAt { get; set; }
         private Entity _targetSensorEntity;
         private Entity _targetActualEntity;
 
@@ -137,7 +220,8 @@ namespace Pulsar4X.Weapons
         private ComponentInstance _fireControlComponent;
 
 
-        public static bool CreateCommand(Game game, DateTime starSysDate, int factionGuid, int orderEntity, string fireControlGuid, int targetGuid)
+        public static bool CreateCommand(Game game, DateTime starSysDate, int factionGuid, int orderEntity, string fireControlGuid, int targetGuid,
+            string? aimSlotId = null, DateTime? groundStrikeAt = null)
         {
             var cmd = new SetTargetFireControlOrder()
             {
@@ -146,6 +230,8 @@ namespace Pulsar4X.Weapons
                 CreatedDate = starSysDate,
                 FireControlGuid = fireControlGuid,
                 TargetSensorEntityGuid = targetGuid,
+                AimSlotId = aimSlotId,
+                GroundStrikeAt = groundStrikeAt,
                 UseActionLanes = false,
             };
             return game.OrderHandler.HandleOrder(cmd);
@@ -157,7 +243,11 @@ namespace Pulsar4X.Weapons
         {
             if (!IsRunning)
             {
-                _fireControlComponent.GetAbilityState<FireControlAbilityState>().SetTarget(_targetActualEntity);
+                // An aim only means something on a colony (see GroundStrike).
+                _fireControlComponent.GetAbilityState<FireControlAbilityState>()
+                    .SetTarget(_targetActualEntity, GroundStrike.IsGroundTarget(_targetActualEntity) ? AimSlotId : null,
+                        GroundStrike.IsGroundTarget(_targetActualEntity) ? GroundStrikeAt : null);
+                Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
             }
 
         }
@@ -267,6 +357,7 @@ namespace Pulsar4X.Weapons
                 if (IsFiring == FireModes.OpenFire)
                 {
                     fcState.IsEngaging = true;
+                    Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
                     DateTime dateTimeNow = _entityCommanding.Manager.ManagerSubpulses.StarSysDateTime;
                     if(!_entityCommanding.TryGetDataBlob<GenericFiringWeaponsDB>(out var blob))
                     {
@@ -283,7 +374,12 @@ namespace Pulsar4X.Weapons
                 else if (IsFiring == FireModes.CeaseFire)
                 {
                     fcState.IsEngaging = false;
-                    _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
+                    // Another fire control's cease fire may already have removed it.
+                    if (_entityCommanding.HasDataBlob<GenericFiringWeaponsDB>())
+                        _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
+                    Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
+                    // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
+                    SensorTools.ClearTorch(_entityCommanding, FireControlTracking.TorchKey(fcState));
                 }
                 IsRunning = true;
             }
@@ -368,7 +464,10 @@ namespace Pulsar4X.Weapons
             if (!IsRunning)
             {
                 var wpnState = _weaponInstance.GetAbilityState<WeaponState>();
-                wpnState.FireWeaponInstructions.AssignOrdnance(_ordnanceAssigned);
+                wpnState.AssignOrdnance(_ordnanceAssigned);
+                // Interceptors fire from the point defence pass, which runs for ships with point defence state.
+                if (_ordnanceAssigned.TargetClass == MissileTargetClass.Missile && !_entityCommanding.HasDataBlob<PointDefenceDB>())
+                    _entityCommanding.SetDataBlob(new PointDefenceDB());
                 IsRunning = true;
             }
         }

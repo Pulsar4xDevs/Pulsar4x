@@ -34,7 +34,14 @@ public class ScenarioSelectionTests
         ModsState.RefreshModsList("Data");
         var discovered = new ModLoader().DiscoverScenarios(new[] { "Data/scenarios" });
 
-        Assert.That(discovered.Keys, Is.EquivalentTo(new[] { WarpTechStart, EarlyTech, "Pulsar4x.Scenario.Testing", "Pulsar4x.Scenario.EarlyTechMultiplayer3" }));
+        Assert.That(discovered.Keys, Is.EquivalentTo(new[]
+        {
+            WarpTechStart, EarlyTech, "Pulsar4x.Scenario.Testing",
+            "Pulsar4x.Scenario.ExpanseFlashpoint", "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN", "Pulsar4x.Scenario.ExpanseFlashpoint.OPA",
+            "Pulsar4x.Scenario.DoomAsteroidImpact",
+            "Pulsar4x.Scenario.OrbitalStrikeQA",
+            "Pulsar4x.Scenario.EarlyTechMultiplayer3"
+        }));
         Assert.That(discovered["Pulsar4x.Scenario.Testing"].DefaultEnabled, Is.False);
         Assert.That(discovered[WarpTechStart].RequiredMods, Is.EqualTo(new[] { BaseMod }));
         Assert.That(discovered[EarlyTech].RequiredMods, Is.EqualTo(new[] { BaseMod }));
@@ -72,7 +79,7 @@ public class ScenarioSelectionTests
             "colony-earth-amc", "colony-earth-spc", "colony-earth-ecn"
         }));
         Assert.That(store.SystemBodies, Does.ContainKey("planet-earth"));
-        Assert.That(store.SystemBodies, Has.Count.EqualTo(533), "the Hyperbolic Test Moon is only in the Testing scenario");
+        Assert.That(store.SystemBodies, Has.Count.EqualTo(534), "Sol and Arrakis; the Hyperbolic Test Moon is only in the Testing scenario");
         Assert.That(store.SystemBodies.Count, Is.EqualTo(baseline.SystemBodies.Count));
         Assert.That(store.Colonies.Count, Is.EqualTo(baseline.Colonies.Count));
 

@@ -50,7 +50,7 @@ static class FleetParcel
         if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB))
             return PlanResult.Fail("We have no subordinates to manage");
 
-        var cargoShips = fleetDB.Children.Where(IsCargoShip).ToList();
+        var cargoShips = fleetDB.Children.Where(ship => IsCargoShip(ship) && CommandGate.FollowsFleet(ship, fleet)).ToList();
         if (cargoShips.Count == 0)
             return PlanResult.Fail("We have no subordinates to manage");
 
@@ -162,7 +162,7 @@ static class FleetParcel
             Pair best = null;
             long bestUnits = 0;
             double bestDist = double.MaxValue;
-            foreach (var pair in FreightPairs(markets))
+            foreach (var pair in FreightPairs(markets, HubOf(goal)))
             {
                 if (blocked.Contains(pair.Key))
                     continue;
@@ -210,7 +210,7 @@ static class FleetParcel
     {
         if (freight)
         {
-            foreach (var pair in FreightPairs(markets))
+            foreach (var pair in FreightPairs(markets, HubOf(goal)))
             {
                 if (Remaining(fleet, pair, claimedUnits) <= 0)
                     continue;
@@ -304,7 +304,7 @@ static class FleetParcel
         if (fleet.Manager == null || market.Manager == null)
             return false;
         var span = LogisticsSpan.Of(fleet);
-        if (span == CommandSpanKind.Neighbor)
+        if (CommandSpan.CrossesJumps(span))
             return LogisticsSpan.ReachesManager(fleet, market.Manager);
         if (span == CommandSpanKind.System)
             return market.Manager == fleet.Manager;
@@ -353,7 +353,10 @@ static class FleetParcel
         }
     }
 
-    static IEnumerable<Pair> FreightPairs(List<Entity> markets)
+    /// <summary>The hub colony of a hub-and-spoke goal, or -1: every freight pair then has the hub at one end.</summary>
+    static int HubOf(Goal goal) => goal.Type == GoalType.FleetHubAndSpoke ? goal.SourceEntityId : -1;
+
+    static IEnumerable<Pair> FreightPairs(List<Entity> markets, int hub = -1)
     {
         foreach (var from in markets)
         {
@@ -366,6 +369,8 @@ static class FleetParcel
                 foreach (var to in markets)
                 {
                     if (to.Id == from.Id)
+                        continue;
+                    if (hub >= 0 && from.Id != hub && to.Id != hub)
                         continue;
                     if (!MarketBook.TryGet(to, sell.CargoId, out var buy) || buy.BuyQuantity <= 0)
                         continue;

@@ -51,7 +51,7 @@
         "SpectralType": "K"
       },
       "Orbit": {
-        "SemiMajorAxis": 149597887,
+        "SemiMajorAxis_au": 23.3,
         "Eccentricity": 0.51947,
         "EclipticInclination": 79.243,
         "LoAN": 205.073,

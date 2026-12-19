@@ -51,7 +51,9 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
     {
         Assert.That(StockRules.Get(_earth, "iron"), Is.Null);
         Assert.That(!_earth.TryGetDataBlob<ColonyStockRulesDB>(out var mine) || mine.Rules.Count == 0, Is.True, "no starter rules for the player");
-        Assert.That(MarketSeat.HasHead(_earth), Is.True, "Earth starts with a market head");
+        Assert.That(MarketSeat.HasHead(_earth), Is.False, "a player start has no market head");
+        var mara = CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
+        Assert.That(MarketSeat.Seat(_earth, mara, _earth.StarSysDateTime), Is.Null, "the player's market stays empty with a head too");
         Offer();
         Assert.That(Policy.Rows.Values.Where(r => r.AutoPriced), Is.Empty, "no pile rows on the player's market");
         Assert.That(_earth.GetDataBlob<LogiBaseDB>().Listings.Values.Where(l => !l.Relocation), Is.Empty, "the player's market starts empty");
@@ -160,9 +162,7 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         ManageWarehousePlan.Run(_earth, _earth.StarSysDateTime, force: true);
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", null, null, null, 0)).Accepted, Is.True);
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var rules = earth.GetDataBlob<ColonyStockRulesDB>();
         Assert.That((rules.AdminManages, rules.LastAdminPass), Is.EqualTo(((bool?)true, (DateTime?)_earth.StarSysDateTime)));

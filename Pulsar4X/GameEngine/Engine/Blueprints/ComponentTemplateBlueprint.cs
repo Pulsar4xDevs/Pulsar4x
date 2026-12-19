@@ -25,5 +25,14 @@ namespace Pulsar4X.Blueprints
         public string IndustryTypeID { get; set;}
         public string CargoTypeID { get; set;}
         public List<ComponentTemplatePropertyBlueprint> Properties { get; set; }
+
+        /// <summary>Optional parametric shape for the damage engine; null uses <see cref="Pulsar4X.Ships.Shapes.ComponentShapes.Default"/>.</summary>
+        public Pulsar4X.Ships.Shapes.ComponentShapeSpec? Shape { get; set; }
+
+        /// <summary>
+        /// Inputs this template no longer has and nothing replaced (e.g. the missile launcher's old "Max Mass").
+        /// Design JSON that still sets one loads without it.
+        /// </summary>
+        public List<string>? RetiredPropertyNames { get; set; }
     }
 }

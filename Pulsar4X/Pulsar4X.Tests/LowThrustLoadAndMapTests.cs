@@ -200,21 +200,21 @@ public class LowThrustLoadAndMapTests
         Assert.That(booked, Is.GreaterThan(0));
 
         int shipId = _ship.Id;
-        var nextId = EntityIDGenerator.NextId;
-        var counter = Game.EntityIDCounter;
+        var nextId = _game.NextEntityID;
+        var counter = _game.EntityIDCounter;
         Game loaded;
         try
         {
             string json = Game.Save(_game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
+            _game.NextEntityID = 0;
+            _game.EntityIDCounter = 0;
             loaded = Game.Load(json);
             loaded.Settings.EnforceSingleThread = true;
         }
         finally
         {
-            if (Game.EntityIDCounter < counter) Game.EntityIDCounter = counter;
-            if (EntityIDGenerator.NextId < nextId) EntityIDGenerator.NextId = nextId;
+            if (_game.EntityIDCounter < counter) _game.EntityIDCounter = counter;
+            if (_game.NextEntityID < nextId) _game.NextEntityID = nextId;
         }
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(shipId, out var copy), Is.True);
         Assert.That(copy.GetDataBlob<LowThrustSpiralDB>().DriveDemand_kW, Is.EqualTo(booked));

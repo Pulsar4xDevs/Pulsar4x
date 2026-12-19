@@ -55,7 +55,7 @@ public class SaveFormatTests
         return default;
     }
 
-    /// <summary>Damage: a hole punched through the ship's bitmap and the hit recorded, as DamageTools does.</summary>
+    /// <summary>Damage: a hole punched through the ship's bitmap.</summary>
     static void Damage(EntityDamageProfileDB profile)
     {
         var bmp = profile.DamageProfile;
@@ -64,7 +64,6 @@ public class SaveFormatTests
             for (int y = 0; y < Math.Min(bmp.Height, 5); y++)
                 bmp.SetPixel(x, y, 0, 0, 0, 0);
         bmp.SetPixel(bmp.Width / 2, bmp.Height / 2, 1, 2, 3, 4);
-        profile.DamageEvents.Add(new DamageFragment { Position = (3, 4), Energy = 1234.5, Mass = 2.5f, Momentum = 9f, Density = 7800f, Length = 0.5f });
     }
 
     static void AssertSameDamage(EntityDamageProfileDB expected, EntityDamageProfileDB actual)
@@ -74,9 +73,6 @@ public class SaveFormatTests
         Assert.That(actual.DamageProfile.Depth, Is.EqualTo(expected.DamageProfile.Depth));
         Assert.That(actual.DamageProfile.Stride, Is.EqualTo(expected.DamageProfile.Stride));
         Assert.That(actual.DamageProfile.ByteArray, Is.EqualTo(expected.DamageProfile.ByteArray), "the damaged bitmap, byte for byte");
-        Assert.That(actual.DamageEvents.Count, Is.EqualTo(expected.DamageEvents.Count));
-        Assert.That(actual.DamageEvents.Last().Energy, Is.EqualTo(expected.DamageEvents.Last().Energy));
-        Assert.That(actual.DamageEvents.Last().Position, Is.EqualTo(expected.DamageEvents.Last().Position));
         Assert.That(actual.IndividualComponentBitmaps.Count, Is.EqualTo(expected.IndividualComponentBitmaps.Count));
         for (int i = 0; i < expected.IndividualComponentBitmaps.Count; i++)
         {
@@ -108,17 +104,15 @@ public class SaveFormatTests
         string path = Path.Combine(_dir, "game.json");
 
         Game.SaveToFile(game, path);
-        int ids = Game.EntityIDCounter;
-        int nextId = EntityIDGenerator.NextId;
+        int ids = game.EntityIDCounter;
+        int nextId = game.NextEntityID;
         var bytes = File.ReadAllBytes(path);
         Assert.That(Game.IsGzip(bytes), "gzip magic 1F 8B");
         Assert.That(File.Exists(path + ".tmp"), Is.False, "the temporary file was moved into place");
 
-        Game.EntityIDCounter = 0;
-        EntityIDGenerator.NextId = 0;
         var loaded = Game.LoadFromFile(path);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids), "the id counters come back as saved");
-        Assert.That(EntityIDGenerator.NextId, Is.EqualTo(nextId));
+        Assert.That(loaded.EntityIDCounter, Is.EqualTo(ids), "the id counters come back as saved");
+        Assert.That(loaded.NextEntityID, Is.EqualTo(nextId));
         Assert.That(loaded.TimePulse.GameGlobalDateTime, Is.EqualTo(date));
         Assert.That(EntityIds(loaded), Is.EqualTo(entities), "the same entities in each manager");
 
@@ -173,10 +167,10 @@ public class SaveFormatTests
         Assert.That(old, Does.Contain("\n"), "indented");
         string path = Path.Combine(_dir, "old.json");
         File.WriteAllText(path, old);
-        int ids = Game.EntityIDCounter;
+        int ids = game.EntityIDCounter;
 
         var fromFile = Game.LoadFromFile(path);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids));
+        Assert.That(fromFile.EntityIDCounter, Is.EqualTo(ids));
         AssertSameDamage(damage, Loaded(fromFile, ship));
 
         var fromString = Game.Load(old);
@@ -219,10 +213,11 @@ public class SaveFormatTests
         Assert.That(data.IsResearchable("tech-construction-bay"), Is.False);
         string path = Path.Combine(_dir, "recheck.json");
         Game.SaveToFile(game, path);
-        int ids = Game.EntityIDCounter;
+        int ids = game.EntityIDCounter;
 
-        var (_, loadedFaction) = GameSetup.LoadSave(path);
+        var (loadedGame, loadedFaction) = GameSetup.LoadSave(path);
         Assert.That(loadedFaction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.IsResearchable("tech-construction-bay"), Is.True);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids), "the re-check takes no ids");
+        Assert.That(loadedGame.EntityIDCounter, Is.EqualTo(ids), "the re-check takes no ids");
+        Assert.That(game.EntityIDCounter, Is.EqualTo(ids), "nor any from the first game");
     }
 }

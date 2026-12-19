@@ -14,7 +14,7 @@ using Pulsar4X.Engine;
 namespace Pulsar4X.Movement
 {
 
-    public class NewtonionMovementProcessor : IHotloopProcessor
+    public class NewtonionMovementProcessor : IFullRateHotloopProcessor
     {
         public NewtonionMovementProcessor()
         {
@@ -97,6 +97,15 @@ namespace Pulsar4X.Movement
             {
                 double timeStepInSeconds = 1;
 
+                // A solid booster cannot be shut off or throttled: once a burn lights it, it burns at full thrust along
+                // the last direction it was given until the propellant is gone.
+                if (!newtonThrust.CanThrottle && newtonMoveDB.ManuverDeltaV.Length() > 0)
+                {
+                    newtonThrust.Ignited = true;
+                    newtonThrust.BurnDirection = Vector3.Normalise(newtonMoveDB.ManuverDeltaV);
+                }
+                newtonMoveDB.ManuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
+
                 var result = OrbitalMath.IntegrateOneStep(
                     positionDB.RelativePosition, newtonMoveDB.CurrentVector_ms, newtonMoveDB.ManuverDeltaV,
                     massTotal_Kg, parentMass_kg,
@@ -107,7 +116,16 @@ namespace Pulsar4X.Movement
                 newtonMoveDB.CurrentVector_ms = result.Velocity;
                 newtonMoveDB.ManuverDeltaV = result.ManuverDeltaV;
 
-                if (result.FuelBurned > 0)
+                if (result.FuelBurned > 0 && !entity.HasDataBlob<CargoStorageDB>())
+                {
+                    // A launched missile has no cargo store: its propellant is held on the thrust ability. Its mass drops
+                    // with the propellant, so the thrust gets it further and the Δv left is what it can still do.
+                    double fuelLeft = Math.Max(0, newtonThrust.TotalFuel_kg - result.FuelBurned);
+                    massTotal_Kg = dryMass_Kg + fuelLeft;
+                    entity.GetDataBlob<MassVolumeDB>().SetMassTotal(massTotal_Kg);
+                    newtonThrust.SetFuel(fuelLeft, massTotal_Kg);
+                }
+                else if (result.FuelBurned > 0)
                 {
                     var fuelTypeID = newtonThrust.FuelType;
                     var fuelType = entity.GetFactionCargoDefinitions().GetAny(fuelTypeID);
@@ -115,8 +133,12 @@ namespace Pulsar4X.Movement
                     massTotal_Kg = entity.GetDataBlob<MassVolumeDB>().MassTotal;
                 }
 
+                // The position and velocity are now at the end of this one-second step, so that is the time of the
+                // elements (not the manager's clock, which still reads the start of the whole pulse).
+                DateTime stepEnd = dateTimeFrom + TimeSpan.FromSeconds(deltaT - secondsToItterate + timeStepInSeconds);
+                if (stepEnd > toDateTime) stepEnd = toDateTime;
                 //update kepler elements from current state after velocity and position are updated
-                newtonMoveDB.UpdateKeplerElements();
+                newtonMoveDB.UpdateKeplerElements(stepEnd);
 
                 double sOIRadius = newtonMoveDB.SOIParent.GetSOI_m();
                 var kE = newtonMoveDB.GetElements();
@@ -146,7 +168,7 @@ namespace Pulsar4X.Movement
                     Vector3 posrelativeToNewParent = positionDB.AbsolutePosition - newParent.GetDataBlob<PositionDB>().AbsolutePosition;
 
 
-                    var dateTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
+                    var dateTime = stepEnd;
                     //double sgp = GMath.StandardGravitationalParameter(parentMass_kg + mass_Kg);
 
 
@@ -162,7 +184,7 @@ namespace Pulsar4X.Movement
                 // Check child bodies for SOI entry
                 else if (newtonMoveDB.SOIParent.HasDataBlob<OrbitDB>())
                 {
-                    var currentTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
+                    var currentTime = stepEnd;
                     var parentOrbit = newtonMoveDB.SOIParent.GetDataBlob<OrbitDB>();
                     foreach (var child in parentOrbit.Children)
                     {
@@ -202,9 +224,12 @@ namespace Pulsar4X.Movement
                     }
                 }
 
-                if (newtonMoveDB.ManuverDeltaV.Length() <= 0) //if we've completed the manuver.
+                // A guided missile keeps coasting on its Newtonian state after the boost: its guidance reads positions and
+                // the terminal ThrustToTarget burn needs the NewtonMoveDB. (Handing it to an OrbitUpdateOftenDB faulted:
+                // that datablob looks for the same datablob on its parent body, which a planet does not have.)
+                if (newtonMoveDB.ManuverDeltaV.Length() <= 0 && !entity.HasDataBlob<MissileGuidanceDB>()) //if we've completed the manuver.
                 {
-                    var dateTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
+                    var dateTime = stepEnd;
 
                     var parentEntity = positionDB.Parent;
                     if(parentEntity == null) throw new NullReferenceException("parentEntity cannot be null");
@@ -254,13 +279,15 @@ namespace Pulsar4X.Movement
 
             Vector3 position = positionDB.RelativePosition;
             Vector3 velocity = newtonMoveDB.CurrentVector_ms;
-            Vector3 manuverDeltaV = newtonMoveDB.ManuverDeltaV;
+            // A lit solid booster keeps burning to empty, as NewtonMove will fly it.
+            Vector3 manuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
             double mass = massTotal_Kg;
 
             double secondsToItterate = (atDateTime - entity.StarSysDateTime).TotalSeconds;
             while (secondsToItterate > 0)
             {
-                double timeStep = 1;
+                // A part second is a part step: a whole one moved a 33 µs light-time prediction a full second on.
+                double timeStep = Math.Min(1, secondsToItterate);
 
                 var result = OrbitalMath.IntegrateOneStep(
                     position, velocity, manuverDeltaV,
@@ -297,13 +324,15 @@ namespace Pulsar4X.Movement
             Vector3 newAbsolute = positionDB.AbsolutePosition;
             Vector3 position = positionDB.RelativePosition;
             Vector3 velocity = newtonMoveDB.CurrentVector_ms;
-            Vector3 manuverDeltaV = newtonMoveDB.ManuverDeltaV;
+            // A lit solid booster keeps burning to empty, as NewtonMove will fly it.
+            Vector3 manuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
             double mass = massTotal_Kg;
 
             double secondsToItterate = (atDateTime - entity.StarSysDateTime).TotalSeconds;
             while (secondsToItterate > 0)
             {
-                double timeStep = 1;
+                // A part second is a part step: a whole one moved a 33 µs light-time prediction a full second on.
+                double timeStep = Math.Min(1, secondsToItterate);
 
                 Vector3 oldPosition = position;
 

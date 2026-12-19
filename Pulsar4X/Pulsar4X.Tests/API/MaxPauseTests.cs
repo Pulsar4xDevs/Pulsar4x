@@ -88,7 +88,7 @@ namespace Pulsar4X.Tests
         }
 
         private void GreyEventHalt()
-            => EventManager.Instance.Publish(Event.Create(EventType.WarpExited, _game.TimePulse.GameGlobalDateTime, Secret, _grey));
+            => _game.Events.Publish(Event.Create(EventType.WarpExited, _game.TimePulse.GameGlobalDateTime, Secret, _grey));
 
         private void StoppedByGreyEvent(PlayerSession host, List<GameEventEnvelope> hostEvents)
         {

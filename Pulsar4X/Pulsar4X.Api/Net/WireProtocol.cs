@@ -19,6 +19,7 @@ public static class WireOp
     public const string TransferWindows = "transferWindows";
     public const string Disconnect = "disconnect";
     public const string DesignData = "designData";
+    public const string ShipModel = "shipModel";
 
     // server -> client
     public const string Event = "event";
@@ -41,6 +42,7 @@ public sealed record FocusBody(string? SystemId);
 public sealed record PreviewMoveBody(int ShipId, int BodyId, MoveOrderOptions? Options);
 public sealed record AppraiseBody(int ColonyId, string CargoId, long Quantity);
 public sealed record ColonyBody(int ColonyId);
+public sealed record ShipBody(int ShipId);
 public sealed record TransferBody(string SystemId, int? OriginBodyId);
 
 /// <summary>What an unauthenticated visitor may learn: slots a player can claim. No game state.</summary>

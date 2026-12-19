@@ -1,12 +1,21 @@
 namespace Pulsar4X.Api;
 
-/// <summary>Wording the engine and the API share for ships with no bridge (crew rules phase 1: automated ships).</summary>
+/// <summary>
+/// Wording the engine and the API share for ships with no Ship Bridge (automated ships, docs/plans/bridge-levels-review.md).
+/// The engine's CommandGate refuses with <see cref="AutomatedNoOrders"/>: its cause, then its fix.
+/// </summary>
 public static class CrewText
 {
-    /// <summary>Why an automated ship (no bridge) refuses an order of its own.</summary>
-    public const string AutomatedNoOrders =
-        "This ship has no bridge: it is automated and takes no orders of its own. Put it in a fleet to have it follow the flagship.";
+    /// <summary>Why an automated ship refuses an order of its own.</summary>
+    public const string AutomatedCause = "Automated: this ship has no Ship Bridge, so it takes no orders of its own.";
 
-    /// <summary>The span line and reach fix for an automated ship: no bridge, no chair, no captain, so no reach to describe.</summary>
-    public const string AutomatedSpan = "Automated: no bridge, takes no orders of its own; follows its fleet.";
+    /// <summary>What would let it act: a fleet run by a Flag Bridge, or a Ship Bridge.</summary>
+    public const string AutomatedFix =
+        "Put it in a fleet whose flagship or HQ has a working Flag Bridge with a Flag Officer (it follows that fleet and uses fire control), or refit a Ship Bridge.";
+
+    /// <summary>The whole refusal: cause, then fix.</summary>
+    public const string AutomatedNoOrders = AutomatedCause + " " + AutomatedFix;
+
+    /// <summary>The command line and reach fix for an automated ship: no Ship Bridge, no chair, no captain, so no reach to describe.</summary>
+    public const string AutomatedSpan = "Automated: no Ship Bridge, takes no orders of its own; follows a Flag Bridge's fleet and uses fire control.";
 }

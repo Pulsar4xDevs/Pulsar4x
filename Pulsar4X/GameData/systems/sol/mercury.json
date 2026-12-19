@@ -4,6 +4,7 @@
       "Payload": {
         "UniqueID": "mercury",
         "Name": "Mercury",
+        "Surface": { "Texture": "surfaces/mercury-2048.png" },
         "Colonizable": true,
         "GeoSurveyPointsRequired": 1500,
         "GenerateMinerals": "random",

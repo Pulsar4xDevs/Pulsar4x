@@ -4,6 +4,8 @@
     "Payload": {
       "UniqueID": "uranus",
       "Name": "Uranus",
+      "Surface": { "Texture": "surfaces/uranus-2048.png" },
+      "Rings": { "InnerKm": 41800, "OuterKm": 51200, "Colour": "#55585c", "Bands": [ { "InnerKm": 41800, "OuterKm": 41860, "Opacity": 0.35 }, { "InnerKm": 42200, "OuterKm": 42260, "Opacity": 0.35 }, { "InnerKm": 42550, "OuterKm": 42600, "Opacity": 0.35 }, { "InnerKm": 44700, "OuterKm": 44760, "Opacity": 0.4 }, { "InnerKm": 45640, "OuterKm": 45700, "Opacity": 0.4 }, { "InnerKm": 47160, "OuterKm": 47220, "Opacity": 0.2 }, { "InnerKm": 47600, "OuterKm": 47660, "Opacity": 0.4 }, { "InnerKm": 48280, "OuterKm": 48340, "Opacity": 0.4 }, { "InnerKm": 51060, "OuterKm": 51200, "Opacity": 0.7 } ] },
       "Colonizable": true,
       "GeoSurveyPointsRequired": 2500,
       "GenerateMinerals": "random",

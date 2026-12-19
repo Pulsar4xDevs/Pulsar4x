@@ -1,0 +1,23 @@
+{
+  "id": "thrumbrood",
+  "name": "Thrumbrood (creature)",
+  "author": "Grok Bot (AI-generated for the Pulsar4X project)",
+  "version": "1.0.0",
+  "license": "Generated for Pulsar4X; see ART-LICENSE.md",
+  "roles": [
+    "stage-1", "stage-2", "stage-3", "stage-4", "stage-5", "stage-6",
+    "stage-7", "stage-8", "stage-9", "stage-10", "stage-11", "stage-12", "queen"
+  ],
+  "layers": [
+    { "id": "background", "folder": "background", "tint": "none", "emptyChance": 0, "byRole": false },
+    { "id": "fins", "folder": "fins", "tint": "glow", "emptyChance": 0, "byRole": true },
+    { "id": "body", "folder": "body", "tint": "hide", "emptyChance": 0, "byRole": true },
+    { "id": "plates", "folder": "plates", "tint": "plate", "emptyChance": 0, "byRole": true },
+    { "id": "glow", "folder": "glow", "tint": "glow", "emptyChance": 0, "byRole": true }
+  ],
+  "palettes": {
+    "hide": ["#E8DDB8", "#D9C58F", "#C9D6B0", "#E2C4B8", "#B8C9CC", "#D8B48A", "#CFC2D8", "#A9B98E"],
+    "plate": ["#8A6A45", "#6E5A3C", "#9C7B52", "#5A6B60", "#7A5B6E", "#B08850"],
+    "glow": ["#5FE3F0", "#FFC24A", "#9BF06A", "#C59BFF", "#FF8A5C"]
+  }
+}

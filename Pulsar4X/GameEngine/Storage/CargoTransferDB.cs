@@ -29,6 +29,13 @@ namespace Pulsar4X.Storage
         [JsonProperty]
         internal double CarriedWork_kg { get; set; }
 
+        /// <summary>
+        /// Cargo transfer rate 1219: the game date this side's transfer has been paid up to. A hotloop pass moves the rate
+        /// times the time since then, however many sub-steps the pass spans. Default (a save from before it) until the first pass.
+        /// </summary>
+        [JsonProperty]
+        internal DateTime PaidUpTo { get; set; }
+
         internal bool IsPrimary
         {
             get { return OwningEntity == TransferData.PrimaryEntity; }

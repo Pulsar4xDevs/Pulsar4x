@@ -127,6 +127,9 @@ public class ServeyBodyPlanner : IGoalPlanner
                 continue;
             if (!MovePlanner.CanMove(subunit, out _))
                 continue;
+            // An automated ship follows hand-downs from a Flag Bridge only (docs/plans/bridge-levels-review.md).
+            if (!CommandGate.FollowsFleet(subunit, fleet))
+                continue;
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {

@@ -85,7 +85,7 @@ namespace Pulsar4X.Client
 
                     NewCondtionalButton(typeof(PowerGenWindow), _uiState.Img_Power(), "Shows power stats");
                     NewCondtionalButton(typeof(CreateTransferWindow), _uiState.Img_Cargo(), "Shows cargo");
-                    NewCondtionalButton(typeof(FireControl), _uiState.Img_Firecon(), "Opens firecontrol menu");
+                    NewCondtionalButton(typeof(FireControlBlankMenuHelper), _uiState.Img_Firecon(), "Opens the ship's Fire Control tab");
 
                     //Displays all buttons in a list
                     void PrintButtonList (ref List<ToolbuttonData> PrintButtons) {

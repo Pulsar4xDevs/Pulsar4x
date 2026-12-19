@@ -31,6 +31,17 @@ namespace Pulsar4X.Sensors
 
         }
 
+        /// <summary>
+        /// A ship moving to another system is added there blob by blob; its queued scan stayed behind in the old
+        /// system's queue, so queue one here. A new blob has no instances yet: <see cref="SensorTools.SetInstances"/>
+        /// queues its first scan once it has.
+        /// </summary>
+        internal override void OnSetToEntity()
+        {
+            if (InstanceStates.Count > 0)
+                SensorScan.QueueScan(OwningEntity!);
+        }
+
         public override object Clone()
         {
             return new SensorAbilityDB(this);

@@ -480,6 +480,19 @@ public sealed class GalaxyGraph
     /// </summary>
     int StarAtExactJumps(AnchorRequest request, int fromId, int jumps)
     {
+        var stars = StarsAtExactJumps(fromId, jumps);
+        if (stars.Count == 0)
+            throw new InvalidOperationException($"No star is exactly {jumps} jumps from {request.JumpsFrom} for {request.Name}; the galaxy is too small.");
+        ulong node0 = SeedTree.Derive(_root, "anchor", request.Name + ":0");
+        return stars[(int)(node0 % (ulong)stars.Count)];
+    }
+
+    /// <summary>
+    /// The procedural stars exactly <paramref name="jumps"/> from graph id <paramref name="fromId"/> over the whole graph
+    /// (anchored systems included as steps), in id order. Empty when the galaxy has none that far.
+    /// </summary>
+    public IReadOnlyList<int> StarsAtExactJumps(int fromId, int jumps)
+    {
         var seen = new HashSet<int> { fromId };
         var frontier = new List<int> { fromId };
         for (int depth = 1; depth <= jumps && frontier.Count > 0; depth++)
@@ -490,11 +503,7 @@ public sealed class GalaxyGraph
                     if (seen.Add(n)) next.Add(n);
             frontier = next;
         }
-        var stars = frontier.Where(n => n >= 0).OrderBy(n => n).ToList();
-        if (stars.Count == 0)
-            throw new InvalidOperationException($"No star is exactly {jumps} jumps from {request.JumpsFrom} for {request.Name}; the galaxy is too small.");
-        ulong node0 = SeedTree.Derive(_root, "anchor", request.Name + ":0");
-        return stars[(int)(node0 % (ulong)stars.Count)];
+        return frontier.Where(n => n >= 0).OrderBy(n => n).ToList();
     }
 
     /// <summary>

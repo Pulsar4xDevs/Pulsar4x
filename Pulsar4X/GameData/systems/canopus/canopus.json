@@ -1,0 +1,86 @@
+[
+  {
+    "Type": "System",
+    "Payload": {
+      "UniqueID": "system-canopus",
+      "Name": "Canopus",
+      "JumpsFrom": "system-sol",
+      "Jumps": 8,
+      "Stars": [
+        "canopus"
+      ],
+      "Bodies": [
+        "planet-arrakis"
+      ],
+      "SurveyRings": [
+        { "RingRadiusInAU": 10, "Count": 3 },
+        { "RingRadiusInAU": 60, "Count": 9 },
+        { "RingRadiusInAU": 150, "Count": 17 }
+      ]
+    }
+  },
+  {
+    "Type": "Star",
+    "Payload": {
+      "UniqueID": "canopus",
+      "Name": "Canopus",
+      "Info": {
+        "Mass": 1.6E31,
+        "Radius": 49700000,
+        "Age": 2.5E7,
+        "Class": "A",
+        "Temperature": 7400,
+        "Luminosity": 10700,
+        "LuminosityClass": "II",
+        "SpectralType": "A"
+      }
+    }
+  },
+  {
+    "Type": "SystemBody",
+    "Payload": {
+      "UniqueID": "planet-arrakis",
+      "Name": "Arrakis",
+      "Colonizable": true,
+      "GeoSurveyPointsRequired": 600,
+      "Minerals": [
+        { "Id": "silicon", "Abundance": 0.6, "Accessibility": 0.6 },
+        { "Id": "iron", "Abundance": 0.3, "Accessibility": 0.4 },
+        { "Id": "aluminium", "Abundance": 0.2, "Accessibility": 0.3 },
+        { "Id": "spice", "Abundance": 0.4, "Accessibility": 0.3 }
+      ],
+      "MantleMinerals": [],
+      "Info": {
+        "Gravity": 9.0,
+        "Type": "terrestrial",
+        "Albedo": 0.35,
+        "Mass": 5.4E24,
+        "Radius": 6200,
+        "Tectonics": "earth-like",
+        "LengthOfDay": "0.22:30:00"
+      },
+      "Orbit": {
+        "SemiMajorAxis_au": 100,
+        "Eccentricity": 0.02,
+        "EclipticInclination_d": 0,
+        "LoAN_d": 0,
+        "AoP_d": 0,
+        "MeanAnomaly_d": 0
+      },
+      "Atmosphere": {
+        "Pressure": 0.8,
+        "Hydrosphere": false,
+        "HyrdoExtent": 0,
+        "GreenhouseFactor": 0,
+        "GreenhousePressure": 0,
+        "SurfaceTemperature": 45,
+        "Gases": [
+          { "Symbol": "N2", "Percent": 0.75 },
+          { "Symbol": "O2", "Percent": 0.23 },
+          { "Symbol": "CO2", "Percent": 0.01 },
+          { "Symbol": "Ar", "Percent": 0.01 }
+        ]
+      }
+    }
+  }
+]

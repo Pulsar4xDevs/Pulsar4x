@@ -172,12 +172,12 @@ namespace Pulsar4X.Client
             float maxprogradeDV = (float)(maxDV - Math.Abs(_radialDV));
             float maxradialDV = (float)(maxDV - Math.Abs(_progradeDV));
 
-            if (ImGui.SliderFloat("Prograde DV", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
+            if (DotSlider.SliderFloat("Prograde DV", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
             {
                 Calcs(exhaustVelocity, currentMass);
                 changes = true;
             }
-            if (ImGui.SliderFloat("Radial DV", ref _radialDV, -maxradialDV, maxradialDV))
+            if (DotSlider.SliderFloat("Radial DV", ref _radialDV, -maxradialDV, maxradialDV))
             {
                 Calcs(exhaustVelocity, currentMass);
                 changes = true;
@@ -238,12 +238,12 @@ namespace Pulsar4X.Client
             bool changes = false;
             float maxprogradeDV = (float)(maxDV - Math.Abs(_radialDV));
 
-            if (ImGui.SliderFloat("Prograde DV", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
+            if (DotSlider.SliderFloat("Prograde DV", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
             {
                 Calcs(exhaustVelocity, currentMass);
                 changes = true;
             }
-            if (ImGui.SliderFloat("Radius", ref _rad, _minRad, _maxRad))
+            if (DotSlider.SliderFloat("Radius", ref _rad, _minRad, _maxRad))
             {
                 Calcs(exhaustVelocity, currentMass);
                 changes = true;

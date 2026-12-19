@@ -48,6 +48,9 @@ public class StockRuleClearAndPartStockTests
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        // A player start has no heads: these tests run with an industry head.
+        var ines = CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Ines", 1, CommanderTypes.Civilian));
+        Assert.That(IndustrySeat.Seat(_earth, ines, _earth.StarSysDateTime), Is.Null);
     }
 
     FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
@@ -166,9 +169,7 @@ public class StockRuleClearAndPartStockTests
     {
         var (id, job) = QueueMinJob();
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var jobs = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs);
         Assert.That(jobs.Single(j => j.JobID == job.JobID).StockRuleCargoId, Is.EqualTo(id));

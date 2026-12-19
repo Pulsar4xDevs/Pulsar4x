@@ -18,6 +18,14 @@ public class ColonyBlueprint : Blueprint
     public string? Body { get; set; }
     /// <summary>System UniqueID to search, e.g. "system-sol". Omitted searches every loaded system for <see cref="Body"/>.</summary>
     public string? System { get; set; }
+    /// <summary>
+    /// Where the colony stands on its body, degrees (star system frame: latitude from the system's XY plane, longitude from its +X
+    /// axis). Both must be set to take effect; otherwise the game picks a place from its seed and the colony's id, away from the
+    /// body's other colonies (<see cref="Pulsar4X.Colonies.ColonySites"/>).
+    /// </summary>
+    public double? LatitudeDeg { get; set; }
+    /// <inheritdoc cref="LatitudeDeg"/>
+    public double? LongitudeDeg { get; set; }
     /// <summary>Name of the faction that owns the placed colony. Presence of this field keeps the colony out of the player start list and creates that faction.</summary>
     public string? OwnerFaction { get; set; }
     public string? OwnerAbbreviation { get; set; }
@@ -31,22 +39,23 @@ public class ColonyBlueprint : Blueprint
     /// </summary>
     public bool SeatAdministrator { get; set; }
     /// <summary>
-    /// When true, a starting civilian is seated as the colony's industry head (<c>IndustrySeatDB</c>), a seat apart
-    /// from the city-hall chair, and never the same person as <see cref="SeatAdministrator"/>'s chair holder.
-    /// Set per scenario: Early Tech's player Earth leaves it false; Warp Tech Start sets it on player Earth only.
-    /// A colony with an <see cref="OwnerFaction"/> (an NPC) is always seated, so a missing or false flag there is
-    /// ignored: see <see cref="ShouldSeatIndustryHead"/>.
+    /// True when creation seats an industry head and a market head (<c>IndustrySeatDB</c>, <c>MarketSeatDB</c>): only an
+    /// NPC colony (one with an <see cref="OwnerFaction"/>), whose AI needs them. A player colony starts with both seats
+    /// empty in every start, and the player appoints them (Jon, 16 Dec 2026; the tutorial walks it).
+    /// A method, because the mod loader sets every public property.
     /// </summary>
-    public bool SeatIndustryHead { get; set; }
-
-    /// <summary>True when creation seats an industry head: the flag, or any NPC colony (one with an owner faction). A method, because the mod loader sets every public property.</summary>
-    public bool ShouldSeatIndustryHead() => SeatIndustryHead || !string.IsNullOrEmpty(OwnerFaction);
+    public bool ShouldSeatHeads() => !string.IsNullOrEmpty(OwnerFaction);
 
     /// <summary>
     /// For an <see cref="OwnerFaction"/> colony: unlock only <see cref="StartingItems"/> rather than
     /// every library and tech. Default false keeps the old open-everything placement.
     /// </summary>
     public bool TechFromStartingItems { get; set; }
+    /// <summary>
+    /// When true, the faction that gets this colony has every library opened and every tech researched once, before
+    /// the colony's designs are made (a test or sandbox start, e.g. the Sol Flashpoint combat test). Default false.
+    /// </summary>
+    public bool UnlockAllTech { get; set; }
     /// <summary>Multi-faction phase 6: the owning NPC faction runs its own economy (pays wages, collects tax).</summary>
     public bool NpcEconomy { get; set; }
 

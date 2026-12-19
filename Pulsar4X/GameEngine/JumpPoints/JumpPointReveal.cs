@@ -27,7 +27,7 @@ public static class JumpPointReveal
         info.RememberJumpPoint(jumpEntity);
         jumpEntity.Manager?.ShowNeutralEntityToFaction(factionId, jumpEntity.Id);
 
-        EventManager.Instance.Publish(
+        game.Events.Publish(
             Event.Create(
                 EventType.JumpPointFound,
                 at,
@@ -70,7 +70,7 @@ public static class JumpPointReveal
         if (!info.KnownSystems.Contains(destination.Manager.ManagerID))
         {
             info.KnownSystems.Add(destination.Manager.ManagerID);
-            EventManager.Instance.Publish(
+            game.Events.Publish(
                 Event.Create(
                     EventType.NewSystemDiscovered,
                     at,
@@ -78,7 +78,7 @@ public static class JumpPointReveal
                     factionId,
                     destination.Manager.ManagerID,
                     destination.Id));
-            MessagePublisher.Instance.Publish(
+            game.Messages.Publish(
                 Message.Create(
                     MessageTypes.StarSystemRevealed,
                     destination.Id,
@@ -89,7 +89,7 @@ public static class JumpPointReveal
         farSide.IsDiscovered.Add(factionId);
         info.RememberJumpPoint(destination);
         destination.Manager.ShowNeutralEntityToFaction(factionId, destination.Id);
-        EventManager.Instance.Publish(
+        game.Events.Publish(
             Event.Create(
                 EventType.JumpPointFound,
                 at,

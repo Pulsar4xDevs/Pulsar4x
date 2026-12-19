@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "mars",
       "Name": "Mars",
+      "Surface": { "Texture": "surfaces/mars-2048.png" },
       "Colonizable": true,
       "GeoSurveyPointsRequired": 575,
       "GenerateMinerals": "random",

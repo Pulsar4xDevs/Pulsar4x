@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.Serialization;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
@@ -95,6 +96,9 @@ namespace Pulsar4X.Factions
         /// <summary>The last day crew wages were paid (crew plan phase 5); null before the first payday.</summary>
         public DateTime? LastCrewPayday { get; internal set; }
 
+        /// <summary>The last day the obsolete-design sweep ran for this faction (<see cref="Pulsar4X.Industry.ObsoleteDesigns.DailySweep"/>); null before the first.</summary>
+        public DateTime? LastObsoleteSweep { get; internal set; }
+
         /// <summary>
         /// Monthly billing: the first day of the game month the accrued wages and research below belong to.
         /// Null before anything has accrued (and in saves from before monthly billing, which start fresh).
@@ -153,6 +157,12 @@ namespace Pulsar4X.Factions
         public Dictionary<string, OrdnanceDesign> MissileDesigns = new ();
 
         /// <summary>
+        /// The faction's house layout styles, saved from the Ship Designer: a design names one by <see cref="ShipDesign.LayoutStyleId"/>.
+        /// Ids never clash with a <see cref="Pulsar4X.Ships.Layout.LayoutStylePresets"/> preset or the default style.
+        /// </summary>
+        public List<Pulsar4X.Ships.Layout.LayoutStyle> LayoutStyles { get; internal set; } = new ();
+
+        /// <summary>
         /// This includes non researched and not constructible designs.
         /// Does Not Include Refined Materials
         /// </summary>
@@ -173,9 +183,16 @@ namespace Pulsar4X.Factions
 
         /// <summary>
         /// stores sensor contacts for the entire faction, when a contact is created it gets added here.
+        /// A re-acquired entity's new contact replaces the old one. A contact on a destroyed entity is forgotten after
+        /// <see cref="Pulsar4X.Engine.DataRetentionSettings.ForgetDestroyedContactDays"/> (<see cref="SensorContactRetention"/>).
         /// </summary>
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
+
+        /// <summary>The game day <see cref="SensorContactRetention.ForgetDestroyed"/> last ran. Not saved: after a load it runs again.</summary>
+        [JsonIgnore]
+        internal DateTime LastContactForgetDay;
+
         public Dictionary<EventType, bool> HaltsOnEvent { get; } = new ();
 
         [JsonProperty]
@@ -223,6 +240,7 @@ namespace Pulsar4X.Factions
             Colonies = new List<Entity>(factionDB.Colonies);
             AutoHires = factionDB.AutoHires;
             LastCrewPayday = factionDB.LastCrewPayday;
+            LastObsoleteSweep = factionDB.LastObsoleteSweep;
             AccrualMonth = factionDB.AccrualMonth;
             AccruedWages = factionDB.AccruedWages;
             AccruedWageCrewDays = factionDB.AccruedWageCrewDays;
@@ -238,6 +256,7 @@ namespace Pulsar4X.Factions
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);
+            LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);
@@ -247,6 +266,14 @@ namespace Pulsar4X.Factions
         public override object Clone()
         {
             return new FactionInfoDB(this);
+        }
+
+        /// <summary>After a load, points each design back at this faction so it finds the house layout styles.</summary>
+        [OnDeserialized]
+        private void LinkDesignsToFaction(StreamingContext context)
+        {
+            foreach (var design in ShipDesigns.Values)
+                design.LayoutFaction = this;
         }
 
         void SetIndustryDesigns(

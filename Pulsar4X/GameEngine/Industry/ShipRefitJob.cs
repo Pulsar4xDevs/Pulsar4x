@@ -7,6 +7,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Industry;
 
@@ -79,7 +80,7 @@ public class ShipRefitJob
     /// <summary>Why a hold that still has contents cannot come off yet.</summary>
     public static string EmptyHoldReason(string storeTypeId, string partName)
         => storeTypeId == Pulsar4X.Colonies.SpeciesCargo.CargoType ? PassengersLeft + partName
-            : storeTypeId == "fuel-storage" ? FuelLeft + partName
+            : storeTypeId == CoreIds.FuelStorage ? FuelLeft + partName
             : CargoLeft + partName;
 
     public static long CostOf(IEnumerable<ComponentInstance> parts)
@@ -110,7 +111,7 @@ public class ShipRefitJob
         if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industry)
             || !industry.ProductionLines.TryGetValue(lineId, out var line))
             return "That production line was not found.";
-        if (!line.IndustryTypeRates.ContainsKey("ship-assembly"))
+        if (!line.IndustryTypeRates.ContainsKey(CoreIds.ShipAssembly))
             return NotAShipyard;
         if (ship.FactionOwnerID != yard.FactionOwnerID
             || !ship.HasDataBlob<ShipInfoDB>()

@@ -4,6 +4,7 @@
       "Payload": {
         "UniqueID": "venus",
         "Name": "Venus",
+        "Surface": { "Texture": "surfaces/venus-2048.png" },
         "Colonizable": true,
         "GeoSurveyPointsRequired": 1500,
         "GenerateMinerals": "random",

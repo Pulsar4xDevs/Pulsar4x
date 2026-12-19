@@ -86,6 +86,7 @@ namespace Pulsar4X.Tests.Hosting
             public void SetGameMasterMode(bool enabled) { }
             public GameRules? GetGameRules() => null;
             public void ApplyGameRules(GameRules rules) { }
+            public System.Threading.Tasks.Task<string>? AutoTuneDamageEngine() => null;
 
             public HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
             {

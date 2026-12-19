@@ -9,6 +9,7 @@ using System.IO;
 using Pulsar4X.Messaging;
 using Pulsar4X.People;
 using Pulsar4X.Names;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Technology
 {
@@ -28,12 +29,12 @@ namespace Pulsar4X.Technology
         public void Init(Game game)
         {
             _game = game;
-            EventManager.Instance.Subscribe(EventType.TechnologyQueued, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyRemovedFromQueue, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyMovedInQueue, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyFundingChanged, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyLabScientistAssigned, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyLabScientistUnassigned, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyQueued, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyRemovedFromQueue, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyMovedInQueue, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyFundingChanged, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyLabScientistAssigned, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyLabScientistUnassigned, OnTechnologyChanged);
         }
 
         public void ProcessEntity(Entity entity, int deltaSeconds)
@@ -91,27 +92,31 @@ namespace Pulsar4X.Technology
                 return;
             }
 
-            // Get the calculated total number of points to add
-            var pointsToAdd = researcherDB.PointsPerDay.GetValue();
-
-            // Power: research is the last tier, so labs slow first in a shortage.
-            pointsToAdd = (int)(pointsToAdd * ResearchPowerEfficiency(entity, researcherDB));
-
-            // Make sure the calculated total is > 0
-            if(pointsToAdd <= 0)
+            // The day's points, including a brownout or short staffing (research is the last power tier, so labs
+            // slow first in a shortage). The whole number is applied today; the fraction is kept on the lab and
+            // added tomorrow, so a lab at 54% does not lose a point every few days to truncation.
+            // The lab and scientist percentages multiply here, as doubles, so +10% of 5 RP is 0.5 RP, not 0.
+            double rawPoints = researcherDB.PointsPerDay.GetValue() * researcherDB.PointBonusMultiplier()
+                * ResearchPowerEfficiency(entity, researcherDB);
+            if (rawPoints <= 0)
                 return;
 
             var cost = researcherDB.CostPerDay.GetValue();
 
             // Monthly billing: the lab's day is added to this month's research bill, billed on the 1st. It only runs
             // when funds less what the faction already owes this month cover today's cost (and, crew plan phase 5,
-            // the player is not in debt); a lab that can't pay gets no points today.
+            // the player is not in debt); a lab that can't pay gets no points today (and keeps yesterday's carry).
             if(!Pulsar4X.Factions.FactionSpending.TryAccrueResearch(entity.Manager.Game, entity.FactionOwnerID, factionInfoDB, at, cost))
                 return;
 
+            double total = rawPoints + researcherDB.ResearchPointCarry;
+            int pointsToAdd = (int)total;   // the whole points; always >= 0 here
+            researcherDB.ResearchPointCarry = total - pointsToAdd;
+
             // Apply the research points
             int currentLvl = tech.Level;
-            factionDataStore.AddTechPoints(tech, pointsToAdd);
+            if (pointsToAdd > 0)
+                factionDataStore.AddTechPoints(tech, pointsToAdd);
 
             // If the tech level increased the tech research completed
             if (tech.Level > currentLvl)
@@ -123,7 +128,7 @@ namespace Pulsar4X.Technology
                     // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
                     // would leave Early Tech without a Crust Surveyor design after researching the tech.
                     Pulsar4X.Factions.NpcCatalogDesigns.GrantCatalogDesignsFor(game, factionInfoDB,
-                        unlocked.Where(id => id == "crust-surveyor" || id == "geo-surveyor"));
+                        unlocked.Where(id => id == CoreIds.CrustSurveyor || id == CoreIds.GeoSurveyor));
                 }
 
                 // Remove the current tech from the queue
@@ -137,18 +142,20 @@ namespace Pulsar4X.Technology
                 if (tech.UniqueID == Pulsar4X.Ships.CrewTech.LifeSupportEfficiency)
                     Pulsar4X.Ships.ShipCrew.RefreshFactionLifeSupport(entity.Manager.Game, entity.FactionOwnerID);
 
-                // Layer mining techs are runtime accessibility bonuses on their own layer;
-                // existing colonies pick the new bonus up on level-up without a redesign.
+                // Layer mining techs are runtime accessibility bonuses on their own layer, and the mineral group
+                // techs runtime rate multipliers on their minerals; existing colonies pick the new bonus up on
+                // level-up without a redesign.
                 if (tech.UniqueID == Pulsar4X.Industry.MiningHelper.CrustMiningTechId
                     || tech.UniqueID == Pulsar4X.Industry.MiningHelper.MantleMiningTechId
-                    || tech.UniqueID == Pulsar4X.Industry.MiningHelper.SeabedMiningTechId)
+                    || tech.UniqueID == Pulsar4X.Industry.MiningHelper.SeabedMiningTechId
+                    || Pulsar4X.Industry.MiningHelper.MineralGroups.ContainsKey(tech.UniqueID))
                     Pulsar4X.Industry.MiningHelper.RefreshFactionMiningRates(entity.Manager?.Game ?? _game, entity.FactionOwnerID);
 
                 // if (cycleProject)
                 //     scientist.ProjectQueue.Add((project.UniqueID, true));
 
                 // Publish an event for research completion
-                EventManager.Instance.Publish(
+                (entity.Manager.Game ?? _game).Events.Publish(
                     Event.Create(
                         EventType.ResearchCompleted,
                         entity.StarSysDateTime,
@@ -178,7 +185,7 @@ namespace Pulsar4X.Technology
         // explicitly for any observers (e.g. the API layer).
         private static void PublishQueueChanged(Entity lab)
         {
-            MessagePublisher.Instance.Publish(Message.Create(
+            lab.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: lab.Id,
                 systemId: lab.Manager.ManagerID,
@@ -303,6 +310,9 @@ namespace Pulsar4X.Technology
                 );
             }
 
+            // Percentage bonuses are not int modifiers (at 5 RP, +10% rounded to nothing); DoResearch applies them.
+            researcherDB.PointBonuses.Clear();
+
             if(currentTech != null)
             {
                 // Apply any category bonuses
@@ -312,16 +322,10 @@ namespace Pulsar4X.Technology
                     if(!currentTech.Category.Equals(category))
                         continue;
 
-                    // Add in the modifier as a percentage increase
-                    researcherDB.PointsPerDay.AddModifier(
-                        new Modifier<int>(
-                            category,
-                            $"{bonus * 100}% {researcherDB.OwningEntity.Manager.Game.StartingGameData.TechCategories[category].Name} Category Bonus",
-                            (int)(bonus * 100),
-                            (current, multiplier) => current + (current * multiplier / 100),
-                            2.0f
-                        )
-                    );
+                    string categoryName = category;
+                    if (researcherDB.OwningEntity?.Manager?.Game?.StartingGameData.TechCategories.TryGetValue(category, out var blueprint) == true)
+                        categoryName = blueprint.Name;
+                    AddPointBonus(researcherDB, $"{bonus * 100}% {categoryName} Category Bonus", bonus);
                 }
             }
 
@@ -353,20 +357,19 @@ namespace Pulsar4X.Technology
                         }
                         else if(bonus.Type == BonusType.Perentage)
                         {
-                            // Add in the modifier as a percentage increase
-                            researcherDB.PointsPerDay.AddModifier(
-                                new Modifier<int>(
-                                    bonus.Name,
-                                    $"{bonus.Value * 100}% from {name}",
-                                    (int)(bonus.Value * 100),
-                                    (current, multiplier) => current + (current * multiplier / 100),
-                                    3.0f
-                                )
-                            );
+                            AddPointBonus(researcherDB, $"{bonus.Value * 100}% from {name}", bonus.Value);
                         }
                     }
                 }
             }
+        }
+
+        // Two bonuses with the same shown name compound into one entry.
+        static void AddPointBonus(ResearcherDB researcherDB, string name, double bonus)
+        {
+            if (researcherDB.PointBonuses.TryGetValue(name, out var existing))
+                bonus = (1 + existing) * (1 + bonus) - 1;
+            researcherDB.PointBonuses[name] = bonus;
         }
 
         /// <summary>

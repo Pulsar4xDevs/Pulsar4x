@@ -135,9 +135,7 @@ public class IndustrySeatTests : ApiTestBase
         _server.SubmitCommand(session, new SeatIndustryHeadCommand(colony.Id, admin.Id));
 
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(colony.Id, out var loadedColony), Is.True);
         Assert.That(loadedColony.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(admin.Id));
@@ -328,9 +326,7 @@ public class IndustrySeatTests : ApiTestBase
         IndustrySeat.Of(colony).HeadId = 987_654_321; // a save from before the fix could hold this
 
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(colony.Id, out var loadedColony), Is.True);
         Assert.That(loadedColony.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(-1), "the dead id is dropped on load");
@@ -349,9 +345,7 @@ public class IndustrySeatTests : ApiTestBase
         Assert.That(IndustrySeat.HasHead(colony), Is.False);
 
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(colony.Id, out var loadedColony), Is.True);
         Assert.That(loadedColony.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(-1));

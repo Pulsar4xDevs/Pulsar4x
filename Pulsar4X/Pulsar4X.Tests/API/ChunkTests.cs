@@ -307,7 +307,7 @@ namespace Pulsar4X.Tests
             Clock.TickFrequency = TimeSpan.FromMilliseconds(5);
             _server.SetTimeControl(human.Session, new TimeControlRequest(TimeControlAction.RunChunkNow));
             Until(() => Clock.IsRunning, "chunk running");
-            EventManager.Instance.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
+            _game.Events.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
             Assert.That(Clock.GetPauseReason(_grey), Is.Null, "no halt recorded");
             Assert.That(Clock.IsRunning, Is.True);
             lock (human.Events) Assert.That(WireJson.Serialize(human.Events), Does.Not.Contain(Secret));
@@ -325,7 +325,7 @@ namespace Pulsar4X.Tests
             Clock.TickFrequency = TimeSpan.FromMilliseconds(5);
             _server.SetTimeControl(human.Session, new TimeControlRequest(TimeControlAction.RunChunkNow));
             Until(() => Clock.IsRunning, "chunk running");
-            EventManager.Instance.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
+            _game.Events.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
             Until(() => !Clock.IsRunning && Last(human.Events)?.IsPaused == true && Last(human.Events)?.AutoResumeAtUtc != null, "halted");
             Assert.That(Last(human.Events)!.Chunk!.Running, Is.True, "still inside the chunk");
 
@@ -345,7 +345,7 @@ namespace Pulsar4X.Tests
             Clock.TickFrequency = TimeSpan.FromMilliseconds(5);
             _server.SetTimeControl(human.Session, new TimeControlRequest(TimeControlAction.RunChunkNow));
             Until(() => Clock.IsRunning, "chunk running");
-            EventManager.Instance.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
+            _game.Events.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
             Assert.That(Clock.SpeedScale, Is.EqualTo(0.1));
             Assert.That(Clock.IsRunning, Is.True);
             Clock.RunUntil = Clock.GameGlobalDateTime;
@@ -415,7 +415,7 @@ namespace Pulsar4X.Tests
             UsePolicy(Schedule(), p => p with { MaxPauseRealMinutes = 1 });
             var human = Join(_human); var grey = Join(_grey);
             var held = Clock.GameGlobalDateTime;
-            EventManager.Instance.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
+            _game.Events.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
             _time.Advance(TimeSpan.FromMinutes(5));
             Thread.Sleep(200);
             Assert.That(Clock.IsRunning, Is.False);

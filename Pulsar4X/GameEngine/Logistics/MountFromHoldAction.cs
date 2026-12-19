@@ -83,9 +83,9 @@ public class MountFromHoldAction : EntityAction
             FailAndFinish("The colony is gone.");
             return;
         }
-        if (!LocalConstructionProcessor.InTransferRange(ship, colony))
+        if (LocalConstructionProcessor.MountBlockedReason(ship, colony, ship.FactionOwnerID) is { } blocked)
         {
-            FailAndFinish("The colony is out of transfer range.");
+            FailAndFinish(blocked);
             return;
         }
 
@@ -147,9 +147,9 @@ public class MountFromHoldAction : EntityAction
         }
 
         // The bay only waits at the head of its queue. Say so rather than stall.
-        if (!LocalConstructionProcessor.InTransferRange(ship, colony))
+        if (LocalConstructionProcessor.MountBlockedReason(ship, colony, ship.FactionOwnerID) is { } blocked)
         {
-            FailAndFinish("The colony is out of transfer range.");
+            FailAndFinish(blocked);
             return true;
         }
         return false;
@@ -182,6 +182,13 @@ public class MountFromHoldAction : EntityAction
         Fail(message);
         _isFinished = true;
     }
+
+    /// <summary>
+    /// Construction bay seeding 1219: the bay's team can get down to the colony and back up
+    /// (<see cref="LocalConstructionProcessor.InMountRange"/>). Drop pods do not count.
+    /// </summary>
+    internal static bool InRange(Entity ship, Entity colony)
+        => LocalConstructionProcessor.InMountRange(ship, colony);
 
     internal static bool Mounted(Entity colony, int crateId)
     {

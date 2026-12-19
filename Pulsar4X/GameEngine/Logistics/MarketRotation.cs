@@ -82,11 +82,11 @@ public static class MarketRotation
     /// <summary>Units of the item traded on the office's listing in the last <see cref="FillWindowDays"/> days.</summary>
     internal static long RecentFills(Entity colony, string cargoId, DateTime now)
     {
-        if (!colony.TryGetDataBlob<LogiBaseDB>(out var book) || book.History == null
-            || !book.History.TryGetValue(cargoId, out var buckets) || buckets == null)
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var book) || book.PriceHistory == null
+            || !book.PriceHistory.TryGetValue(cargoId, out var history) || history?.Daily == null)
             return 0;
         var from = now.Date.AddDays(-FillWindowDays);
-        return buckets.Where(b => b.Day >= from).Sum(b => b.Volume);
+        return history.Daily.Where(b => b.Day >= from).Sum(b => b.Volume);
     }
 
     /// <summary>Units of the item the colony's queued jobs still need.</summary>

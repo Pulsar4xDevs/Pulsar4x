@@ -67,13 +67,21 @@ public static class StockRules
         var item = Item(colony, cargoId);
         if (item == null)
             return $"Unknown item '{cargoId}'.";
-        if (industryMax != null && !IsRecyclable(colony, cargoId))
+        if (industryMax != null && !HasIndustryMax(colony, cargoId))
             return $"{item.Name} cannot be recycled, so it cannot have an industry max: only components and installations can.";
         return null;
     }
 
     /// <summary>True for a component or installation design (what a recycle job can take apart); false for minerals and processed materials.</summary>
     public static bool IsRecyclable(Entity colony, string cargoId) => Recycling.ComponentDesignOf(colony, cargoId) != null;
+
+    /// <summary>
+    /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
+    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
+    /// </summary>
+    public static bool HasIndustryMax(Entity colony, string cargoId)
+        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId);
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its
@@ -192,11 +200,12 @@ public static class StockRules
             || Info(colony) is not { } info)
             return 0;
         int queued = 0;
+        string foodId = Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.FoodId);
         foreach (var rule in db.Rules.Values.OrderBy(r => r.CargoId, StringComparer.Ordinal).ToList())
         {
             if (rule.Min is not long min || min <= 0)
                 continue;
-            if (rule.CargoId == Pulsar4X.Colonies.ColonyNeeds.FoodId)
+            if (rule.CargoId == foodId)
                 continue; // farms grow food up to the Make (ColonyNeeds.FarmDays); it is never a job
             if (!info.IndustryDesigns.TryGetValue(rule.CargoId, out var design) || design == null)
                 continue; // nothing here builds it

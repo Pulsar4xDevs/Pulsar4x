@@ -126,6 +126,7 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
                         string label = _rowLabel != null ? _rowLabel(person) : person.Name;
                         if (ImGui.Selectable(label + "###row", selected, ImGuiSelectableFlags.AllowOverlap, new Vector2(0, PortraitRenderer.SmallSize)))
                             _selectedId = person.Id;
+                        TutorialHighlight.Item("assign-person");
                         bool nameDouble = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
                         if (ImGui.IsItemHovered() && person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
                             ImGui.SetTooltip("Currently " + person.AssignmentName + ". Choosing them moves them.");
@@ -147,7 +148,9 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
             bool canAssign = _selectedId >= 0;
             if (!canAssign)
                 ImGui.BeginDisabled();
-            if (ImGui.Button("Assign") && canAssign)
+            bool assign = ImGui.Button("Assign");
+            TutorialHighlight.Item("assign-confirm");
+            if (assign && canAssign)
                 ConfirmAssign();
             if (!canAssign)
                 ImGui.EndDisabled();

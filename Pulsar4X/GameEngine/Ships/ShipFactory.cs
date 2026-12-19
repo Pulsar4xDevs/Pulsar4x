@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
+using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Fleets;
 using Pulsar4X.Damage;
@@ -11,6 +12,7 @@ using Pulsar4X.People;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Ships
 {
@@ -108,6 +110,7 @@ namespace Pulsar4X.Ships
             dataBlobs.Add(compInstances);
             ActionQueueDB ordable = new ActionQueueDB();
             dataBlobs.Add(ordable);
+            dataBlobs.Add(new SensorProfileDB { Reflectivity = SensorProfileTools.ShipAlbedo(shipDesign) });
             var ship = Entity.Create();
             ship.FactionOwnerID = ownerFaction.Id;
             starsys.AddEntity(ship, dataBlobs);
@@ -123,9 +126,12 @@ namespace Pulsar4X.Ships
             ship.SetDataBlob(namedb);
             ship.SetDataBlob(orbit);
 
-            foreach (var item in shipDesign.Components)
+            // Slot ids name each copy of a component design: "s<k>:<design id>" (SlotIdFor). Damage engines report against them.
+            for (int row = 0; row < shipDesign.Components.Count; row++)
             {
-                ship.AddComponent(item.design, item.count);
+                var item = shipDesign.Components[row];
+                for (int n = 0; n < item.count; n++)
+                    ship.AddComponent(new ComponentInstance(item.design) { SlotId = SlotIdFor(shipDesign.Components, row, n) });
             }
 
             if (ship.HasDataBlob<NewtonThrustAbilityDB>())
@@ -138,6 +144,24 @@ namespace Pulsar4X.Ships
             ShipCrew.CrewFully(ship);
 
             return ship;
+        }
+
+        /// <summary>
+        /// The slot id of the <paramref name="n"/>th component in row <paramref name="row"/> of a ship design's
+        /// <paramref name="components"/>: "s&lt;k&gt;:&lt;design id&gt;", the k-th copy of that component design counting down the list.
+        /// It does not depend on the order of the rows of other designs, so reordering the list does not move a pin or a held
+        /// part to another part (designer overhaul phase 4: stable slot ids).
+        /// </summary>
+        public static string SlotIdFor(IReadOnlyList<(ComponentDesign design, int count)> components, int row, int n)
+        {
+            var design = components[row].design;
+            int k = n;
+            for (int r = 0; r < row; r++)
+            {
+                if (components[r].design.UniqueID == design.UniqueID)
+                    k += components[r].count;
+            }
+            return $"s{k}:{design.UniqueID}";
         }
 
         public static void DestroyShip(Entity shipToDestroy)
@@ -181,6 +205,9 @@ namespace Pulsar4X.Ships
                 CommanderFactory.DestroyCommander(commanderEntity);
             }
 
+
+            // Cargo still aboard (holds destroyed earlier have already dumped theirs) scatters as salvage crates
+            Pulsar4X.Storage.CargoCrates.DropAllCargo(shipToDestroy);
 
             // Remove the ship entity from the game
             shipToDestroy.Destroy();

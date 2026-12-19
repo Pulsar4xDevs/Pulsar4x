@@ -27,6 +27,12 @@ public class RemoveFromConstructionQueueOrder : EntityAction
     {
         _colonyEntity = colonyEntity;
         _job = job;
+        RequestingFactionGuid = colonyEntity.FactionOwnerID;
+        EntityCommandingGuid = colonyEntity.Id;
+        CreatedDate = colonyEntity.StarSysDateTime;
+        // Run at once, like AddToConstructionQueueOrder: IsFinished is always true, so in the action
+        // queue the processor would mark it done and never Execute it.
+        UseActionLanes = false;
     }
 
     public static RemoveFromConstructionQueueOrder Create(Entity colonyEntity, LocalConstructionJob job)

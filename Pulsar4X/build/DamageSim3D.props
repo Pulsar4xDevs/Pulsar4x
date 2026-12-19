@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    The DamageSim3D damage engine plugin (Pulsar4X.Damage.DamageSim3D, a separate repository), for the projects that run the game or
+    its tests. It is not referenced: Pulsar4X finds it at run time as a damage engine plugin (GameEngine/Damage/DamageEnginePluginLoader.cs),
+    so this only copies the plugin folder to damage-engines/damagesim3d/ in the output and in the publish folder. It is pure managed
+    (no native libraries). Updating it is tools/update-damagesim3d.sh.
+
+      default: Pulsar4X/lib/DamageSim3D, the committed package (tools/package.sh of the plugin repository)
+      DamageSim3DPath set (-p: or the git-ignored Pulsar4X/external.local.props, see Directory.Build.props): that folder instead,
+      for instance dist/Pulsar4X.Damage.DamageSim3D or src/Pulsar4X.Damage.DamageSim3D/bin/Release/net10.0 of your own checkout
+      (it is not built by this build: build or package it there first)
+  -->
+  <PropertyGroup>
+    <DamageSim3DFolder Condition="'$(DamageSim3DPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(DamageSim3DPath)'))</DamageSim3DFolder>
+    <DamageSim3DFolder Condition="'$(DamageSim3DPath)' == ''">$(MSBuildThisFileDirectory)../lib/DamageSim3D/</DamageSim3DFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(DamageSim3DFolder)Pulsar4X.Damage.DamageSim3D.dll')">
+    <!-- The contract dll is never copied: the host's own copy is always the one used (DamagePluginLoadContext). -->
+    <None Include="$(DamageSim3DFolder)**/*" Exclude="$(DamageSim3DFolder)Pulsar4X.Damage.Abstractions.*"
+          Link="damage-engines/damagesim3d/%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="WarnNoDamageSim3D" BeforeTargets="Build" Condition="!Exists('$(DamageSim3DFolder)Pulsar4X.Damage.DamageSim3D.dll')">
+    <Warning Text="No DamageSim3D damage engine at $(DamageSim3DFolder) (no Pulsar4X.Damage.DamageSim3D.dll), so damage-engines/damagesim3d is not copied and the DamageSim3D engine will not be offered." />
+  </Target>
+</Project>

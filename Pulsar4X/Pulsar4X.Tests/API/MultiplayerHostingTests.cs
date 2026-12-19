@@ -1266,20 +1266,20 @@ namespace Pulsar4X.Tests
             const int threads = 8;
             for (int round = 0; round < 200; round++)
             {
-                Pulsar4X.Messaging.MessagePublisher.Instance.Clear();   // as a new game does
+                var publisher = new Pulsar4X.Messaging.MessagePublisher();   // a fresh bus, as a new game has
                 var hits = new int[threads];
                 using var gate = new Barrier(threads);
                 Exception? failure = null;
                 var workers = Enumerable.Range(0, threads).Select(i => new Thread(() =>
                 {
                     Pulsar4X.Messaging.MessagePublisher.MessageHandler h = _ => { Interlocked.Increment(ref hits[i]); return Task.CompletedTask; };
-                    try { gate.SignalAndWait(); Pulsar4X.Messaging.MessagePublisher.Instance.Subscribe(Pulsar4X.Messaging.MessageTypes.EntityAdded, h); }
+                    try { gate.SignalAndWait(); publisher.Subscribe(Pulsar4X.Messaging.MessageTypes.EntityAdded, h); }
                     catch (Exception e) { failure = e; }
                 })).ToList();
                 workers.ForEach(t => t.Start());
                 workers.ForEach(t => t.Join());
                 Assert.That(failure, Is.Null, $"round {round}: {failure}");
-                Pulsar4X.Messaging.MessagePublisher.Instance.Publish(Pulsar4X.Messaging.Message.Create(Pulsar4X.Messaging.MessageTypes.EntityAdded)).Wait();
+                publisher.Publish(Pulsar4X.Messaging.Message.Create(Pulsar4X.Messaging.MessageTypes.EntityAdded)).Wait();
                 Assert.That(hits, Is.All.EqualTo(1), $"round {round}: every handler is registered");
             }
         }
@@ -1287,8 +1287,7 @@ namespace Pulsar4X.Tests
         [Test]
         public void AThrowingHandler_DoesNotStopTheLaterOnes_AndTheFaultIsStillReported()
         {
-            var publisher = Pulsar4X.Messaging.MessagePublisher.Instance;
-            publisher.Clear();
+            var publisher = new Pulsar4X.Messaging.MessagePublisher();
             int later = 0, filtered = 0;
             var type = Pulsar4X.Messaging.MessageTypes.FleetReorganized;
             publisher.Subscribe(type, _ => throw new InvalidOperationException("boom"));                        // throws before returning a task
@@ -1325,7 +1324,7 @@ namespace Pulsar4X.Tests
             host.Start();
             for (int round = 0; round < 8; round++)
             {
-                Pulsar4X.Messaging.MessagePublisher.Instance.Clear();
+                _game.Messages.Clear();
                 var hostPlayer = new MultiplayerAdapter("127.0.0.1", host.Port);
                 var guest = new MultiplayerAdapter("127.0.0.1", host.Port);
                 var connects = await Task.WhenAll(

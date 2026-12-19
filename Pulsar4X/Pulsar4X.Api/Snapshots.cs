@@ -103,6 +103,45 @@ public sealed record SystemSummary(string SystemId, string Name);
 public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount, int Count = 1);
 
 /// <summary>
+/// One assets valuation figure, credits, two ways: <see cref="Build"/> is build cost (embodied energy x credits per
+/// kWh, no markup); <see cref="Market"/> is what the market asks for it. Where nothing has a market price (bank,
+/// tech, part-built jobs) the two are equal.
+/// </summary>
+public sealed record AssetsValue(decimal Build, decimal Market)
+{
+    public static readonly AssetsValue Zero = new(0m, 0m);
+
+    public static AssetsValue operator +(AssetsValue a, AssetsValue b) => new(a.Build + b.Build, a.Market + b.Market);
+}
+
+/// <summary>
+/// Backlog 23, assets valuation: what a faction owns, each category at build cost and at market price
+/// (docs/plans/assets-valuation.md). <see cref="Total"/> is the sum of the six categories, separately for build and
+/// market. <see cref="Bank"/> is accrual: <see cref="LedgerBalance"/> less <see cref="AccruedWages"/> and
+/// <see cref="AccruedLabCosts"/> (accrued this month, not billed yet). <see cref="PopulationHeadCount"/> is shown
+/// beside it and is not valued yet, so it is not in the total.
+/// </summary>
+public sealed record AssetsValuationView(
+    AssetsValue Bank,
+    AssetsValue Ships,
+    AssetsValue InstallationsAndComponents,
+    AssetsValue Stockpiles,
+    AssetsValue InProduction,
+    AssetsValue Tech,
+    AssetsValue Total,
+    long PopulationHeadCount)
+{
+    /// <summary>The ledger balance (the Funds line), before the accrued liabilities.</summary>
+    public decimal LedgerBalance { get; init; }
+
+    /// <summary>Liability: crew and staff wages accrued this month and not billed yet.</summary>
+    public decimal AccruedWages { get; init; }
+
+    /// <summary>Liability: research lab costs accrued this month and not billed yet.</summary>
+    public decimal AccruedLabCosts { get; init; }
+}
+
+/// <summary>
 /// The player's faction/corporation: identity, current funds, and ledger rows newest first.
 /// </summary>
 public sealed record FactionSnapshot(
@@ -227,6 +266,9 @@ public sealed record FactionSnapshot(
     /// "Shipment buys", "Lot offers", "Construction", "Launches", "Academy courses". Empty when not blocked.
     /// </summary>
     public IReadOnlyList<string> BlockedSpending { get; init; } = Array.Empty<string>();
+
+    /// <summary>Backlog 23: the faction's assets valuation for the ledger window. Null when it could not be appraised.</summary>
+    public AssetsValuationView? AssetsValuation { get; init; }
 }
 
 /// <summary>Shared text for things held because the faction's funds are negative (crew plan phase 5).</summary>
@@ -307,6 +349,49 @@ public sealed record OrbitView(
     public double SoiRadiusM { get; init; }
 }
 
+/// <summary>
+/// Shuttle job: a ship with a shuttlebay that is moving cargo now (it has a running cargo transfer), for the map to draw its
+/// shuttles flying to <paramref name="PartnerId"/> and back. Owner only. View data only: nothing here changes the transfer.
+/// </summary>
+/// <param name="PartnerId">The other end of the transfer (a ship, colony or crate).</param>
+/// <param name="PartnerPositionId">Where the shuttles fly to: the partner, or a colony's planet.</param>
+/// <param name="PartnerRadiusM">How far from <paramref name="PartnerPositionId"/>'s centre the shuttles stop: a planet's radius,
+/// half a ship's length, 0 for anything else.</param>
+/// <param name="Progress">Share of the transfer's mass moved, 0..1; null when it cannot be measured (a top-up past its order).</param>
+/// <param name="TotalKg">Mass the transfer moves, kg.</param>
+/// <param name="RateKgPerSec">Both ends' transfer rate together now (each end's bays, crew and range), kg/s.</param>
+/// <param name="OwnRateKgPerSec">This ship's own share of <paramref name="RateKgPerSec"/>, kg/s.</param>
+/// <param name="BayVolumeM3">The ship's shuttlebays together, m³.</param>
+public sealed record CargoShuttleView(
+    int PartnerId,
+    int PartnerPositionId,
+    double PartnerRadiusM,
+    double? Progress,
+    double TotalKg,
+    double RateKgPerSec,
+    double OwnRateKgPerSec,
+    double BayVolumeM3) : IComponentView
+{
+    /// <summary>Shuttlebay rework 1219: true when the transfer moves only fuel (visiting shuttles hover at a fuel tank, not a cargo hatch).</summary>
+    public bool Fuel { get; init; }
+}
+
+/// <summary>
+/// Prefab drop pods exit 1219: a ship's drop pods leaving it and falling to the colony below, for the system map (view data only;
+/// owner only). One stream per drop still in the air.
+/// </summary>
+public sealed record DropPodExitView(IReadOnlyList<DropPodStreamView> Streams) : IComponentView;
+
+/// <summary>
+/// One drop's pods as the map draws them: <paramref name="Drawn"/> of its <paramref name="Pods"/> pods leave the ship one every
+/// <paramref name="GapS"/> game seconds from <paramref name="StartedAt"/>, each falling for <paramref name="FlightS"/> toward
+/// <paramref name="PlanetId"/> (the colony's planet; <paramref name="PlanetRadiusM"/> its radius), through the air when
+/// <paramref name="Atmosphere"/> (reentry glow), else on retro-rockets. <paramref name="Running"/> while the transfer is still on.
+/// One way: a pod never comes back up.
+/// </summary>
+public sealed record DropPodStreamView(int ColonyId, int PlanetId, double PlanetRadiusM, bool Atmosphere, int Pods, int Drawn,
+    DateTime StartedAt, double GapS, double FlightS, bool Running);
+
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
 public sealed record NewtonMoveView(
@@ -315,7 +400,17 @@ public sealed record NewtonMoveView(
     Vec3 CurrentVectorMps,
     Vec3 ManeuverDeltaVMps,
     double ThrustNewtons,
-    OrbitView Trajectory) : IComponentView;
+    OrbitView Trajectory) : IComponentView
+{
+    /// <summary>The engine is firing now (a manoeuvre is set and its time has come): the map draws the plume only then.
+    /// View data only.</summary>
+    public bool Burning { get; init; }
+
+    /// <summary>How hard the engines are firing now, as a share of the ship's full thrust: 0 when they are idle (not
+    /// <see cref="Burning"/>), 1 at full thrust, between for a throttled burn (a low-thrust spiral short of power). The map
+    /// scales the engine plumes by it. View data only.</summary>
+    public double ThrottleFraction { get; init; }
+}
 
 /// <summary>Simplified newtonian movement: the current trajectory around the SOI parent.</summary>
 public sealed record NewtonSimpleMoveView(
@@ -324,7 +419,37 @@ public sealed record NewtonSimpleMoveView(
     OrbitView CurrentTrajectory) : IComponentView;
 
 /// <summary>Marks an in-flight projectile (missile).</summary>
-public sealed record ProjectileView : IComponentView;
+public sealed record ProjectileView : IComponentView
+{
+    /// <summary>The entity this missile is guided at, or -1 when it has no guidance target.</summary>
+    public int TargetId { get; init; } = -1;
+
+    /// <summary>Length of the missile's body cylinder in metres (the size it is hit as); 0 when unknown.</summary>
+    public double BodyLengthM { get; init; }
+
+    /// <summary>Radius of the missile's body cylinder in metres; 0 when unknown.</summary>
+    public double BodyRadiusM { get; init; }
+
+    /// <summary>
+    /// The design's plan-view casing outline (body cylinder and rounded nose, see <see cref="MissileNoseProfile"/>), missile
+    /// frame (+X nose, +Y port), metres, centred on the missile, as flat x,y pairs, not closed, like
+    /// <see cref="ShipView.HullOutlineM"/>. Null when the design is unknown (the map then draws a generic body from the size).
+    /// The same array instance is shared by every missile of a design.
+    /// </summary>
+    public IReadOnlyList<double>? BodyOutlineM { get; init; }
+
+    /// <summary>Lines across the casing where the design's sections meet (x,y0,x,y1 quads, missile frame); null with no outline. Shared per design.</summary>
+    public IReadOnlyList<double>? SectionSeamsM { get; init; }
+
+    /// <summary>The parts that show on the outside (the engine nozzle, fins), missile frame. Null with no outline. Shared per design.</summary>
+    public IReadOnlyList<ExternalPartShape>? ExternalParts { get; init; }
+}
+
+/// <summary>
+/// A burst of kinetic rounds (railgun, mass driver, autocannon) in flight, re-pushed each tick: its velocity (world
+/// frame, m/s, for the tracer's direction), how many rounds it holds, what it is aimed at and the gun's name.
+/// </summary>
+public sealed record KineticSalvoView(Vec3 VelocityMs, int Rounds, int TargetId, string WeaponName) : IComponentView;
 
 /// <summary>An in-flight beam: its current endpoints (metres), re-pushed each tick.</summary>
 public sealed record BeamView(Vec3 StartPosition, Vec3 EndPosition) : IComponentView;
@@ -345,7 +470,31 @@ public sealed record BodyView(
     double MagneticFieldMicroTesla,
     bool SupportsPopulations,
     double RadiationLevel = 0,
-    double AtmosphericDust = 0) : IComponentView;
+    double AtmosphericDust = 0) : IComponentView
+{
+    /// <summary>Bond albedo, 0 to 1 (the share of starlight the body reflects); drives how bright the map draws it.</summary>
+    public double Albedo { get; init; }
+
+    /// <summary>The direction the north pole leans toward, degrees in the map plane from +X (<see cref="Surfaces.BodySpin"/>),
+    /// worked out from the body's orbit; with the axial tilt and day length it sets how the map's globe turns.</summary>
+    public double PoleAzimuthDeg { get; init; }
+}
+
+/// <summary>
+/// The inputs of a body's generated surface (<see cref="Surfaces.BodySurface"/>), so the client draws the same surface the
+/// engine's impact scenes read. Pure data: the client builds the surface itself.
+/// </summary>
+public sealed record BodySurfaceView(Surfaces.BodySurfaceParams Params) : IComponentView
+{
+    /// <summary>A premade colour map for the body (absolute path), drawn in place of the generated look while the "photo textures"
+    /// setting is on; null when the body has none.</summary>
+    public string? TexturePath { get; init; }
+    /// <summary>A land/sea mask the generated surface follows (absolute path); null when the body has none.</summary>
+    public string? MaskPath { get; init; }
+
+    /// <summary>The body's rings (map-zoom item 6), or null; visual only.</summary>
+    public Surfaces.BodyRings? Rings { get; init; }
+}
 
 /// <summary>A body's atmosphere; gas names are pre-resolved from game static data.</summary>
 public sealed record AtmosphereView(
@@ -377,6 +526,12 @@ public sealed record StarView(
 
     /// <summary>Peak emission wavelength from Wien's law, nanometers.</summary>
     public double PeakWavelengthNm { get; init; }
+
+    /// <summary>A premade surface picture for the map's close-up (absolute path; null: generated from the star's type).</summary>
+    public string? TexturePath { get; init; }
+
+    /// <summary>The seed of the star's generated surface (granulation, spots).</summary>
+    public int SurfaceSeed { get; init; }
 }
 
 /// <summary>
@@ -405,6 +560,15 @@ public static class PortraitRoles
 
 public sealed record ColonyView(long Population, int? PlanetEntityId) : IComponentView
 {
+    /// <summary>
+    /// Where the colony stands on its body, degrees: latitude, and longitude from the body's longitude 0 (the surface's own
+    /// coordinates, which the map's globe turns with the body's spin and tilt). Null when the colony has no site.
+    /// </summary>
+    public double? SiteLatitudeDeg { get; init; }
+
+    /// <inheritdoc cref="SiteLatitudeDeg"/>
+    public double? SiteLongitudeDeg { get; init; }
+
     /// <summary>Per-species population breakdown (names resolved for the requesting faction).</summary>
     public IReadOnlyList<SpeciesPopulation> SpeciesPopulations { get; init; } = Array.Empty<SpeciesPopulation>();
 
@@ -476,6 +640,41 @@ public static class CommandSpanLabels
     public const string Well = "Covers this well";
     public const string System = "Covers this system";
     public const string Neighbor = "Covers this system and one jump";
+    public const string Sector = "Covers this system and two jumps";
+}
+
+/// <summary>
+/// A ship's or fleet's command state from the engine's one gate (docs/plans/bridge-levels-review.md): its level, both reaches,
+/// who runs it, what limits it, and the gate's answer for each kind of order ("" when allowed, else the cause and the fix).
+/// The UI greys and explains from this and keeps no rules of its own.
+/// </summary>
+public sealed record CommandView
+{
+    /// <summary>Automated, Helm, Ship, Well, System or Sector.</summary>
+    public string Level { get; init; } = "";
+    /// <summary>Who runs the unit: "Ship. The captain runs this ship."</summary>
+    public string Line { get; init; } = "";
+    /// <summary>What limits the reach and what would widen it. "Fleet reach: Well, limited by Flag Officer rank 3; needs rank 6 for System."</summary>
+    public string Limit { get; init; } = "";
+    /// <summary>Survey and patrol reach, e.g. "this well".</summary>
+    public string SurveyReach { get; init; } = "";
+    /// <summary>Trade and haul reach, one step wider: e.g. "this system".</summary>
+    public string TradeReach { get; init; } = "";
+    public string PlottedRefusal { get; init; } = "";
+    public string ShipGoalRefusal { get; init; } = "";
+    public string FleetGoalRefusal { get; init; } = "";
+    /// <summary>The Flag Bridge this unit carries (a ship) or that runs it (a fleet: flagship, else HQ). None when there is none.</summary>
+    public string FlagRated { get; init; } = "None";
+    public bool FlagWorking { get; init; }
+    /// <summary>The ship or station that carries that Flag Bridge, where the Flag Officer and the autofill checkbox live.</summary>
+    public int? FlagHolderId { get; init; }
+    public string? FlagHolderName { get; init; }
+    public int? FlagOfficerId { get; init; }
+    public string? FlagOfficerName { get; init; }
+    public int FlagOfficerRank { get; init; }
+    public bool AutofillCaptains { get; init; }
+    public int? HeadquartersId { get; init; }
+    public string? HeadquartersName { get; init; }
 }
 
 public sealed record SpeciesPopulation(string SpeciesName, long Population);
@@ -521,7 +720,8 @@ public sealed record MarketGoodHistoryView(string CargoId, IReadOnlyList<PricePo
 
 /// <summary>
 /// Daily buckets only for days with events, oldest first. The client carries values forward across gaps.
-/// At most MarketHistory.MaxDays points per good and at most MaxGoodsInView goods (the goods with the most recent activity).
+/// Before the daily buckets (90 by default) come the office's rolled-up yearly, monthly and weekly buckets, each dated
+/// its first day (GameSettings.Retention.MarketPriceHistory). At most MaxGoodsInView goods (the goods with the most recent activity).
 /// </summary>
 public sealed record MarketHistoryView(IReadOnlyList<MarketGoodHistoryView> Goods) : IComponentView;
 
@@ -571,7 +771,10 @@ public sealed record InfrastructureView(
     double Efficiency,
     /// <summary>True once at least one infrastructure installation is physically present (even if
     /// disabled by environment tolerances) — the colony counts as established.</summary>
-    bool HasInstalledInfrastructure = false) : IComponentView;
+    bool HasInstalledInfrastructure = false,
+    /// <summary>Survey-tree polish 1219: ground survey station layers ("crust", "mantle", "seabed")
+    /// with at least one station physically installed on this colony.</summary>
+    IReadOnlyList<string>? GroundSurveyStationLayers = null) : IComponentView;
 
 /// <summary>
 /// A colony's power grid. Power in kW, storage in kJ, the same units as ship energy.
@@ -637,6 +840,45 @@ public sealed record ColonyPowerView(
 
     /// <summary>When the battery figures were last set by a daily pass; null before the first (and always on ships).</summary>
     public DateTime? LastDispatch { get; init; }
+
+    /// <summary>
+    /// Who gets delivered power first, top first. Consumer entries take grid power in this order;
+    /// <see cref="PowerPriorityEntry.BatteryDischarge"/> lets the batteries cover the shortfall of every
+    /// entry below it; <see cref="PowerPriorityEntry.BatteryCharge"/> charges from what is left at its place.
+    /// Change it with <see cref="SetPowerPriorityCommand"/>. Empty only on a view built without it.
+    /// </summary>
+    public IReadOnlyList<PowerPriorityEntry> PriorityOrder { get; init; } = Array.Empty<PowerPriorityEntry>();
+}
+
+/// <summary>
+/// One entry in a colony's power priority order (<see cref="ColonyPowerView.PriorityOrder"/>). The consumer
+/// entries are the power tiers of the same name; the two battery entries are not tiers. Default order:
+/// BatteryDischarge, LifeSupport, Control, Storage, Industry, Mining, Research, BatteryCharge.
+/// </summary>
+public enum PowerPriorityEntry
+{
+    LifeSupport = 1,
+    Control = 2,
+    Storage = 3,
+    Industry = 4,
+    Mining = 5,
+    Research = 7,
+    BatteryDischarge = 10,
+    BatteryCharge = 11,
+}
+
+/// <summary>
+/// One entry in a ship's power priority order (<see cref="ShipPowerView.PriorityOrder"/>). MustRun (life support,
+/// warp and electric drives) is always first and always backed by the batteries; Loads are sensors and other
+/// consumers. BatteryDischarge lets the batteries cover the shortfall of entries below it and above BatteryCharge;
+/// BatteryCharge charges from what is left at its place. Default order: MustRun, BatteryDischarge, BatteryCharge, Loads.
+/// </summary>
+public enum ShipPowerPriorityEntry
+{
+    MustRun = 1,
+    Loads = 2,
+    BatteryDischarge = 10,
+    BatteryCharge = 11,
 }
 
 /// <summary>One day of the grid. Generation is before grid loss; Delivered is what reached the facilities.</summary>
@@ -744,6 +986,26 @@ public sealed record ColonyNeedsView : IComponentView
     public double LuxuryMigrationPull { get; init; } = 1;
     /// <summary>The satisfaction target itemised for a tooltip: Base 50, then each term (food/water short, goods, wages, overcrowding).</summary>
     public IReadOnlyList<SatisfactionPartView> SatisfactionParts { get; init; } = Array.Empty<SatisfactionPartView>();
+
+    // ---- Spice (backlog item 17, docs/plans/canopus-spice.md): a bonus when met, no penalty when short. ----
+    /// <summary>The owner has spice as cargo (Spice Harvesting researched). The spice want fields stay 0/null until then.</summary>
+    public bool SpiceKnown { get; init; }
+    /// <summary>Average kg a day wanted (monthly want / 30).</summary>
+    public double SpicePerDay { get; init; }
+    public long SpiceStock { get; init; }
+    public double? SpiceDaysOfStock { get; init; }
+    /// <summary>Last month's spice want met; null before the first draw or while the owner has no spice.</summary>
+    public bool? SpiceMet { get; init; }
+    /// <summary>Satisfaction target bonus while spice is met (the setting, clamped to 0..the luxury goods bonus).</summary>
+    public double SpiceBonus { get; init; }
+    /// <summary>The owner knows a spice deposit on this colony's planet, so worms are a hazard here.</summary>
+    public bool WormsHere { get; init; }
+    /// <summary>Chance a day that worms strike this planet, 0..1.</summary>
+    public double WormChancePerDay { get; init; }
+    /// <summary>Share of a struck day's spice harvest that is lost, 0..1.</summary>
+    public double WormOutputLoss { get; init; }
+    /// <summary>Share of today's spice harvest kept: 1 on a calm day, 1 - <see cref="WormOutputLoss"/> when the worms strike.</summary>
+    public double WormHarvestFactorToday { get; init; } = 1;
 }
 
 /// <summary>One line of the satisfaction target breakdown.</summary>
@@ -835,6 +1097,120 @@ public sealed record InstallationGroup(
     /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
     bool CanStore);
 
+/// <summary>
+/// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
+/// Metres, top-down: +X east along the strip, +Y north, the strip centred on the origin.
+/// </summary>
+public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots, ColonySideView? Side = null) : IComponentView;
+
+/// <summary>
+/// Prefab drop pods 1219: the last few drop-pod landings on a colony, oldest first, and the colony's game time now
+/// (<paramref name="Now"/>), for the Layout tab's landing animation. Owner only.
+/// </summary>
+public sealed record DropPodLandingsView(DateTime Now, IReadOnlyList<DropPodLandingView> Landings) : IComponentView;
+
+/// <summary>
+/// One drop-pod salvo: <paramref name="Units"/> of <paramref name="Name"/> came down in <paramref name="Pods"/> pods at
+/// <paramref name="At"/> (game time), aerobraking and on parachutes when <paramref name="Atmosphere"/>, else on retro-rockets;
+/// <paramref name="Deployed"/> when they set themselves up (installed) for want of warehouse room. <paramref name="Seq"/> is unique per colony.
+/// </summary>
+/// <summary>
+/// One drop-pod landing on a colony; <paramref name="Deployed"/> when it set itself up, <paramref name="People"/> when colonists came
+/// down, <paramref name="Cargo"/> when cargo packed in drop pods came down and unpacked into the colony's stores.
+/// </summary>
+public sealed record DropPodLandingView(int Seq, DateTime At, string Name, long Units, int Pods, bool Atmosphere, bool Deployed, bool People = false,
+    bool Cargo = false);
+
+/// <summary>
+/// The colony seen side-on, looking north (the engine's ColonySideCut, which is also its damage scene): every lot in one street
+/// west to east, standing on the ground. Metres: X east, centred on the street's middle; Y up, 0 the ground's surface.
+/// The ground is <paramref name="RegolithM"/> of regolith on bedrock down to -<paramref name="GroundDepthM"/>.
+/// <paramref name="TopM"/> is the highest roof, <paramref name="BottomM"/> the deepest dig.
+/// </summary>
+public sealed record ColonySideView(double LengthM, double TopM, double BottomM, double RegolithM, double GroundDepthM, IReadOnlyList<ColonySideLotView> Lots);
+
+/// <summary>
+/// One lot in the side cut: <paramref name="Lot"/> is its index in <see cref="ColonyLayoutView.Lots"/>. It runs from
+/// <paramref name="MinX"/> to <paramref name="MaxX"/>; each of its <paramref name="Cells"/> (columns) is drawn with
+/// <paramref name="Pieces"/> and digs <paramref name="Cuts"/> out of the ground, both about the column's centre.
+/// </summary>
+public sealed record ColonySideLotView(int Lot, double MinX, double MaxX, double TopM, IReadOnlyList<ColonyCellView> Cells,
+    IReadOnlyList<ColonyPieceView> Pieces, IReadOnlyList<ColonyPieceView> Cuts);
+
+/// <summary>
+/// A rectangle of a facility's side elevation about its column's centre (X east) and up from the ground (Y). <paramref name="Zone"/>
+/// is the zone of the lot's <see cref="ColonyLotView.Zones"/> it belongs to (-1 for a cut); a <paramref name="Shell"/> is walls
+/// <paramref name="WallM"/> thick round a hollow.
+/// </summary>
+public sealed record ColonyPieceView(int Zone, double MinX, double MinY, double MaxX, double MaxY, bool Shell = false, double WallM = 0);
+
+/// <summary>
+/// All installations of one design: a grid of <paramref name="Cells"/>, each one copy of the facility at
+/// <paramref name="CellLengthM"/> x <paramref name="CellWidthM"/>, drawn with <paramref name="Zones"/>.
+/// (<paramref name="MinX"/>, <paramref name="MinY"/>, <paramref name="LengthM"/>, <paramref name="WidthM"/>) is the lot's rectangle.
+/// </summary>
+public sealed record ColonyLotView(
+    string DesignId,
+    string Name,
+    string TemplateName,
+    string Kind,
+    int Count,
+    int OperationalCount,
+    double CellLengthM,
+    double CellWidthM,
+    double HeightM,
+    double UnitMassKg,
+    double MinX,
+    double MinY,
+    double LengthM,
+    double WidthM,
+    IReadOnlyList<ColonyCellView> Cells,
+    IReadOnlyList<ColonyZoneView> Zones);
+
+/// <summary>One drawn copy of a facility, centred at (<paramref name="CentreX"/>, <paramref name="CentreY"/>), standing for <paramref name="Units"/> installations.</summary>
+public sealed record ColonyCellView(double CentreX, double CentreY, int Units);
+
+/// <summary>
+/// One zone of a facility's shape, as a rectangle about the cell's centre in metres (+X east, +Y north).
+/// <paramref name="Op"/> is "rect", "shell", "disc" or "bell"; <paramref name="RimM"/> is a shell's wall. <paramref name="Materials"/>
+/// lists the zone's resources, heaviest first; <paramref name="MassShare"/> is its share of the facility's mass.
+/// </summary>
+public sealed record ColonyZoneView(string Id, string Op, double MinX, double MinY, double MaxX, double MaxY, double RimM,
+    string? Contents, string Materials, double MassShare);
+
+/// <summary>What an external part of a ship is, for the map's colouring. From the component's layout category.</summary>
+public enum ExternalPartKind : byte
+{
+    Other,
+    Engine,
+    Weapon,
+    Sensor,
+    Radiator,
+    Solar,
+    Antenna,
+}
+
+/// <summary>
+/// One zone of a component that shows outside the hull: a closed polygon given as flat x,y pairs in metres, ship frame
+/// (+X nose, +Y port), counter-clockwise, not closed (the last vertex joins the first). <paramref name="OverHull"/> is true
+/// for a surface or external mount, drawn over the hull; false for the outer part of a component that crosses the armour.
+/// (<paramref name="AftX"/>, <paramref name="AftY"/>) is the unit direction of the component's own aft end in the ship frame:
+/// the axis an engine's exhaust leaves along, so the map can shade the part round that axis and light its lip.
+/// </summary>
+/// <remarks>
+/// <paramref name="SlotId"/> is the layout slot the part belongs to (the ship's component slot id), so a part can be dropped
+/// when its component is destroyed; empty for a part not tied to a slot.
+/// </remarks>
+public sealed record ExternalPartShape(ExternalPartKind Kind, bool OverHull, double[] PolygonM, double AftX = -1, double AftY = 0, string SlotId = "");
+
+/// <summary>
+/// One damaged stretch of a ship's armour: the outline segment of an armour plate, ship frame (+X nose, +Y port), metres, in
+/// the outline's own (counter-clockwise) order, so the ship's interior lies to the left of (X0, Y0) to (X1, Y1).
+/// <paramref name="Health"/> is the plate's health: 0 for a full breach (a hole), above 0 and below 1 for a chipped plate.
+/// Plates at full health are never listed.
+/// </summary>
+public readonly record struct ArmorBreachSegment(double X0, double Y0, double X1, double Y1, float Health);
+
 public sealed record ShipView(
     string DesignName,
     int CrewRequired = 0,
@@ -846,6 +1222,33 @@ public sealed record ShipView(
     /// <summary>0 when the ship has no armor.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>
+    /// The ship's plan-view hull outline, ship frame (+X nose, +Y port), metres, centred on the ship's position, as flat
+    /// x,y pairs (x0, y0, x1, y1, ...). Not closed: the last vertex joins the first. Null when the design has no layout yet.
+    /// The same array instance is shared by every ship of a design, so equal projections compare equal.
+    /// </summary>
+    public IReadOnlyList<double>? HullOutlineM { get; init; }
+
+    /// <summary>Length of the hull outline along the nose axis, metres; 0 with no outline.</summary>
+    public double HullLengthM { get; init; }
+
+    /// <summary>Width of the hull outline, metres; 0 with no outline.</summary>
+    public double HullWidthM { get; init; }
+
+    /// <summary>
+    /// The parts of the design's components that show outside the hull, ship frame like <see cref="HullOutlineM"/>: every zone
+    /// of a surface or external component, and only the part outside the armour of a component that crosses it (an engine
+    /// bell, a turret). Null when the design has no layout. The same array instance is shared by every ship of a design.
+    /// </summary>
+    public IReadOnlyList<ExternalPartShape>? ExternalParts { get; init; }
+
+    /// <summary>
+    /// The ship's damaged armour plates as outline segments (see <see cref="ArmorBreachSegment"/>), for the map to draw holes and
+    /// scorching. Null when no plate is damaged, so an intact ship carries nothing. Kept as the same array between projections
+    /// while the damage is unchanged, so equal projections compare equal.
+    /// </summary>
+    public ArmorBreachSegment[]? ArmorBreaches { get; init; }
+
     /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int CommanderPortraitSeed { get; init; }
 
@@ -954,6 +1357,39 @@ public sealed record ThrustView(
 
 public sealed record WarpAbilityView(double MaxSpeedMps) : IComponentView;
 
+/// <summary>
+/// A ship's jump drive (<see cref="ShipSnapshot.JumpDrive"/>): what the drives can take through a jump point and
+/// what one jump costs. Null on the snapshot when the ship has no jump drive.
+/// </summary>
+public sealed record JumpDriveView(
+    /// <summary>Heaviest hull (dry mass, kg) the drives can jump. <see cref="double.MaxValue"/> means no limit (a ship from an older save).</summary>
+    double MaxJumpMassKg,
+    /// <summary>kJ a jump takes per tonne of the ship's dry mass.</summary>
+    double EnergyPerTonneKJ,
+    /// <summary>Energy type (cargo id, e.g. "electricity") the jump draws from the ship's store.</summary>
+    string EnergyTypeId,
+    /// <summary>kJ one jump of this ship takes: <see cref="EnergyPerTonneKJ"/> × dry mass in tonnes. Cargo never changes it.</summary>
+    double EnergyForJumpKJ);
+
+/// <summary>
+/// Why a ship cannot jump now (<see cref="ShipSnapshot.JumpRefusal"/>). NoDrive, HullTooHeavy and BatteriesTooSmall
+/// are the cases where <see cref="ShipSnapshot.JumpRefusalText"/> says why a jump order would fail.
+/// StillCharging is only informational: the ship can jump, and a jump order waits until the store is full enough.
+/// </summary>
+public enum JumpRefusalReason
+{
+    /// <summary>The ship can jump now: it has a drive, the hull fits and the store holds the jump energy.</summary>
+    None,
+    /// <summary>No jump drive.</summary>
+    NoDrive,
+    /// <summary>The hull's dry mass is over <see cref="JumpDriveView.MaxJumpMassKg"/>.</summary>
+    HullTooHeavy,
+    /// <summary>The store can never hold <see cref="JumpDriveView.EnergyForJumpKJ"/>, or nothing aboard makes energy.</summary>
+    BatteriesTooSmall,
+    /// <summary>The store could hold the jump energy but holds less now. A jump order waits for the charge.</summary>
+    StillCharging,
+}
+
 /// <summary>Power generation/storage state (owner-only): the current load/output/demand and
 /// stored energy, plus a short chronological history for plotting.</summary>
 public sealed record EnergyView(
@@ -983,17 +1419,21 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
     public double Share => Demand_kW > 0 ? Math.Clamp(Generation_kW / Demand_kW, 0, 1) : 1;
 
     /// <summary>
-    /// Demand from the ship's other loads (sensors and other consumers), kW. These run on spare output
-    /// once the batteries are full, after warp and charging. Not part of <see cref="Demand_kW"/>.
+    /// Demand from the ship's other loads (sensors and other consumers), kW. With the default priority
+    /// order these run on spare output once the batteries are full, after warp and charging
+    /// (<see cref="PriorityOrder"/>). Not part of <see cref="Demand_kW"/>.
     /// </summary>
     public double AuxDemand_kW { get; init; }
 
-    /// <summary>The share of <see cref="AuxDemand_kW"/> the plant serves now, kW (0 while the batteries charge).</summary>
+    /// <summary>
+    /// The share of <see cref="AuxDemand_kW"/> served now, kW: by default only what charging leaves; with the loads
+    /// above Battery charge they come first, and between Battery discharge and Battery charge the batteries help.
+    /// </summary>
     public double AuxServed_kW { get; init; }
 
     /// <summary>
-    /// Output going into the batteries now, kW: the spare over warp demand while the store has room
-    /// (the engine charges first and serves other loads only once full). Not counted in Delivered_kW.
+    /// Output going into the batteries now, kW: what is left at Battery charge in the priority order while the
+    /// store has room (by default the spare over warp demand; other loads wait until full). Not counted in Delivered_kW.
     /// </summary>
     public double Charging_kW { get; init; }
 
@@ -1069,6 +1509,12 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
 
     /// <summary>The ship's loads grouped by kind: engines and warp, sensors, other loads, miners.</summary>
     public IReadOnlyList<ShipPowerLoadGroup> LoadGroups { get; init; } = Array.Empty<ShipPowerLoadGroup>();
+
+    /// <summary>
+    /// Who gets the plant's output first, top first (see <see cref="ShipPowerPriorityEntry"/>). Change it with
+    /// <see cref="SetShipPowerPriorityCommand"/>. Empty only on a view built without it (or a ship with no plant).
+    /// </summary>
+    public IReadOnlyList<ShipPowerPriorityEntry> PriorityOrder { get; init; } = Array.Empty<ShipPowerPriorityEntry>();
 
     /// <summary>
     /// The batteries' rate, kJ/s (kW): + charging (energy going into the store, after the charge
@@ -1242,7 +1688,7 @@ public sealed record JumpPointView : IComponentView;
 /// owning faction (its presence also marks refuel targets for the fleet UI).</summary>
 public sealed record CargoStorageView(
     double TotalStoredMassKg,
-    double TransferRateKgPerHour,
+    double TransferRateKgPerSec,
     double TransferRangeDvMps)
     : IComponentView
 {
@@ -1268,6 +1714,24 @@ public sealed record CargoStorageView(
 
     /// <summary>Same-faction colonies in transfer range. Empty for a colony and for a ship with no rate.</summary>
     public IReadOnlyList<int> InstallColonyIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// Prefab drop pods 1219: same-faction colonies on the body below that this store (a ship in orbit) can drop drop pods onto from
+    /// where it is now, one way down, whether or not ordinary cargo can land there. Empty for a colony.
+    /// </summary>
+    public IReadOnlyList<int> DropPodColonyIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// Cargo drop pods 1219: those of <see cref="DropPodColonyIds"/> that unpacked cargo cannot reach from here (no Spaceport there, no
+    /// shuttles that reach): only drop pods, packed cargo among them, can go down.
+    /// </summary>
+    public IReadOnlyList<int> UnpackedCargoBlockedColonyIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// Drop-pod ship orders 1219: the faction's colonies, anywhere, that unpacked cargo from this store (a ship) cannot go down to even
+    /// from low orbit: no Spaceport there and shuttles that do not reach. Cargo for them must be packed in drop pods. Empty for a colony.
+    /// </summary>
+    public IReadOnlyList<int> DropPodsOnlyColonyIds { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>
@@ -1380,6 +1844,37 @@ public sealed record CargoItemView(
 
     /// <summary>A finished facility a Construction Bay can mount: the design is crate-able.</summary>
     public bool IsCrate { get; init; }
+
+    /// <summary>
+    /// Prefab drop pods 1219: the drop pods one unit is packed into (by its mass), 0 when it is not a drop pod. A drop pod can be dropped
+    /// from low orbit one way down onto a colony without a Spaceport. Colonists: 1, and <see cref="PeoplePerPod"/> says how many share a pod.
+    /// </summary>
+    public int DropPods { get; init; }
+
+    /// <summary>Construction bay seeding 1219: colonists to a drop pod when the item is passengers (750 kg of people to a pod); 0 otherwise.</summary>
+    public double PeoplePerPod { get; init; }
+
+    /// <summary>
+    /// Cargo drop pods 1219: the goods' own mass per unit (kg) when the item is cargo packed in drop pods (its <see cref="Units"/> are
+    /// the goods' units; <see cref="MassPerUnitKg"/> includes the pod shell); 0 otherwise.
+    /// </summary>
+    public double PackedGoodsKgPerUnit { get; init; }
+
+    /// <summary>True when the item is cargo packed in drop pods (<see cref="PackedGoodsKgPerUnit"/>).</summary>
+    public bool IsPacked => PackedGoodsKgPerUnit > 0;
+
+    /// <summary>Cargo drop pods 1219: true when the item can be packed into drop pods as it is loaded (ordinary goods and ship components).</summary>
+    public bool CanPack { get; init; }
+
+    /// <summary>
+    /// Drop pods <paramref name="units"/> of this item come down in: colonists <see cref="PeoplePerPod"/> to a pod, packed cargo
+    /// <see cref="DropPodPacking.KgPerPod"/> of goods to a pod, else <see cref="DropPods"/> each.
+    /// </summary>
+    public long PodsFor(long units)
+        => units <= 0 || DropPods <= 0 ? 0
+            : PeoplePerPod > 0 ? Math.Max(1, (long)Math.Ceiling(units / PeoplePerPod - 1e-9))
+            : IsPacked ? DropPodPacking.Pods(units, PackedGoodsKgPerUnit)
+            : units * DropPods;
 }
 
 /// <summary>An entity's weapons and fire controls. Owner-only.</summary>
@@ -1390,7 +1885,73 @@ public sealed record FireControlView(IReadOnlyList<FireControlSnapshot> FireCont
 
     /// <summary>Faction ordnance designs held in this entity's cargo, available to load.</summary>
     public IReadOnlyList<OrdnanceStoreItem> Ordnance { get; init; } = Array.Empty<OrdnanceStoreItem>();
+
+    /// <summary>The entity's point defence and interceptor settings; null when it has neither PD mounts nor interceptors.</summary>
+    public PointDefenceSnapshot? PointDefence { get; init; }
+
+    /// <summary>Other factions' colonies on the body this entity orbits, which its fire controls can strike from orbit.</summary>
+    public IReadOnlyList<GroundTargetSnapshot> GroundTargets { get; init; } = Array.Empty<GroundTargetSnapshot>();
 }
+
+/// <summary>
+/// A colony a ship in orbit can target (space-to-ground combat). <paramref name="InStrikeRange"/>: the ship is low enough
+/// over the body to strike it now (else its weapons hold fire at it).
+/// </summary>
+public sealed record GroundTargetSnapshot(int ColonyId, string Name, bool InStrikeRange, IReadOnlyList<InstallationTargetSnapshot> Installations)
+{
+    /// <summary>The colony's site is below the ship's horizon: the planet blocks beams and kinetic rounds (missiles may fly round).</summary>
+    public bool BelowHorizon { get; init; }
+}
+
+/// <summary>One installation of a <see cref="GroundTargetSnapshot"/>: its slot id (the aim), name and health 0..1.</summary>
+public sealed record InstallationTargetSnapshot(string SlotId, string Name, float Health);
+
+/// <summary>What a ship's point defence mounts shoot at.</summary>
+public enum PointDefenceModeChoice
+{
+    Off,
+    /// <summary>Missiles aimed at this ship.</summary>
+    PointDefence,
+    /// <summary>Missiles aimed at this ship or a friendly ship.</summary>
+    AreaDefence,
+    /// <summary>Missiles aimed at this ship, held to half range for a better hit chance.</summary>
+    FinalDefensiveFire,
+}
+
+/// <summary>The order automatic fire takes incoming missiles in.</summary>
+public enum TargetingPriorityChoice
+{
+    /// <summary>Most urgent first (soonest to detonate or arrive).</summary>
+    Threat,
+    Largest,
+    Smallest,
+    Fastest,
+    Closest,
+    Furthest,
+}
+
+/// <summary>When launchers loaded with anti-missile interceptors fire on their own.</summary>
+public enum InterceptorDoctrineChoice
+{
+    /// <summary>Never.</summary>
+    Hold,
+    /// <summary>At missiles aimed at this ship.</summary>
+    Tight,
+    /// <summary>At missiles aimed at this ship or a friendly ship.</summary>
+    Free,
+}
+
+/// <summary>A ship's point defence settings and what it has to fight missiles with.</summary>
+/// <param name="ShotsPerIncoming">Interceptors in flight wanted per incoming missile.</param>
+/// <param name="Mounts">Working point defence mounts.</param>
+/// <param name="InterceptorsInFlight">This ship's interceptors still flying.</param>
+public sealed record PointDefenceSnapshot(
+    PointDefenceModeChoice Mode,
+    TargetingPriorityChoice Priority,
+    InterceptorDoctrineChoice Doctrine,
+    int ShotsPerIncoming,
+    int Mounts,
+    int InterceptorsInFlight);
 
 /// <summary>One fire-control component: its current target, engagement state, and assigned weapons.</summary>
 public sealed record FireControlSnapshot(
@@ -1401,6 +1962,32 @@ public sealed record FireControlSnapshot(
     bool IsEngaging)
 {
     public IReadOnlyList<string> AssignedWeaponIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>With a colony target: the installation (slot id) aimed at; null for the whole colony.</summary>
+    public string? AimSlotId { get; init; }
+    /// <summary>With a colony target: in how many seconds its ground attack missiles are to strike (0 once that time has come); null as soon as they can.</summary>
+    public double? GroundStrikeInS { get; init; }
+
+    /// <summary>Weapons may fire: the fire control's own torch lock (FireControlTrack.Locked).</summary>
+    public bool Locked { get; init; }
+    /// <summary>The target is out of line of sight: a colony below the horizon (FireControlTrack.BelowHorizon).</summary>
+    public bool BelowHorizon { get; init; }
+    /// <summary>The torch has the target's echo.</summary>
+    public bool ActiveLock { get; init; }
+    /// <summary>The faction has a sensor contact on the target: the fire control knows roughly where to point.</summary>
+    public bool HasContact { get; init; }
+    /// <summary>Echo × gain over the threshold, 1 at the lock range; 0 with no echo.</summary>
+    public double SignalToNoise { get; init; }
+    /// <summary>A colony target's ground clutter over the noise (FireControlTrack.ClutterToNoise): over 1 the lock is clutter-limited.</summary>
+    public double ClutterToNoise { get; init; }
+    /// <summary>The torch is on (heard by every receiver in band).</summary>
+    public bool TorchOn { get; init; }
+    /// <summary>The torch's power, W.</summary>
+    public double TorchPower_W { get; init; }
+    /// <summary>Lock range against this target, m; 0 before the first update.</summary>
+    public double LockRange_m { get; init; }
+    /// <summary>Seconds since the track's estimate was last updated; infinity with none.</summary>
+    public double TrackAge_s { get; init; } = double.PositiveInfinity;
 }
 
 /// <summary>One weapon component: its fire-control assignment, magazine state and loaded ordnance.</summary>
@@ -1412,7 +1999,11 @@ public sealed record WeaponSnapshot(
     int MagazineSize,
     string? OrdnanceId,
     string? OrdnanceName,
-    long OrdnanceStored);
+    long OrdnanceStored)
+{
+    /// <summary>A launcher loaded with an anti-missile interceptor: point defence fires it, per the interceptor doctrine.</summary>
+    public bool IsInterceptor { get; init; }
+}
 
 /// <summary>An ordnance design with how many units the entity holds in cargo.</summary>
 public sealed record OrdnanceStoreItem(string Id, string Name, long Stored);
@@ -1676,7 +2267,23 @@ public sealed record FacilityUpgradeView(
 
     /// <summary>Why this design cannot be queued now. Empty when it can.</summary>
     public string Reason { get; init; } = "";
+
+    /// <summary>The design is marked obsolete; an upgrade to it is refused.</summary>
+    public bool IsObsolete { get; init; }
+
+    /// <summary>Stats where this design differs from the facility's current design, one row each. Empty when none differ.</summary>
+    public IReadOnlyList<DesignStatChange> Changes { get; init; } = Array.Empty<DesignStatChange>();
 }
+
+/// <summary>One stat that differs between two designs, per unit. A stat one design lacks is 0 on that side.</summary>
+public sealed record DesignStatChange(
+    string Name,
+    double Old,
+    double New,
+    /// <summary>Unit text from the template, or empty.</summary>
+    string Unit,
+    /// <summary>1 when a higher value is better, -1 when a lower one is, 0 when neither is clear.</summary>
+    int BetterDirection);
 
 /// <summary>A ship in transfer range of a shipyard line.</summary>
 public sealed record RefitShipView(int EntityId, string Name, long Mass, bool OverSlip)
@@ -1697,6 +2304,9 @@ public sealed record RefitPartView(int ComponentId, string Name, long Mass, long
 public sealed record RefitTargetView(string DesignId, string Name)
 {
     public IReadOnlyList<RefitTargetPartView> Parts { get; init; } = Array.Empty<RefitTargetPartView>();
+
+    /// <summary>The design is marked obsolete; a new refit to it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One component design and how many copies a target ship design carries.</summary>
@@ -1747,18 +2357,6 @@ public sealed record IndustryJobView(
     /// The quantity is what the industry head's automatic chaining would queue for the same shortfall.
     /// </summary>
     public IReadOnlyList<MissingInputView> MissingInputs { get; init; } = Array.Empty<MissingInputView>();
-
-    /// <summary>Stock order: the colony stock level below which a batch runs. Null on a plain job.</summary>
-    public long? StockBelow { get; init; }
-
-    /// <summary>Stock order: the colony's current stock of this job's item. Null on a plain job.</summary>
-    public long? StockOnHand { get; init; }
-
-    /// <summary>True while a stock order waits for its stock to drop (<see cref="Status"/> is "Idle").</summary>
-    public bool IsIdle { get; init; }
-
-    /// <summary>While idle, why: "Stock 120 is at or above 100". Empty otherwise.</summary>
-    public string IdleReason { get; init; } = "";
 
     /// <summary>Crew one unit of a ship design job needs, people. 0 for anything that is not a ship.</summary>
     public int CrewRequired { get; init; }
@@ -1828,7 +2426,7 @@ public static class IndustryLineKinds
 /// <param name="ItemId">The resource or design id the job's cost table uses for this input.</param>
 /// <param name="Name">Display name.</param>
 /// <param name="Required">Units the current item still needs.</param>
-/// <param name="InStock">Units the colony's stockpile holds now.</param>
+/// <param name="InStock">Units the colony's stockpile holds now, less what the colony's other queued jobs still need of it.</param>
 /// <param name="Short">Units still missing: <c>Required - InStock</c>, always above 0.</param>
 public sealed record MissingInputView(string ItemId, string Name, long Required, long InStock, long Short)
 {
@@ -1840,10 +2438,16 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     public bool CanBuild { get; init; }
 
     /// <summary>
+    /// Units the colony's stockpile holds now, before the other queued jobs' needs are taken off. <see cref="InStock"/>
+    /// is what is left of this after them, so <c>Stored</c> above <see cref="InStock"/> means stock is held but reserved.
+    /// </summary>
+    public long Stored { get; init; }
+
+    /// <summary>
     /// Units of this input that jobs already queued on this colony will still make, in item units like
     /// <see cref="Required"/>, <see cref="InStock"/> and <see cref="Short"/> (not jobs): each queued job's remaining batches
     /// (ordered less completed, current batch only) times the recipe's output per batch. An idle stock order counts 0.
-    /// 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
+    /// What the other queued jobs need beyond the stock is taken off it first. 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
     /// </summary>
     public long Queued { get; init; }
 
@@ -1917,6 +2521,16 @@ public sealed record ConstructibleItemView(
     public bool IsShipDesign { get; init; }
 
     public bool IsMaterial { get; init; }
+
+    /// <summary>The faction marked this design obsolete: a new job for it is refused.</summary>
+    public bool IsObsolete { get; init; }
+
+    /// <summary>Component designs: the name of the template the design was made from. Empty for ships and materials.</summary>
+    public string TemplateName { get; init; } = "";
+
+    /// <summary>The design's description: a component design's (evaluated from its template's Description formula),
+    /// or a processed material's. Empty when there is none (ship designs have none).</summary>
+    public string Description { get; init; } = "";
 }
 
 public sealed record IndustryCostItem(
@@ -1939,10 +2553,24 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     public bool IsShip { get; init; }
 
     public IReadOnlyList<ConstructionColonyView> ColoniesInRange { get; init; } = Array.Empty<ConstructionColonyView>();
+
+    /// <summary>
+    /// Construction bay seeding 1219: for a ship, same-faction colonies on the body it orbits that its Construction Bay cannot work
+    /// on from here, each with why (the team shuttles down and back up: shuttles that reach, or a Spaceport there).
+    /// </summary>
+    public IReadOnlyList<ConstructionColonyView> ColoniesBlocked { get; init; } = Array.Empty<ConstructionColonyView>();
+
+    /// <summary>
+    /// Construction bay seeding 1219: for a colony, the points its offices spend a day after Industry staffing and power, and why that
+    /// is less than <see cref="PointsPerDay"/> (null when it is not).
+    /// </summary>
+    public long EffectivePointsPerDay { get; init; }
+
+    public string? RateNote { get; init; }
 }
 
-/// <summary>A same-faction colony in cargo-transfer range of a construction ship.</summary>
-public sealed record ConstructionColonyView(int EntityId, string Name);
+/// <summary>A same-faction colony in cargo-transfer range of a construction ship; <paramref name="Blocked"/> says why the bay cannot work on it, when it cannot.</summary>
+public sealed record ConstructionColonyView(int EntityId, string Name, string? Blocked = null);
 
 public sealed record ConstructionJobView(
     string Name,
@@ -1956,6 +2584,12 @@ public sealed record ConstructionJobView(
 {
     /// <summary>Colony a ship job mounts on. Empty when the actor mounts on itself.</summary>
     public string TargetName { get; init; } = "";
+
+    /// <summary>Design the job builds. With <see cref="ComponentId"/>, names the job for a move command.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>Crate a mount names. Null for an assemble.</summary>
+    public int? ComponentId { get; init; }
 }
 
 /// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>
@@ -1975,6 +2609,9 @@ public sealed record ConstructionSiteView(string DesignId, string Name, long Ind
 
     /// <summary>Why this design cannot be built on this colony (see <see cref="ConstructionCrateView.Refusal"/>). Null when it can.</summary>
     public string? Refusal { get; init; }
+
+    /// <summary>The faction marked this design obsolete: assembling a new one is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One named contribution to a modified stat (for breakdown tooltips).</summary>
@@ -2221,6 +2858,9 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     public long IndustryPoints { get; init; }
     public double EnergyCost { get; init; }
     public IReadOnlyDictionary<string, double> DisplayStats { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>The faction marked this design obsolete (SetComponentDesignObsoleteCommand).</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One player-set designer property value: numeric for sliders/ranges/enums, a string id
@@ -2311,8 +2951,39 @@ public enum ShipLogKind
     Action,
 }
 
+/// <summary>
+/// What a log entry is about, for the log filters (<c>LogFilter</c> in the client). A ship's-log line carries one
+/// (<see cref="ShipLogLine.Category"/>); a game-log event's is worked out from its type and message. Other is the default,
+/// so a line from an older save, or any line that is not about combat, is Other.
+/// Incoming and Outgoing are from the viewing faction's side: what enemy weapons did to our ships and colonies, and what
+/// our weapons (guns and missiles) did to others. Saves store the number, so the values are fixed: a line saved as the
+/// old Hits (4) reads as Incoming, the old Missiles (5) as Outgoing.
+/// </summary>
+public enum LogCategory
+{
+    Other = 0,
+    Detections = 1,
+    PointDefence = 2,
+    WeaponsFire = 3,
+    Incoming = 4,
+    Outgoing = 5,
+}
+
 /// <summary>One saved line. The text already names the other party.</summary>
-public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text);
+public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text)
+{
+    /// <summary>
+    /// A hit on this ship: the sequence of its hit replay in the host's in-memory store, else -1. The record may be gone
+    /// (pushed out, or the game was loaded since), so a viewer also checks its target and time against the line.
+    /// </summary>
+    public long ReplaySequence { get; init; } = -1;
+
+    /// <summary>Lines with the same group that follow one another may be folded into one row (shoot-downs); null for none.</summary>
+    public string? Group { get; init; }
+
+    /// <summary>What the line is about, for the log filter.</summary>
+    public LogCategory Category { get; init; }
+}
 
 /// <summary>The owner's book for one ship, fleet, or colony. Another faction does not get this view.</summary>
 public sealed record ShipLogView(IReadOnlyList<ShipLogLine> Lines) : IComponentView;
@@ -2344,8 +3015,23 @@ public sealed record ShipSnapshot(
     /// <summary>This hull's own grav-survey kit. A fleet flag is "any child can".</summary>
     public bool CanGravSurvey { get; init; }
 
-    /// <summary>This hull can warp to a jump gate. A fleet flag is "any child can".</summary>
+    /// <summary>
+    /// This hull has a jump drive. A fleet flag is "any child can". It does not look at hull mass or the store:
+    /// see <see cref="JumpRefusal"/> for whether the ship can actually jump.
+    /// </summary>
     public bool CanJump { get; init; }
+
+    /// <summary>This hull's jump drive, or null when it has none.</summary>
+    public JumpDriveView? JumpDrive { get; init; }
+
+    /// <summary>
+    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy and
+    /// BatteriesTooSmall make a jump order fail; StillCharging only makes it wait.
+    /// </summary>
+    public JumpRefusalReason JumpRefusal { get; init; }
+
+    /// <summary>One line on <see cref="JumpRefusal"/>, e.g. "the hull is too heavy for its jump drive". Empty for None.</summary>
+    public string JumpRefusalText { get; init; } = "";
 
     /// <summary>This hull's own asteroid miner. A fleet flag is "any child can".</summary>
     public bool CanMineAsteroids { get; init; }
@@ -2370,6 +3056,9 @@ public sealed record ShipSnapshot(
 
     /// <summary>What to change to reach a system. Empty when the ship already does.</summary>
     public string ReachFixSystem { get; init; } = "";
+
+    /// <summary>The engine gate's command state for this ship.</summary>
+    public CommandView Command { get; init; } = new();
 
     /// <summary>Systems a haul or trade from this ship may use.</summary>
     public IReadOnlyList<string> LogisticsSystemIds { get; init; } = Array.Empty<string>();
@@ -2489,7 +3178,15 @@ public sealed class FleetSnapshot
     public bool InheritOrders { get; init; }
     public bool CanGeoSurvey { get; init; }
     public bool CanGravSurvey { get; init; }
+
+    /// <summary>Some ship in the fleet or its sub-fleets has a jump drive. See <see cref="AnyShipCanJump"/> for one that can jump.</summary>
     public bool CanJump { get; init; }
+
+    /// <summary>
+    /// Some ship in the fleet or its sub-fleets can jump: it has a drive, its hull fits and its store can hold the jump
+    /// energy (its <see cref="ShipSnapshot.JumpRefusal"/> is None or StillCharging).
+    /// </summary>
+    public bool AnyShipCanJump { get; init; }
     public bool CanMineAsteroids { get; init; }
 
     /// <summary>Effective span of the flagship. One of <see cref="CommandSpanLabels"/>.</summary>
@@ -2500,6 +3197,9 @@ public sealed class FleetSnapshot
 
     /// <summary>How far trade, freight, and a haul contract reach. One step wider than <see cref="CommandSpan"/>.</summary>
     public string LogisticsSpan { get; init; } = "";
+
+    /// <summary>The engine gate's command state for this fleet.</summary>
+    public CommandView Command { get; init; } = new();
 
     /// <summary>Systems a trade or haul order may use. The fleet's system, plus one jump when <see cref="LogisticsSpan"/> says so.</summary>
     public IReadOnlyList<string> LogisticsSystemIds { get; init; } = Array.Empty<string>();

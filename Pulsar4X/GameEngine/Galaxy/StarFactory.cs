@@ -52,7 +52,8 @@ namespace Pulsar4X.Galaxy
                 LuminosityClass = luminosityClass,
                 SpectralType = spectralType,
                 SpectralSubDivision = subDivision,
-                Temperature = temperature
+                Temperature = temperature,
+                SurfaceTexture = starBlueprint.Surface?.Texture,
             };
 
             blobsToAdd.Add(new NameDB(starName));

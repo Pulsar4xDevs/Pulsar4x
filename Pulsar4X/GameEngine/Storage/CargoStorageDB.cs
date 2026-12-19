@@ -20,11 +20,83 @@ namespace Pulsar4X.Storage
         /// </summary>
         public double TotalStoredMass { get; internal set; } = 0;
 
+        /// <summary>Transfer rate with no working shuttlebay (and of a store that never had one), kg/s.</summary>
+        public const double DefaultTransferRate = 1;
+        /// <summary>Transfer range with no working shuttlebay (and of a store that never had one), m/s of delta-v.</summary>
+        public const double DefaultTransferRangeDv_mps = 100;
+
+        [JsonProperty]
+        double _transferRate = DefaultTransferRate;
+        [JsonProperty]
+        double _transferRange = DefaultTransferRangeDv_mps;
+
         /// <summary>
-        /// kg per second.
+        /// kg per second: the sum of the working shuttlebays' rates (<see cref="TransferBays"/>), whatever their range. Setting it
+        /// by hand (tests, crates, wrecks) drops the per-bay list, so the store then moves this rate out to <see cref="TransferRangeDv_mps"/>.
         /// </summary>
-        public int TransferRate { get; internal set; } = 1;
-        public double TransferRangeDv_mps { get; internal set; } = 100;
+        [JsonIgnore]
+        public double TransferRate
+        {
+            get => _transferRate;
+            internal set { _transferRate = value; TransferBays = null; }
+        }
+
+        /// <summary>
+        /// m/s of delta-v: the longest range of the working shuttlebays (shuttlebay rework 1219: the max, not the average). Setting it
+        /// by hand drops the per-bay list, as <see cref="TransferRate"/>.
+        /// </summary>
+        [JsonIgnore]
+        public double TransferRangeDv_mps
+        {
+            get => _transferRange;
+            internal set { _transferRange = value; TransferBays = null; }
+        }
+
+        /// <summary>
+        /// Each working shuttlebay's (rate kg/s, range m/s), or null when the rate and range were set by hand (or there is no working
+        /// bay): then the store is one bay of <see cref="TransferRate"/> out to <see cref="TransferRangeDv_mps"/>.
+        /// </summary>
+        [JsonProperty]
+        public List<(double RateKgS, double RangeDv_mps)>? TransferBays { get; private set; }
+
+        /// <summary>Sets the rate and range from the working bays (sum of rates, longest range), keeping the list.</summary>
+        internal void SetTransferBays(List<(double RateKgS, double RangeDv_mps)> bays)
+        {
+            if (bays.Count == 0)
+            {
+                _transferRate = DefaultTransferRate;
+                _transferRange = DefaultTransferRangeDv_mps;
+                TransferBays = null;
+                return;
+            }
+            double rate = 0, range = 0;
+            foreach (var (r, d) in bays)
+            {
+                rate += r;
+                range = System.Math.Max(range, d);
+            }
+            _transferRate = rate;
+            _transferRange = range;
+            TransferBays = bays;
+        }
+
+        /// <summary>
+        /// This store's own transfer rate (kg/s, before crew) at a delta-v of <paramref name="dv_mps"/>: the sum of the working bays
+        /// whose own range covers it (a bay of shorter range sits that transfer out); 0 when none does.
+        /// </summary>
+        public double RateAt(double dv_mps)
+        {
+            // An unknown delta-v (no usable orbit) blocks nothing, as the old range check (dv > range) let it through.
+            if (double.IsNaN(dv_mps))
+                dv_mps = 0;
+            if (TransferBays == null)
+                return dv_mps <= _transferRange ? _transferRate : 0;
+            double rate = 0;
+            foreach (var (r, d) in TransferBays)
+                if (dv_mps <= d)
+                    rate += r;
+            return rate;
+        }
 
         [JsonConstructor]
         internal CargoStorageDB()
@@ -44,8 +116,9 @@ namespace Pulsar4X.Storage
                 TypeStores.Add(kvp.Key, kvp.Value.Clone());
             }
             TotalStoredMass = db.TotalStoredMass;
-            TransferRangeDv_mps = db.TransferRangeDv_mps;
-            TransferRate = db.TransferRate;
+            _transferRange = db._transferRange;
+            _transferRate = db._transferRate;
+            TransferBays = db.TransferBays == null ? null : new List<(double, double)>(db.TransferBays);
         }
 
         public override object Clone()

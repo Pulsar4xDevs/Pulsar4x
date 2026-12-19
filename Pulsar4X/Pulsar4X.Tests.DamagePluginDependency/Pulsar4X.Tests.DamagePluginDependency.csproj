@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test fixture: a plain library the fixture damage plugin depends on, the way an adapter depends on SandSim.Core.dll. It has no
+       reference to the damage contract, so the plugin loader must not treat it as a plugin. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

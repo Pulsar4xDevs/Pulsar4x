@@ -263,17 +263,17 @@ public class SoiCaptureTests
         Assert.That(coasting.Status, Is.EqualTo(ActionStatus.Running), coasting.DetailText);
         Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThan(0.1), Describe(ship, null));
 
-        int cargoIds = Game.EntityIDCounter;
-        int nextId = EntityIDGenerator.NextId;
+        int cargoIds = _game.EntityIDCounter;
+        int nextId = _game.NextEntityID;
         int shipId = ship.Id;
         var managerId = ship.Manager.ManagerID;
         try
         {
-            nextId = EntityIDGenerator.NextId;
-            cargoIds = Game.EntityIDCounter;
+            nextId = _game.NextEntityID;
+            cargoIds = _game.EntityIDCounter;
             string json = Game.Save(_game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
+            _game.NextEntityID = 0;
+            _game.EntityIDCounter = 0;
             var loaded = Game.Load(json);
             loaded.Settings.EnforceSingleThread = true;
             var loadedSys = loaded.Systems.Single(system => system.ManagerID == managerId);
@@ -296,10 +296,10 @@ public class SoiCaptureTests
         }
         finally
         {
-            if (Game.EntityIDCounter < cargoIds)
-                Game.EntityIDCounter = cargoIds;
-            if (EntityIDGenerator.NextId < nextId)
-                EntityIDGenerator.NextId = nextId;
+            if (_game.EntityIDCounter < cargoIds)
+                _game.EntityIDCounter = cargoIds;
+            if (_game.NextEntityID < nextId)
+                _game.NextEntityID = nextId;
         }
     }
 

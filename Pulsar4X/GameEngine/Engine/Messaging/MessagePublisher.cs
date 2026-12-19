@@ -6,13 +6,12 @@ using Pulsar4X.DataStructures;
 
 namespace Pulsar4X.Messaging;
 
+/// <summary>One game's message bus (<see cref="Pulsar4X.Engine.Game.Messages"/>). Each game has its own.</summary>
 public class MessagePublisher
 {
-    private static readonly MessagePublisher instance = new MessagePublisher();
-    private MessagePublisher() {}
-    public static MessagePublisher Instance => instance;
+    internal MessagePublisher() {}
     public delegate Task MessageHandler(Message message);
-    private static SafeDictionary<MessageTypes, SafeList<(MessageHandler Handler, Func<Message, bool>? Filter)>> subscribers = new ();
+    private readonly SafeDictionary<MessageTypes, SafeList<(MessageHandler Handler, Func<Message, bool>? Filter)>> subscribers = new ();
 
     // Check-then-add on the dictionary must be one step: two clients subscribing at once for a type nobody had subscribed to yet
     // (the first connections after a game starts) both saw no entry, and the second Add threw a duplicate-key exception.

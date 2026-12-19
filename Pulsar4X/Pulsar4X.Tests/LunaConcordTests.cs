@@ -81,9 +81,10 @@ public class LunaConcordTests
             .Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == luna);
 
         Assert.That(colony.TryGetDataBlob<SensorProfileDB>(out var profile), Is.True);
-        Assert.That(profile!.EmittedEMSpectra, Is.Not.Empty);
-        Assert.That(profile.EmittedEMSpectra[0].Magnitude, Is.EqualTo(1e9).Within(1));
-        Assert.That(profile.EmittedEMSpectra[0].WaveForm.WavelengthAverage_nm, Is.EqualTo(470).Within(0.01));
+        // Emissions follow population and power (sensor-rework phase 2): IR waste heat, 1 % visible, a little radio.
+        Assert.That(profile!.EmittedEMSpectra, Has.Count.EqualTo(3));
+        double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        Assert.That(profile.EmittedEMSpectra.Max(e => e.Magnitude), Is.GreaterThanOrEqualTo(people * SensorProfileTools.ColonyPowerPerPerson_W));
 
         game.PostNewGameInitialization();
 

@@ -129,11 +129,11 @@ public class MiningHelperCrustMiningTests
         SetIron(body, info, amount: 10_000_000, accessibility: 0.5);
         var kit = game.StartingGameData.NpcCompanyKits["npc-kit-mining-iron"];
 
-        double without = FactionSpawner.EstimateKitOutputPerDay(info, body, "iron", kit);
+        double without = FactionSpawner.EstimateKitOutputPerDay(game, info, body, "iron", kit);
         Assert.That(without, Is.EqualTo(11250).Within(1e-9), "22,500 * 0.5 with no Crust Mining");
 
         SetCrustMining(info.Data, 3);
-        double withBonus = FactionSpawner.EstimateKitOutputPerDay(info, body, "iron", kit);
+        double withBonus = FactionSpawner.EstimateKitOutputPerDay(game, info, body, "iron", kit);
         Assert.That(withBonus, Is.EqualTo(14625).Within(1e-9), "22,500 * 0.65 at level 3");
 
         var otherFaction = FactionFactory.CreateBasicFaction(game, "NoCrustMining", "NDM", 0);
@@ -147,7 +147,7 @@ public class MiningHelperCrustMiningTests
         amount.GrantFull(other.FactionMask);
         deposit.Amount = amount;
         Assert.That(other.Data.Techs.ContainsKey(CrustMining), Is.False);
-        Assert.That(FactionSpawner.EstimateKitOutputPerDay(other, body, "iron", kit),
+        Assert.That(FactionSpawner.EstimateKitOutputPerDay(game, other, body, "iron", kit),
             Is.EqualTo(11250).Within(1e-9), "a faction without the tech is unchanged");
     }
 

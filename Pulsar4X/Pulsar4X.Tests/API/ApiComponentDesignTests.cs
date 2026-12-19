@@ -191,15 +191,16 @@ namespace Pulsar4X.Tests
             using var subscription = _server.Subscribe(session, received.Add);
             received.Clear(); // discard the initial connect push
 
+            // A farm costs no design research, so it is buildable at once (a new mine design is a prototype).
             var result = _server.SubmitCommand(session, new CreateComponentDesignCommand(
-                session.FactionId, "dedicated-mine", "Paused Mine", Array.Empty<DesignerInput>()));
+                session.FactionId, "farm-site", "Paused Farm", Array.Empty<DesignerInput>()));
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
 
             var push = received.LastOrDefault(e => e.Type == GameEventType.EntityChanged && e.EntityId == colony.Id
                                                    && e.Entity?.GetView<IndustryView>() != null);
             Assert.That(push, Is.Not.Null, "expected the colony's industry snapshot refreshed after the design was created");
             var buildList = push!.Entity!.GetView<IndustryView>()!.ProductionLines.Single().Constructibles;
-            Assert.That(buildList.Select(c => c.Name), Does.Contain("Paused Mine"));
+            Assert.That(buildList.Select(c => c.Name), Does.Contain("Paused Farm"));
         }
 
         /// <summary>Research unlocks templates on the faction data store, but the component design

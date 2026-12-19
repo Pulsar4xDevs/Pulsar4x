@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Blueprints;
 
@@ -20,5 +21,7 @@ public class ShipDesignBlueprint : Blueprint
     public bool Tanker { get; set; }
     public ShipArmorBlueprint Armor { get; set; }
     public List<ShipComponentBlueprint> Components { get; set; }
+    /// <summary>The design's own layout rules over the default style (null: none), as the designer's Layout Rules panel sets them.</summary>
+    public ShipLayoutRules? Layout { get; set; }
 
 }

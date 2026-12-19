@@ -50,6 +50,10 @@ namespace Pulsar4X.Galaxy
                 AtmosphericDust = systemBodyBlueprint.Info.AtmosphericDust ?? 0,
                 LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero,
                 Ocean = systemBodyBlueprint.Ocean == true,
+                FromBlueprint = true,
+                SurfaceTexture = systemBodyBlueprint.Surface?.Texture,
+                SurfaceMask = systemBodyBlueprint.Surface?.Mask,
+                Rings = RingsFrom(systemBodyBlueprint.Rings),
             };
             blobsToAdd.Add(systemBodyInfoDB);
 
@@ -499,6 +503,26 @@ namespace Pulsar4X.Galaxy
             return body;
         }
 
+        /// <summary>A blueprint's rings as the body keeps them (km to metres, "#rrggbb" to bytes); null for none.</summary>
+        internal static Pulsar4X.Api.Surfaces.BodyRings? RingsFrom(SystemBodyBlueprint.RingsBlueprint? rings)
+        {
+            if (rings == null || !(rings.OuterKm > rings.InnerKm) || !(rings.InnerKm > 0))
+                return null;
+            byte r = 200, g = 190, b = 170;
+            if (rings.Colour is { Length: 7 } hex && hex[0] == '#'
+                && int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int rgb))
+                (r, g, b) = ((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            var bands = new List<Pulsar4X.Api.Surfaces.RingBand>();
+            foreach (var band in rings.Bands ?? new())
+                bands.Add(new Pulsar4X.Api.Surfaces.RingBand(band.InnerKm * 1000, band.OuterKm * 1000, band.Opacity));
+            return new Pulsar4X.Api.Surfaces.BodyRings(rings.InnerKm * 1000, rings.OuterKm * 1000, rings.Opacity, r, g, b)
+            {
+                TexturePath = rings.Texture,
+                Bands = bands,
+                Seed = rings.Seed,
+            };
+        }
+
         private static BodyType GetBodyType(string? bodyType)
         {
             return bodyType switch
@@ -671,6 +695,8 @@ namespace Pulsar4X.Galaxy
                 FinalizeBodies(dataStore, system, body, bodyCount, currentDateTime);
                 bodyCount++;
             }
+            // Drop the asteroid belts' placeholder bodies now, not at the first pulse.
+            system.RemoveTaggedEntitys();
 
             // Finally, comets!
             GenerateComets(dataStore, system, star, currentDateTime);
@@ -1236,6 +1262,9 @@ namespace Pulsar4X.Galaxy
                 beltMVDB.MassDry -= mvDB.MassDry;
                 asteroidCount++;
             }
+
+            // The belt body was only the asteroids' mass and reference orbit; it is not a body itself.
+            body.Destroy();
         }
 
         /// <summary>
@@ -1505,11 +1534,14 @@ namespace Pulsar4X.Galaxy
             // this body has at least some minerals, lets generate them:
             foreach (var min in minerals)
             {
+                // No abundance for this body type (spice): never rolled, and no RNG draw.
+                if (!min.Abundance.TryGetValue(bodyInfo.BodyType, out var abundance))
+                    continue;
+
                 // create a MineralDepositInfo
                 MineralDeposit mdi = new MineralDeposit();
 
                 // get a genChance:
-                double abundance = min.Abundance[bodyInfo.BodyType];
                 genChance = massRatio * system.RNGNextDouble() * abundance;
 
                 if (genChance >= genChanceThreshold)
@@ -1555,11 +1587,15 @@ namespace Pulsar4X.Galaxy
 
             foreach (var min in minerals)
             {
+                // No abundance for this body type (spice): not on a homeworld either, and no RNG draw.
+                if (!min.Abundance.TryGetValue(bodyInfo.BodyType, out var abundance))
+                    continue;
+
                 // create a MineralDepositInfo
                 MineralDeposit mdi = new MineralDeposit
                 {
-                    Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType], 0, 1),
-                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType]), AccessLevel.None)
+                    Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * abundance, 0, 1),
+                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * abundance), AccessLevel.None)
                 };
                 mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
 
@@ -1690,6 +1726,8 @@ namespace Pulsar4X.Galaxy
         {
             // get the gas list:
             var gases = new WeightedList<GasBlueprint>();
+            // gases that may only be trace gases, added to the list once the primary and secondary gas are chosen:
+            var traceOnlyGases = new WeightedList<GasBlueprint>();
 
             // creat a gas list for this planet, it should not include any gases that are too light or which would boil away due to too high temp.
             foreach (var possibleGas in dataStore.AtmosphericGas)
@@ -1699,7 +1737,14 @@ namespace Pulsar4X.Galaxy
                     // then it is too cold for this gas to boil off
                     if (possibleGas.Value.MinGravity < bodyMassDB.SurfaceGravity)
                     {
-                        gases.Add(possibleGas.Value.Weight, possibleGas.Value);
+                        // and a gas with a MinTemperature (e.g. iodine, solid when cold) needs a body at least that hot:
+                        if (possibleGas.Value.MinTemperature is { } minTemperature && body.BaseTemperature < minTemperature)
+                            continue;
+
+                        if (possibleGas.Value.TraceOnly == true)
+                            traceOnlyGases.Add(possibleGas.Value.Weight, possibleGas.Value);
+                        else
+                            gases.Add(possibleGas.Value.Weight, possibleGas.Value);
                     }
                 }
             }
@@ -1721,6 +1766,7 @@ namespace Pulsar4X.Galaxy
             gases.Remove(gas);
 
             // get the trace gases, note that we will not care so much about
+            gases.AddRange(traceOnlyGases);
             int noOfTraceGases = (int)GeneralMath.Clamp(Math.Round(5 * atmoModifer), 1, 5);
 
             // do another quick safty check:

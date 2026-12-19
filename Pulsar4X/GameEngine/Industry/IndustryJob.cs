@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Serialization;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -20,6 +21,18 @@ namespace Pulsar4X.Industry
         /// </summary>
         [JsonProperty]
         public double EnergyPerPoint { get; internal set; }
+
+        /// <summary>
+        /// Fuel burnt per industry point, kWh: a recipe's FuelEnergyCost over its IndustryPointCosts, copied at queue
+        /// time. 0 for everything else.
+        /// </summary>
+        [JsonProperty]
+        public double FuelPerPoint { get; internal set; }
+
+        static double FuelPerPointOf(IConstructableDesign design)
+            => design is ProcessedMaterial material && material.IndustryPointCosts > 0 && double.IsFinite(material.FuelEnergyCost)
+                ? Math.Max(0, material.FuelEnergyCost) / material.IndustryPointCosts
+                : 0;
 
         /// <summary>Build energy spent on this job so far, kWh, across every item built.</summary>
         [JsonProperty]
@@ -56,6 +69,7 @@ namespace Pulsar4X.Industry
             ProductionPointsLeft = design.IndustryPointCosts;
             ProductionPointsCost = design.IndustryPointCosts;
             EnergyPerPoint = PerPoint(design);
+            FuelPerPoint = FuelPerPointOf(design);
             NumberOrdered = 1;
         }
 
@@ -69,20 +83,21 @@ namespace Pulsar4X.Industry
             ProductionPointsLeft = design.IndustryPointCosts;
             ProductionPointsCost = design.IndustryPointCosts;
             EnergyPerPoint = PerPoint(design);
+            FuelPerPoint = FuelPerPointOf(design);
             NumberOrdered = 1;
         }
 
         /// <summary>
-        /// Stock order (civilian industry plan, slice 7): on a repeat job, the colony's stock level below which a
-        /// batch runs. While the colony stock of the item is at or above it, the job is <see cref="IndustryJobStatus.Idle"/>.
-        /// Null means a plain repeat job. Only an industry head being seated allows it; it is cleared when the head leaves.
+        /// Saves from before the "when stock drops below" stock order was removed (the warehouse sliders do that job now)
+        /// may hold its level and an idle status (4). The level is not read; an idle job goes back to the queue and runs
+        /// on as a plain repeat job.
         /// </summary>
-        [JsonProperty]
-        public long? StockThreshold { get; internal set; }
-
-        /// <summary>True from the moment a stock order starts a batch until that batch completes.</summary>
-        [JsonProperty]
-        internal bool StockBatchStarted { get; set; }
+        [OnDeserialized]
+        void DropOldStockOrder(StreamingContext context)
+        {
+            if (!Enum.IsDefined(Status))
+                Status = IndustryJobStatus.Queued;
+        }
 
         public Entity? InstallOn { get; set; } = null;
 
@@ -132,8 +147,8 @@ namespace Pulsar4X.Industry
                 TypeID = TypeID,
                 Status = IndustryJobStatus.Queued,
                 EnergyPerPoint = EnergyPerPoint,
+                FuelPerPoint = FuelPerPoint,
                 EnergyUsed = 0,
-                StockThreshold = StockThreshold,
                 StockRuleCargoId = StockRuleCargoId,
             };
             copy.ItemGuid = ItemGuid;

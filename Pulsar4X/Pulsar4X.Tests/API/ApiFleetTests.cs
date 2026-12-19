@@ -27,7 +27,7 @@ namespace Pulsar4X.Tests
             {
                 received.Clear(); // discard the initial connect push
 
-                await MessagePublisher.Instance.Publish(
+                await _game.Messages.Publish(
                     Message.Create(MessageTypes.FleetReorganized, factionId: session.FactionId));
 
                 Assert.That(received.Any(e => e.Type == GameEventType.FleetsChanged && e.Fleets != null), Is.True);
@@ -74,7 +74,7 @@ namespace Pulsar4X.Tests
             {
                 received.Clear(); // discard the initial connect push
 
-                await MessagePublisher.Instance.Publish(
+                await _game.Messages.Publish(
                     Message.Create(MessageTypes.OrdersChanged, factionId: session.FactionId));
 
                 Assert.That(received.Any(e => e.Type == GameEventType.FleetsChanged && e.Fleets != null), Is.True);

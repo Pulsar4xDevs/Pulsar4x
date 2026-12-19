@@ -83,7 +83,7 @@ public class CrewRulesTests
         Assert.That(CrewRules.AssignCaptainRefusal(noSlot), Is.EqualTo(CrewRules.AssignCaptainNoSlot));
 
         Assert.That(CrewRules.AutomatedShipNoOrders, Is.EqualTo(CrewText.AutomatedNoOrders));
-        Assert.That(CrewText.AutomatedNoOrders, Does.Contain("automated").IgnoreCase.And.Contain("follow the flagship"));
+        Assert.That(CrewText.AutomatedNoOrders, Does.Contain("automated").IgnoreCase.And.Contain("Flag Bridge"));
         Assert.That(CrewRules.SetFlagshipAutomated, Does.Contain("cannot be a flagship"));
     }
 

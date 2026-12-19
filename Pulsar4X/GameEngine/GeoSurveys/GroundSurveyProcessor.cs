@@ -155,7 +155,7 @@ public class GroundSurveyProcessor : IHotloopProcessor
 
     static void PublishCompleted(Entity body, int factionId, DateTime atDateTime, string text)
     {
-        EventManager.Instance.Publish(
+        body.Manager.Game.Events.Publish(
             Event.Create(
                 EventType.GeoSurveyCompleted,
                 atDateTime,

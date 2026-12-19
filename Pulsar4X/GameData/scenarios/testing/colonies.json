@@ -4,7 +4,6 @@
     "CollectionOperation": "Add",
     "Payload": {
       "UniqueID": "colony-earth",
-      "SeatIndustryHead": true,
       "StartingItems": [
         "ion-engine",
         "plasma-engine",

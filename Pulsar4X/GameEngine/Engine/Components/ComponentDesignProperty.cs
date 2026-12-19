@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -23,6 +24,21 @@ namespace Pulsar4X.Components
         public string Unit { get { return _templateSD.Units; } }
         public GuiHint GuiHint { get { return _templateSD.GuiHint; } }
         public string PairedPropertyName { get { return _templateSD.PairedPropertyName; } }
+
+        /// <summary>The template asks for a log-scale slider that snaps to the step.</summary>
+        public bool LogScale { get { return _templateSD.LogScale; } }
+
+        /// <summary>Which way a change of this value is an improvement, from the template; Unset when it does not say.</summary>
+        public BetterWhen Better { get { return _templateSD.Better; } }
+
+        /// <summary>The partner of a linked pair of inputs (volume and radius), or null.</summary>
+        public string LinkedPropertyName { get { return _templateSD.LinkedPropertyName; } }
+
+        /// <summary>
+        /// True while this property of a linked pair follows its partner (the partner is the input). A derived one
+        /// is not saved as an input: replaying the partner gives it back.
+        /// </summary>
+        public bool IsLinkDerived { get; private set; }
         public bool IsEnabled {
             get
             {
@@ -52,6 +68,7 @@ namespace Pulsar4X.Components
             {
                 Formula = new ChainedExpression(_templateSD.PropertyFormula, this, factionDataStore, factionTech);
             }
+            IsLinkDerived = !string.IsNullOrEmpty(_templateSD.LinkedFormula) && _templateSD.PropertyFormula == _templateSD.LinkedFormula;
 
             if (!string.IsNullOrEmpty(_templateSD.DescriptionFormula ))
             {
@@ -100,6 +117,11 @@ namespace Pulsar4X.Components
             }
             if (!string.IsNullOrEmpty(_templateSD.MaxRangeFormula))
                 MaxRangeFormula = new ChainedExpression(_templateSD.MaxRangeFormula, this, factionDataStore, factionTech);
+            if (!string.IsNullOrEmpty(_templateSD.GapMinFormula) && !string.IsNullOrEmpty(_templateSD.GapMaxFormula))
+            {
+                GapMinFormula = new ChainedExpression(_templateSD.GapMinFormula, this, factionDataStore, factionTech);
+                GapMaxFormula = new ChainedExpression(_templateSD.GapMaxFormula, this, factionDataStore, factionTech);
+            }
             if (_templateSD.AttributeType != null)
             {
                 AttributeType = Type.GetType(_templateSD.AttributeType);
@@ -121,8 +143,8 @@ namespace Pulsar4X.Components
                 //don't allow a value less than 0
                 if (MinValue < 0)
                     MinValue = 0;
-                //Dont set a max value above the max length of the enum list.
-                MaxValue = Math.Min(MaxValue , Enum.GetNames(EnumType).Length);
+                //Dont set a max value above the enum's largest value.
+                MaxValue = Math.Min(MaxValue, Enum.GetValues(EnumType).Cast<object>().Max(v => Convert.ToInt32(v)));
 
                 ListSelection = (int)Value - (int)MinValue;
                 //string[] names = Enum.GetNames(EnumType);
@@ -219,8 +241,27 @@ namespace Pulsar4X.Components
                 else if (input > MaxValue)
                     input = MaxValue;
             }
+            // One of a linked pair becomes the input: it stops following its partner (the stale dependency
+            // would make the two formulas update each other forever) and the partner follows it.
+            ComponentDesignProperty? partner = null;
+            if (!string.IsNullOrEmpty(LinkedPropertyName))
+                ParentComponent.ComponentDesignProperties.TryGetValue(LinkedPropertyName, out partner);
+            if (partner != null)
+                partner.Formula.DependantExpressions.Remove(Formula);
+
             Formula.ReplaceExpression(input.ToString(_toStringCulture));    //prevents it being reset to the default value on Evaluate;
             Formula.Evaluate();                                             //force dependants to recalc.
+
+            if (partner != null)
+            {
+                IsLinkDerived = false;
+                if (!partner.IsLinkDerived)
+                {
+                    partner.Formula.ReplaceExpression(partner._templateSD.LinkedFormula);
+                    partner.IsLinkDerived = true;
+                    partner.Formula.Evaluate();
+                }
+            }
             ParentComponent.SetAttributes();
         }
 
@@ -331,6 +372,23 @@ namespace Pulsar4X.Components
             if (MaxRangeFormula == null) return;
             MaxRangeFormula.Evaluate();
             MaxRangeValue = MaxRangeFormula.DResult;
+        }
+
+        /// <summary>
+        /// For GuiSelectionMinMaxRange: the uncovered stretch of the track (see <see cref="RangeGap"/>). No gap
+        /// while GapMaxValue is not above GapMinValue.
+        /// </summary>
+        public double GapMinValue = 0;
+        public double GapMaxValue = 0;
+        internal ChainedExpression GapMinFormula { get; set; }
+        internal ChainedExpression GapMaxFormula { get; set; }
+        public void SetGap()
+        {
+            if (GapMinFormula == null || GapMaxFormula == null) return;
+            GapMinFormula.Evaluate();
+            GapMaxFormula.Evaluate();
+            GapMinValue = GapMinFormula.DResult;
+            GapMaxValue = GapMaxFormula.DResult;
         }
 
         internal object[] AtbConstrArgs { get; set; }

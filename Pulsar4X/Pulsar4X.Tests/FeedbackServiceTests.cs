@@ -581,6 +581,7 @@ public class FeedbackServiceTests
         public void SetGameMasterMode(bool enabled) => throw new NotSupportedException();
         public GameRules? GetGameRules() => null;
         public void ApplyGameRules(GameRules rules) { }
+        public System.Threading.Tasks.Task<string>? AutoTuneDamageEngine() => null;
     }
 
     static (FakeLifecycle Life, FeedbackGame Game, Func<int> Resumes) GameWithClock(bool running, bool fail = false)
@@ -655,6 +656,7 @@ public class FeedbackServiceTests
         public IReadOnlyList<CommanderSnapshot> Commanders => Array.Empty<CommanderSnapshot>();
         public IReadOnlyList<FactionStanceRow> Stances => Array.Empty<FactionStanceRow>();
         public IReadOnlyList<LogEvent> EventLog => Array.Empty<LogEvent>();
+        public CommsSnapshot Comms => CommsSnapshot.Empty;
     }
 
     /// <summary>The engine side of the client: Start/Pause drive the fake lifecycle's clock, like the in-process adapter.</summary>
@@ -690,6 +692,7 @@ public class FeedbackServiceTests
         public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
         public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
+        public ShipMapModel? GetShipModel(int shipId) => null;
         public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Update() { }
         public event Action<GameEventEnvelope>? EventReceived { add { } remove { } }

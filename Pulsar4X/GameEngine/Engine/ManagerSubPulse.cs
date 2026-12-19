@@ -114,6 +114,13 @@ namespace Pulsar4X.Engine
         }
 
         /// <summary>
+        /// True while the hotloop processors of a sub-step run. Some of them have not yet moved their entities to the
+        /// sub-step (the orbit and movement passes run after the weapons and guidance passes), so a PositionDB read now
+        /// can be a pass old. The instance processors that follow see every position at the sub-step.
+        /// </summary>
+        internal bool HotloopsRunning => IsProcessing && !_instanceProcessorsRunning;
+
+        /// <summary>
         /// constructor for json
         /// </summary>
         [JsonConstructor]
@@ -182,6 +189,35 @@ namespace Pulsar4X.Engine
             {
                 _instanceProcessorsQueue.Add(nextDateTime, (actionProcessor, entity));
             }
+        }
+
+        /// <summary>True when <paramref name="actionProcessor"/> is already queued for <paramref name="entity"/>.</summary>
+        internal bool HasEntityInterupt(string actionProcessor, Entity entity)
+        {
+            lock (_lock)
+            {
+                foreach (var qi in _instanceProcessorsQueue)
+                {
+                    if (qi.Item.Item1 == actionProcessor && qi.Item.Item2 == entity)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Queues <paramref name="actionProcessor"/> for <paramref name="entity"/> at the first time it can still run,
+        /// unless one is already queued for it. While the instance processors run, the current sub-step is already
+        /// split off (<see cref="AddEntityInterupt"/> would drop it), so it goes one second later.
+        /// </summary>
+        internal void AddEntityInteruptOnce(string actionProcessor, Entity entity)
+        {
+            if (HasEntityInterupt(actionProcessor, entity))
+                return;
+            var at = NextSafeInterruptTime;
+            if (_instanceProcessorsRunning)
+                at = at.AddSeconds(1);
+            AddEntityInterupt(at, actionProcessor, entity);
         }
 
         /// <summary>
@@ -431,7 +467,9 @@ namespace Pulsar4X.Engine
                     else
                     {
                         var baseFrequency = proc.RunFrequency;
-                        var scaledFrequency = TimeSpan.FromTicks((long)(baseFrequency.Ticks * FrequencyMultiplier));
+                        // Combat passes keep their one-second cadence in a Background system (see IFullRateHotloopProcessor).
+                        double multiplier = proc is IFullRateHotloopProcessor ? 1.0 : FrequencyMultiplier;
+                        var scaledFrequency = TimeSpan.FromTicks((long)(baseFrequency.Ticks * multiplier));
                         HotLoopProcessorsNextRun[type] = _subStepDateTime + scaledFrequency;
                     }
                 }

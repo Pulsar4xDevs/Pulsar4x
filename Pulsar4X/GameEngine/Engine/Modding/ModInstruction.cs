@@ -22,7 +22,6 @@ namespace Pulsar4X.Modding
             Tech,
             TechCategory,
             Theme,
-            DamageResistance,
             PartMat,
             Species,
             System,
@@ -35,6 +34,7 @@ namespace Pulsar4X.Modding
             BootstrapDefaults,
             NpcCompanyKit,
             NpcCompanySettings,
+            AsteroidInterior,
         }
         public enum OperationType { Default, Remove }
         public enum CollectionOperationType { Add, Remove, Overwrite }
@@ -106,9 +106,6 @@ namespace Pulsar4X.Modding
                 case ModInstruction.DataType.Theme:
                     instruction.Data = jObject["Payload"].ToObject<ThemeBlueprint>();
                     break;
-                case ModInstruction.DataType.DamageResistance:
-                    instruction.Data = jObject["Payload"].ToObject<DamageResistBlueprint>();
-                    break;
                 case ModInstruction.DataType.PartMat:
                     instruction.Data = jObject["Payload"].ToObject<ParticleMaterialBlueprint>();
                     break;
@@ -144,6 +141,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.NpcCompanySettings:
                     instruction.Data = jObject["Payload"].ToObject<NpcCompanySettingsBlueprint>();
+                    break;
+                case ModInstruction.DataType.AsteroidInterior:
+                    instruction.Data = jObject["Payload"].ToObject<AsteroidInteriorBlueprint>();
                     break;
                 default:
                     // Left null for the loader to report with the mod and file it is reading.

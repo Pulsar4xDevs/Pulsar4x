@@ -256,21 +256,22 @@ namespace Pulsar4X.Engine
         }
 
         /// <summary>
-        /// Tops up both id blocks from the game-wide counters. Called on the main thread for every active system, in
-        /// system order, before a step runs, in threaded and single-threaded mode alike, so both modes hand out the same ids.
+        /// Tops up both id blocks from this system's game's counters (<see cref="Game.Ids"/>). Called on the main thread
+        /// for every active system, in system order, before a step runs, in threaded and single-threaded mode alike, so
+        /// both modes hand out the same ids.
         /// </summary>
         internal void TopUpIdBlocks()
         {
             if (_entityIdEnd - _entityIdNext < IdBlockLowWater)
             {
-                int start = EntityIDGenerator.ReserveBlock(IdBlockSize);
+                int start = Game.Ids.ReserveEntityBlock(IdBlockSize);
                 _entityIdNext = start;
                 _entityIdEnd = start + IdBlockSize;
                 _reservedEntityIdBlocks.Add((start, _entityIdEnd));
             }
             if (_cargoIdEnd - _cargoIdNext < IdBlockLowWater)
             {
-                _cargoIdNext = Game.ReserveCargoIdBlock(IdBlockSize);
+                _cargoIdNext = Game.Ids.ReserveCargoBlock(IdBlockSize);
                 _cargoIdEnd = _cargoIdNext + IdBlockSize;
             }
         }
@@ -469,7 +470,10 @@ namespace Pulsar4X.Engine
         /// </summary>
         private void PublishObserved(Message message)
         {
-            Task task = MessagePublisher.Instance.Publish(message);
+            // A manager not yet initialized into a game has nobody listening.
+            if (Game == null)
+                return;
+            Task task = Game.Messages.Publish(message);
             if (task.IsCompletedSuccessfully)
                 return;
             if (task.IsFaulted)
@@ -485,6 +489,9 @@ namespace Pulsar4X.Engine
 
         public void AddEntity(Entity entity, IEnumerable<BaseDataBlob>? dataBlobs = null)
         {
+            // An entity made outside any scope takes its id from this manager's game.
+            if (Game != null)
+                entity.TakeIdFrom(Game);
             if (_entities.ContainsKey(entity.Id))
                 throw new ArgumentException($"Entity with ID {entity.Id} already exists");
             // An id used by another entity anywhere in this game is a duplicate too (two id counters out of step). The
@@ -990,6 +997,10 @@ namespace Pulsar4X.Engine
             return _entities[_datablobStores[type].Keys.First()];
         }
 
+        /// <summary>True when <paramref name="factionId"/> has a sensor contact on <paramref name="entityId"/> here. Unlike <see cref="GetSensorContacts"/>, adds nothing.</summary>
+        internal bool HasSensorContact(int factionId, int entityId)
+            => _factionSensorContacts.TryGetValue(factionId, out var contacts) && contacts.SensorContactExists(entityId);
+
         public SystemSensorContacts GetSensorContacts(int factionId)
         {
             if (!_factionSensorContacts.ContainsKey(factionId))
@@ -1139,9 +1150,51 @@ namespace Pulsar4X.Engine
             if (entityFilter.HasFlag(EntityFilter.Hostile)
                 && entity.FactionOwnerID != factionId
                 && entity.FactionOwnerID != Game.NeutralFactionId
-                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId)))
+                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId) || ShotVisible(entity, factionId)))
                 return true;
             return false;
+        }
+
+        /// <summary>
+        /// Kinetic salvos and beams have no sensor profile, so they never become sensor contacts. A faction sees one
+        /// when it is aimed at one of the faction's own entities, or when the faction sees whoever fired it (its own,
+        /// a sensor contact, or granted positions). Missiles are not covered: a faction sees a missile only through
+        /// a sensor contact on it (<see cref="Pulsar4X.Sensors.MissileContacts"/>), like any other entity.
+        /// </summary>
+        public bool ShotVisible(Entity entity, int factionId)
+        {
+            int firedBy, targetId;
+            if (entity.TryGetDataBlob<Pulsar4X.Weapons.KineticSalvoDB>(out var salvo))
+            {
+                firedBy = salvo.FiredBy;
+                targetId = salvo.TargetEntity?.Id ?? -1;
+            }
+            else if (entity.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam))
+            {
+                firedBy = beam.FiredBy;
+                targetId = beam.TargetEntity?.Id ?? -1;
+            }
+            else
+                return false;
+
+            if (targetId >= 0 && TryGetEntityById(targetId, out var target) && target.FactionOwnerID == factionId)
+                return true;
+            if (firedBy < 0 || !TryGetEntityById(firedBy, out var firer) || !firer.IsValid)
+                return false;
+            if (firer.FactionOwnerID == factionId)
+                return true;
+            return firer.FactionOwnerID != Game.NeutralFactionId
+                && (EvaluateSensorContact(firer, factionId) || GrantedByOwner(firer, factionId));
+        }
+
+        /// <summary>
+        /// Tells <paramref name="factionId"/>'s clients that it gained (<see cref="MessageTypes.EntityRevealed"/>) or lost
+        /// (<see cref="MessageTypes.EntityHidden"/>) its contact on <paramref name="entityId"/>, so the map adds or drops it
+        /// at once.
+        /// </summary>
+        internal void PublishContactChange(int factionId, int entityId, bool gained)
+        {
+            PublishObserved(Message.Create(gained ? MessageTypes.EntityRevealed : MessageTypes.EntityHidden, entityId, ManagerID, factionId));
         }
 
         /// <summary>The owner has opened this ship or colony to the viewer. One direction is enough.</summary>

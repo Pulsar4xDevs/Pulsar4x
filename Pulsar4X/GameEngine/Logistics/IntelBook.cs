@@ -528,7 +528,7 @@ public static class IntelBook
             minerals.GrantFactionAccess(info.FactionMask);
         }
 
-        EventManager.Instance.Publish(
+        game.Events.Publish(
             Event.Create(
                 EventType.GeoSurveyCompleted,
                 at,

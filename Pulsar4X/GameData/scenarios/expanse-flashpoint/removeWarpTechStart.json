@@ -1,0 +1,11 @@
+[
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-earth" } },
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-luna-concord" } },
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-mars-outpost" } },
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-ceres-depot" } },
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-earth-amc" } },
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-earth-spc" } },
+  { "Type": "Colony", "Operation": "Remove", "Payload": { "UniqueID": "colony-earth-ecn" } },
+  { "Type": "Faction", "Operation": "Remove", "Payload": { "UniqueID": "faction-strata-survey" } },
+  { "Type": "Faction", "Operation": "Remove", "Payload": { "UniqueID": "faction-lode-mining" } }
+]

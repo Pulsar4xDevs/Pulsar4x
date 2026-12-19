@@ -366,7 +366,7 @@ namespace Pulsar4X.Client
                 _progradeDV += 1;
                 changes = true;
             }ImGui.SameLine();
-            if (ImGui.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
+            if (DotSlider.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
             {
                 changes = true;
             }
@@ -381,7 +381,7 @@ namespace Pulsar4X.Client
                 _radialDV += 1;
                 changes = true;
             } ImGui.SameLine();
-            if (ImGui.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
+            if (DotSlider.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
             {
                 changes = true;
             }
@@ -447,7 +447,7 @@ namespace Pulsar4X.Client
                 _progradeDV += 1;
                 changes = true;
             }ImGui.SameLine();
-            if (ImGui.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
+            if (DotSlider.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
             {
                 changes = true;
             }
@@ -462,7 +462,7 @@ namespace Pulsar4X.Client
                 _radialDV += 1;
                 changes = true;
             } ImGui.SameLine();
-            if (ImGui.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
+            if (DotSlider.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
             {
                 changes = true;
             }
@@ -560,7 +560,7 @@ namespace Pulsar4X.Client
             TargetBodyCombo(ChildrenOf(system, soiParent.Id), ref _selectedSiblingId);
 
             //TODO this should be radius from orbiting body not major axies.
-            ImGui.SliderFloat("Target SemiMajorAxis", ref _targetSMA, smaMin, smaMax);
+            DotSlider.SliderFloat("Target SemiMajorAxis", ref _targetSMA, smaMin, smaMax);
             _manuvers = OrbitalMath.Hohmann2(currentKE.StandardGravParameter, mySMA, _targetSMA);
 
             double totalManuverDV = 0;
@@ -648,12 +648,12 @@ namespace Pulsar4X.Client
             if (_porkCeiling <= 0)
                 _porkCeiling = (float)thrust.DeltaVMps;
 
-            ImGui.SliderFloat("Departure span (days)", ref _porkDepartDays, 1f, 2000f, "%.1f");
-            ImGui.SliderFloat("TOF min (days)", ref _porkTofMinDays, 0.05f, 2000f, "%.2f");
-            ImGui.SliderFloat("TOF max (days)", ref _porkTofMaxDays, 0.05f, 2000f, "%.2f");
-            ImGui.SliderInt("Grid size", ref _porkSteps, 8, 120);
+            DotSlider.SliderFloat("Departure span (days)", ref _porkDepartDays, 1f, 2000f, "%.1f");
+            DotSlider.SliderFloat("TOF min (days)", ref _porkTofMinDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderFloat("TOF max (days)", ref _porkTofMaxDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderInt("Grid size", ref _porkSteps, 8, 120);
             float ceilMax = Math.Max(1000f, Math.Max(_porkCeiling, (float)thrust.DeltaVMps * 2f));
-            ImGui.SliderFloat("Δv ceiling", ref _porkCeiling, 0f, ceilMax, "%.0f m/s");
+            DotSlider.SliderFloat("Δv ceiling", ref _porkCeiling, 0f, ceilMax, "%.0f m/s");
             ImGui.Checkbox("Prograde", ref _porkPrograde);
 
             (Vector3 pos, Vector3 vel) park = PorkchopPanel.KeplerState(currentKE, _uiState.PrimarySystemDateTime);
@@ -817,12 +817,12 @@ namespace Pulsar4X.Client
             if (_porkCeiling <= 0)
                 _porkCeiling = (float)thrust.DeltaVMps;
 
-            ImGui.SliderFloat("Departure span (days)", ref _porkDepartDays, 1f, 2000f, "%.1f");
-            ImGui.SliderFloat("TOF min (days)", ref _porkTofMinDays, 0.05f, 2000f, "%.2f");
-            ImGui.SliderFloat("TOF max (days)", ref _porkTofMaxDays, 0.05f, 2000f, "%.2f");
-            ImGui.SliderInt("Grid size", ref _porkSteps, 8, 120);
+            DotSlider.SliderFloat("Departure span (days)", ref _porkDepartDays, 1f, 2000f, "%.1f");
+            DotSlider.SliderFloat("TOF min (days)", ref _porkTofMinDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderFloat("TOF max (days)", ref _porkTofMaxDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderInt("Grid size", ref _porkSteps, 8, 120);
             float ceilMax = Math.Max(1000f, Math.Max(_porkCeiling, (float)thrust.DeltaVMps * 2f));
-            ImGui.SliderFloat("Δv ceiling", ref _porkCeiling, 0f, ceilMax, "%.0f m/s");
+            DotSlider.SliderFloat("Δv ceiling", ref _porkCeiling, 0f, ceilMax, "%.0f m/s");
             ImGui.Checkbox("Prograde", ref _porkPrograde);
 
             bool computing = _pork.Scanning;

@@ -40,8 +40,6 @@ public class SaveRoundTripTests
         Assert.That(steelType, Is.Not.Empty);
 
         string json = Game.Save(game);
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
 
         var loaded = Game.Load(json);
         var after = TakeSnapshot(loaded);
@@ -91,8 +89,6 @@ public class SaveRoundTripTests
         int colonyId = colony.Id;
 
         string json = Game.Save(game);
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
 
         var loadedSol = loaded.Systems.Single(s => s.ID == "system-sol");
@@ -111,8 +107,6 @@ public class SaveRoundTripTests
 
         string json = Game.Save(game);
         Assert.That(json, Does.Contain("\"LaunchFuelId\""));
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
         var loadedColony = SolEntity(loaded, colonyId);
         Assert.That(loadedColony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values.Single().LaunchFuel, Is.EqualTo("methalox"));
@@ -120,8 +114,6 @@ public class SaveRoundTripTests
         // A save from before the launch fuel choice has no LaunchFuelId on pads or designs.
         string old = System.Text.RegularExpressions.Regex.Replace(json, @",\s*""LaunchFuelId""\s*:\s*(""[^""]*""|null)", "");
         Assert.That(old, Does.Not.Contain("LaunchFuelId"));
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var oldLoaded = Game.Load(old);
         var oldPad = SolEntity(oldLoaded, colonyId).GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values.Single();
         Assert.That(oldPad.LaunchFuelId, Is.Null);
@@ -167,15 +159,16 @@ public class SaveRoundTripTests
     {
         var game = BuildEarth();
         string json = Game.Save(game);
-        Game.EntityIDCounter = 7;
-        EntityIDGenerator.NextId = 11;
+        game.EntityIDCounter = 7;
+        game.NextEntityID = 11;
 
         var ex = Assert.Throws<InvalidOperationException>(() =>
             Game.Load(json, _ => throw new InvalidOperationException("rejected")));
 
         Assert.That(ex!.Message, Is.EqualTo("rejected"));
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(7));
-        Assert.That(EntityIDGenerator.NextId, Is.EqualTo(11));
+        Assert.That(game.EntityIDCounter, Is.EqualTo(7), "a rejected load leaves the held game's counters alone");
+        Assert.That(game.NextEntityID, Is.EqualTo(11));
+        Assert.That(Game.Current, Is.SameAs(game), "and the held game stays the current one on this thread");
     }
 
     [Test]
@@ -246,8 +239,8 @@ public class SaveRoundTripTests
         {
             GlobalDate = game.TimePulse.GameGlobalDateTime,
             LocalHumanFactionId = game.LocalHumanFactionId,
-            EntityIdCounter = Game.EntityIDCounter,
-            NextEntityId = EntityIDGenerator.NextId,
+            EntityIdCounter = game.EntityIDCounter,
+            NextEntityId = game.NextEntityID,
             MinerUnitsPerDay = MinerUnits(game),
         };
 

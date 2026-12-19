@@ -301,6 +301,10 @@ namespace Pulsar4X.Engine.Api
                         if (Body<ColonyBody>(f) is { } pi)
                             Respond(f.Id, server.GetPriceIntel(_session, pi.ColonyId));
                         break;
+                    case WireOp.ShipModel:
+                        if (Body<ShipBody>(f) is { } sm)
+                            Respond(f.Id, server.GetShipModel(_session, sm.ShipId));
+                        break;
                     case WireOp.TransferWindows:
                         if (Body<TransferBody>(f) is { } tw)
                             Respond(f.Id, server.PreviewTransferWindows(_session, tw.SystemId, tw.OriginBodyId));

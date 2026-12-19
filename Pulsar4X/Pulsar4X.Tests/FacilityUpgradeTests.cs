@@ -47,6 +47,36 @@ public class FacilityUpgradeTests
     }
 
     [Test]
+    public void UpgradeTarget_ListsOnlyTheStatsThatDiffer()
+    {
+        var world = NewSystem();
+        world.Info.Data.Unlock("iron");
+        var colony = Colony(world, pointsPerDay: 10);
+        var current = Facility(world, "Factory Mk1", "test-factory", rate: 10, siteOnly: true);
+        var better = Facility(world, "Factory Mk2", "test-factory", rate: 30, siteOnly: true);
+        var same = Facility(world, "Factory Mk1 copy", "test-factory", rate: 10, siteOnly: true);
+        better.MassPerUnit = 6_000_000;
+        current.ResourceCosts["iron"] = 50;
+        better.ResourceCosts["iron"] = 40;
+        same.ResourceCosts["iron"] = 50;
+        current.DisplayProperties["Heat"] = 2;
+        better.DisplayProperties["Heat"] = 3;
+        same.DisplayProperties["Heat"] = 2;
+        string lineId = Install(colony, current);
+
+        var targets = Line(colony, lineId).UpgradeTargets;
+        var changes = targets.Single(t => t.DesignId == better.UniqueID).Changes;
+        Assert.That(changes.Select(c => (c.Name, c.Old, c.New, c.BetterDirection)), Is.EquivalentTo(new[]
+        {
+            ("Mass", 5_000_000d, 6_000_000d, -1),
+            (world.Info.Data.GetName(Rate) + " rate", 10d, 30d, 1),
+            (world.Info.Data.GetName("iron"), 50d, 40d, -1),
+            ("Heat", 2d, 3d, 0),
+        }));
+        Assert.That(targets.Single(t => t.DesignId == same.UniqueID).Changes, Is.Empty);
+    }
+
+    [Test]
     public void Eligibility_ListsOnlyOtherDesignsOfTheSameTemplate()
     {
         var world = NewSystem();
@@ -386,6 +416,43 @@ public class FacilityUpgradeTests
         Assert.That(industry.ProductionLines.Keys, Is.EqualTo(new[] { lineId }));
         Assert.That(industry.ProductionLines[lineId].Name, Is.EqualTo("Factory Mk1"));
         Assert.That(industry.ProductionLines[lineId].Jobs.Single(), Is.SameAs(widgetJob));
+    }
+
+    /// <summary>Backlog 32: an upgrade to an obsolete design is flagged and refused; one queued before the
+    /// design went obsolete still finishes.</summary>
+    [Test]
+    public void ObsoleteTarget_IsFlaggedAndRefused_AQueuedUpgradeStillFinishes()
+    {
+        var world = NewSystem();
+        var colony = Colony(world, pointsPerDay: 1000);
+        var current = Facility(world, "Factory Mk1", "test-factory", rate: 10, siteOnly: true);
+        var better = Facility(world, "Factory Mk2", "test-factory", rate: 30, siteOnly: true);
+        current.MassPerUnit = 0;
+        better.MassPerUnit = 0;
+        current.ResourceCosts = new Dictionary<string, long> { ["iron"] = 4 };
+        better.ResourceCosts = new Dictionary<string, long> { ["iron"] = 4 };
+        string lineId = Install(colony, current);
+        StockIron(world, colony, 1000);
+        var command = new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID);
+
+        better.IsObsolete = true;
+        var target = Line(colony, lineId).UpgradeTargets.Single();
+        Assert.That(target.IsObsolete, Is.True);
+        Assert.That(target.Reason, Is.EqualTo(ObsoleteDesigns.Refusal));
+        var refused = Translate(world, colony, command);
+        Assert.That(refused.Accepted, Is.False);
+        Assert.That(refused.RejectionReason, Is.EqualTo(ObsoleteDesigns.Refusal));
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+
+        better.IsObsolete = false;
+        Assert.That(Line(colony, lineId).UpgradeTargets.Single().IsObsolete, Is.False);
+        var queued = Translate(world, colony, command);
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+
+        better.IsObsolete = true;
+        new LocalConstructionProcessor().ProcessEntity(colony, 0);
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
     }
 
     static CommandResult Translate(World world, Entity colony, GameCommand command)

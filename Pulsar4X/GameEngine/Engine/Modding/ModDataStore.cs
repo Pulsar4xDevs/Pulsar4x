@@ -7,6 +7,13 @@ namespace Pulsar4X.Modding
 {
     public class ModDataStore
     {
+        /// <summary>
+        /// The cargoable ids this store's minerals and materials took while <see cref="ModLoader"/> read them. Not a
+        /// game's: a game made from this store starts its own cargoable count after them. Not saved.
+        /// </summary>
+        [Newtonsoft.Json.JsonIgnore]
+        internal Pulsar4X.Engine.IdCounters Ids { get; } = new();
+
         public List<ModManifest> ModManifests { get; set; } = new ();
         public Dictionary<string, ArmorBlueprint> Armor { get; set; } = new ();
         public Dictionary<string, GasBlueprint> AtmosphericGas { get; set; } = new ();
@@ -21,7 +28,6 @@ namespace Pulsar4X.Modding
         public Dictionary<string, ThemeBlueprint> Themes { get; set; } = new ();
         
         //TODO remove this for new ParticleMaterial
-        public Dictionary<string, DamageResistBlueprint> DamageResists { get; set; } = new();
 
         public Dictionary<string, ParticleMaterialBlueprint> ParticleMaterials { get; set; } = new ();
         
@@ -36,6 +42,8 @@ namespace Pulsar4X.Modding
         public Dictionary<string, BootstrapDefaultsBlueprint> BootstrapDefaults { get; set; } = new ();
         public Dictionary<string, NpcCompanyKitBlueprint> NpcCompanyKits { get; set; } = new ();
         public Dictionary<string, NpcCompanySettingsBlueprint> NpcCompanySettings { get; set; } = new ();
+        /// <summary>The splitting doom asteroid's interior, fracture and tracking data (basemod asteroidInterior.json).</summary>
+        public Dictionary<string, AsteroidInteriorBlueprint> AsteroidInteriors { get; set; } = new ();
 
         /// <summary>Namespace of the scenario applied on top of the mods, if any. Null on
         /// stores that loaded no scenario and on saves from before this field existed.</summary>

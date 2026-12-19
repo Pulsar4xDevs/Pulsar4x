@@ -27,14 +27,17 @@ public sealed class BootstrapOrderList
 
     public IReadOnlyList<BootstrapOrderEntry> Entries => _entries;
 
-    /// <summary>The mod's default list, in its order. Designs the faction cannot crate are already dropped.</summary>
+    /// <summary>
+    /// The mod's default list, in its order. Designs the faction cannot crate are already dropped, and so are
+    /// designs the faction marked obsolete (docs/plans/obsolete-designs.md).
+    /// </summary>
     public static BootstrapOrderList FromDefaults(ComponentDesignsSnapshot designs)
     {
         var list = new BootstrapOrderList();
         foreach (var line in designs.BootstrapDefaults)
         {
             var design = designs.Designs.FirstOrDefault(d => d.Id == line.DesignId);
-            if (design != null && design.IsCrate)
+            if (design != null && design.IsCrate && !design.IsObsolete)
                 list.Add(design.Id, design.Name, line.Count);
         }
         return list;

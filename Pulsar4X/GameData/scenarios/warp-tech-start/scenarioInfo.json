@@ -10,7 +10,8 @@
   ],
   "IncludedSystems": [
     "Pulsar4x.System.AlphaCentauri",
-    "Pulsar4x.System.Sol"
+    "Pulsar4x.System.Sol",
+    "Pulsar4x.System.Canopus"
   ],
   "DataFiles": [
     "bootstrapDefaults.json",
@@ -32,6 +33,12 @@
     "MaxSystems": 200,
     "EleStart": true,
     "FactionName": "United Earth Corp",
-    "FactionAbbreviation": "UEC"
+    "FactionAbbreviation": "UEC",
+    "DoomAsteroidDiameterM": 5500,
+    "DoomAsteroidMaterial": "rock",
+    "DoomAsteroidSpeedMs": 17000,
+    "DoomAsteroidAngleDeg": 45,
+    "ThrumbroodJumps": 3,
+    "ThrumbroodLarvae": 3
   }
 }

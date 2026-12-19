@@ -37,7 +37,7 @@ namespace Pulsar4X.Tests
         private void Trigger(HaltTrigger t) => _game.TimePolicy = _game.TimePolicy with { Trigger = t };
 
         private void Halt(int faction)
-            => EventManager.Instance.Publish(Event.Create(EventType.WarpExited, _game.TimePulse.GameGlobalDateTime, Secret, faction));
+            => _game.Events.Publish(Event.Create(EventType.WarpExited, _game.TimePulse.GameGlobalDateTime, Secret, faction));
 
         private bool Stopped(int faction) => _game.TimePulse.GetPauseReason(faction) != null;
 

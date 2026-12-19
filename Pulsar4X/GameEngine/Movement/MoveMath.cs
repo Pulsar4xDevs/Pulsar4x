@@ -124,7 +124,12 @@ public static class MoveMath
         {
             case PositionDB.MoveTypes.None:
             {
-                pos = position.AbsolutePosition2;
+                // A colony: its body's place then, plus its site as the body has turned by then (map-zoom item 9).
+                if (ColonySites.RelativePositionAt(entity, atDateTime) is { } site && entity.GetDataBlob<ColonyInfoDB>().PlanetEntity is { } body
+                    && body.HasDataBlob<PositionDB>())
+                    pos = GetAbsoluteFuturePosition(body, atDateTime) + (Vector2)site;
+                else
+                    pos = position.AbsolutePosition2;
                 break;
             }
             case PositionDB.MoveTypes.Orbit:
@@ -193,7 +198,7 @@ public static class MoveMath
         {
             case PositionDB.MoveTypes.None:
             {
-                pos = position.RelativePosition2;
+                pos = ColonySites.RelativePositionAt(entity, atDateTime) is { } site ? (Vector2)site : position.RelativePosition2;
                 break;
             }
             case PositionDB.MoveTypes.Orbit:
@@ -283,10 +288,16 @@ public static class MoveMath
             NewtonSimpleProcessor.GetRelativeState(entity, datetime);
         }
 
+        if (entity.HasDataBlob<ColonyInfoDB>() && Pulsar4X.Colonies.ColonySites.RelativePositionAt(entity, datetime) is { } site)
+        {
+            // The site as the body has turned now, moving with the ground about the body's pole (map-zoom item 9).
+            return (site, Pulsar4X.Colonies.ColonySites.GroundVelocity(entity.GetDataBlob<ColonyInfoDB>().PlanetEntity, site));
+        }
         if (entity.HasDataBlob<ColonyInfoDB>())
         {
             var daylen = entity.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<SystemBodyInfoDB>().LengthOfDay.TotalSeconds;
-            var radius = pos.Length();
+            // The ground turns about the system's Z axis: a colony at a latitude circles at its distance from that axis.
+            var radius = Math.Sqrt(pos.X * pos.X + pos.Y * pos.Y);
             var d = 2 * Math.PI * radius;
             double speed = 0;
             if(daylen !=0)

@@ -13,9 +13,9 @@ namespace Pulsar4X.Industry
 {
     public static class MiningHelper
     {
-        public const string CrustMiningTechId = "tech-crust-mining";
-        public const string MantleMiningTechId = "tech-mantle-mining";
-        public const string SeabedMiningTechId = "tech-seabed-mining";
+        public const string CrustMiningTechId = CoreIds.CrustMiningTech;
+        public const string MantleMiningTechId = CoreIds.MantleMiningTech;
+        public const string SeabedMiningTechId = CoreIds.SeabedMiningTech;
 
         public static string MiningTechId(DepositLayer layer) => layer switch
         {
@@ -23,6 +23,44 @@ namespace Pulsar4X.Industry
             DepositLayer.Seabed => SeabedMiningTechId,
             _ => CrustMiningTechId,
         };
+
+        public const string BulkOreTechId = CoreIds.BulkOreTech;
+        public const string BaseMetalsTechId = CoreIds.BaseMetalsTech;
+        public const string StrategicMineralsTechId = CoreIds.StrategicMineralsTech;
+
+        /// <summary>
+        /// The mineral group techs (mining rework 3.3D) and the mineral UniqueIDs each one speeds up. Each tech's
+        /// DataFormula is the multiplier on its minerals' colony mine rates, applied at run time like the layer techs.
+        /// </summary>
+        public static IReadOnlyDictionary<string, string[]> MineralGroups { get; } = new Dictionary<string, string[]>
+        {
+            [BulkOreTechId] = new[] { "iron", "aluminium", "silicon", "graphite", "hydrocarbons", "water", "regolith" },
+            [BaseMetalsTechId] = new[] { "copper", "nickel", "chromium", "tungsten", "titanium", "lithium", "cobalt" },
+            [StrategicMineralsTechId] = new[] { "fissionables", "rare-earth-elements" },
+        };
+
+        /// <summary>
+        /// Mine rate multipliers from the faction's mineral group techs, keyed by mineral id (int). A mineral with no
+        /// researched group tech is absent (multiplier 1). On top of Mining Production, which is in the design.
+        /// </summary>
+        public static Dictionary<int, double> GroupMultipliers(FactionInfoDB? faction, Game? game)
+        {
+            var multipliers = new Dictionary<int, double>();
+            if (faction?.Data?.Techs == null || game == null)
+                return multipliers;
+            foreach (var (techId, minerals) in MineralGroups)
+            {
+                if (!faction.Data.Techs.TryGetValue(techId, out var tech) || tech.Level <= 0)
+                    continue;
+                double multiplier = tech.TechDataFormula();
+                foreach (var mineralId in minerals)
+                {
+                    if (game.StartingGameData.Minerals.TryGetValue(mineralId, out var mineral))
+                        multipliers[mineral.ID] = multiplier;
+                }
+            }
+            return multipliers;
+        }
 
         public static IReadOnlyList<DepositLayer> Layers { get; } = new[]
         {
@@ -145,6 +183,7 @@ namespace Pulsar4X.Industry
             else if (colonyEntity.GetFactionOwner != null)
                 colonyEntity.GetFactionOwner.TryGetDataBlob(out factionInfo);
             double accessBonus = AccessibilityBonus(factionInfo, layer);
+            var groupMultipliers = GroupMultipliers(factionInfo, colonyEntity.Manager?.Game);
             int factionMask = factionInfo?.FactionMask ?? 0;
 
             // A mine design lists every mineral it can extract, including by-products.
@@ -155,7 +194,8 @@ namespace Pulsar4X.Industry
                     continue;
                 if (!LayerIsKnown(deposit, factionMask))
                     continue;
-                double actualRate = baseRate * miningBonuses * EffectiveAccessibility(deposit, accessBonus);
+                double actualRate = baseRate * miningBonuses * EffectiveAccessibility(deposit, accessBonus)
+                    * (groupMultipliers.TryGetValue(key, out var groupMultiplier) ? groupMultiplier : 1);
                 mineRates[key] = Convert.ToInt64(actualRate);
             }
 

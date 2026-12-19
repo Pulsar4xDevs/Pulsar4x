@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>..\Pulsar4X.Client\Resources\pulsaricon.ico</ApplicationIcon>
@@ -52,4 +52,6 @@
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(AppDataPath)\Mods\%(RecursiveDir)" />
   </Target>
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3D.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3DCore.props" />
 </Project>

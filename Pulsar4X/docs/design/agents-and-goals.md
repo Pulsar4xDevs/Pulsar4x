@@ -135,25 +135,32 @@ Quality is `1 + skill / 100`. Grants stop at `ExperienceCap`, or at 100 when the
 
 ### Command span (the gate)
 
-Skill does not decide **how wide** an order is. `CommandSpan.Of` is the bridge (`AdminSpaceDB` max `AdminLevel`). Effective span is the narrower of that and the seated officer's rank. Ranks 1–3 are Body, 4–5 are Well, and 6 and above are System. No seated officer is Body. A colony keeps the hardware reading. Missing bridge → **Body**.
+Skill does not decide **how wide** an order is. Ships and fleets follow the bridge levels in [bridge-levels-review.md](../plans/bridge-levels-review.md) (finalized 18 Dec 2026), read by one gate, `CommandGate` (`GameEngine/Engine/Orders/CommandGate.cs`), which the UI snapshot (`CommandView`), the `CommandTranslator` and the planners and NPC AI all ask:
 
-| Span | Seats | Fan-out of `TargetEntityID` |
-|---|---|---|
-| **Body** | `Ship` … `Fleet`, or none | root only |
-| **Well** | `Colony` / `Planet` / `SOI` | root + direct `PositionDB.Children` |
-| **System** | `System`+ | root + all `PositionDB` descendants. Never parent or siblings. Click the star to cover a star system. |
+- Levels: **Automated** (no Ship Bridge: fire control and Flag Bridge hand-downs only), **Helm** (empty chair or disabled Ship Bridge: plotted actions only), **Ship** (a captain: ship goals), **Well**, **System**, **Sector** (a working Flag Bridge / CIC with a Flag Officer, on the flagship or a same-system HQ: fleet goals).
+- The Flag Bridge's rating is capped by the Flag Officer's rank: any rank Well, rank 6 System, rank 8 Sector. A fleet above caps reach, never below Ship.
+- Survey reach: Ship Body, Well Well, System System, Sector one known jump. Trade reach is one step wider (`CommandGate.Wider`), up to two known jumps at Sector.
+- Every refusal is a `GateResult` with a cause and a fix. Thrumbrood creatures have mind levels (larva Ship, stage 8+ Well, queen System) and take no player orders.
 
-`MoveTo` does not fan out. Geo/grav `PlanSubGoals` call `CommandSpan.Expand`. Leaf `PlanActions` stays one body. Processors unchanged.
+`CommandSpan.Effective` returns the gate's survey reach for ships and fleets; a colony keeps its admin office's reading (`AdminSpaceDB`). `LogisticsSpan.Of` is the trade reach.
+
+| Span | Fan-out of `TargetEntityID` |
+|---|---|
+| **Body** | root only |
+| **Well** | root + direct `PositionDB.Children` |
+| **System** and wider | root + all `PositionDB` descendants. Never parent or siblings. Click the star to cover a star system. Neighbor and Sector admit a target in a system one (two for trade) known jumps away; fan-out stays inside the target's system. |
+
+`MoveTo` does not fan out. Geo/grav `PlanSubGoals` call `CommandSpan.Expand`. Leaf `PlanActions` stays one body. Processors unchanged. Fleet planners hand a goal to a member only when `CommandGate.FollowsFleet` (survey, mine, move) or `TakesLogisticsHandDown` (move goods, deliver, bootstrap) says so.
 
 An empty captain chair cannot take a goal. The fleet window plots actions instead: `GoToBodyCommand` queues `MovePlanner.TryBuildMoveActions` once (no `GoalsDB`, no replan). Named verbs `WarpToBodyCommand`, `CirculariseCommand`, `ChangeAltitudeCommand`, `MatchOrbitCommand`, and ship `JumpCommand` enqueue the same `EntityAction` types the planner uses. `GeoSurveyCommand` / `GravSurveyCommand` on an empty chair enqueue `GeoSurveyOrder` / `JPSurveyOrder` only when the ship is already at that unfinished site (parent for geo, parent or under 100 km for grav). A captain or fleet still gets the survey goal. Warp/Nav plotter windows remain as expert tools (`WarpMoveCommand` / `NewtonThrustCommand`).
 
-Scenario hulls mount `ship-command` designs (`default-design-Cockpit` / `-well` / `-system`). `CreateShip` installs `AdminSpaceAtb` → `AdminSpaceDB`.
+Scenario hulls mount `ship-command` designs (`default-design-Cockpit` "Ship Bridge" / `-well` / `-system`; the last carries a System Flag Deck). The `flag-bridge` template ("Flag Bridge / CIC", stock Flag Bridge, Fleet CIC, Sector CIC) installs `FlagBridgeAtb` → `FlagBridgeDB` (rating, Flag Officer, autofill checkbox).
 
 ## Decisions (load-bearing)
 
 1. **Tier = span of command**, not planner IQ. `(GoalType, does this unit decompose?)`.
 2. **One engine-side `CanAccept` at inject**, walk up the tree. Client is not a gate.
-3. **Officers are scarce. Rank clips span. Skill stays quality and never fails a plan, a move, a survey, or a burn. Processors are physics.**
+3. **Officers are scarce. Rank clips reach (the Flag Officer's, see bridge levels). Skill stays quality and never fails a plan, a move, a survey, or a burn. Processors are physics.**
 4. **AI: free admin tech, not free seats.**
 5. **Relay costs game time per hop; leaf plan does not.** Hop time scales with Command skill.
 6. **`IGoalPlanner` + reflection**; agent has no feature switches. `GoalType` enum for now (string id later).
@@ -167,7 +174,7 @@ Scenario hulls mount `ship-command` designs (`default-design-Cockpit` / `-well` 
 | `IGoalPlanner` (`Plan` → `PlanResult`) | Feature folder; one class per `GoalType` |
 | `GoalType` (+ `BaseWeights` / role if autonomous) | `GoalsDB` / `GoalRoles` |
 | `SkillDomains.DomainOf` line | if the type should grant XP |
-| Command span (narrower of the bridge and the seated rank) | `CommandSpan.Effective`, then `CommandSpan.Expand` in fleet planners |
+| Command level and reach ([bridge levels](../plans/bridge-levels-review.md)) | `CommandGate.KindOf` for a new command, `CommandGate.Check` at the translator; `CommandSpan.Effective` / `LogisticsSpan.Of`, then `CommandSpan.Expand` and `FollowsFleet` / `TakesLogisticsHandDown` in fleet planners |
 | API DTO + translator | Central (auth boundary) |
 
 ## TODO

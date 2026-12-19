@@ -43,17 +43,30 @@ public static class PortraitPicker
     public const string CivilianRole = "civilian";
 
     public static string NormalizeRole(string? role, IReadOnlyList<string>? knownRoles = null)
+        => NormalizeRole(role, knownRoles, CivilianRole);
+
+    /// <summary>The role a pick uses for this pack: its own roles when it declares them, else the catalog's.</summary>
+    public static string NormalizeRole(string? role, PortraitCatalog catalog, PortraitSpeciesPack pack)
+        => pack.Roles.Count > 0
+            ? NormalizeRole(role, pack.Roles, pack.Roles[0])
+            : NormalizeRole(role, catalog.Roles, CivilianRole);
+
+    /// <summary>The byRole file used when the role's own file is missing: the pack's first role, or civilian.</summary>
+    public static string FallbackRole(PortraitSpeciesPack pack)
+        => pack.Roles.Count > 0 ? pack.Roles[0] : CivilianRole;
+
+    static string NormalizeRole(string? role, IReadOnlyList<string>? knownRoles, string fallbackRole)
     {
         var known = knownRoles is { Count: > 0 } ? knownRoles : PortraitCatalog.KnownRoles;
         if (string.IsNullOrWhiteSpace(role))
-            return CivilianRole;
+            return fallbackRole;
         var trimmed = role.Trim().ToLowerInvariant();
         foreach (var item in known)
         {
             if (string.Equals(item, trimmed, StringComparison.OrdinalIgnoreCase))
                 return item.ToLowerInvariant();
         }
-        return CivilianRole;
+        return fallbackRole;
     }
 
     public static IReadOnlyList<PortraitLayerPick> Pick(
@@ -73,7 +86,8 @@ public static class PortraitPicker
     {
         var pack = catalog.ResolveSpecies(species);
         var rng = new PortraitRng(seed);
-        string resolved = NormalizeRole(role, catalog.Roles);
+        string resolved = NormalizeRole(role, catalog, pack);
+        string fallbackRole = FallbackRole(pack);
 
         // Pick one colour per palette in species.json key order, then pick the layers.
         // That matches compose_preview.py and keeps layers that share a palette in sync.
@@ -113,7 +127,7 @@ public static class PortraitPicker
             else if (layer.ByRole)
             {
                 file = PortraitCatalog.LayerPath(layer, resolved + ".png");
-                fallback = PortraitCatalog.LayerPath(layer, CivilianRole + ".png");
+                fallback = PortraitCatalog.LayerPath(layer, fallbackRole + ".png");
                 if (string.Equals(file, fallback, StringComparison.OrdinalIgnoreCase))
                     fallback = null;
                 fileIndex = IndexOf(files, file);
@@ -149,7 +163,7 @@ public static class PortraitPicker
                     if (index < 0) index = 0;
                     file = files[index % files.Count];
                     fileIndex = index % files.Count;
-                    fallback = PortraitCatalog.LayerPath(layer, CivilianRole + ".png");
+                    fallback = PortraitCatalog.LayerPath(layer, fallbackRole + ".png");
                     if (string.Equals(file, fallback, StringComparison.OrdinalIgnoreCase))
                         fallback = null;
                 }

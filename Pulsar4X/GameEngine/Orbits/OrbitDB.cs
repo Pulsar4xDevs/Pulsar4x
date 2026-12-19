@@ -1046,8 +1046,8 @@ namespace Pulsar4X.Orbits
         void UpdateFromSensorInfo(OrbitDB actualDB, SensorInfoDB sensorInfo)
         {
             //var quality = sensorInfo.HighestDetectionQuality.detectedSignalQuality.Percent; //quality shouldn't affect positioning.
-            double signalBestMagnatude = sensorInfo.HighestDetectionQuality.SignalStrength_kW;
-            double signalNowMagnatude = sensorInfo.LatestDetectionQuality.SignalStrength_kW;
+            double signalBestMagnatude = sensorInfo.HighestDetectionQuality.SignalStrength_W;
+            double signalNowMagnatude = sensorInfo.LatestDetectionQuality.SignalStrength_W;
 
 
             SemiMajorAxis = actualDB.SemiMajorAxis;

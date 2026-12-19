@@ -242,12 +242,15 @@ namespace Pulsar4X.Engine.Api
             if (kind != SmActionKind.Edit) return new AdminSmEditResult(false, $"Edits need an Edit session (this one is {kind}).");
             if (!SmHoldsClock || _game.TimePulse.IsRunning) return new AdminSmEditResult(false, "The clock must be held for edits.");
 
-            AdminSmEditResult result = edit.Kind switch
-            {
-                SmEditKind.AdjustFunds => EditAdjustFunds(edit),
-                SmEditKind.AddColonyCargo => EditAddColonyCargo(edit),
-                _ => new AdminSmEditResult(false, "Unsupported SM edit."),
-            };
+            // An edit may publish or take ids through the static paths: on this (the admin channel's) thread they work for this game.
+            AdminSmEditResult result;
+            using (_game.EnterScope())
+                result = edit.Kind switch
+                {
+                    SmEditKind.AdjustFunds => EditAdjustFunds(edit),
+                    SmEditKind.AddColonyCargo => EditAddColonyCargo(edit),
+                    _ => new AdminSmEditResult(false, "Unsupported SM edit."),
+                };
             if (result.Success) AppendSmLog(new SmLogEntry { Kind = SmLogKind.Edited, Action = SmActionKind.Edit, Edit = edit.Kind });
             return result;
         }

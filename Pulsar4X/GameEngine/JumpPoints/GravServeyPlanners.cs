@@ -113,6 +113,9 @@ public class ScanAnomalyPlan : IGoalPlanner
                 continue;
             if (!MovePlanner.CanMove(subunit, out _))
                 continue;
+            // An automated ship follows hand-downs from a Flag Bridge only (docs/plans/bridge-levels-review.md).
+            if (!CommandGate.FollowsFleet(subunit, fleet))
+                continue;
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
@@ -180,7 +183,7 @@ public class ScanAnomalyPlan : IGoalPlanner
     /// </summary>
     static List<Entity> CollectAnomalies(Entity target, CommandSpanKind span, int factionId)
     {
-        if (span == CommandSpanKind.System && target.HasDataBlob<StarInfoDB>() && target.Manager != null)
+        if (span >= CommandSpanKind.System && target.HasDataBlob<StarInfoDB>() && target.Manager != null)
         {
             var list = new List<Entity>();
             foreach (var anomaly in target.Manager.GetAllEntitiesWithDataBlob<JPSurveyableDB>())

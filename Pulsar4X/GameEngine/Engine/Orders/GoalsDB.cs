@@ -148,6 +148,10 @@ public enum GoalType
     // Colony administrator keeps its admin-set warehouse rules up to date (warehouse phase 2, E5). Run by Offer
     // stock, like RunIndustry. Appended so saved values stay put.
     ManageWarehouse,
+
+    // Hub-and-spoke logistics (docs/plans/bridge-levels-review.md): a Flag Bridge fleet freights between a hub colony
+    // (SourceEntityId) and every own colony in its trade reach. Appended so saved values stay put.
+    FleetHubAndSpoke,
 }
 
 public enum MoveGoodsLeg
@@ -163,6 +167,11 @@ public class MoveGoodsLine
     public long Loaded;
     /// <summary>Units handed to the destination. The rest of <see cref="Loaded"/> stays aboard.</summary>
     public long Delivered;
+    /// <summary>
+    /// Cargo drop pods 1219: the goods went aboard packed in drop pods (<see cref="Pulsar4X.Storage.PackedCargo"/>). The counts stay in
+    /// the goods' units; the ship holds them as packs.
+    /// </summary>
+    public bool Packed;
 }
 
 /// <summary>What the player asked a bootstrap ship to carry: this many crates of one component design.</summary>
@@ -192,6 +201,8 @@ public class Goal
     public MoveGoodsLeg MoveGoodsLeg = MoveGoodsLeg.Load;
     /// <summary>The unload transfer was handed off. The next wake completes the trip.</summary>
     public bool MoveGoodsUnloaded;
+    /// <summary>Move goods. Cargo drop pods 1219: the load packs the goods in drop pods, so they can be dropped onto a colony with no Spaceport.</summary>
+    public bool PackInDropPods;
     /// <summary>Bootstrap colony. The crates the player asked for. Empty for every other goal.</summary>
     public List<BootstrapCrateLine> BootstrapCrates = new();
     /// <summary>Bootstrap colony. Instance ids picked on the first plan, so later plans count only these.</summary>

@@ -52,8 +52,6 @@ public class SubPulseReloadTests
         var game = BuildEarth();
         game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(3));
         string json = Game.Save(game);
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
         loaded.Settings.EnforceSingleThread = true;
         return loaded;
@@ -89,8 +87,6 @@ public class SubPulseReloadTests
             cursor = at + name.Length;
         }
 
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
         loaded.Settings.EnforceSingleThread = true;
         var loadedSol = loaded.Systems.Single(s => s.ID == "system-sol");
@@ -132,7 +128,7 @@ public class SubPulseReloadTests
         var game = BuildEarth();
         bool armed = true;
         MessagePublisher.MessageHandler boom = _ => throw new InvalidOperationException("subscriber boom");
-        MessagePublisher.Instance.Subscribe(MessageTypes.EntityAdded, boom, _ => armed);
+        game.Messages.Subscribe(MessageTypes.EntityAdded, boom, _ => armed);
         try
         {
             var ex = Assert.Throws<InvalidOperationException>(
@@ -142,7 +138,7 @@ public class SubPulseReloadTests
         finally
         {
             armed = false;
-            MessagePublisher.Instance.Unsubscribe(MessageTypes.EntityAdded, boom);
+            game.Messages.Unsubscribe(MessageTypes.EntityAdded, boom);
         }
     }
 
@@ -156,7 +152,7 @@ public class SubPulseReloadTests
             await Task.Delay(20);
             throw new InvalidOperationException("late subscriber boom");
         };
-        MessagePublisher.Instance.Subscribe(MessageTypes.EntityAdded, boom, _ => armed);
+        game.Messages.Subscribe(MessageTypes.EntityAdded, boom, _ => armed);
         try
         {
             Assert.DoesNotThrow(() => FactionFactory.CreateBasicFaction(game, "Late Probe", "LTP", 0));
@@ -166,7 +162,7 @@ public class SubPulseReloadTests
         finally
         {
             armed = false;
-            MessagePublisher.Instance.Unsubscribe(MessageTypes.EntityAdded, boom);
+            game.Messages.Unsubscribe(MessageTypes.EntityAdded, boom);
         }
     }
 }

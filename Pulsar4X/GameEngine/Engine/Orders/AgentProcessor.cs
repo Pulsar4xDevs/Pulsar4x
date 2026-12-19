@@ -668,7 +668,9 @@ public class AgentProcessor : IInstanceProcessor
     internal static void RunAgentNow(Entity unit)
         => RunAgentNow(unit, unit.StarSysDateTime);
 
-    static readonly HashSet<int> _agentReentry = new();
+    // Re-entry is on one call stack, so per thread. Not process-wide: two games in one process (ids count per game)
+    // or two systems on two threads never see each other's entries.
+    [ThreadStatic] static HashSet<int>? _agentReentry;
 
     internal static void RunAgentNow(Entity unit, DateTime atDateTime)
     {
@@ -679,6 +681,7 @@ public class AgentProcessor : IInstanceProcessor
         // HandleOrder → ActionQueueProcessor can wake the agent while SubmitActions
         // is still inside Planning (instant Circularise on an already-circular ship).
         // Re-enter Planning would enqueue another full plan and overflow the stack.
+        _agentReentry ??= new HashSet<int>();
         if (!_agentReentry.Add(unit.Id))
         {
             ScheduleAgent(unit, unit.StarSysDateTime + CommanderSkills.RecheckInterval(unit));
@@ -687,8 +690,9 @@ public class AgentProcessor : IInstanceProcessor
 
         try
         {
+            var game = unit.Manager.Game;
             ProcessEntityStatic(unit, atDateTime);
-            MessagePublisher.Instance.Publish(
+            game.Messages.Publish(
                 Message.Create(
                     MessageTypes.OrdersChanged,
                     unit.Id,

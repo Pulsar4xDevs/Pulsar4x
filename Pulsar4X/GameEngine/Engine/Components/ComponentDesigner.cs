@@ -10,6 +10,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Technology;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Components
 {
@@ -30,15 +31,15 @@ namespace Pulsar4X.Components
                 _design.ComponentType = componentSD.ComponentType;
             _design.UniqueID = uniqueId ?? Guid.NewGuid().ToString();
 
-            if(componentSD.Formulas.ContainsKey("Description")
-                && componentSD.Formulas["Description"].IsNotNullOrEmpty()
-                && componentSD.Formulas["Description"][0] == '\'')
+            // Description is optional: a template without one gets an empty description.
+            componentSD.Formulas.TryGetValue("Description", out var descriptionFormula);
+            if(!string.IsNullOrEmpty(descriptionFormula) && descriptionFormula[0] == '\'')
             {
-                _design.Description = EvaluateDescription(new ChainedExpression(componentSD.Formulas["Description"], this, factionDataStore, factionTech));
+                _design.Description = EvaluateDescription(new ChainedExpression(descriptionFormula, this, factionDataStore, factionTech));
             }
             else
             {
-                _design.Description = componentSD.Formulas["Description"];
+                _design.Description = descriptionFormula ?? "";
             }
             MassFormula = new ChainedExpression(componentSD.Formulas["Mass"], this, factionDataStore, factionTech);
             VolumeFormula = new ChainedExpression(componentSD.Formulas["Volume"], this, factionDataStore, factionTech);
@@ -57,8 +58,8 @@ namespace Pulsar4X.Components
             _design.CargoTypeID = componentSD.CargoTypeID;
             if (componentSD.MountType.HasFlag(ComponentMountType.PlanetInstallation))
                 _design.GuiHints = ConstructableGuiHints.CanBeInstalled;
-            if(!string.IsNullOrEmpty(componentSD.Formulas["Description"]))
-                DescriptionFormula = new ChainedExpression(componentSD.Formulas["Description"], this, factionDataStore, factionTech);
+            if(!string.IsNullOrEmpty(descriptionFormula))
+                DescriptionFormula = new ChainedExpression(descriptionFormula, this, factionDataStore, factionTech);
 
             var resourceCostForulas = new Dictionary<string, ChainedExpression>();
 
@@ -78,6 +79,11 @@ namespace Pulsar4X.Components
             {
                 ComponentDesignProperty designProperty = new ComponentDesignProperty(this, attrbSD, factionDataStore, factionTech);
                 ComponentDesignProperties.Add(designProperty.Name, designProperty);
+                if (attrbSD.FormerNames != null)
+                {
+                    foreach (var formerName in attrbSD.FormerNames)
+                        _formerPropertyNames[formerName] = designProperty.Name;
+                }
             }
 
             EvalAll();
@@ -118,6 +124,14 @@ namespace Pulsar4X.Components
                     }
                 }
             }
+            // An attribute whose property is now disabled (a dropdown switched away from it, e.g. a prefab's Power Source from
+            // solar to RTG) leaves the design, unless an enabled property makes the same attribute type.
+            var enabledTypes = ComponentDesignProperties.Values.Where(p => p.AttributeType != null && p.IsEnabled).Select(p => p.AttributeType).ToHashSet();
+            foreach (var designAttribute in ComponentDesignProperties.Values)
+            {
+                if (designAttribute.AttributeType != null && !designAttribute.IsEnabled && !enabledTypes.Contains(designAttribute.AttributeType))
+                    _design.AttributesByType.Remove(designAttribute.AttributeType);
+            }
         }
 
         /// <summary>
@@ -138,7 +152,7 @@ namespace Pulsar4X.Components
                 UniqueID = "tech-" + _design.UniqueID,
                 Name = _design.Name + " Design Research",
                 Description = "Research into building " + _design.Name,
-                Category = "tech-category-designs",
+                Category = CoreIds.DesignsTechCategory,
                 MaxLevel = 1,
                 CostFormula = _design.ResearchCostValue.ToString(),
                 Faction = factionEntity,
@@ -171,10 +185,13 @@ namespace Pulsar4X.Components
                 {
                     case GuiHint.GuiSelectionMaxMin:
                     {
-                        _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
+                        // Of a linked pair only the input is kept; the other is derived from it on reload.
+                        if (!designAttribute.IsLinkDerived)
+                            _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
                         break;
                     }
                     case GuiHint.GuiSelectionMaxMinInt:
+                    case GuiHint.GuiCheckbox:
                     {
                         _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(int), designAttribute.Value));
                         break;
@@ -244,6 +261,7 @@ namespace Pulsar4X.Components
             if(_design.ResearchCostValue == 0 || StartResearched)
             {
                 tech.Level = tech.MaxLevel;
+                _design.DesignVersion = 1; // researched already: never a prototype
                 faction.IndustryDesigns[_design.UniqueID] = _design;
                 faction.Data.CargoGoods.Add(_design);
             }
@@ -269,6 +287,38 @@ namespace Pulsar4X.Components
             SetEnergyCost();
             SetResourceCosts();
 
+        }
+
+        /// <summary>
+        /// Why a range pair's band breaks its uncovered stretch (<see cref="RangeGap"/>: a handle inside it, or a
+        /// band across it), or why a single slider (a fire control's torch wavelength) sits inside its stretch, or
+        /// null when every enabled property keeps it. The server refuses such a design.
+        /// </summary>
+        public string? RangeGapProblem()
+        {
+            foreach (var single in ComponentDesignProperties.Values)
+            {
+                if (single.GuiHint != GuiHint.GuiSelectionMaxMin || !single.IsEnabled)
+                    continue;
+                single.SetGap();
+                if (RangeGap.IsOpen(single.GapMinValue, single.GapMaxValue)
+                    && single.Value > single.GapMinValue && single.Value < single.GapMaxValue)
+                    return $"{single.Name} ({single.Value:0.###}) lies in {single.GapMinValue:0.###} to "
+                        + $"{single.GapMaxValue:0.###}, which nothing researched covers.";
+            }
+            foreach (var low in ComponentDesignProperties.Values)
+            {
+                if (low.GuiHint != GuiHint.GuiSelectionMinMaxRange || string.IsNullOrEmpty(low.PairedPropertyName)
+                    || !low.IsEnabled
+                    || !ComponentDesignProperties.TryGetValue(low.PairedPropertyName, out var high))
+                    continue;
+                low.SetGap();
+                string? problem = RangeGap.Problem(low.Value, high.Value, low.GapMinValue, low.GapMaxValue);
+                if (problem != null)
+                    return $"{low.Name} to {high.Name} ({low.Value:0.###} to {high.Value:0.###}): {problem}, "
+                        + $"{low.GapMinValue:0.###} to {low.GapMaxValue:0.###}, which nothing researched covers.";
+            }
+            return null;
         }
 
         public string TemplateName
@@ -316,6 +366,9 @@ namespace Pulsar4X.Components
             _design.MassPerUnit = MassFormula.LongResult;
             _design.Density = _design.MassPerUnit / _design.VolumePerUnit;
         }
+
+        /// <summary>The design as the sliders have it now, not yet created: for read-only previews. Do not change or keep it.</summary>
+        public ComponentDesign Draft => _design;
 
         public double VolumeM3Value { get { return _design.VolumePerUnit; } }//TODO: check units are @SI UNITS kg/m^3
         internal ChainedExpression VolumeFormula { get; set; }
@@ -394,7 +447,9 @@ namespace Pulsar4X.Components
             foreach (var kvp in ResourceCostFormulas)
             {
                 kvp.Value.Evaluate();
-                dict.Add(kvp.Key, kvp.Value.LongResult);
+                // A line that comes to 0 (e.g. a material the design does not use) is left out.
+                if (kvp.Value.LongResult != 0)
+                    dict.Add(kvp.Key, kvp.Value.LongResult);
             }
             _design.ResourceCosts = dict;
         }
@@ -470,6 +525,22 @@ namespace Pulsar4X.Components
         }
 
         public Dictionary<string, ComponentDesignProperty> ComponentDesignProperties = new Dictionary<string, ComponentDesignProperty>();
+
+        // Former property name -> current name, from the template's FormerNames.
+        Dictionary<string, string> _formerPropertyNames = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Finds a property by its name, or by a name it had before a rename, so designs and
+        /// saves keyed by the old name still apply.
+        /// </summary>
+        public bool TryGetProperty(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ComponentDesignProperty? property)
+        {
+            if (ComponentDesignProperties.TryGetValue(name, out property))
+                return true;
+            if (_formerPropertyNames.TryGetValue(name, out var currentName))
+                return ComponentDesignProperties.TryGetValue(currentName, out property);
+            return false;
+        }
         public Dictionary<Type, IComponentDesignAttribute> Attributes
         {
             get { return _design.AttributesByType; }

@@ -188,7 +188,7 @@ public class ShipRefitTests
     {
         var world = NewSystem();
         var sensorFlags = Game.StartingGameData.ComponentTemplates["passive-sensor"].MountType;
-        var tankFlags = Game.StartingGameData.ComponentTemplates["stainless-steel-fuel-tank"].MountType;
+        var tankFlags = Game.StartingGameData.ComponentTemplates["fuel-tank"].MountType;
         var bayFlags = Game.StartingGameData.ComponentTemplates["ship-construction"].MountType;
         Assert.That(sensorFlags.HasFlag(ComponentMountType.PlanetInstallation), Is.True);
         Assert.That(tankFlags.HasFlag(ComponentMountType.PlanetInstallation), Is.True);
@@ -423,6 +423,65 @@ public class ShipRefitTests
         Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(freighter.UniqueID));
         Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
         Assert.That(ShipRefitJob.OnShip(ship, kept.ID), Is.False);
+    }
+
+    /// <summary>Backlog 32: a new refit toward an obsolete design is refused; marking it current allows it again.</summary>
+    [Test]
+    public void TargetDesign_Obsolete_IsRefused_AndAllowedAfterMarkedCurrent()
+    {
+        var world = NewSystem();
+        var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
+        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
+        var ship = Ship(world, colony, freighter);
+        var spare = new ComponentInstance(bay);
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        var translator = new CommandTranslator(Game);
+        var command = new QueueShipRefitCommand(
+            colony.Id, LineId, ship.Id, Array.Empty<int>(), new[] { spare.ID }, colonyShip.UniqueID);
+
+        var marked = translator.Translate(world.Faction, world.Faction,
+            new SetShipDesignObsoleteCommand(world.Faction.Id, colonyShip.UniqueID));
+        Assert.That(marked.Accepted, Is.True, marked.RejectionReason);
+        Assert.That(YardLine(world, colony).RefitTargets.Single(t => t.DesignId == colonyShip.UniqueID).IsObsolete, Is.True);
+        Assert.That(YardLine(world, colony).RefitTargets.Single(t => t.DesignId == freighter.UniqueID).IsObsolete, Is.False);
+
+        var refused = translator.Translate(world.Faction, colony, command);
+        Assert.That(refused.Accepted, Is.False);
+        Assert.That(refused.RejectionReason, Is.EqualTo(ObsoleteDesigns.Refusal));
+        Assert.That(Refits(colony), Is.Empty);
+
+        var current = translator.Translate(world.Faction, world.Faction,
+            new SetShipDesignObsoleteCommand(world.Faction.Id, colonyShip.UniqueID, Obsolete: false));
+        Assert.That(current.Accepted, Is.True, current.RejectionReason);
+        var queued = translator.Translate(world.Faction, colony, command);
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+        Assert.That(Refits(colony).Single().Refit!.TargetDesignId, Is.EqualTo(colonyShip.UniqueID));
+    }
+
+    /// <summary>Backlog 32: a refit queued before its target went obsolete still runs and adopts the design.</summary>
+    [Test]
+    public void TargetDesign_MarkedObsoleteAfterQueueing_TheRefitStillFinishes()
+    {
+        var world = NewSystem();
+        var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
+        var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
+        var ship = Ship(world, colony, freighter);
+        var spare = new ComponentInstance(bay);
+        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        var translator = new CommandTranslator(Game);
+
+        var queued = translator.Translate(world.Faction, colony, new QueueShipRefitCommand(
+            colony.Id, LineId, ship.Id, Array.Empty<int>(), new[] { spare.ID }, colonyShip.UniqueID));
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+        var marked = translator.Translate(world.Faction, world.Faction,
+            new SetShipDesignObsoleteCommand(world.Faction.Id, colonyShip.UniqueID));
+        Assert.That(marked.Accepted, Is.True, marked.RejectionReason);
+
+        new IndustryProcessor().ProcessEntity(colony, 0);
+
+        Assert.That(Refits(colony), Is.Empty);
+        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(colonyShip.UniqueID));
+        Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
     }
 
     static (ShipDesign Freighter, ShipDesign ColonyShip, ComponentDesign Bay) FreighterAndColonyShip(World world)

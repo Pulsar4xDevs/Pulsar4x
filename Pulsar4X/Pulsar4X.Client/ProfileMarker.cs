@@ -30,7 +30,8 @@ public class PerformanceData
     public long BeginTicks { get; internal set; }
     public long EndTicks { get; internal set; }
 
-    public TimeSpan Last => TimeSpan.FromTicks(EndTicks - BeginTicks);
+    /// <summary>The last Begin to End. The ticks are <see cref="Stopwatch"/> ticks, not <see cref="TimeSpan"/> ticks.</summary>
+    public TimeSpan Last => Stopwatch.GetElapsedTime(BeginTicks, EndTicks);
 }
 
 public readonly struct ProfileMarker(string name)

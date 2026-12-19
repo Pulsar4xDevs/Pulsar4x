@@ -11,6 +11,8 @@
     { "stockRule": { "colony": "Earth", "item": "Stainless Steel", "min": 200, "max": 5000 } },
     { "stockRule": { "colony": "Earth", "item": "Iron", "max": 200000 } },
     { "stockRule": { "colony": "Earth", "item": "Plastic", "min": 300 } },
+    { "marketMin": { "colony": "Earth", "item": "water", "units": 35000 }, "comment": "Above the 30000 Earth's ocean gives free, so the market bids; Americas Compact sells water on Earth and the bid fills." },
+    { "marketMin": { "colony": "Earth", "item": "silicon", "units": 20000 }, "comment": "Mines are built from Silicon and nobody sells it at the start; the unmet bid charters a supply company after 180 days." },
     { "build": { "colony": "Earth", "design": "Plastic", "qty": 300 } },
     { "build": { "colony": "Earth", "design": "Iron Mine", "qty": 2 } },
     { "build": { "colony": "Earth", "design": "Newton Tug", "qty": 1 } },

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test fixture: a tiny damage engine plugin, built beside the tests and copied into their output (see Pulsar4X.Tests.csproj)
+       so DamageEnginePluginLoaderTests can load it for real. It carries its own copy of Pulsar4X.Damage.Abstractions and of its
+       dependency, as a published adapter would. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pulsar4X.Damage.Abstractions\Pulsar4X.Damage.Abstractions.csproj" />
+    <ProjectReference Include="..\Pulsar4X.Tests.DamagePluginDependency\Pulsar4X.Tests.DamagePluginDependency.csproj" />
+  </ItemGroup>
+
+</Project>

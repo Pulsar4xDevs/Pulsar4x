@@ -564,6 +564,7 @@ public class ShipmentTests
                 new NewtonMoveDB(Star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
+            BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.System); // reach from a Flag Bridge (bridge levels)
             var captain = CommanderFactory.CreateShipCaptain(Game);
             captain.Rank = 6;
             var officer = CommanderFactory.Create(System, owner.Id, captain);

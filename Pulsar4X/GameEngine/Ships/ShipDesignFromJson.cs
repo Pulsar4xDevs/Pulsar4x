@@ -5,6 +5,7 @@ using Pulsar4X.Damage;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Modding;
+using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Ships;
 
@@ -47,6 +48,21 @@ public static class ShipDesignFromJson
             DamageProfileDB = new EntityDamageProfileDB(shipComponents, (armor, shipDesignBlueprint.Armor.Thickness)),
             Tanker = shipDesignBlueprint.Tanker,
         };
+        if (shipDesignBlueprint.Layout != null)
+        {
+            var overrides = LayoutStyleRules.FromRules(shipDesignBlueprint.Layout, ResolvedLayoutStyle.Defaults.Id, null, LayoutStyleScope.Design, out string? error);
+            if (overrides == null)
+            {
+                throw new ModLoadException(new ModLoadError(
+                    shipDesignBlueprint.ModNamespace,
+                    shipDesignBlueprint.JsonFileName,
+                    nameof(ShipDesignBlueprint),
+                    shipDesignBlueprint.UniqueID,
+                    "Layout",
+                    error ?? "layout rules"));
+            }
+            design.LayoutStyleOverrides = overrides.IsEmpty ? null : overrides;
+        }
         design.Initialise(factionInfoDB);
         return design;
     }

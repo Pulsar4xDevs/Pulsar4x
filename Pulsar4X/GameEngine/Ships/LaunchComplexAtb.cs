@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -13,10 +14,10 @@ namespace Pulsar4X.Ships
         /// The launch fuel of a design or pad that has none: a save from before the design chose
         /// one, or a pad made without a design. Matches the template's default.
         /// </summary>
-        public const string DefaultLaunchFuel = "rp-1";
+        public const string DefaultLaunchFuel = CoreIds.Rp1;
 
         /// <summary>The propellants a launch complex may burn. The one list every launch fuel id is checked against.</summary>
-        public static readonly IReadOnlyList<string> AllowedLaunchFuels = new[] { "rp-1", "methalox", "hydrolox" };
+        public static readonly IReadOnlyList<string> AllowedLaunchFuels = new[] { CoreIds.Rp1, CoreIds.Methalox, CoreIds.Hydrolox };
 
         /// <summary>
         /// The launch fuel to use for an id from a design, a pad or a save: the id when it is on

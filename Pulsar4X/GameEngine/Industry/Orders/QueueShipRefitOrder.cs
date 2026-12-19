@@ -84,7 +84,7 @@ public class QueueShipRefitOrder : EntityAction
         // With an industry head seated, the parts the refit waits for are queued now.
         if (refit.MountDesignIds.Count > 0)
             IndustryTools.AutoQueueRefitParts(_yard);
-        EventManager.Instance.Publish(
+        _yard.Manager.Game.Events.Publish(
             Event.Create(
                 EventType.ShipRefitBegan,
                 _yard.StarSysDateTime,

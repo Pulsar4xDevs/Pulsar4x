@@ -31,13 +31,17 @@ namespace Pulsar4X.Colonies
         // ------------------------------------------------------------------ tiers
 
         /// <summary>The staffing tier of an installation design (plan §7.1): its power tier, with plants, storage of
-        /// energy and infrastructure on top as Essential. Anything with no power tier is Control.</summary>
+        /// energy and infrastructure on top as Essential. Anything with no power tier is Control. A facility that draws power for
+        /// its work and also carries its own power source (the Prefab Construction Office's fold-out panels) is staffed as its work.</summary>
         public static StaffTier TierOf(ComponentDesign design)
         {
-            if (design.TryGetAttribute<InfrastructureCapacityAtb>(out _) || design.TryGetAttribute<PowerPlantAtb>(out _)
-                || design.TryGetAttribute<EnergySolarGenerationAtb>(out _) || design.TryGetAttribute<EnergyStoreAtb>(out _))
+            if (design.TryGetAttribute<InfrastructureCapacityAtb>(out _))
                 return StaffTier.Essential;
-            if (design.TryGetAttribute<PowerConsumerAtb>(out var consumer) && consumer.Draw_kW > 0)
+            bool consumes = design.TryGetAttribute<PowerConsumerAtb>(out var consumer) && consumer.Draw_kW > 0;
+            if (!consumes && (design.TryGetAttribute<PowerPlantAtb>(out _)
+                || design.TryGetAttribute<EnergySolarGenerationAtb>(out _) || design.TryGetAttribute<EnergyStoreAtb>(out _)))
+                return StaffTier.Essential;
+            if (consumes)
             {
                 return consumer.Tier switch
                 {

@@ -66,56 +66,40 @@ namespace Pulsar4X.Tests
         [Test]
         public void GeoSurvey_PointsSurviveALoadAndTheNextDayAddsOnce()
         {
-            int cargoIds = Game.EntityIDCounter;
-            int nextId = EntityIDGenerator.NextId;
-            try
-            {
-                var sol = TestingUtilities.BasicSol(_sys);
-                var faction = FactionFactory.CreateFaction(Game, "survey-save-" + Guid.NewGuid().ToString("N"));
-                GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
-                var body = AddBody(sol, "Survey rock", 1e22, 1_000_000, 1.0, 10000);
-                var abs = body.GetDataBlob<PositionDB>().AbsolutePosition
-                    + new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 50_000, 0, 0);
-                var ship = MakeSurveyShip(body, abs, faction, "Surveyor");
-                var order = new GeoSurveyOrder(ship, body);
-                Assert.IsTrue(Game.OrderHandler.HandleOrder(order));
+            var sol = TestingUtilities.BasicSol(_sys);
+            var faction = FactionFactory.CreateFaction(Game, "survey-save-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+            var body = AddBody(sol, "Survey rock", 1e22, 1_000_000, 1.0, 10000);
+            var abs = body.GetDataBlob<PositionDB>().AbsolutePosition
+                + new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 50_000, 0, 0);
+            var ship = MakeSurveyShip(body, abs, faction, "Surveyor");
+            var order = new GeoSurveyOrder(ship, body);
+            Assert.IsTrue(Game.OrderHandler.HandleOrder(order));
 
-                _sys.ManagerSubpulses.ProcessSystem(_epoch + TimeSpan.FromDays(1) + TimeSpan.FromHours(1));
-                var geo = body.GetDataBlob<GeoSurveyableDB>();
-                uint stageCost = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
-                Assert.IsTrue(geo.GeoSurveyStatus.TryGetValue(faction.Id, out var remaining), "the first day should earn points");
-                Assert.Less(remaining, stageCost);
-                uint earned = stageCost - remaining;
-                int shipId = ship.Id;
-                int bodyId = body.Id;
+            _sys.ManagerSubpulses.ProcessSystem(_epoch + TimeSpan.FromDays(1) + TimeSpan.FromHours(1));
+            var geo = body.GetDataBlob<GeoSurveyableDB>();
+            uint stageCost = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
+            Assert.IsTrue(geo.GeoSurveyStatus.TryGetValue(faction.Id, out var remaining), "the first day should earn points");
+            Assert.Less(remaining, stageCost);
+            uint earned = stageCost - remaining;
+            int shipId = ship.Id;
+            int bodyId = body.Id;
 
-                nextId = EntityIDGenerator.NextId;
-                cargoIds = Game.EntityIDCounter;
-                string json = Game.Save(Game);
-                EntityIDGenerator.NextId = 0;
-                Game.EntityIDCounter = 0;
-                var loaded = Game.Load(json);
-                loaded.Settings.EnforceSingleThread = true;
-                var loadedSys = loaded.Systems.Single(s => s.ManagerID == _sys.ManagerID);
-                Assert.IsTrue(loadedSys.TryGetEntityById(bodyId, out var loadedBody));
-                Assert.IsTrue(loadedSys.TryGetEntityById(shipId, out var loadedShip));
-                var loadedGeo = loadedBody.GetDataBlob<GeoSurveyableDB>();
-                Assert.IsTrue(loadedGeo.GeoSurveyStatus.TryGetValue(faction.Id, out var loadedRemaining));
-                Assert.AreEqual(remaining, loadedRemaining);
-                var loadedOrder = loadedShip.GetDataBlob<ActionQueueDB>().ActionList.OfType<GeoSurveyOrder>().Single();
-                Assert.AreSame(loadedBody, loadedOrder.Target);
+            string json = Game.Save(Game);
+            var loaded = Game.Load(json);
+            loaded.Settings.EnforceSingleThread = true;
+            var loadedSys = loaded.Systems.Single(s => s.ManagerID == _sys.ManagerID);
+            Assert.IsTrue(loadedSys.TryGetEntityById(bodyId, out var loadedBody));
+            Assert.IsTrue(loadedSys.TryGetEntityById(shipId, out var loadedShip));
+            var loadedGeo = loadedBody.GetDataBlob<GeoSurveyableDB>();
+            Assert.IsTrue(loadedGeo.GeoSurveyStatus.TryGetValue(faction.Id, out var loadedRemaining));
+            Assert.AreEqual(remaining, loadedRemaining);
+            var loadedOrder = loadedShip.GetDataBlob<ActionQueueDB>().ActionList.OfType<GeoSurveyOrder>().Single();
+            Assert.AreSame(loadedBody, loadedOrder.Target);
 
-                loadedSys.ManagerSubpulses.ProcessSystem(loadedSys.StarSysDateTime + TimeSpan.FromDays(1));
-                Assert.IsTrue(loadedGeo.GeoSurveyStatus.TryGetValue(faction.Id, out var after));
-                Assert.AreEqual(loadedRemaining - earned, after);
-            }
-            finally
-            {
-                if (Game.EntityIDCounter < cargoIds)
-                    Game.EntityIDCounter = cargoIds;
-                if (EntityIDGenerator.NextId < nextId)
-                    EntityIDGenerator.NextId = nextId;
-            }
+            loadedSys.ManagerSubpulses.ProcessSystem(loadedSys.StarSysDateTime + TimeSpan.FromDays(1));
+            Assert.IsTrue(loadedGeo.GeoSurveyStatus.TryGetValue(faction.Id, out var after));
+            Assert.AreEqual(loadedRemaining - earned, after);
         }
 
         [Test]
@@ -150,7 +134,7 @@ namespace Pulsar4X.Tests
                 messages.Add(m);
                 return Task.CompletedTask;
             };
-            MessagePublisher.Instance.Subscribe(MessageTypes.EntityChanged, handler);
+            Game.Messages.Subscribe(MessageTypes.EntityChanged, handler);
             try
             {
                 var order = new GeoSurveyOrder(scene.SurveyorA, body);
@@ -160,7 +144,7 @@ namespace Pulsar4X.Tests
             }
             finally
             {
-                MessagePublisher.Instance.Unsubscribe(MessageTypes.EntityChanged, handler);
+                Game.Messages.Unsubscribe(MessageTypes.EntityChanged, handler);
             }
 
             Assert.That(geo.IsSurveyComplete(scene.Faction.Id), Is.True);
@@ -583,23 +567,22 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void Translator_RejectsJumpFromAShipWithoutWarp()
+        public void Translator_RejectsJumpFromAWarpShipWithoutAJumpDrive()
         {
+            // Item 19: warp moves a ship, only a jump drive takes it through. These ships have warp and no jump drive.
             var scene = BuildMarsSurveyFleet();
             var translator = new CommandTranslator(Game);
-            scene.SurveyorA.RemoveDataBlob<WarpAbilityDB>();
+            Assert.That(scene.SurveyorA.HasDataBlob<WarpAbilityDB>(), Is.True);
 
             var ship = translator.Translate(scene.Faction, scene.SurveyorA,
                 new JumpCommand(scene.SurveyorA.Id, -1));
             Assert.IsFalse(ship.Accepted);
-            Assert.AreEqual("This ship has no warp drive, so it cannot jump.", ship.RejectionReason);
+            Assert.AreEqual("This ship has no jump drive, so it cannot jump.", ship.RejectionReason);
 
-            scene.SurveyorB.RemoveDataBlob<WarpAbilityDB>();
-            scene.Tanker.RemoveDataBlob<WarpAbilityDB>();
             var fleet = translator.Translate(scene.Faction, scene.Fleet,
                 new JumpCommand(scene.Fleet.Id, -1));
             Assert.IsFalse(fleet.Accepted);
-            Assert.AreEqual("No ship in this fleet has a warp drive, so it cannot jump.", fleet.RejectionReason);
+            Assert.AreEqual("No ship in this fleet has a jump drive, so it cannot jump.", fleet.RejectionReason);
         }
 
         [Test]
@@ -983,6 +966,8 @@ namespace Pulsar4X.Tests
             var admin = new AdminSpaceDB();
             admin.CommanderSeats.Add(new AdminSpaceAbilityState(level, "command-bridge"));
             ship.SetDataBlob(admin);
+            // Bridge levels: reach wider than Ship comes from a Flag Bridge with a Flag Officer (docs/plans/bridge-levels-review.md).
+            BridgeTestKit.FlagForAdminLevel(ship, level);
         }
 
         static void SeatCaptain(Entity ship, int rank = 6)

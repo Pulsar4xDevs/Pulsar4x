@@ -1961,8 +1961,8 @@ namespace Pulsar4X.Tests
         [Test]
         public void RunningWarp_SurvivesSaveAndArrivesOnce()
         {
-            int cargoIds = Game.EntityIDCounter;
-            int nextId = EntityIDGenerator.NextId;
+            int cargoIds = _game.EntityIDCounter;
+            int nextId = _game.NextEntityID;
             try
             {
                 var epoch = _starSys.StarSysDateTime;
@@ -1990,11 +1990,11 @@ namespace Pulsar4X.Tests
                 int shipId = ship.Id;
                 Assert.IsTrue(HasWarpArrival(_starSys, shipId, arrival));
 
-                nextId = EntityIDGenerator.NextId;
-                cargoIds = Game.EntityIDCounter;
+                nextId = _game.NextEntityID;
+                cargoIds = _game.EntityIDCounter;
                 string json = Game.Save(_game);
-                EntityIDGenerator.NextId = 0;
-                Game.EntityIDCounter = 0;
+                _game.NextEntityID = 0;
+                _game.EntityIDCounter = 0;
                 var loaded = Game.Load(json);
                 loaded.Settings.EnforceSingleThread = true;
 
@@ -2018,18 +2018,18 @@ namespace Pulsar4X.Tests
             {
                 // Load puts the high-water mark back. Restoring the pre-test
                 // value would reuse ids of entities still on this shared game.
-                if (Game.EntityIDCounter < cargoIds)
-                    Game.EntityIDCounter = cargoIds;
-                if (EntityIDGenerator.NextId < nextId)
-                    EntityIDGenerator.NextId = nextId;
+                if (_game.EntityIDCounter < cargoIds)
+                    _game.EntityIDCounter = cargoIds;
+                if (_game.NextEntityID < nextId)
+                    _game.NextEntityID = nextId;
             }
         }
 
         [Test]
         public void RunningCircularise_SurvivesSaveAndClearsTheLane()
         {
-            int cargoIds = Game.EntityIDCounter;
-            int nextId = EntityIDGenerator.NextId;
+            int cargoIds = _game.EntityIDCounter;
+            int nextId = _game.NextEntityID;
             try
             {
                 var epoch = _starSys.StarSysDateTime;
@@ -2052,11 +2052,11 @@ namespace Pulsar4X.Tests
                 Assert.AreEqual(ActionStatus.Running, cmd.Status);
                 int shipId = ship.Id;
 
-                nextId = EntityIDGenerator.NextId;
-                cargoIds = Game.EntityIDCounter;
+                nextId = _game.NextEntityID;
+                cargoIds = _game.EntityIDCounter;
                 string json = Game.Save(_game);
-                EntityIDGenerator.NextId = 0;
-                Game.EntityIDCounter = 0;
+                _game.NextEntityID = 0;
+                _game.EntityIDCounter = 0;
                 var loaded = Game.Load(json);
                 loaded.Settings.EnforceSingleThread = true;
                 Assert.IsTrue(TryFind(loaded, shipId, out var loadedSys, out var loadedShip));
@@ -2083,10 +2083,10 @@ namespace Pulsar4X.Tests
             }
             finally
             {
-                if (Game.EntityIDCounter < cargoIds)
-                    Game.EntityIDCounter = cargoIds;
-                if (EntityIDGenerator.NextId < nextId)
-                    EntityIDGenerator.NextId = nextId;
+                if (_game.EntityIDCounter < cargoIds)
+                    _game.EntityIDCounter = cargoIds;
+                if (_game.NextEntityID < nextId)
+                    _game.NextEntityID = nextId;
             }
         }
 

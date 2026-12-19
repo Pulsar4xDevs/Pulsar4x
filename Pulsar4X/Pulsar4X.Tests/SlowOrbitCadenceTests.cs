@@ -50,8 +50,6 @@ public class SlowOrbitCadenceTests
     static Game SaveAndLoad(Game game)
     {
         string json = Game.Save(game);
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
         loaded.Settings.EnforceSingleThread = true;
         return loaded;
@@ -214,8 +212,6 @@ public class SlowOrbitCadenceTests
         // No marker objects (the manager keeps an empty store for the type, which loads as nothing).
         Assert.That(json, Does.Not.Contain("\"$type\": \"Pulsar4X.Orbits.OrbitUpdateSlowDB, GameEngine\""));
 
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
         loaded.Settings.EnforceSingleThread = true;
         var lsol = Sol(loaded);

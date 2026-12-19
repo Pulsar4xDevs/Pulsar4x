@@ -335,7 +335,7 @@ public class EarlyTechStartTests
                 {
                     var transfer = design.GetAttribute<CargoTransferAtb>();
                     Assert.That(transfer.TransferRate_kgs, Is.EqualTo(10));
-                    Assert.That(transfer.TransferRange_ms, Is.EqualTo(1000));
+                    Assert.That(transfer.TransferRange_ms, Is.EqualTo(7000), "ground-launched (spaceport rework 1219)");
                 }
             }
         }
@@ -510,17 +510,17 @@ public class EarlyTechStartTests
     public void EarlyTechShip_CannotJump_AndAWarpTechStartShipCan()
     {
         var (early, earlyFaction) = StartGameLikeTheMenu(EarlyTech);
-        AssertJumpMatchesWarp(early, earlyFaction);
+        AssertJumpMatchesJumpDrive(early, earlyFaction);
         var earlyShips = ProjectedShips(early, earlyFaction.Id);
         Assert.That(earlyShips, Is.Not.Empty);
         Assert.That(earlyShips.All(s => !s.CanJump), Is.True);
 
         var (stock, stockFaction) = StartGameLikeTheMenu(WarpTechStart);
-        AssertJumpMatchesWarp(stock, stockFaction);
+        AssertJumpMatchesJumpDrive(stock, stockFaction);
         Assert.That(ProjectedShips(stock, stockFaction.Id).Any(s => s.CanJump), Is.True);
     }
 
-    static void AssertJumpMatchesWarp(Game game, Entity faction)
+    static void AssertJumpMatchesJumpDrive(Game game, Entity faction)
     {
         var hierarchy = new GameProjector(game).ProjectFleetHierarchy(faction.Id);
         var byId = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
@@ -529,7 +529,8 @@ public class EarlyTechStartTests
         foreach (var snap in EveryShip(hierarchy.Fleets).Concat(hierarchy.UnattachedShips))
         {
             Assert.That(byId.ContainsKey(snap.Id), Is.True, snap.Name);
-            Assert.That(snap.CanJump, Is.EqualTo(byId[snap.Id].HasDataBlob<WarpAbilityDB>()), snap.Name);
+            // Item 19: jumping needs the jump drive, not warp.
+            Assert.That(snap.CanJump, Is.EqualTo(byId[snap.Id].HasDataBlob<JumpDriveAbilityDB>()), snap.Name);
         }
         foreach (var fleet in hierarchy.Fleets)
             AssertFleetJump(fleet);
@@ -570,8 +571,8 @@ public class EarlyTechStartTests
         var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
-        // ~1200 t of methalox through Raptor-class engines (ve = 3.6 km/s, Isp ~ 370 s).
-        Assert.That(thrust.TotalFuel_kg, Is.InRange(1.1e6, 1.3e6));
+        // ~820 t of methalox (1,000 m³ at 819.5 kg/m³) through Raptor-class engines (ve = 3.6 km/s, Isp ~ 370 s).
+        Assert.That(thrust.TotalFuel_kg, Is.InRange(0.75e6, 0.9e6));
         Assert.That(thrust.ExhaustVelocity, Is.InRange(3500, 3700));
         Assert.That(thrust.ThrustInNewtons, Is.GreaterThan(5e6));
 

@@ -212,7 +212,7 @@
   {
     "Type": "Gas",
     "Payload": {
-      "UniqueID": "hyrdogen-chloride",
+      "UniqueID": "hydrogen-chloride",
       "Weight": 0.1,
       "Name": "Hydrogen chloride",
       "ChemicalSymbol": "HCl",
@@ -227,7 +227,7 @@
   {
     "Type": "Gas",
     "Payload": {
-      "UniqueID": "hyrdogen-fluoride",
+      "UniqueID": "hydrogen-fluoride",
       "Weight": 0.1,
       "Name": "Hydrogen fluoride",
       "ChemicalSymbol": "HF",
@@ -242,7 +242,7 @@
   {
     "Type": "Gas",
     "Payload": {
-      "UniqueID": "kyrpton",
+      "UniqueID": "krypton",
       "Weight": 1.0,
       "Name": "Krypton",
       "ChemicalSymbol": "Kr",
@@ -287,7 +287,7 @@
   {
     "Type": "Gas",
     "Payload": {
-      "UniqueID": "hyrdogen-deuteride",
+      "UniqueID": "hydrogen-deuteride",
       "Weight": 0.0001,
       "Name": "Hydrogen Deuteride",
       "ChemicalSymbol": "HD",
@@ -490,8 +490,8 @@
   {
     "Type": "Gas",
     "Payload": {
-      "UniqueID": "hydrogen-sulphide",
-      "Weight": 1.0,
+      "UniqueID": "iodine",
+      "Weight": 0.01,
       "Name": "Iodine",
       "ChemicalSymbol": "I2",
       "IsToxic": false,
@@ -500,6 +500,8 @@
       "BoilingPoint": 184.0,
       "MeltingPoint": 113.7,
       "MinGravity": 0.001,
+      "MinTemperature": 184.0,
+      "TraceOnly": true,
       "GreenhouseEffect": 0.0
     }
   },

@@ -223,7 +223,7 @@ namespace Pulsar4X.Colonies
 
         static void NoteChanged(Entity colony, long population)
         {
-            EventManager.Instance.Publish(
+            colony.Manager.Game.Events.Publish(
                 Event.Create(
                     EventType.PopulationChanged,
                     colony.StarSysDateTime,

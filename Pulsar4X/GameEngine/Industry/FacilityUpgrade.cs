@@ -133,6 +133,8 @@ public static class FacilityUpgrade
             return NotSameType;
         if (!design.IsValid || !design.ComponentMountType.HasFlag(ComponentMountType.PlanetInstallation))
             return NotInstallation;
+        if (design.IsObsolete)
+            return ObsoleteDesigns.Refusal;
         if (IsQueued(construction, lineId))
             return InProgress;
         if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(design, colony) is { } layerRefusal)

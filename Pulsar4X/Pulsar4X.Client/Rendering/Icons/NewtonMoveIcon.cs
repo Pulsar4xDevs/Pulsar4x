@@ -38,6 +38,13 @@ namespace Pulsar4X.Client
         private Orbital.Vector2[] _thrustLinePoints = new Vector2[2];
         //above adjusted for camera position and zoom.
         protected SDL.Point[] _drawThrustLinePoints = new SDL.Point[2];
+
+        //missiles only: a heading line along the parent-relative velocity, one second of travel long (world metres, y flipped)
+        private readonly bool _isMissile;
+        private Orbital.Vector2[] _headingLinePoints = new Vector2[2];
+        private SDL.Point[] _drawHeadingLinePoints = new SDL.Point[2];
+        /// <summary>How far ahead the missile heading line reaches, seconds of travel at the current velocity.</summary>
+        internal const double HeadingLineSeconds = 1.0;
         //PointD[] _debugPoints;
         SDL.Point[] _debugDrawPoints = new SDL.Point[0];
 
@@ -56,13 +63,19 @@ namespace Pulsar4X.Client
         private double _dv = 0;
         private KeplerElements _ke;
         private bool _hasManeuverDv;
+        private bool _isHyperbolic;
+        private bool _isRetrograde;
+
+        /// <summary>The trajectory points, parent relative (m). Read by tests.</summary>
+        internal Orbital.Vector2[] Points => _points;
 
         /// <summary>Snapshot constructor: trajectory from the NewtonMoveView's elements, positions
         /// read through the replicated galaxy. The map rebuilds this icon when the entity's
         /// snapshot changes (movers are re-pushed every tick), so it never re-reads engine state.</summary>
         internal NewtonMoveIcon(Pulsar4X.Api.NewtonMoveView newton, IPosition myPosition, IPosition parentPosition,
-            UserOrbitSettings.OrbitBodyType bodyType, List<List<UserOrbitSettings>> settings) : base(parentPosition)
+            UserOrbitSettings.OrbitBodyType bodyType, List<List<UserOrbitSettings>> settings, bool isMissile = false) : base(parentPosition)
         {
+            _isMissile = isMissile;
             BodyType = bodyType;
             TrajectoryType = UserOrbitSettings.OrbitTrajectoryType.Hyperbolic;
             _parentPosDB = parentPosition;
@@ -77,6 +90,7 @@ namespace Pulsar4X.Client
             var deltaV = new Vector3(newton.ManeuverDeltaVMps.X, newton.ManeuverDeltaVMps.Y, newton.ManeuverDeltaVMps.Z);
             _hasManeuverDv = deltaV.Length() > 0;
             SetThrustLine(deltaV, newton.ThrustNewtons);
+            SetHeadingLine();
 
             UpdateUserSettings();
             CreatePointArray();
@@ -118,6 +132,9 @@ namespace Pulsar4X.Client
             if(_points.Length == 0)
                 return;
 
+            // the point array is rebuilt with a new length when the trajectory changes between ellipse and hyperbola
+            _taIndex = Math.Clamp(_taIndex, 0, _points.Length - 1);
+
             Orbital.Vector2 pos = new Vector2(_myPosDB.RelativePosition.X, _myPosDB.RelativePosition.Y);
             double minDist = (pos - _points[_taIndex]).Length();
 
@@ -139,7 +156,7 @@ namespace Pulsar4X.Client
 
         void SetThrustLine(Vector3 deltaV, double thrustNewtons)
         {
-            if (deltaV.Length() > 0)
+            if (deltaV.Length() > 0 && double.IsFinite(deltaV.Length()) && double.IsFinite(thrustNewtons))
             {
                 var len = 0.1 * thrustNewtons;
                 var line = Vector3.Normalise(deltaV) * len;
@@ -153,9 +170,32 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// Missiles: from the missile along its parent-relative velocity, as far as it travels in
+        /// <see cref="HeadingLineSeconds"/>. Nothing when it is not moving (or the velocity is not finite).
+        /// </summary>
+        void SetHeadingLine()
+        {
+            _headingLinePoints[0] = Vector2.Zero;
+            _headingLinePoints[1] = Vector2.Zero;
+            if (!_isMissile)
+                return;
+            var v = _currentVector_ms;
+            if (!double.IsFinite(v.X) || !double.IsFinite(v.Y) || v.Length() <= 0)
+                return;
+            _headingLinePoints[1] = new Vector2(v.X * HeadingLineSeconds, -v.Y * HeadingLineSeconds);
+        }
+
+        /// <summary>The heading line's end, parent relative metres with y un-flipped (zero when not drawn). Read by tests.</summary>
+        internal Vector3 HeadingLineEnd_m => new Vector3(_headingLinePoints[1].X, -_headingLinePoints[1].Y, 0);
+
+        /// <summary>The thrust line's end, parent relative metres with y un-flipped (zero when not drawn). Read by tests.</summary>
+        internal Vector3 ThrustLineEnd_m => new Vector3(_thrustLinePoints[1].X, -_thrustLinePoints[1].Y, 0);
+
         internal void CreatePointArray()
         {
-            if(_ke.Eccentricity < 1)
+            _isHyperbolic = _ke.Eccentricity >= 1;
+            if (!_isHyperbolic)
             {
                 TrajectoryType = UserOrbitSettings.OrbitTrajectoryType.Elliptical;
                 CreateEllipsePoints();
@@ -173,91 +213,25 @@ namespace Pulsar4X.Client
 
         private void CreateHyperbolicPoints()
         {
-            if(_myPosDB == null)
-                throw new NullReferenceException();
-
-            Vector3 vel = _currentVector_ms;
-            Vector3 pos = _myPosDB.RelativePosition;
-            //Vector3 eccentVector = OrbitalMath.EccentricityVector(_sgp, pos, vel);
-
+            // An open arc, SOI -> periapsis -> SOI, every slot filled (same construction as NewtonSimpleIcon).
+            // The old build filled only the drawn arc of a full-ellipse sized array; the empty slots were (0,0),
+            // the parent's centre, and the trail walked into them: long spikes from every missile to Ceres.
+            double a = _ke.SemiMajorAxis;
             double e = _ke.Eccentricity;
-            double r = pos.Length();
-            double v = vel.Length();
-            double a = _ke.SemiMajorAxis;    //semiMajor Axis
-            double b = _ke.SemiMinorAxis;     //semiMinor Axis
-
-            double a1 = 1 / (2 / r - Math.Pow(v, 2) / _sgp);    //semiMajor Axis
-            double b1 = -a * Math.Sqrt(Math.Pow(e, 2) - 1);     //semiMinor Axis
-            Vector3 eccentVector = OrbitalMath.EccentricityVector(_sgp, pos, vel);
-            double e1 = eccentVector.Length();
-
-            double linierEccentricity = e * a;
+            double lop = OrbitalMath.GetLongditudeOfPeriapsis(_ke.Inclination, _ke.AoP, _ke.LoAN);
             double soi = _soiRadiusM;
-
-            //longditudeOfPeriapsis;
-            double _lop = _ke.AoP + _ke.LoAN;
+            if (!(soi > 0) || double.IsInfinity(soi) || double.IsNaN(soi))
+                soi = Math.Abs(a) * (e + 1) * 8;
 
             double p = EllipseMath.SemiLatusRectum(a, e);
-            double angleToSOIPoint = Math.Abs(EllipseMath.TrueAnomalyAtRadus(soi, p, e));
-            double p1 = EllipseMath.SemiLatusRectum(a1, e1);
-            double ang1 = Math.Abs(EllipseMath.TrueAnomalyAtRadus(soi, p1, e1));
+            double angleToSoi = EllipseMath.TrueAnomalyAtRadus(soi, p, e);
+            if (!double.IsFinite(angleToSoi) || angleToSoi == 0)
+                angleToSoi = Math.Acos(Math.Clamp(-1.0 / e, -1, 1));
 
-            //the angle used in the calculation is not from the focal point, but from the center( x=a y=0)
-            //angleToSOIPoint however is from the focal point so we need to translate from that frame of reference to one from the center.
+            _points = CreatePrimitiveShapes.HyperbolicPoints(a, e, lop, angleToSoi, _numberOfArcSegments + 1);
 
-            double y = Math.Abs(Math.Sin(angleToSOIPoint) * soi);
-            double x = Math.Abs(Math.Cos(angleToSOIPoint) * soi);
-            double x2 = linierEccentricity + x;
-            double thetaMax = Math.Atan2(y, x2);
-
-            //make it an odd number of points
-            if (_numberOfDrawnPoints % 2 == 0)
-                _numberOfDrawnPoints += 1;
-            int ctrIndex = _numberOfDrawnPoints / 2;
-
-            double dtheta = thetaMax / (ctrIndex - 1);
-            double fooA = Math.Cosh(dtheta);
-            double fooB = (a / b) * Math.Sinh(dtheta);
-            double fooC = (b / a) * Math.Sinh(dtheta);
-            double xn = a;
-            double yn = 0;
-
-            //first create a list of points for one side of the raw hyperbol
-            var points = new Orbital.Vector2[ctrIndex + 1];
-            points[0] = new Orbital.Vector2() { X = -xn, Y = yn }; //periapsis
-            for (int i = 1; i < ctrIndex + 1; i++)
-            {
-                var lastx = xn;
-                var lasty = yn;
-                xn = fooA * lastx + fooB * lasty;
-                yn = fooC * lastx + fooA * lasty;
-                points[i] = new Orbital.Vector2() { X = -xn, Y = yn };
-            }
-
-
-            //now translate and rotate it into place, and mirror.
-            var mtxtr = Matrix.IDTranslate(linierEccentricity, 0);
-            var mtxrt = Matrix.IDRotate(_lop);
-            var mtx = mtxtr * mtxrt;
-            var mtxmr =  Matrix.IDMirror(true, false) * mtx;
-
-            if(_points is null || _points.Length != _numberOfEllipsePoints)
-                _points = new Orbital.Vector2[_numberOfEllipsePoints];
-            if (_drawPoints.Length != _numberOfDrawnPoints)
-                _drawPoints = new SDL.Point[_numberOfDrawnPoints];
-
-            _points[ctrIndex] = mtx.TransformToVector2(points[0]); //periapsis
-
-            int j = ctrIndex + 1;
-            int k = ctrIndex - 1;
-            for (int i = 1; i < ctrIndex + 1; i++)
-            {
-                _points[j] = mtx.TransformToVector2(points[i]);
-                _points[k] = mtxmr.TransformToVector2(points[i]);
-                j++;
-                k--;
-            }
-
+            var inclination = Angle.NormaliseRadiansPositive(_ke.Inclination);
+            _isRetrograde = inclination > 0.5 * Math.PI && inclination < 1.5 * Math.PI;
         }
 
         /// <summary>
@@ -273,7 +247,8 @@ namespace Pulsar4X.Client
             double a = _ke.SemiMajorAxis;
             double b = _ke.SemiMinorAxis;
             double linierEccentricity = _ke.Eccentricity * a;
-            double _lop = _ke.AoP + _ke.LoAN;
+            // As the hyperbola: AoP + LoAN is only right for a prograde orbit; a missile flung back round Ceres is retrograde.
+            double _lop = OrbitalMath.GetLongditudeOfPeriapsis(_ke.Inclination, _ke.AoP, _ke.LoAN);
 
             double dTheta = Math.PI * 2 / (_numberOfEllipsePoints - 1);
             double ct = Math.Cos(_lop);
@@ -308,18 +283,74 @@ namespace Pulsar4X.Client
             }
         }
 
+        void FrameUpdateHyperbola(Matrix matrix, Camera camera)
+        {
+            // Same walk as NewtonSimpleIcon: an open arc, never wrapped.
+            var foo = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var trns = Matrix.IDTranslate(foo.X, foo.Y);
+            var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
+            var mtrx = scAU * matrix * trns;
+            var spos = camera.ViewCoordinateV2_m(_myPosDB!.AbsolutePosition);
+
+            int remaining = _isRetrograde
+                ? Math.Max(0, _taIndex)
+                : Math.Max(0, _points.Length - _taIndex - 1);
+            if (_drawPoints.Length != remaining + 1)
+                _drawPoints = new SDL.Point[remaining + 1];
+            _numberOfDrawSegments = Math.Max(1, _drawPoints.Length - 1);
+            _alphaChangeAmount = ((float)_userSettings.MaxAlpha - _userSettings.MinAlpha) / _numberOfDrawSegments;
+
+            _drawPoints[0] = new SDL.Point() { X = (int)spos.X, Y = (int)spos.Y };
+            int i2 = 1;
+            if (_isRetrograde)
+            {
+                for (int i = _taIndex - 1; i >= 0 && i2 < _drawPoints.Length; i--)
+                {
+                    _drawPoints[i2] = mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
+                    i2++;
+                }
+            }
+            else
+            {
+                for (int i = _taIndex + 1; i < _points.Length && i2 < _drawPoints.Length; i++)
+                {
+                    _drawPoints[i2] = mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
+                    i2++;
+                }
+            }
+        }
+
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
             if(_myPosDB == null)
                 throw new NullReferenceException();
 
+            if (_isHyperbolic)
+                FrameUpdateHyperbola(matrix, camera);
+            else
+                FrameUpdateEllipse(camera);
+
+            var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
+            var scZm = camera.GetZoomMatrixFlippedY();
+            var foo2 = camera.ViewCoordinate_m(_myPosDB.AbsolutePosition);
+            var trns2 = Matrix.IDTranslate(foo2.X, foo2.Y);
+            var mtrx2 = scAU * scZm *  trns2;
+            for (int i = 0; i < 2; i++)
+            {
+                _drawThrustLinePoints[i] = mtrx2.TransformToSDL_Point(_thrustLinePoints[i].X, _thrustLinePoints[i].Y);
+                _drawHeadingLinePoints[i] = mtrx2.TransformToSDL_Point(_headingLinePoints[i].X, _headingLinePoints[i].Y);
+            }
+        }
+
+        void FrameUpdateEllipse(Camera camera)
+        {
             //resize from m to au because zoom is au
             //resize for zoom
             //translate to position
             var foo = camera.ViewCoordinate_m(WorldPosition_m);
             var trns = Matrix.IDTranslate(foo.X, foo.Y);
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
-            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel);
+            var scZm = camera.GetZoomMatrixFlippedY();
             var mtrx = scAU * scZm *  trns;
 
             int index = _taIndex;
@@ -340,19 +371,6 @@ namespace Pulsar4X.Client
                 _drawPoints[i] = mtrx.TransformToSDL_Point(_points[index].X, -_points[index].Y);
             }
 
-            /*
-            for (int i = 0; i < _numberOfDrawSegments; i++)
-            {
-                _drawPoints[i] = mtrx.TransformToSDL_Point(Points[i].X, Points[i].Y);
-            }*/
-
-            var foo2 = camera.ViewCoordinate_m(_myPosDB.AbsolutePosition);
-            var trns2 = Matrix.IDTranslate(foo2.X, foo2.Y);
-            var mtrx2 = scAU * scZm *  trns2;
-            for (int i = 0; i < 2; i++)
-            {
-                _drawThrustLinePoints[i] = mtrx2.TransformToSDL_Point(_thrustLinePoints[i].X, _thrustLinePoints[i].Y);
-            }
         }
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
@@ -375,6 +393,13 @@ namespace Pulsar4X.Client
             //now draw the thrust line.
             SDL.SetRenderDrawColor(rendererPtr, r, g, b, a);
             DrawPrimitive.RenderLineClipped(rendererPtr, camera, _drawThrustLinePoints[0].X, _drawThrustLinePoints[0].Y, _drawThrustLinePoints[1].X, _drawThrustLinePoints[1].Y);
+
+            //missiles: the heading line, cyan, where it will be in one second if it keeps its velocity.
+            if (_isMissile)
+            {
+                SDL.SetRenderDrawColor(rendererPtr, 60, 220, 230, 255);
+                DrawPrimitive.RenderLineClipped(rendererPtr, camera, _drawHeadingLinePoints[0].X, _drawHeadingLinePoints[0].Y, _drawHeadingLinePoints[1].X, _drawHeadingLinePoints[1].Y);
+            }
         }
 
 
@@ -662,7 +687,7 @@ namespace Pulsar4X.Client
             ViewScreenPos = camera.ViewCoordinate_m(WorldPosition_m);
             var mir = Matrix.IDMirror(true, false);
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
-            var scZm = Matrix.IDScale(camera.ZoomLevel, camera.ZoomLevel);
+            var scZm = camera.GetZoomMatrixFlippedY();
             var trns = Matrix.IDTranslate(ViewScreenPos.X, ViewScreenPos.Y);
 
             var mtrx = mir * scAU * scZm *  trns;

@@ -141,6 +141,17 @@ namespace Pulsar4X.DataStructures
         Missile             = 1 << 5,
     }
 
+    /// <summary>
+    /// Which way a template property's value is an improvement, for the designer's upgrade colours
+    /// (<c>"Better": "Lower"</c> or <c>"Higher"</c> on the property). Unset falls back to the designer's name table.
+    /// </summary>
+    public enum BetterWhen
+    {
+        Unset,
+        Lower,
+        Higher,
+    }
+
     [Flags]
     public enum GuiHint
     {
@@ -155,7 +166,9 @@ namespace Pulsar4X.DataStructures
         GuiSelectionMaxMinInt = 256,
         GuiFuelTypeSelection = 512,
         GuiTechCategorySelection = 1024,
-        GuiSelectionMinMaxRange = 2048
+        GuiSelectionMinMaxRange = 2048,
+        /// <summary>An on/off checkbox: the value is 1 or 0 (the missile electronics suite's guidance options).</summary>
+        GuiCheckbox = 4096
     }
 
     public enum PulseActionEnum
@@ -176,8 +189,6 @@ namespace Pulsar4X.DataStructures
         MissingResources,
         Processing,
         Completed,
-        /// <summary>A stock order whose item is at or above its "when stock drops below" level: nothing is built until it drops.</summary>
-        Idle,
     }
 
     public enum ComparisonType
@@ -289,6 +300,43 @@ namespace Pulsar4X.DataStructures
         Explosive,
         Shaped,
         BombPumpedLaser,
-        Submunitions
+        Submunitions,
+        /// <summary>Armour-piercing high explosive: a penetrator whose filler goes off inside the hull after a delay.</summary>
+        APHE,
+        /// <summary>High explosive squash head: plastic explosive that spreads on the hull and throws spall off its inner face.</summary>
+        HESH,
+    }
+
+    /// <summary>Liner of a shaped charge. Cone: a fast, thin HEAT jet. EFP: an explosively formed penetrator, a compact slow slug.</summary>
+    public enum LinerShapes
+    {
+        Cone,
+        EFP,
+    }
+
+    /// <summary>
+    /// How a ground attack missile brakes above the air (strike follow-ups 2, item 1). CasingSafe: down to the speed its casing survives
+    /// the air at. None: it keeps its speed (a kinetic or penetrator missile).
+    /// </summary>
+    public enum GroundAttackBrake
+    {
+        CasingSafe,
+        None,
+    }
+
+    /// <summary>What a missile's electronics suite will lock onto. Missile: an anti-missile interceptor.</summary>
+    public enum MissileTargetClass
+    {
+        Ship,
+        Missile,
+        Any,
+    }
+
+    /// <summary>What pushes a missile out of a missile launcher. Each needs its own tech (in this order).</summary>
+    public enum LauncherDriveTypes
+    {
+        CompressedAir,
+        Coil,
+        Rail
     }
 }

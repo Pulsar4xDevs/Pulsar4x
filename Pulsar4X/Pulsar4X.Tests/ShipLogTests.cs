@@ -88,29 +88,15 @@ public class ShipLogTests
         Assert.That(book.Entries.Count, Is.EqualTo(count), "a second wake with the work unchanged adds nothing");
 
         var before = book.Entries.Select(entry => (entry.Kind, entry.Text, entry.At)).ToList();
-        int cargoIds = Game.EntityIDCounter;
-        int nextId = EntityIDGenerator.NextId;
         int shipId = ship.Id;
-        try
-        {
-            string json = Game.Save(Game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
-            var loaded = Game.Load(json);
-            var loadedSys = loaded.Systems.Single(system => system.ManagerID == _sys.ManagerID);
-            Assert.That(loadedSys.TryGetEntityById(shipId, out var loadedShip), Is.True);
-            var loadedBook = loadedShip.GetDataBlob<ShipLogDB>();
-            Assert.That(
-                loadedBook.Entries.Select(entry => (entry.Kind, entry.Text, entry.At)),
-                Is.EqualTo(before));
-        }
-        finally
-        {
-            if (Game.EntityIDCounter < cargoIds)
-                Game.EntityIDCounter = cargoIds;
-            if (EntityIDGenerator.NextId < nextId)
-                EntityIDGenerator.NextId = nextId;
-        }
+        string json = Game.Save(Game);
+        var loaded = Game.Load(json);
+        var loadedSys = loaded.Systems.Single(system => system.ManagerID == _sys.ManagerID);
+        Assert.That(loadedSys.TryGetEntityById(shipId, out var loadedShip), Is.True);
+        var loadedBook = loadedShip.GetDataBlob<ShipLogDB>();
+        Assert.That(
+            loadedBook.Entries.Select(entry => (entry.Kind, entry.Text, entry.At)),
+            Is.EqualTo(before));
 
         var stranger = FactionFactory.CreateFaction(Game, "log-stranger-" + Guid.NewGuid().ToString("N"));
         var projector = new GameProjector(Game);
@@ -119,6 +105,21 @@ public class ShipLogTests
         Assert.That(view, Is.Not.Null);
         Assert.That(view!.Lines.Select(line => line.Text), Is.EqualTo(book.Entries.Select(entry => entry.Text)));
         Assert.That(view.Lines.Select(line => line.Kind), Is.EqualTo(book.Entries.Select(entry => entry.Kind)));
+    }
+
+    [Test]
+    public void FireDamageBetweenFights_WritesAFireAboardLine_OnlyWhenSomethingWasDamaged()
+    {
+        var (ship, _) = MakeMoveShip("Burning");
+        var result = Pulsar4X.Damage.Abstractions.DamageResult.Empty("damagesim3d", Pulsar4X.Damage.Abstractions.DamageStatus.Completed);
+        ShipCombatLog.NoteFireDamage(ship, new Pulsar4X.Damage.DamageApplication(result, 0, 0, 0, false), _epoch);
+        ShipCombatLog.NoteFireDamage(ship, new Pulsar4X.Damage.DamageApplication(result, 2, 0, 1, false), _epoch);
+
+        var book = ShipLogBook.BookOf(ship);
+        var fire = book.Entries.Where(entry => entry.Text.StartsWith("Fire aboard", StringComparison.Ordinal)).ToList();
+        Assert.That(fire.Select(entry => entry.Text), Is.EqualTo(new[] { "Fire aboard: 2 components damaged, 1 destroyed." }));
+        Assert.That(fire[0].Kind, Is.EqualTo(ShipLogKind.Own));
+        Assert.That(fire[0].Category, Is.EqualTo(LogCategory.Incoming));
     }
 
     [Test]

@@ -301,9 +301,7 @@ public class RecycleTests
         var returns = Recycling.JobsOf(_colony).Single(j => j.Job.Recycle!.Kind == RecycleKind.Component).Job.Recycle!.Returns;
 
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         var colony = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<IndustryAbilityDB>()).Single(e => e.Id == _colony.Id);
         var jobs = Recycling.JobsOf(colony).Select(j => j.Job).ToList();

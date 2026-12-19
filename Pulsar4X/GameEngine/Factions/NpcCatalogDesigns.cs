@@ -4,6 +4,7 @@ using System.Linq;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Factions
 {
@@ -63,12 +64,12 @@ namespace Pulsar4X.Factions
                 return;
             AfterTechLevelUp(game, info, new[]
             {
-                "crust-surveyor",
-                "crust-survey-station",
-                "mantle-survey-station",
-                "seabed-survey-station",
-                "mantle-mine",
-                "seabed-mine",
+                CoreIds.CrustSurveyor,
+                CoreIds.CrustSurveyStation,
+                CoreIds.MantleSurveyStation,
+                CoreIds.SeabedSurveyStation,
+                CoreIds.MantleMine,
+                CoreIds.SeabedMine,
             });
         }
 

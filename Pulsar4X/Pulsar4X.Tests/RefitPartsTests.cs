@@ -166,12 +166,10 @@ public class RefitPartsTests
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
 
         string json = Game.Save(s.Game);
-        int next = EntityIDGenerator.NextId;
         // The faction's shipyard design used to carry the live yard line (and this refit) and the load failed.
         Assert.That(json, Does.Not.Contain("_productionLine"));
         Game? loaded = null;
         Assert.DoesNotThrow(() => loaded = Game.Load(json));
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         var yard = loaded!.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<IndustryAbilityDB>()).Single(e => e.Id == s.Yard.Id);
         var refit = ShipRefitJob.JobsOf(yard).Single().Item2.Refit!;

@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using Pulsar4X.Api;
 
@@ -66,6 +67,20 @@ public static class PortraitIdentity
 
     public static PortraitRef Scientist(ResearcherView lab)
         => From(lab.ScientistPortraitSeed, lab.ScientistPortraitRole, lab.ScientistPortraitSpecies);
+
+    /// <summary>The creature pack for Thrumbrood ships (each ship is its own living captain).</summary>
+    public const string ThrumbroodSpecies = "thrumbrood";
+
+    /// <summary>The thrumbrood pack role for a creature: <c>queen</c>, or <c>stage-N</c> clamped to 1..12.</summary>
+    public static string ThrumbroodRole(int stage, bool isQueen)
+        => isQueen ? "queen" : "stage-" + Math.Clamp(stage, 1, 12);
+
+    /// <summary>
+    /// A Thrumbrood ship's creature portrait: seeded by the ship entity id, role from its growth stage or queen flag.
+    /// The ship views carry no Thrumbrood fields yet; see docs/plans/thrumbrood.md, "Portraits".
+    /// </summary>
+    public static PortraitRef Thrumbrood(int shipEntityId, int stage, bool isQueen)
+        => From(shipEntityId, ThrumbroodRole(stage, isQueen), ThrumbroodSpecies);
 
     /// <summary>Only for a view that has no portrait field.</summary>
     public static PortraitRef Fallback(int entityId, CommanderKind kind)

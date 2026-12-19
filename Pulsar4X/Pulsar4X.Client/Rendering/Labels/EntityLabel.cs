@@ -71,7 +71,8 @@ namespace Pulsar4X.Client
             EntityId = entity.Id;
             SystemId = systemId;
             BodyType = UserOrbitSettings.FromBodyKind(entity.Kind);
-            _name = entity.GetView<NameView>()?.Name ?? "Unknown";
+            // A doom body or debris cloud carries its chance of hitting (the snapshot, and so the label, is remade as it changes).
+            _name = (entity.GetView<NameView>()?.Name ?? "Unknown") + DoomAsteroidDisplay.LabelSuffix(entity);
             _position = new SnapshotPosition(state, systemId, entity.Id);
             _radiusAU = entity.GetView<MassVolumeView>() is { } massVolume
                 ? Distance.MToAU(massVolume.RadiusMetres)

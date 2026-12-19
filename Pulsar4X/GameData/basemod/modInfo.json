@@ -22,7 +22,9 @@
     "TemplateFiles/techs.json",
     "TemplateFiles/techs-bureaucracy.json",
     "TemplateFiles/weapons.json",
-    "TemplateFiles/damageResistance.json",
-    "systemGenSettings.json"
+    "TemplateFiles/kinetics.json",
+    "TemplateFiles/pointdefence.json",
+    "systemGenSettings.json",
+    "asteroidInterior.json"
   ]
 }

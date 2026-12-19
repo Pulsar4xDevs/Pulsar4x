@@ -49,6 +49,9 @@ public static class WarehouseRangeSlider
     static int _editFrames;
     static string? _typedFinishedId;
 
+    /// <summary>Dev autotest: the screen centre of each row's Make tag as last drawn, by row id, so a script can double-click it.</summary>
+    internal static readonly Dictionary<string, Vector2> MakeTagCentres = new();
+
     /// <summary>
     /// The CargoId whose drag ended, or whose typed figure was accepted, in the last
     /// <see cref="Draw"/> call; otherwise null. The tab commits on this.
@@ -248,6 +251,13 @@ public static class WarehouseRangeSlider
 
         DrawTagRow(draw, Col, marketTags, marketEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Down);
         DrawTagRow(draw, Col, industryTags, industryEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Up);
+        foreach (var tag in industryTags)
+        {
+            if (tag.Handle != WarehouseHandle.IndustryMin)
+                continue;
+            var r = WarehouseTagLayout.TagRect(tag, industryEdgeY, tagBoxH, PeakedLabelPointing.Up, wrapGap);
+            MakeTagCentres[id] = new Vector2((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f);
+        }
 
         if (_editId == id)
             changed |= DrawEditor(id, ref state, marketTags, industryTags, marketEdgeY, industryEdgeY, tagBoxH, wrapGap, trackLeft, trackY, clipLeft, clipRight);

@@ -1,6 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using Pulsar4X.Api;
 using Pulsar4X.Orbital;
+using Pulsar4X.Client.Rendering;
 using SDL3;
 
 namespace Pulsar4X.Client
@@ -60,6 +63,427 @@ namespace Pulsar4X.Client
         public ShipIcon(IPosition position) : base(position)
         {
             BasicShape();
+        }
+
+        // True-scale hull outline: drawn instead of the generic icon once zoomed in far enough (see TrueScaleOutline).
+        double[]? _hull;
+        double _hullLengthM;
+        (byte r, byte g, byte b) _tint;
+        Func<double?>? _headingSource;
+        double _lastHeading = Math.PI / 2;
+        double _blend;
+        Shape[]? _outlineShapes;
+
+        // The shaded hull fill, its seams and the external parts, drawn under the outline (see HullMesh, HullDetail).
+        IReadOnlyList<ExternalPartShape>? _parts;
+        HullMesh? _mesh;
+        SDL.Vertex[]? _meshVertices;
+        SDL.Vertex[][]? _partVertices;
+        List<double>? _spine;
+        List<double>? _ribs;
+        int _ribCount;
+        double _detail;
+        // Armour holes and scorching (see ArmorBreachMesh): the hull trim cut round them, and a notch mesh per damaged plate.
+        List<ArmorBreachMesh.TrimRun>? _trimRuns;
+        ArmorBreachMesh[]? _breaches;
+        SDL.Vertex[][]? _breachVertices;
+        // Ship frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
+        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
+        // The 3D model (docs/plans/map-3d.md §2.3): asked for only once the hull is MapLod.ShipModelMinPx long on screen; it
+        // fades in over the flat hull, which stops being drawn once the model is opaque.
+        Func<ShipMapModel?>? _modelSource;
+        MapLight? _light;
+        ShipModelRenderer? _model3D;
+        double _blend3D;
+        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView.ThrottleFraction), a plume from each nozzle, as long
+        // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
+        // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
+        double _throttle;
+        double[][]? _flames;
+        (Api.Mesh3D Source, Api.Mesh3D Plumed)? _plumedCoarse, _plumedFine;
+        // Shuttle job: while the ship moves cargo, its shuttles fly between its bays and the other end (CargoShuttle), added to the
+        // model's mesh each frame. The progress is the snapshot's, run on from the game time the icon was made (_shuttleSince).
+        CargoShuttleView? _shuttles;
+        IPosition? _shuttlePartner;
+        Func<DateTime?>? _clock;
+        DateTime? _shuttleSince;
+        // Shuttlebay rework 1219: the partner ship's model and heading, so visiting shuttles hover at its cargo hatch or fuel tank.
+        Func<(ShipMapModel? Model, double? Heading)>? _partnerDock;
+        // Prefab drop pods exit 1219: drop pods this ship dropped, falling from its cargo hatch to the colony's planet
+        // (DropPodCapsule), drawn at any zoom where the fall is long enough on screen, over the ship.
+        DropPodExitView? _dropPods;
+        IReadOnlyList<IPosition>? _dropPodPlanets;
+        ShipModelRenderer? _pods3D;
+        bool _podsShown;
+
+        /// <summary>
+        /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
+        /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
+        /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
+        /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>).
+        /// </summary>
+        public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
+            IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
+            Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0,
+            CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
+            Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
+            DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null) : this(position)
+        {
+            _clock = clock;
+            if (dropPods != null && dropPodPlanets != null && dropPodPlanets.Count == dropPods.Streams.Count)
+            {
+                _dropPods = dropPods;
+                _dropPodPlanets = dropPodPlanets;
+            }
+            if (shuttles != null && shuttlePartner != null)
+            {
+                _shuttles = shuttles;
+                _shuttlePartner = shuttlePartner;
+                _shuttleSince = clock?.Invoke();
+                _partnerDock = partnerDock;
+            }
+            _modelSource = modelSource;
+            _light = light;
+            _throttle = engineThrottle > 0 ? Math.Min(1, engineThrottle) : 0;
+            if (_throttle > 0)
+            {
+                var flames = new List<double[]>();
+                foreach (var nozzle in EnginePlume.FlatNozzles(externalParts))
+                    if (EnginePlume.FlatFlame(nozzle, _throttle) is { } flame)
+                        flames.Add(flame);
+                _flames = flames.Count > 0 ? flames.ToArray() : null;
+            }
+            if (hullOutlineM != null && hullOutlineM.Length >= 6)
+            {
+                _hull = hullOutlineM;
+                _hullLengthM = TrueScaleOutline.Extent(hullOutlineM).lengthM;
+                _parts = externalParts;
+                if (armorBreaches is { Count: > 0 })
+                {
+                    double width = TrueScaleOutline.Extent(hullOutlineM).widthM;
+                    var meshes = new List<ArmorBreachMesh>(armorBreaches.Count);
+                    foreach (var segment in armorBreaches)
+                        if (ArmorBreachMesh.Build(segment, width) is { } mesh)
+                            meshes.Add(mesh);
+                    if (meshes.Count > 0)
+                    {
+                        _breaches = meshes.ToArray();
+                        _trimRuns = ArmorBreachMesh.TrimRuns(hullOutlineM, armorBreaches);
+                    }
+                }
+            }
+            _tint = tint;
+            _headingSource = headingSource;
+        }
+
+        void UpdateOutline(Camera camera)
+        {
+            _outlineShapes = null;
+            _blend = 0;
+            _detail = 0;
+            _blend3D = 0;
+            if (_hull == null)
+                return;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            _blend = TrueScaleOutline.Blend(_hullLengthM, ppm, TrueScaleOutline.ShipMinLengthPx);
+            if (_blend <= 0)
+                return;
+            var h = _headingSource?.Invoke();
+            if (h.HasValue)
+                _lastHeading = h.Value;
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var colour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend) };
+            if (_trimRuns == null)
+            {
+                _outlineShapes = new[]
+                {
+                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY), Color = colour }
+                };
+            }
+            else
+            {
+                // The trim opens at a breach and dims over a chipped plate.
+                _outlineShapes = new Shape[_trimRuns.Count];
+                for (int i = 0; i < _outlineShapes.Length; i++)
+                {
+                    var run = _trimRuns[i];
+                    var runColour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend * run.Brightness) };
+                    _outlineShapes[i] = new Shape
+                    {
+                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Color = runColour,
+                    };
+                }
+            }
+
+            if (_flames != null)
+            {
+                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in.
+                var flameColour = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha((byte)(90 + 130 * EnginePlume.Glow(_throttle)), _blend) };
+                var shapes = new Shape[_outlineShapes.Length + _flames.Length];
+                _outlineShapes.CopyTo(shapes, 0);
+                for (int f = 0; f < _flames.Length; f++)
+                    shapes[_outlineShapes.Length + f] = new Shape
+                    {
+                        Points = TrueScaleOutline.ToScreen(_flames[f], _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Color = flameColour,
+                    };
+                _outlineShapes = shapes;
+            }
+
+            _cos = Math.Cos(_lastHeading + camera.Azimuth);
+            _sin = Math.Sin(_lastHeading + camera.Azimuth);
+            _ppm = ppm;
+            _yScale = camera.TiltScaleY;
+            _cx = centre.X;
+            _cy = centre.Y;
+            double lengthPx = _hullLengthM * ppm;
+            _detail = HullDetail.Blend(lengthPx);
+
+            _mesh ??= HullMesh.For(_hull);
+            _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
+            float alpha = (float)_blend;
+            for (int i = 0; i < _mesh.VertexCount; i++)
+            {
+                var (r, g, b) = HullShading.Colour(_mesh.Shade[i], _tint);
+                _meshVertices[i] = new SDL.Vertex
+                {
+                    Position = ToScreen(_mesh.Positions[2 * i], _mesh.Positions[2 * i + 1]),
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
+                };
+            }
+
+            // Only a ship on screen asks for and builds its model (the box round its hull, by its length every way).
+            if (lengthPx >= MapLod.ShipModelMinPx
+                && camera.IsOnScreen((float)(centre.X - lengthPx), (float)(centre.Y - lengthPx), (float)(2 * lengthPx), (float)(2 * lengthPx), 0)
+                && _modelSource?.Invoke() is { } model)
+            {
+                _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
+                var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
+                _model3D ??= new ShipModelRenderer();
+                var mesh = lengthPx >= MapLod.ShipFineMinPx
+                    ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
+                    : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
+                mesh = WithShuttles(mesh, model.ShuttleBays);
+                _model3D.Build(mesh,
+                    _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
+                    camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
+                    doorsOpen: _shuttles != null);
+                // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
+                TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
+            }
+
+            if (_breaches != null)
+            {
+                _breachVertices ??= new SDL.Vertex[_breaches.Length][];
+                for (int b = 0; b < _breaches.Length; b++)
+                {
+                    var breach = _breaches[b];
+                    var verts = _breachVertices[b] ??= new SDL.Vertex[breach.VertexCount];
+                    float breachAlpha = (float)(_blend * breach.Opacity);
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        var (r, g, bl) = ArmorBreachShading.Colour(breach.Breached, breach.Rim[i]);
+                        verts[i] = new SDL.Vertex
+                        {
+                            Position = ToScreen(breach.Positions[2 * i], breach.Positions[2 * i + 1]),
+                            Color = new SDL.FColor { R = r / 255f, G = g / 255f, B = bl / 255f, A = breachAlpha },
+                        };
+                    }
+                }
+            }
+
+            if (_detail <= 0)
+                return;
+            _spine ??= HullDetail.Spine(_hull);
+            int ribs = HullDetail.RibCount(lengthPx);
+            if (_ribs == null || ribs != _ribCount)
+            {
+                _ribs = HullDetail.Ribs(_hull, ribs);
+                _ribCount = ribs;
+            }
+            if (_parts == null || _parts.Count == 0)
+                return;
+            _partVertices ??= new SDL.Vertex[_parts.Count][];
+            float partAlpha = (float)(_blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var mesh = PartMesh.For(part);
+                var verts = _partVertices[p] ??= new SDL.Vertex[mesh.VertexCount];
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    var (r, g, b) = ExternalPartShading.Colour(part.Kind, mesh.Shade[i], mesh.Lip[i]);
+                    verts[i] = new SDL.Vertex
+                    {
+                        Position = ToScreen(mesh.Positions[2 * i], mesh.Positions[2 * i + 1]),
+                        Color = new SDL.FColor { R = r, G = g, B = b, A = partAlpha },
+                    };
+                }
+            }
+        }
+
+        // A ship-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
+        SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
+        {
+            X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
+            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
+        };
+
+        // The model's mesh with the engines' plumes while they fire, made once per mesh (kept in cache); the mesh itself when idle.
+        Api.Mesh3D Plumed(Api.Mesh3D mesh, IReadOnlyList<EngineNozzle> nozzles, ref (Api.Mesh3D Source, Api.Mesh3D Plumed)? cache)
+        {
+            if (_throttle <= 0 || nozzles.Count == 0)
+                return mesh;
+            if (cache is { } c && ReferenceEquals(c.Source, mesh))
+                return c.Plumed;
+            var plumed = EnginePlume.WithPlumes(mesh, nozzles, _throttle);
+            cache = (mesh, plumed);
+            return plumed;
+        }
+
+        // The model's mesh with the shuttles out of their bays now, or the mesh itself when none are out (or it moves no cargo).
+        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, IReadOnlyList<ShuttleBay> bays)
+        {
+            if (_shuttles is not { } view || _shuttlePartner == null || bays.Count == 0 || !(view.OwnRateKgPerSec > 0))
+                return mesh;
+            var now = _clock?.Invoke();
+            double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
+            double totalBay = 0;
+            foreach (var bay in bays)
+                totalBay += bay.VolumeM3;
+            // The other end in the ship's frame (+X nose, +Y port).
+            var offset = _shuttlePartner.AbsolutePosition - WorldPosition_m;
+            double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
+            double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
+            bool lands = view.PartnerPositionId != view.PartnerId;
+            // A partner ship: its docking points (cargo hatch, fuel tank) in this ship's frame.
+            IReadOnlyList<DockingPoint> dock = Array.Empty<DockingPoint>();
+            double relativeHeading = 0;
+            if (!lands && _partnerDock?.Invoke() is { Model: { } partnerModel, Heading: var partnerHeading })
+            {
+                dock = partnerModel.DockingPoints;
+                relativeHeading = (partnerHeading ?? _lastHeading) - _lastHeading;
+            }
+            var b = new ModelMeshBuilder();
+            b.Add(mesh);
+            int added = 0;
+            foreach (var bay in bays)
+            {
+                int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
+                if (count == 0)
+                    continue;
+                int trips = CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec);
+                double progress;
+                if (CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg) is { } p)
+                    progress = p;
+                else
+                {
+                    // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
+                    progress = CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+                    trips = 1;
+                }
+                var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
+                added += CargoShuttle.AddFleet(b, bay, progress, count, trips, target, lands);
+            }
+            return added > 0 ? b.ToMesh() : mesh;
+        }
+
+        // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
+        void DrawTrueScale(IntPtr renderer, Camera camera)
+        {
+            if (_mesh == null || _meshVertices == null)
+                return;
+            SDL.GetRenderDrawBlendMode(renderer, out var oldMode);
+            SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+            bool flat = _blend3D < 1;
+            if (flat && _detail > 0)
+                DrawParts(renderer, camera, overHull: false);
+            if (flat)
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
+            if (flat && _detail > 0)
+            {
+                double a = _blend * _detail;
+                DrawSegments(renderer, camera, _ribs, (28, 30, 36), TrueScaleOutline.ScaleAlpha(110, a));
+                DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
+            }
+            if (_blend3D > 0)
+                _model3D!.Draw(renderer);
+            DrawBreaches(renderer, camera);
+            if (flat && _detail > 0)
+                DrawParts(renderer, camera, overHull: true);
+            SDL.SetRenderDrawBlendMode(renderer, oldMode);
+        }
+
+        // Armour holes and scorching over the hull fill: the dark cavity, then its charred rim.
+        void DrawBreaches(IntPtr renderer, Camera camera)
+        {
+            if (_breaches == null || _breachVertices == null)
+                return;
+            for (int b = 0; b < _breaches.Length; b++)
+            {
+                var breach = _breaches[b];
+                var verts = _breachVertices[b];
+                if (verts == null || breach.Indices.Length == 0)
+                    continue;
+                SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, breach.Indices, breach.Indices.Length);
+                var (r, g, bl) = breach.Breached ? ArmorBreachShading.CharredRim : ArmorBreachShading.Scorch;
+                SDL.SetRenderDrawColor(renderer, r, g, bl, TrueScaleOutline.ScaleAlpha((byte)(breach.Breached ? 200 : 120), _blend * breach.Opacity));
+                PolylineBatch.Begin(renderer, camera);
+                var line = breach.RimLine;
+                for (int i = 0; i + 3 < line.Length; i += 2)
+                {
+                    var u = ToScreen(line[i], line[i + 1]);
+                    var v = ToScreen(line[i + 2], line[i + 3]);
+                    PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+                }
+                PolylineBatch.Flush();
+            }
+        }
+
+        void DrawParts(IntPtr renderer, Camera camera, bool overHull)
+        {
+            if (_parts == null || _partVertices == null)
+                return;
+            byte edgeAlpha = TrueScaleOutline.ScaleAlpha(200, _blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var verts = _partVertices[p];
+                if (part.OverHull != overHull || verts == null || verts.Length < 3)
+                    continue;
+                var triangles = PartMesh.For(part).Indices;
+                SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, triangles, triangles.Length);
+                var (r, g, b) = ExternalPartColours.Edge(part.Kind);
+                SDL.SetRenderDrawColor(renderer, r, g, b, edgeAlpha);
+                PolylineBatch.Begin(renderer, camera);
+                var poly = part.PolygonM;
+                int n = poly.Length / 2;
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    var u = ToScreen(poly[2 * i], poly[2 * i + 1]);
+                    var v = ToScreen(poly[2 * j], poly[2 * j + 1]);
+                    PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+                }
+                PolylineBatch.Flush();
+            }
+        }
+
+        // Ship-frame line segments as x0,y0,x1,y1 quads.
+        void DrawSegments(IntPtr renderer, Camera camera, List<double>? segments, (byte r, byte g, byte b) colour, byte alpha)
+        {
+            if (segments == null || alpha == 0)
+                return;
+            SDL.SetRenderDrawColor(renderer, colour.r, colour.g, colour.b, alpha);
+            PolylineBatch.Begin(renderer, camera);
+            for (int i = 0; i + 3 < segments.Count; i += 4)
+            {
+                var u = ToScreen(segments[i], segments[i + 1]);
+                var v = ToScreen(segments[i + 2], segments[i + 3]);
+                PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+            }
+            PolylineBatch.Flush();
         }
 
 
@@ -252,12 +676,74 @@ namespace Pulsar4X.Client
                 }
                 DrawShapes[i] = new Shape() { Points = drawPoints, Color = shape.Color };
             }
+            UpdateOutline(camera);
+            UpdateDropPods(camera);
+        }
+
+        // Prefab drop pods exit 1219: the drop pods in the air now, built in the world's frame round the ship's centre (out of the
+        // cargo hatch on the planet's side once the model shows, else from the ship's middle).
+        void UpdateDropPods(Camera camera)
+        {
+            _podsShown = false;
+            if (_dropPods == null || _dropPodPlanets == null || _clock?.Invoke() is not { } now)
+                return;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double length = DropPodCapsule.DrawnLengthM(ppm);
+            var model = _blend3D > 0 ? _modelSource?.Invoke() : null;
+            double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
+            var b = new ModelMeshBuilder();
+            int added = 0;
+            for (int k = 0; k < _dropPods.Streams.Count; k++)
+            {
+                var stream = _dropPods.Streams[k];
+                var offset = _dropPodPlanets[k].AbsolutePosition - WorldPosition_m;
+                double distance = Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z);
+                if ((distance - stream.PlanetRadiusM) * ppm < DropPodCapsule.MinFallPx)
+                    continue;
+                var (hatch, outward) = DropPodCapsule.Hatch(model, -offset.X * s + offset.Y * c);
+                var hatchW = (hatch.X * c - hatch.Y * s, hatch.X * s + hatch.Y * c, hatch.Z);
+                var outwardW = (outward.X * c - outward.Y * s, outward.X * s + outward.Y * c, outward.Z);
+                added += DropPodCapsule.AddStream(b, stream, (now - stream.StartedAt).TotalSeconds, hatchW, outwardW,
+                    (offset.X, offset.Y, offset.Z), length);
+            }
+            if (added == 0)
+                return;
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
+            _pods3D ??= new ShipModelRenderer();
+            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, 1f);
+            _podsShown = true;
         }
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            DrawIcon(rendererPtr, camera);
+            if (_outlineShapes != null)
+            {
+                DrawTrueScale(rendererPtr, camera);
+                var iconShapes = DrawShapes;
+                DrawShapes = _outlineShapes;
+                base.Draw(rendererPtr, camera);
+                DrawShapes = iconShapes;
+            }
+            if (_podsShown)
+            {
+                SDL.GetRenderDrawBlendMode(rendererPtr, out var oldMode);
+                SDL.SetRenderDrawBlendMode(rendererPtr, SDL.BlendMode.Blend);
+                _pods3D!.Draw(rendererPtr);
+                SDL.SetRenderDrawBlendMode(rendererPtr, oldMode);
+            }
+        }
+
+        // The generic icon, fading out as the true-scale outline fades in.
+        void DrawIcon(IntPtr rendererPtr, Camera camera)
+        {
+            if (_blend >= 1)
+                return;
             if (_textureInitialized && _shipTexture != IntPtr.Zero)
             {
+                if (_blend > 0)
+                    SDL.SetTextureAlphaMod(_shipTexture, TrueScaleOutline.ScaleAlpha(255, 1 - _blend));
                 // Calculate destination rectangle centered on the ship's position
                 var dstRect = new SDL.FRect
                 {
@@ -281,6 +767,8 @@ namespace Pulsar4X.Client
                     IntPtr.Zero,      // Center point (null = center of dstRect)
                     SDL.FlipMode.None
                 );
+                if (_blend > 0)
+                    SDL.SetTextureAlphaMod(_shipTexture, 255);
             }
             else
             {
@@ -307,7 +795,67 @@ namespace Pulsar4X.Client
                 Shapes.Add(_flame);
         }
 
+        // True-scale missile, drawn like a ship's true-scale hull (see ShipIcon) once zoomed in far enough: the design's casing
+        // outline (or a generic body from its size), shaded as a lit cylinder, with its section seams and outside parts (nozzle,
+        // fins). Outline, seams and parts are shared per design and their meshes cached, so a frame only transforms vertices.
+        double[]? _body;
+        IReadOnlyList<double>? _seams;
+        IReadOnlyList<ExternalPartShape>? _parts;
+        double[]? _bodyFlame;
+        double _bodyLengthM;
+        (byte r, byte g, byte b) _tint;
+        Func<double?>? _headingSource;
+        double _lastHeading = Math.PI / 2;
+        double _blend;
+        double _detail;
+        Shape[]? _outlineShapes;
+        HullMesh? _mesh;
+        SDL.Vertex[]? _meshVertices;
+        SDL.Vertex[][]? _partVertices;
+        List<double>? _spine;
+        // Missile frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
+        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
+        // Map-zoom item 4: from MapLod.ShipModelMinPx long the missile is a 3D body (MissileModel), with its plume while the
+        // engine burns, fading in over the flat drawing.
+        MapLight? _light;
+        double _plumeLengthM;
+        Api.Mesh3D? _model;
+        ShipModelRenderer? _model3D;
+        double _blend3D;
 
+        /// <summary>
+        /// Snapshot constructor with the missile's body size in metres, tint, a nose-heading source and, when the snapshot has
+        /// them, the design's plan outline, section seams and outside parts (see <see cref="ProjectileView"/>). Without an
+        /// outline a generic body of the given size is drawn.
+        /// </summary>
+        public ProjectileIcon(IPosition position, bool underThrust, double bodyLengthM, double bodyDiameterM,
+            (byte r, byte g, byte b) tint, Func<double?>? headingSource, double[]? bodyOutlineM = null,
+            IReadOnlyList<double>? sectionSeamsM = null, IReadOnlyList<ExternalPartShape>? externalParts = null,
+            double thrustN = 0, MapLight? light = null) : this(position, underThrust)
+        {
+            _light = light;
+            if (bodyOutlineM != null && bodyOutlineM.Length >= 6)
+            {
+                var (length, width) = TrueScaleOutline.Extent(bodyOutlineM);
+                _body = bodyOutlineM;
+                _bodyLengthM = length;
+                _seams = sectionSeamsM;
+                _parts = externalParts;
+                if (underThrust)
+                    _bodyFlame = TrueScaleOutline.MissileFlame(length, width);
+            }
+            else if (bodyLengthM > 0 && bodyDiameterM > 0)
+            {
+                _bodyLengthM = bodyLengthM;
+                _body = TrueScaleOutline.SharedMissileOutline(bodyLengthM, bodyDiameterM);
+                if (underThrust)
+                    _bodyFlame = TrueScaleOutline.MissileFlame(bodyLengthM, bodyDiameterM);
+            }
+            _tint = tint;
+            _headingSource = headingSource;
+            if (underThrust && _body != null)
+                _plumeLengthM = MissileModel.PlumeLengthM(TrueScaleOutline.Extent(_body).widthM, thrustN);
+        }
 
         void BasicShape()
         {
@@ -374,10 +922,255 @@ namespace Pulsar4X.Client
                 }
                 DrawShapes[i] = new Shape() { Points = drawPoints, Color = shape.Color };
             }
+            AddOutline(camera);
+        }
+
+        void AddOutline(Camera camera)
+        {
+            _outlineShapes = null;
+            _blend = 0;
+            _detail = 0;
+            _blend3D = 0;
+            if (_body == null)
+                return;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double blend = TrueScaleOutline.Blend(_bodyLengthM, ppm, TrueScaleOutline.MissileMinLengthPx);
+            if (blend <= 0)
+                return;
+            _blend = blend;
+            var h = _headingSource?.Invoke();
+            if (h.HasValue)
+                _lastHeading = h.Value;
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+
+            // The generic icon fades out as the true-scale drawing fades in.
+            var faded = new List<Shape>(DrawShapes.Length);
+            if (blend < 1)
+            {
+                foreach (var s in DrawShapes)
+                {
+                    var c = s.Color;
+                    c.A = TrueScaleOutline.ScaleAlpha(c.A, 1 - blend);
+                    faded.Add(new Shape { Points = s.Points, Color = c });
+                }
+            }
+            DrawShapes = faded.ToArray();
+
+            var outline = new List<Shape>(2)
+            {
+                new Shape
+                {
+                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                    Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
+                },
+            };
+            if (_bodyFlame != null)
+            {
+                outline.Add(new Shape
+                {
+                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                    Color = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha(220, blend) },
+                });
+            }
+            _outlineShapes = outline.ToArray();
+
+            _cos = Math.Cos(_lastHeading + camera.Azimuth);
+            _sin = Math.Sin(_lastHeading + camera.Azimuth);
+            _ppm = ppm;
+            _yScale = camera.TiltScaleY;
+            _cx = centre.X;
+            _cy = centre.Y;
+            _detail = HullDetail.Blend(_bodyLengthM * ppm);
+
+            double lengthPx = _bodyLengthM * ppm;
+            if (lengthPx >= MapLod.MissileModelMinPx
+                && camera.IsOnScreen((float)(centre.X - 2 * lengthPx), (float)(centre.Y - 2 * lengthPx), (float)(4 * lengthPx), (float)(4 * lengthPx), 0))
+            {
+                _blend3D = Math.Clamp((lengthPx - MapLod.MissileModelMinPx) / (0.25 * MapLod.MissileModelMinPx), 0, 1);
+                _model ??= MissileModel.WithPlume(_body, _plumeLengthM);
+                var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
+                _model3D ??= new ShipModelRenderer();
+                _model3D.Build(_model, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly,
+                    (170, 174, 182), _tint, (float)_blend3D);
+                TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
+            }
+
+            _mesh ??= HullMesh.For(_body);
+            _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
+            float alpha = (float)blend;
+            for (int i = 0; i < _mesh.VertexCount; i++)
+            {
+                var (r, g, b) = HullShading.Colour(_mesh.Shade[i], _tint);
+                _meshVertices[i] = new SDL.Vertex
+                {
+                    Position = ToScreen(_mesh.Positions[2 * i], _mesh.Positions[2 * i + 1]),
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
+                };
+            }
+
+            if (_detail <= 0)
+                return;
+            _spine ??= HullDetail.Spine(_body);
+            if (_parts == null || _parts.Count == 0)
+                return;
+            _partVertices ??= new SDL.Vertex[_parts.Count][];
+            float partAlpha = (float)(blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var mesh = PartMesh.For(part);
+                var verts = _partVertices[p] ??= new SDL.Vertex[mesh.VertexCount];
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    var (r, g, b) = ExternalPartShading.Colour(part.Kind, mesh.Shade[i], mesh.Lip[i]);
+                    verts[i] = new SDL.Vertex
+                    {
+                        Position = ToScreen(mesh.Positions[2 * i], mesh.Positions[2 * i + 1]),
+                        Color = new SDL.FColor { R = r, G = g, B = b, A = partAlpha },
+                    };
+                }
+            }
+        }
+
+        // A missile-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
+        SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
+        {
+            X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
+            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
+        };
+
+        public override void Draw(IntPtr rendererPtr, Camera camera)
+        {
+            base.Draw(rendererPtr, camera);
+            if (_outlineShapes == null)
+                return;
+            DrawTrueScale(rendererPtr, camera);
+            var iconShapes = DrawShapes;
+            DrawShapes = _outlineShapes;
+            base.Draw(rendererPtr, camera);
+            DrawShapes = iconShapes;
+        }
+
+        // The shaded casing, its seams and spine, and the outside parts over it, as the ship icon draws a hull.
+        void DrawTrueScale(IntPtr renderer, Camera camera)
+        {
+            if (_mesh == null || _meshVertices == null)
+                return;
+            SDL.GetRenderDrawBlendMode(renderer, out var oldMode);
+            SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+            if (_blend3D < 1)
+            {
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
+                if (_detail > 0)
+                {
+                    double a = _blend * _detail;
+                    DrawSegments(renderer, camera, _seams, (28, 30, 36), TrueScaleOutline.ScaleAlpha(140, a));
+                    DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
+                    DrawParts(renderer, camera);
+                }
+            }
+            if (_blend3D > 0)
+                _model3D!.Draw(renderer);
+            SDL.SetRenderDrawBlendMode(renderer, oldMode);
+        }
+
+        void DrawParts(IntPtr renderer, Camera camera)
+        {
+            if (_parts == null || _partVertices == null)
+                return;
+            byte edgeAlpha = TrueScaleOutline.ScaleAlpha(200, _blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var verts = _partVertices[p];
+                if (verts == null || verts.Length < 3)
+                    continue;
+                var triangles = PartMesh.For(part).Indices;
+                SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, triangles, triangles.Length);
+                var (r, g, b) = ExternalPartColours.Edge(part.Kind);
+                SDL.SetRenderDrawColor(renderer, r, g, b, edgeAlpha);
+                PolylineBatch.Begin(renderer, camera);
+                var poly = part.PolygonM;
+                int n = poly.Length / 2;
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    var u = ToScreen(poly[2 * i], poly[2 * i + 1]);
+                    var v = ToScreen(poly[2 * j], poly[2 * j + 1]);
+                    PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+                }
+                PolylineBatch.Flush();
+            }
+        }
+
+        // Missile-frame line segments as x0,y0,x1,y1 quads.
+        void DrawSegments(IntPtr renderer, Camera camera, IReadOnlyList<double>? segments, (byte r, byte g, byte b) colour, byte alpha)
+        {
+            if (segments == null || alpha == 0)
+                return;
+            SDL.SetRenderDrawColor(renderer, colour.r, colour.g, colour.b, alpha);
+            PolylineBatch.Begin(renderer, camera);
+            for (int i = 0; i + 3 < segments.Count; i += 4)
+            {
+                var u = ToScreen(segments[i], segments[i + 1]);
+                var v = ToScreen(segments[i + 2], segments[i + 3]);
+                PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+            }
+            PolylineBatch.Flush();
         }
 
     }
 
+
+    /// <summary>
+    /// A burst of kinetic rounds in flight: a short tracer streak, a fixed length on screen at any zoom, trailing
+    /// behind the salvo along its velocity, in the owner-relation tint. The rounds are millimetres to centimetres
+    /// across, so there is no true-scale outline to grow into.
+    /// </summary>
+    public class KineticSalvoIcon : Icon
+    {
+        /// <summary>Length of the tracer on screen, pixels.</summary>
+        public const double TracerLengthPx = 10;
+
+        readonly Vector3 _velocity;
+        readonly SDL.Color _colour;
+
+        public KineticSalvoIcon(IPosition position, Pulsar4X.Api.KineticSalvoView salvo, (byte r, byte g, byte b) tint) : base(position)
+        {
+            _velocity = new Vector3(salvo.VelocityMs.X, salvo.VelocityMs.Y, salvo.VelocityMs.Z);
+            _colour = new SDL.Color { R = tint.r, G = tint.g, B = tint.b, A = 255 };
+        }
+
+        /// <summary>
+        /// The tracer's tail on screen: <paramref name="lengthPx"/> back from <paramref name="headPx"/>, away from
+        /// <paramref name="aheadPx"/> (where the salvo will be a moment later). With no screen motion to go by it
+        /// trails straight down.
+        /// </summary>
+        public static Vector2 TracerTail(Vector2 headPx, Vector2 aheadPx, double lengthPx)
+        {
+            double dx = aheadPx.X - headPx.X, dy = aheadPx.Y - headPx.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-12 || !double.IsFinite(len))
+                return new Vector2(headPx.X, headPx.Y + lengthPx);
+            return new Vector2(headPx.X - dx / len * lengthPx, headPx.Y - dy / len * lengthPx);
+        }
+
+        public override void OnPhysicsUpdate()
+        {
+        }
+
+        public override void OnFrameUpdate(Matrix matrix, Camera camera)
+        {
+            var position = WorldPosition_m;
+            ViewScreenPos = camera.ViewCoordinate_m(position);
+            var head = camera.ViewCoordinateV2_m(position);
+            var ahead = camera.ViewCoordinateV2_m(position + _velocity);
+            DrawShapes = new[]
+            {
+                new Shape { Points = new[] { TracerTail(head, ahead, TracerLengthPx), head }, Color = _colour },
+            };
+        }
+    }
 
     public class BeamIcon : Icon
     {

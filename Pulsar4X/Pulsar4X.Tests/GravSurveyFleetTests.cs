@@ -418,6 +418,8 @@ namespace Pulsar4X.Tests
             var admin = new AdminSpaceDB();
             admin.CommanderSeats.Add(new AdminSpaceAbilityState(level, "command-bridge"));
             ship.SetDataBlob(admin);
+            // Bridge levels: reach wider than Ship comes from a Flag Bridge with a Flag Officer (docs/plans/bridge-levels-review.md).
+            BridgeTestKit.FlagForAdminLevel(ship, level);
         }
 
         static void SeatCaptain(Entity ship, int rank = 6)

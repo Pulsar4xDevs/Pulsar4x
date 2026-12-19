@@ -7,6 +7,7 @@ using Pulsar4X.Events;
 using Pulsar4X.Factions;
 using Pulsar4X.Messaging;
 using Pulsar4X.Ships;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.People;
 
@@ -16,9 +17,9 @@ namespace Pulsar4X.People;
 /// </summary>
 public static class NavalAcademyCourse
 {
-    public const string LargerClassesTech = "tech-academy-larger-classes";
-    public const string InstructionTech = "tech-academy-better-instruction";
-    public const string CandidateSearchTech = "tech-academy-candidate-search";
+    public const string LargerClassesTech = CoreIds.AcademyLargerClassesTech;
+    public const string InstructionTech = CoreIds.AcademyInstructionTech;
+    public const string CandidateSearchTech = CoreIds.AcademyCandidateSearchTech;
 
     public static int SchoolMean(int months, int instruction)
         => Math.Clamp(100 + (months - 24) + instruction, 0, 300);
@@ -517,7 +518,7 @@ public static class NavalAcademyCourse
         ColonyCrewPoolDB.Of(colony).Add(cohort.SpeciesId, cohort.Count);
         if (colony.Manager == null)
             return;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.CrewGraduated,
             at,
             cohort.Count + " crew graduated into the pool",
@@ -545,7 +546,7 @@ public static class NavalAcademyCourse
         commander.Rank = rank;
         commander.RankedOn = at;
         string name = string.IsNullOrWhiteSpace(commander.Name) ? "An officer" : commander.Name;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.OfficerPromoted,
             at,
             name + " promoted to rank " + rank,
@@ -568,14 +569,14 @@ public static class NavalAcademyCourse
     {
         if (colony.Manager == null)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.EntityChanged,
             colony.Id,
             colony.Manager.ManagerID,
             colony.FactionOwnerID));
         if (!personnel)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.PersonnelChanged,
             colony.Id,
             colony.Manager.ManagerID,

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using ImGuiNET;
 using Pulsar4X.Api;
 
@@ -9,40 +11,90 @@ namespace Pulsar4X.Client
     /// </summary>
     static class ShipLogDisplay
     {
-        public static void Draw(EntitySnapshot? entity, ref int shownEntityId, ref int shownCount)
+        /// <summary>
+        /// Opens the Hit Replay viewer on one hit: the ship's id, the line's time and its <see cref="ShipLogLine.ReplaySequence"/>.
+        /// Set by the host, which owns the viewer; while it is null, lines show no Replay button.
+        /// </summary>
+        internal static Action<int, DateTime, long>? OpenHitReplay;
+
+        /// <param name="filter">The Log tab's filters, shared by every ship, fleet and colony log (<see cref="GameSettings.ShipLogFilter"/>).</param>
+        public static void Draw(EntitySnapshot? entity, LogFilter filter, ref int shownEntityId, ref int shownCount)
         {
+            var all = entity?.GetView<ShipLogView>()?.Lines;
+            // Filters only hide lines; folding below runs on what is left, so hidden lines no longer split a run.
+            // The filter bar sits above the scrolling page so it stays in view.
+            List<ShipLogLine>? lines = null;
+            if (all != null && all.Count > 0)
+            {
+                lines = filter.Apply(all);
+                LogFilterBar.Draw(filter, "shiplog", null, lines.Count, all.Count);
+                ImGui.Separator();
+            }
+
             if (!ImGui.BeginChild("ShipLog"))
             {
                 ImGui.EndChild();
                 return;
             }
 
-            var lines = entity?.GetView<ShipLogView>()?.Lines;
-            if (lines == null || lines.Count == 0)
+            if (all == null || lines == null)
             {
                 ImGui.Text("No entries.");
             }
             else
             {
-                foreach (var line in lines)
+                // A run of shoot-down lines in a row folds into one tree node; the order is kept.
+                foreach (var run in LogRuns.Split(lines, l => l.Group))
                 {
-                    bool indent = line.Kind != ShipLogKind.Own;
-                    if (indent)
-                        ImGui.Indent();
-                    ImGui.TextWrapped(DateDisplay.FormatDateTime(line.At) + "  " + line.Text);
-                    if (indent)
-                        ImGui.Unindent();
+                    if (run.Group == null)
+                    {
+                        DrawLine(entity!, lines[run.Start], run.Start);
+                        continue;
+                    }
+                    var first = lines[run.Start];
+                    var last = lines[run.Start + run.Count - 1];
+                    ImGui.Indent();
+                    bool open = ImGui.TreeNode($"{DateDisplay.FormatDateTime(first.At)}  {RunSummary(run.Group, run.Count)} (to {DateDisplay.FormatDateTime(last.At)})###run{run.Group}{first.At.Ticks}");
+                    if (open)
+                    {
+                        for (int i = run.Start; i < run.Start + run.Count; i++)
+                            DrawLine(entity!, lines[i], i);
+                        ImGui.TreePop();
+                    }
+                    ImGui.Unindent();
                 }
 
-                if (entity!.Id != shownEntityId || lines.Count != shownCount)
+                if (entity!.Id != shownEntityId || all.Count != shownCount)
                 {
                     ImGui.SetScrollHereY(1f);
                     shownEntityId = entity.Id;
-                    shownCount = lines.Count;
+                    shownCount = all.Count;
                 }
             }
 
             ImGui.EndChild();
+        }
+
+        /// <summary>The folded row's text: "12 missiles shot down".</summary>
+        internal static string RunSummary(string group, int count)
+            => group == "shot-down" ? $"{count} missile shoot-downs" : $"{count} entries";
+
+        static void DrawLine(EntitySnapshot entity, ShipLogLine line, int i)
+        {
+            bool indent = line.Kind != ShipLogKind.Own;
+            if (indent)
+                ImGui.Indent();
+            if (line.ReplaySequence >= 0 && OpenHitReplay != null)
+            {
+                if (ImGui.SmallButton("Replay##hit" + i))
+                    OpenHitReplay(entity.Id, line.At, line.ReplaySequence);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Open this hit in the Hit Replay Viewer");
+                ImGui.SameLine();
+            }
+            ImGui.TextWrapped(DateDisplay.FormatDateTime(line.At) + "  " + line.Text);
+            if (indent)
+                ImGui.Unindent();
         }
     }
 }

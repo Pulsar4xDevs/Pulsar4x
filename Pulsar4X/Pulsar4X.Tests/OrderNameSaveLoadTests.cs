@@ -95,8 +95,6 @@ public class OrderNameSaveLoadTests
         int shipId = scene.Ship.Id;
         int colonyId = scene.Colony.Id;
         string json = Game.Save(scene.Game);
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
 
         Entity ship = null, colony = null;

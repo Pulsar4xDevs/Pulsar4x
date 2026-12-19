@@ -49,7 +49,7 @@ public class GeoSurveyProcessor : IInstanceProcessor
             foreach (var level in completed)
             {
                 GrantForLevel(info, game, level);
-                EventManager.Instance.Publish(
+                Target.Manager.Game.Events.Publish(
                     Event.Create(
                         EventType.GeoSurveyCompleted,
                         atDateTime,
@@ -58,6 +58,9 @@ public class GeoSurveyProcessor : IInstanceProcessor
                         Target.Manager.ManagerID,
                         Target.Id));
             }
+            // Surveying a doom asteroid finds the alien device inside it.
+            if (completed.Count > 0)
+                DoomAsteroid.DoomAsteroidScan.Scan(Target, factionId, atDateTime, Fleet);
         }
     }
 

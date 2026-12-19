@@ -134,7 +134,7 @@ namespace Pulsar4X.Engine
 
             return assembly.GetTypes()
                 .Where(baseType.IsAssignableFrom)
-                .Where(t => baseType != t);
+                .Where(t => baseType != t && !t.IsInterface && !t.IsAbstract);
         }
     }
 

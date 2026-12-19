@@ -172,12 +172,15 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
    eligibility, and `IndustryCostItem` cost previews against the local stockpile — so the client
    never constructs an engine `IndustryJob` for preview math the way the old display did). Commands:
    `QueueIndustryJobCommand` (the translator builds and initialises the engine job, applying
-   auto-install only for colony installations; its optional `StockBelow` makes a seated-head stock order that idles
-   while colony stock is at or above the level), `EditIndustryJobCommand` (quantity, repeat and stock level),
+   auto-install only for colony installations; the "when stock drops below" stock order was removed in Dec 2026, the
+   warehouse Make target does that job), `EditIndustryJobCommand` (quantity and repeat),
    `ChangeIndustryJobPriorityCommand`, `CancelIndustryJobCommand`. The **Construction tab** reads a `ConstructionView` (points/day, the
    FIFO queue with progress, and the faction's queueable installation designs) with
    `AddToConstructionQueueCommand` and, since local-construction jobs carry no id,
-   `MoveConstructionJobCommand`/`RemoveConstructionJobCommand` addressing jobs by queue position.
+   `MoveConstructionJobCommand`/`RemoveConstructionJobCommand` addressing jobs by queue position plus the job's
+   design and crate (`ConstructionJobView.DesignId`/`ComponentId`); refused if the job at that position differs.
+   A Build Queue drag sends one `MoveConstructionJobToIndexCommand` (position, clamped target, and the same
+   design and crate check). A refused Build Queue move or remove shows a short notice under the Build Queue header.
    Both tabs render via new snapshot-based `ColonyProductionDisplay`/`ColonyConstructionDisplay`
    singletons (the engine `IndustryDisplay`/`ConstructionDisplay` remain for the unported
    EntityWindow).
@@ -231,9 +234,13 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
    `IDesignDataProvider` data (it also reads the component/ship-design and armor lists straight from
    the provider's `FactionInfoDB` — no new read snapshot). The writes — previously direct faction-data
    mutations — are now commands: `SaveShipDesignCommand` (create when `DesignId` is null, else
-   update **in place**, preserving the design id industry references; the server resolves
+   update **in place**, preserving the design id industry references — since 2026-12-11 only a
+   prototype design (never built, `DesignVersion` 0) is updated in place, a design change to a built
+   design saves as a new design, see
+   [ship-design-copy-on-save](../plans/ship-design-copy-on-save.md); the server resolves
    component/armor ids against the faction's own designs, recalculates via `Initialise`, and computes
-   `IsValid` server-side — mass + thrust + energy gen/store, false when obsolete),
+   `IsValid` server-side — mass + thrust + energy gen/store; obsolete is a separate flag, see
+   [obsolete-designs](../plans/obsolete-designs.md)),
    `DeleteShipDesignCommand`, and `SetShipDesignObsoleteCommand`. A new design stays a local working
    copy until first save (the server assigns the id; the client re-selects it by name). This port
    also fixes pre-port quirks: the edit flow used `ShipDesign.Clone` (which generates a fresh id) and
@@ -483,7 +490,7 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
 - Writes: `GameCommand` (+ `RenameCommand`, `CreateFleetCommand`, `CreateColonyCommand`, `DisbandFleetCommand`,
   `SetStandingOrdersCommand` (+ `StandingOrder`, `StandingOrderCondition`, `StandingOrderTypes`),
   `CreateComponentDesignCommand`, `SaveShipDesignCommand` (+ `ShipComponentCount`),
-  `DeleteShipDesignCommand`, `SetShipDesignObsoleteCommand`,
+  `DeleteShipDesignCommand`, `SetShipDesignObsoleteCommand`, `SetComponentDesignObsoleteCommand`,
   `ChangeFleetParentCommand`, `ReassignShipCommand`, `SetFlagshipCommand`, `MoveToBodyCommand`,
   `GeoSurveyCommand`, `GravSurveyCommand`, `JumpCommand`, `RefuelAtCommand`,
   `AssignScientistCommand`, `UnassignScientistCommand`, `SetResearchFundingCommand`,
@@ -495,7 +502,7 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
   `GoToBodyCommand`, `WarpToBodyCommand`, `CirculariseCommand`, `ChangeAltitudeCommand`, `MatchOrbitCommand`,
   `UninstallComponentCommand`, `InstallComponentCommand`, `QueueIndustryJobCommand`,
   `EditIndustryJobCommand`, `ChangeIndustryJobPriorityCommand`, `CancelIndustryJobCommand`, `AddToConstructionQueueCommand`,
-  `MoveConstructionJobCommand`, `RemoveConstructionJobCommand`), `CommandResult`.
+  `MoveConstructionJobCommand`, `MoveConstructionJobToIndexCommand`, `RemoveConstructionJobCommand`), `CommandResult`.
 - Events: `GameEventType`, `GameEventEnvelope`, `LogEvent` (the faction's game log, on
   `IClientGalaxy.EventLog`).
 - Interfaces: `IGameServer`, `IGameClient`, `IClientGalaxy`, `IClientSystem`.

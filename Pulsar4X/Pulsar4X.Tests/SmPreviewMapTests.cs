@@ -299,7 +299,7 @@ public class SmPreviewMapTests
         int star = UnbuiltNeighbourOfSol(game);
         var preview = Preview(game, star);
         string before = Game.Save(game);
-        int nextId = EntityIDGenerator.NextId;
+        int nextId = game.NextEntityID;
         int systems = game.Systems.Count;
 
         using (var view = new SmPreviewMapView(preview, OrbitSettings()))
@@ -314,7 +314,7 @@ public class SmPreviewMapTests
                 SmPreviewMapModel.Describe(view.Entity(plan.Id));
         }
 
-        Assert.That(EntityIDGenerator.NextId, Is.EqualTo(nextId), "no entity ids were taken");
+        Assert.That(game.NextEntityID, Is.EqualTo(nextId), "no entity ids were taken");
         Assert.That(game.Systems.Count, Is.EqualTo(systems), "no system was added");
         Assert.That(game.Galaxy!.IsBuilt(star), Is.False);
         Assert.That(game.Galaxy.PendingBuildIds, Is.Empty);

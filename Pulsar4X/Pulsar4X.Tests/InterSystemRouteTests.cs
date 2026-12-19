@@ -209,6 +209,7 @@ public class InterSystemRouteTests
                 new PositionDB(new Vector3(1.496e11, 0, 0), here.Star),
                 new ActionQueueDB(),
                 new WarpAbilityDB { MaxSpeed = 1e9 },
+                new JumpDriveAbilityDB(double.MaxValue, "electricity", 0),
                 new NewtonThrustAbilityDB("iron"),
                 new NewtonMoveDB(here.Star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
@@ -216,6 +217,7 @@ public class InterSystemRouteTests
             var admin = new AdminSpaceDB();
             admin.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.System, "command-bridge"));
             ship.SetDataBlob(admin);
+            BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.System); // reach from a Flag Bridge (bridge levels)
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(here.System, faction.Id, captain);
             ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;

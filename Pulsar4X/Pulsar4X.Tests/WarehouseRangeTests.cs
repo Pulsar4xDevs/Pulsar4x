@@ -97,9 +97,7 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         // And the new bounds survive a save.
         Assert.That(StockRules.SetRange(_earth, Part, 1, 2, 3, 4), Is.Null);
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var rule = earth.GetDataBlob<ColonyStockRulesDB>().Rules[Part];
         Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)1, (long?)2, (long?)3, (long?)4)));

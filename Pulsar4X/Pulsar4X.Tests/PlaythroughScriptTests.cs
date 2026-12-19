@@ -53,6 +53,9 @@ public class PlaythroughScriptParseTests
     [TestCase(@"{ ""start"": { ""scenario"": ""a"", ""save"": ""b"" }, ""steps"": [] }", "exactly one of 'scenario' or 'save'")]
     [TestCase(@"{ ""step"": [] }", "unknown top-level key 'step'")]
     [TestCase(@"[1]", "not a JSON object")]
+    [TestCase(@"{ ""steps"": [ { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""water"" } } ] }", "step 1 (marketMin): 'units' must be a whole number")]
+    [TestCase(@"{ ""steps"": [ { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""water"", ""units"": -5 } } ] }", "step 1 (marketMin): 'units' must be a whole number")]
+    [TestCase(@"{ ""steps"": [ { ""marketMin"": ""water"" } ] }", "step 1 (marketMin): needs an object")]
     public void Parse_RejectsABadScript_NamingTheStep(string json, string message)
     {
         var e = Assert.Throws<ScriptFormatException>(() => PlaythroughScript.Parse(json));
@@ -68,6 +71,19 @@ public class PlaythroughScriptParseTests
             Is.SupersetOf(new[] { "research", "build", "refit", "move", "seatHead", "colonise", "raw", "days", "snapshot" }));
         var early = PlaythroughScript.Load(Path.Combine(SourceDir(), "..", "Pulsar4X.Playthrough", "scripts", "earlytech-smoke.json"));
         Assert.That(early.Steps.Select(s => s.Verb), Does.Contain("survey").And.Contain("colonise"));
+        foreach (var name in new[] { "earlytech-4y.json", "earlytech-market-buy.json", "earlytech-market-charter.json" })
+        {
+            var market = PlaythroughScript.Load(Path.Combine(SourceDir(), "..", "Pulsar4X.Playthrough", "scripts", name));
+            Assert.That(market.Steps.Select(s => s.Verb), Does.Contain("marketMin"), name);
+        }
+    }
+
+    [Test]
+    public void Parse_ReadsAMarketMinStep()
+    {
+        var script = PlaythroughScript.Parse(@"{ ""steps"": [ { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""Water"", ""units"": 35000 } } ] }");
+        Assert.That(script.Steps.Single().Verb, Is.EqualTo("marketMin"));
+        Assert.That(script.Steps.Single().Arg["units"]!.ToObject<long>(), Is.EqualTo(35000));
     }
 
     static string SourceDir([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
@@ -244,6 +260,21 @@ public class PlaythroughScriptRunTests
         Assert.That(report.Steps[1].Command, Does.StartWith("SeatMarketHeadCommand"));
         Assert.That(report.Steps[2].Detail, Does.StartWith("lookup: "));
         Assert.That(report.DaysStepped, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void MarketMin_SetsTheRulesMarketMin_AndKeepsItsOtherBounds()
+    {
+        var report = Run(@"{ ""stockRule"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""min"": 10, ""max"": 500 } },
+                           { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""units"": 300 } }");
+
+        Assert.That(report.Steps.Select(s => (s.Verb, s.Accepted)), Is.EqualTo(new[] { ("stockRule", (bool?)true), ("marketMin", true) }));
+        Assert.That(report.Steps[1].Command, Does.StartWith("SetStockRangeCommand"));
+        var rule = Pulsar4X.Logistics.StockRules.Get(Earth, "stainless-steel");
+        Assert.That(rule, Is.Not.Null);
+        Assert.That(rule!.MarketMin, Is.EqualTo(300));
+        Assert.That(rule.Min, Is.EqualTo(10), "the Make stays");
+        Assert.That(rule.Max, Is.EqualTo(500), "the Sell stays");
     }
 
     [Test]

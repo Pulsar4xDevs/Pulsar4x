@@ -175,9 +175,9 @@ namespace Pulsar4X.Tests.Hosting
             var found = ServerHostCommand.Locate(client, File.Exists, isWindows: false);
             Assert.That(found, Is.EqualTo(new ServerHostExecutable(server, true)));
 
-            // Classic layout: Pulsar4X.Client.Host/bin/Debug/net8.0, apphost preferred.
-            string classicClient = Path.Combine(_dir, "src", "Pulsar4X.Client.Host", "bin", "Debug", "net8.0");
-            string apphost = Path.Combine(_dir, "src", "Pulsar4X.Server.Host", "bin", "Debug", "net8.0", "Pulsar4X.Server.Host");
+            // Classic layout: Pulsar4X.Client.Host/bin/Debug/net10.0, apphost preferred.
+            string classicClient = Path.Combine(_dir, "src", "Pulsar4X.Client.Host", "bin", "Debug", "net10.0");
+            string apphost = Path.Combine(_dir, "src", "Pulsar4X.Server.Host", "bin", "Debug", "net10.0", "Pulsar4X.Server.Host");
             Directory.CreateDirectory(Path.GetDirectoryName(apphost)!);
             File.WriteAllText(apphost, "");
             File.WriteAllText(apphost + ".dll", "");

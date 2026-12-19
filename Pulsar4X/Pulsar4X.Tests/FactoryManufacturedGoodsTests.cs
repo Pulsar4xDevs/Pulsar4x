@@ -12,7 +12,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Consumer goods, medical supplies, luxury goods and electronics are a factory manufacturing line.
-/// Space-crete stays a refinery job; the manufacturing NPC kit includes a site refinery so it can make it.
+/// Concrete (id space-crete) stays a refinery job; the manufacturing NPC kit includes a site refinery so it can make it.
 /// </summary>
 [TestFixture]
 public class FactoryManufacturedGoodsTests

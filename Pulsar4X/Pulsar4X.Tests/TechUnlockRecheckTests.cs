@@ -280,9 +280,9 @@ public class TechUnlockRecheckTests
 
         var current = TechUnlockRecheck.LoadCurrentTechs(game, new[] { FullDataModsPath });
         Assert.That(current?.Complete, Is.True);
-        int ids = Game.EntityIDCounter;
+        int ids = game.EntityIDCounter;
         TechUnlockRecheck.AfterLoad(game, current!);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids), "no entity ids");
+        Assert.That(game.EntityIDCounter, Is.EqualTo(ids), "no entity ids");
 
         Assert.That(data.ComponentTemplates.ContainsKey(component), $"{component} added and unlocked");
         Assert.That(data.LockedComponentTemplates.ContainsKey(component), Is.False);
@@ -337,14 +337,13 @@ public class TechUnlockRecheckTests
     {
         var (game, _) = OldForeignSave();
         string json = Game.Save(game);
-        int counter = Game.EntityIDCounter;
+        int counter = game.EntityIDCounter;
 
         Assert.That(TechUnlockRecheck.LoadCurrentTechs(game)?.Complete, Is.True);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(counter), "reading the current techs takes no ids");
+        Assert.That(game.EntityIDCounter, Is.EqualTo(counter), "reading the current techs takes no ids");
 
-        Game.EntityIDCounter = 0;
         var (loaded, faction) = GameSetup.LoadSaveJson(json);
         Assert.That(faction.GetDataBlob<FactionInfoDB>().Data.IsResearchable(Bay), Is.True, "the re-check ran");
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(counter), "the counter is the saved one after the load");
+        Assert.That(loaded.EntityIDCounter, Is.EqualTo(counter), "the counter is the saved one after the load");
     }
 }

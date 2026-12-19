@@ -11,6 +11,8 @@ using Pulsar4X.Galaxy;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Ships;
 
@@ -187,6 +189,7 @@ public class LazyGalaxyTests
         var gate = JumpPoints(sol).First(j => j.TargetStarId >= 0);
         int target = gate.TargetStarId!.Value;
         Assert.That(game.Galaxy!.IsBuilt(target), Is.False);
+        ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));   // the galaxy is under test, not the drive
 
         game.OrderHandler.HandleOrder(ShipJumpAction.Create(ship, gate));
         RunDays(game, 2);
@@ -252,6 +255,7 @@ public class LazyGalaxyTests
             foreach (var system in game.Systems) system.IncrementExternalObserver();
             var sol = Sol(game);
             var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == faction);
+            ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));   // the galaxy is under test, not the drive
             // The build request comes from inside a step, on a system thread when threaded.
             game.OrderHandler.HandleOrder(ShipJumpAction.Create(ship, JumpPoints(sol).Last()));
             RunDays(game, 3, threaded);
@@ -266,6 +270,46 @@ public class LazyGalaxyTests
         var threaded = Run(true);
         Assert.That(single.Count(l => l.StartsWith("system ")), Is.GreaterThan(2), "the jump built a system");
         Assert.That(threaded, Is.EqualTo(single));
+    }
+
+    [Test]
+    public void BuildsRequestedInTheSameStep_GiveTheSameGalaxy_WhateverTheRequestOrder()
+    {
+        List<string> Run(Func<int[], int[]> order)
+        {
+            var (game, faction) = NewGame(509);
+            // Entity ids are process-wide, so a second game in this process is offset; compare from the game's first id.
+            int firstId = game.Systems.SelectMany(s => s.GetAllEntites()).Min(e => e.Id);
+            var galaxy = game.Galaxy!;
+            // A stub target of Sol and its neighbours, so the new systems link to Sol and to each other.
+            int a = JumpPoints(Sol(game)).First(j => j.TargetStarId >= 0).TargetStarId!.Value;
+            int[] ids = new[] { a }.Concat(galaxy.Graph.ProceduralLinksOf(a)).Distinct().Take(3).ToArray();
+            Assert.That(ids, Has.Length.EqualTo(3));
+            Assert.That(ids.Any(galaxy.IsBuilt), Is.False);
+
+            // All requests land before the next step boundary; RunPendingBuilds is what the time pulse runs there.
+            foreach (int id in order(ids))
+                galaxy.RequestBuild(id);
+            galaxy.RunPendingBuilds();
+
+            Assert.That(ids.All(galaxy.IsBuilt), Is.True);
+            Assert.That(galaxy.PendingBuildIds, Is.Empty);
+            var lines = Fingerprint(game, faction);
+            foreach (int id in galaxy.BuiltIds)
+                lines.Add($"ids {id}: " + string.Join(",", galaxy.SystemFor(id)!.GetAllEntites().Select(e => e.Id - firstId).OrderBy(x => x)));
+            foreach (int id in ids)
+                foreach (var jp in JumpPoints(galaxy.SystemFor(id)!))
+                    lines.Add($"jp {id} -> {jp.TargetStarId}: entity {jp.OwningEntity.Id - firstId} dest {(jp.DestinationId > 0 ? jp.DestinationId - firstId : 0)}");
+            lines.Add("systems " + string.Join(",", game.Systems.Select(s => s.ManagerID)));
+            return lines;
+        }
+
+        var abc = Run(ids => new[] { ids[0], ids[1], ids[2] });
+        var cba = Run(ids => new[] { ids[2], ids[1], ids[0] });
+        var bca = Run(ids => new[] { ids[1], ids[2], ids[0] });
+        Assert.That(abc.Count(l => l.Contains("dest=") && !l.Contains("dest=stub")), Is.GreaterThan(1), "the new systems are linked in");
+        Assert.That(cba, Is.EqualTo(abc));
+        Assert.That(bca, Is.EqualTo(abc));
     }
 
     [Test]
@@ -316,6 +360,23 @@ public class LazyGalaxyTests
         var (reloaded, _) = Reload(Game.Save(game));
         var g2 = reloaded.Galaxy!.Graph;
         Assert.That(g2.JumpsBetween(g2.Anchor("system-sol").Id, g2.Anchor("system-alpha-centauri").Id, 20), Is.EqualTo(1));
+    }
+
+    /// <summary>Alpha Centauri B orbits A (the pack's star Orbit block): about 23.3 AU, eccentricity about 0.52, not on top of A.</summary>
+    [Test]
+    public void AlphaCentauriB_OrbitsA()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 1).Game;
+        var alpha = game.Systems.Single(s => s.ManagerID == "system-alpha-centauri");
+        var stars = alpha.GetAllEntitiesWithDataBlob<StarInfoDB>().OrderBy(s => s.GetDataBlob<NameDB>().DefaultName, StringComparer.Ordinal).ToList();
+        Assert.That(stars, Has.Count.EqualTo(2));
+        var (a, b) = (stars[0], stars[1]);
+        var orbit = b.GetDataBlob<OrbitDB>();
+        Assert.That(orbit.Parent, Is.SameAs(a));
+        Assert.That(orbit.SemiMajorAxis / UniversalConstants.Units.MetersPerAu, Is.EqualTo(23.3).Within(0.01));
+        Assert.That(orbit.Eccentricity, Is.EqualTo(0.52).Within(0.01));
+        double apart = (b.GetDataBlob<PositionDB>().AbsolutePosition - a.GetDataBlob<PositionDB>().AbsolutePosition).Length() / UniversalConstants.Units.MetersPerAu;
+        Assert.That(apart, Is.InRange(23.3 * (1 - 0.52), 23.3 * (1 + 0.52)), "B between its periapsis and apoapsis from A");
     }
 
     [Test]

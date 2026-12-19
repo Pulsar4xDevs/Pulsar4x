@@ -31,6 +31,7 @@ public sealed class MultiplayerAdapter : IGameClient
     public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null) => _inner.PreviewMove(shipId, bodyId, options);
     public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => _inner.AppraiseGood(colonyId, cargoId, quantity);
     public PriceIntelView GetPriceIntel(int colonyId) => _inner.GetPriceIntel(colonyId);
+    public ShipMapModel? GetShipModel(int shipId) => _inner.GetShipModel(shipId);
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => _inner.PreviewTransferWindows(systemId, originBodyId);
     public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default) => _inner.SetTimeControlAsync(request, cancellationToken);
     public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => _inner.SetSystemFocusAsync(systemId, cancellationToken);

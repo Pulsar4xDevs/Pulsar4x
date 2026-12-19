@@ -151,15 +151,15 @@ namespace Pulsar4X.Client
                             float mid = (float)recever.RecevingWaveformCapabilty.WavelengthAverage_nm;
                             float high = (float)recever.RecevingWaveformCapabilty.WavelengthMax_nm;
 
-                            float mag1 = (float)recever.WorstSensitivity_kW;
-                            float mag2 = (float)recever.BestSensitivity_kW;
+                            float mag1 = (float)recever.WorstSensitivity_W;
+                            float mag2 = (float)recever.BestSensitivity_W;
                             ImGui.Text(_sensorAbilityDB.InstanceStates[i].Name);
                             if (ImGui.IsItemHovered())
                             {
                                 _highlightIndex = (0, i);
                             }
                             ImGui.Indent();
-                            ImGui.Text(Stringify.Power(recever.BestSensitivity_kW));
+                            ImGui.Text(Stringify.Power(recever.BestSensitivity_W));
                             ImGui.Unindent();
                         }
                         BorderGroup.End();
@@ -263,7 +263,7 @@ namespace Pulsar4X.Client
             
             if(_emitSensorProfile != null)
             {
-                SensorProfileTools.UpdateReflectionProfile(_emitSensorProfile, _uiState.PrimarySystemDateTime);
+                SensorProfileTools.UpdateReflectionProfile(_emitSensorProfile, SensorProfileTools.Illuminators(_emitSensorProfile.OwningEntity.Manager), _uiState.PrimarySystemDateTime);
                 _emitted = _emitSensorProfile.EmittedEMSpectra;
                 _reflected = _emitSensorProfile.ReflectedEMSpectra;
                 foreach (var emitter in _emitted.Concat(_reflected))
@@ -281,8 +281,8 @@ namespace Pulsar4X.Client
                 {
                     _lowestWave = Math.Min(_lowestWave, atb.RecevingWaveformCapabilty.WavelengthMin_nm);
                     _highestWave = Math.Max(_highestWave, atb.RecevingWaveformCapabilty.WavelengthMax_nm);
-                    _lowestMagnitude = Math.Min(_lowestMagnitude, atb.BestSensitivity_kW);
-                    //_highestMagnitude = Math.Max(_highestMagnitude, atb.WorstSensitivity_kW);
+                    _lowestMagnitude = Math.Min(_lowestMagnitude, atb.BestSensitivity_W);
+                    //_highestMagnitude = Math.Max(_highestMagnitude, atb.WorstSensitivity_W);
                 }
                 
             }
@@ -370,9 +370,9 @@ namespace Pulsar4X.Client
                 {
                     SensorReceiverAtb? em = _sensorAbilityDB.InstanceAtributes[i];
                     if (_logScale)
-                        midVal = (Math.Log10(em.BestSensitivity_kW) - _lowestMagnitude) * _scalingFactor.Y;
+                        midVal = (Math.Log10(em.BestSensitivity_W) - _lowestMagnitude) * _scalingFactor.Y;
                     else
-                        midVal = em.BestSensitivity_kW * _scalingFactor.Y;
+                        midVal = em.BestSensitivity_W * _scalingFactor.Y;
 
                     wavP0.X = (float)(_translation.X + em.RecevingWaveformCapabilty.WavelengthMin_nm * _scalingFactor.X);
                     wavP0.Y = _canvasPos.Y;

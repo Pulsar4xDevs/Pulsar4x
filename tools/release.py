@@ -6,7 +6,7 @@
     python3 tools/release.py --rids linux-x64         only some RIDs
     python3 tools/release.py --out dist --keep        output folder, keep the publish folders
 
-Needs the .NET 8 SDK and python 3 (standard library only). Every RID can be built on any OS: a self-contained publish only
+Needs the .NET 10 SDK and python 3 (standard library only). Every RID can be built on any OS: a self-contained publish only
 downloads that platform's runtime pack. The zip is written by this script rather than Compress-Archive or `zip` so the
 executable bit of the program and of the native libraries is kept on Linux and macOS whatever machine made the zip.
 See Pulsar4X/docs/releasing.md.
@@ -93,7 +93,7 @@ def main():
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     if shutil.which("dotnet") is None:
-        sys.exit("dotnet was not found on the PATH (the .NET 8 SDK is needed)")
+        sys.exit("dotnet was not found on the PATH (the .NET 10 SDK is needed)")
     # Missing natives: fail if this RID was the only one requested (an explicit
     # `--rids osx-arm64`, or a CI job for one platform). Skip that RID with a
     # notice when several were asked for (the default all-four run), so a

@@ -5,6 +5,7 @@ using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Industry;
@@ -50,6 +51,8 @@ public class BootstrapColonyPlan : IGoalPlanner
             return PlanResult.Fail(reason);
         if (source.Id == dest.Id)
             return PlanResult.Fail("Pick two different colonies.");
+        if (NeverReaches(dest))
+            return PlanResult.Fail(LocalConstructionProcessor.BayNeedsSpaceport(dest.GetName(ship.FactionOwnerID)));
 
         // A fleet Bootstrap trip names one sealed package instead of picking crates itself.
         if (!string.IsNullOrEmpty(goal.CargoId))
@@ -79,12 +82,8 @@ public class BootstrapColonyPlan : IGoalPlanner
         if (atSource.Count > 0)
             return PlanLoad(ship, source, atSource, goal);
 
-        if (!LocalConstructionProcessor.InTransferRange(ship, dest))
-        {
-            if (!MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "The colony is out of transfer range." : reason);
-            return PlanResult.Continue(moves);
-        }
+        if (!MountFromHoldAction.InRange(ship, dest))
+            return MoveIntoMountRange(ship, dest, goal);
 
         return PlanResult.Continue(
             new List<EntityAction> { MountFromHoldAction.Create(ship, dest.Id, aboard) },
@@ -121,12 +120,8 @@ public class BootstrapColonyPlan : IGoalPlanner
 
         if (aboard.Count > 0)
         {
-            if (!LocalConstructionProcessor.InTransferRange(ship, dest))
-            {
-                if (!MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out var why, goal))
-                    return PlanResult.Fail(string.IsNullOrEmpty(why) ? "The colony is out of transfer range." : why);
-                return PlanResult.Continue(moves);
-            }
+            if (!MountFromHoldAction.InRange(ship, dest))
+                return MoveIntoMountRange(ship, dest, goal);
             return PlanResult.Continue(
                 new List<EntityAction> { MountFromHoldAction.Create(ship, dest.Id, aboard) },
                 "Mounting crates");
@@ -138,6 +133,33 @@ public class BootstrapColonyPlan : IGoalPlanner
         if (!shipment.Lines.Any(line => !line.Released))
             return PlanResult.Done("nothing left to load");
         return DeliverShipmentPlan.PlanLoad(ship, goal, source, shipment);
+    }
+
+    /// <summary>
+    /// Construction bay seeding 1219: the bay's team must get down to the colony and back up. The ship moves closer, and fails with
+    /// why when it cannot get close enough.
+    /// </summary>
+    static PlanResult MoveIntoMountRange(Entity ship, Entity dest, Goal goal)
+    {
+        string? blocked = LocalConstructionProcessor.MountBlockedReason(ship, dest, ship.FactionOwnerID);
+        if (MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out var why, goal) && moves.Count > 0)
+            return PlanResult.Continue(moves);
+        // Over the colony's own body the bay's reason says what to change; on the way there, the move's own reason does.
+        bool over = SurfaceLaunch.SurfaceBodyOf(dest) is { } body && ship.GetSOIParentEntity() == body;
+        if (blocked != null && (over || string.IsNullOrEmpty(why)))
+            return PlanResult.Fail(blocked);
+        return PlanResult.Fail(string.IsNullOrEmpty(why) ? "The colony is out of transfer range." : why);
+    }
+
+    /// <summary>
+    /// True when <paramref name="dest"/> is on a body that only a Spaceport lifts off, and nothing on the colony lifts even to the lowest
+    /// orbit (the climb, <see cref="SurfaceLaunch.LaunchDv_mps"/>): no orbit helps a Construction Bay's team get back up.
+    /// </summary>
+    internal static bool NeverReaches(Entity dest)
+    {
+        if (SurfaceLaunch.SurfaceBodyOf(dest) is not { } body || !SurfaceLaunch.NeedsSpaceport(body))
+            return false;
+        return !(dest.TryGetDataBlob<CargoStorageDB>(out var ground) && ground.RateAt(SurfaceLaunch.LaunchDv_mps(body)) > 0);
     }
 
     static PlanResult PlanLoad(Entity ship, Entity source, List<MoveGoodsLine> lines, Goal goal)

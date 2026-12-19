@@ -5,6 +5,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -31,7 +32,7 @@ namespace Pulsar4X.Energy
         public const double DefaultExtraction_kWhPerKg = 0.05;
 
         /// <summary>The energy type cargo. One unit is one kJ.</summary>
-        public const string ElectricityId = "electricity";
+        public const string ElectricityId = CoreIds.Electricity;
 
         public const double KJPerKWh = 3600;
 
@@ -43,6 +44,11 @@ namespace Pulsar4X.Energy
         readonly HashSet<string> _cycles = new(StringComparer.Ordinal);
         readonly HashSet<string> _unknown = new(StringComparer.Ordinal);
         int _cyclesInFlight; // counts up; a good is cached only if it did not move while summing it
+
+        // One calculator is shared per faction data by every caller (market processors, the projector's appraisal),
+        // which may be on different threads. Every public read takes this lock; it is reentrant, so the recursion
+        // through PerUnit and OfDesign keeps it.
+        readonly object _lock = new();
 
         EmbodiedEnergy(FactionDataStore data) => _data = data;
 
@@ -62,16 +68,28 @@ namespace Pulsar4X.Energy
         }
 
         /// <summary>Ids reached again while still being summed (recipe cycles). Counted as 0 there.</summary>
-        public IReadOnlyCollection<string> Cycles => _cycles;
+        public IReadOnlyCollection<string> Cycles
+        {
+            get { lock (_lock) return new List<string>(_cycles); }
+        }
 
         /// <summary>Ids with no known definition. Counted as 0.</summary>
-        public IReadOnlyCollection<string> Unknown => _unknown;
+        public IReadOnlyCollection<string> Unknown
+        {
+            get { lock (_lock) return new List<string>(_unknown); }
+        }
 
         /// <summary>
         /// kWh per unit of a cargo id: a mineral, a material, or (with <paramref name="designs"/>) a
         /// component, ordnance or ship design. 0 for an unknown id.
         /// </summary>
         public double PerUnit(string id, FactionInfoDB? designs = null)
+        {
+            lock (_lock)
+                return PerUnitLocked(id, designs);
+        }
+
+        double PerUnitLocked(string id, FactionInfoDB? designs)
         {
             if (string.IsNullOrEmpty(id))
                 return 0;
@@ -115,6 +133,12 @@ namespace Pulsar4X.Energy
         /// A ship is its assembly plus its components.
         /// </summary>
         public double OfDesign(IConstructableDesign design, FactionInfoDB? designs = null)
+        {
+            lock (_lock)
+                return OfDesignLocked(design, designs);
+        }
+
+        double OfDesignLocked(IConstructableDesign design, FactionInfoDB? designs)
         {
             if (design == null)
                 return 0;

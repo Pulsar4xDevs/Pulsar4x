@@ -103,7 +103,9 @@ namespace Pulsar4X.Engine.Api
             // No autosave while a paused SM session (Reveal/Edit) holds the clock; it is taken on the first step after.
             _game.Autosaver.SuspendWhen = () => _smHolding;
             _onResearchCompleted = OnResearchCompleted;
-            EventManager.Instance.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            _game.Events.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            // The daily obsolete-design sweep deletes designs with no command behind it: refresh the same lists.
+            _game.Events.Subscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
         }
 
         public void Dispose()
@@ -118,7 +120,8 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.HaltHandler = null;
             lock (_chunkLock) { _chunkTimer?.Dispose(); _chunkTimer = null; }
             _game.TimePulse.RunUntil = null;
-            EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            _game.Events.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            _game.Events.Unsubscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
             lock (_sinkLock)
             {
                 foreach (var f in _focusedSystems.Values)
@@ -324,14 +327,31 @@ namespace Pulsar4X.Engine.Api
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.WarpMovingDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonMoveDB>())
-                if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
+                if (RefreshesFor(mover, sub.FactionId)) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             // Low-thrust spirals re-set their orbit every tick and project as Newtonian thrust.
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
-                if (beam.FactionOwnerID == sub.FactionId) PushEntityRefresh(beam, sub.FactionId);
+                if (RefreshesFor(beam, sub.FactionId)) PushEntityRefresh(beam, sub.FactionId);
+            foreach (var salvo in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.KineticSalvoDB>())
+                if (RefreshesFor(salvo, sub.FactionId)) PushEntityRefresh(salvo, sub.FactionId);
+        }
+
+        /// <summary>
+        /// Whether a mover is re-pushed to <paramref name="factionId"/> each clock advance: its own entities, and
+        /// ordnance in flight the faction can see (<see cref="EntityManager.IsEntityVisibleToFaction"/>): missiles it holds
+        /// a sensor contact on, and kinetic salvos and beams fired at it or by a ship it sees.
+        /// </summary>
+        static bool RefreshesFor(Entity mover, int factionId)
+        {
+            if (mover.FactionOwnerID == factionId)
+                return true;
+            bool ordnance = mover.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
+                || mover.HasDataBlob<Pulsar4X.Weapons.KineticSalvoDB>()
+                || mover.HasDataBlob<Pulsar4X.Weapons.BeamInfoDB>();
+            return ordnance && mover.Manager != null && mover.Manager.IsEntityVisibleToFaction(mover, factionId);
         }
 
         // ----- time -----
@@ -932,6 +952,10 @@ namespace Pulsar4X.Engine.Api
         {
             ServiceSmSnapshotWaiters();   // an Observe snapshot waits for this step boundary
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime());
+            // A ship whose damage engine state goes on with game time (a fire aboard, a hull venting) is brought up to now
+            // before its faction's ships are pushed (DamageService.BringUpToDate).
+            foreach (int factionId in SnapshotSubscriptions().Select(s => s.FactionId).Distinct())
+                _game.Damage.BringUpToDate(factionId);
             foreach (var sub in SnapshotSubscriptions())
             {
                 sub.Send(time);
@@ -946,6 +970,10 @@ namespace Pulsar4X.Engine.Api
                 if (commanders != null)
                     sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
                 sub.Send(StancesEnvelope(sub.FactionId));
+                // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
+                if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
+                    Pulsar4X.Comms.TutorialDirector.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                sub.Send(CommsEnvelope(sub.FactionId));
                 RefreshColonies(sub);
                 RefreshMovers(sub);
             }
@@ -987,14 +1015,17 @@ namespace Pulsar4X.Engine.Api
                     if (mover.FactionOwnerID == sub.FactionId)
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonMoveDB>())
-                    if (mover.FactionOwnerID == sub.FactionId)
+                    if (RefreshesFor(mover, sub.FactionId))
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                     if (mover.FactionOwnerID == sub.FactionId)
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
-                    if (beam.FactionOwnerID == sub.FactionId)
+                    if (RefreshesFor(beam, sub.FactionId))
                         PushEntityRefresh(beam, sub.FactionId);
+                foreach (var salvo in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.KineticSalvoDB>())
+                    if (RefreshesFor(salvo, sub.FactionId))
+                        PushEntityRefresh(salvo, sub.FactionId);
                 // Energy generation/storage evolves through engine-scheduled interrupts with no
                 // message; re-push so the power display's plot stays current.
                 foreach (var generator in system.GetAllEntitiesWithDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>())
@@ -1048,6 +1079,19 @@ namespace Pulsar4X.Engine.Api
             if (colony.FactionOwnerID != session.FactionId)
                 return PriceIntelView.Locked(-1, "colony not found");
             return Pulsar4X.Logistics.PriceIntel.For(_game, colony);
+        }
+
+        public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
+        {
+            if (!IsValidSession(session))
+                return null;
+            // Any ship the map shows: its hull outline is in the snapshot already. A ship this faction cannot see is
+            // not answered (a joined player may ask for any id).
+            if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
+                || ship.Manager == null || !ship.Manager.IsEntityVisibleToFaction(ship, session.FactionId)
+                || !ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info) || info.Design == null)
+                return null;
+            return Pulsar4X.Damage.ShipMapModels.Of(info.Design, _game.StartingGameData);
         }
 
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
@@ -1144,7 +1188,11 @@ namespace Pulsar4X.Engine.Api
                     && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID)))
                 return CommandResult.Reject(NotControlled);
 
-            var result = _commands.Translate(faction, commanded, command);
+            // An order may make entities or designs, or publish, through the static id and event paths: on this
+            // (the caller's) thread they work for this game, never for another game made or loaded here.
+            CommandResult result;
+            using (_game.EnterScope())
+                result = _commands.Translate(faction, commanded, command);
 
             // Many instant orders (assign scientist, change funding, queue ops, …) mutate DataBlobs
             // without raising an engine message, so after any accepted command re-project the
@@ -1176,6 +1224,12 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand)
                     PushFaction(session.FactionId);
 
+                // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
+                if (command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                    or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
+                    || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
+                    PushComms(session.FactionId);
+
                 if (command is SetFactionGrantCommand grant)
                 {
                     PushStances(session.FactionId);
@@ -1190,11 +1244,13 @@ namespace Pulsar4X.Engine.Api
                 // Ship and component designs are saved on the faction, but each producer's
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
-                if (command is SaveShipDesignCommand or CreateComponentDesignCommand)
+                if (command is SaveShipDesignCommand or CreateComponentDesignCommand
+                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
                     PushProducerRefresh(session.FactionId);
 
                 // A new component design also registers a research project for itself.
-                if (command is CreateComponentDesignCommand)
+                // The obsolete flag is part of the component design list.
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand)
                     PushComponentDesigns(session.FactionId);
             }
 
@@ -1255,6 +1311,17 @@ namespace Pulsar4X.Engine.Api
                 if (research != null)
                     sub.Send(new GameEventEnvelope(GameEventType.ResearchChanged, Research: research));
             }
+        }
+
+        private GameEventEnvelope CommsEnvelope(int factionId)
+            => new(GameEventType.CommsChanged, Comms: _projector.ProjectComms(factionId));
+
+        private void PushComms(int factionId)
+        {
+            var evt = CommsEnvelope(factionId);
+            foreach (var sub in SnapshotSubscriptions())
+                if (sub.FactionId == factionId)
+                    sub.Send(evt);
         }
 
         private GameEventEnvelope StancesEnvelope(int factionId)
@@ -1378,6 +1445,7 @@ namespace Pulsar4X.Engine.Api
                 sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
 
             sink(StancesEnvelope(session.FactionId));
+            sink(CommsEnvelope(session.FactionId));
 
             // The faction's persisted event log is the starting backlog; live events follow as
             // they happen (the subscription's EventManager bridge starts after this, so nothing
@@ -1440,7 +1508,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     GameEventType eventType = evt;
                     MessagePublisher.MessageHandler handler = m => Forward(eventType, m);
-                    MessagePublisher.Instance.Subscribe(msg, handler, PassesFactionFilter);
+                    server._game.Messages.Subscribe(msg, handler, PassesFactionFilter);
                     _handlers.Add((msg, handler));
                 }
 
@@ -1454,7 +1522,7 @@ namespace Pulsar4X.Engine.Api
                 // can't land in both. The sync-state bridges above are upserts, so their
                 // overlap with the initial state is harmless; log entries append.
                 _onLogEvent = OnLogEvent;
-                Pulsar4X.Events.EventManager.Instance.SubscribeAll(_onLogEvent);
+                server._game.Events.SubscribeAll(_onLogEvent);
             }
 
             // Mirrors FactionEventLog's filter: an event reaches a faction when addressed to it or
@@ -1566,9 +1634,9 @@ namespace Pulsar4X.Engine.Api
             public void Dispose()
             {
                 foreach (var (type, handler) in _handlers)
-                    MessagePublisher.Instance.Unsubscribe(type, handler);
+                    _server._game.Messages.Unsubscribe(type, handler);
                 _handlers.Clear();
-                Pulsar4X.Events.EventManager.Instance.UnsubscribeAll(_onLogEvent);
+                _server._game.Events.UnsubscribeAll(_onLogEvent);
                 lock (_server._sinkLock) _server._subscriptions.Remove(this);
             }
         }

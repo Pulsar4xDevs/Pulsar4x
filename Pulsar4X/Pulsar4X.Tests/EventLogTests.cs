@@ -32,14 +32,14 @@ public class EventLogTests
 
         _game  = new Game(settings, modDataStore);
 
-        EventManager.Instance.Clear();
+        _game.Events.Clear();
         _factionOneEventLog = FactionEventLog.Create(1, _game.TimePulse);
-        _factionOneEventLog.Subscribe();
+        _factionOneEventLog.Subscribe(_game.Events);
 
         _factionTwoEventLog = FactionEventLog.Create(2, _game.TimePulse);
-        _factionTwoEventLog.Subscribe();
+        _factionTwoEventLog.Subscribe(_game.Events);
         _spaceMasterEventLog = SpaceMasterEventLog.Create();
-        _spaceMasterEventLog.Subscribe();
+        _spaceMasterEventLog.Subscribe(_game.Events);
     }
 
     [TearDown]
@@ -50,7 +50,7 @@ public class EventLogTests
         _factionOneEventLog?.Unsubscribe();
         _factionTwoEventLog?.Unsubscribe();
         _spaceMasterEventLog?.Unsubscribe();
-        EventManager.Instance.Clear();
+        _game?.Events.Clear();
     }
 
     [Test]
@@ -60,37 +60,37 @@ public class EventLogTests
             throw new NullReferenceException();
 
         Event e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events", 1);
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(1, _factionOneEventLog.GetEvents().Count);
         Assert.AreEqual(0, _factionTwoEventLog.GetEvents().Count);
 
         e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events", 2);
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(1, _factionOneEventLog.GetEvents().Count);
         Assert.AreEqual(1, _factionTwoEventLog.GetEvents().Count);
 
         e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events", 3);
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(1, _factionOneEventLog.GetEvents().Count);
         Assert.AreEqual(1, _factionTwoEventLog.GetEvents().Count);
 
         e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events");
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(1, _factionOneEventLog.GetEvents().Count);
         Assert.AreEqual(1, _factionTwoEventLog.GetEvents().Count);
 
         e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events", null, null, null, new List<int>() { 1 });
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(2, _factionOneEventLog.GetEvents().Count);
         Assert.AreEqual(1, _factionTwoEventLog.GetEvents().Count);
 
         e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events", null, null, null, new List<int>() { 1, 2 });
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(3, _factionOneEventLog.GetEvents().Count);
         Assert.AreEqual(2, _factionTwoEventLog.GetEvents().Count);
@@ -103,12 +103,12 @@ public class EventLogTests
             throw new NullReferenceException();
 
         Event e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events", 1);
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(1, _spaceMasterEventLog.GetEvents().Count);
 
         e = Event.Create(EventType.ResearchCompleted, DateTime.Now, "Testing Events");
-        EventManager.Instance.Publish(e);
+        _game!.Events.Publish(e);
 
         Assert.AreEqual(2, _spaceMasterEventLog.GetEvents().Count);
     }
@@ -133,7 +133,7 @@ public class EventLogTests
         {
             { EventType.ResearchCompleted, true }
         });
-        log.Subscribe();
+        log.Subscribe(_game.Events);
 
         Assert.That(log.HaltsOn(EventType.ResearchCompleted), Is.True);
         Assert.That(_spaceMasterEventLog!.HaltsOn(EventType.ResearchCompleted), Is.False);
@@ -144,7 +144,7 @@ public class EventLogTests
         _game.TimePulse.StartTime();
         Assert.That(_game.TimePulse.IsRunning, Is.True, "should be running before the event");
 
-        EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, DateTime.Now, "research done", 1));
+        _game!.Events.Publish(Event.Create(EventType.ResearchCompleted, DateTime.Now, "research done", 1));
         _game.TimePulse.WaitUntilStopped();
         Assert.That(_game.TimePulse.IsRunning, Is.False, "player log should pause the clock");
 
@@ -158,7 +158,7 @@ public class EventLogTests
         {
             { EventType.ResearchCompleted, true }
         });
-        log.Subscribe();
+        log.Subscribe(_game.Events);
         log.ToggleHaltsOn(EventType.ResearchCompleted);
         Assert.That(log.HaltsOn(EventType.ResearchCompleted), Is.False);
 
@@ -166,7 +166,7 @@ public class EventLogTests
         _game.TimePulse.StartTime();
         Assert.That(_game.TimePulse.IsRunning, Is.True);
 
-        EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, DateTime.Now, "research done", 1));
+        _game!.Events.Publish(Event.Create(EventType.ResearchCompleted, DateTime.Now, "research done", 1));
         Thread.Sleep(100);
         Assert.That(_game.TimePulse.IsRunning, Is.True, "clock should keep running when the type is off");
 

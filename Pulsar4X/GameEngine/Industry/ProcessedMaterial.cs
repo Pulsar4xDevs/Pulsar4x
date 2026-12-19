@@ -31,6 +31,8 @@ namespace Pulsar4X.Industry
             MassPerUnit = blueprint.MassPerUnit;
             VolumePerUnit = blueprint.VolumePerUnit;
             EnergyCost = blueprint.EnergyCost;
+            FuelEnergyCost = blueprint.FuelEnergyCost;
+            SiftReturnFraction = blueprint.SiftReturnFraction;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>
@@ -48,7 +50,10 @@ namespace Pulsar4X.Industry
         {
             var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
             ProcessedMaterial material = (ProcessedMaterial)designInfo;
-            storage.AddCargoByUnit(material, (long)OutputAmount);
+            if (Sifting.IsSifting(material))
+                Sifting.AddReturns(industryEntity, storage, material);
+            else
+                storage.AddCargoByUnit(material, (long)OutputAmount);
 
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(material.ResourceCosts);
             batchJob.ProductionPointsLeft = batchJob.ProductionPointsCost; //and reset the points left for the next job in the batch.

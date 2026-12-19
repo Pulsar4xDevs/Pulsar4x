@@ -592,7 +592,7 @@ namespace Pulsar4X.Modding
 
         /// <summary>Applies one system pack's data files under the pack namespace.
         /// A pack already listed in <see cref="ModDataStore.LoadedSystems"/> is skipped.</summary>
-        private void ApplySystemPack(SystemManifest manifest, ModDataStore store)
+        internal void ApplySystemPack(SystemManifest manifest, ModDataStore store)
         {
             if (store.LoadedSystems.Contains(manifest.Namespace))
                 return;
@@ -656,12 +656,17 @@ namespace Pulsar4X.Modding
 
         private void ApplyDataFiles(string directory, List<string> dataFiles, string modNamespace, ModDataStore baseData)
         {
+            // The minerals and materials read here take their cargoable ids from the store, never from a game in play.
+            using var ids = Pulsar4X.Engine.EntityIDGenerator.EnterModStore(baseData.Ids);
+            // The file each id of each type was first defined in by this mod, to catch a second definition.
+            var definedIn = new Dictionary<(ModInstruction.DataType, string), string>();
+            var duplicates = new List<string>();
             // One corrupt file still stops the load, but the message names the mod and file first.
             foreach (var modDataFile in dataFiles)
             {
                 try
                 {
-                    LoadModDataFile(baseData, modNamespace, directory, modDataFile);
+                    LoadModDataFile(baseData, modNamespace, directory, modDataFile, definedIn, duplicates);
                 }
                 catch (Exception ex) when (ex is JsonException or FormatException)
                 {
@@ -669,9 +674,15 @@ namespace Pulsar4X.Modding
                         $"Mod '{modNamespace}', file '{modDataFile}': {ex.Message}", ex);
                 }
             }
+            // A mod that defines one id twice in one type merges the second over the first, which silently loses the
+            // first (basemod's iodine once replaced hydrogen sulphide that way). Editing another mod's id once is still fine.
+            if (duplicates.Count > 0)
+                throw new InvalidDataException(
+                    $"Mod '{modNamespace}' defines {duplicates.Count} id(s) twice:\n  " + string.Join("\n  ", duplicates));
         }
 
-        private void LoadModDataFile(ModDataStore baseData, string modNamespace, string modDirectory, string modDataFile)
+        private void LoadModDataFile(ModDataStore baseData, string modNamespace, string modDirectory, string modDataFile,
+            Dictionary<(ModInstruction.DataType, string), string> definedIn, List<string> duplicates)
         {
             // Combine the directory with the mod data file name
             string modDataFilePath = Path.Combine(modDirectory, modDataFile);
@@ -691,6 +702,20 @@ namespace Pulsar4X.Modding
             foreach (var mod in modInstructions)
             {
                 mod.Data.JsonFileName =  modDataFile;
+                // A body's premade look is given relative to its data file's folder (the system's folder).
+                if (mod.Data is SystemBodyBlueprint { Surface: { } surface } body)
+                    body.Surface = surface.ResolvedAgainst(Path.GetDirectoryName(Path.GetFullPath(modDataFilePath))!);
+                if (mod.Data is StarBlueprint { Surface: { } starSurface } starBlueprint)
+                    starBlueprint.Surface = starSurface.ResolvedAgainst(Path.GetDirectoryName(Path.GetFullPath(modDataFilePath))!);
+                // A body's ring picture likewise (map-zoom item 6).
+                if (mod.Data is SystemBodyBlueprint { Rings: { Texture: { } ringTexture } rings })
+                    rings.Texture = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(modDataFilePath))!, ringTexture));
+                // A CollectionOperation entry edits a list or dictionary of an entry on purpose, so it is no second definition.
+                var key = (mod.Type, mod.Data.UniqueID);
+                if (mod.Operation == ModInstruction.OperationType.Remove)
+                    definedIn.Remove(key);
+                else if (mod.CollectionOperation == null && !definedIn.TryAdd(key, modDataFile))
+                    duplicates.Add($"{mod.Type} '{mod.Data.UniqueID}' in '{definedIn[key]}' and again in '{modDataFile}'");
                 ApplyMod(baseData, mod, modNamespace);
             }
         }
@@ -709,6 +734,8 @@ namespace Pulsar4X.Modding
                     ApplyModGeneric<ComponentTemplateBlueprint>(baseData.ComponentTemplates, mod, modNamespace);
                     break;
                 case ModInstruction.DataType.Gas:
+                    // A mod written before a gas id was renamed still edits that gas, not a second copy.
+                    mod.Data.UniqueID = Pulsar4X.Galaxy.GasIdMigration.Current(mod.Data.UniqueID);
                     ApplyModGeneric<GasBlueprint>(baseData.AtmosphericGas, mod, modNamespace);
                     break;
                 case ModInstruction.DataType.IndustryType:
@@ -731,9 +758,6 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.Theme:
                     ApplyModGeneric<ThemeBlueprint>(baseData.Themes, mod, modNamespace);
-                    break;
-                case ModInstruction.DataType.DamageResistance:
-                    ApplyModGeneric<DamageResistBlueprint>(baseData.DamageResists, mod, modNamespace);
                     break;
                 case ModInstruction.DataType.PartMat:
                     ApplyModGeneric<ParticleMaterialBlueprint>(baseData.ParticleMaterials, mod, modNamespace);
@@ -770,6 +794,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.NpcCompanySettings:
                     ApplyModGeneric<NpcCompanySettingsBlueprint>(baseData.NpcCompanySettings, mod, modNamespace);
+                    break;
+                case ModInstruction.DataType.AsteroidInterior:
+                    ApplyModGeneric<AsteroidInteriorBlueprint>(baseData.AsteroidInteriors, mod, modNamespace);
                     break;
             }
         }

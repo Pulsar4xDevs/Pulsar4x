@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System;
+using System.Linq;
 using System.Runtime.Serialization;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
@@ -63,10 +64,20 @@ namespace Pulsar4X.Energy
         public List<DecaySource> DecaySources = new();
 
         /// <summary>
-        /// Ship loads other than the warp drive (sensors, a construction bay), kW. They run on spare
-        /// output only, once the store is full, so they never slow a warp or its charging.
+        /// Ship loads other than the warp drive (sensors, a construction bay), kW. Where they stand in
+        /// <see cref="PriorityOrder"/> decides what they get; by default they run on spare output only,
+        /// once the store is full, so they never slow a warp or its charging.
         /// </summary>
         public double AuxDemand;
+
+        /// <summary>
+        /// Who gets the plant's output first, top first, with the battery charge and discharge as entries
+        /// (<see cref="ShipPowerPriorityOrder.Default"/> unless the player reorders it). A save without the
+        /// field loads the default; Replace keeps a load from appending to it, and a saved list that is not
+        /// valid is set back to the default on load. Set it with <see cref="EnergyGenProcessor.SetPriorityOrder"/>.
+        /// </summary>
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+        public List<ShipPowerPriority> PriorityOrder { get; internal set; } = ShipPowerPriorityOrder.Default.ToList();
 
         /// <summary>Isotope output now (at the last process time), kW.</summary>
         [JsonIgnore]
@@ -115,8 +126,9 @@ namespace Pulsar4X.Energy
         }
 
         /// <summary>
-        /// The share of <see cref="AuxDemand"/> the plant serves now, kW: spare output with a full
-        /// store, else nothing.
+        /// The share of <see cref="AuxDemand"/> served now, kW, by its place in <see cref="PriorityOrder"/>.
+        /// With the default order: spare output once the store is full; while it charges, only what the
+        /// charge rate leaves over.
         /// </summary>
         [JsonIgnore]
         public double AuxServed
@@ -128,13 +140,7 @@ namespace Pulsar4X.Energy
                 string id = EnergyType.UniqueID;
                 if (!EnergyStored.TryGetValue(id, out double stored) || !EnergyStoreMax.TryGetValue(id, out double max))
                     return 0;
-                double spare = TotalOutputMax - Demand;
-                if (!(spare > 0))
-                    return 0;
-                // While the store charges, the loads get only what the charge rate leaves over.
-                if (max - stored > 1e-9)
-                    spare -= Math.Min(spare, ChargeLimit_kW);
-                return Math.Min(AuxDemand, Math.Max(0, spare));
+                return EnergyGenProcessor.Dispatch(this, max - stored > 1e-9, stored > 1e-9).loads;
             }
         }
 
@@ -328,6 +334,9 @@ namespace Pulsar4X.Energy
                 StoreLoss_kJ = 0;
             if (UnratedStores < 0)
                 UnratedStores = 0;
+            // Saves from before the ship priority order have none; a bad list (hand-edited) is set back too.
+            if (!ShipPowerPriorityOrder.IsValid(PriorityOrder))
+                PriorityOrder = ShipPowerPriorityOrder.Default.ToList();
         }
 
         // The setter resizes Histogram. Save the field so load does not run that.
@@ -391,6 +400,7 @@ namespace Pulsar4X.Energy
             CellFuelDebt_kg = db.CellFuelDebt_kg;
             DecaySources = new List<DecaySource>(db.DecaySources ?? new());
             AuxDemand = db.AuxDemand;
+            PriorityOrder = db.PriorityOrder == null ? ShipPowerPriorityOrder.Default.ToList() : new List<ShipPowerPriority>(db.PriorityOrder);
             StoreCharge_kW = db.StoreCharge_kW;
             StoreDischarge_kW = db.StoreDischarge_kW;
             StoreLoss_kJ = db.StoreLoss_kJ;

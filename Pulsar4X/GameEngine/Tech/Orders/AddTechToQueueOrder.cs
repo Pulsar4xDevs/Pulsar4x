@@ -65,7 +65,7 @@ public class AddTechToQueueOrder : EntityAction
 
         researcherDB.TechQueue.Enqueue(_techId);
 
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyQueued,
                     atDateTime,

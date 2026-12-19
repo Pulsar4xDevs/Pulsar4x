@@ -26,6 +26,8 @@ namespace Pulsar4X.Client
             //Does not need to be intialized
             public Func<bool>? GetActive;
             public bool SmButton = false;
+            /// <summary>The id a tutorial step names to outline this button (<see cref="TutorialHighlight"/>), or null.</summary>
+            public string? TutorialId;
         }
 
         //constructs the toolbar with the given buttons
@@ -48,7 +50,8 @@ namespace Pulsar4X.Client
                 Picture = _uiState.Img_Industry(),
                 TooltipText = "Colony Management",
                 OnClick = new Action(ColonyManagementWindow.GetInstance().ToggleActive),
-                GetActive = new Func<bool>(ColonyManagementWindow.GetInstance().GetActive)
+                GetActive = new Func<bool>(ColonyManagementWindow.GetInstance().GetActive),
+                TutorialId = "toolbar:colony",
                 //Opens up the colony management menu
             };
             orderedButtons.Add((130, btn));
@@ -68,7 +71,8 @@ namespace Pulsar4X.Client
                 Picture = _uiState.Img_FleetShips(),
                 TooltipText = "Fleet & Ship Management",
                 OnClick = new Action(FleetWindow.GetInstance().ToggleActive),
-                GetActive = new Func<bool>(FleetWindow.GetInstance().GetActive)
+                GetActive = new Func<bool>(FleetWindow.GetInstance().GetActive),
+                TutorialId = "toolbar:fleet",
                 //Opens up the fleet menu
             };
             orderedButtons.Add((150, btn));
@@ -90,6 +94,15 @@ namespace Pulsar4X.Client
                 GetActive = new Func<bool>(FactionStanceWindow.GetInstance().GetActive)
             };
             orderedButtons.Add((165, btn));
+
+            btn = new ToolBarOption()
+            {
+                Picture = _uiState.Img_Commanders(),
+                TooltipText = "Officer Comms: briefings and reports from your administrators and captains",
+                OnClick = new Action(OfficerCommsWindow.GetInstance().ToggleActive),
+                GetActive = new Func<bool>(OfficerCommsWindow.GetInstance().GetActive)
+            };
+            orderedButtons.Add((167, btn));
 
             btn = new ToolBarOption()
             {
@@ -198,6 +211,8 @@ namespace Pulsar4X.Client
                         {
                             button.OnClick();
                         }
+                        if (button.TutorialId != null)
+                            TutorialHighlight.Item(button.TutorialId);
 
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(button.TooltipText);

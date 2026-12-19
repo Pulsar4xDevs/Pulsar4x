@@ -79,7 +79,7 @@ public class JPSurveyProcessor : IHotloopProcessor
         // Hide the survey location from the faction that just completed the survey
         jpSurveyableDB.OwningEntity.Manager.HideNeutralEntityFromFaction(surveyingEntity.FactionOwnerID, jpSurveyableDB.OwningEntity.Id);
 
-        EventManager.Instance.Publish(
+        jpSurveyableDB.OwningEntity.Manager.Game.Events.Publish(
             Event.Create(
                 EventType.JumpPointSurveyCompleted,
                 atDateTime,

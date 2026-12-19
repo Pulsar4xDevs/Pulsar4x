@@ -144,7 +144,7 @@ public class CeresDepotTests
         var storage = depot.GetDataBlob<CargoStorageDB>();
         // Two prefab warehouses (500) and four infrastructure crates (200).
         Assert.That(storage.TypeStores["general-storage"].MaxVolume, Is.EqualTo(1800));
-        Assert.That(storage.TransferRangeDv_mps, Is.EqualTo(1000));
+        Assert.That(storage.TransferRangeDv_mps, Is.EqualTo(7000), "the Prefab Spaceport, ground-launched (spaceport rework 1219)");
         Assert.That(storage.TransferRate, Is.EqualTo(10));
         Assert.That(
             game.Factions[depot.FactionOwnerID].GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(),

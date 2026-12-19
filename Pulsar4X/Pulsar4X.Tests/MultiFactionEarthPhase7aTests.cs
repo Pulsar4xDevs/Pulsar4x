@@ -82,14 +82,14 @@ public class MultiFactionEarthPhase7aTests
     {
         var list = new List<Event>();
         foreach (var t in types)
-            EventManager.Instance.Subscribe(t, list.Add);
+            _game.Events.Subscribe(t, list.Add);
         return list;
     }
 
-    static void Release(List<Event> list, params EventType[] types)
+    void Release(List<Event> list, params EventType[] types)
     {
         foreach (var t in types)
-            EventManager.Instance.Unsubscribe(t, list.Add);
+            _game.Events.Unsubscribe(t, list.Add);
     }
 
     [Test]
@@ -121,7 +121,8 @@ public class MultiFactionEarthPhase7aTests
         Assert.That(ColonyNeeds.DaysOfStock(earth, "food"), Is.Null);
         long water = ColonyNeeds.Stock(earth, "water");
         RunDays(earth, earth.StarSysDateTime, 5);
-        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(water));
+        // Nobody drinks from stock; the ocean only adds (item 34), up to its stock.
+        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(Math.Max(water, ColonyNeeds.LocalWaterStock)));
         Assert.That(Needs(earth).ShortSince, Is.Null);
     }
 

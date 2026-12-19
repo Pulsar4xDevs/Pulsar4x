@@ -501,9 +501,7 @@ public class CrewAboardTests
         ship.GetDataBlob<ShipCrewDB>().GeoSurveyCarry = 0.25;
         int shipId = ship.Id;
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(shipId, out var after), Is.True);
         var crew = after.GetDataBlob<ShipCrewDB>();

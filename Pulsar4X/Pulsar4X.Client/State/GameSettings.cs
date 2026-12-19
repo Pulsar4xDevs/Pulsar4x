@@ -31,6 +31,9 @@ namespace Pulsar4X.Client
         public bool ShowTooltips { get; set; } = true;
         public bool ShowFPS { get; set; } = false;
 
+        /// <summary>Officer comms tutorial: offered at the start of a new game when on. Turning it off ends a running tutorial.</summary>
+        public bool ShowTutorial { get; set; } = true;
+
         /// <summary>
         /// Power widget inner-ring style: the v5 cyan headroom ring, or the two half-rings
         /// scaled by time to full or empty. Clicking the widget toggles this.
@@ -45,6 +48,29 @@ namespace Pulsar4X.Client
 
         /// <summary>How game times are shown (default 24-hour). See <see cref="DateDisplay"/>.</summary>
         public TimeStyle TimeStyle { get; set; } = TimeStyle.TwentyFourHour;
+
+        /// <summary>The game log's filters; the window works on this instance. Hidden categories and search are saved, the entity is not.</summary>
+        public LogFilter GameLogFilter { get; set; } = new();
+
+        /// <summary>The Log tab's filters, shared by every ship, fleet and colony log; the tab works on this instance.</summary>
+        public LogFilter ShipLogFilter { get; set; } = new();
+
+        /// <summary>Hit Replay viewer: what the camera does when a combined replay moves on to its next hit (Free, Follow target or Auto-frame each hit).</summary>
+        public ReplayCameraMode ReplayCameraMode { get; set; } = ReplayCameraMode.Free;
+
+        /// <summary>Hit Replay viewer: real seconds a camera move between hits takes (eased); 0 cuts.</summary>
+        public float ReplayCameraTransitionS { get; set; } = 0.75f;
+
+        /// <summary>Hit Replay viewer: real seconds one hit of a frame replay plays in, on screen and in a video; 0 keeps 0.6 s per engine frame.</summary>
+        public float ReplayHitSeconds { get; set; } = 4f;
+
+        /// <summary>System map: tilt the camera smoothly as it zooms in close (a view effect only; see <c>Camera.TiltRad</c>). Off keeps
+        /// the map straight top-down at every zoom.</summary>
+        public bool MapAutoTilt { get; set; } = true;
+
+        /// <summary>System map: draw a known body (Sol's) with its premade picture when the data gives one and the file is there.
+        /// Off draws every body with the generated surface.</summary>
+        public bool MapPhotoTextures { get; set; } = true;
 
         // Input Settings
         public bool MouseInvertY { get; set; } = false;
@@ -97,6 +123,11 @@ namespace Pulsar4X.Client
 
                 settings.UIFont = UiScale.SanitizeFont(settings.UIFont);
                 settings.ApplyDateDisplay();
+                // A hand-edited file may null these; the log windows expect a filter with a search string.
+                settings.GameLogFilter ??= new LogFilter();
+                settings.GameLogFilter.Search ??= "";
+                settings.ShipLogFilter ??= new LogFilter();
+                settings.ShipLogFilter.Search ??= "";
 
                 return settings;
             }
@@ -154,5 +185,16 @@ namespace Pulsar4X.Client
         public string GetTimeFormat() => DateDisplay.TimeFormat(TimeStyle, seconds: true);
         public string GetDateFormat() => DateDisplay.DateFormat(DateStyle);
         public string GetDateTimeFormat() => GetDateFormat() + " " + GetTimeFormat();
+    }
+
+    /// <summary>What the Hit Replay viewer's camera does when a combined replay moves on to its next hit or segment.</summary>
+    public enum ReplayCameraMode
+    {
+        /// <summary>The camera stays where the player left it.</summary>
+        Free,
+        /// <summary>The camera moves with the hit, keeping the player's angles, zoom and offset from it.</summary>
+        FollowTarget,
+        /// <summary>The camera moves to frame each new hit.</summary>
+        AutoFrame,
     }
 }

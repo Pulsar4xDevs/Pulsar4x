@@ -5,6 +5,7 @@ using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Client;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
@@ -218,6 +219,29 @@ public class IndustryChainingTests
 
         Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(1));
         Assert.That(Jobs(colony, RefineryId), Is.Empty);
+    }
+
+    /// <summary>
+    /// The EarlyTech playthrough's four mines got one Concrete feeder: the first job's feeder counted as supply for
+    /// every later job. Each job's feeder now covers its own need on top of what the other queued jobs still need.
+    /// </summary>
+    [TestCase(0, 160)]
+    [TestCase(40, 120)]
+    public void FourFactoryJobs_AreFedForAllFour(int plasticOnHand, int plasticQueued)
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+        var plastic = world.Info.Data.CargoGoods.GetAny("plastic")!;
+        if (plasticOnHand > 0)
+            colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(plastic, plasticOnHand);
+
+        for (int i = 0; i < 4; i++)
+            Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
+
+        Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(4), "four separate 40-plastic jobs");
+        Assert.That(IndustryTools.QueuedOutput(colony, (IConstructableDesign)plastic), Is.EqualTo(plasticQueued),
+            "the feeders and the stock together cover 4 x 40 plastic");
     }
 
     [Test]
@@ -527,6 +551,27 @@ public class IndustryChainingTests
         Assert.That(missing.QueueQuantity, Is.EqualTo(13), "25 units short, 2 per batch: rounded up");
     }
 
+    /// <summary>
+    /// Stock another queued job needs is not free for this one, but it is still in the store: the view carries both,
+    /// so the panel can tell reserved stock from an empty store.
+    /// </summary>
+    [Test]
+    public void MissingInput_StockReservedByAnotherJob_IsStillReportedAsStored()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        Stock(world, colony, "plastic", 40);
+        Queue(world, colony, FactoryId, world.Part.UniqueID);
+        Queue(world, colony, FactoryId, world.Part.UniqueID);
+
+        var missing = Missing(colony, FactoryId).Single();
+
+        Assert.That((missing.Required, missing.InStock, missing.Short), Is.EqualTo((40L, 0L, 40L)),
+            "the other job's 40 takes the whole stock");
+        Assert.That(missing.Stored, Is.EqualTo(40), "the 40 plastic is still in the store");
+        Assert.That(MissingInputsPin.StockText(missing), Is.EqualTo("40 short / 40 required (40 in stock, 0 free after other jobs)"));
+    }
+
     [Test]
     public void NothingMissing_GivesAnEmptyList()
     {
@@ -584,7 +629,7 @@ public class IndustryChainingTests
         Assert.That(Jobs(colony, RefineryId), Is.Empty);
 
         SeatHead(world, colony);
-        Queue(world, colony, FactoryId, world.Part.UniqueID); // a head: chains the same shortfall
+        IndustryTools.AutoAddSubJobs(colony, Jobs(colony, FactoryId).Single()); // a head: chains the same shortfall
 
         var chained = Jobs(colony, RefineryId).Single();
         Assert.That(chained.ItemGuid, Is.EqualTo(missing.DesignId));
@@ -625,7 +670,7 @@ public class IndustryChainingTests
         Assert.That((missing.Short, missing.Queued, missing.QueueQuantity), Is.EqualTo((40L, 20L, 10)), "10 queued jobs make 20 units");
 
         SeatHead(world, colony);
-        Queue(world, colony, FactoryId, world.Part.UniqueID);
+        IndustryTools.AutoAddSubJobs(colony, Jobs(colony, FactoryId).Single());
 
         Assert.That(Jobs(colony, RefineryId).Select(j => j.NumberOrdered), Is.EqualTo(new[] { 10, 10 }.Select(n => (ushort)n)),
             "the 10 already queued (20 units) are kept, and 10 more (20 units) are chained");
@@ -753,7 +798,7 @@ public class IndustryChainingTests
     }
 
     [Test]
-    public void QueuingTheSameItemTwice_WithAHead_ChainsTheFeederOnce()
+    public void QueuingTheSameItemTwice_WithAHead_FeedsBoth_AndRechainingAddsNothing()
     {
         var world = NewWorld();
         var colony = Colony(world);
@@ -763,13 +808,18 @@ public class IndustryChainingTests
         Queue(world, colony, FactoryId, world.Part.UniqueID);
 
         Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(2));
-        Assert.That(Jobs(colony, RefineryId).Single().NumberOrdered, Is.EqualTo(20),
-            "the second Gizmo reuses the plastic already queued, as the first one's shortfall is the same stock");
-        Assert.That(IndustryLog(colony), Is.EqualTo(new[] { "Industry (Lee) queued 20 Plastic for Gizmo." }));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20, 20 }),
+            "the first Gizmo's plastic is not counted again for the second");
+        Assert.That(IndustryLog(colony), Is.EqualTo(new[]
+            { "Industry (Lee) queued 20 Plastic for Gizmo.", "Industry (Lee) queued 20 Plastic for Gizmo." }));
+
+        foreach (var job in Jobs(colony, FactoryId).ToList())
+            IndustryTools.AutoAddSubJobs(colony, job);
+        Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(2), "chaining either Gizmo again queues nothing more");
     }
 
     [Test]
-    public void ARecursiveChain_StaysOnceWhenQueuedTwice()
+    public void ARecursiveChain_QueuedTwice_FeedsBoth_AndRechainingAddsNothing()
     {
         var world = NewWorld();
         var colony = Colony(world);
@@ -778,8 +828,13 @@ public class IndustryChainingTests
         Queue(world, colony, YardId, world.Hull.UniqueID);
         Queue(world, colony, YardId, world.Hull.UniqueID);
 
-        Assert.That(Jobs(colony, FactoryId).Single().NumberOrdered, Is.EqualTo(1));
-        Assert.That(Jobs(colony, RefineryId).Single().NumberOrdered, Is.EqualTo(20));
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20, 20 }));
+
+        foreach (var job in Jobs(colony, YardId).ToList())
+            IndustryTools.AutoAddSubJobs(colony, job);
+        Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(2));
     }
 
     [Test]
@@ -795,25 +850,6 @@ public class IndustryChainingTests
         Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(3), "ordered less completed, for this batch only");
         Assert.That(IndustryTools.QueuedOutput(colony, world.Part, job), Is.EqualTo(0), "the parent job is not its own supply");
         Assert.That(IndustryTools.QueuedOutput(colony, world.Hull), Is.EqualTo(0), "another item");
-    }
-
-    [Test]
-    public void QueuedOutput_IgnoresAnIdleStockOrder_ButCountsOneThatStartedItsBatch()
-    {
-        var world = NewWorld();
-        var colony = Colony(world);
-        SeatHead(world, colony);
-        Stock(world, colony, "plastic", 1000);
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(world.Part), 5);
-        Assert.That(new CommandTranslator(Game).Translate(world.Faction, colony,
-            new QueueIndustryJobCommand(colony.Id, FactoryId, world.Part.UniqueID, 2, true, false, 5)).Accepted, Is.True);
-        var job = Jobs(colony, FactoryId).Single();
-        Assert.That(job.Status, Is.EqualTo(IndustryJobStatus.Idle));
-
-        Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(0), "idle: it makes nothing until stock drops");
-
-        job.StockBatchStarted = true;
-        Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(2));
     }
 
     [Test]

@@ -21,7 +21,7 @@ namespace Pulsar4X.Weapons
 
         public override object Clone()
         {
-            throw new System.NotImplementedException();
+            return new ProjectileInfoDB(LaunchedBy, Count);
         }
     }
 }

@@ -29,13 +29,16 @@ public enum GameEventType
     SmConsentVote,      // an SM consent vote opened, changed or ended; payload carries SmVote (the prompt while Open)
     SmLog,              // SM action log lines (the backlog on connect, then singles); payload carries SmLog
     SmFactionOverviews, // SM snapshots ONLY (never a live session): every faction's funds, research and designs; payload carries FactionOverviews
+    CommsChanged,    // the faction's officer comms or tutorial state changed; payload carries Comms
 }
 
 /// <summary>
 /// One entry of the faction's game log (the engine's <c>EventManager</c> stream, faction-filtered).
 /// Display-ready: the event type travels as its engine name and the entity/faction names are
 /// resolved server-side with the subscriber's faction scope, so the client renders rows without
-/// resolving anything.
+/// resolving anything. <see cref="FactionId"/> is the event's own faction (for a weapon event, the side that
+/// fired) and <see cref="TargetFactionId"/> the owner of what was shot at, so the client can tell incoming fire from
+/// outgoing. Both are null when the engine event has none (older saves, events that are not weapon results).
 /// </summary>
 public sealed record LogEvent(
     DateTime StarDate,
@@ -44,7 +47,9 @@ public sealed record LogEvent(
     string? SystemId = null,
     int? EntityId = null,
     string? EntityName = null,
-    string? FactionName = null);
+    string? FactionName = null,
+    int? FactionId = null,
+    int? TargetFactionId = null);
 
 /// <summary>
 /// A single faction-scoped notification. Deltas are <b>self-contained</b>: the payload carries the new
@@ -77,4 +82,5 @@ public sealed record GameEventEnvelope(
     SmConsentPolicy? SmPolicy = null,
     SmVoteStatus? SmVote = null,
     IReadOnlyList<SmLogEntry>? SmLog = null,
-    IReadOnlyList<FactionOverview>? FactionOverviews = null);
+    IReadOnlyList<FactionOverview>? FactionOverviews = null,
+    CommsSnapshot? Comms = null);

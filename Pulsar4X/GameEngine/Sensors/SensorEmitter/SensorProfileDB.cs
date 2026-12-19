@@ -26,43 +26,44 @@ namespace Pulsar4X.Sensors
             }
         }*/
 
-        private double? _targetCrossSection;
         /// <summary>
-        /// Cross section in meters squared.
+        /// Cross section in square metres: π r² from the entity's <see cref="MassVolumeDB"/>, 0 without one (a colony, a crate).
+        /// Read fresh each time, so a rock that loses mass or a refitted ship reflects at its new size.
         /// </summary>
-        /// <exception cref="Exception"></exception>
         [JsonIgnore]
         public double TargetCrossSection_msq
         {
             get
             {
-                if (_targetCrossSection != null)
-                    return (double)_targetCrossSection;
-                else if (this.OwningEntity.HasDataBlob<MassVolumeDB>())
-                {
-                    _targetCrossSection = Math.PI * Math.Pow(this.OwningEntity.GetDataBlob<MassVolumeDB>().RadiusInM, 2);
-                    return (double)_targetCrossSection;
-                }
-                else return 0;
-                    //throw new Exception("Parent Entity does not have an MassVolumeDB");
+                if (OwningEntity != null && OwningEntity.TryGetDataBlob<MassVolumeDB>(out var massVolume))
+                    return Math.PI * massVolume.RadiusInM * massVolume.RadiusInM;
+                return 0;
             }
         }
 
+        /// <summary>
+        /// Albedo, 0-1: the share of starlight the entity reflects. Bodies take their <see cref="SystemBodyInfoDB.Albedo"/>
+        /// (<see cref="SensorTools.PlanetEmmisionSig"/>), the doom asteroid <see cref="Pulsar4X.Galaxy.AsteroidFactory.DoomAlbedo"/>.
+        /// The default, <see cref="DefaultReflectivity"/>, is for ships: painted hull, radiators and foil.
+        /// </summary>
         //TODO make this a bit more complex so it reflects different amounts at different wavelengths
         //this will define how effective active sensors are, and will increase a ships detection when its closer to a star.
-        //key is frequency, value is 0.0-1.0 for that freqency. for most entites this will create a wave type spectrum.
-        //internal Dictionary<double, float> Reflectivity { get; private set; } = new Dictionary<double, float>();
-        internal double Reflectivity = 0.9;
-        
-        /// <summary>
-        /// reflection coefficent. 
-        /// </summary>
-        internal double ReflectionCoefficent {get {return Reflectivity * TargetCrossSection_msq;}}
+        [JsonProperty]
+        public double Reflectivity = DefaultReflectivity;
+
+        /// <summary>Albedo of an entity that sets none: a ship. See docs/plans/sensor-rework.md.</summary>
+        public const double DefaultReflectivity = 0.5;
 
         /// <summary>
-        /// This dictionary gets replaced frequently by SetReflectedEMSig()
+        /// Albedo × cross section, m². Multiplied by the starlight flux at the entity (W/m²) it gives the reflected power, W.
         /// </summary>
-        /// <value>The reflected EMS pectra.</value>
+        public double ReflectionCoefficent {get {return Reflectivity * TargetCrossSection_msq;}}
+
+        /// <summary>
+        /// Starlight this entity reflects, one entry per star waveform: watts as seen from straight behind the star (full
+        /// phase). The sensor applies the phase (<see cref="SensorTools.ReflectionPhase"/>) and distance. Set hourly by
+        /// <see cref="SensorReflectionProcessor"/> (<see cref="SensorProfileTools.UpdateReflectionProfile"/>).
+        /// </summary>
         //public Dictionary<EMWaveForm, double> ReflectedEMSpectra { get; } = new Dictionary<EMWaveForm, double>();
         public List<EMData> ReflectedEMSpectra { get; } = new();
         internal DateTime LastDatetimeOfReflectionSet = new DateTime();
@@ -70,7 +71,7 @@ namespace Pulsar4X.Sensors
 
 
         /// <summary>
-        /// Multiple Emissions make up the signature of the entity.
+        /// Multiple Emissions make up the signature of the entity, in watts.
         /// the volume of each emission can increase and decrease, ie by running engines for movement, or active sensors.
         /// </summary>
         /// <key>defines the average and dropout wavelengths in nanometers</key>
@@ -78,6 +79,17 @@ namespace Pulsar4X.Sensors
         //public Dictionary<EMWaveForm, double> EmittedEMSpectra { get; } = new Dictionary<EMWaveForm, double>();
 
         public List<EMData> EmittedEMSpectra = new();
+
+        /// <summary>
+        /// Torches of the entity's active sensors, fire controls and seekers while they are on, by source (a component
+        /// instance id, or "seeker" on a missile): an isotropic emission of the torch's effective power
+        /// (<see cref="ActiveSensorMath.EffectiveIsotropicPower_W"/>) at its band. Kept apart from
+        /// <see cref="EmittedEMSpectra"/>, which <see cref="SensorProfileTools.SetProfileDB"/> rebuilds from the components.
+        /// Every other faction's receivers hear these like any emission.
+        /// </summary>
+        [JsonProperty]
+        public Dictionary<string, EMData> TorchEmissions = new();
+
         public SensorProfileDB() { }
 
         public SensorProfileDB(SensorProfileDB db)
@@ -86,7 +98,8 @@ namespace Pulsar4X.Sensors
             //ReflectedEMSpectra = new Dictionary<EMWaveForm, double>(db.ReflectedEMSpectra);
             EmittedEMSpectra = new List<EMData>( db.EmittedEMSpectra);
             ReflectedEMSpectra = new List<EMData>( db.ReflectedEMSpectra);
-            _targetCrossSection = db._targetCrossSection;
+            TorchEmissions = new Dictionary<string, EMData>(db.TorchEmissions);
+            Reflectivity = db.Reflectivity;
         }
 
         public override object Clone()

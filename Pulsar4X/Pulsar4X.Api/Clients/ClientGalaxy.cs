@@ -56,6 +56,8 @@ internal sealed class ClientGalaxy : IClientGalaxy
         _overviews.AddRange(overviews);
     }
 
+    public CommsSnapshot Comms { get; internal set; } = CommsSnapshot.Empty;
+
     public IClientSystem? GetSystem(string systemId)
         => _systems.TryGetValue(systemId, out var system) ? system : null;
 

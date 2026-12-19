@@ -9,6 +9,9 @@ namespace Pulsar4X.Client
     {
         public HashSet<string> HidenEvents = new HashSet<string>();
 
+        /// <summary>The player's filters on the log, kept in <see cref="GameSettings.GameLogFilter"/> so they survive a restart.</summary>
+        internal LogFilter Filter => _uiState.GameSettings.GameLogFilter;
+
         /// <summary>The pause-on options shown in the log, as (group, event type, label).</summary>
         public static IEnumerable<(string Group, string Type, string Label)> PauseOptions()
         {
@@ -51,6 +54,8 @@ namespace Pulsar4X.Client
             ("Combat", new[]
             {
                 ("ShipDestroyed", "Ship destroyed"),
+                ("ContactGained", "New contact"),
+                ("MissileShotDown", "Missile shot down"),
             }),
         };
 
@@ -72,7 +77,10 @@ namespace Pulsar4X.Client
             return eventType == "OrdersHalt" ? "Order halt" : eventType;
         }
 
-        /// <summary>Open the log with the rows behind <paramref name="reason"/> highlighted.</summary>
+        /// <summary>
+        /// Open the log with the rows behind <paramref name="reason"/> highlighted. The filters are kept: a highlighted row
+        /// they would hide is shown anyway, marked, until the player dismisses it or closes the log.
+        /// </summary>
         internal void ShowPauseReason(PauseReasonSnapshot reason)
         {
             _highlight = reason;
@@ -105,6 +113,8 @@ namespace Pulsar4X.Client
         {
             if (!IsActive)
             {
+                // Closing the log ends the pause-reason highlight, and with it the rows it kept past the filters.
+                _highlight = null;
                 return;
             }
 
@@ -126,12 +136,41 @@ namespace Pulsar4X.Client
 
                 DisplayPauseSettings();
 
+                // The host registers the Hit Replay viewer (it reads the engine); the log only offers it.
+                if (_uiState.DevTools.Exists(t => t.Key == "damage-replay"))
+                {
+                    if (ImGui.SmallButton("Hit replays..."))
+                        _uiState.ToggleDevTool("damage-replay");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Recent hits on ships you own or can see, replayed top-down.");
+                }
+
                 var events = _uiState.GameClient?.Galaxy.EventLog;
                 if (events == null || events.Count == 0)
                 {
                     ImGui.Text("No events available.");
                     return;
                 }
+
+                int viewer = _uiState.FactionId;
+                var unhidden = new List<LogEvent>(events.Count);
+                var entities = new SortedSet<string>();
+                foreach (var e in events)
+                {
+                    if (HidenEvents.Contains(e.EventType) && !IsHighlighted(e))
+                        continue;
+                    unhidden.Add(e);
+                    if (!string.IsNullOrEmpty(e.EntityName))
+                        entities.Add(e.EntityName);
+                }
+                // An entity chosen in an earlier game this session, or one whose rows have aged out, would hide every row.
+                if (Filter.Entity != null && !entities.Contains(Filter.Entity))
+                    Filter.Entity = null;
+                // Filters only hide rows; folding below runs on what is left, so hidden rows no longer split a run.
+                // The rows behind the pause reason stay in, even when the filters would hide them.
+                var shown = Filter.Apply(unhidden, viewer, IsHighlighted);
+                LogFilterBar.Draw(Filter, "gamelog", new List<string>(entities), shown.Count, unhidden.Count);
+                DisplayForcedNote(shown, viewer);
 
                 // Display the event count
                 ImGui.Text($"Number of events: {events.Count}");
@@ -155,43 +194,120 @@ namespace Pulsar4X.Client
                 ImGui.Text("Event Message");
                 ImGui.NextColumn();
 
-                foreach (var e in events)
+                // A run of shoot-downs or new contacts in a row folds into one row; the order is kept.
+                foreach (var run in LogRuns.Split(shown, e => FoldedTypes.Contains(e.EventType) ? e.EventType : null))
                 {
-                    if (HidenEvents.Contains(e.EventType))
+                    if (run.Group == null)
+                    {
+                        DrawRow(shown[run.Start]);
                         continue;
+                    }
 
-                    bool highlighted = IsHighlighted(e);
+                    var first = shown[run.Start];
+                    var last = shown[run.Start + run.Count - 1];
+                    bool highlighted = false;
+                    for (int i = run.Start; i < run.Start + run.Count && !highlighted; i++)
+                        highlighted = IsHighlighted(shown[i]);
+                    if (highlighted && _scrollToHighlight)
+                        ImGui.SetNextItemOpen(true);
+
                     ImGui.Separator();
-                    if (highlighted)
+                    bool open = ImGui.TreeNodeEx(DateDisplay.FormatDateTime(first.StarDate, seconds: true) + "###run-" + run.Group + first.StarDate.Ticks,
+                        ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.NoTreePushOnOpen);
+                    ImGui.NextColumn();
+                    ImGui.Text(FriendlyLabel(run.Group));
+                    ImGui.NextColumn();
+                    ImGui.Text(first.FactionName ?? "");
+                    ImGui.NextColumn();
+                    ImGui.Text("");
+                    ImGui.NextColumn();
+                    ImGui.TextWrapped(RunSummary(run.Group, run.Count) + " to " + DateDisplay.FormatDateTime(last.StarDate, seconds: true));
+                    ImGui.NextColumn();
+                    // NoTreePushOnOpen: the rows below keep the table's columns, so there is no TreePop.
+                    if (open)
                     {
-                        ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(1f, 0.85f, 0.3f, 1f));
-                        if (_scrollToHighlight)
-                        {
-                            ImGui.SetScrollHereY();
-                            _scrollToHighlight = false;
-                        }
-                    }
-                    try
-                    {
-                        ImGui.Text(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
-                        ImGui.NextColumn();
-                        ImGui.Text(e.EventType);
-                        ImGui.NextColumn();
-                        ImGui.Text(e.FactionName ?? "");
-                        ImGui.NextColumn();
-                        ImGui.Text(e.EntityName ?? "N/A");
-                        ImGui.NextColumn();
-                        ImGui.TextWrapped(e.Message);
-                        ImGui.NextColumn();
-                    }
-                    finally
-                    {
-                        if (highlighted)
-                            ImGui.PopStyleColor();
+                        for (int i = run.Start; i < run.Start + run.Count; i++)
+                            DrawRow(shown[i]);
                     }
                 }
 
                 ImGui.Separator();
+            }
+        }
+
+        /// <summary>Event types whose runs fold into one row (<see cref="LogRuns"/>).</summary>
+        internal static readonly HashSet<string> FoldedTypes = new() { "MissileShotDown", "ContactGained" };
+
+        /// <summary>The folded row's text: "12 missile shoot-downs", "8 new contacts".</summary>
+        internal static string RunSummary(string eventType, int count) => eventType switch
+        {
+            "MissileShotDown" => $"{count} missile shoot-downs",
+            "ContactGained" => $"{count} new contacts",
+            _ => $"{count} entries",
+        };
+
+        /// <summary>A line under the filter bar when the pause reason keeps rows the filters hide, with a way to let them go.</summary>
+        private void DisplayForcedNote(List<LogEvent> shown, int viewer)
+        {
+            if (_highlight == null)
+                return;
+            int forced = 0;
+            foreach (var e in shown)
+            {
+                if (IsHighlighted(e) && !Filter.Shows(e, viewer))
+                    forced++;
+            }
+            if (forced == 0)
+                return;
+            ImGui.TextColored(ForcedColour, forced == 1
+                ? "The pause reason's entry is shown although the filters hide it (marked [pause])."
+                : $"The pause reason's {forced} entries are shown although the filters hide them (marked [pause]).");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Dismiss##pause-forced"))
+                _highlight = null;
+        }
+
+        private static readonly System.Numerics.Vector4 ForcedColour = new(1f, 0.6f, 0.2f, 1f);
+
+        private void DrawRow(LogEvent e)
+        {
+            bool highlighted = IsHighlighted(e);
+            // Shown only because it is behind the pause reason: the filters would hide it.
+            bool forced = highlighted && !Filter.Shows(e, _uiState.FactionId);
+            ImGui.Separator();
+            if (highlighted)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(1f, 0.85f, 0.3f, 1f));
+                if (_scrollToHighlight)
+                {
+                    ImGui.SetScrollHereY();
+                    _scrollToHighlight = false;
+                }
+            }
+            try
+            {
+                ImGui.Text(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
+                ImGui.NextColumn();
+                ImGui.Text(e.EventType);
+                if (forced)
+                {
+                    ImGui.SameLine();
+                    ImGui.TextColored(ForcedColour, "[pause]");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("The entry behind the pause. Your filters hide it; it is shown until you dismiss it or close the log.");
+                }
+                ImGui.NextColumn();
+                ImGui.Text(e.FactionName ?? "");
+                ImGui.NextColumn();
+                ImGui.Text(e.EntityName ?? "N/A");
+                ImGui.NextColumn();
+                ImGui.TextWrapped(e.Message);
+                ImGui.NextColumn();
+            }
+            finally
+            {
+                if (highlighted)
+                    ImGui.PopStyleColor();
             }
         }
 

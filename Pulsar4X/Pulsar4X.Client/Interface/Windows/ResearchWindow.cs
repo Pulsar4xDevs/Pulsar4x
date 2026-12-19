@@ -237,18 +237,18 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Styles.DescriptiveColor, "Cost per Month");
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(researcher.CostPerMonth.ToString("C0", CultureInfo.CurrentCulture));
+                ImGui.TextUnformatted(Stringify.Money(researcher.CostPerMonth, 0, CultureInfo.CurrentCulture));
                 if(ImGui.IsItemHovered())
                 {
                     DisplayHelpers.DescriptiveTooltip(
                         "Cost per Month",
-                        researcher.CostPerDay.Value.ToString("C0", CultureInfo.CurrentCulture) + " a day",
+                        Stringify.Money(researcher.CostPerDay.Value, 0, CultureInfo.CurrentCulture) + " a day",
                         LabCostTooltip(researcher) + "\n\n"
-                            + $"{researcher.CostPerDay.BaseValue.ToString("C0", CultureInfo.CurrentCulture)} a day Base Value",
+                            + $"{Stringify.Money(researcher.CostPerDay.BaseValue, 0, CultureInfo.CurrentCulture)} a day Base Value",
                         delegate {
                             foreach(var modifier in researcher.CostPerDay.Modifiers)
                             {
-                                ImGui.TextUnformatted($"{modifier.Delta.ToString("C0", CultureInfo.CurrentCulture)} {modifier.Name}");
+                                ImGui.TextUnformatted($"{Stringify.Money(modifier.Delta, 0, CultureInfo.CurrentCulture)} {modifier.Name}");
                             }
                         });
                 }
@@ -256,7 +256,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Styles.DescriptiveColor, "Progress per Day");
                 ImGui.TableNextColumn();
-                ImGui.Text(researcher.PointsPerDay.Value.ToString());
+                ImGui.Text(researcher.PointsPerDay.Value.ToString("0.##"));
                 if(ImGui.IsItemHovered())
                 {
                     DisplayHelpers.DescriptiveTooltip(
@@ -266,7 +266,7 @@ namespace Pulsar4X.Client
                         delegate {
                             foreach(var modifier in researcher.PointsPerDay.Modifiers)
                             {
-                                ImGui.TextUnformatted($"{modifier.Delta} {modifier.Name}");
+                                ImGui.TextUnformatted($"{modifier.Delta:0.##} {modifier.Name}");
                             }
                         });
                 }
@@ -287,7 +287,7 @@ namespace Pulsar4X.Client
                     _ => ""
                 };
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-                if(ImGui.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
+                if(DotSlider.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
                 {
                     SubmitCommand(new SetResearchFundingCommand(lab.Id, funding));
                 }
@@ -507,7 +507,7 @@ namespace Pulsar4X.Client
         /// <summary>The lab cost tooltip: the daily rate, this month's days, and when the bill is booked.</summary>
         public static string LabCostTooltip(ResearcherView researcher)
         {
-            string text = researcher.CostPerDay.Value.ToString("C0", CultureInfo.CurrentCulture) + " a day x "
+            string text = Stringify.Money(researcher.CostPerDay.Value, 0, CultureInfo.CurrentCulture) + " a day x "
                 + researcher.DaysInMonth + " days this month. Accrues each day the lab researches";
             text += researcher.NextPayday is { } payday
                 ? " and is billed on " + DateDisplay.FormatDate(payday) + "."

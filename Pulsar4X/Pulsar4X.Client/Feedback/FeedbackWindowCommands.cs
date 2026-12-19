@@ -67,6 +67,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
         => Inner.PreviewTransferWindows(systemId, originBodyId);
 
+    public ShipMapModel? GetShipModel(int shipId)
+        => Inner.GetShipModel(shipId);
+
     public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default)
     {
         if (_blocksCommands())

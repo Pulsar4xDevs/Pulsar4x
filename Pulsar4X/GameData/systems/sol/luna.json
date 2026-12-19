@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "moon-luna",
       "Name": "Luna",
+      "Surface": { "Texture": "surfaces/luna-2048.png" },
       "Parent": "Earth",
       "Colonizable": true,
       "GeoSurveyPointsRequired": 250,

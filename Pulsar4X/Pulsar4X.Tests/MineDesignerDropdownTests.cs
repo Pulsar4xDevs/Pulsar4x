@@ -23,11 +23,21 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class MineDesignerDropdownTests
 {
+    // Every ore but hydrocarbons and water ice also brings up regolith (regolith by-product, Jon 9 Dec 2026).
     static readonly Dictionary<string, string[]> ByProducts = new()
     {
-        ["nickel"] = new[] { "copper", "cobalt" },
-        ["titanium"] = new[] { "iron" },
-        ["rare-earth-elements"] = new[] { "fissionables" },
+        ["iron"] = new[] { "regolith" },
+        ["aluminium"] = new[] { "regolith" },
+        ["copper"] = new[] { "regolith" },
+        ["titanium"] = new[] { "iron", "regolith" },
+        ["lithium"] = new[] { "regolith" },
+        ["chromium"] = new[] { "regolith" },
+        ["fissionables"] = new[] { "regolith" },
+        ["silicon"] = new[] { "regolith" },
+        ["graphite"] = new[] { "regolith" },
+        ["tungsten"] = new[] { "regolith" },
+        ["nickel"] = new[] { "copper", "cobalt", "regolith" },
+        ["rare-earth-elements"] = new[] { "fissionables", "regolith" },
     };
 
     [Test]
@@ -74,7 +84,7 @@ public class MineDesignerDropdownTests
 
             double total = rates.Values.Sum();
             Assert.That(designer.GetAttribute<PowerConsumerAtb>().Draw_kW,
-                Is.EqualTo(total * 0.05 / 24).Within(1e-6), label + " power");
+                Is.EqualTo(total * 1.0 / 24).Within(1e-6), label + " power");
 
             var extracted = DesignerInputs.Extract(designer);
             var mineralInput = extracted.Single(i => i.PropertyName == "Mineral Type");

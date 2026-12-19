@@ -19,6 +19,10 @@ public sealed class DesignFilterWidget
     public string SelectedType { get; set; } = All;
     public string SearchText { get; set; } = "";
 
+    /// <summary>Leave out entries marked obsolete. On by default: a picker offers current designs only.
+    /// Not cleared by <see cref="Reset"/>.</summary>
+    public bool HideObsolete { get; set; } = true;
+
     public void Reset()
     {
         SelectedCategory = All;
@@ -63,7 +67,10 @@ public sealed class DesignFilterWidget
 
     public static DesignFilterEntry DescribeConstructible(ConstructibleItemView item)
         => new(item.Name, ConstructibleCategories(item), item.ComponentType,
-            string.IsNullOrEmpty(item.CrewWarning) ? null : item.CrewWarning);
+            string.IsNullOrEmpty(item.CrewWarning) ? null : item.CrewWarning)
+        {
+            IsObsolete = item.IsObsolete,
+        };
 
     /// <summary>
     /// If the current items no longer contain the selected category or type, reset that
@@ -102,6 +109,8 @@ public sealed class DesignFilterWidget
         foreach (var item in items)
         {
             var entry = describe(item);
+            if (HideObsolete && entry.IsObsolete)
+                continue;
             if (!IsAll(SelectedCategory) && !entry.HasCategory(SelectedCategory))
                 continue;
             if (!IsAll(SelectedType) && !EqualsIgnoreCase(entry.Type, SelectedType))
@@ -198,6 +207,17 @@ public sealed class DesignFilterWidget
                     changed = true;
                 }
             }
+
+            // Only offered when the list has an obsolete design, so a list without one looks as before.
+            if (items != null && ObsoleteDesignUi.AnyObsolete(items, item => describe(item).IsObsolete))
+            {
+                bool hide = HideObsolete;
+                if (ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete", ref hide))
+                {
+                    HideObsolete = hide;
+                    changed = true;
+                }
+            }
         }
         finally
         {
@@ -246,6 +266,9 @@ public readonly struct DesignFilterEntry
     public IReadOnlyList<string> Categories { get; }
     public string Type { get; }
     public string? Extra { get; }
+
+    /// <summary>The design is marked obsolete; hidden while <see cref="DesignFilterWidget.HideObsolete"/> is on.</summary>
+    public bool IsObsolete { get; init; }
 
     /// <summary>First category, or empty when the item has none. Kept for callers of the single-category constructor.</summary>
     public string Category => Categories.Count == 0 ? "" : Categories[0];

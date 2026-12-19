@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Orbits;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Weapons
 {
@@ -21,9 +24,26 @@ namespace Pulsar4X.Weapons
         public FireControlAbilityState[] FireControlStates = new FireControlAbilityState[0];
         public WeaponState[] WeaponStates = new WeaponState[0];
 
+        /// <summary>For loading a save. The arrays come back from the json; PreserveReferencesHandling keeps the
+        /// weapon and fire control states the same objects as the ship's live component ability states.</summary>
+        [JsonConstructor]
+        private GenericFiringWeaponsDB() { }
+
         internal GenericFiringWeaponsDB(ComponentInstance[] wpns)
         {
             SetWeapons(wpns);
+        }
+
+        /// <summary>
+        /// A ship that opens fire is in combat. Its marker wakes <see cref="OrbitUpdateCombatProcessor"/>, which then
+        /// keeps the markers of the whole system up to date every second.
+        /// </summary>
+        internal override void OnSetToEntity()
+        {
+            if (OwningEntity != null)
+                Pulsar4X.Energy.LaserEngagement.EngagementChanged(OwningEntity);
+            if (OwningEntity != null && OwningEntity.HasDataBlob<ShipInfoDB>() && !OwningEntity.HasDataBlob<OrbitUpdateCombatDB>())
+                OwningEntity.SetDataBlob(new OrbitUpdateCombatDB());
         }
 
         /// <summary>
@@ -74,22 +94,24 @@ namespace Pulsar4X.Weapons
                 Array.Copy(FireControlStates, fcStates, currentCount);
                 Array.Copy(FireInstructions, fireInstr, currentCount);
                 Array.Copy(WeaponStates, wpnStates, currentCount);
-                Buffer.BlockCopy(InternalMagSizes, 0, internalMagSizes, 0, currentCount);
-                Buffer.BlockCopy(InternalMagQty, 0, internalMagQty, 0, currentCount);
-                Buffer.BlockCopy(ReloadAmountsPerSec, 0, reloadAmountsPerSec, 0, currentCount);
-                Buffer.BlockCopy(AmountPerShot, 0, amountPerShot, 0, currentCount);
-                Buffer.BlockCopy(MinShotsPerfire, 0, minShotsPerfire, 0, currentCount);
-                Buffer.BlockCopy(ShotsFiredThisTick, 0, shotsfireThisTick, 0, currentCount );
-                Buffer.BlockCopy(LaunchForces, 0, launchForce, 0, currentCount);
+                // Array.Copy counts elements; Buffer.BlockCopy counted bytes here, so a second fire control's
+                // AddWeapons zeroed the first one's ints (AmountPerShot 0: divide by zero in the next firing tick).
+                Array.Copy(InternalMagSizes, internalMagSizes, currentCount);
+                Array.Copy(InternalMagQty, internalMagQty, currentCount);
+                Array.Copy(ReloadAmountsPerSec, reloadAmountsPerSec, currentCount);
+                Array.Copy(AmountPerShot, amountPerShot, currentCount);
+                Array.Copy(MinShotsPerfire, minShotsPerfire, currentCount);
+                Array.Copy(ShotsFiredThisTick, shotsfireThisTick, currentCount);
+                Array.Copy(LaunchForces, launchForce, currentCount);
             }
             int offset = currentCount;
             for (int i = 0; i < addCount; i++)
             {
                 int thisIndex = i + offset;
-                GenericWeaponAtb wpnAtb = wpns[i].Design.GetAttribute<GenericWeaponAtb>();
-                var wpnState = wpns[i].GetAbilityState<WeaponState>();
+                GenericWeaponAtb wpnAtb = weaponsToAdd[i].Design.GetAttribute<GenericWeaponAtb>();
+                var wpnState = weaponsToAdd[i].GetAbilityState<WeaponState>();
 
-                wpnIDs[thisIndex] = wpns[i].UniqueID;
+                wpnIDs[thisIndex] = weaponsToAdd[i].UniqueID;
                 internalMagSizes[thisIndex] = wpnAtb.InternalMagSize;
                 internalMagQty[thisIndex] = wpnState.InternalMagCurAmount;
                 reloadAmountsPerSec[thisIndex] = wpnAtb.ReloadAmountPerSec;
@@ -99,8 +121,8 @@ namespace Pulsar4X.Weapons
                 wpnStates[thisIndex] = wpnState;
                 fireInstr[thisIndex] = wpnState.FireWeaponInstructions;
                 shotsfireThisTick[thisIndex] = 0;
-                if (wpns[i].Design.HasAttribute<MissileLauncherAtb>())
-                    launchForce[thisIndex] = wpns[i].Design.GetAttribute<MissileLauncherAtb>().LaunchForce;
+                if (weaponsToAdd[i].Design.HasAttribute<MissileLauncherAtb>())
+                    launchForce[thisIndex] = weaponsToAdd[i].Design.GetAttribute<MissileLauncherAtb>().LaunchForce;
                 else
                 {
                     launchForce[thisIndex] = 1;

@@ -136,7 +136,10 @@ public static class CrewRules
         bool automated = ship is { Automated: true };
         return action switch
         {
-            ShipAction.GoalOrMove => automated ? CrewText.AutomatedNoOrders : null,
+            // The engine gate's answer when the snapshot carries it (docs/plans/bridge-levels-review.md); the old rule otherwise.
+            ShipAction.GoalOrMove => ship?.Command is { Level.Length: > 0 } command
+                ? (command.PlottedRefusal.Length > 0 ? command.PlottedRefusal : null)
+                : automated ? CrewText.AutomatedNoOrders : null,
             ShipAction.SetFlagship => automated ? SetFlagshipAutomated : null,
             ShipAction.AssignCaptain => ship == null ? null : AssignCaptainRefusal(ship),
             ShipAction.TopUp => automated ? TopUpAutomated : null,

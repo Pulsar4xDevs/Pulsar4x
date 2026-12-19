@@ -90,6 +90,10 @@ public class ImGuiSDL3 : IDisposable
         }
     }
 
+    /// <summary>Developer-only (designer layout autotest): frames go as if the window were minimised (display size 0x0), for a
+    /// window manager that will not minimise the window.</summary>
+    internal static bool AutotestMinimised;
+
     public void NewFrame()
     {
         ImGuiIOPtr io = ImGui.GetIO();
@@ -98,7 +102,7 @@ public class ImGuiSDL3 : IDisposable
         int displayW, displayH;
 
         SDL.GetWindowSize(Window, out w, out h);
-        if(SDL.GetWindowFlags(Window).HasFlag(SDL.WindowFlags.Minimized))
+        if(SDL.GetWindowFlags(Window).HasFlag(SDL.WindowFlags.Minimized) || AutotestMinimised)
         {
             w = h = 0;
         }

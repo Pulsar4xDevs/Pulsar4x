@@ -18,7 +18,8 @@ public interface IGameLifecycle
     /// <summary>The installed mod manifests, for the new-game menu's mod-selection page.</summary>
     IReadOnlyList<ModOption> GetAvailableMods();
 
-    /// <summary>Installed scenarios, scanned from the scenarios folders next to the installed mods.</summary>
+    /// <summary>Installed scenarios, scanned from the scenarios folders next to the installed mods,
+    /// then the user scenarios saved by the scenario creator.</summary>
     IReadOnlyList<ScenarioOption> GetAvailableScenarios();
 
     /// <summary>Load the chosen mods, then the chosen scenario (or the default when
@@ -86,6 +87,13 @@ public interface IGameLifecycle
     /// <summary>The last autosave attempt on the running local game (poll from the UI thread). Null when
     /// there is no local game or no attempt yet.</summary>
     AutosaveNoticeState? PeekAutosaveLastResult() => null;
+
+    /// <summary>
+    /// Benchmarks the running game's damage engine on this machine off the calling thread, saves the profile in the
+    /// settings folder and makes it this machine's (used by Auto damage settings). The task gives the profile's summary
+    /// line. Null when no game is loaded.
+    /// </summary>
+    System.Threading.Tasks.Task<string>? AutoTuneDamageEngine();
 }
 
 /// <summary>The outcome of <see cref="IGameLifecycle.CreateGameForHosting"/>: the save's human factions on success,
@@ -98,12 +106,30 @@ public sealed record JoinServerRequest(string Host, int Port, int? FactionId, st
 /// <summary>The outcome of joining: on failure <see cref="Error"/> is player-facing.</summary>
 public sealed record JoinResult(bool Success, string? Error, GameActivation? Activation);
 
-/// <summary>Engine processing rules a running game exposes for live tweaking.</summary>
+/// <summary>Engine processing rules a running game exposes for live tweaking.
+/// <see cref="DamageEngines"/> lists the registered damage engines for the picker; applying rules ignores it, and the
+/// effective counts and the tuning summary too (they are read back from the settings and this machine's profile).</summary>
+/// <param name="EffectiveThreadsPerHit">What <see cref="DamageEngineThreads"/> works out to on this machine.</param>
+/// <param name="EffectiveConcurrentShips">What <see cref="MaxConcurrentShipResolves"/> works out to on this machine.</param>
+/// <param name="DamageTuningSummary">This machine's auto-tuning result in one line, or null when it has none.</param>
 public sealed record GameRules(
     bool EnableMultiThreading,
     bool EnforceSingleThread,
     bool UseRelativeVelocity,
-    bool StrictNewtonion);
+    bool StrictNewtonion,
+    string DamageEngineId,
+    bool UseSimpleForOutOfViewNpcCombat,
+    IReadOnlyList<DamageEngineOption> DamageEngines,
+    int DamageEngineThreads = 0,
+    int MaxConcurrentShipResolves = 0,
+    int EffectiveThreadsPerHit = 1,
+    int EffectiveConcurrentShips = 1,
+    string? DamageTuningSummary = null,
+    bool GasAndFireInNpcOnlyCombat = true);
+
+/// <summary>A damage engine registered with the running game.</summary>
+/// <param name="Details">Version, capabilities and cost as text, for the picker's tooltip; empty when unknown.</param>
+public sealed record DamageEngineOption(string Id, string DisplayName, string Details = "");
 
 /// <summary>An installed mod, as listed on the new-game menu's mod-selection page.
 /// <see cref="Namespace"/> is the enable-state key.</summary>
@@ -115,14 +141,16 @@ public sealed record ModOption(
     string ManifestPath,
     bool EnabledByDefault);
 
-/// <summary>An installed scenario, as listed for a new game. <see cref="Id"/> is the namespace.</summary>
+/// <summary>An installed scenario, as listed for a new game. <see cref="Id"/> is the namespace.
+/// <see cref="IsUser"/> marks one saved by the scenario creator.</summary>
 public sealed record ScenarioOption(
     string Id,
     string Name,
     string Description,
     bool DefaultEnabled,
     IReadOnlyList<string> RequiredMods,
-    string ManifestPath);
+    string ManifestPath,
+    bool IsUser = false);
 
 public sealed record CatalogOption(string Id, string Name);
 
@@ -156,6 +184,10 @@ public sealed record NewGameCatalog(
 {
     /// <summary>System ids from the scenario's included packs, in store order.</summary>
     public IReadOnlyList<string> IncludedSystemIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>The atmospheric gases, by chemical symbol (the id a species' breathable gas uses)
+    /// and name, ordered by name.</summary>
+    public IReadOnlyList<CatalogOption> Gases { get; init; } = Array.Empty<CatalogOption>();
 }
 
 /// <summary>Everything the composition root needs to create a game. <see cref="SystemId"/> may be

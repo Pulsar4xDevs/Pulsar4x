@@ -57,7 +57,7 @@ namespace Pulsar4X.Tests
         }
 
         private void GreyHalt()
-            => EventManager.Instance.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
+            => _game.Events.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
 
         [Test]
         public void AllowedHalt_SlowsTheClock_ItDoesNotStop_AndTheWindowRestoresSpeed()

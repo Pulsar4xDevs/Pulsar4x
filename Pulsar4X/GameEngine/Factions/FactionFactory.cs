@@ -88,8 +88,9 @@ namespace Pulsar4X.Factions
             var factionEntity = Entity.Create();
             game.GlobalManager.AddEntity(factionEntity, blobs);
 
-            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents);
-            factionInfo.EventLog.Subscribe();
+            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents,
+                game.Settings.Retention?.EventLog);
+            factionInfo.EventLog.Subscribe(game.Events);
 
             // Need to unlock the starting data in the game
             // foreach(var id in game.StartingGameData.DefaultItems["player-starting-items"].Items)
@@ -148,8 +149,9 @@ namespace Pulsar4X.Factions
             var factionEntity = Entity.Create();
             game.GlobalManager.AddEntity(factionEntity, blobs);
 
-            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents);
-            factionInfo.EventLog.Subscribe();
+            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents,
+                game.Settings.Retention?.EventLog);
+            factionInfo.EventLog.Subscribe(game.Events);
 
             // Add this faction to the SM's access list.
             game.SpaceMaster.SetAccess(factionEntity.Id, AccessRole.SM);
@@ -179,8 +181,8 @@ namespace Pulsar4X.Factions
 
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
             factionInfo.EventLog.Unsubscribe();
-            factionInfo.EventLog = SpaceMasterEventLog.Create();
-            factionInfo.EventLog.Subscribe();
+            factionInfo.EventLog = SpaceMasterEventLog.Create(game.Settings.Retention?.EventLog);
+            factionInfo.EventLog.Subscribe(game.Events);
 
             return faction;
         }
@@ -413,12 +415,15 @@ namespace Pulsar4X.Factions
                     if (factionName.DefaultName == CeresStart.SurveyFactionName
                         && fleetName.DefaultName == CeresStart.SurveyFleetName)
                     {
-                        AgentProcessor.AssignGoal(fleet, new Goal(GoalType.SurveyStanding) { Name = "Survey the belt" });
+                        // The AI asks the same gate as the player (docs/plans/bridge-levels-review.md): a standing job is a ship goal.
+                        if (CommandGate.Check(fleet, OrderKind.ShipGoal).Allowed)
+                            AgentProcessor.AssignGoal(fleet, new Goal(GoalType.SurveyStanding) { Name = "Survey the belt" });
                     }
                     else if (factionName.DefaultName == CeresStart.MiningFactionName
                         && fleetName.DefaultName == CeresStart.MiningFleetName)
                     {
-                        AgentProcessor.AssignGoal(fleet, new Goal(GoalType.MineStanding) { Name = "Mine the belt" });
+                        if (CommandGate.Check(fleet, OrderKind.ShipGoal).Allowed)
+                            AgentProcessor.AssignGoal(fleet, new Goal(GoalType.MineStanding) { Name = "Mine the belt" });
                     }
                 }
             }

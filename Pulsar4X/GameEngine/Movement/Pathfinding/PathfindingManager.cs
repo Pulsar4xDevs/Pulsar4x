@@ -33,6 +33,8 @@ namespace Pulsar4X.Movement
                 foreach (Entity jumpPoint in jumpPoints)
                 {
                     var thisTransitableDB = jumpPoint.GetDataBlob<JumpPointDB>();
+                    // Lazy galaxy: a stub leads to an unbuilt system. Never a hop (and DestinationId 0 resolves to nothing).
+                    if (thisTransitableDB.IsStub) continue;
                     Entity destinationJP = starSystem.GetGlobalEntityById(thisTransitableDB.DestinationId);
 
                     var node = new JPNode(jumpPoint, destinationJP, new List<EdgeToNeighbor>());
@@ -73,6 +75,8 @@ namespace Pulsar4X.Movement
                         continue;
                     if (!jumpPoint.TryGetDataBlob<JumpPointDB>(out var thisTransitableDB))
                         continue;
+                    // Lazy galaxy: a stub is never a hop. It stays reachable as a destination (JumpRoute adds JPNode(stub, stub)).
+                    if (thisTransitableDB.IsStub) continue;
                     if (!jumpPoint.HasDataBlob<PositionDB>())
                         continue;
                     if (!faction.Manager.TryGetGlobalEntityById(thisTransitableDB.DestinationId, out var destinationJP))

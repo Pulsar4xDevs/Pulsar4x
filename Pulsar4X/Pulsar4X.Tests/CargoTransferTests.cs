@@ -130,6 +130,17 @@ namespace Pulsar4X.Tests
             _ship = null;
         }
 
+        /// <summary>
+        /// One hotloop pass of <paramref name="seconds"/>, as the engine runs it: the pass, then the clock moves on to it.
+        /// Cargo transfer rate 1219: a pass pays each transfer for the time since its own last pass, so a pass with the clock
+        /// still where the last one left it moves nothing.
+        /// </summary>
+        private void Pass(CargoTransferProcessor processor, int seconds)
+        {
+            processor.ProcessManager(_manager, seconds);
+            _manager.ManagerSubpulses.FastForwardTo(_manager.StarSysDateTime + TimeSpan.FromSeconds(seconds));
+        }
+
         private void ExecuteOrders(params Entity[] entities)
         {
             foreach (var entity in entities)
@@ -171,7 +182,7 @@ namespace Pulsar4X.Tests
 
             // Process the transfer (simulate 1 second at 150 kg/s total = can transfer 150 kg)
             var processor = new CargoTransferProcessor();
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
 
             // After 1 second, should transfer all 50 units (50 kg total, well under 150 kg/s capacity)
             var stationUnits = stationCargo.GetUnitsStored(_lightCargo, false);  // false = don't include escrow
@@ -210,23 +221,23 @@ namespace Pulsar4X.Tests
             // First tick: 1 second
             // Both ship and station will process, each with their own transfer rate
             // Ship: 50 kg/s, Station: 100 kg/s, so total 150 kg/s = 3 units (150/50)
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
             var shipUnits1 = shipCargo.GetUnitsStored(_heavyCargo, false);  // false = don't include escrow
             Assert.AreEqual(3, shipUnits1, "Ship should have 3 heavy cargo after 1 second (150 kg = 50+100 from both entities)");
 
             // Second tick: another 150 kg = 3 more units
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
             var shipUnits2 = shipCargo.GetUnitsStored(_heavyCargo, false);
             Assert.AreEqual(6, shipUnits2, "Ship should have 6 heavy cargo after 2 seconds (300 kg)");
 
             // Third tick: another 150 kg transfers 3 more units = 9 total, leaving 50 kg (1 unit) in escrow
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
             var shipUnits3 = shipCargo.GetUnitsStored(_heavyCargo, false);
             Assert.AreEqual(9, shipUnits3, "Ship should have 9 units after 3 seconds (450 kg)");
 
             // Fourth tick: final 50 kg = 1 unit (completes the transfer)
             // Total time needed: 500 kg / 150 kg/s = 3.33 seconds
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
             var shipUnitsFinal = shipCargo.GetUnitsStored(_heavyCargo, false);
             Assert.AreEqual(10, shipUnitsFinal, "Ship should have all 10 units after 4 seconds");
 
@@ -266,7 +277,7 @@ namespace Pulsar4X.Tests
             var processor = new CargoTransferProcessor();
             for (int i = 0; i < 10; i++)
             {
-                processor.ProcessManager(_manager, 1);
+                Pass(processor, 1);
             }
 
             // After transfer completes, cargo should have moved
@@ -324,17 +335,17 @@ namespace Pulsar4X.Tests
             var processor = new CargoTransferProcessor();
             // 10 passes = 1800 kg of budget in total: not yet enough for the first 2000 kg unit.
             for (int i = 0; i < 10; i++)
-                processor.ProcessManager(_manager, 60);
+                Pass(processor, 60);
             Assert.AreEqual(0, shipCargo.GetUnitsStored(prefab, false), "1800 kg of work cannot yet have moved a 2000 kg unit");
 
             // 12 passes = 2160 kg: one unit is done, and not two.
             for (int i = 0; i < 2; i++)
-                processor.ProcessManager(_manager, 60);
+                Pass(processor, 60);
             Assert.AreEqual(1, shipCargo.GetUnitsStored(prefab, false), "the first unit must arrive once 2000 kg of work has been done");
 
             // 4000 kg needs 1334 s = 23 passes. Leave the rest of the 30 for slack.
             for (int i = 0; i < 18; i++)
-                processor.ProcessManager(_manager, 60);
+                Pass(processor, 60);
             Assert.AreEqual(2, shipCargo.GetUnitsStored(prefab, false), "both units must arrive eventually");
             Assert.AreEqual(0, transferData.EscroHeldInSecondary[0].count, "nothing may be left in escrow");
         }
@@ -368,13 +379,13 @@ namespace Pulsar4X.Tests
             // Items transferred should be floor(150/50) = 3 units
             // Remaining mass in escrow: 350 kg
             // Remaining items: ceiling(350/50) = 7 units
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
 
             var shipUnits = shipCargo.GetUnitsStored(_heavyCargo, false);  // false = don't include escrow
             Assert.AreEqual(3, shipUnits, "Should transfer exactly 3 units (150 kg / 50 kg per unit)");
 
             // After another second: 150 more kg = 3 more units
-            processor.ProcessManager(_manager, 1);
+            Pass(processor, 1);
             shipUnits = shipCargo.GetUnitsStored(_heavyCargo, false);
             Assert.AreEqual(6, shipUnits, "Should have 6 units total after 300 kg transferred");
         }
@@ -420,7 +431,7 @@ namespace Pulsar4X.Tests
             var processor = new CargoTransferProcessor();
             for (int i = 0; i < 10; i++)
             {
-                processor.ProcessManager(_manager, 1);
+                Pass(processor, 1);
             }
 
             var smallShipCargo = smallShip.GetDataBlob<CargoStorageDB>();

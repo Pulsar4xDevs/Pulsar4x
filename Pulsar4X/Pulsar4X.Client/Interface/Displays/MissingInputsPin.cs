@@ -77,9 +77,18 @@ public sealed class MissingInputsPin
     public static bool ShowQueue(int industryHeadId, bool canBuild)
         => industryHeadId == -1 && canBuild;
 
+    /// <summary>
+    /// "N short / N required (N in stock)". When other queued jobs have reserved some of the stock
+    /// (<see cref="MissingInputView.Stored"/> above <see cref="MissingInputView.InStock"/>), both numbers show:
+    /// "(5,000 in stock, 0 free after other jobs)", so reserved stock is not read as an empty store.
+    /// </summary>
     public static string StockText(MissingInputView input)
-        => input.Short.ToString("N0") + " short / " + input.Required.ToString("N0")
-            + " required (" + input.InStock.ToString("N0") + " in stock)";
+    {
+        string text = input.Short.ToString("N0") + " short / " + input.Required.ToString("N0") + " required (";
+        if (input.Stored > input.InStock)
+            return text + input.Stored.ToString("N0") + " in stock, " + input.InStock.ToString("N0") + " free after other jobs)";
+        return text + input.InStock.ToString("N0") + " in stock)";
+    }
 
     /// <summary>"Queued N" when jobs already on the colony will still make some of this input; otherwise empty.</summary>
     public static string QueuedText(MissingInputView input)

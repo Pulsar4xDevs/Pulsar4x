@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameEngine.People;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Ships;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Officer comms: messages spoken by the faction's real administrator or a ship's captain (or an office when the post
+/// is empty), posting, dedupe, read and dismiss through the server, the projection, and the first-steps tutorial.
+/// One Warp Tech quickstart for the fixture; each test starts with no comms on the player faction.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class OfficerCommsTests
+{
+    Game _game = null!;
+    Entity _player = null!;
+    EngineGameServer _server = null!;
+    PlayerSession _session;
+
+    [OneTimeSetUp]
+    public void CreateGame()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
+        _game = created.game;
+        _game.Settings.EnforceSingleThread = true;
+        _player = created.faction;
+        _server = new EngineGameServer(_game);
+        var connect = _server.Connect(new ConnectRequest { FactionId = _player.Id });
+        Assert.That(connect.Success, Is.True, connect.FailureReason);
+        _session = connect.Session;
+    }
+
+    [OneTimeTearDown]
+    public void Dispose() => _server.Dispose();
+
+    [SetUp]
+    public void ClearComms()
+    {
+        if (_player.HasDataBlob<FactionCommsDB>())
+            _player.RemoveDataBlob<FactionCommsDB>();
+    }
+
+    DateTime Now => _game.TimePulse.GameGlobalDateTime;
+
+    Entity HomeColony => _player.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid);
+
+    int ChairHolder(Entity colony)
+        => colony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID;
+
+    CommandResult Submit(GameCommand command) => _server.SubmitCommand(_session, command);
+
+    CommsSnapshot Projected() => new GameProjector(_game).ProjectComms(_player.Id);
+
+    // ----- speakers -----
+
+    [Test]
+    public void Administrator_IsWhoeverSitsTheHomeColonyChair()
+    {
+        var colony = HomeColony;
+        int admin = ChairHolder(colony);
+
+        var speaker = CommsSpeakerResolver.Resolve(_player, CommsSpeakerRole.Administrator);
+
+        Assert.That(speaker.EntityId, Is.EqualTo(admin));
+        Assert.That(speaker.Title, Is.EqualTo($"Administrator of {colony.GetDataBlob<Pulsar4X.Names.NameDB>().GetName(_player.Id)}"));
+        Assert.That(speaker.PortraitSeed, Is.Not.EqualTo(0));
+        Assert.That(speaker.PortraitRole, Is.EqualTo(PortraitRoles.Administrator));
+    }
+
+    [Test]
+    public void Captain_IsTheNamedShipsCaptain_OrAFlagshipsWhenNoneIsNamed()
+    {
+        var ships = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Where(s => s.FactionOwnerID == _player.Id && s.GetDataBlob<ShipInfoDB>().CommanderID >= 0).ToList();
+        Assert.That(ships.Count, Is.GreaterThanOrEqualTo(2), "the quickstart has captained ships");
+        var named = ships.Last();
+
+        var speaker = CommsSpeakerResolver.Resolve(_player, CommsSpeakerRole.Captain, named);
+        Assert.That(speaker.EntityId, Is.EqualTo(named.GetDataBlob<ShipInfoDB>().CommanderID));
+        Assert.That(speaker.Title, Does.StartWith("Captain, "));
+        Assert.That(speaker.PortraitRole, Is.EqualTo(PortraitRoles.Captain));
+
+        var fallbackShip = CommsSpeakerResolver.CaptainedShip(_player);
+        Assert.That(fallbackShip, Is.Not.Null);
+        var unnamed = CommsSpeakerResolver.Resolve(_player, CommsSpeakerRole.Captain);
+        Assert.That(unnamed.EntityId, Is.EqualTo(fallbackShip!.GetDataBlob<ShipInfoDB>().CommanderID));
+    }
+
+    [Test]
+    public void AFactionWithNoPeople_IsSpokenForByAnOffice_AndCanStillBePosted()
+    {
+        var empty = FactionFactory.CreateFaction(_game, "Nobody Home");
+
+        foreach (var role in Enum.GetValues<CommsSpeakerRole>())
+        {
+            var speaker = CommsSpeakerResolver.Resolve(empty, role);
+            Assert.That(speaker.IsPerson, Is.False, role.ToString());
+            Assert.That(speaker.PortraitSeed, Is.EqualTo(0));
+            Assert.That(speaker.Name, Is.Not.Empty);
+        }
+
+        var message = FactionComms.PostFromCaptain(empty, CommsCategory.Event, "Hello", "Anyone?", Now);
+        Assert.That(message.SpeakerEntityId, Is.EqualTo(-1));
+        Assert.That(message.SpeakerName, Is.EqualTo("Fleet Operations"));
+        Assert.That(TutorialDirector.Start(empty, Now), Is.Null, "the tutorial runs with no colony or ship too");
+    }
+
+    // ----- posting, read, dismiss -----
+
+    [Test]
+    public void APostWithAKeyAlreadyUsed_IsNotPostedAgain()
+    {
+        var first = FactionComms.PostFromAdministrator(_player, CommsCategory.Alert, "Rock", "Incoming.", Now, dedupeKey: "rock:1");
+        var second = FactionComms.PostFromAdministrator(_player, CommsCategory.Alert, "Rock", "Incoming again.", Now, dedupeKey: "rock:1");
+        FactionComms.PostFromAdministrator(_player, CommsCategory.Alert, "Rock", "Another rock.", Now, dedupeKey: "rock:2");
+
+        Assert.That(second, Is.SameAs(first));
+        Assert.That(FactionComms.Of(_player).Messages.Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void PreviewReadAndDismiss_GoThroughTheServer_AndArePushed()
+    {
+        var pushed = new List<CommsSnapshot>();
+        using var sub = _server.Subscribe(_session, e => { if (e.Type == GameEventType.CommsChanged && e.Comms != null) pushed.Add(e.Comms); });
+        Assert.That(pushed, Is.Not.Empty, "comms are in the initial state");
+        pushed.Clear();
+
+        Assert.That(Submit(new PostCommsPreviewCommand(_player.Id, CommsPreviewKind.CaptainTransmission)).Accepted, Is.True);
+        var message = pushed.Last().Messages.Single();
+        Assert.That(message.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
+        Assert.That(message.SpeakerEntityId, Is.GreaterThanOrEqualTo(0));
+        Assert.That(message.FocusEntityId, Is.Not.Null, "a captain's message focuses their ship");
+        Assert.That(message.FocusSystemId, Is.Not.Null);
+        Assert.That(pushed.Last().UnreadCount, Is.EqualTo(1));
+
+        Assert.That(Submit(new MarkCommsReadCommand(_player.Id, message.Id)).Accepted, Is.True);
+        Assert.That(pushed.Last().Messages.Single().Read, Is.True);
+        Assert.That(pushed.Last().UnreadCount, Is.EqualTo(0));
+        Assert.That(pushed.Last().Messages.Single().Dismissed, Is.False);
+
+        Assert.That(Submit(new DismissCommsCommand(_player.Id, message.Id)).Accepted, Is.True);
+        Assert.That(pushed.Last().Messages.Single().Dismissed, Is.True);
+
+        Assert.That(Submit(new DismissCommsCommand(_player.Id, 9999)).Accepted, Is.False, "unknown message");
+        Assert.That(Submit(new DismissCommsCommand(HomeColony.Id, message.Id)).Accepted, Is.False, "comms target the faction");
+    }
+
+    [Test]
+    public void AsteroidAlert_ComesFromTheAdministrator_FocusesTheRock_AndIsPostedOnce()
+    {
+        var rock = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var alert = CommsBriefings.AsteroidAlert(_player, rock, Now);
+        CommsBriefings.AsteroidAlert(_player, rock, Now);
+
+        Assert.That(alert.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)));
+        Assert.That(alert.Category, Is.EqualTo(CommsCategory.Alert));
+        Assert.That(alert.FocusEntityId, Is.EqualTo(rock.Id));
+        Assert.That(FactionComms.Of(_player).Messages.Count, Is.EqualTo(1));
+    }
+
+    // ----- tutorial -----
+
+    [Test]
+    public void Tutorial_StepsInOrder_RefusesAStaleStep_AndCompletes()
+    {
+        Assert.That(Projected().TutorialOffered, Is.True, "a new game offers the tutorial");
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.True);
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.False, "starts once");
+
+        var comms = Projected();
+        Assert.That(comms.TutorialOffered, Is.False);
+        Assert.That(comms.TutorialStepId, Is.EqualTo("welcome"));
+        Assert.That(comms.TutorialStepNumber, Is.EqualTo(1));
+        var welcome = comms.Messages.Single();
+        Assert.That(welcome.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)));
+        Assert.That(welcome.FocusEntityId, Is.Null, "the welcome names nothing to find");
+        Assert.That(welcome.Body, Does.Not.Contain("{"), "placeholders are filled");
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "find-home")).Accepted, Is.False, "not the current step");
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "welcome")).Accepted, Is.True);
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "welcome")).Accepted, Is.False, "a second click does not skip a step");
+        comms = Projected();
+        Assert.That(comms.TutorialStepId, Is.EqualTo("find-home"));
+        Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.FocusSelected));
+        Assert.That(comms.Messages.Single(m => m.TutorialStepId == "welcome").Dismissed, Is.True);
+        var planet = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var findHome = comms.Messages.Single(m => m.TutorialStepId == "find-home");
+        Assert.That(findHome.FocusEntityId, Is.EqualTo(planet.Id), "the player is asked to select the home planet");
+        Assert.That(findHome.Title, Does.Contain(planet.GetName(_player.Id)));
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "find-home")).Accepted, Is.True);
+        comms = Projected();
+        Assert.That(comms.TutorialStepId, Is.EqualTo("pin-zoom"));
+        Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.CameraPinned));
+        Assert.That(comms.Messages.Single(m => m.TutorialStepId == "pin-zoom").FocusEntityId, Is.EqualTo(planet.Id));
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "pin-zoom")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepTrigger, Is.EqualTo(TutorialTrigger.ColonyWindowOpened));
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "colony")).Accepted, Is.True);
+        var tour = Projected().Messages.Single(m => m.TutorialStepId == "colony-tour");
+        Assert.That(tour.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)),
+            "opening Colony Management does not hand over to the captain: the colony official keeps speaking");
+        while (Projected().TutorialStepId is { } next && next != "ship")
+            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, next)).Accepted, Is.True, next);
+        var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
+        Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
+        Assert.That(ship.SpeakerEntityId, Is.GreaterThanOrEqualTo(0), "a real captain");
+        Assert.That(ship.FocusEntityId, Is.EqualTo(TutorialDirector.TutorialShip(_player)!.Id));
+
+        foreach (var step in TutorialDirector.Steps.SkipWhile(s => s.Id != "ship"))
+            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, step.Id)).Accepted, Is.True, step.Id);
+        comms = Projected();
+        Assert.That(comms.TutorialState, Is.EqualTo(TutorialState.Completed));
+        Assert.That(comms.TutorialStepId, Is.Null);
+        Assert.That(comms.Messages.Count, Is.EqualTo(TutorialDirector.Steps.Count));
+        Assert.That(comms.Messages.All(m => m.Dismissed), Is.True);
+    }
+
+    [Test]
+    public void TutorialTargets_NameRealEntities_AndFollowTheRunningStep()
+    {
+        TutorialDirector.Start(_player, Now);
+        var planet = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        foreach (var step in TutorialDirector.Steps)
+        {
+            string? targets = TutorialDirector.TargetsFor(_player, step);
+            if (step.Targets == null)
+            {
+                Assert.That(targets, Is.Null, step.Id);
+                continue;
+            }
+            Assert.That(targets, Does.Not.Contain("{").And.Not.Contain(":-1"), step.Id + ": every placeholder names an entity");
+        }
+
+        Assert.That(Projected().TutorialTargets, Is.Null, "the welcome outlines nothing");
+        TutorialDirector.Advance(_player, "welcome", Now);
+        Assert.That(Projected().TutorialTargets, Does.EndWith("selector-body:" + planet.Id));
+        TutorialDirector.Advance(_player, "find-home", Now);
+        Assert.That(Projected().TutorialTargets, Does.Contain("card-zoom:" + planet.Id).And.Contain("card-pin:" + planet.Id));
+        TutorialDirector.Advance(_player, "pin-zoom", Now);
+        Assert.That(Projected().TutorialTargets, Does.Contain("toolbar:colony").And.Contain("card-colony:" + HomeColony.Id));
+    }
+
+    [Test]
+    public void Tutorial_TheColonyOfficialSpeaks_UntilTheStepsMoveOnToShips()
+    {
+        int firstCaptain = TutorialDirector.Steps.ToList().FindIndex(s => s.Speaker == CommsSpeakerRole.Captain);
+        Assert.That(firstCaptain, Is.GreaterThan(0));
+        foreach (var step in TutorialDirector.Steps.Take(firstCaptain))
+            Assert.That(step.Speaker, Is.EqualTo(CommsSpeakerRole.Administrator), step.Id);
+        foreach (var step in TutorialDirector.Steps.Where(s => s.Speaker == CommsSpeakerRole.Captain))
+            Assert.That(step.Focus, Is.EqualTo(TutorialFocus.CaptainedShip), step.Id + ": a captain speaks only about the ship");
+        Assert.That(TutorialDirector.Steps.Skip(firstCaptain).TakeWhile(s => s.Speaker == CommsSpeakerRole.Captain)
+                .Any(s => s.Targets?.Contains("colony") == true), Is.False, "no colony step is said by the captain");
+    }
+
+    [Test]
+    public void Tutorial_TimeStep_FinishesOnceTheClockPassesIt()
+    {
+        TutorialDirector.Start(_player, Now);
+        foreach (var step in TutorialDirector.Steps.TakeWhile(s => s.Trigger != TutorialTrigger.TimeAdvanced))
+            Assert.That(TutorialDirector.Advance(_player, step.Id, Now), Is.Null);
+        var db = FactionComms.Of(_player);
+        Assert.That(TutorialDirector.Current(db)!.Id, Is.EqualTo("time"));
+
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the clock has not moved");
+        Assert.That(TutorialDirector.Check(_player, Now + TimeSpan.FromHours(1)), Is.True);
+        Assert.That(TutorialDirector.Current(db)!.Id, Is.EqualTo("done"));
+        Assert.That(TutorialDirector.Check(_player, Now + TimeSpan.FromHours(2)), Is.False, "the last step waits for the player");
+    }
+
+    [Test]
+    public void SkipTutorial_PutsAwayItsMessages_AndItCannotRestart()
+    {
+        Submit(new StartTutorialCommand(_player.Id));
+        FactionComms.PostFromAdministrator(_player, CommsCategory.Alert, "Not tutorial", "Stays.", Now);
+
+        Assert.That(Submit(new SkipTutorialCommand(_player.Id)).Accepted, Is.True);
+        var comms = Projected();
+        Assert.That(comms.TutorialState, Is.EqualTo(TutorialState.Skipped));
+        Assert.That(comms.Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+        Assert.That(comms.Messages.Single(m => m.Category == CommsCategory.Alert).Dismissed, Is.False);
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.False);
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "welcome")).Accepted, Is.False);
+        Assert.That(Submit(new SkipTutorialCommand(_player.Id)).Accepted, Is.False);
+    }
+
+    [Test]
+    public void FactionComms_SurviveAClone()
+    {
+        FactionComms.PostFromAdministrator(_player, CommsCategory.Event, "Copy", "me", Now, dedupeKey: "k");
+        TutorialDirector.Start(_player, Now);
+        var copy = (FactionCommsDB)FactionComms.Of(_player).Clone();
+        Assert.That(copy.Messages.Count, Is.EqualTo(2));
+        Assert.That(copy.Messages[0], Is.Not.SameAs(FactionComms.Of(_player).Messages[0]));
+        Assert.That(copy.TutorialState, Is.EqualTo(TutorialState.Running));
+        Assert.That(copy.NextId, Is.EqualTo(3));
+    }
+}

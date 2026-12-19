@@ -29,7 +29,7 @@ namespace Pulsar4X.Tests
             using var _ = _server.Subscribe(session, received.Add);
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ResearchCompleted, _game.TimePulse.GameGlobalDateTime, "research done",
                 session.FactionId, systemId, entityId));
 
@@ -52,7 +52,7 @@ namespace Pulsar4X.Tests
             using var _ = _server.Subscribe(session, received.Add);
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ResearchCompleted, _game.TimePulse.GameGlobalDateTime, "not for you",
                 factionId: -12345));
 
@@ -67,7 +67,7 @@ namespace Pulsar4X.Tests
             using var _ = _server.Subscribe(session, received.Add);
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ShipDestroyed, _game.TimePulse.GameGlobalDateTime, "mutual battle",
                 factionId: -12345, concernedFactions: new List<int> { session.FactionId }));
 
@@ -82,7 +82,7 @@ namespace Pulsar4X.Tests
             var session = Connect();
 
             // Published before subscribing: lands only in the faction's persisted event log.
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.MineralsLocated, _game.TimePulse.GameGlobalDateTime, "from the backlog",
                 session.FactionId));
 
@@ -102,7 +102,7 @@ namespace Pulsar4X.Tests
             subscription.Dispose();
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ResearchCompleted, _game.TimePulse.GameGlobalDateTime, "after dispose",
                 session.FactionId));
 

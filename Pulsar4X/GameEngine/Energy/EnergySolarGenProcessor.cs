@@ -89,8 +89,9 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
                 double distance = Vector3.Distance(absolutePosition, starPos.AbsolutePosition);
                 if (distance <= 0) continue;
 
-                var attenuated = SensorTools.AttenuatedForDistanceList(starProfile, distance, 0.1);
-                panelAbsorbed += AbsorbedPower(panelAtb, attenuated); // Reuse/adapt DetectonQuality
+                // Emissions are watts, so the flux is W/m² (ignore under 100 W/m²) and the panels' output is W: kW is / 1000.
+                var attenuated = SensorTools.AttenuatedForDistanceList(starProfile, distance, 100);
+                panelAbsorbed += AbsorbedPower(panelAtb, attenuated) * 0.001; // Reuse/adapt DetectonQuality
             }
             totalSolar += panelAbsorbed;
         }
@@ -103,8 +104,8 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     /// and multiplies attenuated magnitude by efficiency for absorbed kW.
     /// </summary>
     /// <param name="panelAtb">The solar panel attribute with waveform and efficiencies.</param>
-    /// <param name="attenuatedSignal">Attenuated emissions from star (waveform to magnitude in kW).</param>
-    /// <returns>Total absorbed power in kW.</returns>
+    /// <param name="attenuatedSignal">Attenuated emissions from star (waveform to flux, W/m²).</param>
+    /// <returns>Total absorbed power in the flux's unit times m²: watts for W/m².</returns>
     public static double AbsorbedPower(EnergySolarGenerationAtb panelAtb, List<EMData> attenuatedEmissions)
     {
             double totalAbsorbed = 0.0;

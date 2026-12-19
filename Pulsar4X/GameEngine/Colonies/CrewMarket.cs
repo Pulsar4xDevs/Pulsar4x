@@ -148,7 +148,7 @@ namespace Pulsar4X.Colonies
             decimal paid = fee * moved;
             buyerInfo.Money.AddExpense(now, TransactionCategory.CrewTransfer, $"Crew transfer: {moved} crew from {seller.GetName(buyer.FactionOwnerID)}", paid);
             sellerInfo.Money.AddIncome(now, TransactionCategory.CrewTransfer, $"Crew transfer: {moved} crew to {buyer.GetName(seller.FactionOwnerID)}", Math.Round(paid * SellerShare, 2));
-            EventManager.Instance.Publish(Event.Create(EventType.CrewTransferred, now,
+            buyer.Manager.Game.Events.Publish(Event.Create(EventType.CrewTransferred, now,
                 $"{moved} trained crew arrived from {seller.GetName(buyer.FactionOwnerID)} for {paid:N0} cr.", buyer.FactionOwnerID, buyer.Manager?.ManagerID, buyer.Id));
             return null;
         }

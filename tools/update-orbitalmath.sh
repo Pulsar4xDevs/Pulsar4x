@@ -12,7 +12,7 @@
 # them without a checkout), replaces the contents of Pulsar4X/lib/OrbitalMath with the dll, pdb, xml docs, licence texts
 # and an ORBITALMATH_COMMIT file, then `git add`s that folder and commits it as
 # "Update OrbitalMath to <shortsha>: <subject>". Nothing is pushed. It refuses if Pulsar4X has other staged changes, and
-# only the lib/OrbitalMath folder goes into the commit. Needs git, the .NET 8 SDK and (for the restore) NuGet access.
+# only the lib/OrbitalMath folder goes into the commit. Needs git, the .NET 10 SDK and (for the restore) NuGet access.
 # Running it again for the same revision changes nothing and makes no commit.
 #
 # Environment: DOTNET (dotnet executable, default: dotnet)
@@ -81,7 +81,10 @@ echo "Building $short ($subject) in Release ..."
         -p:DebugType=portable -p:DebugSymbols=true -p:EmbedAllSources=true \
         -p:GenerateDocumentationFile=true -p:NoWarn=CS1591%3BCS1573%3BCS1572%3BCS1587
 )
-out="$src/Pulsar4X.Orbital/bin/Release/net8.0"
+# The output folder is named after the revision's TargetFramework (net8.0 for older revisions, net10.0 for newer ones).
+outs=("$src"/Pulsar4X.Orbital/bin/Release/net*)
+[ "${#outs[@]}" = 1 ] && [ -d "${outs[0]}" ] || { echo "Expected one bin/Release/net* folder, found: ${outs[*]}" >&2; exit 1; }
+out="${outs[0]}"
 for f in Pulsar4X.Orbital.dll Pulsar4X.Orbital.pdb Pulsar4X.Orbital.xml; do
     [ -f "$out/$f" ] || { echo "The build did not produce $f." >&2; exit 1; }
 done

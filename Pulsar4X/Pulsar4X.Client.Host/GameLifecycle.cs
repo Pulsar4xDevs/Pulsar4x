@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Net;
 using Pulsar4X.Colonies;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -30,9 +32,15 @@ namespace Pulsar4X.Client.Host;
 /// in the composition root. After bringing a game up it hands the UI an engine-free
 /// <see cref="GameActivation"/>.
 /// </summary>
-public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
+public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColonySite3DView
 {
+    private readonly ColonySite3DView _colonySite3D = new();
+
+    /// <summary>The colony window's 3D layout view, from the running game.</summary>
+    public void DisplayColonySite3D(int colonyId, System.Numerics.Vector2 size) => _colonySite3D.Display(Game, colonyId, size);
+
     private readonly GlobalUIState _state;
+    private readonly UserScenarioStore _userScenarios;
     private ModDataStore _modDataStore = new ();
 
     private Game? _game;
@@ -44,20 +52,34 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     private Pulsar4X.Api.Clients.MultiplayerAdapter? _remote;
     private (FactionInfoDB Info, FactionTechDB Techs)? _remoteDesignData;
 
+    /// <summary>
+    /// Held while a game is built or loaded. <c>new Game</c> and <c>Game.Load</c> clear the process-wide
+    /// <c>EventManager</c> and <c>MessagePublisher</c> the live game subscribes to, so the scenario creator's start
+    /// score (built on a background thread, <see cref="UserScenarioStore.Appraise"/>) and a new game or a load never
+    /// overlap. A new game or load started during a score waits for it to finish.
+    /// </summary>
+    internal static readonly object EngineBuildLock = new();
+
     /// <summary>The lifecycle instance the composition root built, for the host's dev tools —
     /// their window into the live engine objects the UI library no longer exposes.</summary>
     public static GameLifecycle? Instance { get; private set; }
 
-    public GameLifecycle(GlobalUIState state)
+    /// <param name="userScenarios">Where the scenario creator's scenarios are listed from;
+    /// the default app data folder when null.</param>
+    public GameLifecycle(GlobalUIState state, UserScenarioStore? userScenarios = null)
     {
         // Ensure the composition root only constructs one lifecycle, so Instance is well-defined for the dev tools.
         Debug.Assert(Instance is null, "GameLifecycle constructed more than once; Instance would be overwritten.");
 
         _state = state;
+        _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
         // Unsaved local games autosave next to the player's Saves folder; the engine does not know that path.
         GameAutosaver.UserSavesFolder = FileDialogLocations.DefaultSavesFolder();
+        // This machine's damage benchmark, if it was run here before: Auto damage settings use it when it matches this machine.
+        if (DamageTuningPath() is { } tuning)
+            DamageService.MachineProfile = DamageTuningProfile.Load(tuning);
     }
 
     /// <summary>The running engine game; dev tooling only.</summary>
@@ -82,9 +104,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             .ToList();
 
     public IReadOnlyList<ScenarioOption> GetAvailableScenarios()
+        => ListScenarios(ModsState.AvailableMods.Select(m => m.Path), _userScenarios);
+
+    /// <summary>The shipped scenarios next to the given mods, by namespace, then the user
+    /// scenarios of <paramref name="userScenarios"/> (none when null). A broken user folder, or
+    /// one that reuses a shipped namespace, is skipped.</summary>
+    internal static List<ScenarioOption> ListScenarios(IEnumerable<string> modManifestPaths, UserScenarioStore? userScenarios)
     {
-        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(ModsState.AvailableMods.Select(m => m.Path)));
-        return discovered.Values
+        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(modManifestPaths));
+        var scenarios = discovered.Values
             .OrderBy(s => s.Namespace, StringComparer.Ordinal)
             .Select(s => new ScenarioOption(
                 s.Namespace,
@@ -94,6 +122,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 s.RequiredMods ?? new List<string>(),
                 Path.Combine(s.ScenarioDirectory, "scenarioInfo.json")))
             .ToList();
+        if (userScenarios != null)
+            scenarios.AddRange(userScenarios.List(discovered.Keys));
+        return scenarios;
     }
 
     public NewGameCatalog LoadMods(
@@ -175,7 +206,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             defaultStart,
             data.ScenarioNamespace)
         {
-            IncludedSystemIds = includedSystemIds
+            IncludedSystemIds = includedSystemIds,
+            Gases = data.AtmosphericGas.Values
+                .Where(g => !string.IsNullOrEmpty(g.ChemicalSymbol))
+                .Select(g => new CatalogOption(g.ChemicalSymbol, g.Name ?? g.ChemicalSymbol))
+                .OrderBy(g => g.Name, StringComparer.Ordinal)
+                .ToList(),
         };
     }
 
@@ -185,7 +221,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         // wizard both pass through here with their own paths).
         LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null) return null;
 
         var (game, playerFaction, startingSystem, startingBody) = result.Value;
@@ -194,7 +232,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 
     public HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
     {
-        // Creating a game resets the engine's process-wide state, so leave whatever this client had open first.
+        // The host joins the hosted game over the network like everyone else, so leave whatever this client had open first.
         _state.ClearGameState();
         _remote?.Remote.Dispose();
         _server?.Dispose();
@@ -202,7 +240,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _remote = null; _remoteDesignData = null;
 
         LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null)
             return new HostedGameResult(false, "Could not create the game: the chosen system and starting location were not found.", null);
 
@@ -228,7 +268,26 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
             .OrderBy(s => s.Id, StringComparer.Ordinal)
             .FirstOrDefault();
+        return QuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);
+    }
 
+    /// <summary>
+    /// The dev autotest (<c>--dev-autotest</c>): a quickstart of the shipped scenario <paramref name="scenarioId"/>, with the
+    /// default-enabled mods plus the ones it needs.
+    /// </summary>
+    internal GameActivation? QuickstartScenario(string scenarioId, int masterSeed)
+    {
+        var defaultEnabled = ModsState.AvailableMods
+            .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
+            .ToList();
+        var scenario = GetAvailableScenarios().FirstOrDefault(s => s.Id == scenarioId)
+            ?? throw new InvalidOperationException($"No scenario '{scenarioId}'.");
+        return QuickstartFrom(scenario, defaultEnabled, masterSeed, null, null);
+    }
+
+    GameActivation? QuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
+        NewGameGalaxyOptions? galaxy, int? galaxySize)
+    {
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
         if (scenario != null)
         {
@@ -246,7 +305,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         // ...and its galaxy settings, when the screen was opened.
         request = request with { Galaxy = galaxy, MaxSystems = galaxySize ?? request.MaxSystems };
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null)
             throw new InvalidOperationException(
                 "Quickstart: could not create the game: the starting system or body was not found.");
@@ -286,11 +347,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         Entity? faction = null;
         string? systemId = null;
         // A gzip save or an older plain-json one.
-        var loadedGame = Game.LoadFromFile(filePath, candidate =>
+        Game loadedGame;
+        lock (EngineBuildLock)
         {
-            faction = RequireHumanFaction(candidate, out var known);
-            systemId = known;
-        });
+            loadedGame = Game.LoadFromFile(filePath, candidate =>
+            {
+                faction = RequireHumanFaction(candidate, out var known);
+                systemId = known;
+            });
+        }
 
         _state.ClearGameState();
         SetGame(loadedGame);
@@ -351,16 +416,74 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.EnableMultiThreading,
                 _game.Settings.EnforceSingleThread,
                 _game.Settings.UseRelativeVelocity,
-                _game.Settings.StrictNewtonion);
+                _game.Settings.StrictNewtonion,
+                DamageEngineRegistry.ShipEngineId(_game.Settings.DamageEngineId),
+                _game.Settings.UseSimpleForOutOfViewNpcCombat,
+                ShipEngineChoices().Select(e => new DamageEngineOption(e.Id, e.DisplayName,
+                    $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList(),
+                _game.Settings.DamageEngineThreads,
+                _game.Settings.MaxConcurrentShipResolves,
+                DamageService.ResolveEffectiveThreads(_game.Settings.DamageEngineThreads, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
+                DamageService.ResolveConcurrentShips(_game.Settings.MaxConcurrentShipResolves, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
+                DamageService.MachineProfile is { } profile && profile.MatchesThisMachine() ? profile.Summary : null,
+                _game.Settings.GasAndFireInNpcOnlyCombat);
+
+    /// <summary>
+    /// The ship damage engines the settings window offers: the registered ones a player may choose
+    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not a retired engine, not the hidden simple fast path), or the simple engine
+    /// alone when no other is registered.
+    /// </summary>
+    IReadOnlyList<DamageEngineInfo> ShipEngineChoices()
+    {
+        var engines = _game!.Damage.Registry.Engines;
+        var choices = engines.Where(e => DamageEngineRegistry.IsPlayerChoice(e.Id)).ToList();
+        return choices.Count > 0 ? choices : engines.Where(e => e.Id == SimpleDamageEngine.EngineId).ToList();
+    }
 
     public void ApplyGameRules(GameRules rules)
     {
         if (_game == null) return;
+        bool wasSingleThread = _game.Settings.EnforceSingleThread;
 
         _game.Settings.EnableMultiThreading = rules.EnableMultiThreading;
         _game.Settings.EnforceSingleThread = rules.EnforceSingleThread;
         _game.Settings.UseRelativeVelocity = rules.UseRelativeVelocity;
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
+        _game.Settings.DamageEngineId = rules.DamageEngineId;
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = rules.UseSimpleForOutOfViewNpcCombat;
+        _game.Settings.GasAndFireInNpcOnlyCombat = rules.GasAndFireInNpcOnlyCombat;
+        int threads = Math.Clamp(rules.DamageEngineThreads, 0, Math.Max(1, Environment.ProcessorCount));
+        bool threadsChanged = threads != _game.Settings.DamageEngineThreads;
+        _game.Settings.DamageEngineThreads = threads;
+        _game.Settings.MaxConcurrentShipResolves = Math.Clamp(rules.MaxConcurrentShipResolves, 0, Math.Max(1, Environment.ProcessorCount));
+        // Engines read their thread count when they are created, so drop them when it (or single-thread mode) changed.
+        if (threadsChanged || rules.EnforceSingleThread != wasSingleThread)
+            _game.Damage.ResetEngines();
+    }
+
+    /// <summary>This machine's damage tuning profile file in the client's settings folder, or null when there is no settings folder.</summary>
+    static string? DamageTuningPath()
+    {
+        string? appData = PulsarMainWindow.GetAppDataPath();
+        return string.IsNullOrEmpty(appData) ? null : Path.Combine(appData, DamageTuningProfile.FileName);
+    }
+
+    public Task<string>? AutoTuneDamageEngine()
+    {
+        if (_game == null) return null;
+        var registry = _game.Damage.Registry;
+        string engineId = DamageEngineRegistry.ShipEngineId(_game.Settings.DamageEngineId);
+        string? path = DamageTuningPath();
+        var library = DamageMaterials.Library(_game.StartingGameData);
+        return Task.Run(() =>
+        {
+            var profile = DamageEngineAutoTuner.Run(registry, engineId, library);
+            if (path != null)
+                profile.Save(path);
+            // Auto settings pick it up on the next hit; engines made for another thread count are made again then.
+            DamageService.MachineProfile = profile;
+            return profile.Summary;
+        });
     }
 
     public IReadOnlyList<AutosaveListEntry> ListAutosaves(string folder)
@@ -513,6 +636,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     /// describes the rest engine-free.</summary>
     private GameActivation Activate(Game game, Entity playerFaction, string systemId, Entity startingBody)
     {
+        // A new game played in the client stops the clock when the player first sees a doom asteroid and when it hits
+        // (docs/plans/doom-asteroid-comms.md). Not a GameSettings default, so headless games and tests keep running.
+        var eventLog = playerFaction.GetDataBlob<FactionInfoDB>().EventLog;
+        eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidDetected, true);
+        eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidImpact, true);
+
         _state.ClearGameState();
         SetGame(game);
         BindFaction(playerFaction, setAsPlayer: true);

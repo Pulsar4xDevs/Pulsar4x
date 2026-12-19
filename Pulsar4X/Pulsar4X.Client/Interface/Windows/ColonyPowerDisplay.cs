@@ -21,14 +21,15 @@ namespace Pulsar4X.Client
         static readonly Vector4 PowerDeliveredColour = PowerRing.FullColour;
         static readonly Vector4 PowerShortfallColour = new(0.9f, 0.2f, 0.2f, 0.35f);
 
-        const string ColonyPowerHowItWorks = "Plants burn fuel from the colony stockpile once a day. In a shortfall, higher tiers are served first and industry, mining and research slow to their tier's share. Grid batteries charge from spare power and cover a shortfall before any tier goes short.";
+        const string ColonyPowerHowItWorks = "Plants burn fuel from the colony stockpile once a day. Power goes down the priority order, top first; in a shortfall the rows lower down go short and industry, mining and research slow to their share. Grid batteries cover the shortfall of the rows below Battery discharge and charge at Battery charge from what is left. Drag the rows to change the order.";
 
         /// <summary>
-        /// The colony power grid: a summary beside 90 days of history, then a stacked demand bar by
-        /// tier with one compact row per tier, then a stacked generation bar with one row per plant, then
+        /// The colony power grid: a summary beside 90 days of history, then a stacked demand bar with one
+        /// compact row per entry of the priority order (batteries included; drag to reorder when
+        /// <paramref name="submit"/> is given), then a stacked generation bar with one row per plant, then
         /// the Storage section's two-way charge bar (PowerBars, shared with the ship Power tab).
         /// </summary>
-        public static void Display(ColonyPowerView power)
+        public static void Display(ColonyPowerView power, int colonyId, Action<GameCommand>? submit)
         {
             if (ImGui.BeginTable("PowerTop", 2, ImGuiTableFlags.SizingStretchProp))
             {
@@ -42,8 +43,8 @@ namespace Pulsar4X.Client
                 ImGui.EndTable();
             }
 
-            ImGui.SeparatorText("Demand by tier (served top first)");
-            PowerTiers(power);
+            ImGui.SeparatorText("Priority order (served top first)");
+            PowerPriorities(power, colonyId, submit);
 
             ImGui.SeparatorText("Generation");
             PowerPlants(power);
@@ -99,22 +100,48 @@ namespace Pulsar4X.Client
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, PowerDemandColour);
                 ImGui.PushTextWrapPos(0f);
-                ImGui.TextUnformatted("Generation does not cover demand. Lower tiers go short first.");
+                ImGui.TextUnformatted("Generation does not cover demand. Rows lower in the priority order go short first.");
                 ImGui.PopTextWrapPos();
                 ImGui.PopStyleColor();
             }
         }
 
-        /// <summary>One stacked bar of demand by tier (hatched where unmet), then one compact row per tier; facilities on hover or click.</summary>
-        private static void PowerTiers(ColonyPowerView power)
+        /// <summary>
+        /// One stacked bar of demand in priority order (hatched where unmet), then one compact row per entry of the
+        /// colony's priority order, the two battery entries included; facilities on hover or click. With
+        /// <paramref name="submit"/>, dragging a row onto another sends the new order.
+        /// </summary>
+        private static void PowerPriorities(ColonyPowerView power, int colonyId, Action<GameCommand>? submit)
         {
+            var order = ColonyPowerPriority.Order(power);
             var segments = new List<PowerSegment>();
             var rows = new List<PowerRow>();
-            foreach (var tier in power.Tiers.OrderBy(t => t.TierRank))
+            bool anyDemand = false;
+            foreach (var group in ColonyPowerPriority.Groups(power, order))
             {
-                var consumers = power.Consumers.Where(c => c.TierRank == tier.TierRank).ToList();
-                if (tier.Demand_kW <= 0 && consumers.Count == 0)
+                int position = rows.Count + 1;
+                if (group.IsBattery)
+                {
+                    rows.Add(BatteryRow(power, group.Entry!.Value, position));
                     continue;
+                }
+                var consumers = group.Consumers;
+                double demand = group.Tier?.Demand_kW ?? 0;
+                if (demand <= 0 && consumers.Count == 0)
+                {
+                    // Kept so its place in the order can still be set.
+                    rows.Add(new PowerRow
+                    {
+                        Id = group.Name,
+                        Chip = PowerBars.GroupColour((group.Tier?.TierRank ?? 1) - 1),
+                        Name = group.Name,
+                        Trailing = "nothing draws",
+                        Tooltip = $"{group.Name}: no demand (#{position} in priority)",
+                    });
+                    continue;
+                }
+                anyDemand = true;
+                var tier = group.Tier!;
 
                 double share = Math.Clamp(tier.Satisfaction, 0, 1);
                 Vector4 chip = PowerBars.GroupColour(tier.TierRank - 1);
@@ -123,7 +150,8 @@ namespace Pulsar4X.Client
                 segments.Add(new PowerSegment(tier.Tier, tier.Demand_kW, share, chip,
                     $"{tier.Tier}: {Stringify.Power(tier.Demand_kW)}, {words}"));
 
-                string tip = $"{tier.Tier}: {Stringify.Power(tier.Demand_kW)} demand, {words} (tier {tier.TierRank})";
+                string tip = $"{tier.Tier}: {Stringify.Power(tier.Demand_kW)} demand, {words} "
+                    + (group.Entry != null ? $"(#{position} in priority)" : "(after the priority order)");
                 bool lifeTier = consumers.Any(c => c.DesignId == "life-support");
                 if (lifeTier)
                     tip += $"\n{power.LifeSupportColonists:N0} colonists: a base draw per person, more on hostile worlds"
@@ -149,16 +177,59 @@ namespace Pulsar4X.Client
                         Stringify.Power(c.Draw_kW) + (c.Nameplate_kW > c.Draw_kW + 1e-6 ? " of " + Stringify.Power(c.Nameplate_kW) : ""))).ToList(),
                 });
             }
-            if (rows.Count == 0)
-            {
+            if (!anyDemand)
                 ImGui.TextDisabled("Nothing on this colony draws power.");
-                return;
+            else
+            {
+                // Charging is its own slice so the bar adds up to demand plus what goes into the batteries.
+                if (PowerBars.ChargeSegment(power.Battery_kW) is { } charge)
+                    segments.Add(charge);
+                PowerBars.StackedBar("##colonyDemandBar", segments, power.Demand_kW + Math.Max(0, power.Battery_kW));
             }
-            // Charging is its own slice so the bar adds up to demand plus what goes into the batteries.
-            if (PowerBars.ChargeSegment(power.Battery_kW) is { } charge)
-                segments.Add(charge);
-            PowerBars.StackedBar("##colonyDemandBar", segments, power.Demand_kW + Math.Max(0, power.Battery_kW));
-            PowerBars.Rows("##colonyTiers", rows);
+
+            Action<int, int>? reorder = null;
+            if (submit != null)
+                reorder = (from, to) =>
+                {
+                    if (ColonyPowerPriority.MoveCommand(colonyId, order, from, to) is { } command)
+                        submit(command);
+                };
+            PowerBars.Rows("##colonyTiers", rows, reorder: reorder);
+
+            if (submit != null)
+            {
+                ImGui.TextDisabled("Drag a row onto another to move it.");
+                if (!ColonyPowerPriority.IsDefault(order))
+                {
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("Reset order"))
+                        submit(new SetPowerPriorityCommand(colonyId, ColonyPowerPriority.Default));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Batteries cover any shortfall, then life support, control, storage, industry, mining, research; charging takes what is left.");
+                }
+            }
+        }
+
+        /// <summary>A battery entry's row: what the batteries give or take now, and what its place means.</summary>
+        private static PowerRow BatteryRow(ColonyPowerView power, PowerPriorityEntry entry, int position)
+        {
+            bool discharge = entry == PowerPriorityEntry.BatteryDischarge;
+            string name = ColonyPowerPriority.Name(entry);
+            double now_kW = discharge ? Math.Max(0, -power.Battery_kW) : Math.Max(0, power.Battery_kW);
+            string meaning = discharge
+                ? "The batteries cover the shortfall of every entry below this row. Entries above it get grid power only."
+                : "The batteries charge from the grid power left at this row. Above a load, charging takes power that load would have had.";
+            bool storage = power.StoreMax_kJ > 0;
+            return new PowerRow
+            {
+                Id = entry.ToString(),
+                Chip = discharge ? PowerBars.DischargeColour : PowerBars.ChargeColour,
+                Name = name,
+                Value = storage && now_kW > 0 ? Stringify.Power(now_kW) : "",
+                Trailing = !storage ? "no grid storage" : discharge ? "covers rows below" : "charges here",
+                Tooltip = $"{name} (#{position} in priority)\n{meaning}"
+                    + (storage ? "" : "\nThis colony has no grid storage yet."),
+            };
         }
 
         /// <summary>A stacked bar of plant output (grey for idle capacity) with a demand marker, then one row per plant with its fuel inline.</summary>

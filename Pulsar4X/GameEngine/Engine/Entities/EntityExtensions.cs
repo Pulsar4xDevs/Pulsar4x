@@ -49,11 +49,15 @@ namespace Pulsar4X.Extensions
         /// </summary>
         /// <param name="entity"></param>
         /// <param name="positionDB">provide this to save looking it up</param>
-        /// <returns></returns>
-        public static Entity? GetSOIParentEntity(this Entity entity, PositionDB? positionDB = null)
+        /// <returns>The parent, or null when there is none or the entity is null or removed.</returns>
+        public static Entity? GetSOIParentEntity(this Entity? entity, PositionDB? positionDB = null)
         {
             if(positionDB == null)
+            {
+                if(entity == null || entity.Manager == null || !entity.IsValid)
+                    return null;
                 return entity.TryGetDataBlob<PositionDB>(out positionDB) ? positionDB.Parent : null;
+            }
 
             return positionDB.Parent;
         }

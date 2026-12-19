@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Colonies;
+using Pulsar4X.Damage;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+using Pulsar4X.Tests.Weapons;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Shuttle job: the cargo shuttles a ship with a shuttlebay flies while it moves cargo. How many (by its transfer rate and its bays'
+/// volume), when (each trip set by the transfer's progress: the first leaves as it starts, the last is back as it ends), where
+/// (out of the door on the other end's side and back), and only for a ship with a shuttlebay that is moving cargo. Visual only.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class CargoShuttleTests
+{
+    static readonly ShuttleBay Bay = new(-5, 0, 0, 20, 12, 8, 9, 2500, 1);
+
+    [Test]
+    public void Count_ScalesWithTheTransferRate_UpToWhatTheBaysHold()
+    {
+        Assert.That(CargoShuttle.Count(0, 5000), Is.EqualTo(0), "no rate (no crew, out of range): no shuttles");
+        Assert.That(CargoShuttle.Count(2, 0), Is.EqualTo(0), "no bay: no shuttles");
+        Assert.That(CargoShuttle.Count(0.1, 5000), Is.EqualTo(1), "a trickle still flies one");
+        Assert.That(CargoShuttle.Count(0.5, 5000), Is.EqualTo(1));
+        Assert.That(CargoShuttle.Count(0.6, 5000), Is.EqualTo(2));
+        Assert.That(CargoShuttle.Count(2, 5000), Is.EqualTo(4), "the stock 5000 m³ bay at 2 kg/s");
+        Assert.That(CargoShuttle.Count(2, 2500), Is.EqualTo(2), "a 2500 m³ bay holds two");
+        Assert.That(CargoShuttle.Count(2, 500), Is.EqualTo(1), "a small bay still holds one");
+        Assert.That(CargoShuttle.Count(1000, 1e6), Is.EqualTo(CargoShuttle.MaxShuttles));
+        int last = 0;
+        foreach (double rate in new[] { 0.25, 0.75, 1.25, 1.75, 2.5, 3.5 })
+        {
+            int n = CargoShuttle.Count(rate, 1e5);
+            Assert.That(n, Is.GreaterThan(last), $"more rate, more shuttles ({rate} kg/s)");
+            last = n;
+        }
+        Assert.That(CargoShuttle.Count(2 * 0.25, 5000), Is.LessThan(CargoShuttle.Count(2, 5000)), "a half-crewed bay (F² = 1/4) flies fewer");
+    }
+
+    [Test]
+    public void TripsPerShuttle_FollowTheTransfersLength()
+    {
+        Assert.That(CargoShuttle.TripsPerShuttle(36_000, 1), Is.EqualTo(10), "10 h of transfer: ten hour-long round trips");
+        Assert.That(CargoShuttle.TripsPerShuttle(100, 1), Is.EqualTo(1), "a short transfer: one trip");
+        Assert.That(CargoShuttle.TripsPerShuttle(1e12, 1), Is.EqualTo(CargoShuttle.MaxTripsPerShuttle), "a very long one: longer trips");
+        Assert.That(CargoShuttle.TripsPerShuttle(0, 1), Is.EqualTo(1));
+        Assert.That(CargoShuttle.TripsPerShuttle(100, 0), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Phase_FirstLeavesAtTheStart_LastIsBackAtTheEnd_EachFliesItsTrips()
+    {
+        foreach (var (count, trips) in new[] { (1, 1), (4, 1), (4, 10), (3, 7) })
+        {
+            Assert.That(CargoShuttle.Phase(0, 0, count, trips), Is.EqualTo(0), $"{count}x{trips}: the first leaves as the transfer starts");
+            for (int i = 1; i < count; i++)
+                Assert.That(CargoShuttle.Phase(0, i, count, trips), Is.Null, "the others wait in the bay");
+            for (int i = 0; i < count; i++)
+                Assert.That(CargoShuttle.Phase(1, i, count, trips), Is.Null, "all back in the bay when it ends");
+            Assert.That(CargoShuttle.Phase(1 - 1e-9, count - 1, count, trips), Is.GreaterThan(0.99), "the last trip ends with the transfer");
+
+            // Count the trips each shuttle starts over the whole transfer.
+            var started = new int[count];
+            var last = new double?[count];
+            const int steps = 20000;
+            for (int s = 0; s <= steps; s++)
+            {
+                double p = (double)s / steps;
+                for (int i = 0; i < count; i++)
+                {
+                    var phase = CargoShuttle.Phase(p, i, count, trips);
+                    if (phase is { } now && (last[i] is not { } before || now < before))
+                        started[i]++;
+                    last[i] = phase;
+                }
+            }
+            Assert.That(started, Is.All.EqualTo(trips), $"{count}x{trips}: each shuttle flies its round trips");
+        }
+        Assert.That(CargoShuttle.Phase(0.5, 0, 0, 1), Is.Null);
+        Assert.That(CargoShuttle.Phase(0.5, 5, 4, 1), Is.Null);
+    }
+
+    [Test]
+    public void ProgressNow_RunsOnAtTheRate_NeverPastTheEnd()
+    {
+        Assert.That(CargoShuttle.ProgressNow(0.25, 0, 2, 1000), Is.EqualTo(0.25));
+        Assert.That(CargoShuttle.ProgressNow(0.25, 100, 2, 1000), Is.EqualTo(0.45).Within(1e-12), "200 kg of 1000 more");
+        Assert.That(CargoShuttle.ProgressNow(0.25, 1e6, 2, 1000), Is.EqualTo(1), "held at the end");
+        Assert.That(CargoShuttle.ProgressNow(0.25, 100, 0, 1000), Is.EqualTo(0.25), "out of range: it waits");
+        Assert.That(CargoShuttle.ProgressNow(null, 100, 2, 1000), Is.Null, "no measured progress");
+    }
+
+    [Test]
+    public void Pose_LeavesThroughTheDoorOnTheTargetsSide_StopsThere_AndComesBack()
+    {
+        var target = (X: 40.0, Y: 300.0, Z: 0.0);
+        var bay = (X: Bay.X, Y: Bay.Y, Z: Bay.Z);
+        var start = CargoShuttle.Pose(0, bay, 15, 1, target, 2, false);
+        Assert.That(start.At, Is.EqualTo(bay), "starts in the bay");
+        var door = CargoShuttle.Pose(0.08, bay, 15, 1, target, 2, false);
+        Assert.That(door.At.Y, Is.EqualTo(15).Within(1e-9), "out of the port door");
+        Assert.That(door.At.X, Is.EqualTo(Bay.X).Within(1e-9));
+        var there = CargoShuttle.Pose(0.42, bay, 15, 1, target, 2, false);
+        Assert.That(there.At.X, Is.EqualTo(target.X).Within(1e-9));
+        Assert.That(there.At.Y, Is.EqualTo(target.Y).Within(1e-9));
+        Assert.That(there.At.Z, Is.EqualTo(2).Within(1e-9), "outbound in the upper lane");
+        Assert.That(there.Visible, Is.True);
+        Assert.That(CargoShuttle.Pose(0.5, bay, 15, 1, target, 2, true).Visible, Is.False, "landed at a colony: out of sight");
+        var back = CargoShuttle.Pose(0.75, bay, 15, 1, target, 2, false);
+        Assert.That(back.At.Z, Is.EqualTo(-2).Within(1e-9), "returning in the lower lane");
+        Assert.That(back.Heading.Y, Is.LessThan(0), "heading back toward the ship");
+        Assert.That(CargoShuttle.Pose(0.999999, bay, 15, 1, target, 2, false).At.Y, Is.EqualTo(Bay.Y).Within(1e-3), "back in the bay");
+        foreach (double phase in new[] { 0.0, 0.1, 0.3, 0.5, 0.7, 0.95 })
+        {
+            var h = CargoShuttle.Pose(phase, bay, 15, 1, target, 2, false).Heading;
+            Assert.That(Math.Sqrt(h.X * h.X + h.Y * h.Y + h.Z * h.Z), Is.EqualTo(1).Within(1e-9), $"unit heading at {phase}");
+        }
+    }
+
+    [Test]
+    public void Target_IsShortOfTheOtherEnd_OrBesideTheShipWhenItIsClose()
+    {
+        double len = CargoShuttle.LengthM(Bay.VolumeM3);
+        var far = CargoShuttle.Target(Bay, Bay.X, -1000, 100);
+        Assert.That(far.X, Is.EqualTo(Bay.X).Within(1e-9));
+        Assert.That(far.Y, Is.EqualTo(-1000 + 100 + len).Within(1e-9), "stops a shuttle length short of its edge");
+        var near = CargoShuttle.Target(Bay, Bay.X + 1, -2, 0);
+        Assert.That(near.Y, Is.EqualTo(-(Bay.DoorY + 4 * len)).Within(1e-9), "beside the ship on the other end's side");
+        var onTop = CargoShuttle.Target(Bay, Bay.X, 0, 0);
+        Assert.That(onTop.Y, Is.GreaterThan(Bay.DoorY), "right on the ship: beside it, to port");
+    }
+
+    [Test]
+    public void AddFleet_AddsOnlyTheShuttlesOutOfTheBay()
+    {
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddFleet(b, Bay, 1, 4, 3, (0, 500, 0), false), Is.EqualTo(0), "done: none out");
+        Assert.That(b.ToMesh().TriangleCount, Is.EqualTo(0));
+        Assert.That(CargoShuttle.AddFleet(b, Bay, 0.5, 4, 1, (0, 500, 0), false), Is.EqualTo(4), "half way through one trip each: all out");
+        var mesh = b.ToMesh();
+        Assert.That(mesh.TriangleCount, Is.EqualTo(4 * CargoShuttle.Model.TriangleCount));
+        Assert.That(mesh.Parts.Distinct(), Is.SubsetOf(new[] { CargoShuttle.Body, CargoShuttle.Trim, CargoShuttle.Window, CargoShuttle.Glow }));
+    }
+
+    [Test]
+    public void Model_IsASmallClosedBlockyShuttle_NoseForward()
+    {
+        var m = CargoShuttle.Model;
+        Assert.That(m.TriangleCount, Is.InRange(80, 600), "a few hundred triangles at most");
+        var xs = Enumerable.Range(0, m.TriangleCount).Where(k => m.Parts[k] != CargoShuttle.Glow)
+            .SelectMany(k => new[] { m.Triangles[3 * k], m.Triangles[3 * k + 1], m.Triangles[3 * k + 2] }).Select(i => m.Points[3 * i]).ToList();
+        Assert.That(xs.Min(), Is.EqualTo(-0.52).Within(1e-6), "the engine pods' backs");
+        Assert.That(xs.Max(), Is.EqualTo(0.5).Within(1e-6), "1 m long, nose along +X");
+        var glow = Enumerable.Range(0, m.TriangleCount).Where(k => m.Parts[k] == CargoShuttle.Glow)
+            .SelectMany(k => new[] { m.Triangles[3 * k], m.Triangles[3 * k + 1], m.Triangles[3 * k + 2] }).Select(i => m.Points[3 * i]).ToList();
+        Assert.That(glow, Is.Not.Empty.And.All.LessThanOrEqualTo(-0.52 + 1e-6), "the glow behind the engines");
+        Assert.That(m.Parts, Has.Some.EqualTo(CargoShuttle.Window), "a windscreen");
+        Assert.That(m.Parts, Has.Some.EqualTo(CargoShuttle.Trim), "cargo-yellow trim");
+        for (int k = 0; k < m.TriangleCount; k++)
+        {
+            double nx = m.Normals[3 * k], ny = m.Normals[3 * k + 1], nz = m.Normals[3 * k + 2];
+            Assert.That(Math.Sqrt(nx * nx + ny * ny + nz * nz), Is.EqualTo(1).Within(1e-5));
+        }
+    }
+
+    [Test]
+    public void Snapshot_OnlyAShipWithAShuttlebay_MovingCargo_HasShuttles()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var data = kit.Game.StartingGameData;
+        var colony = kit.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == kit.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == kit.Planet);
+        var withBay = kit.Info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
+            && d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()));
+        var noBay = kit.Info.ShipDesigns.Values.First(d => !d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
+            && d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()));
+        withBay.GetOrCreateLayout(data);
+        kit.ShipDesign = withBay;
+        var freighter = kit.Ship(kit.Faction, "Shuttle Test");
+        kit.ShipDesign = noBay;
+        var other = kit.Ship(kit.Faction, "No Bay");
+        var projector = new GameProjector(kit.Game);
+        Assert.That(projector.ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "not moving cargo: no shuttles");
+
+        var store = colony.GetDataBlob<CargoStorageDB>();
+        var item = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value >= 200)
+                .Select(kv => t.Cargoables[kv.Key]))
+            .First(c => c is not SpeciesCargo && c.MassPerUnit > 0 && CargoMath.GetFreeUnitSpace(freighter.GetDataBlob<CargoStorageDB>(), c) >= 100
+                && CargoMath.GetFreeUnitSpace(other.GetDataBlob<CargoStorageDB>(), c) >= 100);
+        Start(freighter, colony, item);
+        Start(other, colony, item);
+
+        var view = projector.ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>()!;
+        Assert.That(view, Is.Not.Null, "a ship with a shuttlebay moving cargo flies shuttles");
+        Assert.That(view.PartnerId, Is.EqualTo(colony.Id));
+        Assert.That(view.PartnerPositionId, Is.EqualTo(kit.Planet.Id), "to a colony: down to its planet");
+        Assert.That(view.PartnerRadiusM, Is.EqualTo(kit.Planet.GetDataBlob<MassVolumeDB>().RadiusInM));
+        Assert.That(view.Progress, Is.EqualTo(0));
+        Assert.That(view.TotalKg, Is.EqualTo(100 * item.MassPerUnit).Within(1e-6));
+        double bays = freighter.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+            .Where(c => c.Design.HasAttribute<CargoTransferAtb>()).Sum(c => c.Design.VolumePerUnit);
+        Assert.That(view.BayVolumeM3, Is.EqualTo(bays).Within(1e-6));
+        // Shuttlebay rework 1219: only the ship's bays whose own range covers the delta-v work the transfer.
+        double dv = CargoTransferProcessor.CalcDVDifference_m(freighter, colony);
+        TestContext.Out.WriteLine($"{withBay.Name}: dv to the colony {dv:0} m/s, own range {freighter.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps:0} m/s");
+        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
+        Assert.That(view.RateKgPerSec, Is.GreaterThanOrEqualTo(view.OwnRateKgPerSec));
+        TestContext.Out.WriteLine($"{withBay.Name}: {view}");
+        Assert.That(projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "no shuttlebay: no shuttles");
+        Assert.That(projector.ProjectEntity(colony, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "a colony flies none");
+
+        // The transfer moves on: so does the progress, by the mass moved.
+        new CargoTransferProcessor().ProcessEntity(freighter.GetDataBlob<CargoTransferDB>(), 60);
+        var later = projector.ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>()!;
+        double moved = freighter.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false) * item.MassPerUnit;
+        Assert.That(later.Progress, Is.EqualTo(moved / later.TotalKg).Within(1e-9));
+        if (view.RateKgPerSec > 0)
+            Assert.That(later.Progress, Is.GreaterThan(0));
+
+        var model = ShipMapModels.Of(withBay, data)!;
+        Assert.That(model.ShuttleBays, Has.Count.EqualTo(withBay.Components.Where(c => c.design.HasAttribute<CargoTransferAtb>()).Sum(c => c.count)));
+        foreach (var bay in model.ShuttleBays)
+        {
+            Assert.That(bay.DoorY, Is.GreaterThanOrEqualTo(bay.WidthM / 2 - 1e-9), "the doors are at the hull's side");
+            Assert.That(bay.VolumeM3, Is.GreaterThan(0));
+        }
+        Assert.That(ShipMapModels.Of(noBay, data)?.ShuttleBays ?? Array.Empty<ShuttleBay>(), Is.Empty);
+    }
+
+    static void Start(Entity ship, Entity colony, ICargoable item)
+    {
+        var data = new CargoTransferDataDB(ship, colony, new List<(ICargoable, long)> { (item, 100) });
+        ship.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = ship.GetDataBlob<CargoStorageDB>() });
+    }
+}

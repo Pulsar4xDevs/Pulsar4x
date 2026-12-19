@@ -10,31 +10,29 @@ using Pulsar4X.Movement;
 namespace Pulsar4X.Logistics;
 
 /// <summary>
-/// Trade, freight, and supply read one step wider than the effective span.
-/// Body freight is a well. Well freight is the star system. System freight is one known jump.
+/// Trade, freight, and supply read one step wider than the survey reach (docs/plans/bridge-levels-review.md, section 3.3).
+/// Ship-level freight is a well. Well freight is the star system. System freight is one known jump. Sector freight is two known jumps.
 /// </summary>
 public static class LogisticsSpan
 {
-    public static CommandSpanKind Of(Entity unit)
-    {
-        return CommandSpan.Effective(unit) switch
-        {
-            CommandSpanKind.Body => CommandSpanKind.Well,
-            CommandSpanKind.Well => CommandSpanKind.System,
-            _ => CommandSpanKind.Neighbor,
-        };
-    }
+    public static CommandSpanKind Of(Entity unit) => CommandGate.Wider(CommandSpan.Effective(unit));
 
-    /// <summary>The unit's system, then each system one remembered jump away when the reach is <see cref="CommandSpanKind.Neighbor"/>.</summary>
+    /// <summary>Known jumps the reach crosses: 0, 1 for <see cref="CommandSpanKind.Neighbor"/>, 2 for <see cref="CommandSpanKind.Sector"/>.</summary>
+    public static int Jumps(CommandSpanKind span) => span switch
+    {
+        CommandSpanKind.Neighbor => 1,
+        CommandSpanKind.Sector => 2,
+        _ => 0,
+    };
+
+    /// <summary>The unit's system, then each system within the reach's known jumps (none below <see cref="CommandSpanKind.Neighbor"/>).</summary>
     public static List<string> SystemIds(Entity unit)
     {
         var ids = new List<string>();
         if (unit?.Manager == null)
             return ids;
         ids.Add(unit.Manager.ManagerID);
-        if (Of(unit) != CommandSpanKind.Neighbor)
-            return ids;
-        foreach (var id in JumpDestinations(unit))
+        foreach (var id in JumpDestinations(unit, Jumps(Of(unit))))
         {
             if (!ids.Contains(id))
                 ids.Add(id);
@@ -48,9 +46,10 @@ public static class LogisticsSpan
             return false;
         if (manager == unit.Manager)
             return true;
-        if (Of(unit) != CommandSpanKind.Neighbor)
+        int jumps = Jumps(Of(unit));
+        if (jumps == 0)
             return false;
-        return JumpDestinations(unit).Contains(manager.ManagerID);
+        return JumpDestinations(unit, jumps).Contains(manager.ManagerID);
     }
 
     /// <summary>Both contract ends sit inside the fleet's logistics reach.</summary>
@@ -59,7 +58,7 @@ public static class LogisticsSpan
         if (fleet?.Manager == null || source?.Manager == null || dest?.Manager == null)
             return false;
         var span = Of(fleet);
-        if (span == CommandSpanKind.Neighbor)
+        if (CommandSpan.CrossesJumps(span))
             return ReachesManager(fleet, source.Manager) && ReachesManager(fleet, dest.Manager);
         if (source.Manager != fleet.Manager || dest.Manager != fleet.Manager)
             return false;
@@ -104,27 +103,41 @@ public static class LogisticsSpan
     static bool IsSystemRoot(Entity body)
         => !body.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent == null;
 
-    static List<string> JumpDestinations(Entity unit)
+    /// <summary>Systems within <paramref name="jumps"/> known jumps of the unit's system (the faction's known jump points), nearest first.</summary>
+    static List<string> JumpDestinations(Entity unit, int jumps)
     {
         var found = new List<string>();
-        if (unit.Manager == null)
+        if (unit.Manager == null || jumps <= 0)
             return found;
         if (!unit.Manager.Game.Factions.TryGetValue(unit.FactionOwnerID, out var faction))
             return found;
         if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return found;
-        if (!info.KnownJumpPoints.TryGetValue(unit.Manager.ManagerID, out var gates))
-            return found;
 
-        foreach (var gate in gates)
+        string home = unit.Manager.ManagerID;
+        var frontier = new List<string> { home };
+        for (int step = 0; step < jumps; step++)
         {
-            if (gate == null || !gate.TryGetDataBlob<JumpPointDB>(out var jump))
-                continue;
-            if (!unit.Manager.TryGetGlobalEntityById(jump.DestinationId, out var dest) || dest.Manager == null)
-                continue;
-            string there = dest.Manager.ManagerID;
-            if (there != unit.Manager.ManagerID && !found.Contains(there))
-                found.Add(there);
+            var next = new List<string>();
+            foreach (var systemId in frontier)
+            {
+                if (!info.KnownJumpPoints.TryGetValue(systemId, out var gates))
+                    continue;
+                foreach (var gate in gates)
+                {
+                    if (gate == null || !gate.TryGetDataBlob<JumpPointDB>(out var jump))
+                        continue;
+                    if (!unit.Manager.TryGetGlobalEntityById(jump.DestinationId, out var dest) || dest.Manager == null)
+                        continue;
+                    string there = dest.Manager.ManagerID;
+                    if (there != home && !found.Contains(there))
+                    {
+                        found.Add(there);
+                        next.Add(there);
+                    }
+                }
+            }
+            frontier = next;
         }
         return found;
     }

@@ -21,6 +21,8 @@ public class TechTreeFoundationTests
     };
     // Weapons techs wait on the damage model rework and are not re-parented.
     static readonly string[] WeaponRoots = { "tech-high-explosives", "tech-fission-warheads", "tech-triggers", "tech-guidance" };
+    // Off the tree on purpose: no tech unlocks it; a faction's own Crust survey of Arrakis does (item 17, Spice.RevealTech).
+    static readonly string[] SurveyGatedRoots = { "tech-spice-harvesting" };
 
     static ModDataStore Store()
     {
@@ -60,7 +62,7 @@ public class TechTreeFoundationTests
         var store = Store();
         var children = Edges(store).Select(e => e.Child).ToHashSet();
         var roots = store.Techs.Keys.Where(id => !children.Contains(id)).OrderBy(id => id).ToList();
-        Assert.That(roots, Is.EqualTo(Foundations.Concat(WeaponRoots).OrderBy(id => id)));
+        Assert.That(roots, Is.EqualTo(Foundations.Concat(WeaponRoots).Concat(SurveyGatedRoots).OrderBy(id => id)));
 
         Assert.That(store.Techs["tech-conventional-engine"].Name, Is.EqualTo("Chemical Rocketry"));
         Assert.That(store.Techs["tech-electrical-engineering"].Name, Is.EqualTo("Electrical Engineering"));
@@ -88,7 +90,7 @@ public class TechTreeFoundationTests
         var store = Store();
         var columns = Columns(store); // asserts there is no cycle
         var edges = Edges(store);
-        var reached = new HashSet<string>(Foundations.Concat(WeaponRoots));
+        var reached = new HashSet<string>(Foundations.Concat(WeaponRoots).Concat(SurveyGatedRoots));
         var queue = new Queue<string>(reached);
         while (queue.Count > 0)
         {
@@ -116,11 +118,17 @@ public class TechTreeFoundationTests
         Under("tech-electrical-engineering", "tech-battery-capacity", "tech-capacitors", "tech-conductors", "tech-fuel-cells",
             "tech-grid-distribution", "tech-panel-efficiency", "tech-panel-bandwidth", "tech-panel-density", "tech-thermal-efficiency");
         Under("tech-industry-basics", "tech-academy-candidate-search", "tech-administration-level", "tech-academy-better-instruction",
-            "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency",
+            "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency", "tech-composite-materials",
             "tech-mining-production", "tech-shipyard-slip-max-size");
         Under("tech-life-sciences", "tech-life-support-efficiency", "tech-infra-pressure-max-extension", "tech-infra-gravity-range",
             "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension");
-        Under("tech-electromagnetic-sensors", "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth", "tech-geo-surveyor");
+        Under("tech-electromagnetic-sensors", "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth", "tech-geo-surveyor",
+            "tech-detector-uv", "tech-detector-ingaas", "tech-detector-radio", "tech-coherent-processing");
+        // The infrared detectors are a chain up to Bolometers (1 mm); radio branches off Electromagnetic Sensors, and
+        // the gap between the infrared and 1 mm is the designer's Detector Coverage.
+        Assert.That(Parents(store, "tech-detector-insb").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-ingaas" }));
+        Assert.That(Parents(store, "tech-detector-hgcdte").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-insb" }));
+        Assert.That(Parents(store, "tech-detector-bolometer").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-hgcdte" }));
         Under("tech-gravitic-theory", "tech-gravitational-surveyor", "tech-spacetime-metric-theory");
         foreach (var id in new[] { "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth" })
             Assert.That(store.Techs[id].Category, Is.EqualTo("tech-category-sensors"), id);

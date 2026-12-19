@@ -40,6 +40,10 @@ public interface IGameServer
     /// in this system). Cached in the engine, so it is cheap to ask again. Does not change any state.</summary>
     TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null);
 
+    /// <summary>The 3D model of a ship's design for the system map, built once per design layout and shared. Null when the
+    /// ship is unknown or its design has no layout. Slow the first time for a design (a few ms): call it off the frame.</summary>
+    ShipMapModel? GetShipModel(PlayerSession session, int shipId);
+
     /// <summary>Tell the server which system this session is watching, so the engine can
     /// prioritise its processing (foreground-observer scheduling). Null clears the focus.</summary>
     void SetSystemFocus(PlayerSession session, string? systemId);

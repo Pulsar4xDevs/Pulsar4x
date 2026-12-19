@@ -79,7 +79,7 @@ public class UnassignAdministratorOrder : EntityAction
             ShipLogBook.NoteLeftPost(_adminEntity, administrator, atDateTime, "the post");
 
         // From the colony/post perspective
-        EventManager.Instance.Publish(
+        _adminEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.ColonyAdministratorUnassigned,
                     atDateTime,
@@ -89,7 +89,7 @@ public class UnassignAdministratorOrder : EntityAction
                     _adminEntity.Id));
 
         // From the administrator perspective
-        EventManager.Instance.Publish(
+        _adminEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.AdministratorUnassignedFromColony,
                     atDateTime,

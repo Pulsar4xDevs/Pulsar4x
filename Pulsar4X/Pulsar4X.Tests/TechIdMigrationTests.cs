@@ -83,9 +83,7 @@ public class TechIdMigrationTests
         Assert.That(data.LockedTechs.ContainsKey("tech-jumpoint-stabilization-size-reduction"));
 
         var json = Game.Save(game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         var after = loaded.Factions.Values.Single(f => f.Id == faction.Id).GetDataBlob<FactionInfoDB>().Data;
         Assert.That(after.Techs.ContainsKey("tech-jumppoint-stabilization"), Is.True);
@@ -123,9 +121,7 @@ public class TechIdMigrationTests
         }
 
         var json = Game.Save(game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         var after = loaded.Factions.Values.Single(f => f.Id == faction.Id).GetDataBlob<FactionInfoDB>().Data;
         foreach (var removed in TechIdMigration.Removed)
