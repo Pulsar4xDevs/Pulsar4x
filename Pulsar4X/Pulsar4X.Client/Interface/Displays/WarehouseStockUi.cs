@@ -27,6 +27,8 @@ public readonly record struct WarehouseStockRow(
     public long MassPerUnitKg { get; init; }
     /// <summary>Prefab audit 1219: a prefab facility crate (packs as drop pods); the warehouse's Prefab filter keeps these.</summary>
     public bool IsPrefab { get; init; }
+    /// <summary>One of the five colony population needs; the warehouse's Colony Needs filter keeps these.</summary>
+    public bool IsColonyNeed { get; init; }
 }
 
 /// <summary>
@@ -130,6 +132,7 @@ public static class WarehouseStockUi
                     ItemKind = kind ?? "",
                     TypeName = "",
                     IsRecyclable = rule.IsRecyclable,
+                    IsColonyNeed = rule.IsColonyNeed,
                     ListingState = rule.ListingState,
                     AdminSet = rule.AdminSet,
                     MaxAllowedMin = rule.MaxAllowedMin,
@@ -148,7 +151,7 @@ public static class WarehouseStockUi
                     {
                         if (string.IsNullOrEmpty(existing.TypeName) && typeName.Length > 0)
                             existing = existing with { TypeName = typeName };
-                        byId[id] = existing with { IsPrefab = existing.IsPrefab || item.IsPrefab };
+                        byId[id] = existing with { IsPrefab = existing.IsPrefab || item.IsPrefab, IsColonyNeed = existing.IsColonyNeed || item.IsColonyNeed };
                         continue;
                     }
                     byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false)
@@ -158,6 +161,7 @@ public static class WarehouseStockUi
                         IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
                         MassPerUnitKg = (long)Math.Round(item.MassPerUnitKg),
                         IsPrefab = item.IsPrefab,
+                        IsColonyNeed = item.IsColonyNeed,
                     };
                 }
             }

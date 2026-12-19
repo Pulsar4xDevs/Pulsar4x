@@ -117,6 +117,11 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
+        /// <summary>
+        /// The five population needs a colony draws from stock (food, water and the three goods), as role names. The cargo
+        /// pickers' and warehouse's "Colony Needs" filter keeps these (<see cref="NeedGoods"/>). Spice is a bonus only, not here.
+        /// </summary>
+        public static readonly string[] NeedIds = { FoodId, WaterId, ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
         public const double ConsumerMetBonus = 10, ConsumerMissPenalty = -10;
         public const double MedicalMetBonus = 10, MedicalMissPenalty = -15;
@@ -128,6 +133,10 @@ namespace Pulsar4X.Colonies
 
         /// <summary>The cargo id that plays a need role (<see cref="FoodId"/>, <see cref="WaterId"/>, a goods id) in the colony's game.</summary>
         public static string Good(Entity colony, string role) => CoreRoles.Id(colony, CoreIdKind.CargoGood, role);
+
+        /// <summary>The cargo ids that play the <see cref="NeedIds"/> roles in <paramref name="entity"/>'s game.</summary>
+        public static HashSet<string> NeedGoods(Entity entity)
+            => NeedIds.Select(role => Good(entity, role)).ToHashSet(StringComparer.Ordinal);
 
         /// <summary>The industry type farms grow food with, in the colony's game.</summary>
         public static string Agriculture(Entity colony) => CoreRoles.Id(colony, CoreIdKind.IndustryType, AgricultureId);

@@ -1791,6 +1791,9 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
     /// <summary>True for a component or installation: only these can be recycled, so only these take an IndustryMax.</summary>
     public bool IsRecyclable { get; init; }
 
+    /// <summary>One of the five colony population needs (<see cref="CargoItemView.IsColonyNeed"/>).</summary>
+    public bool IsColonyNeed { get; init; }
+
     /// <summary>Units in the warehouse now.</summary>
     public long Stock { get; init; }
 
@@ -1875,6 +1878,12 @@ public sealed record CargoItemView(
 
     /// <summary>The item's cargo id (the id a stock rule takes); the design id for a component instance.</summary>
     public string CargoId { get; init; } = "";
+
+    /// <summary>
+    /// One of the five colony population needs (food, water, consumer goods, medical supplies, luxury goods, by role, so a
+    /// renamed mod good counts), or those goods packed in drop pods. The cargo pickers' "Colony Needs" filter keeps these.
+    /// </summary>
+    public bool IsColonyNeed { get; init; }
 
     /// <summary>A finished facility a Construction Bay can mount: the design is crate-able.</summary>
     public bool IsCrate { get; init; }

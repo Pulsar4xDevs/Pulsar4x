@@ -18,15 +18,22 @@ public static class WarehouseStockFilter
            || (!string.IsNullOrEmpty(name) && name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
+    /// The filter choice that keeps the five colony population needs (food, water, consumer goods, medical supplies, luxury
+    /// goods; <see cref="WarehouseStockRow.IsColonyNeed"/>), on top of their own categories. Offered when a row is one.
+    /// </summary>
+    public const string ColonyNeeds = "Colony Needs";
+
+    /// <summary>
     /// A blank category keeps every row. Otherwise the row matches if its ItemKind or cargo TypeName
-    /// equals the selected category.
+    /// equals the selected category, or the category is <see cref="ColonyNeeds"/> and the row is one.
     /// </summary>
     public static bool CategoryMatches(WarehouseStockRow row, string? category)
         => string.IsNullOrWhiteSpace(category)
            || string.Equals(row.ItemKind, category, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(row.TypeName, category, StringComparison.OrdinalIgnoreCase);
+           || string.Equals(row.TypeName, category, StringComparison.OrdinalIgnoreCase)
+           || (row.IsColonyNeed && string.Equals(category, ColonyNeeds, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Distinct ItemKind and TypeName values already present on the rows, sorted.</summary>
+    /// <summary>Distinct ItemKind and TypeName values already present on the rows, and <see cref="ColonyNeeds"/> when a row is one, sorted.</summary>
     public static IReadOnlyList<string> Categories(IEnumerable<WarehouseStockRow>? rows)
     {
         var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -38,6 +45,8 @@ public static class WarehouseStockFilter
                 names.Add(row.ItemKind);
             if (!string.IsNullOrEmpty(row.TypeName))
                 names.Add(row.TypeName);
+            if (row.IsColonyNeed)
+                names.Add(ColonyNeeds);
         }
         return names.ToList();
     }
@@ -59,8 +68,8 @@ public static class WarehouseStockFilter
     public const string Prefab = "Prefab";
 
     /// <summary>
-    /// Distinct producing sectors (<see cref="WarehouseSectors.SectorOf"/>) of the rows, sorted, and <see cref="Prefab"/> when a row
-    /// is a prefab facility.
+    /// Distinct producing sectors (<see cref="WarehouseSectors.SectorOf"/>) of the rows, sorted, with <see cref="Prefab"/> when a row
+    /// is a prefab facility and <see cref="ColonyNeeds"/> when a row is a colony need.
     /// </summary>
     public static IReadOnlyList<string> Sectors(
         IEnumerable<WarehouseStockRow>? rows,
@@ -74,17 +83,24 @@ public static class WarehouseStockFilter
             names.Add(WarehouseSectors.SectorOf(row, producers));
             if (row.IsPrefab)
                 names.Add(Prefab);
+            if (row.IsColonyNeed)
+                names.Add(ColonyNeeds);
         }
         return names.ToList();
     }
 
-    /// <summary>A blank sector keeps every row; <see cref="Prefab"/> keeps prefab facilities; any other keeps the rows of that sector.</summary>
+    /// <summary>
+    /// A blank sector keeps every row; <see cref="Prefab"/> keeps prefab facilities; <see cref="ColonyNeeds"/> keeps the colony needs
+    /// (which also stay under their own sector); any other keeps the rows of that sector.
+    /// </summary>
     public static bool SectorMatches(WarehouseStockRow row, string? sector, IReadOnlyDictionary<string, string>? producers)
     {
         if (string.IsNullOrWhiteSpace(sector))
             return true;
         if (string.Equals(sector, Prefab, StringComparison.OrdinalIgnoreCase))
             return row.IsPrefab;
+        if (string.Equals(sector, ColonyNeeds, StringComparison.OrdinalIgnoreCase))
+            return row.IsColonyNeed;
         return string.Equals(WarehouseSectors.SectorOf(row, producers), sector, StringComparison.OrdinalIgnoreCase);
     }
 

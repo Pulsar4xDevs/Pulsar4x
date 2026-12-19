@@ -15,7 +15,14 @@ public readonly record struct CargoPickRow(
     long Units,
     double MassPerUnitKg,
     double VolumePerUnit,
-    bool CanPack);
+    bool CanPack)
+{
+    /// <summary>The item's cargo id (<see cref="CargoItemView.CargoId"/>).</summary>
+    public string CargoId { get; init; } = "";
+
+    /// <summary>One of the five colony needs (<see cref="CargoItemView.IsColonyNeed"/>): it also matches the "Colony Needs" category.</summary>
+    public bool IsColonyNeed { get; init; }
+}
 
 /// <summary>A picker's filter settings: name search, category ("" or <see cref="MoveGoodsCargoUi.AllCategories"/> keeps all) and in-stock only.</summary>
 public sealed class CargoPickFilter
@@ -67,9 +74,16 @@ public static class MoveGoodsCargoUi
     }
 
     public static CargoPickRow RowOf(CargoItemView item, string typeId, string typeName)
-        => new(item.Id, item.Name ?? "", item.ItemKind ?? "", typeId ?? "", typeName ?? "", item.Units, item.MassPerUnitKg, item.VolumePerUnit, item.CanPack);
+        => new(item.Id, item.Name ?? "", item.ItemKind ?? "", typeId ?? "", typeName ?? "", item.Units, item.MassPerUnitKg, item.VolumePerUnit, item.CanPack)
+        {
+            CargoId = item.CargoId ?? "",
+            IsColonyNeed = item.IsColonyNeed,
+        };
 
-    /// <summary>"All" first, then the distinct item kinds and store type names, sorted.</summary>
+    /// <summary>
+    /// "All" first, then the distinct item kinds and store type names, and <see cref="WarehouseStockFilter.ColonyNeeds"/> when a row
+    /// is a colony need, sorted.
+    /// </summary>
     public static IReadOnlyList<string> Categories(IEnumerable<CargoPickRow>? rows)
     {
         var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -79,6 +93,8 @@ public static class MoveGoodsCargoUi
                 names.Add(row.ItemKind);
             if (!string.IsNullOrEmpty(row.TypeName))
                 names.Add(row.TypeName);
+            if (row.IsColonyNeed)
+                names.Add(WarehouseStockFilter.ColonyNeeds);
         }
         var list = new List<string> { AllCategories };
         list.AddRange(names);
@@ -88,10 +104,12 @@ public static class MoveGoodsCargoUi
     static bool AllCategory(string? category)
         => string.IsNullOrWhiteSpace(category) || string.Equals(category, AllCategories, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A row can match several categories: its item kind, its store type name, and "Colony Needs" when it is one.</summary>
     public static bool CategoryMatches(CargoPickRow row, string? category)
         => AllCategory(category)
            || string.Equals(row.ItemKind, category, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(row.TypeName, category, StringComparison.OrdinalIgnoreCase);
+           || string.Equals(row.TypeName, category, StringComparison.OrdinalIgnoreCase)
+           || (row.IsColonyNeed && string.Equals(category, WarehouseStockFilter.ColonyNeeds, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The row passes the search (name, case-insensitive), the category and, when asked, in-stock only.</summary>
     public static bool Matches(CargoPickRow row, string? search, string? category, bool inStockOnly)

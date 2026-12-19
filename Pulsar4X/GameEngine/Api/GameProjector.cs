@@ -1841,6 +1841,7 @@ namespace Pulsar4X.Engine.Api
             if (!colony.TryGetDataBlob<Pulsar4X.Logistics.ColonyStockRulesDB>(out var db) || db.Rules.Count == 0)
                 return Array.Empty<StockRuleView>();
             var info = colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var owner) ? owner : null;
+            var needGoods = ColonyNeeds.NeedGoods(colony);
             var rows = new List<StockRuleView>();
             foreach (var rule in db.Rules.Values)
             {
@@ -1855,6 +1856,7 @@ namespace Pulsar4X.Engine.Api
                     MarketMin = rule.MarketMin,
                     // The warehouse view's "can have an IndustryMax": regolith (sifted above it) as well as parts.
                     IsRecyclable = Pulsar4X.Logistics.StockRules.HasIndustryMax(colony, rule.CargoId),
+                    IsColonyNeed = needGoods.Contains(rule.CargoId),
                     VolumePerUnit = item?.VolumePerUnit ?? 0,
                     MassPerUnitKg = item?.MassPerUnit ?? 0,
                     StoreTypeId = item?.CargoTypeID ?? "",
@@ -2554,6 +2556,7 @@ namespace Pulsar4X.Engine.Api
             var installColonies = !isColony && hasRate
                 ? LocalConstructionProcessor.ColoniesInRange(holder)
                 : new List<Entity>();
+            var needGoods = ColonyNeeds.NeedGoods(holder);
 
             var stores = new List<CargoTypeStoreView>(storage.TypeStores.Count);
             foreach (var (typeId, typeStore) in storage.TypeStores)
@@ -2644,6 +2647,7 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
+                        IsColonyNeed = needGoods.Contains(cargoable is PackedCargo packedNeed ? packedNeed.Contents.UniqueID : cargoable.UniqueID),
                         IsPrefab = DropPods.IsPrefab(DropPods.DesignOf(cargoable)),
                         DropPods = cargoable is SpeciesCargo or PackedCargo ? 1 : DropPods.PodsPerUnit(cargoable),
                         PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
