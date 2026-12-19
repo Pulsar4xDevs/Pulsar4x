@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -73,6 +74,43 @@ public class WarehouseStockFilterTests
             Is.EqualTo(new[] { "iron", "copper" }));
         Assert.That(WarehouseStockFilter.Apply(rows, "ore", "Fuel"), Is.Empty);
         Assert.That(WarehouseStockFilter.Apply(null, "ore", "Mineral"), Is.Empty);
+    }
+
+    static WarehouseStockRow Stocked(string id, string name, long stock, long queued = 0, string kind = "")
+        => new(id, name, null, null, stock, queued, false) { ItemKind = kind };
+
+    [Test]
+    public void InStock_NeedsPositiveStock_QueuedDoesNotCount()
+    {
+        Assert.That(WarehouseStockFilter.InStock(Stocked("a", "A", 5)), Is.True);
+        Assert.That(WarehouseStockFilter.InStock(Stocked("b", "B", 0)), Is.False);
+        Assert.That(WarehouseStockFilter.InStock(Stocked("c", "C", 0, queued: 10)), Is.False);
+        Assert.That(WarehouseStockFilter.InStock(Stocked("d", "D", -1)), Is.False);
+    }
+
+    [Test]
+    public void ApplySector_OnlyInStock_ComposesWithSearchAndSector_AndKeepsOrder()
+    {
+        var producers = new Dictionary<string, string> { ["plastic"] = "Refinery", ["fuel"] = "Refinery" };
+        var rows = new[]
+        {
+            Stocked("iron", "Iron Ore", 0, kind: "Mineral"),
+            Stocked("plastic", "Plastic", 4, kind: "Processed Material"),
+            Stocked("copper", "Copper Ore", 7, kind: "Mineral"),
+            Stocked("fuel", "Fuel", 0, queued: 3, kind: "Processed Material"),
+            Stocked("tin", "Tin Ore", 2, kind: "Mineral"),
+        };
+
+        Assert.That(WarehouseStockFilter.ApplySector(rows, null, null, producers, false).Select(r => r.CargoId),
+            Is.EqualTo(new[] { "iron", "plastic", "copper", "fuel", "tin" }));
+        Assert.That(WarehouseStockFilter.ApplySector(rows, null, null, producers, true).Select(r => r.CargoId),
+            Is.EqualTo(new[] { "plastic", "copper", "tin" }));
+        Assert.That(WarehouseStockFilter.ApplySector(rows, "ore", null, producers, true).Select(r => r.CargoId),
+            Is.EqualTo(new[] { "copper", "tin" }));
+        Assert.That(WarehouseStockFilter.ApplySector(rows, null, "Refinery", producers, true).Select(r => r.CargoId),
+            Is.EqualTo(new[] { "plastic" }));
+        Assert.That(WarehouseStockFilter.ApplySector(rows, "fuel", "Refinery", producers, true), Is.Empty);
+        Assert.That(WarehouseStockFilter.ApplySector(null, null, null, producers, true), Is.Empty);
     }
 
     [Test]

@@ -24,6 +24,7 @@ public static class WarehouseTabDisplay
     static int _badgeColonyId;
     static string _search = "";
     static string _category = "";
+    static bool _onlyInStock;
 
     public static void TakePendingRefusal(ref string? refusal)
     {
@@ -110,11 +111,18 @@ public static class WarehouseTabDisplay
             }
             ImGui.EndCombo();
         }
+        ImGui.SameLine();
+        ImGui.Checkbox("Only show in stock", ref _onlyInStock);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Hide items with zero stock");
 
-        var visible = WarehouseStockFilter.ApplySector(rows, _search, _category, producers);
+        var visible = WarehouseStockFilter.ApplySector(rows, _search, _category, producers, _onlyInStock);
         if (visible.Count == 0)
         {
-            ImGui.TextUnformatted("No items match the search or category.");
+            if (_onlyInStock && WarehouseStockFilter.ApplySector(rows, _search, _category, producers).Count > 0)
+                ImGui.TextUnformatted("Nothing matching is in stock. Untick \"Only show in stock\" to see the rest.");
+            else
+                ImGui.TextUnformatted("No items match the search or category.");
             DrawRefusal(refusal);
             return;
         }
