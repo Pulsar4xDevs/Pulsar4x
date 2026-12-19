@@ -382,3 +382,7 @@ Still failing after job single-shuttlebay-1219 made the smallest stock bay Shutt
 ### GeoSurvey_EmptyChair_NotAtBody_IsRejected expects a rejection the translator no longer gives
 
 2026-12-20, job sensor-rework-1220. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` (line 663) asserts that an empty-chair surveyor away from Mars is refused with "not at". Since commit 0afcb47c6 ("Captainless geo survey: an empty-chair ship plots the trip…"), `CommandTranslator.PlotGeoSurvey` plots the trip and then the survey, so the command is accepted. The test predates that change; the sensor rework does not touch this path. Either the test should assert the plotted trip (as the at-body test does), or the behaviour should change back. Ask Jon which.
+
+### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails before any save
+
+2026-12-20, job soi-planup-periapsis. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` fails at DevBranch 74b0c3914 with or without the PlanUp change: "Mars e 0 peri 3.73758E+06 no action log [… Departure burn, 2.74 Km/s. | Capture burn, 2.13 Km/s. | Arrived at Mars.] day 681". The ship arrives and the transfer action is gone, so the loop's `action == null` check fails (line 115). No save point is reached first, which suggests the ship never shows the `Cruise` phase under a non-Earth, non-Mars parent that the test waits for. Not looked into further.
