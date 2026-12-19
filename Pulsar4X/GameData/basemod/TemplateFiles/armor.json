@@ -3,32 +3,95 @@
     "Type": "Armor",
     "Payload": {
       "UniqueID": "stainless-steel-armor",
+      "MapColour": "#A4A8AE",
       "ResourceID": "stainless-steel",
-      "Density": "7900"
+      "Albedo": 0.55,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 1000,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.6
     }
   },
   {
     "Type": "Armor",
     "Payload": {
       "UniqueID": "plastic-armor",
+      "MapColour": "#D8D2C2",
+      "Name": "Delrin (plastic)",
       "ResourceID": "plastic",
-      "Density": "1175"
+      "Albedo": 0.3,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
+    }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "hdpe-armor",
+      "MapColour": "#E2E0D8",
+      "Name": "HDPE (plastic)",
+      "ResourceID": "plastic",
+      "PartMatUniqueID": "hdpe",
+      "Albedo": 0.35,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
     }
   },
   {
     "Type": "Armor",
     "Payload": {
       "UniqueID": "aluminium-armor",
+      "MapColour": "#B8BCC2",
       "ResourceID": "aluminium",
-      "Density": "2700"
+      "Albedo": 0.6,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 200,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.9
     }
   },
   {
     "Type": "Armor",
     "Payload": {
       "UniqueID": "titanium-armor",
+      "MapColour": "#8E8C88",
       "ResourceID": "titanium",
-      "Density": "4540"
+      "Albedo": 0.5,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 1200,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.55
+    }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "thrumbrood-chitin-armor",
+      "MapColour": "#4A5230",
+      "Name": "Thrumbrood carapace (chitin)",
+      "ResourceID": "thrumbrood-chitin",
+      "PartMatUniqueID": "thrumbrood-chitin",
+      "Albedo": 0.15,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
     }
   }
 ]

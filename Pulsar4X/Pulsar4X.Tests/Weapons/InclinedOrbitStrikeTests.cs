@@ -1,0 +1,79 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Colonies;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
+using Pulsar4X.Ships;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Tests.Weapons;
+
+/// <summary>
+/// Strike follow-ups 2, item 6: colonies are founded within ±20° of the equator (<see cref="ColonySites.MaxLatitudeDeg"/>), but nothing
+/// in the strike rules looks at latitude or inclination. A ship in an inclined orbit that passes over a colony at 45° N sees it and may
+/// strike it; from an equatorial orbit the same colony is below the horizon. And how far from the equator an equatorial orbit sees.
+/// </summary>
+[TestFixture]
+public class InclinedOrbitStrikeTests
+{
+    [Test]
+    public void AnInclinedOrbit_SeesAndTargetsAColonyAt45North_AnEquatorialOneDoesNot()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
+        var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+        var frigate = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        var faction = game.Factions[frigate.FactionOwnerID];
+        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM, bodyMass = body.GetDataBlob<MassVolumeDB>().MassDry;
+        double mu = GeneralMath.StandardGravitationalParameter(bodyMass);
+
+        // How far from the equator an equatorial orbit sees the ground: the horizon's reach, arccos(R / (R + h)). An orbit inclined by i
+        // sees up to i more.
+        foreach (double km in new[] { 400.0, 1000, 2000 })
+        {
+            double reach = Math.Acos(radius / (radius + km * 1000)) * 180 / Math.PI;
+            TestContext.Out.WriteLine(FormattableString.Invariant(
+                $"{km:0} km up (radius {radius / 1000:0} km): sees to {reach:0.0} deg of latitude; strikes allowed below {GroundStrike.MaxStrikeAltitudeM(body) / 1000:0} km: {km * 1000 <= GroundStrike.MaxStrikeAltitudeM(body)}"));
+        }
+
+        // The colony moved to 45 N (past the band; the game founds none there, but nothing stops one being there).
+        var info = colony.GetDataBlob<ColonyInfoDB>();
+        double longitude = info.SiteLongitudeDeg ?? 0;
+        info.SiteLatitudeDeg = 45;
+        colony.GetDataBlob<PositionDB>().RelativePosition = ColonySites.Up(45, longitude) * radius;
+
+        Entity Ship(string name, double inclinationDeg)
+        {
+            // 637 km up, 12 deg of longitude west of the colony, heading east on an orbit inclined so its highest point is the colony's
+            // latitude (inclined) or along the equator (equatorial).
+            double lat = inclinationDeg > 0 ? 45 : 0, lon = (longitude - 12) * Math.PI / 180;
+            var up = ColonySites.Up(lat, longitude - 12);
+            var east = Vector3.Normalise(new Vector3(-Math.Sin(lon), Math.Cos(lon), 0));
+            var position = up * (radius + 637_000);
+            var velocity = east * Math.Sqrt(mu / position.Length());
+            var orbit = OrbitDB.FromVector(body, frigate.GetDataBlob<ShipInfoDB>().Design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
+            TestContext.Out.WriteLine(FormattableString.Invariant($"{name}: inclination {orbit.Inclination * 180 / Math.PI:0.0} deg"));
+            return ShipFactory.CreateShip(frigate.GetDataBlob<ShipInfoDB>().Design, faction, orbit, body, name);
+        }
+        var inclined = Ship("Inclined", 45);
+        var equatorial = Ship("Equatorial", 0);
+
+        Assert.That(GroundStrike.TryGetGeometry(inclined, colony, out var g, out var block), Is.True, $"the inclined ship over it may strike ({block})");
+        Assert.That(GroundStrike.InSightOf(inclined, colony), Is.True);
+        Assert.That(GroundStrike.TryGetGeometry(equatorial, colony, out _, out var low), Is.False);
+        Assert.That(low, Is.EqualTo(GroundStrike.StrikeBlock.BelowHorizon), "45 N is past the equatorial orbit's horizon (24.6 deg at 637 km)");
+
+        // A ground attack missile from the inclined ship has a plan onto it.
+        var ga = faction.GetDataBlob<FactionInfoDB>().MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        var plan = GroundAttackGuidance.PlanFor(inclined, colony, ga, 15);
+        TestContext.Out.WriteLine(plan is { } p ? FormattableString.Invariant($"ground attack plan from the inclined ship: coast {p.CoastS / 60:0} min, burn {p.DeltaV.Length():0} m/s, strike in {p.StrikeInS / 60:0} min, miss {p.Fall.MissM:0} m") : "no plan");
+        Assert.That(plan, Is.Not.Null);
+        Assert.That(GroundAttackGuidance.PlanFor(equatorial, colony, ga, 15), Is.Null, "from the equator the site is beyond its reach across its path");
+    }
+}

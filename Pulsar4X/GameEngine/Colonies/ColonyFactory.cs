@@ -23,6 +23,7 @@ using Pulsar4X.Ships;
 using System;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Colonies
 {
@@ -36,6 +37,20 @@ namespace Pulsar4X.Colonies
             // or other game called.
             using var scope = game.EnterScope();
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+
+            // A sandbox start opens everything, as PlaceOwnedColonies does for a placed faction.
+            if (colonyBlueprint.UnlockAllTech)
+            {
+                UnlockAll(factionInfo.Data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID), factionInfo);
+                UnlockAll(factionInfo.Data.LockedComponentTemplates.Keys, factionInfo);
+                UnlockAll(factionInfo.Data.LockedIndustryTypes.Keys, factionInfo);
+                UnlockAll(factionInfo.Data.LockedCargoTypes.Keys, factionInfo);
+                UnlockAll(factionInfo.Data.LockedArmor.Keys, factionInfo);
+                var lockedTechs = factionInfo.Data.LockedTechs.Keys.ToList();
+                UnlockAll(lockedTechs, factionInfo);
+                foreach (var id in lockedTechs)
+                    factionInfo.Data.IncrementTechLevel(id);
+            }
 
             // Open the techs the faction may research from the start (unlocked, level 0, not researched)
             foreach(var id in colonyBlueprint.StartingResearchable ?? new List<string>())
@@ -108,6 +123,7 @@ namespace Pulsar4X.Colonies
             NameDB name = new NameDB(colonyName);
             name.SetName(faction.Id, name.DefaultName);
 
+            // On the surface; ColonySites.Place below moves it to the colony's own site once it has its id.
             var pos = new Vector3(systemBody.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0);
 
             blobs.Add(name);
@@ -122,10 +138,12 @@ namespace Pulsar4X.Colonies
             blobs.Add(new ComponentInstancesDB()); //installations get added to the componentInstancesDB
             blobs.Add(new InfrastructureDB()); //capacity gets summed from installations as they're added
             blobs.Add(new Pulsar4X.Energy.ColonyPowerDB()); //the grid gets summed from installations as they're added
+            blobs.Add(new SensorProfileDB()); //emissions from population and power, SensorProfileTools.SetColonyEmissions
 
             Entity colonyEntity = Entity.Create();
             colonyEntity.FactionOwnerID = faction.Id;
             systemBody.Manager.AddEntity(colonyEntity, blobs);
+            ColonySites.Place(colonyEntity, colonyBlueprint.LatitudeDeg, colonyBlueprint.LongitudeDeg);
             factionInfo.Colonies.Add(colonyEntity);
             faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
@@ -166,6 +184,7 @@ namespace Pulsar4X.Colonies
             LoadCargo(colonyEntity, factionInfo.Data, colonyBlueprint.Cargo);
             // The plants were installed before their fuel arrived: recalc so they show as fuelled.
             Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colonyEntity);
+            SensorProfileTools.SetColonyEmissions(colonyEntity);
             // A scenario colony's grid batteries start charged, like its fuel runway: an empty bank
             // would make the first daily passes burn extra fuel to fill it. Batteries built later start empty.
             Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colonyEntity);
@@ -189,10 +208,10 @@ namespace Pulsar4X.Colonies
             var scientistEntity = CommanderFactory.CreateScientist(faction, colonyEntity);
             colonyEntity.GetDataBlob<TeamsHousedDB>().AddTeam(scientistEntity);
 
-            // Start colonies come fully seated: every empty city-hall chair, the industry seat, and the
-            // market seat. Already-filled posts are left alone. Colonies founded later in play go through
-            // CreateColony and are not filled here.
-            SeatStartingPosts(game, faction, startingSystem, colonyEntity);
+            // Start colonies fill every empty city-hall chair. An NPC colony also gets its industry and market heads;
+            // a player colony gets two unassigned civilians to appoint instead. Already-filled posts are left alone.
+            // Colonies founded later in play go through CreateColony and are not filled here.
+            SeatStartingPosts(game, faction, startingSystem, colonyEntity, colonyBlueprint.ShouldSeatHeads());
 
             // Add starting fleets
             foreach(var fleet in colonyBlueprint.Fleets ?? new List<ColonyBlueprint.FleetBlueprint>())
@@ -454,11 +473,13 @@ namespace Pulsar4X.Colonies
         };
 
         /// <summary>
-        /// Fills every empty start post on a blueprint colony: city-hall chairs, the industry seat, and the
-        /// market seat. One distinct generated civilian per post, same creation path as the old starting admin
-        /// (portrait included). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
+        /// Fills every empty start post on a blueprint colony: city-hall chairs, and with <paramref name="seatHeads"/> the
+        /// industry seat and the market seat. One distinct generated civilian per post, same creation path as the old
+        /// starting admin (portrait included). Without <paramref name="seatHeads"/> the two civilians are made but left
+        /// unassigned, so the player has someone to appoint on day one (the recruit pool is empty until the first
+        /// population pass). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
         /// </summary>
-        static void SeatStartingPosts(Game game, Entity faction, StarSystem system, Entity colony)
+        static void SeatStartingPosts(Game game, Entity faction, StarSystem system, Entity colony, bool seatHeads)
         {
             if (colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpace))
             {
@@ -474,6 +495,12 @@ namespace Pulsar4X.Colonies
                 }
             }
 
+            if (!seatHeads)
+            {
+                CreateStartingCivilian(game, faction, system);
+                CreateStartingCivilian(game, faction, system);
+                return;
+            }
             DateTime now = game.TimePulse.GameGlobalDateTime;
             if (!IndustrySeat.HasHead(colony))
                 IndustrySeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
@@ -527,6 +554,7 @@ namespace Pulsar4X.Colonies
             NameDB name = new NameDB(planetName + " Colony"); // TODO: Review default name.
             name.SetName(factionEntity.Id, name.DefaultName);
 
+            // On the surface; ColonySites.Place below moves it to a site of its own once it has its id.
             var pos = new Vector3(planetEntity.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0);
 
             blobs.Add(name);
@@ -541,10 +569,12 @@ namespace Pulsar4X.Colonies
             blobs.Add(new ComponentInstancesDB()); //installations get added to the componentInstancesDB
             blobs.Add(new InfrastructureDB()); //capacity gets summed from installations as they're added
             blobs.Add(new Pulsar4X.Energy.ColonyPowerDB()); //the grid gets summed from installations as they're added
+            blobs.Add(new SensorProfileDB()); //emissions from population and power, SensorProfileTools.SetColonyEmissions
 
             Entity colonyEntity = Entity.Create();
             colonyEntity.FactionOwnerID = factionEntity.Id;
             planetEntity.Manager.AddEntity(colonyEntity, blobs);
+            ColonySites.Place(colonyEntity, null, null);
             var factionInfo = factionEntity.GetDataBlob<FactionInfoDB>();
             factionInfo.Colonies.Add(colonyEntity);
             factionEntity.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
@@ -563,6 +593,7 @@ namespace Pulsar4X.Colonies
 
             // Sum the grid once now: a colony with people and no installations still has life support.
             Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colonyEntity);
+            SensorProfileTools.SetColonyEmissions(colonyEntity);
             Workforce.Ensure(colonyEntity);
             ColonyNeeds.Ensure(colonyEntity);
 

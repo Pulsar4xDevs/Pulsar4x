@@ -24,6 +24,7 @@ using Pulsar4X.Sensors;
 using Pulsar4X.Messaging;
 using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
+using Pulsar4X.Api;
 [assembly: InternalsVisibleTo("Pulsar4X.Tests")]
 [assembly: InternalsVisibleTo("Pulsar4X.Playthrough")]
 
@@ -74,6 +75,11 @@ namespace Pulsar4X.Engine
 
         [JsonIgnore]
         internal ProcessorManager ProcessorManager { get; private set; }
+
+        /// <summary>Resolves hits on ships through the configured damage engine. Not saved; engines are made on first use.</summary>
+        [JsonIgnore]
+        public Pulsar4X.Damage.DamageService Damage => System.Threading.LazyInitializer.EnsureInitialized(ref _damage, () => new Pulsar4X.Damage.DamageService(this));
+        Pulsar4X.Damage.DamageService? _damage;
 
         [JsonProperty]
         public Player SpaceMaster { get; internal set; } = new Player("Space Master", "");
@@ -309,7 +315,8 @@ namespace Pulsar4X.Engine
             Themes = new SafeDictionary<string, ThemeBlueprint>(modDataStore.Themes);
             AtmosphericGases = new SafeDictionary<string, GasBlueprint>(modDataStore.AtmosphericGas);
             TechCategories = new SafeDictionary<string, TechCategoryBlueprint>(modDataStore.TechCategories);
-            SystemGenSettings = modDataStore.SystemGenSettings["default-system-gen-settings"];
+            // A mod may rename or replace the settings entry: take the default one, else the only (or first) one.
+            SystemGenSettings = ModDataReferences.PreferredOrFirst(modDataStore.SystemGenSettings, CoreIds.DefaultSystemGenSettings);
         }
 
         [CanBeNull]
@@ -493,6 +500,9 @@ namespace Pulsar4X.Engine
             foreach (var mgr in loadedGame.GlobalManagerDictionary)
                 mgr.Value.Initialize(loadedGame, postLoad: true);
 
+            // Colony sites saved outside the latitude band come into it (docs/plans/colony-impact.md §2.1).
+            Pulsar4X.Colonies.ColonySites.ClampToBand(loadedGame);
+
             // Hook up the event logs. MasterTimePulse and the retention limits are not serialized on the log, so re-attach them.
             // A save from before the retention settings loads the defaults.
             loadedGame.Settings.Retention ??= new DataRetentionSettings();
@@ -531,6 +541,9 @@ namespace Pulsar4X.Engine
             // A save from before a tech id was renamed: the old ids in its tech trees and research queues become the new ones.
             Pulsar4X.Technology.TechIdMigration.AfterLoad(loadedGame);
 
+            // A save from before a gas id was renamed (the "hyrdogen-" and "kyrpton" typos): its gas lists and atmospheres use the new ids.
+            Pulsar4X.Galaxy.GasIdMigration.AfterLoad(loadedGame);
+
             // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
             Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
@@ -538,12 +551,13 @@ namespace Pulsar4X.Engine
             // A design the data no longer ships (the Regolith Mine) is marked obsolete: built copies keep working, none are built anew.
             Pulsar4X.Industry.ObsoleteDesigns.AfterLoad(loadedGame);
 
+            // Each Thrumbrood creature's body design is on no design list, so the faction's own link-up above misses it.
+            foreach (var faction in loadedGame.Factions.Values)
+                if (faction.TryGetDataBlob<Pulsar4X.Thrumbrood.ThrumbroodFactionDB>(out var brood))
+                    brood.LinkBodies();
+
             // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
             Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
-
-            // A save from before the fuel tank's legacy shells were removed: its template copies lose them, and a
-            // saved input that names one loads as stainless steel.
-            Pulsar4X.Components.FuelTankShellMigration.AfterLoad(loadedGame);
 
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
@@ -685,6 +699,20 @@ namespace Pulsar4X.Engine
                     // in this step, not capped at "now" (that would zero-length-loop).
                     if (action.ActionOnDate > now)
                         TimePulse.AddHaltingInterupt(action.ActionOnDate);
+                }
+            }
+
+            // A doom asteroid's impact pauses the player's clock (DoomAsteroidImpact halt, set by the client). The step
+            // ends an hour after the predicted date, by when the hourly DoomAsteroidProcessor has hit, so the pause lands
+            // there and not at the end of a long tick.
+            if (Factions.TryGetValue(LocalHumanFactionId, out var player) && player.TryGetDataBlob<FactionInfoDB>(out var playerInfo)
+                && playerInfo.EventLog != null && playerInfo.EventLog.HaltsOn(EventType.DoomAsteroidImpact))
+            {
+                foreach (var doom in manager.GetAllDataBlobsOfType<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>())
+                {
+                    var hit = doom.PredictedImpactDate + TimeSpan.FromHours(1);
+                    if (doom.IsThreat && hit > now)
+                        TimePulse.AddHaltingInterupt(hit);
                 }
             }
         }

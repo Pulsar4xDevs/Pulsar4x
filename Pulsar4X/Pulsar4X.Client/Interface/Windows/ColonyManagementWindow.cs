@@ -20,7 +20,9 @@ namespace Pulsar4X.Client
 
         private ColonyProductionDisplay? _productionDisplay;
         private ColonyConstructionDisplay? _constructionDisplay;
+        private ColonyLayoutDisplay? _layoutDisplay;
         private int _logShownId = -1;
+        private readonly ShipFireControlDisplay _defences = new();
         private int _logShownCount = -1;
         private readonly Dictionary<int, int> _academyRecruits = new();
         private readonly Dictionary<int, int> _academyCrewCount = new();
@@ -60,6 +62,37 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Open this window on a colony with its Staffing tab selected.</summary>
+        /// <summary>A colony tab that a tutorial step can outline as <c>colony-tab:Label</c>.</summary>
+        private static bool Tab(string label, ImGuiTabItemFlags flags = ImGuiTabItemFlags.None)
+        {
+            bool open = BeginTabItem(label, flags);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("colony-tab:" + label);
+            return open;
+        }
+
+        // Set by OpenLayout so the Layout tab is brought forward once.
+        private bool _focusLayoutTab;
+
+        /// <summary>Open this window on a colony with its Layout tab selected (the drop pod landing animation shows there).</summary>
+        public void OpenLayout(int colonyId, string systemId)
+        {
+            SelectColony(colonyId, systemId);
+            _focusLayoutTab = true;
+            SetActive(true);
+        }
+
+        // Set by OpenConstruction so the Construction tab is brought forward once.
+        private bool _focusConstructionTab;
+
+        /// <summary>Open this window on a colony with its Construction tab selected.</summary>
+        public void OpenConstruction(int colonyId, string systemId)
+        {
+            SelectColony(colonyId, systemId);
+            _focusConstructionTab = true;
+            SetActive(true);
+        }
+
         public void OpenRecruitment(int colonyId, string systemId)
         {
             SelectColony(colonyId, systemId);
@@ -74,7 +107,10 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             if(galaxy == null) return;
 
-            ImGui.SetNextWindowSize(new Vector2(1200, 780), ImGuiCond.FirstUseEver);
+            // 1200 x 780, but no bigger than fits below ImGui's first position (60, 60): at 1280 x 720 the bottom of the window,
+            // and the Production tab's Queue button with it, was below the screen, and the job pane had nothing to scroll.
+            var screen = ImGui.GetMainViewport().Size;
+            ImGui.SetNextWindowSize(new Vector2(Math.Min(1200, screen.X - 70), Math.Min(780, screen.Y - 70)), ImGuiCond.FirstUseEver);
             using (var w = Window.Scope("Manage Colonies", ref IsActive))
             {
                 if (w.Visible)
@@ -214,7 +250,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.BeginTabBar("EconomicsTabBar", ImGuiTabBarFlags.None);
 
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Summary) && ImGui.BeginTabItem("Summary"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Summary) && Tab("Summary"))
                 {
                     DisplaySummary(selectedColony, selectedSystem);
                     ImGui.EndTabItem();
@@ -226,20 +262,21 @@ namespace Pulsar4X.Client
                         selectedColony.GetView<ColonyNeedsView>(), selectedSystem.DateTime);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && ImGui.BeginTabItem("Production"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && Tab("Production"))
                 {
                     _productionDisplay ??= new ColonyProductionDisplay();
                     _productionDisplay.Display(selectedColony.Id, selectedColony.GetView<IndustryView>(), _uiState,
                         selectedColony.GetView<CargoStorageView>(), _uiState.GameClient?.Galaxy, ref _industrySeatRefusal);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Construction) && ImGui.BeginTabItem("Construction"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Construction) && Tab("Construction", _focusConstructionTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
+                    _focusConstructionTab = false;
                     _constructionDisplay ??= new ColonyConstructionDisplay();
                     _constructionDisplay.Display(selectedColony.Id, selectedColony.GetView<ConstructionView>(), _uiState);
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Warehouse) && ImGui.BeginTabItem("Warehouse"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Warehouse) && Tab("Warehouse"))
                 {
                     if (ImGui.BeginChild("ColonyWarehouseTab"))
                     {
@@ -264,7 +301,7 @@ namespace Pulsar4X.Client
                     ImGui.EndChild();
                     ImGui.EndTabItem();
                 }
-                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Market) && ImGui.BeginTabItem("Market"))
+                if (tabs.HasFlag(ForeignEntities.ColonyTabs.Market) && Tab("Market"))
                 {
                     var marketView = selectedColony.GetView<MarketView>();
                     float bottomReserve = 0f;
@@ -314,7 +351,7 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Staffing)
-                    && BeginTabItem("Staffing", _focusStaffingTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+                    && Tab("Staffing", _focusStaffingTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
                     _focusStaffingTab = false;
                     DisplayStaffingTab(selectedColony);
@@ -327,11 +364,29 @@ namespace Pulsar4X.Client
                         ForeignEntities.IsReadOnly(selectedColony) ? null : command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
                 }
+                // Planetary defences: owner-only (the projector sends FireControlView only to the owner), once the colony has a fire control installation.
+                if (!ForeignEntities.IsReadOnly(selectedColony)
+                    && selectedColony.GetView<FireControlView>() is { FireControls.Count: > 0 } defences && ImGui.BeginTabItem("Defences"))
+                {
+                    ImGui.TextColored(Styles.DescriptiveColor,
+                        "The colony's fire controls engage hostile ships in reach on their own; a target set here is kept while it stays in reach.");
+                    _defences.Display(selectedSystem, selectedColony, defences, command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ImGui.EndTabItem();
+                }
+                // Only the owner is sent the layout, so the tab shows for own colonies only.
+                if (selectedColony.GetView<ColonyLayoutView>() is { } layout
+                    && Tab("Layout", _focusLayoutTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+                {
+                    _focusLayoutTab = false;
+                    _layoutDisplay ??= new ColonyLayoutDisplay();
+                    _layoutDisplay.Display(selectedColony.Id, layout, _uiState.Lifecycle as IColonySite3DView, selectedColony.GetView<DropPodLandingsView>());
+                    ImGui.EndTabItem();
+                }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))
                 {
                     if (ImGui.BeginTabItem("Log"))
                     {
-                        ShipLogDisplay.Draw(selectedColony, ref _logShownId, ref _logShownCount);
+                        ShipLogDisplay.Draw(selectedColony, _uiState.GameSettings.ShipLogFilter, ref _logShownId, ref _logShownCount);
                         ImGui.EndTabItem();
                     }
                     else
@@ -522,7 +577,7 @@ namespace Pulsar4X.Client
 
                         ImGui.Columns(2, "##colony-stockpile", true);
                         DisplayHelpers.PrintRow("Total Mass in Storage", Stringify.Mass(storage.TotalStoredMassKg));
-                        DisplayHelpers.PrintRow("Transfer Rate", storage.TransferRateKgPerHour.ToString() + " kg/hr");
+                        DisplayHelpers.PrintRow("Transfer Rate", storage.TransferRateKgPerSec.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " kg/s");
                         DisplayHelpers.PrintRow("Transfer Range", storage.TransferRangeDvMps.ToString("0.#") + " dV m/s", tooltipOne: "This is confusing as hell :D", separator: false);
                         ImGui.Columns(1);
                         storage.Display(colony.Id, _uiState, ImGuiTreeNodeFlags.None, readOnly: readOnly);

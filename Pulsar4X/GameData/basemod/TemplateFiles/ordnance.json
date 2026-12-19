@@ -2,12 +2,12 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "missile-payload",
-      "Name": "Missile Payload",
+      "UniqueID": "missile-warhead-he",
+      "Name": "HE / Fragmentation Warhead",
       "Formulas": {
-        "Description": "Payload of a missile",
+        "Description": "High explosive in a case that breaks into round steel fragments (BBs). The missile's fuze is set on its electronics suite",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "0",
@@ -17,42 +17,99 @@
       "ResourceCost": {
         "stainless-steel": "[Mass] * 8"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.2
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "frag-jacket",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.1,
+            "DriveThickness": {
+              "Property": "Frag Count",
+              "Ref": 10,
+              "Exponent": 0.3,
+              "Min": 0.5,
+              "Max": 2.5,
+              "Ceiling": 0.3
+            },
+            "Resources": {
+              "stainless-steel": 0.35
+            }
+          },
+          {
+            "Id": "filler",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.8,
+            "H": 0.8,
+            "Resources": {
+              "stainless-steel": 0.6
+            },
+            "Contents": "explosive"
+          },
+          {
+            "Id": "booster",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.42,
+            "W": 0.16,
+            "H": 0.25,
+            "Resources": {
+              "stainless-steel": 0.05
+            },
+            "Contents": "explosive"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "fuze-link",
+            "Kind": "data",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType": "Weapon",
       "MountType": "Missile",
       "CargoTypeID": "ordnance-storage",
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
-          "Name": "Mass",
-          "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
-          "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Mass0') + PropertyValue('Mass1') + PropertyValue('Mass2')"
-        },
-        {
-          "Name": "Trigger Type",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.TriggerTypes",
-          "MaxFormula": "TechLevel('tech-triggers') + 3",
-          "MinFormula": "0",
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
           "StepFormula": "1",
-          "PropertyFormula": "0"
-        },
-        {
-          "Name": "Payload Type",
-          "DescriptionFormula": "''",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.PayloadTypes",
-          "MaxFormula": "3",
-          "MinFormula": "0",
-          "StepFormula": "1",
-          "PropertyFormula": "0"
+          "LogScale": true,
+          "PropertyFormula": "200"
         },
         {
           "Name": "Explosive Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of explosive'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "1",
@@ -62,17 +119,16 @@
         },
         {
           "Name": "TNT Equivalent",
+          "Better": "Higher",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
         },
         {
           "Name": "Frag Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of individual fragments'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
+          "DescriptionFormula": "'Mass of each fragment, a round steel ball (BB)'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "500",
           "MinFormula": "0",
@@ -80,9 +136,15 @@
           "PropertyFormula": "0.1"
         },
         {
+          "Name": "Frag Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of each steel ball: a sphere of the fragment mass at 7850 kg/m^3'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2000 * Pow(3 * PropertyValue('Frag Mass') / (4 * 3.14159265359 * 7850), 0.333333333)"
+        },
+        {
           "Name": "Frag Count",
-          "DescriptionFormula": "'Number of individual fragments'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
+          "DescriptionFormula": "'Number of steel balls'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "0",
@@ -91,9 +153,8 @@
         },
         {
           "Name": "Frag Cone Angle",
-          "Units": "kg",
-          "DescriptionFormula": "'Cone angle, larger is more efficent per fragment'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
+          "Units": "Degrees",
+          "DescriptionFormula": "'Full angle of the cone the balls are thrown into; larger is more efficent per fragment'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "360",
           "MinFormula": "45",
@@ -101,25 +162,168 @@
           "PropertyFormula": "180"
         },
         {
-          "Name": "Mass0",
+          "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
+          "DescriptionFormula": "'Explosive plus the steel balls'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 0, PropertyValue('Explosive Mass') + PropertyValue('Frag Mass') * PropertyValue('Frag Count'), 0)"
+          "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('Frag Mass') * PropertyValue('Frag Count')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "ExplDataBlob",
           "DescriptionFormula": "''",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass0'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceExplosivePayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-shaped",
+      "Name": "Shaped Charge Warhead",
+      "Formulas": {
+        "Description": "Explosive behind a copper liner: a cone makes a HEAT jet, a dish an EFP slug. The missile's fuze is set on its electronics suite",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.3
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "Fore",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "case",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.06,
+            "Resources": {
+              "stainless-steel": 0.25
+            }
+          },
+          {
+            "Id": "charge",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.06,
+            "W": 0.6,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.5
+            },
+            "Contents": "explosive"
+          },
+          {
+            "Id": "liner",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.66,
+            "W": 0.2,
+            "H": 0.8,
+            "DriveH": {
+              "Property": "Liner Radius",
+              "Ref": 10,
+              "Exponent": 0.3,
+              "Min": 0.5,
+              "Max": 1.2,
+              "Ceiling": 0.94
+            },
+            "Resources": {
+              "stainless-steel": 0.25
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "jet",
+            "Kind": "kinetic",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Explosive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of explosive'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "TNT Equivalent",
+          "Better": "Higher",
+          "Units": "kg",
+          "DescriptionFormula": "'TNT eq of explosive mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
+        },
+        {
+          "Name": "Liner Shape",
+          "DescriptionFormula": "'Cone: a fast, thin HEAT jet. EFP: a dish that folds into a compact slug at 2-3 km/s, which keeps its punch at long standoff'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName" : "Pulsar4X.DataStructures.LinerShapes",
+          "MaxFormula": "1",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
         },
         {
           "Name": "Liner Radius",
           "Units": "mm",
           "DescriptionFormula": "'Affects the shape and velocity of the slug'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "500",
           "MinFormula": "0.01",
@@ -131,7 +335,6 @@
           "Name": "Liner Cone Height",
           "Units": "mm",
           "DescriptionFormula": "'Affects the shape and velocity of the slug'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "180",
           "MinFormula": "25",
@@ -142,7 +345,6 @@
           "Name": "Liner Thickness",
           "Units": "mm",
           "DescriptionFormula": "'Affects the shape and velocity of the slug'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10",
           "MinFormula": "1",
@@ -159,62 +361,441 @@
         {
           "Name": "LinerVolume",
           "Units": "mm^3",
-          "DescriptionFormula": "'volume of the cone liner'",
+          "DescriptionFormula": "'Volume of the cone liner: thickness times the cone side area'",
           "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Liner Thickness') * 3.14159265359 * PropertyValue('Liner Radius') * PropertyValue('Liner Radius') + Sqrt( Pow(PropertyValue('Liner Cone Height'),2) + Pow(PropertyValue('Liner Radius'),2) ) "
+          "PropertyFormula": "PropertyValue('Liner Thickness') * 3.14159265359 * PropertyValue('Liner Radius') * Sqrt( Pow(PropertyValue('Liner Cone Height'),2) + Pow(PropertyValue('Liner Radius'),2) )"
         },
         {
-          "Name": "Mass1",
+          "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
+          "DescriptionFormula": "'Explosive plus the copper liner'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 1, PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * 1000 / PropertyValue('LinerDensity') , 0)"
+          "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * PropertyValue('LinerDensity') / 1000000000"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "ShapeDataBlob",
           "DescriptionFormula": "''",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'), PropertyValue('Liner Thickness'), 0, PropertyValue('Liner Shape'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceShapedPayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-laser",
+      "Name": "Bomb-Pumped Laser Warhead",
+      "Formulas": {
+        "Description": "A nuclear device that pumps X-ray lasing rods. Fires at its Detonation Standoff; a Timer fuze on the electronics suite fires it that far before the expected intercept",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore",
+          "ClearArcDeg": 60
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "casing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "pumping-device",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.05,
+            "W": 0.4,
+            "H": 0.7,
+            "DriveH": {
+              "Property": "Device Yield",
+              "Ref": 1,
+              "Exponent": 0.15,
+              "Min": 0.6,
+              "Max": 1.3,
+              "Ceiling": 0.9
+            },
+            "Resources": {
+              "stainless-steel": 0.35
+            },
+            "Contents": "explosive"
+          },
+          {
+            "Id": "rod-array",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.45,
+            "W": 0.55,
+            "H": 0.6,
+            "DriveH": {
+              "Property": "Rod Count",
+              "Ref": 8,
+              "Exponent": 0.3,
+              "Min": 0.5,
+              "Max": 2.0,
+              "Ceiling": 0.95
+            },
+            "Resources": {
+              "stainless-steel": 0.45
+            },
+            "ArmorLineX": 0.6,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "beam",
+            "Kind": "beam",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Device Yield",
+          "Units": "kt",
+          "DescriptionFormula": "'Yield of the nuclear device that pumps the laser rods, kilotons of TNT'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "0.1",
+          "StepFormula": "0.1",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Rod Count",
+          "DescriptionFormula": "'Number of lasing rods; each is one beam, and they can be shared over ships in reach'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "64",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "8"
+        },
+        {
+          "Name": "Lasing Efficiency",
+          "DescriptionFormula": "'Fraction of the yield that leaves as X-ray laser light, all rods together'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.001"
+        },
+        {
+          "Name": "Energy Per Rod",
+          "Units": "J",
+          "DescriptionFormula": "'Energy each rod emits'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Device Yield') * 4184000000000 * PropertyValue('Lasing Efficiency') / PropertyValue('Rod Count')"
+        },
+        {
+          "Name": "Laser Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'X-ray wavelength of the rods'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10",
+          "MinFormula": "0.1",
+          "StepFormula": "0.1",
+          "LogScale": true,
+          "PropertyFormula": "1.4"
+        },
+        {
+          "Name": "Rod Divergence",
+          "Units": "microrad",
+          "DescriptionFormula": "'Half-angle spread of each beam; the spot grows by this times the distance'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Rod Radius",
+          "Units": "mm",
+          "DescriptionFormula": "'Radius of each beam as it leaves its rod'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Detonation Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'The device fires this far from the target (proximity), or this far before the expected intercept (a Timer fuze on the electronics suite)'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "100000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "LogScale": true,
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Max Effective Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'A rod does nothing to a hull further away than this'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000000",
+          "MinFormula": "1000",
+          "StepFormula": "1000",
+          "LogScale": true,
+          "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Device of 100 kg per cube root of a kiloton, plus 5 kg per rod'",
+          "GuiHint": "None",
+          "PropertyFormula": "100 * Pow(PropertyValue('Device Yield'), 0.333333333) + 5 * PropertyValue('Rod Count')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
+        },
+        {
+          "Name": "LaserDataBlob",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(2, PropertyValue('Mass'), PropertyValue('Device Yield'), PropertyValue('Rod Count'), PropertyValue('Lasing Efficiency'), PropertyValue('Laser Wavelength'), PropertyValue('Rod Divergence'), PropertyValue('Rod Radius'), PropertyValue('Detonation Standoff'), PropertyValue('Max Effective Standoff'))",
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceBombPumpedLaserPayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-submunitions",
+      "Name": "Submunitions Bay",
+      "Formulas": {
+        "Description": "A bay of smaller missiles, released at the Release Range",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Bay Capacity') / 500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "Fore",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "bay-structure",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.06,
+            "Resources": {
+              "stainless-steel": 0.6
+            }
+          },
+          {
+            "Id": "dispenser",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.06,
+            "W": 0.12,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.25
+            },
+            "Contents": "machinery"
+          },
+          {
+            "Id": "submunitions",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.18,
+            "W": 0.76,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.15
+            },
+            "Contents": "ordnance"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "release",
+            "Kind": "missile",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
         },
         {
           "Name": "Submunition Type",
-          "Units": "Degrees",
-          "DescriptionFormula": "'Pre-Designed missile to use as a submunition'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "DescriptionFormula": "'Missile design the bay carries. It must already exist, fit the bay, and not carry this design'",
           "GuiHint": "GuiOrdnanceSelectionList",
           "PropertyFormula": "''"
         },
         {
           "Name": "Submunition Count",
-          "DescriptionFormula": "'Number of submunitions in this payload'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "DescriptionFormula": "'Number of missiles in this bay'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "180",
-          "MinFormula": "25",
+          "MaxFormula": "64",
+          "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "10"
+          "PropertyFormula": "4"
         },
         {
-          "Name": "SubMunitionWeight",
+          "Name": "Bay Capacity",
           "Units": "kg",
-          "DescriptionFormula": "'How the hell am I going to get this'",
-          "GuiHint": "None",
-          "PropertyFormula": "10"
+          "DescriptionFormula": "'Most wet mass of carried missiles the bay takes; also its volume'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "100000",
+          "MinFormula": "10",
+          "StepFormula": "10",
+          "LogScale": true,
+          "PropertyFormula": "1000"
         },
         {
-          "Name": "Mass2",
+          "Name": "Release Range",
+          "Units": "m",
+          "DescriptionFormula": "'The bus releases its missiles this far from the target'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "200000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "LogScale": true,
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Ejection Speed",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed each missile is pushed off the bus at'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "200",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Ejection Cone",
+          "Units": "Degrees",
+          "DescriptionFormula": "'Half-angle of the cone round the bus heading the missiles are pushed into'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "90",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "15"
+        },
+        {
+          "Name": "Retarget Radius",
+          "Units": "m",
+          "DescriptionFormula": "'Hostile ships this close to the target share the released missiles; 0 sends them all at the target'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "500000",
+          "MinFormula": "0",
+          "StepFormula": "1000",
+          "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
+          "DescriptionFormula": "'Bay structure, a tenth of its capacity; the carried missiles add their own mass'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 2, PropertyValue('Submunition Count') * PropertyValue('SubMunitionWeight'), 0)"
+          "PropertyFormula": "PropertyValue('Bay Capacity') * 0.1"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Bay Capacity') / 500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "SubmDataBlob",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass2'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'))",
+          "PropertyFormula": "AtbConstrArgs(2, PropertyValue('Mass'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'), PropertyValue('Bay Capacity'), PropertyValue('Release Range'), PropertyValue('Ejection Speed'), PropertyValue('Ejection Cone'), PropertyValue('Retarget Radius'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceSubmunitionsPayload"
         }
       ]
@@ -223,12 +804,373 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "missile-srb",
-      "Name": "Missile SRB",
+      "UniqueID": "missile-warhead-aphe",
+      "Name": "APHE Warhead",
       "Formulas": {
-        "Description": "A Newtonian Thruster",
+        "Description": "Armour-piercing high explosive: a hard penetrator whose filler bursts inside the hull a Fuze Delay after it strikes. Contact only",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "base-plug",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.08,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 0.1
+            }
+          },
+          {
+            "Id": "penetrator-body",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 0.75,
+            "H": 1.0,
+            "Thickness": 0.15,
+            "Resources": {
+              "stainless-steel": 0.4
+            }
+          },
+          {
+            "Id": "bursting-charge",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.55,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 0.15
+            },
+            "Contents": "explosive"
+          },
+          {
+            "Id": "nose",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.7,
+            "W": 0.3,
+            "H": 0.9,
+            "DriveH": {
+              "Property": "Penetrator Radius",
+              "Ref": 40,
+              "Exponent": 0.3,
+              "Min": 0.5,
+              "Max": 1.1,
+              "Ceiling": 1.0
+            },
+            "Resources": {
+              "stainless-steel": 0.35
+            },
+            "Form": "Sphere",
+            "ArmorLineX": 0.85
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Explosive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the filler explosive'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "TNT Equivalent",
+          "Better": "Higher",
+          "Units": "kg",
+          "DescriptionFormula": "'TNT eq of explosive mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
+        },
+        {
+          "Name": "Penetrator Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the hardened steel penetrator that carries the filler; its case breaks into the internal fragments'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Penetrator Radius",
+          "Units": "mm",
+          "DescriptionFormula": "'Radius of the penetrator; narrower punches deeper for its mass'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "300",
+          "MinFormula": "5",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "40"
+        },
+        {
+          "Name": "Fuze Delay",
+          "Units": "ms",
+          "DescriptionFormula": "'Time from striking the hull to the burst; the penetrator travels on at the closing speed meanwhile'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "50",
+          "MinFormula": "0.01",
+          "StepFormula": "0.01",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Internal Frag Count",
+          "DescriptionFormula": "'Fragments the penetrator case breaks into at the burst, thrown out all round inside the hull'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "1000",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "Internal Frag Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of each internal fragment; all together are at most the penetrator mass'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10",
+          "MinFormula": "0.001",
+          "StepFormula": "0.001",
+          "LogScale": true,
+          "PropertyFormula": "0.1"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Penetrator plus filler'",
+          "GuiHint": "None",
+          "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('Penetrator Mass')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
+        },
+        {
+          "Name": "ApHeDataBlob",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(3, PropertyValue('Mass'), PropertyValue('Penetrator Mass'), PropertyValue('Penetrator Radius'), PropertyValue('TNT Equivalent'), PropertyValue('Fuze Delay'), PropertyValue('Internal Frag Count'), PropertyValue('Internal Frag Mass'))",
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceApHePayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-hesh",
+      "Name": "HESH Warhead",
+      "Formulas": {
+        "Description": "High explosive squash head: plastic explosive that spreads on the hull and throws spall off the inside of the plate. Contact only",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "casing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.04,
+            "Resources": {
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "base-fuze",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.15,
+            "H": 0.5,
+            "Resources": {
+              "stainless-steel": 0.1
+            }
+          },
+          {
+            "Id": "plastic-explosive",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.3,
+            "W": 0.65,
+            "H": 0.9,
+            "DriveH": {
+              "Property": "Pad Radius",
+              "Ref": 150,
+              "Exponent": 0.15,
+              "Min": 0.6,
+              "Max": 1.1,
+              "Ceiling": 1.0
+            },
+            "Resources": {
+              "stainless-steel": 0.7
+            },
+            "Contents": "explosive",
+            "ArmorLineX": 0.8,
+            "Bond": "Loose"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Explosive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the plastic explosive'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "TNT Equivalent",
+          "Better": "Higher",
+          "Units": "kg",
+          "DescriptionFormula": "'TNT eq of explosive mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
+        },
+        {
+          "Name": "Pad Radius",
+          "Units": "mm",
+          "DescriptionFormula": "'Radius of the patch of hull the plastic explosive spreads over before it goes off'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "10",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "150"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Plastic explosive'",
+          "GuiHint": "None",
+          "PropertyFormula": "PropertyValue('Explosive Mass')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
+        },
+        {
+          "Name": "HeshDataBlob",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass'), PropertyValue('TNT Equivalent'), PropertyValue('Pad Radius'))",
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceHeshPayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-srb",
+      "Name": "Missile SRB (Solid Booster)",
+      "Formulas": {
+        "Description": "Solid rocket booster: a cast propellant grain in a steel case. Cheap and high thrust, but once lit it cannot be shut off or throttled: it burns at full thrust until its propellant is gone, steering only by pointing its nozzle",
         "Mass": "PropertyValue('Engine Mass')",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 1500",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "[Mass] * 0.5",
@@ -238,11 +1180,92 @@
       "ResourceCost": {
         "stainless-steel": "[Mass] * 8"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "case",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.2,
+            "W": 0.8,
+            "H": 1.0,
+            "Thickness": 0.08,
+            "Resources": {
+              "stainless-steel": 0.6
+            }
+          },
+          {
+            "Id": "propellant-grain",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.25,
+            "W": 0.7,
+            "H": 0.84,
+            "Resources": {
+              "stainless-steel": 0.1
+            },
+            "Contents": "fuel"
+          },
+          {
+            "Id": "igniter",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.9,
+            "W": 0.08,
+            "H": 0.3,
+            "Resources": {
+              "stainless-steel": 0.05
+            }
+          },
+          {
+            "Id": "nozzle",
+            "Side": "Aft",
+            "Op": "bell",
+            "X": 0.0,
+            "W": 0.2,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 0.25
+            },
+            "ArmorLineX": 0.1,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "Missile",
       "CargoTypeID": "ordnance-storage",
       "IndustryTypeID": "component-construction",
       "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Calibre of the engine. It sets the missile body diameter that a launcher Max Calibre is checked against; warheads may be narrower but not wider'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
         {
           "Name": "Engine Mass",
           "Units": "kg",
@@ -255,6 +1278,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research (todo)'",
           "GuiHint": "GuiTextDisplay",
@@ -262,6 +1286,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -269,16 +1294,199 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine in N'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Exhaust Velocity') * PropertyValue('Fuel Consumption')"
         },
         {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Engine Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
+        },
+        {
           "Name": "DataBlob",
+          "GuiHint": "None",
+          "DescriptionFormula": "'(exhaust velocity, fuel, burn rate, power draw kW, can throttle): a solid booster cannot throttle'",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), 'rp-1', PropertyValue('Fuel Consumption'), 0, false)",
+          "AttributeType": "Pulsar4X.Movement.NewtonionThrustAtb"
+        },
+        {
+          "Name": "Sensor Signature",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), 'rp-1', PropertyValue('Fuel Consumption'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Thrust'), 811 , 400, 1400)",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-liquid-engine",
+      "Name": "Missile Liquid Engine",
+      "Formulas": {
+        "Description": "Expendable pump-fed liquid engine. Built for one flight, it runs hotter and harder than a ship's engine with no long-life cooling margins, for a higher exhaust velocity than a solid booster or any ship chemical engine. Throttleable and restartable: it can shut down, coast and relight for midcourse and terminal guidance",
+        "Mass": "PropertyValue('Engine Mass')",
+        "Volume": "[Mass] / 1000",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "[Mass] * 2",
+        "CreditCost": "[Mass] * 2",
+        "BuildPointCost": "[Mass] * 1.5"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 4",
+        "titanium": "[Mass] * 2",
+        "copper": "[Mass] * 2",
+        "tungsten": "[Mass] * 1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "nozzle",
+            "Side": "Aft",
+            "Op": "bell",
+            "X": 0.0,
+            "W": 0.35,
+            "H": 0.85,
+            "Resources": {
+              "tungsten": 1.0,
+              "titanium": 0.3
+            },
+            "ArmorLineX": 0.15,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "combustion-chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.35,
+            "W": 0.2,
+            "H": 0.5,
+            "Resources": {
+              "copper": 1.0,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "turbopump",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.3,
+            "H": 0.8,
+            "Resources": {
+              "titanium": 0.7,
+              "stainless-steel": 0.6
+            },
+            "Contents": "machinery"
+          },
+          {
+            "Id": "plumbing",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.85,
+            "W": 0.15,
+            "H": 1.0,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "copper": 0.2
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.9,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
+      "ComponentType": "Engine",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Calibre of the engine. It sets the missile body diameter that a launcher Max Calibre is checked against; warheads may be narrower but not wider'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Engine Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the engine: chamber, nozzle, turbopump and valves'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Exhaust Velocity",
+          "Better": "Higher",
+          "Units": "m/s",
+          "DescriptionFormula": "'Exhaust velocity in m/s: a single-use chamber at a pressure and temperature a ship engine could not hold for long. Improved by conventional engine research'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "4800 + TechData('tech-conventional-engine-exhaust-velocity')"
+        },
+        {
+          "Name": "Fuel Consumption",
+          "Better": "Lower",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Fuel consumption per second at full thrust'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Engine Mass') * 0.2 * TechData('tech-conventional-engine-fuel-consumption')"
+        },
+        {
+          "Name": "Thrust",
+          "Better": "Higher",
+          "Units": "N",
+          "DescriptionFormula": "'The maximum thrust output of this engine in N; it can throttle down or shut off and relight'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Exhaust Velocity') * PropertyValue('Fuel Consumption')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Engine Mass') / 1000) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
+        },
+        {
+          "Name": "DataBlob",
+          "DescriptionFormula": "'(exhaust velocity, fuel, burn rate, power draw kW, can throttle)'",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), 'rp-1', PropertyValue('Fuel Consumption'), 0, true)",
           "AttributeType": "Pulsar4X.Movement.NewtonionThrustAtb"
         },
         {
@@ -297,17 +1505,89 @@
       "UniqueID": "missile-electronics-suite",
       "Name": "Missile Electronics Suite",
       "Formulas": {
-        "Description": "Sensor components for missiles",
-        "Mass": "10",
-        "Volume": "[Mass]",
+        "Description": "Fuze and guidance for a missile: none (dumbfire), a data link to the launching ship, a passive seeker, an active seeker, or a mix",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 600",
         "HTK": "0.5",
-        "CrewReq": "[Mass]",
+        "CrewReq": "0",
         "ResearchCost": "[Mass] * 2",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "gallicite": "[Mass] * 8"
+        "copper": "[Mass] * 8"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore",
+          "ClearArcDeg": 90
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "housing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "copper": 0.2
+            }
+          },
+          {
+            "Id": "guidance",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.4,
+            "H": 0.8,
+            "Resources": {
+              "copper": 0.4
+            },
+            "Contents": "electronics"
+          },
+          {
+            "Id": "fuze",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.45,
+            "W": 0.15,
+            "H": 0.5,
+            "Resources": {
+              "copper": 0.15
+            },
+            "Contents": "electronics"
+          },
+          {
+            "Id": "seeker-dome",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.9,
+            "Resources": {
+              "copper": 0.25
+            },
+            "Form": "Sphere",
+            "ArmorLineX": 0.7,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
       },
       "ComponentType": "Sensor",
       "MountType": "Missile",
@@ -316,17 +1596,132 @@
       "Properties": [
         {
           "Name": "Guidance Type",
-          "DescriptionFormula": "''",
+          "DescriptionFormula": "'The old single guidance choice (0 dumbfire, 1 parent, 2 passive, 3 active). A design saved before the checkboxes sets it, and the checkboxes follow it.'",
+          "GuiHint": "None",
+          "MinFormula": "0",
+          "MaxFormula": "3",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Parent Data Link",
+          "DescriptionFormula": "'A data link to the launching ship: while within the link range, and while the fire control of the launcher holds its track, the missile steers on that track. Its mass grows with the square of the range. With no box ticked the missile is dumbfire: it flies to the intercept point worked out at launch.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "if(PropertyValue('Guidance Type') = 1, 1, 0)"
+        },
+        {
+          "Name": "Passive Seeker",
+          "DescriptionFormula": "'The own receiver of the missile (the band and antenna below): it steers on its own detections of the target from where it is, hearing what the target emits and reflects. Silent. Combines with the data link.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "if(PropertyValue('Guidance Type') = 2, 1, 0)"
+        },
+        {
+          "Name": "Active Seeker",
+          "DescriptionFormula": "'The receiver plus a torch: lights the target and sees the echo, so it finds a dark target, but the target hears the torch long before the echo comes back. The torch goes on near the end of the flight.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "if(PropertyValue('Guidance Type') = 3, 1, 0)"
+        },
+        {
+          "Name": "Ground Attack",
+          "DescriptionFormula": "'Guidance onto a colony on the ground from orbit: an inertial unit and a radar altimeter. The missile is launched on the smallest burn that brings it down on the colony, corrects its path on the way, and brakes just above the air (see Ground Attack Brake). It needs an engine that can be shut off and relit (a liquid engine). Without it a missile is not launched at the ground.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ground Attack Brake",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'How it brakes above the air. CasingSafe: only down to the speed its casing survives the air at, so its warhead reaches the ground. None: it keeps its speed, for a kinetic or penetrator missile (its casing may burn through or break up on the way down).'",
           "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.GuidanceTypes",
-          "MaxFormula": "TechLevel('tech-guidance') + 3",
+          "EnumTypeName": "Pulsar4X.DataStructures.GroundAttackBrake",
+          "MaxFormula": "1",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
         },
         {
+          "Name": "Ground Attack Accuracy",
+          "Units": "m",
+          "Better": "Lower",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'How far a ground attack missile lands from its aim, m (the spread along each ground axis): the inertial unit and radar altimeter drift about 30 m, 30 % less for each level of Guidance Tech; a seeker homing on the colony at the end takes it down to 30 % (passive) or 15 % (active). Values to verify.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Ground Attack') = 1, 30 * Pow(0.7, TechLevel('tech-guidance')) * if(PropertyValue('Active Seeker') = 1, 0.15, if(PropertyValue('Passive Seeker') = 1, 0.3, 1)), 0)"
+        },
+        {
+          "Name": "Ground Attack Mass",
+          "Units": "kg",
+          "GuiIsEnabledFormula": "if(PropertyValue('Ground Attack') = 1, true, false)",
+          "DescriptionFormula": "'2 kg of inertial unit and radar altimeter with ground attack, else nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Ground Attack') = 1, 2, 0)"
+        },
+        {
+          "Name": "Data Link Range",
+          "Units": "km",
+          "GuiIsEnabledFormula": "if(PropertyValue('Parent Data Link') = 1, true, false)",
+          "DescriptionFormula": "'How far from the launching ship the link reaches, km.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "LogScale": true,
+          "PropertyFormula": "10000"
+        },
+        {
+          "Name": "Data Link Mass",
+          "Units": "kg",
+          "GuiIsEnabledFormula": "if(PropertyValue('Parent Data Link') = 1, true, false)",
+          "DescriptionFormula": "'0.5 kg, plus 0.5 kg x (range / 10,000 km) squared: a link twice as long needs four times the transmitter and antenna.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Parent Data Link') = 1, 0.5 + 0.5 * Pow(PropertyValue('Data Link Range') / 10000, 2), 0)"
+        },
+        {
+          "Name": "Target Class",
+          "DescriptionFormula": "'Ship: goes for ships. Missile: an anti-missile interceptor, fired by point defence at incoming missiles. Any: either'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "Pulsar4X.DataStructures.MissileTargetClass",
+          "MaxFormula": "2",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Trigger Type",
+          "DescriptionFormula": "'The missile fuze. Contact: on hitting the target. Prox: inside the Proximity Standoff. Timer: at the predicted intercept. A bomb-pumped laser fires at its own Detonation Standoff, a submunition bay releases at its Release Range, and APHE and HESH warheads need contact'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "Pulsar4X.DataStructures.TriggerTypes",
+          "MaxFormula": "TechLevel('tech-triggers') + 3",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Proximity Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'With a Prox trigger an HE or shaped charge warhead goes off this far from the target. Small (10-30 m) suits an anti-missile interceptor'",
+          "GuiIsEnabledFormula": "if(PropertyValue('Trigger Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "50"
+        },
+        {
           "Name": "Antenna Size",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "m^2",
           "DescriptionFormula": "'Gives an effective area of:  '",
           "GuiHint": "GuiSelectionMaxMin",
@@ -338,61 +1733,90 @@
         },
         {
           "Name": "Effective Size",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "m^2",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Antenna Size') * TechData('tech-antenna-efficiency')"
         },
-
         {
-          "Name": "Ideal Detection Wavelength",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Name": "Min Detection Wavelength",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'The wavelength this sensor is most efficient at detecting'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "1e12",
-          "MinFormula": "0.01",
+          "DescriptionFormula": "'The band the seeker receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency). The track runs over the wavelengths your detector techs reach; until Bolometers the stretch between the infrared and radio (1 mm) is greyed out, and a band may not lie in it or span it.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Detection Wavelength",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "MaxRangeFormula": "TechData('tech-antenna-bandwidth') * PropertyValue('Ideal Detection Wavelength')",
+          "GapMinFormula": "if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))",
+          "GapMaxFormula": "if(TechLevel('tech-detector-radio') > 0, if(TechLevel('tech-detector-bolometer') > 0, 0, 1000000), 0)",
           "StepFormula": "1",
           "LogScale": true,
-          "PropertyFormula": "470"
+          "PropertyFormula": "465"
+        },
+        {
+          "Name": "Max Detection Wavelength",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "Units": "nm",
+          "DescriptionFormula": "'Upper edge of the receiving band. Set with the Min Detection Wavelength range slider.'",
+          "GuiHint": "None",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "StepFormula": "1",
+          "PropertyFormula": "475"
+        },
+        {
+          "Name": "Ideal Detection Wavelength",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "Units": "nm",
+          "DescriptionFormula": "'The middle of the band, where the seeker is most sensitive'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Min Detection Wavelength') + PropertyValue('Max Detection Wavelength')) / 2"
         },
         {
           "Name": "Detection Bandwidth",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'How far from the ideal wavelength will this still detect a signal'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "TechData('tech-antenna-bandwidth')",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "1"
+          "DescriptionFormula": "'Width of the band (at least 1 nm)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(1, PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))"
+        },
+        {
+          "Name": "Detector Coverage",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Share of the band your detectors cover. Radio receivers (from 1 mm up) do not join the infrared detectors until Bolometers are researched: a new band may not touch that gap, so this is below 1 only for an older design that does: the part in the gap collects nothing, and Efficiency falls with it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength') < 1, 1, Min(1, (Max(0, Min(PropertyValue('Max Detection Wavelength'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100))))) - PropertyValue('Min Detection Wavelength')) + if(TechLevel('tech-detector-radio') > 0, Max(0, PropertyValue('Max Detection Wavelength') - Max(PropertyValue('Min Detection Wavelength'), 1000000)), 0)) / (PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))))"
         },
         {
           "Name": "Efficiency",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Better": "Higher",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ), times the Detector Coverage: a narrower band is more sensitive, and a band where you have no detector is blind there'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1 / (PropertyValue('Detection Bandwidth') / TechData('tech-antenna-bandwidth') )"
+          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength')) * Max(0.000001, PropertyValue('Detector Coverage'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Better": "Lower",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "W",
-          "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.",
+          "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Effective Size') * PropertyValue('Efficiency'))"
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Efficiency'))"
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Better": "Lower",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the worst wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Effective Size') * PropertyValue('Efficiency') * 0.1)"
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Efficiency') * 0.1)"
         },
         {
           "Name": "Resolution",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "MegaPixel",
           "DescriptionFormula": "'How much detail it can get from a detection. affects likelyhood of component detection etc. '",
           "GuiHint": "GuiSelectionMaxMin",
@@ -404,7 +1828,7 @@
         },
         {
           "Name": "Scan Time",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "s",
           "DescriptionFormula": "'how long it takes to complete a full scan'",
           "GuiHint": "GuiSelectionMaxMin",
@@ -415,25 +1839,75 @@
           "PropertyFormula": "3600"
         },
         {
+          "Name": "Seeker Torch Power",
+          "Units": "W",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Power of the torch of the active seeker, W, at the middle of its band. The acquisition range grows as its fourth root; the target hears it as its square root.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Seeker Beam Solid Angle",
+          "Units": "sr",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'The torch beam: the antenna diffraction limit squared, never below 1e-6 sr.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(0.000001, Pow(1.22 * PropertyValue('Ideal Detection Wavelength') * 0.000000001 / Sqrt(4 * PropertyValue('Antenna Size') / 3.14159265359), 2))"
+        },
+        {
+          "Name": "Processing Gain",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Coherent processing gain on its own echoes (Coherent Processing tech).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-coherent-processing')"
+        },
+        {
+          "Name": "Active Acquisition Range",
+          "Units": "km",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Range at which the active seeker sees the echo of a 300 m² hull of albedo 0.5.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Pow(PropertyValue('Seeker Torch Power') * 150 * PropertyValue('Processing Gain') / (4 * 3.14159265359 * PropertyValue('Seeker Beam Solid Angle') * PropertyValue('Sensitivity at Ideal Wavelength')), 0.25) / 1000"
+        },
+        {
+          "Name": "Seeker Torch Heard At",
+          "Units": "km",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Range at which an S50-class ship sensor (8.1e-13 W/m², in band) hears the seeker torch.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt(PropertyValue('Seeker Torch Power') / (PropertyValue('Seeker Beam Solid Angle') * 0.00000000000081)) / 1000"
+        },
+        {
+          "Name": "Seeker Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'A seeker: 1 kg plus 0.5 kg per m² of antenna; an active seeker adds 1 kg per kW of torch. Nothing without a seeker.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, 1 + 0.5 * PropertyValue('Antenna Size'), 0) + if(PropertyValue('Active Seeker') = 1, PropertyValue('Seeker Torch Power') / 1000, 0)"
+        },
+        {
           "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass Calculation'",
+          "DescriptionFormula": "'10 kg of autopilot and fuze, plus the data link, the seeker and the ground attack unit'",
           "GuiHint": "None",
-          "PropertyFormula": "90 + 10 * PropertyValue('Antenna Size') * PropertyValue('Antenna Size')"
+          "PropertyFormula": "10 + PropertyValue('Data Link Mass') + PropertyValue('Seeker Mass') + PropertyValue('Ground Attack Mass')"
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TriggerType)'",
+          "DescriptionFormula": "'(int TargetClass, int TriggerType, double ProximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m, double groundAttack, int groundAttackBrake, double groundAttackAccuracy_m)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'), PropertyValue('Parent Data Link'), PropertyValue('Passive Seeker'), PropertyValue('Active Seeker'), PropertyValue('Data Link Range') * 1000, PropertyValue('Ground Attack'), PropertyValue('Ground Attack Brake'), PropertyValue('Ground Attack Accuracy') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {
           "Name": "SensorDatablobArguments",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
-          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime)'",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime, double torchPower_W, double beamSolidAngle_sr, double processingGain)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'), PropertyValue('Active Seeker') * PropertyValue('Seeker Torch Power'), PropertyValue('Seeker Beam Solid Angle'), PropertyValue('Processing Gain'))",
           "AttributeType": "Pulsar4X.Sensors.SensorReceiverAtb"
         }
       ]
@@ -445,18 +1919,76 @@
       "UniqueID": "ordnance-cargo-hold",
       "Name": "Ordnance Storage",
       "Formulas": {
-        "Description": "Stores Ordinance",
-        "Mass": "PropertyValue('Rack Size')",
-        "Volume": "[Mass]",
+        "Description": "Stores ordnance. A magazine that is destroyed while it holds warheads cooks off: their explosive goes off inside the ship. An ejectable magazine is thrown clear with its load instead.",
+        "Mass": "PropertyValue('Rack Size') * if(PropertyValue('Ejectable') = 1, PropertyValue('Ejection Mass Factor'), 1)",
+        "Volume": "PropertyValue('Total Cargo Stored') / PropertyValue('Packing Efficiency') * if(PropertyValue('Ejectable') = 1, PropertyValue('Ejection Volume Factor'), 1)",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Size Efficiency') * 0.1",
+        "CrewReq": "Max(1, 0.01 * Pow(PropertyValue('Rack Size'), 0.5))",
         "ResearchCost": "0",
-        "CreditCost": "120",
+        "CreditCost": "120 * if(PropertyValue('Ejectable') = 1, 2, 1)",
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "duranium": "60",
-        "mercassium": "60"
+        "stainless-steel": "60",
+        "aluminium": "60"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5,
+          "Height": 0.8
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Column",
+        "Zones": [
+          {
+            "Id": "wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 0.4
+            }
+          },
+          {
+            "Id": "racks",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.1,
+            "H": 0.9,
+            "Resources": {
+              "aluminium": 0.6,
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "contents",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.15,
+            "W": 0.8,
+            "H": 0.9,
+            "Resources": {},
+            "Contents": "ordnance"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "cargo",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
       },
       "ComponentType": "Cargo Hold",
       "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
@@ -465,25 +1997,26 @@
       "Properties": [
         {
           "Name": "Rack Size",
-          "DescriptionFormula": "''",
+          "DescriptionFormula": "'Mass of the rack in kg: racking, hoists, rammers and blast doors. Each tonne stows 1 m^3 of missiles.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
           "LogScale": true,
-          "PropertyFormula": "50000"
+          "PropertyFormula": "2500"
         },
         {
-          "Name": "Size Efficiency",
-          "DescriptionFormula": "'The amount of tonnage taken up by racking, office space etc.'",
+          "Name": "Packing Efficiency",
+          "DescriptionFormula": "'Share of the rack volume the missiles fill. The rest is cradles, aisles and handling gear.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
-          "PropertyFormula": "PropertyValue('Rack Size') * 0.01"
+          "PropertyFormula": "0.5"
         },
         {
           "Name": "Cargo Transfer Rate",
-          "DescriptionFormula": "'How much cargo can be transfered per hour in kg.'",
+          "Units": "kg/h",
+          "DescriptionFormula": "'How much cargo the rack hoists can move in an hour, kg. The ship moves it as Transfer Rate, kg/s (this / 3600).'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
           "MaxFormula": "1000000",
@@ -491,6 +2024,14 @@
           "StepFormula": "100",
           "LogScale": true,
           "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Transfer Rate",
+          "Better": "Higher",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Cargo this rack adds to the ship transfer rate a second: Cargo Transfer Rate (kg/h) / 3600.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Cargo Transfer Rate') / 3600"
         },
         {
           "Name": "Transfer Range",
@@ -505,10 +2046,37 @@
         },
         {
           "Name": "Total Cargo Stored",
-          "DescriptionFormula": "'The amount of cargo this can store.'",
+          "DescriptionFormula": "'Missile volume this rack stows, m^3: one cubic metre per tonne of rack.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
-          "PropertyFormula": "PropertyValue('Rack Size') - PropertyValue('Size Efficiency') - PropertyValue('Cargo Transfer Rate')"
+          "PropertyFormula": "PropertyValue('Rack Size') / 1000"
+        },
+        {
+          "Name": "Ejectable",
+          "DescriptionFormula": "'Blow-out rails and frangible panels: if the magazine is destroyed it is thrown clear of the ship with its load, which is lost, instead of cooking off aboard. Costs mass, room and credits. Needs Ejectable Magazines.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "if(TechLevel('tech-ejectable-magazines') > 0, 1, 0)",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ejection Mass Factor",
+          "DescriptionFormula": "'An ejectable magazine weighs this many times a fixed one: rails, ejection charges and a stronger box.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.4"
+        },
+        {
+          "Name": "Ejection Volume Factor",
+          "DescriptionFormula": "'An ejectable magazine takes this many times the room of a fixed one: the rails and the clear way out.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.3"
+        },
+        {
+          "Name": "DBargsMagazine",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ejectable'))",
+          "AttributeType": "Pulsar4X.Damage.MagazineAtb"
         },
         {
           "Name": "DBargsStor",
@@ -519,7 +2087,7 @@
         {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Cargo Transfer Rate'), PropertyValue('Transfer Range'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
           "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         }
       ]

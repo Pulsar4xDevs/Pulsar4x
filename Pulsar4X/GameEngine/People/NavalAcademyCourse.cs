@@ -7,6 +7,7 @@ using Pulsar4X.Events;
 using Pulsar4X.Factions;
 using Pulsar4X.Messaging;
 using Pulsar4X.Ships;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.People;
 
@@ -16,9 +17,9 @@ namespace Pulsar4X.People;
 /// </summary>
 public static class NavalAcademyCourse
 {
-    public const string LargerClassesTech = "tech-academy-larger-classes";
-    public const string InstructionTech = "tech-academy-better-instruction";
-    public const string CandidateSearchTech = "tech-academy-candidate-search";
+    public const string LargerClassesTech = CoreIds.AcademyLargerClassesTech;
+    public const string InstructionTech = CoreIds.AcademyInstructionTech;
+    public const string CandidateSearchTech = CoreIds.AcademyCandidateSearchTech;
 
     public static int SchoolMean(int months, int instruction)
         => Math.Clamp(100 + (months - 24) + instruction, 0, 300);

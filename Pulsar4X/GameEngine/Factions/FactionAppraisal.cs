@@ -180,7 +180,7 @@ public static class FactionAppraisal
             return;
         foreach (var weapon in weapons)
         {
-            if (weapon.FireWeaponInstructions == null || !weapon.FireWeaponInstructions.TryGetOrdnance(out var ordnance) || ordnance == null)
+            if (!weapon.TryGetOrdnance(out var ordnance))
                 continue;
             if (!weapon.ComponentInstance.Design.TryGetAttribute<GenericWeaponAtb>(out var generic) || generic.AmountPerShot <= 0)
                 continue;

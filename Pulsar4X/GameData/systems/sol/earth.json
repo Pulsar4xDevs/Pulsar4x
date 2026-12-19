@@ -4,8 +4,10 @@
     "Payload": {
       "UniqueID": "planet-earth",
       "Name": "Earth",
+      "Surface": { "Texture": "surfaces/earth-2048.png", "Mask": "surfaces/earth-landmask-2048.png" },
       "CanStartHere": true,
       "Colonizable": true,
+      "KnownCrust": true,
       "GenerateMinerals": "randomHW",
       "MantleMinerals": [
         { "Id": "iron", "Abundance": 65, "Accessibility": 0.10 },

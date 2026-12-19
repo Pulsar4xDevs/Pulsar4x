@@ -44,6 +44,27 @@ public sealed record SetFactionGrantCommand(int TargetEntityId, int OtherFaction
 public sealed record SetEventHaltCommand(int TargetEntityId, string EventType, bool Halt)
     : GameCommand(TargetEntityId);
 
+/// <summary>Mark one officer comms message read. Targets the faction entity.</summary>
+public sealed record MarkCommsReadCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
+
+/// <summary>Acknowledge one officer comms message: it is read and leaves the pending list (it stays in the inbox). Targets the faction entity.</summary>
+public sealed record DismissCommsCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
+
+/// <summary>Start the first-steps tutorial. Rejected when it has already started, finished or been skipped. Targets the faction entity.</summary>
+public sealed record StartTutorialCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Finish the running tutorial step and post the next. <see cref="StepId"/> must be the running step, so a second
+/// click or a late client check does not skip a step. Targets the faction entity.
+/// </summary>
+public sealed record AdvanceTutorialCommand(int TargetEntityId, string StepId) : GameCommand(TargetEntityId);
+
+/// <summary>Stop the tutorial for good and put away its messages. Targets the faction entity.</summary>
+public sealed record SkipTutorialCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Dev tools: post a sample officer message so its look can be checked in game. Targets the faction entity.</summary>
+public sealed record PostCommsPreviewCommand(int TargetEntityId, CommsPreviewKind Kind) : GameCommand(TargetEntityId);
+
 /// <summary>
 /// Set one cargo row of a colony's market policy. Targets the colony.
 /// The book is posted later by <see cref="RunMarketCommand"/>.
@@ -319,6 +340,28 @@ public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCo
 public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
+/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge / CIC, or clear the flag seat when
+/// <see cref="CommanderId"/> is negative. Targets the ship or station that carries the Flag Bridge. An officer of any rank may sit;
+/// a rank below the bridge's rating caps the fleet's reach (docs/plans/bridge-levels-review.md).
+/// </summary>
+public sealed record AssignFlagOfficerCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The "Flag Officer fills captains" checkbox on the Flag Bridge of this ship or station (the target). When on, the Flag Officer
+/// fills every empty captain chair under them (the flagship's own and the member ships') from free navy officers, highest rank first.
+/// </summary>
+public sealed record SetFlagAutofillCommand(int TargetEntityId, bool Autofill) : GameCommand(TargetEntityId);
+
+/// <summary>Names an own ship or station with a Flag Bridge as the fleet's HQ (the target is the fleet); a negative id clears it.</summary>
+public sealed record SetFleetHeadquartersCommand(int TargetEntityId, int HeadquartersId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hub-and-spoke logistics: the fleet (the target) runs its freighters between the hub colony and every own colony in its trade reach.
+/// A fleet goal: it needs a working Flag Bridge with a Flag Officer.
+/// </summary>
+public sealed record FleetHubAndSpokeCommand(int TargetEntityId, int HubId) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// Seat a civilian as this colony's administrator, or clear the chair when <see cref="CommanderId"/>
 /// is negative. Targets the colony. The chair is the first post at colony level or wider.
 /// A civilian already posted elsewhere leaves that post first. A navy officer or a scientist is rejected.
@@ -539,11 +582,43 @@ public sealed record CargoTransferItem(int CargoItemId, long Units);
 
 /// <summary>Order a cargo transfer from the commanded entity to a partner. Both need cargo storage
 /// and both must belong to the faction (the engine validates each side's order). The transfer
-/// itself runs over time, rate- and range-limited by the engine.</summary>
+/// itself runs over time, rate- and range-limited by the engine.
+/// Cargo drop pods 1219: units of cargo packed in drop pods (<see cref="CargoItemView.IsPacked"/>) are its goods' units.</summary>
 public sealed record TransferCargoCommand(
     int TargetEntityId,
     int PartnerEntityId,
-    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// Cargo drop pods 1219: pack the goods into expendable drop pods as they go aboard the partner (not a colony), so they can later
+    /// be dropped one way down onto a colony with no Spaceport (<see cref="DropPodPacking"/>). Items that cannot be packed
+    /// (<see cref="CargoItemView.CanPack"/>: colonists, prefab facilities) go as they are. Whole packs only, rounded up within what is there.
+    /// </summary>
+    public bool PackInDropPods { get; init; }
+}
+
+/// <summary>Order the ship <c>TargetEntityId</c> to collect with its shuttlebays everything in a cargo crate, or the cargo and
+/// fuel in a wreck (<paramref name="SourceEntityId"/>). Both are neutral: any faction's ship may collect them.</summary>
+public sealed record CollectCargoCommand(int TargetEntityId, int SourceEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>What a <see cref="SalvageCommand"/> does (docs/plans/wrecks-salvage-spec.md).</summary>
+public enum SalvageAction : byte
+{
+    /// <summary>Strip the wreck with the ship's salvage modules, daily, until it is bare.</summary>
+    Salvage,
+    /// <summary>Stop the ship's salvage job.</summary>
+    StopSalvage,
+    /// <summary>Claim the wreck's hull (60 % whole or more) with a prize crew from the ship.</summary>
+    Claim,
+    /// <summary>Pick up lifeboats with the ship's shuttlebays: own crew are rescued, others taken prisoner.</summary>
+    Rescue,
+    /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
+    Study,
+}
+
+/// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
+/// the wreck or lifeboats, or the part to study; unused for <see cref="SalvageAction.StopSalvage"/>. A refused order says why.</summary>
+public sealed record SalvageCommand(int TargetEntityId, SalvageAction Action, int ObjectId) : GameCommand(TargetEntityId);
 
 #endregion
 
@@ -635,11 +710,22 @@ public sealed record SetFireControlWeaponsCommand(
     string FireControlId,
     IReadOnlyList<string> WeaponIds) : GameCommand(TargetEntityId);
 
-/// <summary>Point a fire control at a target entity.</summary>
+/// <summary>
+/// Point a fire control at a target entity. With a colony target (<see cref="GroundTargetSnapshot"/>),
+/// <paramref name="InstallationSlotId"/> aims at one of its installations; null strikes the whole colony.
+/// </summary>
 public sealed record SetFireControlTargetCommand(
     int TargetEntityId,
     string FireControlId,
-    int TargetId) : GameCommand(TargetEntityId);
+    int TargetId,
+    string? InstallationSlotId = null) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// With a colony target: strike this many seconds from now (ground attack missiles launch at once and coast, then burn so they come
+    /// into the air then or at the first chance after); null: as soon as they can.
+    /// </summary>
+    public double? StrikeInS { get; init; }
+}
 
 /// <summary>Load an ordnance design (<see cref="OrdnanceStoreItem.Id"/>) into a weapon.</summary>
 public sealed record AssignOrdnanceCommand(
@@ -652,6 +738,15 @@ public sealed record SetFireModeCommand(
     int TargetEntityId,
     string FireControlId,
     bool OpenFire) : GameCommand(TargetEntityId);
+
+/// <summary>Set the ship's point defence: mount mode, targeting priority, interceptor doctrine and interceptors per
+/// incoming missile (clamped to 1-8). A ship with weapons but no point defence state gets one.</summary>
+public sealed record SetPointDefenceSettingsCommand(
+    int TargetEntityId,
+    PointDefenceModeChoice Mode,
+    TargetingPriorityChoice Priority,
+    InterceptorDoctrineChoice Doctrine,
+    int ShotsPerIncoming) : GameCommand(TargetEntityId);
 
 #endregion
 
@@ -681,7 +776,15 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// new design (server-generated id). With an id, a prototype design (never built: DesignVersion 0,
 /// shown "P" in the designer) is updated in place; a design that has been built is kept unchanged and
 /// a design change (name, components, armor, tanker) is saved as a new design (DesignVersion 0) with a
-/// unique name. An obsolete-only change, or no change, is applied in place.</summary>
+/// unique name. An obsolete-only change, or no change, is applied in place.
+/// <para>Layout: <see cref="LayoutStyleId"/> null keeps the design's style, else sets it (an unknown id is the default style).
+/// <see cref="LayoutPins"/> null keeps the design's pinned slots, else replaces them (empty unpins every slot); the server then
+/// lays the design out again around the pins. <see cref="LayoutOverrides"/> null keeps the design's own layout rules, else
+/// replaces them (rules with nothing set clear them). A layout-only change is applied in place.</para>
+/// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para>
+/// <para><see cref="SideMountSlots"/> (job solar-mounts-layout-1219): the layout slot ids of the solar panels mounted on the plan's
+/// sides; every other solar panel stands upright on the hull's spine, dorsal or ventral (the default). Null keeps the design's
+/// mounts, else replaces them (empty puts every panel on the spine). A slot that is not a solar panel is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -690,7 +793,58 @@ public sealed record SaveShipDesignCommand(
     string ArmorId,
     float ArmorThickness,
     bool IsObsolete,
-    bool Tanker = false) : GameCommand(TargetEntityId);
+    bool Tanker = false,
+    string? LayoutStyleId = null,
+    IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
+    ShipLayoutRules? LayoutOverrides = null,
+    string? SupportMaterialId = null,
+    IReadOnlyList<string>? SideMountSlots = null) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from
+/// the default style for a house style. Enum values travel as their names: <see cref="CoreOrderForeToAft"/> core categories
+/// (Bridge, Sensors, Crew, Reactor, Cargo, Fuel, Engines); <see cref="SolarFace"/> and <see cref="SensorFace"/> faces, comma
+/// separated (Fore, Aft, Port, Starboard, Both, All); <see cref="NoseShape"/> and <see cref="SternShape"/> Cut45, Rounded, Blunt
+/// or Taper. Fineness is the cap's length over the hull width (0.05 to 3; a taper's half-angle is atan(1 / (2 × fineness))). The
+/// next four are the solver's spacing knobs in metres (StraddleInsideFraction is the share of a gun or engine inside the armour,
+/// 0 to 1; the plume half-angle is in degrees). <see cref="SideSlopeDeg"/> is the angle to the axis at which the hull's side falls
+/// from a taller part to a lower one (10 to 80; 45 by default). <see cref="EnginesSideBySide"/>: a cluster of one engine design
+/// stands side by side across the stern instead of in a ring round it (the default).
+/// </summary>
+public sealed record ShipLayoutRules(
+    double? TargetAspect = null,
+    IReadOnlyList<string>? CoreOrderForeToAft = null,
+    IReadOnlyList<string>? ProtectFirst = null,
+    string? SolarFace = null,
+    string? SensorFace = null,
+    double? BulkheadGapM = null,
+    bool? SpacedArmor = null,
+    double? SpacedArmorGapM = null,
+    bool? Symmetric = null,
+    string? NoseShape = null,
+    double? NoseFineness = null,
+    string? SternShape = null,
+    double? SternFineness = null,
+    double? StraddleInsideFraction = null,
+    double? MountSpacingM = null,
+    double? ExternalStandoffM = null,
+    double? PlumeHalfAngleDeg = null,
+    double? SideSlopeDeg = null,
+    bool? EnginesSideBySide = null);
+
+/// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
+/// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>
+public sealed record SaveLayoutStyleCommand(int TargetEntityId, string StyleId, string Name, ShipLayoutRules Rules) : GameCommand(TargetEntityId);
+
+/// <summary>Delete one of the faction's house layout styles. Designs that name it fall back to the default style the next time
+/// they are laid out.</summary>
+public sealed record DeleteLayoutStyleCommand(int TargetEntityId, string StyleId) : GameCommand(TargetEntityId);
+
+/// <summary>A slot the designer pinned in a ship design's top-down layout: its centre in metres (+X nose, +Y port) and its
+/// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.
+/// <see cref="TiltDeg"/>: an outer part's free angle on top of the quarter turn (-45..45). <see cref="Held"/>: not pinned by the
+/// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.</summary>
+public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false);
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
@@ -711,30 +865,22 @@ public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, strin
 
 /// <summary>Queue a batch job on one of the entity's production lines. When <see cref="AutoInstall"/>
 /// is set, the design is a colony installation, and the colony has installation points, completion
-/// queues a construction mount of that instance. It does not mount the part.
-/// <para><paramref name="StockBelow"/> makes it a stock order: a repeat job that idles while the colony's stock of the item is
-/// at or above that level and runs one batch of <paramref name="Quantity"/> when stock drops below it. It needs
-/// <paramref name="Repeat"/>, an item the colony stores (not a ship), and an industry head seated on the colony; the
-/// level is cleared if the head leaves. Null (the default) is a plain job.</para></summary>
+/// queues a construction mount of that instance. It does not mount the part.</summary>
 public sealed record QueueIndustryJobCommand(
     int TargetEntityId,
     string ProductionLineId,
     string DesignId,
     int Quantity,
     bool Repeat,
-    bool AutoInstall,
-    long? StockBelow = null) : GameCommand(TargetEntityId);
+    bool AutoInstall) : GameCommand(TargetEntityId);
 
-/// <summary>Change a queued job's quantity, repeat flag and stock level in one step. It states the whole job: a null
-/// <paramref name="StockBelow"/> turns a stock order back into a plain repeat job. A batch already under way finishes.
-/// The same stock-order rules as <see cref="QueueIndustryJobCommand"/> apply.</summary>
+/// <summary>Change a queued job's quantity and repeat flag in one step.</summary>
 public sealed record EditIndustryJobCommand(
     int TargetEntityId,
     string ProductionLineId,
     string JobId,
     int Quantity,
-    bool Repeat,
-    long? StockBelow = null) : GameCommand(TargetEntityId);
+    bool Repeat) : GameCommand(TargetEntityId);
 
 /// <summary>Move a queued industry job up (negative delta) or down within its production line.</summary>
 public sealed record ChangeIndustryJobPriorityCommand(
@@ -777,9 +923,33 @@ public sealed record UpgradeFacilityCommand(
     string DesignId,
     int? ComponentId = null) : GameCommand(TargetEntityId);
 
-/// <summary>Move a job in the local-construction queue by its current position.</summary>
-public sealed record MoveConstructionJobCommand(int TargetEntityId, int QueueIndex, bool MoveUp) : GameCommand(TargetEntityId);
+/// <summary>Move a job in the local-construction queue one step, by its current position. Jobs carry no id, so
+/// <paramref name="DesignId"/> and <paramref name="ComponentId"/> (the crate a mount names, null for an assemble) must
+/// match the job at <paramref name="QueueIndex"/>; if the queue changed since the client read it, the command is refused.</summary>
+public sealed record MoveConstructionJobCommand(
+    int TargetEntityId,
+    int QueueIndex,
+    bool MoveUp,
+    string DesignId,
+    int? ComponentId = null) : GameCommand(TargetEntityId);
 
-public sealed record RemoveConstructionJobCommand(int TargetEntityId, int QueueIndex) : GameCommand(TargetEntityId);
+/// <summary>Move a job in the local-construction queue from <paramref name="QueueIndex"/> to <paramref name="TargetIndex"/>,
+/// in one step. The target is clamped to the queue. Jobs carry no id, so <paramref name="DesignId"/> and
+/// <paramref name="ComponentId"/> (the crate a mount names, null for an assemble) must match the job at
+/// <paramref name="QueueIndex"/>; if the queue changed since the client read it, the command is refused.</summary>
+public sealed record MoveConstructionJobToIndexCommand(
+    int TargetEntityId,
+    int QueueIndex,
+    int TargetIndex,
+    string DesignId,
+    int? ComponentId = null) : GameCommand(TargetEntityId);
+
+/// <summary>Remove the job at <paramref name="QueueIndex"/> from the local-construction queue. As with the moves,
+/// <paramref name="DesignId"/> and <paramref name="ComponentId"/> must match that job, or the command is refused.</summary>
+public sealed record RemoveConstructionJobCommand(
+    int TargetEntityId,
+    int QueueIndex,
+    string DesignId,
+    int? ComponentId = null) : GameCommand(TargetEntityId);
 
 #endregion

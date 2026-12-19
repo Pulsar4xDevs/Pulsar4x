@@ -11,6 +11,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -308,8 +309,7 @@ namespace Pulsar4X.Energy
         static Pulsar4X.Industry.IndustryJob? HeadJob(Pulsar4X.Industry.IndustryAbilityDB.ProductionLine line, string type)
             => line.Jobs.FirstOrDefault(j => j.TypeID == type
                 && j.NumberCompleted < j.NumberOrdered
-                && j.Status != Pulsar4X.DataStructures.IndustryJobStatus.MissingResources
-                && j.Status != Pulsar4X.DataStructures.IndustryJobStatus.Idle);
+                && j.Status != Pulsar4X.DataStructures.IndustryJobStatus.MissingResources);
 
         public static void Recalc(Entity colonyEntity)
         {
@@ -965,7 +965,7 @@ namespace Pulsar4X.Energy
         /// Share of sunlight that reaches the ground: 1 / (1 + 1.5 × pressure in atm).
         /// Airless 1; Earth 0.4 (with the day fraction that is about a 20 % capacity factor).
         /// </summary>
-        internal static double SolarAtmosphereFactor(Entity body)
+        public static double SolarAtmosphereFactor(Entity body)
         {
             if (body == null || !body.TryGetDataBlob<AtmosphereDB>(out var atmosphere))
                 return 1;
@@ -977,7 +977,7 @@ namespace Pulsar4X.Energy
         {
             if (body == null || !body.TryGetDataBlob<AtmosphereDB>(out var atmosphere) || atmosphere.Composition == null)
                 return false;
-            return atmosphere.Composition.TryGetValue("oxygen", out var o2) && o2 >= MinOxygen_atm;
+            return atmosphere.Composition.TryGetValue(CoreIds.Oxygen, out var o2) && o2 >= MinOxygen_atm;
         }
 
         static void Add<TKey>(Dictionary<TKey, double> dict, TKey key, double value) where TKey : notnull

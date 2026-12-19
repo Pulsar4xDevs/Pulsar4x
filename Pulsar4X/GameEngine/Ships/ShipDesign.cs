@@ -12,8 +12,12 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
+using Pulsar4X.Modding;
 using Pulsar4X.Names;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -125,11 +129,11 @@ namespace Pulsar4X.Ships
 
         /// <summary>Assembly energy of a hull of this mass, kWh, as <see cref="Recalculate"/> sets it.</summary>
         public static double AssemblyEnergy(FactionDataStore data, long massPerUnit)
-            => (long)(massPerUnit * 0.1) * data.EnergyPerPoint("ship-assembly");
+            => (long)(massPerUnit * 0.1) * data.EnergyPerPoint(CoreIds.ShipAssembly);
 
         //TODO: this is one of those places where moddata has bled into hardcode...
         //the guid here is from IndustryTypeData.json "Ship Assembly"
-        public string IndustryTypeID { get; } = "ship-assembly"; //new Guid("91823C5B-A71A-4364-A62C-489F0183EFB5");
+        public string IndustryTypeID { get; } = CoreIds.ShipAssembly; //new Guid("91823C5B-A71A-4364-A62C-489F0183EFB5");
         public ushort OutputAmount { get; } = 1;
 
         public void OnConstructionComplete(Entity industryEntity, CargoStorageDB storage, string productionLine, IndustryJob batchJob, IConstructableDesign designInfo)
@@ -211,6 +215,181 @@ namespace Pulsar4X.Ships
         public int CreditCost;
         public EntityDamageProfileDB DamageProfileDB;
 
+        /// <summary>
+        /// The design's plan-view layout (see <see cref="ShipLayout"/>), saved with the design. Made when the design is created
+        /// or saved (<see cref="Recalculate"/>); null only for saves from before layouts, which get one from <see cref="GetOrCreateLayout"/>.
+        /// </summary>
+        public ShipLayout? Layout { get; set; }
+
+        /// <summary>The layout's version: 0 with no layout, 1 for the first, one more for each re-layout.</summary>
+        [JsonIgnore]
+        public int LayoutVersion => Layout?.LayoutVersion ?? 0;
+
+        /// <summary>
+        /// The layout style: the id of one of the faction's house styles (<see cref="FactionInfoDB.LayoutStyles"/>) or of a
+        /// <see cref="LayoutStylePresets"/> preset. Null or unknown means the default style.
+        /// </summary>
+        public string? LayoutStyleId { get; set; }
+
+        /// <summary>
+        /// The design's own layout rules, on top of its style: each field left null inherits from the style. Null (as in saves
+        /// from before overrides) overrides nothing. See <see cref="ShipDesignLayout.StyleFor(ShipDesign)"/>.
+        /// </summary>
+        public LayoutStyle? LayoutStyleOverrides { get; set; }
+
+        /// <summary>
+        /// The faction whose house styles <see cref="LayoutStyleId"/> may name. Not saved: set when the design is made or
+        /// recalculated, and by the faction after a load.
+        /// </summary>
+        [JsonIgnore]
+        internal FactionInfoDB? LayoutFaction { get; set; }
+
+        /// <summary>
+        /// The armour material the structural supports are made of (an id in the faction's armour list). Null (as in saves from before
+        /// supports): <see cref="ShipSupports.DefaultMaterialId"/>. See <see cref="ShipSupports"/>.
+        /// </summary>
+        public string? SupportMaterialId { get; set; }
+
+        /// <summary>The structural supports' mass, kg, as <see cref="Recalculate"/> last worked it out (part of <see cref="MassPerUnit"/>).</summary>
+        [JsonIgnore]
+        public double SupportMassKg { get; private set; }
+
+        /// <summary>Hull diameter in metres. Null works it out from the volume and the style's aspect (see <see cref="ShipDesignLayout.HullFor"/>).</summary>
+        public double? HullDiameterM { get; set; }
+
+        /// <summary>
+        /// The saved layout while it still places exactly the design's slots; otherwise a new one, laid out with the old as
+        /// previous (pinned slots stay put), saved on the design and returned.
+        /// </summary>
+        public ShipLayout GetOrCreateLayout(ModDataStore? data)
+        {
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            var layout = Layout;
+            if (layout != null && ShipDesignLayout.Matches(layout, slots))
+                return layout;
+            layout = ShipDesignLayout.Solve(this, slots, layout);
+            Layout = layout;
+            return layout;
+        }
+
+        /// <summary>
+        /// Lays the design out again (after a style or hull change, or Auto-Layout), the current layout as previous: pinned slots stay,
+        /// held ones (<see cref="SlotPlacement.Held"/>) are let go first. Returns the new layout.
+        /// </summary>
+        public ShipLayout Relayout(ModDataStore? data)
+        {
+            if (Layout != null)
+                Layout = ShipDesignLayout.WithUnheld(Layout);
+            Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            return Layout;
+        }
+
+        /// <summary>
+        /// Lays the design out again and keeps the result only when it differs from the saved layout's plan, so an unchanged
+        /// design keeps its layout (and version). Called by <see cref="Recalculate"/>: every created or saved design has a layout.
+        /// </summary>
+        public ShipLayout RefreshLayout(ModDataStore? data)
+        {
+            var fresh = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            if (Layout == null || !ShipDesignLayout.SamePlan(Layout, fresh))
+                Layout = fresh;
+            return Layout;
+        }
+
+        /// <summary>
+        /// Moves slot <paramref name="slotId"/> so its centre is at (<paramref name="x"/>, <paramref name="y"/>) metres in the plan view
+        /// (+X fore, +Y port), turns it to <paramref name="rotationDeg"/> (0, 90, 180 or 270) and pins it. Nothing else moves until the
+        /// next <see cref="Relayout"/>, which keeps it there. False when the design has no layout or the layout no such slot.
+        /// </summary>
+        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null)
+        {
+            if (Layout == null)
+                return false;
+            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg);
+            if (pinned == null)
+                return false;
+            Layout = pinned;
+            return true;
+        }
+
+        /// <summary>
+        /// Holds slot <paramref name="slotId"/> at (<paramref name="x"/>, <paramref name="y"/>) turned <paramref name="rotationDeg"/>
+        /// (and <paramref name="tiltDeg"/>): as <see cref="PinSlot"/>, but held, not pinned (<see cref="SlotPlacement.Held"/>; a saved
+        /// design's held slots come back this way). False when the design has no layout or no such slot.
+        /// </summary>
+        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0)
+        {
+            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg))
+                return false;
+            Layout = Layout! with { Slots = Layout.Slots.Select(s => s.SlotId == slotId ? s with { Pinned = false, Held = true } : s).ToList() };
+            return true;
+        }
+
+        /// <summary>Unpins slot <paramref name="slotId"/>; it stays where it is until the next <see cref="Relayout"/>. False when it was not pinned.</summary>
+        public bool UnpinSlot(string slotId)
+        {
+            if (Layout?.Find(slotId) is not { Pinned: true })
+                return false;
+            Layout = ShipDesignLayout.WithUnpinned(Layout, new[] { slotId });
+            return true;
+        }
+
+        /// <summary>Unpins every slot; they stay where they are until the next <see cref="Relayout"/>. Returns how many were pinned.</summary>
+        public int UnpinAllSlots()
+        {
+            if (Layout == null)
+                return 0;
+            int count = Layout.Slots.Count(s => s.Pinned);
+            if (count > 0)
+                Layout = ShipDesignLayout.WithUnpinned(Layout, null);
+            Layout = ShipDesignLayout.WithUnheld(Layout);
+            return count;
+        }
+
+        /// <summary>
+        /// Job solar-mounts-layout-1219: mounts the solar panels named in <paramref name="slotIds"/> on the plan's sides, and every
+        /// other solar panel upright on the hull's spine, dorsal or ventral (<see cref="SlotPlacement.Spine"/>, the default); a slot
+        /// that may not mount on the spine (<see cref="LayoutRules.CanMountOnSpine"/>) stays as it is. A panel whose mount changes is
+        /// let go (unpinned, unheld) so it is placed afresh; then the design is laid out again round the other pins. Auto-Layout and
+        /// Reset Pins keep the choice (<see cref="ShipDesignLayout.Solve"/>).
+        /// </summary>
+        public ShipLayout SetSideMountSlots(IReadOnlyCollection<string> slotIds, ModDataStore? data)
+        {
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            var layout = GetOrCreateLayout(data);
+            var mountable = slots.Where(LayoutRules.CanMountOnSpine).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            Layout = layout with
+            {
+                Slots = layout.Slots.Select(s =>
+                {
+                    if (!mountable.Contains(s.SlotId) || slotIds.Contains(s.SlotId) != s.OnSpine)
+                        return s;
+                    // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine.
+                    return s with { Spine = s.OnSpine ? SpineMount.None : SpineMount.Dorsal, Pinned = false, Held = false };
+                }).ToList(),
+            };
+            Layout = ShipDesignLayout.Solve(this, slots, Layout);
+            return Layout;
+        }
+
+        /// <summary>Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again.</summary>
+        public ShipLayout SetLayoutStyle(string? styleId, ModDataStore? data)
+        {
+            LayoutStyleId = styleId;
+            return Relayout(data);
+        }
+
+        /// <summary>Checks the design's layout (made first if it has none) against its slots and style.</summary>
+        public LayoutValidationResult ValidateLayout(ModDataStore? data)
+        {
+            var layout = GetOrCreateLayout(data);
+            return new LayoutValidator().Validate(layout, ShipDesignLayout.SlotInputs(this, data), ShipDesignLayout.StyleFor(this));
+        }
+
+        /// <summary><see cref="ValidateLayout"/> as readable lines, errors first, slots named by their components.</summary>
+        public List<string> LayoutProblems(ModDataStore? data)
+            => ShipDesignLayout.Describe(ValidateLayout(data), ShipDesignLayout.SlotNames(this));
+
         [JsonConstructor]
         internal ShipDesign()
         {
@@ -262,8 +441,18 @@ namespace Pulsar4X.Ships
 
             }
             DamageProfileDB = new EntityDamageProfileDB(Components, Armor);
-            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods);
+            var data = ShipDesignLayout.DataFor(faction);
+            var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
             MassPerUnit += (long)Math.Round(armorMass);
+            LayoutFaction = faction;
+            RefreshLayout(data);
+            // The structural supports follow the layout: their mass, and their material as a resource cost.
+            SupportMassKg = ShipSupports.Of(this, Layout, faction.Data, data).Sum(s => s.MassKg);
+            MassPerUnit += (long)Math.Round(SupportMassKg);
+            var supportMaterial = ShipSupports.MaterialOf(this, faction.Data);
+            if (supportMaterial != null && SupportMassKg > 0 && faction.Data.CargoGoods.GetAny(supportMaterial.ResourceID) is { MassPerUnit: > 0 } supportResource)
+                MaterialCosts[supportMaterial.ResourceID] = MaterialCosts.GetValueOrDefault(supportMaterial.ResourceID)
+                                                            + (long)Math.Ceiling(SupportMassKg / supportResource.MassPerUnit);
             MineralCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             MaterialCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             ComponentCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
@@ -282,7 +471,29 @@ namespace Pulsar4X.Ships
             faction.IndustryDesigns[UniqueID] = this;
         }
 
-        public static double GetArmorMass(EntityDamageProfileDB damageProfile, CargoDefinitionsLibrary cargoLibrary)
+        /// <summary>The armour mass of a design with these components and armour, as <see cref="Recalculate"/> works it out.</summary>
+        public static double ArmorMass(List<(ComponentDesign design, int count)> components, (ArmorBlueprint type, float thickness) armor,
+            CargoDefinitionsLibrary cargoLibrary, ModDataStore? data = null)
+            => GetArmorMass(new EntityDamageProfileDB(components, armor), cargoLibrary, data);
+
+        /// <summary>
+        /// The density armour mass is charged at, kg/m³: the density of the armour's PartMat (its own <see cref="ArmorBlueprint.PartMatUniqueID"/>,
+        /// else its resource's), which is the 3D model's armour density too; without the mod data (<paramref name="data"/> null, a remote
+        /// client) or a PartMat, the resource's bulk density (mass per unit over volume per unit).
+        /// </summary>
+        public static double ArmorDensity(ArmorBlueprint armor, CargoDefinitionsLibrary cargoLibrary, ModDataStore? data)
+        {
+            if (data != null)
+            {
+                string? partMatId = !string.IsNullOrEmpty(armor.PartMatUniqueID) ? armor.PartMatUniqueID : MaterialTable.PartMatIdOf(data, armor.ResourceID);
+                if (partMatId != null && data.ParticleMaterials.TryGetValue(partMatId, out var partMat) && partMat.Density > 0)
+                    return partMat.Density;
+            }
+            var resource = cargoLibrary.GetAny(armor.ResourceID);
+            return resource.MassPerUnit / resource.VolumePerUnit;
+        }
+
+        public static double GetArmorMass(EntityDamageProfileDB damageProfile, CargoDefinitionsLibrary cargoLibrary, ModDataStore? data = null)
         {
             if (damageProfile.ArmorVertex.Count == 0)
                 return 0;
@@ -305,10 +516,7 @@ namespace Pulsar4X.Ships
                 v1 = v2;
             }
 
-            var aresource = cargoLibrary.GetAny(armor.armorType.ResourceID);
-            var amass = aresource.MassPerUnit;
-            var avol = aresource.VolumePerUnit;
-            var aden = amass / avol;
+            var aden = ArmorDensity(armor.armorType, cargoLibrary, data);
             var armorVolume = surfaceArea * armor.thickness * 0.001;
             var armorMass = armorVolume * aden;
             return armorMass;
@@ -379,6 +587,12 @@ namespace Pulsar4X.Ships
             {
                 Tanker = Tanker,
                 IsObsolete = IsObsolete,
+                // Same components, so the same slot ids: the layout carries over.
+                Layout = Layout,
+                LayoutStyleId = LayoutStyleId,
+                LayoutStyleOverrides = LayoutStyleOverrides,
+                HullDiameterM = HullDiameterM,
+                SupportMaterialId = SupportMaterialId,
             };
 
             return newDesign;

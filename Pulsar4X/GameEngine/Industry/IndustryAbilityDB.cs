@@ -26,6 +26,8 @@ namespace Pulsar4X.Industry
             public List<YardHull> Hulls = new ();
             /// <summary>Build energy the line spent in its last daily pass, kWh (energy economy phase 3).</summary>
             public double EnergyUsedLastDay;
+            /// <summary>Fuel the line burnt in its last daily pass, kWh (its recipes' FuelEnergyCost): colony waste heat.</summary>
+            public double FuelUsedLastDay;
         }
 
         public Dictionary<string, ProductionLine> ProductionLines { get; } = new ();

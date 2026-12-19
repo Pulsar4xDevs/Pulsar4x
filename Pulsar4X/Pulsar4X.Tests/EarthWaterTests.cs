@@ -19,7 +19,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Item 34: cheap water on Earth. The early Earth start had no water and no way to get any: the Ice Mine costs
-/// Space-Crete, and Space-Crete needs water. A habitable ocean world now gives its colonies water free, up to a stock.
+/// Concrete (then Space-Crete), and Concrete needs water. A habitable ocean world now gives its colonies water free, up to a stock.
 /// </summary>
 [TestFixture]
 public class EarthWaterTests
@@ -138,8 +138,8 @@ public class EarthWaterTests
     }
 
     /// <summary>
-    /// The playthrough deadlock: an Ice Mine waits on 10,000 Space-Crete, and Space-Crete waits on water. With the other
-    /// inputs stocked and no water at all, Earth's own water lets the refinery make the Space-Crete and the mine draw it.
+    /// The playthrough deadlock: an Ice Mine waits on 10,000 Concrete, and Concrete waits on water. With the other
+    /// inputs stocked and no water at all, Earth's own water lets the refinery make the Concrete and the mine draw it.
     /// </summary>
     [Test]
     public void EarlyTechEarth_WithNoWater_MakesSpaceCrete_AndUnsticksTheIceMine()
@@ -153,12 +153,12 @@ public class EarthWaterTests
         var crete = Info.IndustryDesigns[SpaceCrete];
         var mine = Info.IndustryDesigns[IceMine];
         long creteNeeded = mine.ResourceCosts[SpaceCrete];
-        Assert.That(creteNeeded, Is.EqualTo(10_000), "an Ice Mine costs 10 t of Space-Crete");
+        Assert.That(creteNeeded, Is.EqualTo(10_000), "an Ice Mine costs 10 t of Concrete");
         int batches = (int)Math.Ceiling(creteNeeded / (double)crete.OutputAmount);
 
         SetStock(earth, ColonyNeeds.WaterId, 0);
         SetStock(earth, SpaceCrete, 0);
-        // Every input but water, enough for the Space-Crete and the mine.
+        // Every input but water, enough for the Concrete and the mine.
         foreach (var (id, amount) in crete.ResourceCosts.Where(kv => kv.Key != ColonyNeeds.WaterId))
             SetStock(earth, id, Stock(earth, id) + amount * batches);
         foreach (var (id, amount) in mine.ResourceCosts.Where(kv => kv.Key != SpaceCrete))
@@ -182,11 +182,11 @@ public class EarthWaterTests
             ColonyPowerProcessor.Recalc(earth);
             processor.ProcessEntity(earth, 0);
         }
-        TestContext.Out.WriteLine($"Day {day}: Space-Crete batches {creteJob.NumberCompleted}/{batches}, " +
-                                  $"mine still needs {mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete)} Space-Crete, water {Stock(earth, ColonyNeeds.WaterId)}");
+        TestContext.Out.WriteLine($"Day {day}: Concrete batches {creteJob.NumberCompleted}/{batches}, " +
+                                  $"mine still needs {mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete)} Concrete, water {Stock(earth, ColonyNeeds.WaterId)}");
 
-        Assert.That(creteJob.NumberCompleted, Is.EqualTo(batches), "the refinery made every batch of Space-Crete");
-        Assert.That(mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete), Is.EqualTo(0), "the Ice Mine drew all its Space-Crete");
+        Assert.That(creteJob.NumberCompleted, Is.EqualTo(batches), "the refinery made every batch of Concrete");
+        Assert.That(mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete), Is.EqualTo(0), "the Ice Mine drew all its Concrete");
         Assert.That(mineJob.Status, Is.Not.EqualTo(IndustryJobStatus.MissingResources));
         Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThan(0), "Earth is not left dry");
     }

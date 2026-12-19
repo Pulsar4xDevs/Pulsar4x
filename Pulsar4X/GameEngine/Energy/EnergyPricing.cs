@@ -6,6 +6,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -77,9 +78,9 @@ namespace Pulsar4X.Energy
         /// </summary>
         public static MoveCostShip ReferenceHauler => new()
         {
-            DryMass_kg = 51913, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks
-            FuelMass_kg = 2393601,
-            FuelType = "methalox",
+            DryMass_kg = 52173, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports
+            FuelMass_kg = 1639000, // 2,000 m³ of tanks at methalox 819.5 kg/m³ (2,393,601 at the old 1196.8)
+            FuelType = CoreIds.Methalox,
             ExhaustVelocity = 3615,
             FuelBurnRate = 600,
             ThrustInNewtons = 2169000,
@@ -94,8 +95,8 @@ namespace Pulsar4X.Energy
             EnergyStored = 0,
             EnergyStoreMax = 3000000 + ReferenceReactor_kW,
             EnergyOutputMax = ReferenceReactor_kW,
-            // Crew plan phase 4: 17 aboard at 1 kW each, must-run: 16 crew (Capacity = min(16 required, 10 + 6 berths)) + the captain.
-            LifeSupport_kW = 17,
+            // Crew plan phase 4: aboard at 1 kW each, must-run: 12 crew (the crew sanity pass cut the parts' crew from 16) + the captain.
+            LifeSupport_kW = 13,
             // Energy phase 6: the steam turbine makes electricity at 30% of its core heat and
             // burns heat / 40e9 kg/s of fissile fuel, so 1 / (0.3 × 40e9) kg per kJ at any size.
             ReactorOutputMax = ReferenceReactor_kW,

@@ -194,6 +194,64 @@ namespace Pulsar4X.Engine
 
         #endregion
 
+        #region Damage
+
+        /// <summary>
+        /// The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".
+        /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "damagesim3d" when that plugin is present, else "simple".
+        /// "sandsim" (a game saved while SandSim was offered; it is removed) is read as the default (<see cref="Pulsar4X.Damage.DamageEngineRegistry.ShipEngineId"/>).
+        /// </summary>
+        public string DamageEngineId { get; set; } = Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId;
+
+        /// <summary>
+        /// Threads the damage engine may use on one hit: 0 (the default) is Auto, which uses this machine's auto-tuned
+        /// value (<see cref="Pulsar4X.Damage.DamageService.MachineProfile"/>) or else 1; 1..N
+        /// (N = <see cref="Environment.ProcessorCount"/>) asks for that many. <see cref="EnforceSingleThread"/> forces 1.
+        /// See <see cref="Pulsar4X.Damage.DamageService.ResolveEffectiveThreads"/>.
+        /// </summary>
+        public int DamageEngineThreads { get; set; } = 0;
+
+        /// <summary>
+        /// How many different ships' hits the damage engine may resolve at once in one step: 0 (the default) is Auto, which
+        /// uses this machine's auto-tuned value or else half the processors (1 to 6); 1..N asks for that many.
+        /// <see cref="EnforceSingleThread"/> forces 1. The result does not depend on it, only the wall time does.
+        /// See <see cref="Pulsar4X.Damage.DamageService.ResolveConcurrentShips"/>.
+        /// </summary>
+        public int MaxConcurrentShipResolves { get; set; } = 0;
+
+        /// <summary>Options handed to the damage engine when it is created. Keys are engine specific.</summary>
+        public Dictionary<string, string> DamageEngineOptions { get; set; } = new();
+
+        /// <summary>
+        /// When true, a fight no player faction can see (no player owns either side and no player has a sensor contact
+        /// on either) uses the "simple" engine whatever <see cref="DamageEngineId"/> is. Judged by game state, never by
+        /// the UI camera. Hidden: not in the settings window (the simple engine is a fast path, not a player choice).
+        /// </summary>
+        public bool UseSimpleForOutOfViewNpcCombat { get; set; } = false;
+
+        /// <summary>
+        /// The detailed engine's budget for one step: at most this many queued hits (one weapon's hits on one ship) go to
+        /// <see cref="DamageEngineId"/> in one <see cref="Pulsar4X.Damage.DamageQueue.ResolveAll"/>; the rest use the "simple" engine.
+        /// Hits with a player's ship on either side are served first, then those a player sees, then the rest, each in queue
+        /// order (<see cref="Pulsar4X.Damage.DamageService.ResolveQueued"/>). 0 or less is no budget. Counted in hits, not wall
+        /// time, so the outcome does not depend on the machine. Hidden: not in the settings window.
+        /// </summary>
+        public int DetailedDamageHitsPerStep { get; set; } = DefaultDetailedDamageHitsPerStep;
+
+        /// <summary>
+        /// About 3 s of DamageSim3D with gas and fire on a warship (about 60 ms a hit, docs/plans/all-in-3d.md phase G), on one thread.
+        /// </summary>
+        public const int DefaultDetailedDamageHitsPerStep = 48;
+
+        /// <summary>
+        /// When true (the default), every fight runs the damage engine with its gas and fire simulation as
+        /// <see cref="DamageEngineOptions"/> configure it (DamageSim3D's "ds3d.gas" is on unless set). When false, a fight in
+        /// which no player faction owns either ship runs it with gas and fire off. See <see cref="Pulsar4X.Damage.DamageService.GasOffFor"/>.
+        /// </summary>
+        public bool GasAndFireInNpcOnlyCombat { get; set; } = true;
+
+        #endregion
+
         /// <summary>How much history and event log a long game keeps (backlog item 10).</summary>
         public DataRetentionSettings Retention { get; set; } = new DataRetentionSettings();
 

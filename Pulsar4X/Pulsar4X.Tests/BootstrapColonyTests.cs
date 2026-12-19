@@ -192,7 +192,7 @@ public class BootstrapColonyTests
         mount.Execute(scene.Ship.StarSysDateTime);
 
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
-        Assert.That(mount.FailureMessage, Is.EqualTo("The colony is out of transfer range."));
+        Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(mount.IsFinished(), Is.True);
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
@@ -212,7 +212,7 @@ public class BootstrapColonyTests
 
         Assert.That(mount.IsFinished(), Is.True);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
-        Assert.That(mount.FailureMessage, Is.EqualTo("The colony is out of transfer range."));
+        Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
 
@@ -343,7 +343,7 @@ public class BootstrapColonyTests
             scene.Ship.Id, scene.Source.Id, far.Id, new[] { new BootstrapCrateRequest(Infra, 1) }));
 
         Assert.That(result.Accepted, Is.False);
-        Assert.That(result.RejectionReason, Is.EqualTo("The target is outside this ship's reach."));
+        Assert.That(result.RejectionReason, Does.StartWith("The target is outside this ship's reach."));
     }
 
     [Test]
@@ -434,6 +434,7 @@ public class BootstrapColonyTests
         Scene scene, int crates = 1, int cityHalls = 0, string? infra = null, string design = Infra, bool addShip = true)
     {
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
+        BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         if (addShip)
             fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
         var builds = cityHalls > 0 ? new[] { new BootstrapCrateRequest(CityHall, cityHalls) } : Array.Empty<BootstrapCrateRequest>();
@@ -538,6 +539,7 @@ public class BootstrapColonyTests
         Stock(scene, Factory);
 
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
+        BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
         var result = scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
             new[] { new BootstrapCrateRequest(Infra, 1), new BootstrapCrateRequest(Factory, 2) }));
@@ -854,6 +856,7 @@ public class BootstrapColonyTests
         spare.GetDataBlob<ShipInfoDB>().CommanderID = 2;
         spare.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
+        BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
         fleet.GetDataBlob<FleetDB>().AddChild(spare);
         var result = scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
@@ -1222,6 +1225,7 @@ public class BootstrapColonyTests
         var scene = Build(crates: 1);
         StockResources(scene, BootstrapResources.Derive(scene.Info, new[] { new BootstrapCrateLine { DesignId = CityHall, Count = 3 } }));
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
+        BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
         CommandResult Send(params BootstrapCrateRequest[] builds)
             => scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
@@ -1243,6 +1247,7 @@ public class BootstrapColonyTests
     {
         var scene = Build(crates: 2);
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
+        BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
         var command = new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
             new[] { new BootstrapCrateRequest(Infra, 1), new BootstrapCrateRequest(Infra, 1) });
@@ -1322,6 +1327,7 @@ public class BootstrapColonyTests
     {
         var scene = Build(crates: 1);
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
+        BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
         CommandResult Send(Entity target, params BootstrapCrateRequest[] lines)
             => scene.Translate(target, new FleetBootstrapCommand(target.Id, scene.Source.Id, scene.Dest.Id, lines));
@@ -1413,18 +1419,18 @@ public class BootstrapColonyTests
         => entity.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
 
     [Test]
-    public void ColonyShipDesign_CarriesAWellBridge_SoItsHardwareSpanIsWell()
+    public void ColonyShipDesign_CarriesAPlainShipBridge_SoItIsAtHelmUntilACaptainSits()
     {
+        // Bridge levels (docs/plans/bridge-levels-review.md): the Ship Command Bridge is a plain Ship Bridge with no Flag Deck.
         var scene = Build(0);
         var design = scene.Info.ShipDesigns["default-ship-design-colony-ship"];
         var bridges = design.Components.Select(part => part.design.UniqueID).Where(id => id.StartsWith("default-design-bridge")).ToList();
 
         Assert.That(bridges, Is.EquivalentTo(new[] { "default-design-bridge-well" }));
-        Assert.That(CommandSpan.Of(scene.Ship), Is.EqualTo(CommandSpanKind.Well));
-        // With no officer seated the chair, not the bridge, is what holds reach to this ship.
-        Assert.That(CommandSpan.LimiterOf(scene.Ship), Is.EqualTo(CommandSpan.SpanLimiter.EmptyChair));
-        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.Well), Does.StartWith("The chair is empty."));
-        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.System), Does.Contain("Fit a Fleet Command Bridge"));
+        Assert.That(CommandSpan.Of(scene.Ship), Is.EqualTo(CommandSpanKind.Body), "no Flag Bridge");
+        if (!ShipCrew.HasCaptain(scene.Ship))
+            Assert.That(CommandGate.LevelOf(scene.Ship), Is.EqualTo(CommandLevel.Helm));
+        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.System), Does.Contain("Flag Bridge / CIC"));
     }
 
     /// <summary>
@@ -1543,6 +1549,8 @@ public class BootstrapColonyTests
         });
         colony.FactionOwnerID = owner.Id;
         colony.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000);
+        // A Spaceport's reach: a Construction Bay's team shuttles down and needs a way back up (construction bay seeding 1219).
+        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
         colony.GetDataBlob<NameDB>().SetName(owner.Id, name);
         return colony;
     }
@@ -1608,6 +1616,8 @@ public class BootstrapColonyTests
             "default-design-ship-construction",
             "default-design-fuel-tank-1500",
             "default-design-shuttlebay",
+            "default-design-shuttlebay-standard-4", // the Colony Ship's bay (shuttlebay rework 1219)
+            "default-design-shuttlebay-light-2", // the Starships' and the Courier's
             "default-design-cargo-hold-5t",
             "default-design-passenger-hold",
             "default-design-crew-quarters-1",

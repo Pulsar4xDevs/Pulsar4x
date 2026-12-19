@@ -171,7 +171,8 @@ namespace Pulsar4X.Tests
         }
 
         /// <summary>Newtonian MoveTo does not need a warp drive, so a hull with thrust, a reactor,
-        /// and a battery is a valid design. Dropping the engine is still invalid.</summary>
+        /// and a battery is a valid design. Dropping every engine leaves a satellite or station, also valid;
+        /// dropping the reactor is invalid.</summary>
         [Test]
         public void SaveShipDesign_accepts_a_newtonian_design_with_no_warp_drive()
         {
@@ -209,17 +210,29 @@ namespace Pulsar4X.Tests
             Assert.That(design.TryGetComponentsByAttribute<WarpDriveAtb>(out _), Is.False);
             Assert.That(design.TryGetComponentsByAttribute<NewtonionThrustAtb>(out _), Is.True);
 
-            var noThrust = _server.SubmitCommand(session, new SaveShipDesignCommand(
-                session.FactionId, null, "No Thrust",
+            var noEngines = _server.SubmitCommand(session, new SaveShipDesignCommand(
+                session.FactionId, null, "No Engines",
                 new[]
                 {
                     new ShipComponentCount(reactorId, 1),
                     new ShipComponentCount(batteryId, 1),
                 },
                 armorId, 1, IsObsolete: false));
-            Assert.That(noThrust.Accepted, Is.True, noThrust.RejectionReason);
-            Assert.That(info.ShipDesigns.Values.Single(d => d.Name == "No Thrust").IsValid, Is.False,
-                "thrust is still required");
+            Assert.That(noEngines.Accepted, Is.True, noEngines.RejectionReason);
+            Assert.That(info.ShipDesigns.Values.Single(d => d.Name == "No Engines").IsValid, Is.True,
+                "a design with no engines is a satellite or station");
+
+            var noPower = _server.SubmitCommand(session, new SaveShipDesignCommand(
+                session.FactionId, null, "No Power",
+                new[]
+                {
+                    new ShipComponentCount(engineId, 1),
+                    new ShipComponentCount(batteryId, 1),
+                },
+                armorId, 1, IsObsolete: false));
+            Assert.That(noPower.Accepted, Is.True, noPower.RejectionReason);
+            Assert.That(info.ShipDesigns.Values.Single(d => d.Name == "No Power").IsValid, Is.False,
+                "energy generation is still required");
         }
 
         [TestCase(1, 100, 20, false, true, false)]
@@ -331,8 +344,8 @@ namespace Pulsar4X.Tests
 
             received.Clear();
             var invalid = _server.SubmitCommand(session, new SaveShipDesignCommand(
-                session.FactionId, design.UniqueID, "No Thrust Yard Hull",
-                parts.Skip(1).ToArray(), armorId, 1, false));
+                session.FactionId, design.UniqueID, "No Power Yard Hull",
+                new[] { parts[0], parts[2] }, armorId, 1, false));
             Assert.That(invalid.Accepted, Is.True, invalid.RejectionReason);
             pushed = received.LastOrDefault(e => e.Entity?.Id == colony.Id)?.Entity;
             Assert.That(pushed, Is.Not.Null);

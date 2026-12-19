@@ -39,6 +39,14 @@ namespace Pulsar4X.Client
         }
     }
 
+    /// <summary>A do-nothing helper for the toolbar's Fire Control button: it opens the ship window's Fire Control tab.</summary>
+    public class FireControlBlankMenuHelper : UniquePulsarGuiWindow<FireControlBlankMenuHelper>
+    {
+        internal override void Display()
+        {
+        }
+    }
+
     //has all initialization rutines for common entity management related UI windows, also has a function that checks if a window can be opened for a given EntityState
     public static class EntityUIWindows
     {
@@ -72,8 +80,8 @@ namespace Pulsar4X.Client
                 return snapshot.HasView<WarpAbilityView>();
             if (T == typeof(ChangeCurrentOrbitWindow) || T == typeof(NavWindow))
                 return snapshot.HasView<ThrustView>();
-            if (T == typeof(FireControl))
-                return snapshot.HasView<FireControlView>();
+            if (T == typeof(FireControlBlankMenuHelper))
+                return snapshot.HasView<FireControlView>() && entityState.BodyType == UserOrbitSettings.OrbitBodyType.Ship;
             if (T == typeof(CreateTransferWindow))
                 return snapshot.HasView<CargoStorageView>();
             if (T == typeof(OrdersListWindow))
@@ -132,12 +140,16 @@ namespace Pulsar4X.Client
                     ChangeCurrentOrbitWindow.GetInstance(_entityState).ToggleActive();
                     _state.ActiveWindow = ChangeCurrentOrbitWindow.GetInstance(_entityState);
                 }
-                //Menu is fire control menu
-                else if (T == typeof(FireControl))
+                //Fire control is a tab of the ship window
+                else if (T == typeof(FireControlBlankMenuHelper))
                 {
-                    var instance = FireControl.GetInstance(_entityState);
-                    instance.ToggleActive();
-                    _state.ActiveWindow = instance;
+                    var fleetWindow = FleetWindow.GetInstance();
+                    fleetWindow.ShowFireControl(_entityState.Id);
+                    _state.ActiveWindow = fleetWindow;
+                    if (managesUIPopUps)
+                    {
+                        ImGui.CloseCurrentPopup();
+                    }
                 }
                 //Menu is rename menu
                 else if (T == typeof(RenameWindow))
@@ -188,10 +200,6 @@ namespace Pulsar4X.Client
             else if (T == typeof(ChangeCurrentOrbitWindow))
             {
                 return ChangeCurrentOrbitWindow.GetInstance(_entityState).GetActive();
-            }
-            else if (T == typeof(FireControl))
-            {
-                return FireControl.GetInstance(_entityState).GetActive();
             }
             else if (T == typeof(NavWindow))
             {

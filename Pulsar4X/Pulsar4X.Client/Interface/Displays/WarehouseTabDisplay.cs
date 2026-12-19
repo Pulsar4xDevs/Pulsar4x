@@ -163,6 +163,8 @@ public static class WarehouseTabDisplay
             state = edit with { MaxAllowedMin = row.MaxAllowedMin, CanRecycle = row.IsRecyclable, MassPerUnitKg = row.MassPerUnitKg };
 
         bool moved = WarehouseRangeSlider.Draw(row.CargoId, ref state);
+        if (TutorialHighlight.On)
+            TutorialHighlight.Item("warehouse-slider:" + row.CargoId);
         if (moved)
             _edits[row.CargoId] = state;
 

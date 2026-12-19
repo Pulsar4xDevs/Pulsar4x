@@ -70,7 +70,7 @@ public class CrewBerthTests
     [TestCase(0, 1, 2)]
     public void Bridges_GiveOfficerSlots_NotCrewBunks(int span, int console, int slots)
     {
-        var bridge = Design("ship-command", ("Command Span", span), ("Console Space", console));
+        var bridge = Design("ship-command", ("Flag Deck", span), ("Console Space", console));
         Assert.That(ShipCrew.SlotsPer(bridge), Is.EqualTo(slots), "officer slots: half the console space, at least 2");
         Assert.That(ShipCrew.BerthsPer(bridge), Is.Zero, "a bridge sleeps no crew");
         Assert.That(bridge.HasAttribute<OfficerSlotsAtb>(), Is.True);
@@ -81,7 +81,7 @@ public class CrewBerthTests
     public void OldSavedBridge_WithCrewQuarters_IsReadAsOfficerSlots()
     {
         // A bridge design saved before OfficerSlotsAtb carries CrewQuartersAtb: its berths are officer slots, not crew bunks.
-        var legacy = Design("ship-command", ("Command Span", 1), ("Console Space", 8));
+        var legacy = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
         legacy.AttributesByType.Remove(typeof(OfficerSlotsAtb));
         legacy.AttributesByType[typeof(CrewQuartersAtb)] = new CrewQuartersAtb(4);
         Assert.That(ShipCrew.SlotsPer(legacy), Is.EqualTo(4));
@@ -92,7 +92,7 @@ public class CrewBerthTests
     public void Berths_SumEveryCopy_AndOtherPartsGiveNone()
     {
         var quarters = Design("crew-quarters", ("Berths", 10));
-        var bridge = Design("ship-command", ("Command Span", 1), ("Console Space", 8));
+        var bridge = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
         var bay = Design("ship-construction", ("Size", 1));
         var parts = new List<(ComponentDesign, int)> { (quarters, 3), (bridge, 1), (bay, 2) };
         Assert.That(ShipCrew.BerthsPer(bay), Is.EqualTo(0));
@@ -104,7 +104,7 @@ public class CrewBerthTests
     [Test]
     public void Designer_WarnsWhenBerthsAreShort_AndNotOtherwise()
     {
-        var bridge = Design("ship-command", ("Command Span", 1), ("Console Space", 8));
+        var bridge = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
         var bay = Design("ship-construction", ("Size", 1));
         var quarters = Design("crew-quarters", ("Berths", 10));
         var shortParts = new List<(ComponentDesign, int)> { (bridge, 1), (bay, 1) };
@@ -120,7 +120,7 @@ public class CrewBerthTests
     [Test]
     public void ShipDesign_CarriesItsBerths()
     {
-        var bridge = Design("ship-command", ("Command Span", 0), ("Console Space", 5));
+        var bridge = Design("ship-command", ("Flag Deck", 0), ("Console Space", 5));
         var quarters = Design("crew-quarters", ("Berths", 10));
         Data.Unlock("plastic");
         Data.Unlock("plastic-armor");
@@ -190,18 +190,19 @@ public class CrewBerthTests
         if (scenario.EndsWith("WarpTechStart"))
         {
             Assert.That(stock.Keys, Does.Contain("Crust Surveyor").And.Contain("Prospector"), "the NPC factions' designs");
-            // The crew plan table (crew, crew bunks, officer slots): bunks equal the part crew, slots 2 / 4 / 6.
-            Assert.That(stock["Cargo Courier"], Is.EqualTo((14, 14, 2)));
-            Assert.That(stock["Freighter"], Is.EqualTo((24, 24, 4)));
-            Assert.That(stock["Colony Ship"], Is.EqualTo((43, 45, 4)), "two spare bunks");
-            Assert.That(stock["Tanker"], Is.EqualTo((21, 21, 4)));
-            Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((28, 28, 4)));
-            Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((51, 51, 6)));
-            Assert.That(stock["Starship"], Is.EqualTo((6, 7, 4)));
-            Assert.That(stock["Surveyor"], Is.EqualTo((36, 36, 6)));
-            Assert.That(stock["Miner"], Is.EqualTo((16, 16, 6)));
-            Assert.That(stock["Crust Surveyor"], Is.EqualTo((17, 17, 4)));
-            Assert.That(stock["Prospector"], Is.EqualTo((15, 15, 4)));
+            // The crew plan table (crew, crew bunks, officer slots), slots 2 / 4 / 6. Since the crew sanity pass (f10d8e1ea: reactors,
+            // warp drives and sensors need fewer crew) the quarters sized to the old part crew leave spare bunks.
+            Assert.That(stock["Cargo Courier"], Is.EqualTo((8, 14, 2)));
+            Assert.That(stock["Freighter"], Is.EqualTo((18, 24, 4)));
+            Assert.That(stock["Colony Ship"], Is.EqualTo((37, 45, 4)));
+            Assert.That(stock["Tanker"], Is.EqualTo((15, 21, 4)));
+            Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((16, 28, 4)));
+            Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((39, 51, 6)));
+            Assert.That(stock["Starship"], Is.EqualTo((7, 7, 4)));
+            Assert.That(stock["Surveyor"], Is.EqualTo((33, 36, 6)));
+            Assert.That(stock["Miner"], Is.EqualTo((12, 16, 6)));
+            Assert.That(stock["Crust Surveyor"], Is.EqualTo((14, 17, 4)));
+            Assert.That(stock["Prospector"], Is.EqualTo((12, 15, 4)));
             Assert.That(stock["Sensor Sat"], Is.EqualTo((0, 0, 0)), "automated: no bridge");
         }
         else

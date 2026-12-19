@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -22,7 +23,7 @@ namespace Pulsar4X.Energy
         public const double DefaultGridEfficiency = 0.92;
 
         [JsonProperty]
-        public string EnergyTypeID { get; internal set; } = "electricity";
+        public string EnergyTypeID { get; internal set; } = CoreIds.Electricity;
 
         [JsonProperty]
         public double GridEfficiency { get; internal set; } = DefaultGridEfficiency;

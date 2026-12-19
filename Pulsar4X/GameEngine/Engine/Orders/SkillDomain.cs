@@ -33,6 +33,7 @@ public static class SkillDomains
         {
             return type is GoalType.MoveTo or GoalType.ServeyBodies or GoalType.ScanAnomalies
                 or GoalType.FleetTrade or GoalType.FleetFreighter or GoalType.FleetMoveGoods or GoalType.FleetBootstrap
+                or GoalType.FleetHubAndSpoke
                 ? SkillDomain.Command
                 : null;
         }

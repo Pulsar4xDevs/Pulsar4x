@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pulsar4X.Api\Pulsar4X.Api.csproj" />
+    <ProjectReference Include="..\Pulsar4X.Damage.Abstractions\Pulsar4X.Damage.Abstractions.csproj" />
   </ItemGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DefineConstants>DEBUG</DefineConstants>
@@ -31,4 +32,5 @@
   </ItemGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/DamageSim3DCore.props" />
 </Project>

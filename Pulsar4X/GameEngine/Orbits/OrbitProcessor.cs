@@ -83,6 +83,8 @@ namespace Pulsar4X.Orbits
                 if (!skip[i] && orbits[i].OwningEntity is not null)
                     MoveStateProcessor.ProcessForType(orbits[i], toDate, trueAnomalies[i]);
             }
+            // Colonies turn with their bodies (map-zoom item 9).
+            Pulsar4X.Colonies.ColonySites.RefreshAll(manager, toDate);
             return orbits.Count;
         }
 

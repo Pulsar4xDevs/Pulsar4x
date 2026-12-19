@@ -324,11 +324,11 @@ public class CrewRulesPhase1Tests
         var sat = _game.Systems.SelectMany(x => x.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .First(x => x.FactionOwnerID == _player.Id && x.GetDataBlob<ShipInfoDB>().Design.Name == "Sensor Sat");
         Assert.That(CommandSpan.Describe(sat), Is.EqualTo(CrewText.AutomatedSpan));
-        Assert.That(CommandSpan.LimiterOf(sat), Is.EqualTo(CommandSpan.SpanLimiter.None));
+        Assert.That(CommandGate.StateOf(sat).Limit, Is.Empty);
         Assert.That(CommandSpan.Fix(sat, CommandSpanKind.Well), Is.EqualTo(CrewText.AutomatedSpan));
         Assert.That(CommandSpan.Fix(sat, CommandSpanKind.System), Is.EqualTo(CrewText.AutomatedSpan));
         Assert.That(CommandSpan.Fix(sat, CommandSpanKind.Body), Is.Null, "nothing wider is wanted");
-        Assert.That(CrewText.AutomatedSpan, Does.Contain("Automated").And.Contain("no bridge").And.Contain("follows its fleet"));
+        Assert.That(CrewText.AutomatedSpan, Does.Contain("Automated").And.Contain("no Ship Bridge").And.Contain("follows a Flag Bridge's fleet"));
 
         // The projected ship carries the same lines; none mention a bridge to fit, a chair or a captain.
         var projector = new GameProjector(_game);
@@ -342,9 +342,9 @@ public class CrewRulesPhase1Tests
         }
         Assert.That(BootstrapPicker.CheckShip(snap), Is.EqualTo(CrewText.AutomatedNoOrders), "never 'no captain'");
 
-        // A bridged ship keeps the bridge / chair wording.
+        // A bridged ship keeps the chair wording.
         var starship = Spawn("default-ship-design-starship", "Rules Span Starship");
-        Assert.That(CommandSpan.Describe(starship), Does.Contain("bridge").And.Not.Contain("Automated"));
+        Assert.That(CommandSpan.Describe(starship), Does.Contain("chair").Or.Contain("captain").And.Not.Contain("Automated"));
         Assert.That(CommandSpan.Fix(starship, CommandSpanKind.System), Does.Not.Contain("Automated"));
     }
 }

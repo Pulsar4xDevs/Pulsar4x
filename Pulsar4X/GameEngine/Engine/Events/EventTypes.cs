@@ -134,5 +134,44 @@ namespace Pulsar4X.Events
         /// <summary>An obsolete component or ship design nothing used any more was deleted (<see cref="Pulsar4X.Industry.ObsoleteDesigns.RemoveUnused"/>).</summary>
         ObsoleteDesignRemoved,
         #endregion
+
+        #region Doom asteroid (appended so saved ordinals stay put)
+        /// <summary>A survey or scan found the alien device in a doom asteroid, or weapons destroyed it (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidScan"/>).</summary>
+        AlienTechDiscovered,
+        /// <summary>A doom asteroid (or a piece of one) was deflected and will not hit its target.</summary>
+        DoomAsteroidAverted,
+        /// <summary>A doom asteroid hit its target (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidProcessor"/>).</summary>
+        DoomAsteroidImpact,
+        /// <summary>A faction first saw a doom asteroid (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidComms.Detected"/>).</summary>
+        DoomAsteroidDetected,
+        #endregion
+
+        #region Contacts and point defence (appended so saved ordinals stay put)
+        /// <summary>A faction gained a sensor contact on a ship, missile or other entity it did not see before, or saw again after a while (<see cref="Pulsar4X.Engine.Sensors.SystemSensorContacts.AddContact"/>).</summary>
+        ContactGained,
+        /// <summary>Point defence or an interceptor shot down missiles (<see cref="Pulsar4X.Weapons.PointDefenceProcessor"/>, <see cref="Pulsar4X.Weapons.DamageMissileImpactSink"/>).</summary>
+        MissileShotDown,
+        #endregion
+
+        #region Splitting doom asteroid (appended so saved ordinals stay put)
+        /// <summary>A doom asteroid or one of its pieces split into tracked pieces and a debris cloud (<see cref="Pulsar4X.DoomAsteroid.DoomSplit"/>).</summary>
+        DoomAsteroidSplit,
+        /// <summary>A doom asteroid's debris cloud passed its target, with a capped meteor shower if any of it fell (<see cref="Pulsar4X.DoomAsteroid.DebrisCloudProcessor"/>).</summary>
+        DoomMeteorShower,
+        #endregion
+
+        #region Wrecks and salvage (appended so saved ordinals stay put)
+        /// <summary>A ship was wrecked: it left a wreck, and maybe lifeboats (<see cref="Pulsar4X.Salvage.Wrecks.WreckAndDestroy"/>).</summary>
+        ShipWrecked,
+        /// <summary>A wreck broke up: shot to pieces, decayed or stripped bare (<see cref="Pulsar4X.Salvage.Wrecks"/>).</summary>
+        WreckBrokenUp,
+        /// <summary>Salvage work: parts and materials recovered, a hull claimed, crew rescued or taken prisoner, a part studied (<see cref="Pulsar4X.Salvage.SalvageOps"/>).</summary>
+        SalvageReport,
+        #endregion
+
+        #region Thrumbrood (appended so saved ordinals stay put)
+        /// <summary>The Thrumbrood learned to grow a jump organ or a reactor organ from a part they ate (<see cref="Pulsar4X.Thrumbrood.ThrumbroodProcessor"/>).</summary>
+        ThrumbroodHarvest,
+        #endregion
     }
 }

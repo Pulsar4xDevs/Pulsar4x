@@ -6,6 +6,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
+using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Sensors
 {
@@ -15,6 +16,18 @@ namespace Pulsar4X.Sensors
         public void TriggerProcess(Entity entity, DateTime atDateTime)
         {
             ProcessEntity(entity, atDateTime);
+        }
+
+        /// <summary>
+        /// Queues the entity's next scan now unless one is queued: a ship built or refitted, a colony that installs a
+        /// sensor, or a ship that moved to another system (whose old queue dropped it). Each scan queues the next.
+        /// Missiles do not scan yet: a seeker's scan is the missile guidance plan (docs/plans/sensor-rework.md).
+        /// </summary>
+        internal static void QueueScan(Entity entity)
+        {
+            if (entity.Manager == null || entity.HasDataBlob<MissileGuidanceDB>())
+                return;
+            entity.Manager.ManagerSubpulses.AddEntityInteruptOnce(nameof(SensorScan), entity);
         }
         //TODO: ReWrite this, instead of each component trying to do a scan,
         //multiple components should mix together to form a single suite and the ship itself should scan.
@@ -32,14 +45,30 @@ namespace Pulsar4X.Sensors
             
             if( entity.TryGetDataBlob<SensorAbilityDB>(out var sensorAbility))
             {
+                // Missiles are left to MissileContacts, which looks for them every second: a scan minutes apart would
+                // add and drop them out of step with it.
                 var detectableEntitys = manager.GetAllEntitiesWithDataBlob<SensorProfileDB>();
+                detectableEntitys.RemoveAll(e => e.HasDataBlob<ProjectileInfoDB>());
                 sensorAbility.CurrentContacts = new List<(Entity, SensorReturnValues)>();
+                double nextScanS = double.MaxValue;
                 for(int i = 0; i < sensorAbility.InstanceStates.Count; i++)
                 {
                     var sensorAbl = sensorAbility.InstanceStates[i];
                     var sensorAtb = sensorAbility.InstanceAtributes[i];
                     var sensorMgr = manager.GetSensorContacts(entity.FactionOwnerID);
-                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true);
+                    // An active sensor's torch is on while its component is enabled and working (turning the component
+                    // off is emission control): it lights targets for this scan and is heard by everyone else.
+                    bool torchOn = false;
+                    if (sensorAtb.IsActive)
+                    {
+                        var instance = sensorAbl.ComponentInstance;
+                        torchOn = instance.IsEnabled && instance.IsWorking;
+                        if (torchOn)
+                            SensorTools.SetTorch(entity, instance.UniqueID, sensorAtb.RecevingWaveformCapabilty, sensorAtb.TorchPower_W, sensorAtb.BeamSolidAngle_sr);
+                        else
+                            SensorTools.ClearTorch(entity, instance.UniqueID);
+                    }
+                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true, torchOn, entity);
                     
                     SensorInfoDB sensorInfo;
                     for (int j = 0; j < detections.Length; j++)
@@ -47,7 +76,7 @@ namespace Pulsar4X.Sensors
                         var detectionValues = detections[j];
                         var detectableEntity = detectableEntitys[j];
                         sensorAbility.CurrentContacts.Add((detectableEntity, detectionValues));
-                        if (detectionValues.SignalStrength_kW > 0.0)
+                        if (detectionValues.SignalStrength_W > 0.0)
                         {
                             
                             if (sensorAtb.IsEnergyGen)//if solar array not sensor
@@ -67,8 +96,8 @@ namespace Pulsar4X.Sensors
                                 if (sensorInfo.HighestDetectionQuality.SignalQuality < detectionValues.SignalQuality)
                                     sensorInfo.HighestDetectionQuality.SignalQuality = detectionValues.SignalQuality;
 
-                                if (sensorInfo.HighestDetectionQuality.SignalStrength_kW < detectionValues.SignalStrength_kW)
-                                    sensorInfo.HighestDetectionQuality.SignalStrength_kW = detectionValues.SignalStrength_kW;
+                                if (sensorInfo.HighestDetectionQuality.SignalStrength_W < detectionValues.SignalStrength_W)
+                                    sensorInfo.HighestDetectionQuality.SignalStrength_W = detectionValues.SignalStrength_W;
                                 SensorEntityFactory.UpdateSensorContact(faction, sensorInfo);
                             }
                             else
@@ -87,8 +116,14 @@ namespace Pulsar4X.Sensors
                         }
                     }
 
-                    manager.ManagerSubpulses.AddEntityInterupt(atDateTime + TimeSpan.FromSeconds(sensorAtb.ScanTime), this.TypeName, entity);
+                    nextScanS = Math.Min(nextScanS, sensorAtb.ScanTime);
                 }
+
+                // One rescan for the whole entity: this pass already scanned every sensor. Queuing one per sensor
+                // made each rescan queue as many again, so a ship with two sensors doubled its scans every scan time.
+                // A scan run from outside the queue (the new game's first pass, a test) leaves a queued one in place.
+                if (sensorAbility.InstanceStates.Count > 0 && !manager.ManagerSubpulses.HasEntityInterupt(this.TypeName, entity))
+                    manager.ManagerSubpulses.AddEntityInterupt(atDateTime + TimeSpan.FromSeconds(nextScanS), this.TypeName, entity);
             }
         }
     }

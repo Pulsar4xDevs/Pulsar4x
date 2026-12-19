@@ -201,14 +201,31 @@ namespace Pulsar4X.Engine.Api
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.WarpMovingDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonMoveDB>())
-                if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
+                if (RefreshesFor(mover, sub.FactionId)) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             // Low-thrust spirals re-set their orbit every tick and project as Newtonian thrust.
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
-                if (beam.FactionOwnerID == sub.FactionId) PushEntityRefresh(beam, sub.FactionId);
+                if (RefreshesFor(beam, sub.FactionId)) PushEntityRefresh(beam, sub.FactionId);
+            foreach (var salvo in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.KineticSalvoDB>())
+                if (RefreshesFor(salvo, sub.FactionId)) PushEntityRefresh(salvo, sub.FactionId);
+        }
+
+        /// <summary>
+        /// Whether a mover is re-pushed to <paramref name="factionId"/> each clock advance: its own entities, and
+        /// ordnance in flight the faction can see (<see cref="EntityManager.IsEntityVisibleToFaction"/>): missiles it holds
+        /// a sensor contact on, and kinetic salvos and beams fired at it or by a ship it sees.
+        /// </summary>
+        static bool RefreshesFor(Entity mover, int factionId)
+        {
+            if (mover.FactionOwnerID == factionId)
+                return true;
+            bool ordnance = mover.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
+                || mover.HasDataBlob<Pulsar4X.Weapons.KineticSalvoDB>()
+                || mover.HasDataBlob<Pulsar4X.Weapons.BeamInfoDB>();
+            return ordnance && mover.Manager != null && mover.Manager.IsEntityVisibleToFaction(mover, factionId);
         }
 
         // ----- time -----
@@ -256,6 +273,10 @@ namespace Pulsar4X.Engine.Api
         private void OnGlobalDateChanged()
         {
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime());
+            // A ship whose damage engine state goes on with game time (a fire aboard, a hull venting) is brought up to now
+            // before its faction's ships are pushed (DamageService.BringUpToDate).
+            foreach (int factionId in SnapshotSubscriptions().Select(s => s.FactionId).Distinct())
+                _game.Damage.BringUpToDate(factionId);
             foreach (var sub in SnapshotSubscriptions())
             {
                 sub.Send(time);
@@ -270,6 +291,10 @@ namespace Pulsar4X.Engine.Api
                 if (commanders != null)
                     sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
                 sub.Send(StancesEnvelope(sub.FactionId));
+                // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
+                if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
+                    Pulsar4X.Comms.TutorialDirector.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                sub.Send(CommsEnvelope(sub.FactionId));
                 RefreshColonies(sub);
                 RefreshMovers(sub);
             }
@@ -311,14 +336,17 @@ namespace Pulsar4X.Engine.Api
                     if (mover.FactionOwnerID == sub.FactionId)
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonMoveDB>())
-                    if (mover.FactionOwnerID == sub.FactionId)
+                    if (RefreshesFor(mover, sub.FactionId))
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                     if (mover.FactionOwnerID == sub.FactionId)
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
-                    if (beam.FactionOwnerID == sub.FactionId)
+                    if (RefreshesFor(beam, sub.FactionId))
                         PushEntityRefresh(beam, sub.FactionId);
+                foreach (var salvo in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.KineticSalvoDB>())
+                    if (RefreshesFor(salvo, sub.FactionId))
+                        PushEntityRefresh(salvo, sub.FactionId);
                 // Energy generation/storage evolves through engine-scheduled interrupts with no
                 // message; re-push so the power display's plot stays current.
                 foreach (var generator in system.GetAllEntitiesWithDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>())
@@ -369,6 +397,15 @@ namespace Pulsar4X.Engine.Api
             if (colony.FactionOwnerID != session.FactionId)
                 return PriceIntelView.Locked(-1, "colony not found");
             return Pulsar4X.Logistics.PriceIntel.For(_game, colony);
+        }
+
+        public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
+        {
+            // Any ship the map shows: its hull outline is in the snapshot already.
+            if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
+                || !ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info) || info.Design == null)
+                return null;
+            return Pulsar4X.Damage.ShipMapModels.Of(info.Design, _game.StartingGameData);
         }
 
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
@@ -493,6 +530,12 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand)
                     PushFaction(session.FactionId);
 
+                // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
+                if (command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                    or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
+                    || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
+                    PushComms(session.FactionId);
+
                 if (command is SetFactionGrantCommand grant)
                 {
                     PushStances(session.FactionId);
@@ -563,6 +606,17 @@ namespace Pulsar4X.Engine.Api
                 if (research != null)
                     sub.Send(new GameEventEnvelope(GameEventType.ResearchChanged, Research: research));
             }
+        }
+
+        private GameEventEnvelope CommsEnvelope(int factionId)
+            => new(GameEventType.CommsChanged, Comms: _projector.ProjectComms(factionId));
+
+        private void PushComms(int factionId)
+        {
+            var evt = CommsEnvelope(factionId);
+            foreach (var sub in SnapshotSubscriptions())
+                if (sub.FactionId == factionId)
+                    sub.Send(evt);
         }
 
         private GameEventEnvelope StancesEnvelope(int factionId)
@@ -672,6 +726,7 @@ namespace Pulsar4X.Engine.Api
                 sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
 
             sink(StancesEnvelope(session.FactionId));
+            sink(CommsEnvelope(session.FactionId));
 
             // The faction's persisted event log is the starting backlog; live events follow as
             // they happen (the subscription's EventManager bridge starts after this, so nothing

@@ -5,13 +5,16 @@ using System.Linq;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
+using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Thrumbrood;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Engine;
 
@@ -40,7 +43,9 @@ public sealed record NewGameOptions(
     /// Galaxy shape, link counts and the starting-system band. Null takes the defaults. Its StarCount is ignored: the
     /// procedural star count is <see cref="MaxSystems"/> minus the enabled pre-made systems (at least one).
     /// </summary>
-    GalaxyGraphSettings? Galaxy = null);
+    GalaxyGraphSettings? Galaxy = null,
+    /// <summary>With <see cref="EleStart"/>: years from the start to the doom asteroid's impact on the starting body.</summary>
+    double DoomAsteroidYears = AsteroidFactory.DefaultDoomYears);
 
 /// <summary>A started game: the player faction, its starting system and body.</summary>
 public sealed record NewGameResult(Game Game, Entity Faction, StarSystem System, Entity Body);
@@ -233,6 +238,12 @@ public static class GameSetup
     /// <summary>Creates the game, systems, player faction, species, colonies and starting people. Null when the start system or body is not found.</summary>
     public static NewGameResult? Create(ModDataStore modDataStore, NewGameOptions request)
     {
+        // A full mod load must define every id the engine names (CoreIds.Required); the game constructor checks the
+        // references inside the data. Tests that build a partial store make a Game directly and skip this.
+        var missingCoreIds = ModDataReferences.FindMissingCoreIds(modDataStore);
+        if (missingCoreIds.Count > 0)
+            throw new ModLoadException(missingCoreIds);
+
         var gameSettings = new NewGameSettings
         {
             MaxSystems = Math.Min(request.MaxSystems, GalaxyGraphSettings.MaxStarCount),
@@ -258,14 +269,14 @@ public static class GameSetup
         // pre-made systems are anchored onto it; the player's starting system (Sol, say) is a starting system and sits
         // inside the start band. See docs/design/determinism.md.
         var galaxySettings = (request.Galaxy ?? new GalaxyGraphSettings()).Clone();
-        galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - request.EnabledSystems.Count);
+        var enabledSystems = request.EnabledSystems.ToList();
         // A blueprint can break the rules with JumpsFrom/Jumps (Alpha Centauri is 1 jump from Sol); the override is
         // only used when the system it counts from is in the game too.
-        var anchors = request.EnabledSystems
+        List<AnchorRequest> Anchors() => enabledSystems
             .Select(id =>
             {
                 var blueprint = modDataStore.Systems[id];
-                bool hasOverride = blueprint.JumpsFrom != null && blueprint.Jumps != null && request.EnabledSystems.Contains(blueprint.JumpsFrom);
+                bool hasOverride = blueprint.JumpsFrom != null && blueprint.Jumps != null && enabledSystems.Contains(blueprint.JumpsFrom);
                 return new AnchorRequest(id,
                     IsStartingSystem: id == request.SystemId,
                     Links: id == request.SystemId ? galaxySettings.StartingSystemLinks : 1,
@@ -273,10 +284,23 @@ public static class GameSetup
                     Jumps: hasOverride ? blueprint.Jumps : null);
             })
             .ToList();
-        game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
+        galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - enabledSystems.Count);
+        var anchors = Anchors();
+        try
+        {
+            game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
+        }
+        catch (InvalidOperationException) when (anchors.Any(a => a.Jumps > 1))
+        {
+            // A galaxy too small to have a star that far out (Canopus, 8 jumps from Sol, in a small galaxy) is made
+            // without the far systems, exactly as it was before they were included (docs/plans/canopus-spice.md).
+            enabledSystems.RemoveAll(id => anchors.Any(a => a.Name == id && a.Jumps > 1));
+            galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - enabledSystems.Count);
+            game.Galaxy = LazyGalaxy.Create(game, galaxySettings, Anchors());
+        }
 
         // Load in the pre-made systems and attach each to the galaxy.
-        foreach (var id in request.EnabledSystems)
+        foreach (var id in enabledSystems)
         {
             var system = StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
             game.Galaxy.Attach(system, game.Galaxy.Graph.Anchor(id).Id);
@@ -357,10 +381,40 @@ public static class GameSetup
         if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
             ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
         FactionFactory.PlaceFactions(game, modDataStore);
+        // The Sol Flashpoint combat test builds its other two sides, fleets and opening engagement round the player's start.
+        if (ExpanseFlashpointStart.IsFlashpointStart(request.ColonyId))
+            ExpanseFlashpointStart.Apply(game, modDataStore, playerFaction, startingSystem, request.SpeciesId, request.ColonyId);
+        // The Orbital Strike QA start puts the player's warship in low orbit over its hostile colony on Earth.
+        if (OrbitalStrikeQaStart.IsInStore(modDataStore))
+            OrbitalStrikeQaStart.Apply(game, modDataStore, playerFaction, startingSystem);
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+        // A scenario's DoomAsteroidDays (the "about to hit" test start) brings the impact days away, already detected (below).
+        double? doomDays = modDataStore.ScenarioDefaultStart?.DoomAsteroidDays;
+        Entity? doomAsteroid = null;
         if (request.EleStart && !request.SystemId.Equals("random"))
-            AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
+        {
+            var start = modDataStore.ScenarioDefaultStart;
+            double years = doomDays is { } days ? days / 365.25 : request.DoomAsteroidYears;
+            var (mass, radius) = AsteroidFactory.DoomMassAndRadius(modDataStore, start?.DoomAsteroidDiameterM, start?.DoomAsteroidMaterial);
+            // A scenario's impact point: the orbit is built to meet the surface there at the scenario's angle. Its latitude is brought
+            // into the colonies' band (ColonySites.InBand), as the colonies' own sites are, so the scenario's geography holds.
+            // The site where the body has turned to at the impact (map-zoom item 9).
+            var impactDate = game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365.25 * years);
+            Pulsar4X.Orbital.Vector3? site = start?.DoomAsteroidImpactLatitudeDeg is { } siteLat && start.DoomAsteroidImpactLongitudeDeg is { } siteLon
+                ? Pulsar4X.Colonies.ColonySites.UpAt(startingBody, Pulsar4X.Colonies.ColonySites.InBand(siteLat), siteLon, impactDate) : null;
+            doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
+                impactDate, mass, radius,
+                impactSpeedMs: start?.DoomAsteroidSpeedMs, angleDeg: start?.DoomAsteroidAngleDeg ?? AsteroidFactory.DefaultDoomAngleDeg, impactUp: site);
+            var doomDB = doomAsteroid.GetDataBlob<DoomsdayAsteroidDB>();
+            // If the player has not seen the rock by then, an NPC in the system comes across it and makes it public.
+            doomDB.LateDiscoveryDate = DoomAsteroidComms.LateDiscoveryDate(game.TimePulse.GameGlobalDateTime, impactDate);
+            if (start?.DoomAsteroidImpactLatitudeDeg is { } impactLat && start.DoomAsteroidImpactLongitudeDeg is { } impactLon)
+            {
+                doomDB.ImpactLatitudeDeg = Pulsar4X.Colonies.ColonySites.InBand(impactLat);
+                doomDB.ImpactLongitudeDeg = impactLon;
+            }
+        }
 
         // Create starting people
         var scientistDB = CommanderFactory.CreateScientist(game);
@@ -376,9 +430,19 @@ public static class GameSetup
                 0.1,
                 BonusType.Perentage,
                 BonusCategory.ResearchPoints,
-                "tech-category-power-propulsion"
+                CoreIds.PowerPropulsionTechCategory
             ));
         }
+
+        // After the starting people, so the administrator gives the alert.
+        if (doomAsteroid != null && doomDays != null)
+            DoomAsteroidComms.Detected(doomAsteroid, playerFaction.Id, game.TimePulse.GameGlobalDateTime);
+
+        // The scenario's Thrumbrood (Warp Tech Start, and so Early Tech): their nest is a procedural system some jumps out,
+        // seeded when it is first built, so the start system stays quiet until the player explores.
+        int thrumbroodJumps = modDataStore.ScenarioDefaultStart?.ThrumbroodJumps ?? 0;
+        if (thrumbroodJumps > 0)
+            ThrumbroodStart.Apply(game, startingSystem, thrumbroodJumps, modDataStore.ScenarioDefaultStart!.ThrumbroodLarvae ?? 0);
 
         game.PostNewGameInitialization();
 

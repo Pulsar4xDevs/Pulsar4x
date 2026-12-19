@@ -139,7 +139,7 @@ public class FuelFarmTests
                 // Mars Outpost and Ceres Depot store fuel in ship-size fuel-tank-3000s; every bulk store is a farm.
                 if (design.UniqueID != FarmDesign)
                 {
-                    Assert.That(design.VolumePerUnit, Is.LessThanOrEqualTo(3000), name + ": " + design.UniqueID);
+                    Assert.That(design.GetAttribute<Pulsar4X.Storage.CargoStorageAtb>().MaxVolume, Is.LessThanOrEqualTo(3000), name + ": " + design.UniqueID);
                     continue;
                 }
                 Assert.That(design.TemplateID, Is.EqualTo(Template), name);

@@ -80,7 +80,7 @@
       "Name": "Beam Fire Control",
       "TemplateId": "beam-fire-control",
       "Properties": [
-        { "Key": "Range", "Value": 100 },
+        { "Key": "Range", "Value": 10 },
         { "Key": "Tracking Speed", "Value": 5000 },
         { "Key": "Size vs Range", "Value": 1 }
       ]
@@ -167,14 +167,39 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-shuttlebay",
-      "Name": "Cargo Shuttlebay",
+      "Name": "Shuttlebay 6 Standard",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
-        { "Key": "Size", "Value": 5000 },
-        { "Key": "Rate vs Range", "Value": 2 }
+        { "Key": "Shuttle Count", "Value": 6 },
+        { "Key": "Shuttle Class", "Value": 2 }
       ]
     }
   },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-shuttlebay-standard-4",
+      "Name": "Shuttlebay 4 Standard",
+      "TemplateId": "cargo-Shuttlebay",
+      "Properties": [
+        { "Key": "Shuttle Count", "Value": 4 },
+        { "Key": "Shuttle Class", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-shuttlebay-light-2",
+      "Name": "Shuttlebay 2 Light",
+      "TemplateId": "cargo-Shuttlebay",
+      "Properties": [
+        { "Key": "Shuttle Count", "Value": 2 },
+        { "Key": "Shuttle Class", "Value": 1 }
+      ]
+    }
+  },
+
   {
     "Type": "ComponentDesign",
     "Payload": {
@@ -182,7 +207,8 @@
       "Name": "Spaceport",
       "TemplateId": "spaceport",
       "Properties": [
-        { "Key": "Size", "Value": 100000 }
+        { "Key": "Launch Pads", "Value": 4 },
+        { "Key": "Launch Vehicle", "Value": 2 }
       ]
     }
   },
@@ -194,7 +220,7 @@
       "TemplateId": "planetary-spaceport-crate",
       "Properties": [
         { "Key": "Cargo Transfer Rate", "Value": 10 },
-        { "Key": "Transfer Range", "Value": 1000 }
+        { "Key": "Transfer Range", "Value": 7000 }
       ]
     }
   },
@@ -366,9 +392,39 @@
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5000 },
-        { "Key": "Ideal Detection Wavelength", "Value": 470 },
-        { "Key": "Detection Bandwidth", "Value": 250 },
+        { "Key": "Min Detection Wavelength", "Value": 345 },
+        { "Key": "Max Detection Wavelength", "Value": 595 },
         { "Key": "Resolution", "Value": 100 },
+        { "Key": "Scan Time", "Value": 3600 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-thermal-scanner",
+      "Name": "Thermal Scanner",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 5000 },
+        { "Key": "Min Detection Wavelength", "Value": 7000 },
+        { "Key": "Max Detection Wavelength", "Value": 14000 },
+        { "Key": "Resolution", "Value": 100 },
+        { "Key": "Scan Time", "Value": 3600 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-thermal-sensor-t10",
+      "Name": "Thermal Sensor T10",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 10 },
+        { "Key": "Min Detection Wavelength", "Value": 7000 },
+        { "Key": "Max Detection Wavelength", "Value": 14000 },
+        { "Key": "Resolution", "Value": 1 },
         { "Key": "Scan Time", "Value": 3600 }
       ]
     }
@@ -381,8 +437,8 @@
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5.5 },
-        { "Key": "Ideal Detection Wavelength", "Value": 479 },
-        { "Key": "Detection Bandwidth", "Value": 200 },
+        { "Key": "Min Detection Wavelength", "Value": 379 },
+        { "Key": "Max Detection Wavelength", "Value": 579 },
         { "Key": "Resolution", "Value": 1 },
         { "Key": "Scan Time", "Value": 3600 }
       ]
@@ -396,10 +452,12 @@
       "TemplateId": "missile-electronics-suite",
       "Properties": [
         { "Key": "Antenna Size", "Value": 10 },
-        { "Key": "Ideal Detection Wavelength", "Value": 470 },
-        { "Key": "Detection Bandwidth", "Value": 2 },
+        { "Key": "Min Detection Wavelength", "Value": 469 },
+        { "Key": "Max Detection Wavelength", "Value": 471 },
         { "Key": "Resolution", "Value": 1 },
-        { "Key": "Guidance Type", "Value": 2 }
+        { "Key": "Passive Seeker", "Value": 1 },
+        { "Key": "Trigger Type", "Value": 2 },
+        { "Key": "Proximity Standoff", "Value": 50 }
       ]
     }
   },
@@ -408,10 +466,9 @@
     "Payload": {
       "UniqueId": "default-design-prox-frag-5kg",
       "Name": "Prox Frag 5kg",
-      "TemplateId": "missile-payload",
+      "TemplateId": "missile-warhead-he",
       "Properties": [
-        { "Key": "Trigger Type", "Value": 2 },
-        { "Key": "Payload Type", "Value": 0 },
+        { "Key": "Diameter", "Value": 250 },
         { "Key": "Explosive Mass", "Value": 2 },
         { "Key": "Frag Mass", "Value": 0.1 },
         { "Key": "Frag Count", "Value": 30 },
@@ -500,6 +557,17 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-reactor-72t",
+      "Name": "1.58MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 72000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-refinery",
       "Name": "Prefab Refinery",
       "TemplateId": "refinery",
@@ -549,6 +617,7 @@
       "Name": "SRB 235",
       "TemplateId": "missile-srb",
       "Properties": [
+        { "Key": "Diameter", "Value": 250 },
         { "Key": "Engine Mass", "Value": 10 }
       ]
     }
@@ -715,6 +784,19 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design_solarpanel-half",
+      "Name": "Solar Panel (Half)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 50 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-local-construction",
       "Name": "Prefab Construction Office",
       "TemplateId": "local-construction",
@@ -746,10 +828,10 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-Cockpit",
-      "Name": "Shuttle Bridge",
+      "Name": "Ship Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Command Span", "Value": 0 },
+        { "Key": "Flag Deck", "Value": 0 },
         { "Key": "Console Space", "Value": 5 }
       ]
     }
@@ -761,7 +843,7 @@
       "Name": "Ship Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Command Span", "Value": 1 },
+        { "Key": "Flag Deck", "Value": 0 },
         { "Key": "Console Space", "Value": 8 }
       ]
     }
@@ -773,7 +855,43 @@
       "Name": "Fleet Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Command Span", "Value": 2 },
+        { "Key": "Flag Deck", "Value": 2 },
+        { "Key": "Console Space", "Value": 12 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-flag-bridge-well",
+      "Name": "Flag Bridge",
+      "TemplateId": "flag-bridge",
+      "Properties": [
+        { "Key": "Flag Reach", "Value": 1 },
+        { "Key": "Console Space", "Value": 5 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-cic-system",
+      "Name": "Fleet CIC",
+      "TemplateId": "flag-bridge",
+      "Properties": [
+        { "Key": "Flag Reach", "Value": 2 },
+        { "Key": "Console Space", "Value": 8 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-cic-sector",
+      "Name": "Sector CIC",
+      "TemplateId": "flag-bridge",
+      "Properties": [
+        { "Key": "Flag Reach", "Value": 3 },
         { "Key": "Console Space", "Value": 12 }
       ]
     }

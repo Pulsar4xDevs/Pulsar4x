@@ -21,7 +21,9 @@ public class SystemPackTests
     private const string AlphaPack = "Pulsar4x.System.AlphaCentauri";
     private const string AlphaSystem = "system-alpha-centauri";
 
-    private static readonly string[] PackOrder = { AlphaPack, SolPack };
+    private const string CanopusPack = "Pulsar4x.System.Canopus";
+
+    private static readonly string[] PackOrder = { AlphaPack, SolPack, CanopusPack };
 
     private static List<string> TickedPaths(params string[] names)
         => names.Select(n => ModsState.AvailableMods.Single(m => m.Mod.ModName == n).Path).ToList();
@@ -31,8 +33,7 @@ public class SystemPackTests
     {
         ModsState.RefreshModsList("Data");
         var available = ModsState.AvailableMods.Select(m => m.Path).ToList();
-        // Canopus (item 17) is a pack on disk but no shipped scenario includes it yet.
-        var expected = new[] { SolPack, AlphaPack, "Pulsar4x.System.Canopus" };
+        var expected = new[] { SolPack, AlphaPack, CanopusPack };
 
         var fromRoots = new ModLoader().DiscoverSystems(GameLifecycle.SystemRoots(available));
         var fromData = new ModLoader().DiscoverSystems(new[] { "Data/systems" });
@@ -90,7 +91,7 @@ public class SystemPackTests
         Assert.That(store.Systems, Does.ContainKey(AlphaSystem));
         Assert.That(store.Systems["system-sol"].ModNamespace, Is.EqualTo(SolPack));
         Assert.That(store.Systems[AlphaSystem].ModNamespace, Is.EqualTo(AlphaPack));
-        Assert.That(store.SystemBodies, Has.Count.EqualTo(533), "the Hyperbolic Test Moon is only in the Testing scenario");
+        Assert.That(store.SystemBodies, Has.Count.EqualTo(534), "Arrakis is in; the Hyperbolic Test Moon is only in the Testing scenario");
         Assert.That(store.SystemBodies, Does.ContainKey("planet-earth"));
         Assert.That(store.Colonies.Keys, Is.EquivalentTo(new[]
         {
@@ -107,10 +108,11 @@ public class SystemPackTests
         foreach (var faction in store.Factions.Values)
             Assert.That(faction.ModNamespace, Is.EqualTo(WarpTechStart), faction.UniqueID);
         foreach (var body in store.SystemBodies.Values)
-            Assert.That(body.ModNamespace, Is.EqualTo(SolPack), body.UniqueID);
+            Assert.That(body.ModNamespace, Is.EqualTo(body.UniqueID == "planet-arrakis" ? CanopusPack : SolPack), body.UniqueID);
         Assert.That(store.Stars["sol"].ModNamespace, Is.EqualTo(SolPack));
         Assert.That(store.Stars["alpha-centauri-a"].ModNamespace, Is.EqualTo(AlphaPack));
         Assert.That(store.Stars["alpha-centauri-b"].ModNamespace, Is.EqualTo(AlphaPack));
+        Assert.That(store.Stars["canopus"].ModNamespace, Is.EqualTo(CanopusPack));
     }
 
     [Test]

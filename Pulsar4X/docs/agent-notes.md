@@ -18,6 +18,14 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Ground strikes ignore the air
+
+2026-12-16, job impact-trajectory. Kinetic ground strikes now come down through the air: `GroundStrike.Strike` runs each kinetic round through `ThroughTheAir` (`AtmosphericEntry` with the round's PartMat), so the damage takes the slowed, ablated round, or an air burst at its height. Airless bodies are unchanged (plans/colony-impact.md §4.3).
+
+### Damage results do not report lost tank contents
+
+2026-12-15. Contract 1.6.0 `DamageResult.ContentsLost`, filled by SandSim 0.9.0 and the DamageSim3D wrapper 0.6.0, applied by the limiting share to ships' stores (`DamageResultApplier.TakeContentsLost`; docs/plans/damagesim3d-full-integration.md §9.3). Colonies still lose contents only with a destroyed store.
+
 ### Colonies list warehouse stock
 
 2026-10-03. A blueprint colony with a logistics office is assigned `GoalType.OfferStock` after its cargo is loaded. `OfferStockPlan` adds a Min 0 policy row for each warehouse pile that has none, largest first, up to office capacity, then `RunMarket` posts the sell. Luna Concord lists iron, titanium, silicon, and methalox. New rows ask and bid 0. `OfferStockTests`, `EarthStartTests`, and `LunaConcordTests.PlacedColony_ListsItsWarehouse` pass.
@@ -58,7 +66,33 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 2026-12-07. The new Api fields are wired (`uxie/jump-tooltips-20261207`). `JumpDriveGate.Refusal(ShipSnapshot)` greys Jump from `JumpRefusal` with the server's `JumpRefusalText` (no drive, hull too heavy, store too small); StillCharging is not a refusal, and `JumpDriveGate.Note` gives the charging line as a hover tooltip and in the Jump panel. The fleet row greys from `AnyShipCanJump`, naming the first ship's reason. The Jump panel lists the ship's `JumpDriveView` (`JumpDriveSnapshotStats.ForShip`: max hull mass or "no limit", energy per tonne, energy for this jump). `JumpDriveUiTests` passes.
 
+### DamagePhysicsLoopTimingTests cannot find the Freighter blueprint
+
+2026-12-12. Seen while running the new `Pulsar4X.Tests.Damage.` tests with a filter that also matched this fixture (branch `damage/core-contract-simple`). `DamagePhysicsLoopTimingTests.OneTimeSetUp` (`Pulsar4X.Tests/DamagePhysicsLoopTimingTests.cs`, line 47) fails "expected Freighter blueprint in basemod", so `LaserHit_Freighter_RecordsPhysicsLoopTime` and `ParticleHit_Freighter_RecordsPhysicsLoopTime` fail before they start. Not caused by the damage contract work; not looked into.
+
+Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageVeryComplex` sim it timed were removed, so there is nothing left to fix.
+
+### Ships on an OrbitDB jump along their orbit every 5 minutes
+
+2026-12-12, `damage/combat-orbit-tick` (ADA-137). Ships in combat get the `OrbitUpdateCombatDB` marker and move along their plain `OrbitDB` every second; `CombatOrbitTickTests`. See [damage-intercept-math-notes.md](plans/damage-intercept-math-notes.md).
+
+### DesignerSliderTemplateTests: Bay Capacity is log scale but not listed
+
+2026-12-13. Fixed with the warhead split: the lists name the six `missile-warhead-*` templates' log sliders (and the suite's Proximity Standoff); the three slider-list tests pass.
+
+### Entities that gain a sensor after the start never scan
+
+2026-12-14, `sensor-rework`. Fixed: `SensorTools.SetInstances` and `SensorAbilityDB.OnSetToEntity` (a jump to another system) queue a scan through `SensorScan.QueueScan` unless one is queued, and `SensorScan` re-queues only when none is. Missiles still do not scan (missile plan). `SensorScanKickOffTests`.
+
 ## Open
+
+### A thin missile skin hardly slows a fragment in DamageSim3D
+
+2026-12-17, job fixes-1217. `MissileDamageBodyTests.DamageSim3D_ResolvesAHitOnAMissile_AndASkinStopsALightFragment` fired 10 g at 1 km/s on the Dart's nose and expected 5 mm of steel skin to stop it. With the vendored DamageSim3D, 5 mm barely changes the damage behind it (even a 1 g fragment goes through almost unslowed); 15 mm still lets it through and 20 mm stops it. The scene's bow plate is in place (x = hull end, outward normal +X) and the cell hint makes no difference. The test now uses 20 mm. Whether a few mm of plate on a small body should do more is a question for the DamageSim3D repo; do not hand-edit `lib/DamageSim3D`.
+
+### A brake-None ground attack missile with fuel to spare spends it slowing down
+
+2026-12-17, job strike-3. `GroundAttackGuidance.Plan` takes the smallest burn onto the colony that holds now. With the QA missile's new 80 kg (6.5 km/s), there is one from the frigate's starting place: a retro burn of about 3 km/s. So a missile whose suite says brake `None` (keep its speed, kinetic) comes in at 3.9 km/s, not 6.6. `TheBrake_IsTheDesignsChoice_CasingSafeOrNone` gives its None missile 40 kg to keep the old coast plan. A `None` design should probably prefer a later coast plan over a big retro burn now (`PlanFor` / `PlanLater`). Ask Jon before changing it.
 
 ### Phobos transfer completes when the departure burn finishes
 
@@ -110,7 +144,220 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 
 2026-12-09 update: the Regolith loop is partly addressed. The Regolith Mine is retired, and in a new game the start iron, aluminium and copper mines bring up regolith at 0.25 as a by-product (`docs/plans/regolith-byproduct.md`, As built); saves made before that do not. The Silicon and Graphite loops are unchanged, so this item stays open.
 
+2026-12-19 update: Space-Crete is now Concrete (id `space-crete` kept), 95 regolith + 5 water per 100 at the refinery, no silicon, aluminium or iron. A mine's 10,000 Concrete now needs 9,500 regolith and 500 water and no silicon, so one Silicon Mine needs only its own 5,000 silicon (the start stock exactly), not 6,000; four still need 20,000. Graphite is unchanged. Not checked in a playthrough, so this item stays open.
+
 
 ### Off-Earth water industry is a later step
 
 2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
+
+### Tachi layout: autocannon fore arcs blocked by the keel railgun
+
+2026-12-12. Found on `damage/ordnance-rack-volumes`. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayoutWeaponsFireControlSensorsFuelAndPower` fails on the Tachi with "Light Autocannon #1/#2: Fore clear arc is blocked by Keel Railgun".
+- All three guns are fore-only with a 180° arc (`kinetics.json` Shape).
+- The Tachi used to pass only because the ordnance magazine claimed 20,000 m^3, which made a huge hull.
+- At its real volume (about 3,000 m^3) the solver cannot place the three side by side. It needs about 13,000 m^3 of hull.
+- This is a design or solver choice. See open question 1 in [damage-ordnance-rack-volumes-notes.md](plans/damage-ordnance-rack-volumes-notes.md).
+
+### Tachi layout fixed: autocannons may mount on Port and Starboard
+
+2026-12-12. Jon chose this fix for the note above. `autocannon` `Placement.Faces` in `kinetics.json` is now `Fore, Port, Starboard`. The symmetric solver pairs the Tachi's two light autocannons onto the port and starboard shoulders, leaving the keel railgun on the fore face. Ships with an even autocannon count now carry them on the sides.
+
+### Gunship fore sensor floats above the stepped nose
+
+2026-12-12. Seen on `damage/solar-autorotate`. In the Warp Tech start, the Sanctum Adroit Gunship's Passive Sensor S50 is placed at (28.54, 2.72). The hull under it is at Y 2.05, so it floats about 0.6 m clear. `AutoLayoutSolver.Settle` stops a surface slot when its own clear arc would cross the hull, and on a stepped nose the 60° sensor arc meets the step's 45° slope before the sensor reaches the armour. The validator does not flag it because the bounding-box face (Fore) is allowed. Not fixed; see open questions 2 and 3 in [damage-solar-autorotate-notes.md](plans/damage-solar-autorotate-notes.md).
+
+### NewtonMoveIcon ellipse drift
+
+2026-12-12. Seen on `damage/combat-map-fixes`. `NewtonMoveIcon.CreateEllipsePoints` (also `NewtonSimpleIcon` and `KeIcon`) builds the ellipse with an incremental rotation recurrence. At e ≈ 0.8 the points drift about 2 % off the true radius (a missile at Ceres under thrust, `CombatMapFixesTests.MissileTrajectory_…` measured 2.0 %). It is visually minor. Not fixed; the test allows 10 % for ellipses. `CreatePrimitiveShapes` has exact ellipse builders that could replace it. (2026-12-12, `damage/missile-misses`: the ellipse now takes its longitude of periapsis from `GetLongditudeOfPeriapsis`, so a retrograde ellipse is no longer drawn rotated; the drift itself is unchanged.)
+
+### A game with an open fire control cannot be saved
+
+2026-12-12. Seen on `damage/combat-orbit-tick`. `Game.Save` then `Game.Load` of the Sol Flashpoint fight throws `JsonSerializationException: Unable to find a constructor to use for type Pulsar4X.Weapons.GenericFiringWeaponsDB`. `GenericFiringWeaponsDB` has only an internal constructor that takes component instances, no `[JsonConstructor]`, and its `Clone` throws. Any game where a ship has opened fire cannot be loaded. Not fixed; `CombatOrbitTickTests.CombatMarker_SavesAndLoads_…` saves a game at peace for that reason.
+
+### Four focused tests already fail at 286ec320c
+
+2026-12-13. Seen on `DamageBranch` during the missile-launcher rework; each fails the same way at 286ec320c (checked in a clean worktree). (`DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders` passes since the warhead split.) `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…`: clear-arc errors (Leonidas lasers blocked by the PD mount, Donnager PD mount #3 by the Mk-7 railguns, Pella mass driver by the PD mount). `ExpanseCombatScenarioTests.AFewMinutesOfCombat…`: no MIRV bus releases its darts in the 120 s fight (point defence kills them first). Not fixed.
+
+### Flashpoint Dart flies contact-fuzed since the fuze moved to the electronics suite
+
+2026-12-13. The missile fuze (Trigger Type, Proximity Standoff) is now on `missile-electronics-suite`. `ExpanseFlashpointStart.CreateOrdnance` gives the Torpedo a "Prox Fuze" suite, but not the Dart: a 10 kg suite (0.0167 m^3) makes the Dart about 206 mm across, wider than the 200 mm Swarm Missile Rack. The Dart (and the Hydra's darts) were 50 m prox; they are now contact. To restore prox: widen the rack, or make the suite's mass follow its options (a dumbfire fuze-only suite is still 10 kg). Not tested: the Expanse scenario tests are slow and were not run.
+
+### `GlobalUIState.SDLRendererPtr` is always zero
+
+2026-12-13. `GlobalUIState` sets it with `SDL.CreateRenderer(window, "pulsar4x")`, but `SDL3Window` already made the window's renderer with `SDL_CreateWindowAndRenderer`, and SDL refuses a second ("Renderer already associated with window"; "pulsar4x" is not a driver name either). Anything drawn or made on it does nothing. It blanked the Hit Replay canvas, which now uses `ViewPort.Renderer` (`SandSimPluginTests.ARealSandSimReplay_DrawsItsGridOnTheCanvas_…`). `DistanceRuler` still draws its measuring line with it, so that line has never shown. Pointing the property at `ViewPort.Renderer` would make that line draw, but it is drawn mid-ImGui-frame before `RenderClear`, and its `SetRenderDrawColor(255,255,255,255)` would make every later clear white. Not fixed.
+
+### Flank railguns block the CIWS side arcs on the Donnager and Truman
+
+2026-12-14. Seen on `weapon-faces`. The railgun and laser templates now allow Fore, Port and Starboard (they were Fore only). The auto layout now mounts the Mk-7 (Donnager) and Mk-IV (Truman) railguns and the Hydra MIRV launchers on the flanks, where they block the Port/Starboard clear arcs of every CIWS turret. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…` already failed (see "Four focused tests already fail at 286ec320c"). The Leonidas laser and Donnager PD #3 fore-arc errors are gone, but these CIWS errors are new and the Truman, which was clean, also warns that Military Sensor Suite #2 has no mirror twin. The solver does not keep a flank weapon out of another mount's side arc. Not fixed.
+### TechTreeFoundationTests: tech-compressed-air is a root
+
+2026-12-14. `TechTreeFoundationTests.TheRoots_AreTheSevenFoundations_AndTheDeferredWeaponTechs` and `TheTree_HasNoCycle_AndEveryTechHangsUnderAFoundationOrAWeaponRoot` fail: `tech-compressed-air` (added by the launcher rework, 711c2131a) hangs under no foundation. They fail the same way on `6103cb167`, the base of `sensor-rework`, so the sensor techs did not cause it. Not fixed.
+
+### Ceres fight one-hour step times out
+
+2026-12-14. `CombatMapFixesTests.OneHourStep_OfTheCeresFight_RunsInSeconds_AndLeavesNoSpentMissilesOrStackedScans` hits its 10-minute timeout on `sensor-rework` at `e81db126b` (a clean worktree, before the scan kick-off fix) and with the fix. Not looked into; the scan-count part of it is covered by `SensorScanKickOffTests`.
+
+2026-12-15. The rest of the Ceres fight is slow too, at `a8e73494e` (before the missile rework) as after it: `CombatMapFixesTests.MissileVectors_OnTheMap_…` (60 s of fight) takes 8 m 18 s (8 m 34 s after), `MissileTrajectory_OnTheMap_…` 13 m 53 s and fails, and `ExpanseMissileFlightTests` does not finish in 25 minutes. Each needs `--blame-hang-timeout` well over 5 minutes. `CombatOrbitTickTests.ShipsInCombat_MoveAlongTheirOrbitEverySecond` hits its 10-minute timeout, and `ExpanseCombatScenarioTests.AFewMinutesOfCombat_FiresEveryWeaponType_…` passes 15 minutes with no result, on both.
+
+2026-12-18, job combatstall-1217, at `5247f8d27`. No stall now: one 1 h step of the Flashpoint fight (`Pulsar4x.Scenario.ExpanseFlashpoint`, seed 12345) ends in about 55–62 s in a Debug build, single thread or the client's threading, with or without a client subscribed (about 5 s of it is the per-second push to the client). `CombatStepTimingTests` checks it (4 min timeout). About 40 s of it is the first eight game minutes, while 40–65 kinetic salvos are in flight: about 10 ship hits a game second, each about 15 ms. The step is damage bound (see "Most of a ship hit's time is rebuilding its damage scene" below). `OneHourStep_…` itself was not run.
+
+### Ceres fight: point defence shoots down every missile, so the save/load tests fail
+
+2026-12-15. `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_…` (no detonation after the load) and `MidCombatSave_WithMissilesInFlight_…` (no missile in flight at 15 s) fail the same way at `a8e73494e` as after the missile rework. In the first 60 s of the fight 64 missiles launch and 58 are logged "shot down by point defence"; none detonates (same on both). The tests assume missiles get through. Not looked into: point defence balance, or the tests' save times.
+
+### Crew and Warp Tech power-sizing tests fail on sensor-rework
+
+2026-12-15. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("…WarpTechStart")` (expected (14, 14, 2), was (8, 14, 2)), `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany` (both starts: crew 5,619 for 6,110 and 5,575 for 6,100) and `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin` (9,637 kW, outside 9,200-9,600; the Thermal Scanner's 50 kW from phase 3b may be the overrun) fail the same way on a clean worktree at `9e788c3ec`, before sensor phase 3c. Not looked into.
+
+### Focused tests failing on sensor-rework after the DamageBranch fast-forward
+
+Seen 2026-12-15 on `sensor-rework`. None of them comes from the sensor-rework-6 changes. The first four also fail on the tree before that work; the last two were not checked there.
+- `MirvCarrierTests.GuidanceTick_BusReleasesLiveMissiles_SharedOverHostileShips_AndIsSpent`: expected 2 live missiles, got 4.
+- `MissileLauncherReworkTests.LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_AndAMissileThatDoesNotFitStaysAboard`: `Single` finds no match.
+- `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions(WarpTechStart)`: (8, 14, 2), expected (14, 14, 2).
+- `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin`: 9,637 kW, expected 9,200 to 9,600.
+- `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(WarpTechStart)`: company Earth CrewReq 5,619, expected 6,110.
+- `CrewAboardTests.Launch_DrawsTheLargestSpeciesPoolFirst`: written for a 14-crew Courier; it now needs 8, so the other species' pool (22) stays the larger and `Take` draws from it.
+- `DotSliderMathTests.Client_NoLongerCallsImGuiBlockSliders`: the DamageBranch windows call ImGui sliders (`LayoutStylePanel.cs:232`, `ComponentShapeEditorWindow`, `DamageReplayWindow`).
+
+### Fuel resource densities that do not match their PartMats
+
+2026-12-15. basemod `materials.json` mass per volume against the PartMat liquid densities: methalox 1196.8 kg/m³, but methane and LOX at 1 : 3.333 by mass mix to 819.5; RP-1 1058.5 against a 0.52 : 1 kerosene-LOX mix of 1027.8 (3 % off); `ntp` 360 (hydrolox's number) though it links to `lh2` at 70.85 (done, see below); `fissile-fuels` 18 800 (uranium metal) though it links to `uranium-oxide`. Hydrolox (360 against 360.1) and argon propellant (1388.9 against liquid argon 1395) agree. Damage scenes are not affected (a tank's contents fill its zone by mass, split by the PartMat densities), but cargo volume is. Changing these changes gameplay: ask first.
+
+`ntp` done 2026-12-16 (job all-in-3d phase B, Jon asked): `VolumePerUnit` 0.014114326, 70.85 kg/m³ like `lh2`; a full `ntp` tank holds about a fifth of the mass it did. Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³; a full tank holds 68.5 % of the mass it did, so stock methalox ships lose about 1.3 to 1.4 km/s of Δv (see [material data tidy](plans/material-data-tidy.md), "Methalox mass per volume"). RP-1 and `fissile-fuels` are still open.
+
+### Damage hull body: narrow sections are low and lopsided outlines symmetric
+
+2026-12-16. `ShipSceneBuilder.HullOf` gives each station a half-height of min(half-width, D/2) and a half-width of the larger |Y| of the outline there. Zone solids stand up to D (`ZoneSolids.Heights`), so a part in a section narrower than D stands above the 3D hull. A lopsided outline (the Tanker and Freighter shuttlebays straddle one side: Y −7.08 … +15.57 and −8.72 … +16.90) gets a symmetric hull as wide as its wider side. `HullStation` has no port and starboard edges; [DamageSim3D full integration](plans/damagesim3d-full-integration.md) §9.5 asks for them. Nothing uses the hull body for hits yet (SandSim uses the plan; DamageSim3D builds its own octagon), so it matters from phase 5. Changing it changes the scene hash: ask first.
+
+### Hit Replay play test: what is still wrong
+
+2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Fixed on `replay-camera`: the plan arrows stopping short of the hull, a 3-hit combined replay in 3 parts, the export pacing (now seconds per hit). Still open:
+- **Cease fire on one fire control stands the whole ship down.** `SetOpenFireControlOrder` (CeaseFire) removes the ship's `GenericFiringWeaponsDB`, so the other fire controls stop too though they still say engaging. `GenericFiringWeaponsDB.RemoveWeapons` could drop just that fire control's weapons. Behaviour change: ask Jon.
+- **Plan view: DamageSim3D's rays and Pulsar's arrows do not line up along the ship.** The test hit's third shell is aimed at x = -0.3 L; its engine rays enter near -0.1 L. DamageSim3D uses its own hull and packs its own modules (§9.5 of the full-integration plan), so its frame is not the plan's. Not looked into further.
+- **DamageSim3D destroys modules after its last frame.** In the test hit, Crew Quarters r1.1 is 94.1 HP in the last frame (t = 0.074 s) and destroyed in the module status and the result. The viewer now shows the final status from the last frame on; the frames themselves are the engine's (for Marie).
+- **One 0.5 kg slug at 15 km/s destroys five modules on the Donnager** (both 3000 m³ fuel tanks and three crew quarters, by fire and leaks). Engine balance; for Marie and Jon to judge.
+- **System map at Ceres:** thick, jagged vertical blue bars under ship stacks at close zoom (an orbit line at extreme zoom?). Not looked into.
+
+
+### Planet impact runs away after ~3000 s simulated
+
+2026-12-15. Seen on `planet-impact` ([planet-impact-adaptive-blocks.md](plans/planet-impact-adaptive-blocks.md)). The whole-Earth impact looks steady for the first ~3000 s (crater ~2 km deep, 3 km radius, ~25 km³). After that the ocean round it empties, ejecta go round a launch-and-land loop, and gravity work reaches 3500 times the impact energy by 9355 s. The ledger stays exact, so the energy is made by the solver (gravity on the excess mass), not lost from the books. Four faster leaks of the same kind were fixed (see the plan's "Bugs found"). Suspects: blocks between a quarter and all of their reference mass, and settled blocks re-settling every step. Not fixed.
+
+### Hit Replay Plan tab draws a colony's side cut upside down
+
+2026-12-16, seen on `colony-impact`. The viewer draws every scene with the ship plan's half turn (`DamageReplayWindow`, "+X (the nose) goes left and +Y (port) goes down"). A colony's side cut (Y up, X east) therefore shows the ground at the top and east on the left, for the colony strike replays and the colony impact section alike. A per-scene orientation (the record could say "side cut: Y up") would fix it. Not changed.
+
+Done 2026-12-16 (job ellie-colonies, `885360ed4`): a scene with ground slots gets an upright `ReplayCanvas`.
+
+### A warp command with an insertion point measures it from a colony's own site
+
+2026-12-16, job colony-sites. Colonies now stand at their own surface sites (`ColonySites`, plans/colony-impact.md §2.1). `CommandTranslator` (warp with `InsertionPointRelative`, around line 2015) calls `WarpMoveAction.CreateCommand` with the raw destination, so a colony id as the destination puts the insertion offset relative to the colony's surface point and sets no orbit. `CreateCommandEZ` and the client (`WarpOrderWindow` swaps a colony for its planet) are fine. Resolve a colony to its planet (`MoveTargeting.TryResolve`) there if a client ever sends a colony.
+
+### Three missile tests fail on DamageBranch 8ff17be97
+
+2026-12-16, job impact-trajectory. They fail on the untouched base commit as well: `InterceptAccuracyTests.SolFlashpoint_LaunchedInterceptors_CloseOnTheirTargets_AndScoreHits` (93 hits, wants over 150), `MirvCarrierTests.GuidanceTick_BusReleasesLiveMissiles_SharedOverHostileShips_AndIsSpent` (4, wants 2) and `MissileLauncherReworkTests.LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_AndAMissileThatDoesNotFitStaysAboard` (line 279). Not looked into.
+
+### OrbitDB.FromPosition loses the latitude
+
+2026-12-16, job impact-trajectory. `OrbitDB.FromPosition(parent, Vector3, mass, date)` (`GameEngine/Orbits/OrbitDB.cs`, around line 313) keeps the radius and longitude of the position but sets the inclination to atan2(z, r) with the node at 0, so the orbit does not pass through a point off the XY plane: a ship made "over" a colony at 43° N ended up over the equator. Ground strike tests and the Orbital Strike QA start now use `OrbitDB.FromVector`. Also `MoveMath.GetAbsoluteFutureVelocity` gives the parent-relative velocity for an entity on an `OrbitDB` (not the absolute one), so taking the parent's velocity off it is wrong; `GroundStrike.TryGetGeometry` now uses `GetRelativeFutureVelocity`.
+
+### Missiles at a colony fly past it (fixed)
+
+2026-12-16, job impact-trajectory, corrected in job strike-followups. Missiles do feel the planet's gravity: `NewtonionMovementProcessor` steps them with `OrbitalMath.IntegrateOneStep` about their SOI parent (`NewtonMoveDB.ParentMass`). The old `MissileProcessor.GroundArc` launch missed for other reasons. It aimed at the top of the air above the site, nothing steered the missile onto the ground, and the QA missile's solid booster was spent in 15 s. They passed about 130 km up at 9 km/s and self-destructed. Since strike-followups a missile at a colony needs ground attack guidance (`GroundAttackGuidance`, plans/colony-impact.md §4.5).
+
+Lesson for steering a missile onto the ground: resolve the strike from a prediction of where it crosses the top of the air, not from the first 1 s tick below it. On a shallow path the straight line to the ground sweeps kilometres per second.
+
+### The Dart's booster sits at its nose
+
+2026-12-16, job missile-damage. `MissileBody.Compute` and `MissileSceneBuilder` lay a missile's parts nose first in component order, and the Expanse Flashpoint Dart lists its SRB before its warhead (`ExpanseFlashpointStart`, `new OrdnanceDesign(info, "Dart", …, (dartSrb, 1), (frag, 1))`), so the Dart is drawn and hit with its motor at the nose and its warhead behind. Either order the parts payload first in those two, or have the body put the engine aft whatever the order. Not changed: it moves the Dart's picture and its damage scenes.
+
+### Saves from before 2026-12-12 no longer load
+
+2026-12-16, job ds3d-placed-hulls. `PhasePoint` moved from `GameEngine.Damage` to `Pulsar4X.Blueprints` (`e5700c83e`), and a save keeps the old `$type` (`FactionInfoDB` ... `LockedArmor.<armour>.TriplePoint`). Loading any save in Jon's Saves folder from 2026-12-05 or 2026-12-11 (`GameSetup.LoadSave`) throws `Could not find type 'GameEngine.Damage.PhasePoint'`. A type-name map in the save's serialisation binder would let them load. Not changed.
+
+### A destroyed component drops the DamageSim3D session, and a wreck's metal fire with it
+
+2026-12-16, job ds3d-feedback. `ShipSceneBuilder.Build` leaves out a slot whose component is gone, so the scene hash changes after any component is destroyed and `ShipDamageState.BlobMatches` fails at the next batch: the DamageSim3D wrapper starts a fresh session from Pulsar's health. Holes, air, fires and a destroyed magazine's metal fire (which DamageSim3D 0.9.0 burns over game time) end there; `BringUpToDate` resolves at most once after the hit that destroyed it. Seen in the autotest's logs: the Truman's destroyed magazine would burn 20 t over five days if the ship were left alone. Carrying the session across a lost slot (the wrapper keeping its model when the new scene is the old one less some slots) is a wrapper and contract change: ask first.
+
+### Stock tanks hold more than their DamageSim3D contents solids
+
+2026-12-16, job ds3d-feedback. With DamageSim3D 0.9.0 taking Pulsar's stored mass (`SolidSpec.ContentsMassKg`), the engine clamps a full stock methalox tank to about 84.6 % of what Pulsar stores (Tanker 1500 m³: 800.3 of 945.5 t LOX, 240.1 of 283.7 t methane), because the contents solid is the hollow inside the tank's wall, smaller than the store's volume. A full `ntp` tank is clamped to a sixth (60 of 360 t), because `ntp` is 360 kg/m³ against `lh2`'s 70.85 (see "Fuel resource densities that do not match their PartMats"). Pulsar's stores still lose the right share (the wrapper reports shares), but the engine's own spill and burn use the clamped mass. Either the contents hollow should hold the store's volume (`ZoneSolids`) or the store's volume should be what the hollow holds: a layout or data choice, ask first.
+
+Done 2026-12-16 (job all-in-3d, phase B, Jon's direction): tanks are built from the inside out. A store's contents solid holds the store's volume and its walls stand round it (`ShipSceneBuilder.AddComponent`); the fuel tank's `Tank Volume` is the space inside the shell, its design volume is that over (1 − 2 × 0.02)³ and its shell is built round the inner radius; `ntp` is 70.85 kg/m³ like its `lh2` PartMat.
+
+### A ship's damage scene is built afresh for every hit
+
+2026-12-16. `DamageService` calls `ShipSceneBuilder.Build` once per resolved hit, about 3.7 ms warm on the Gunship. Of that, 1.6 ms is `AddComponent` over the slots and 1.4 ms is the FNV text in `Hash`; that text must stay byte for byte, because saved engine blobs are keyed by it. A ship hit many times in one step rebuilds the same scene each time. A cache per ship keyed by design version, the layout object, the live slot ids and a fingerprint of the cargo stores (contents blocks follow the fill) would save it. Not built: the key has to cover everything `Build` reads. Measured in all-in-3d phase G (`docs/plans/all-in-3d.md`).
+
+### Cargo transfer: bays' whole-number rates add, their ranges average
+
+2026-12-16. `StorageSpaceProcessor.CalcRateAndRange` adds each bay's `TransferRate_kgs`, an int cut from the template's fractional kg/s, and averages `TransferRange_ms`. Two 2500 m³ bays therefore give 2 kg/s against one 5000 m³ bay's 3 kg/s, and half the range. Seen in all-in-3d phase F (the Tanker and Freighter now carry a pair).
+### A mod's partial edit resets the entry's number and bool fields
+
+2026-12-14. Seen on `mod-data-cleanup` while splitting iodine from hydrogen sulphide. `ModLoader.ApplyModGeneric` copies every non-null property of an edit onto the existing entry. A `double`, `int` or `bool` is never null, so an edit that names only `Weight` of a gas also sets its `BoilingPoint`, `MeltingPoint`, `MinGravity` and the rest to 0 or false. `GasIdMigrationTests.AModThatEditsAnOldId_EditsTheRenamedGas` only checks a string field is kept. The new gas fields `MinTemperature` and `TraceOnly` are nullable to avoid it. Fix would be to apply only the fields present in the JSON payload. Not fixed.
+
+### A ship on an inclined OrbitDB: its velocity gains a radial part while its radius stays fixed
+
+2026-12-16, job strike-followups-2. In the Orbital Strike QA start (the frigate's orbit is inclined to the colony's latitude, built by
+`OrbitDB.FromVector`), `GroundStrike.TryGetGeometry` (position from `PositionDB`, velocity from `MoveMath.GetRelativeFutureVelocity`)
+gives r = 7,015,100 m and a horizontal 7,538 m/s at the start, then r = 6,995,036 m (20 km lower) and the same speed with a radial
+part of -8, -16, -24 m/s on the next three seconds, while r stays at 6,995,036. So position and velocity of an `OrbitDB` ship do not
+agree for an inclined orbit. Ground attack missiles launched from it on successive seconds start on different orbits and pick
+coast times 86 to 89 min apart by more than their launch times. Seen with a throwaway probe; look at the inclined case of the
+OrbitDB position and velocity (OrbitalMath or `MoveMath`). Not changed.
+
+
+### MissileDamageBodyTests: 5 mm of steel no longer stops the 10 g fragment
+
+2026-12-17, job ds3d-bodies. `MissileDamageBodyTests.DamageSim3D_ResolvesAHitOnAMissile_AndASkinStopsALightFragment` fails: the
+armoured Dart (5 mm `stainless-steel-armor`) still loses `fuel`, `m00.0` and `m01.0` to a 10 g fragment at 1 km/s on the nose. It
+fails the same on the DamageSim3D plugin before this job (engine 6e75361) and after it (78123cd), so it is not the engine update.
+Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
+
+### Most of a ship hit's time is rebuilding its damage scene
+
+2026-12-18, job combatstall-1217. In the Flashpoint fight each DamageSim3D hit (`DamageService.ResolveQueued`) took, over 10 game seconds a few seconds in: `ShipSceneBuilder.Build` 237 ms, the engine's `PrepareScene` from the saved state 824 ms, `Resolve` 92 ms, `CaptureState` 280 ms (105 hits). Early on `Resolve` is larger (1,051 of 1,544 ms in the first 10 s), but the rebuild, restore and save around each hit are most of the cost. A ship hit several times in a step goes through all of it once per hit (one hit per ship per round). Keeping a ship's prepared scene between hits (while its scene hash is unchanged) would remove most of it, but only gives the same outcomes if DamageSim3D's `PrepareScene(scene, CaptureState(p))` is the same as `p`. That is a question for the DamageSim3D repo (do not hand-edit `lib/DamageSim3D`). Not built; ask Jon first.
+
+### A sensor scan's new contact never reaches the client mid-game
+
+2026-12-18, job asteroid-1218. `SensorScan` adds a contact with `SystemSensorContacts.AddContact`, which writes `EntityAdded` to the contacts' own `Changes` queue; nothing reads that queue, and no `EntityRevealed` is published (only `MissileContacts` calls `EntityManager.PublishContactChange`). So a body or ship first seen by sensors after the client connected is missing from the map until something else pushes it (an `EntityChanged` on the entity, or a reload). Seen with the Doom Asteroid Impact start: the home sensors see Ellie within a day, the engine reports her visible, the client's system snapshot never gets her. The split's pieces are pushed by `DoomTracking.Track`, and the doom split autotest pushes Ellie the same way. A general fix is to call `PublishContactChange` where `SensorScan` adds and removes contacts. Not changed: it touches every sensor contact, so ask Jon first.
+
+2026-12-18, job doom-alert-1218: the doom asteroid itself is now pushed when a faction detects it (`DoomAsteroidComms.Detected` calls `DoomTracking.Track`), so its alert comes with the rock on the map. Other contacts are unchanged; the general fix is still open.
+
+### Ship Design window crashes on a design whose armour the faction lacks
+
+2026-12-18, job thrumbrood-build-1218. `ShipDesignWindow.Select` sets `_armorIndex = _armorSelection.IndexOf(_armor)`, which is −1 when the design's armour is not in the faction's armour list; `DisplayComponents` then indexes `_armorSelection[-1]` (ShipDesignWindow.cs, the Density line) and the client dies. Seen by opening a Thrumbrood body design (chitin armour) in the player's designer from an autotest; no game path does that today (bodies are on no design list), but a captured or salvaged design would.
+
+### The pause-reason click centres the camera without clearing its pin
+
+2026-12-18, job entity-list-zoom-1218. `TimeControl.PauseReasonClicked` (Pulsar4X.Client/Interface/HUD/TimeControl.cs) centres with `Camera.CenterOnPosition`, which writes the camera offset but leaves an earlier pin in place, so while pinned (after a Zoom to this, or a restored pinned camera of another system) the view lands on the entity's position plus the pinned entity's: a blank bit of map. The right-hand entity list had the same bug and now zooms and pins by `MapZoomTo.ZoomAndPin(state, entityId, systemId)` (`EntityListZoomTests`). The same call would fix this one, but it also changes the zoom level, so ask Jon first.
+
+### Ordnance racks count as shuttlebays, and now pull a ship below the no-bay 1 kg/s
+
+2026-12-19, job ordnance-rack-rate-1219. The rack (`ordnance-cargo-hold`) carries a `CargoTransferAtb`, so everything that reads "a part with a CargoTransferAtb" as a shuttlebay counts it: `StorageSpaceProcessor.CalcRateAndRange` (its rate is added and its range can be the ship's longest), `SalvageOps.ShuttleRangeOf` (a rack-only ship gets a shuttle range), `CargoShuttles.BaysOf` (the map draws a plain bay for it), and `ShipCrew` (its crew is work crew). Since the rack rate is now kg/s (kg/h / 3600), a warship whose only transfer parts are two stock 2.5 t racks moves 0.056 kg/s at 100 m/s, where the same ship with no rack would get the bayless fallback of 1 kg/s. Options: drop the rack's `CargoTransferAtb`, or keep the fallback as a floor. Not changed: it changes behaviour, so ask Jon first.
+
+### Removing a component recalculates before the part is gone
+
+2026-12-19, job spaceport-shuttlebay-1219. `Entity.RemoveComponent` calls each attribute's `OnComponentUninstallation` before `ComponentInstancesDB.RemoveComponentInstance`. `CargoTransferAtb` and the storage attributes recalculate there (`StorageSpaceProcessor.RecalcVolumeCapacityAndRates`), so they still count the removed part. A colony whose Spaceport is scrapped or destroyed keeps its transfer rate and range, and a ship that loses a cargo hold keeps its capacity, until something else recalculates. Seen in the spaceport-shuttlebay autotest, which now recalculates again after removing Earth's Spaceport. The fix is to run the hooks after the instance is removed, but every attribute's uninstall hook would then see the part already gone. Not changed: ask Jon first.
+
+### Shuttlebays' own volume no longer matches their design volume
+
+2026-12-19, job solar-mounts-layout-1219. `ComponentShapeTests.EveryPlacedPart_HoldsItsDesignVolume` fails on the warp-tech shuttlebays: `ShipDesignLayout.OwnVolumeOf` gives 109.1 m³ for Shuttlebay 2 Light (design 160.6), 946.3 for Shuttlebay 4 Standard (995.9), 1383.1 for Shuttlebay 6 Standard (1486.4). It depends only on the part and its shape, not the layout, so it came in with the shuttlebay shape work (spaceport-shuttlebay-1219 step 1), not with the solar mounts. Not changed: the bay's shape is that job's.
+
+### Armour plates and the scene's armour blocks disagree over a bay door
+
+2026-12-19, job solar-mounts-layout-1219. `ArmorBreachProjectionTests.PlateIdsMatchTheScene_AndDestroyedExternalPartsDropOutOfTheView` fails on the MCRN Raptor (ExpanseFlashpoint) at the base commit 968606c92 too: `ShipSceneBuilder.AddArmor` leaves a bay door's stretch out of a slanted edge and cuts the rest into pieces (`BayDoorSpans.Stretches`), but `ShipArmorBreaches.Plates` cuts the whole edge, so plate `armor.N.0`'s midpoint is not inside the block of the same id. Breach damage on such a plate lands on the wrong stretch. Not changed: it is the bay-doors work's, not this job's.
+
+### Tests already failing at DevBranch 886a6b552
+
+2026-12-19, job construction-bay-seeding-1219. These fail at the base commit 886a6b552 too, so they predate this job. `ComponentUpgradeBetterTests.EveryBasemodDisplayStatTheTableKnows_DeclaresTheSameBetter`: salvage-module "Salvage Rate" declares Better Higher, but the table has it unset. `ComponentVolumeNormalizationTests.EveryShipAndMissileTemplate_HasABelievableDensity_AtItsDefaults`: salvage-module is 1.2 kg/m³ (2400 kg in 2000 m³). `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook`: 52173, expected 52176. `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin`: demand 9637 kW, expected 9200 to 9600. `NpcLabsIndustryTests.ACharter_StartsWithASmallConstructionSite_ALab_AndTheFacilityItsOutputNeeds("food", "default-design-farm-site")`: line 82, "one lab entity, owned by the company", expected 1 but there are 2. `ShipRefitTests.ColonyShipDiff_MountsTheBayWhenItIsInCargo`: line 266, expected an empty list but it has 4 items. Not looked into further.
+
+### Daily and hourly hotloops do a tenth of their work in a system nobody watches
+
+2026-12-19, job cargo-transfer-rate-1219. Only the focused system is Foreground (`EngineGameServer.SetSystemFocus`); every other system with faction entities is Background, where `ManagerSubPulse.ProcessToNextInterupt` schedules a non-`IFullRateHotloopProcessor` every 10 × `RunFrequency`. These processors do one fixed run's worth per pass, not the time since their last pass, so in an unfocused system they work at a tenth of their rate: research, mining, industry, local construction (`PointsPerDay`), population (`TickDays`), salvage (`SalvageOps.Work(…, RunFrequency.TotalDays)`), wreck decay (`Decay(…, RunFrequency.TotalDays)`), ground survey, JP survey (hourly), colony power, colony needs, workforce, crew market. `PlaythroughRunner.Prepare` already says so ("every 10 days with no catch-up") and focuses the home system to dodge it. Cargo transfers had the same fault and now pay each transfer for the time since its own last pass (`CargoTransferDB.PaidUpTo`); the same per-pass elapsed time would fix these, but a daily processor doing ten days at once changes queue and event timing, so ask Jon before changing it. `deltaSeconds` itself must stay the sub-step span: the orbit, Newton, warp, low-thrust and action-queue processors read it as "move to `StarSysDateTime + deltaSeconds`".
+
+### SaveRoundTripTests.EarthColony_RoundTripsTheSavedGame already fails at cad5842e9
+
+2026-12-19, job cargo-transfer-rate-1219. Line 33: `StockRules.QueueTowardMin(colony)` returns 0 after `StockRules.Set(colony, "stainless-steel", 1_000_000, null)`, so the test stops before any save. Same failure with the base engine files (checked by reverting the cargo transfer change). Not looked into.

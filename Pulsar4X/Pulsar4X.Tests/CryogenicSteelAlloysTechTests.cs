@@ -58,7 +58,7 @@ public class CryogenicSteelAlloysTechTests
     {
         double r = Math.Pow(3 * (volume / (4 * Math.PI)), 1.0 / 3);
         double t = Math.Max(gauge, 0.3 * r / (2 * strength / 2));
-        return (long)(1.333 * Math.PI * (Math.Pow(r, 3) - Math.Pow(r - t, 3)) * 8000 + 50);
+        return (long)(1.333 * Math.PI * (Math.Pow(r + t, 3) - Math.Pow(r, 3)) * 8000 + 50); // all-in-3d phase B: the shell round the inner radius
     }
 
     [Test]
@@ -90,7 +90,7 @@ public class CryogenicSteelAlloysTechTests
     }
 
     // 1,000 m^3 (r 6.2 m) sits on the gauge at both levels; 100,000 m^3 (r 28.8 m) is held by the pressure.
-    [TestCase(1000.0, 15511, false)]
+    [TestCase(1000.0, 15531, false)]
     [TestCase(100000.0, 0, true)]
     public void Level4_MakesAStainlessTankLighter_ThanLevel0(double volume, long levelZeroMass, bool pressureLimited)
     {

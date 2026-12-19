@@ -150,7 +150,7 @@ public class FleetBootstrapPlan : IGoalPlanner
             // Whether anything could mount is a fact about the colony and the bays, whatever else keeps a ship idle.
             if (BootstrapPackage.Choose(ship, dest).Possible)
                 anyCanMount = true;
-            if (ship.GetDataBlob<ShipInfoDB>().CommanderID < 0)
+            if (!CommandGate.TakesLogisticsHandDown(ship, fleet))
                 continue;
             if (OwnTrip(ship, goal) is { Status: GoalStatus.Failed })
                 continue;

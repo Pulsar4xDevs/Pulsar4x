@@ -13,6 +13,9 @@ namespace Pulsar4X.Client
         List<List<UserOrbitSettings>> _userOrbitSettingsMtx;
         //UserOrbitSettings _userOrbitSettings;
         private bool _showSizesDemo = false;
+        /// <summary>The running or last damage auto-tune (off the UI thread), and whether its result was applied.</summary>
+        private System.Threading.Tasks.Task<string>? _damageAutoTune;
+        private bool _damageAutoTuneApplied;
         private bool _showSelectorWindow = true;
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
@@ -79,7 +82,7 @@ namespace Pulsar4X.Client
                             }
 
                             var mapFlags = _selectMapTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                            if (BeginTabItem("Map", mapFlags))
+                            if (TabItem.Begin("Map", mapFlags))
                             {
                                 DisplayMapSettings();
                                 ImGui.EndTabItem();
@@ -292,6 +295,33 @@ namespace Pulsar4X.Client
                 settings.ShowFPS = showFPS;
             }
 
+            // System map camera tilt when zoomed in close.
+            bool mapAutoTilt = settings.MapAutoTilt;
+            if (ImGui.Checkbox("Tilt the Map When Zoomed In", ref mapAutoTilt))
+            {
+                settings.MapAutoTilt = mapAutoTilt;
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Zoomed in close, the system map's camera leans over so planets and ships show their sides. A view effect only: positions and orders stay flat. Off keeps the map straight top-down.");
+
+            // Premade pictures of known bodies on the system map.
+            bool mapPhotoTextures = settings.MapPhotoTextures;
+            if (ImGui.Checkbox("Photo Textures for Known Bodies", ref mapPhotoTextures))
+            {
+                settings.MapPhotoTextures = mapPhotoTextures;
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Draw Earth, Mars and the other Sol bodies with their premade maps when the game data has them. Off draws every body with the generated surface.");
+
+            // Tutorial briefings from the faction's officers (OfficerCommsWindow).
+            bool showTutorial = settings.ShowTutorial;
+            if (ImGui.Checkbox("Show Tutorial Briefings", ref showTutorial))
+            {
+                settings.ShowTutorial = showTutorial;
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Your colony administrator and a ship's captain walk you through the first steps of a new game. Turning this off ends a running tutorial.");
+
             // Date and time format: every game date in the UI goes through DateDisplay. Applies at once.
             int dateStyle = (int)settings.DateStyle;
             if (ImGui.Combo("Date format", ref dateStyle, DateDisplay.DateStyleLabels, DateDisplay.DateStyleLabels.Length))
@@ -401,6 +431,128 @@ namespace Pulsar4X.Client
                 else
                     SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
             }
+
+            ImGui.Spacing();
+            ImGui.Text("Damage Engine");
+            ImGui.Separator();
+
+            var current = rules.DamageEngines.FirstOrDefault(e => e.Id == rules.DamageEngineId);
+            string preview = current != null
+                ? $"{current.DisplayName} ({current.Id})"
+                : $"{rules.DamageEngineId} (not registered, uses simple)";
+            if (ImGui.BeginCombo("Engine##damage-engine", preview))
+            {
+                foreach (var engine in rules.DamageEngines)
+                {
+                    bool selected = engine.Id == rules.DamageEngineId;
+                    if (ImGui.Selectable($"{engine.DisplayName} ({engine.Id})##{engine.Id}", selected))
+                        _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineId = engine.Id });
+                    if (!string.IsNullOrEmpty(engine.Details) && ImGui.IsItemHovered())
+                        SetTooltipUnformatted(engine.Details);
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("The engine that works out what a hit on a ship destroys.\nA hit it fails or cannot handle, and hits past its budget in a very large fight, use a fast simple model.");
+
+            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            int chosenThreads = Math.Clamp(rules.DamageEngineThreads, 0, maxThreads);
+            bool forcedSingle = rules.EnforceSingleThread;
+            string threadsPreview = forcedSingle ? "1 (single-thread mode)" : chosenThreads == 0 ? "Auto" : chosenThreads.ToString();
+            if (forcedSingle)
+                ImGui.BeginDisabled();
+            if (ImGui.BeginCombo("Damage Engine Threads##damage-engine-threads", threadsPreview))
+            {
+                if (ImGui.Selectable("Auto", chosenThreads == 0))
+                    _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineThreads = 0 });
+                if (chosenThreads == 0)
+                    ImGui.SetItemDefaultFocus();
+                for (int n = 1; n <= maxThreads; n++)
+                {
+                    bool selected = chosenThreads == n;
+                    if (ImGui.Selectable(n.ToString(), selected))
+                        _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineThreads = n });
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
+            if (forcedSingle)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                SetTooltipUnformatted(forcedSingle
+                    ? "EnforceSingleThread is on, so the damage engine uses 1 thread."
+                    : "Threads the damage engine may use on one hit.\nAuto uses this CPU's auto-tuned value, or 1 when it has none; 1 to " + maxThreads + " asks for that many.");
+
+            int chosenShips = Math.Clamp(rules.MaxConcurrentShipResolves, 0, maxThreads);
+            string shipsPreview = forcedSingle ? "1 (single-thread mode)" : chosenShips == 0 ? "Auto" : chosenShips.ToString();
+            if (forcedSingle)
+                ImGui.BeginDisabled();
+            if (ImGui.BeginCombo("Parallel Ship Resolves##damage-engine-ships", shipsPreview))
+            {
+                if (ImGui.Selectable("Auto", chosenShips == 0))
+                    _uiState.Lifecycle.ApplyGameRules(rules with { MaxConcurrentShipResolves = 0 });
+                if (chosenShips == 0)
+                    ImGui.SetItemDefaultFocus();
+                for (int n = 1; n <= maxThreads; n++)
+                {
+                    bool selected = chosenShips == n;
+                    if (ImGui.Selectable(n.ToString(), selected))
+                        _uiState.Lifecycle.ApplyGameRules(rules with { MaxConcurrentShipResolves = n });
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
+            if (forcedSingle)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                SetTooltipUnformatted(forcedSingle
+                    ? "EnforceSingleThread is on, so ships are resolved one at a time."
+                    : "How many different ships' hits are resolved at once in one step.\nAuto uses this CPU's auto-tuned value, or half the cores (1 to 6) when it has none.\nThe damage is the same either way; only the time it takes changes.");
+
+            ImGui.TextDisabled($"In use: {rules.EffectiveThreadsPerHit} thread{(rules.EffectiveThreadsPerHit == 1 ? "" : "s")} per hit, {rules.EffectiveConcurrentShips} ship{(rules.EffectiveConcurrentShips == 1 ? "" : "s")} at once");
+            ImGui.TextDisabled(rules.DamageTuningSummary ?? "Not auto-tuned on this CPU yet.");
+
+            bool tuning = _damageAutoTune is { IsCompleted: false };
+            if (tuning)
+                ImGui.BeginDisabled();
+            if (ImGui.Button(tuning ? "Benchmarking...##damage-autotune" : "Auto-Tune for This CPU##damage-autotune"))
+            {
+                _damageAutoTune = _uiState.Lifecycle.AutoTuneDamageEngine();
+                _damageAutoTuneApplied = false;
+            }
+            if (tuning)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                SetTooltipUnformatted("Times the damage engine on this CPU for a few seconds (threads per hit, ships at once),\nsaves the result for this machine and sets both settings above to Auto so it is used.");
+            if (_damageAutoTune is { IsCompleted: true } done)
+            {
+                if (done.IsCompletedSuccessfully)
+                {
+                    // Applied once, here on the UI thread: Auto is what uses the new profile.
+                    if (!_damageAutoTuneApplied)
+                    {
+                        _damageAutoTuneApplied = true;
+                        _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineThreads = 0, MaxConcurrentShipResolves = 0 });
+                    }
+                }
+                else
+                {
+                    ImGui.TextColored(new System.Numerics.Vector4(1f, 0.4f, 0.4f, 1f),
+                        "Auto-tune failed: " + (done.Exception?.GetBaseException().Message ?? "cancelled"));
+                }
+            }
+
+            bool gasInNpcOnly = rules.GasAndFireInNpcOnlyCombat;
+            if (ImGui.Checkbox("Gas and fire in NPC-only combat", ref gasInNpcOnly))
+            {
+                _uiState.Lifecycle.ApplyGameRules(rules with { GasAndFireInNpcOnlyCombat = gasInNpcOnly });
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("On (the default): every fight runs the damage engine's gas and fire simulation (DamageSim3D's ds3d.gas).\nOff: a fight in which no player faction owns either ship runs without it, which is faster.");
         }
 
         private void DisplayMapSettings()
@@ -497,20 +649,6 @@ namespace Pulsar4X.Client
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(text);
             ImGui.EndTooltip();
-        }
-
-        /// <summary>
-        /// ImGui.NET has no flags-only BeginTabItem, only a (label, ref p_open, flags) overload that draws a close button.
-        /// This calls the native function with a null p_open so the tab can be selected without a close button.
-        /// </summary>
-        static unsafe bool BeginTabItem(string label, ImGuiTabItemFlags flags)
-        {
-            int len = System.Text.Encoding.UTF8.GetByteCount(label);
-            Span<byte> bytes = stackalloc byte[len + 1];
-            System.Text.Encoding.UTF8.GetBytes(label, bytes);
-            bytes[len] = 0;
-            fixed (byte* ptr = bytes)
-                return ImGuiNative.igBeginTabItem(ptr, null, flags) != 0;
         }
 
         private void ApplySettings()

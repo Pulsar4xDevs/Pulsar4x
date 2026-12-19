@@ -54,7 +54,6 @@ namespace Pulsar4X.Client
                         _selectedEntityState = null;
                         _selectedEntityName = null;
                     }
-                    OnSelectedEntityChanged();
                 }
             }
         }
@@ -67,8 +66,6 @@ namespace Pulsar4X.Client
         bool _isRunningFrame = false;
         bool _drawSOI = false;
         bool _drawParentSOI = false;
-        private bool _showDamageWindow = false;
-        private IntPtr _dmgTxtr;
 
         List<(string name, Entity entity)> _factionOwnedEntites = new List<(string name, Entity entity)>();
         List<(string name, Entity entity, string faction)> _allEntites = new List<(string name, Entity entity, string faction)>();
@@ -118,30 +115,6 @@ namespace Pulsar4X.Client
             {
                 //_uiState.EntityClickedEvent += UIStateEntityClicked;
             }
-        }
-
-        private void OnSelectedEntityChanged()
-        {
-            if(SelectedEntity == null) return;
-
-            if (SelectedEntity.HasDataBlob<EntityDamageProfileDB>())
-            {
-                var dmgdb = SelectedEntity.GetDataBlob<EntityDamageProfileDB>();
-                RawBmpTextures.CreateTexture(_uiState.ViewPort.Renderer, dmgdb.DamageProfile, ref _dmgTxtr, SDL.PixelFormat.ARGB8888);
-            }
-            else if(SelectedEntity.HasDataBlob<SensorInfoDB>())
-            {
-
-                var actualEntity = SelectedEntity.GetDataBlob<SensorInfoDB>().DetectedEntity;
-                if (actualEntity.IsValid && actualEntity.HasDataBlob<EntityDamageProfileDB>())
-                {
-                    var dmgdb = SelectedEntity.GetDataBlob<EntityDamageProfileDB>();
-                    RawBmpTextures.CreateTexture(_uiState.ViewPort.Renderer, dmgdb.DamageProfile, ref _dmgTxtr, SDL.PixelFormat.ARGB8888);
-                }
-            }
-            else
-                _dmgTxtr = IntPtr.Zero;
-
         }
 
         private void UIStateEntityClicked(EntityState entityState, MouseButtons btn)
@@ -658,28 +631,8 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Remaining HP: " + dmgDB.Health.ToString());
                             }
                         }
-                        if (_dmgTxtr != IntPtr.Zero)
-                        {
-                            if (ImGui.CollapsingHeader("DamageProfile"))
-                            {
-                                if (ImGui.ImageButton("damageprofileimg", _dmgTxtr.ToTextureRef(), new System.Numerics.Vector2(64, 64)))
-                                {
-                                    //show a full sized scrollable image.
-                                }
-                            }
-                        }
 
-                        if (SelectedEntity.HasDataBlob<EntityDamageProfileDB>())
-                        {
-                            if (ImGui.Checkbox("Show Damage", ref _showDamageWindow))
-                            {
-                                var dv = DamageViewerWindow.GetInstance();
-                                if (dv.CanActive)
-                                    dv.SetActive(_showDamageWindow);
-                                else
-                                    _showDamageWindow = false;
-                            }
-                        }
+                        DoomAsteroidTools(SelectedEntity);
                     }
 
                     ImGui.EndChild();
@@ -1399,6 +1352,35 @@ namespace Pulsar4X.Client
             BorderGroup.End(137);
             ImGui.Unindent(5);
 
+        }
+
+        /// <summary>
+        /// Dev tools for a doom asteroid: its state, a scan and a detection (officer comms) for the player's faction, and impact now (no 50-year wait).
+        /// The entity may be the asteroid itself or a sensor contact on it.
+        /// </summary>
+        static void DoomAsteroidTools(Entity selected)
+        {
+            var entity = selected.TryGetDataBlob<SensorInfoDB>(out var contact) ? contact.DetectedEntity : selected;
+            if (!entity.IsValid || !entity.TryGetDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>(out var doom))
+                return;
+            ImGui.Separator();
+            ImGui.Text($"Doom asteroid: {doom.State}, impact on {doom.TargetName} {doom.PredictedImpactDate:yyyy-MM-dd}");
+            ImGui.Text($"Mass {doom.MassKg:E3} kg ({doom.MassKg / doom.InitialMassKg:P3}), integrity {doom.Integrity:P2}, "
+                       + $"delta-v {doom.DeflectionDeltaVMs * 1000:N3} mm/s, miss {Pulsar4X.DoomAsteroid.DoomAsteroidDamage.PredictedMissDistanceM(doom, entity.StarSysDateTime) / 1000:N0} km");
+            ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits"
+                       + (doom.LastHitOutcome.Length > 0 ? $" (last: {doom.LastHitOutcome})" : "") + "; "
+                       + $"detected by {doom.DetectedBy.Count} faction(s)"
+                       + (doom.LateDiscoveryDate is { } late ? $"; an NPC makes it public {late:yyyy-MM-dd}" : "")
+                       + (doom.LateDiscoveryBy is { } by ? $"; made public by faction {by}" : ""));
+            var faction = GameLifecycle.Instance?.Faction;
+            if (faction != null && ImGui.Button("Scan for alien tech"))
+                Pulsar4X.DoomAsteroid.DoomAsteroidScan.Scan(entity, faction.Id, entity.StarSysDateTime);
+            ImGui.SameLine();
+            if (faction != null && doom.IsThreat && !doom.DetectedBy.ContainsKey(faction.Id) && ImGui.Button("Detect now"))
+                Pulsar4X.DoomAsteroid.DoomAsteroidComms.Detected(entity, faction.Id, entity.StarSysDateTime);
+            ImGui.SameLine();
+            if (doom.IsThreat && ImGui.Button("Impact now"))
+                Pulsar4X.DoomAsteroid.DoomAsteroidProcessor.Impact(entity);
         }
 
         public override void OnSystemTickChange(DateTime newDate)

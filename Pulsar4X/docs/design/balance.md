@@ -48,6 +48,16 @@ Simulation code is fluid when a different shape plays better. Say so in the sess
 - Two research clocks. A tech blueprint unlocks templates. `ComponentDesigner` also prices a specific design from `ResearchCost`. Either clock can be reshaped.
 - Electricity as a refined cargo in `materials.json`. Power is already a flow on reactors, RTGs, and solar arrays.
 
+## Component volume
+
+Component `Volume` is m³ (ship layout, cargo holds, missile bodies and bay fit all read it as m³). Solid parts are mass over a bulk density (2026-12-12 normalization, `ComponentVolumeNormalizationTests`):
+
+- Kinetics 2500, batteries 2896.6, missile parts 1500 (missile electronics 600), fuel cell and laser 1000 kg/m³.
+- Point defence, CIWS and missile launcher 600; reactors and power plants 400; RTG, warp and jump drives 250 kg/m³.
+- Sensors, fire control and surveyors 300; asteroid miner 500; crates and site buildings 300 kg/m³.
+- Conventional engines stay `max(1, mass / 150)`; ion, plasma and NTR keep their own figures.
+- Hollow parts are their space: cargo, fuel and ordnance holds are their capacity; crew quarters, bridge and construction bay `mass * 0.1`; passenger hold 4 m³ a berth (its passenger store stays 0.065 m³ a person); a submunition bay `Bay Capacity / 500`; solar array `Area * 0.02`.
+
 ## Clock ladder
 
 Targets for stock Earth, one of each starting building. Applied 2026-10-25 except the rows that already matched. `BalanceBaselineTests` pins the numbers that changed.

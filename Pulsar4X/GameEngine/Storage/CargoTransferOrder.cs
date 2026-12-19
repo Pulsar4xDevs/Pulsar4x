@@ -103,6 +103,22 @@ public class CargoTransferOrder : EntityAction
     }
 
     /// <summary>
+    /// Orders <paramref name="collector"/> (a ship with a shuttlebay) to take everything out of a salvage crate, or the cargo and
+    /// fuel out of a wreck. Both are neutral, so any faction may do this; a crate removes itself once emptied, a wreck once nothing
+    /// else is left in it either.
+    /// </summary>
+    /// <returns>False when <paramref name="crate"/> is not a crate or a wreck, is empty, or an order was refused.</returns>
+    public static bool CreateCollectCommands(int faction, Entity collector, Entity crate)
+    {
+        if (!(CargoCrates.IsCrate(crate) || Pulsar4X.Salvage.Wrecks.IsWreck(crate)) || !collector.HasDataBlob<CargoStorageDB>())
+            return false;
+        var items = CargoCrates.Contents(crate);
+        if (items.Count == 0)
+            return false;
+        return CreateCommands(faction, collector, crate, items);
+    }
+
+    /// <summary>
     /// Build a bilateral refuel transfer without enqueueing. Receiver is primary (WaitTillFull).
     /// Planner returns <paramref name="primary"/> in its action list and submits secondary separately
     /// so the supplier participates while move actions stay ordered ahead of the receiver's transfer.
@@ -330,6 +346,7 @@ public class CargoTransferOrder : EntityAction
         {
             CargoTransferDB transferDB = new CargoTransferDB(TransferData);
             transferDB.ParentStorageDB = EntityCommanding.GetDataBlob<CargoStorageDB>();
+            transferDB.PaidUpTo = atDateTime;
             EntityCommanding.SetDataBlob(transferDB);
             IsRunning = true;
         }
@@ -339,6 +356,15 @@ public class CargoTransferOrder : EntityAction
     {
         if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out var factionEntity, out _entityCommanding))
         {
+            return true;
+        }
+        // A salvage crate or a wreck belongs to no one: any faction may use it as the other half of a transfer.
+        if (!IsPrimaryEntity
+            && game.Factions.ContainsKey(RequestingFactionGuid)
+            && game.GlobalManager.TryGetGlobalEntityById(EntityCommandingGuid, out var crate)
+            && (CargoCrates.IsCrate(crate) || Pulsar4X.Salvage.Wrecks.IsWreck(crate)))
+        {
+            _entityCommanding = crate;
             return true;
         }
         return false;
@@ -390,12 +416,17 @@ public class CargoTransferOrder : EntityAction
         // ActionQueueProcessor queries IsFinished more than once per pass (status, then
         // queue removal). The first true result detaches the transfer; later queries must
         // not look the blob up again.
-        if(_isFinished && _entityCommanding.HasDataBlob<CargoTransferDB>())
+        // Prefab drop pods 1219: only this order's own transfer. A finished order asked again after the next transfer on the same
+        // entity started took that one's blob away, and the next transfer sat in escrow for ever.
+        if(_isFinished && _entityCommanding.TryGetDataBlob<CargoTransferDB>(out var running) && running.TransferData == TransferData)
         {
             //TransferData.PrimaryStorageDB.EscroItems.Remove(TransferData);
             //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);
             _entityCommanding.GetDataBlob<CargoStorageDB>().EscroItems.Remove(TransferData);
             _entityCommanding.RemoveDataBlob<CargoTransferDB>();
+            // A salvage crate with nothing left in it goes away, and so does a wreck with nothing left to salvage.
+            CargoCrates.DestroyIfEmpty(_entityCommanding);
+            Pulsar4X.Salvage.Wrecks.RemoveIfSpent(_entityCommanding);
         }
         return _isFinished;
     }

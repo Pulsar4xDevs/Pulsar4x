@@ -224,7 +224,7 @@ public class ScenarioWizardTests
             "colony-earth-amc", "colony-earth-spc", "colony-earth-ecn"
         }));
         Assert.That(store.SystemBodies, Does.ContainKey("planet-earth"));
-        Assert.That(store.SystemBodies, Has.Count.EqualTo(533));
+        Assert.That(store.SystemBodies, Has.Count.EqualTo(534), "Sol and Arrakis");
         Assert.That(store.SystemBodies, Does.Not.ContainKey(HyperbolicMoon));
         Assert.That(store.Systems["system-sol"].Bodies, Does.Not.Contain(HyperbolicMoon));
 

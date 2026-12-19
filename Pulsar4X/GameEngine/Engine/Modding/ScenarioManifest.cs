@@ -53,6 +53,41 @@ namespace Pulsar4X.Modding
             public string FactionName { get; set; }
             public string FactionAbbreviation { get; set; }
 
+            /// <summary>
+            /// Test starts: with end-of-life on, the doom asteroid hits the starting body this many days after the start
+            /// (instead of the usual 50 years) and the player has already seen it. Null keeps the normal start.
+            /// </summary>
+            public double? DoomAsteroidDays { get; set; }
+
+            /// <summary>With end-of-life on: the doom asteroid's diameter, metres (the Warp Tech Start sets Ellie's 5.5 km). Null: the built-in 1 km (AsteroidFactory.DefaultDoomRadiusM).</summary>
+            public double? DoomAsteroidDiameterM { get; set; }
+
+            /// <summary>The doom asteroid's bulk material, a PartMat id (its density sets the mass). Empty: the built-in mass.</summary>
+            public string DoomAsteroidMaterial { get; set; }
+
+            /// <summary>The doom asteroid's speed relative to its target at impact (with the target's pull), m/s. Null: about 17 km/s.</summary>
+            public double? DoomAsteroidSpeedMs { get; set; }
+
+            /// <summary>The doom asteroid's impact angle from the horizontal, degrees (90: straight down). Null: 45, the most likely angle.</summary>
+            public double? DoomAsteroidAngleDeg { get; set; }
+
+            /// <summary>Where on the target the doom asteroid lands, degrees (a colony site's frame, see ColonySites). Both must be set.
+            /// Null: where its approach meets the surface.</summary>
+            public double? DoomAsteroidImpactLatitudeDeg { get; set; }
+
+            /// <inheritdoc cref="DoomAsteroidImpactLatitudeDeg"/>
+            public double? DoomAsteroidImpactLongitudeDeg { get; set; }
+
+            /// <summary>
+            /// Thrumbrood, the start setting: their nest (a full-size queen and <see cref="ThrumbroodLarvae"/> larvae) is a procedural
+            /// system at least this many jumps from the starting system (the nearest such distance that has one; ThrumbroodSettings
+            /// MinStartJumps), seeded when that system is first built (ThrumbroodStart). Null or 0: no Thrumbrood.
+            /// </summary>
+            public int? ThrumbroodJumps { get; set; }
+
+            /// <summary>Stage-1 larvae seeded beside the nest's queen. Null: none.</summary>
+            public int? ThrumbroodLarvae { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -89,6 +124,24 @@ namespace Pulsar4X.Modding
                         merged.FactionName = start.FactionName;
                     if (!string.IsNullOrEmpty(start.FactionAbbreviation))
                         merged.FactionAbbreviation = start.FactionAbbreviation;
+                    if (start.DoomAsteroidDays != null)
+                        merged.DoomAsteroidDays = start.DoomAsteroidDays;
+                    if (start.DoomAsteroidDiameterM != null)
+                        merged.DoomAsteroidDiameterM = start.DoomAsteroidDiameterM;
+                    if (!string.IsNullOrEmpty(start.DoomAsteroidMaterial))
+                        merged.DoomAsteroidMaterial = start.DoomAsteroidMaterial;
+                    if (start.DoomAsteroidSpeedMs != null)
+                        merged.DoomAsteroidSpeedMs = start.DoomAsteroidSpeedMs;
+                    if (start.DoomAsteroidAngleDeg != null)
+                        merged.DoomAsteroidAngleDeg = start.DoomAsteroidAngleDeg;
+                    if (start.DoomAsteroidImpactLatitudeDeg != null)
+                        merged.DoomAsteroidImpactLatitudeDeg = start.DoomAsteroidImpactLatitudeDeg;
+                    if (start.DoomAsteroidImpactLongitudeDeg != null)
+                        merged.DoomAsteroidImpactLongitudeDeg = start.DoomAsteroidImpactLongitudeDeg;
+                    if (start.ThrumbroodJumps != null)
+                        merged.ThrumbroodJumps = start.ThrumbroodJumps;
+                    if (start.ThrumbroodLarvae != null)
+                        merged.ThrumbroodLarvae = start.ThrumbroodLarvae;
                 }
 
                 return merged;

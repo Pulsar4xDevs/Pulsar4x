@@ -1,4 +1,4 @@
 repo: https://github.com/Pulsar4xDevs/OrbitalMath
-commit: bcc3827102fb985b3d1c7ed62e60e827a5d8988b
-subject: Cleanup unused `internal` struct.
+commit: 6672522c6aa59620e5bd0184c62eecb25f67a347
+subject: Add InterceptRendezvousMath: pure terminal intercept maths from Pulsar4X
 built: Release, Deterministic, source embedded in the pdb, by tools/update-orbitalmath.sh

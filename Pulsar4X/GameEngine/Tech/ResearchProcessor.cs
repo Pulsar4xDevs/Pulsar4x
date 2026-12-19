@@ -9,6 +9,7 @@ using System.IO;
 using Pulsar4X.Messaging;
 using Pulsar4X.People;
 using Pulsar4X.Names;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Technology
 {
@@ -127,7 +128,7 @@ namespace Pulsar4X.Technology
                     // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
                     // would leave Early Tech without a Crust Surveyor design after researching the tech.
                     Pulsar4X.Factions.NpcCatalogDesigns.GrantCatalogDesignsFor(game, factionInfoDB,
-                        unlocked.Where(id => id == "crust-surveyor" || id == "geo-surveyor"));
+                        unlocked.Where(id => id == CoreIds.CrustSurveyor || id == CoreIds.GeoSurveyor));
                 }
 
                 // Remove the current tech from the queue

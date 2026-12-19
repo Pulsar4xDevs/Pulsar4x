@@ -29,9 +29,37 @@ namespace Pulsar4X.Storage
                 }
             }
             
-            var randr = CalcRateAndRange(instancesDB);
-            cargoStorageDB.TransferRate = randr.rate;
-            cargoStorageDB.TransferRangeDv_mps = randr.range;
+            cargoStorageDB.SetTransferBays(WorkingBays(instancesDB));
+        }
+
+       /// <summary>
+        /// A hold was just removed from the entity because it was destroyed. Brings the store's capacity down to what the
+        /// remaining holds of that cargo type add up to (working or not), dumping whatever no longer fits as salvage
+        /// crates. Safe to call when the store already matches: capacity is never raised here.
+        /// </summary>
+        internal static void ShrinkAfterHoldLost(Entity entity, ComponentInstance lostHold)
+        {
+            if (!lostHold.Design.TryGetAttribute<CargoStorageAtb>(out var hold)
+                || !entity.TryGetDataBlob<CargoStorageDB>(out var cargo)
+                || !entity.TryGetDataBlob<ComponentInstancesDB>(out var instances)
+                || !cargo.TypeStores.TryGetValue(hold.StoreTypeID, out var store))
+                return;
+
+            double capacity = 0;
+            if (instances.TryGetComponentsByAttribute<CargoStorageAtb>(out var holds))
+            {
+                foreach (var other in holds)
+                {
+                    var atb = other.Design.GetAttribute<CargoStorageAtb>();
+                    if (atb.StoreTypeID == hold.StoreTypeID)
+                        capacity += atb.MaxVolume;
+                }
+            }
+            if (capacity >= store.MaxVolume)
+                return;
+
+            var cargoLibrary = entity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+            cargo.ChangeMaxVolume(hold.StoreTypeID, capacity - store.MaxVolume, cargoLibrary);
         }
 
         internal static Dictionary<string, double> CalculatedMaxStorage(ComponentInstancesDB instancesDB )
@@ -45,7 +73,7 @@ namespace Pulsar4X.Storage
                     var design = instance.Design;
                     var atbdata = design.GetAttribute<CargoStorageAtb>();
 
-                    if (instance.HealthPercent > instance.StopWorkingAtPercent)
+                    if (instance.IsWorking)
                     {
                         if(!calculatedMaxStorage.ContainsKey(atbdata.StoreTypeID))
                             calculatedMaxStorage[atbdata.StoreTypeID] = atbdata.MaxVolume;
@@ -57,34 +85,45 @@ namespace Pulsar4X.Storage
             return calculatedMaxStorage;
         }
 
-        internal static (int rate, double range) CalcRateAndRange(ComponentInstancesDB instancesDB)
+        /// <summary>Each working shuttlebay instance's (rate kg/s, range m/s), in instance order.</summary>
+        internal static List<(double RateKgS, double RangeDv_mps)> WorkingBays(ComponentInstancesDB instancesDB)
         {
-            double rate = 0;
-            double range = 0;
-            
-            int i = 0;
+            var bays = new List<(double, double)>();
             if (instancesDB.TryGetComponentsByAttribute<CargoTransferAtb>(out List<ComponentInstance> componentTransferInstances))
             {
                 foreach (var instance in componentTransferInstances)
                 {
                     var design = instance.Design;
-                    if (!design.HasAttribute<CargoTransferAtb>())
+                    if (!instance.IsWorking || !design.HasAttribute<CargoTransferAtb>())
                         continue;
-
                     var atbdata = design.GetAttribute<CargoTransferAtb>();
-                    if (instance.HealthPercent > instance.StopWorkingAtPercent)
-                    {
-                        rate += atbdata.TransferRate_kgs;
-                        range += atbdata.TransferRange_ms;
-                        i++;
-                    }
+                    bays.Add((atbdata.TransferRate_kgs, atbdata.TransferRange_ms));
                 }
             }
-            int finalRate = (int)rate;
-            double finalRange = range / i;
-            return (finalRate, finalRange);
+            return bays;
         }
-        
+
+        /// <summary>
+        /// The entity's transfer rate (kg/s, the sum of its working bays) and range (m/s, the longest of them); with no working bay
+        /// the <see cref="CargoStorageDB"/> defaults (1 kg/s at 100 m/s).
+        /// </summary>
+        internal static (double rate, double range) CalcRateAndRange(ComponentInstancesDB instancesDB)
+            => Combine(WorkingBays(instancesDB));
+
+        /// <summary>Sum of the rates and longest range of <paramref name="bays"/>; the defaults with none.</summary>
+        public static (double rate, double range) Combine(IReadOnlyList<(double RateKgS, double RangeDv_mps)> bays)
+        {
+            if (bays.Count == 0)
+                return (CargoStorageDB.DefaultTransferRate, CargoStorageDB.DefaultTransferRangeDv_mps);
+            double rate = 0, range = 0;
+            foreach (var (r, d) in bays)
+            {
+                rate += r;
+                range = System.Math.Max(range, d);
+            }
+            return (rate, range);
+        }
+
         public static Dictionary<string, double> CalculatedMaxStorage(ShipDesign shipDesign)
         {         
             Dictionary<string, double> calculatedMaxStorage = new ();
@@ -102,25 +141,25 @@ namespace Pulsar4X.Storage
             return calculatedMaxStorage;
         }
 
-        public static (int rate, double range) CalcRateAndRange(ShipDesign shipDesign)
+        /// <summary>Each shuttlebay of the design, one entry per instance (a row of 2 counts twice): (rate kg/s, range m/s).</summary>
+        public static List<(double RateKgS, double RangeDv_mps)> DesignBays(ShipDesign shipDesign)
         {
-            double rate = 0;
-            double range = 0;
-            int i = 0;
+            var bays = new List<(double, double)>();
             foreach (var component in shipDesign.Components)
             {
-                if (component.design.HasAttribute<CargoTransferAtb>())
-                {
-                    var atbdata = component.design.GetAttribute<CargoTransferAtb>();
-                    rate += atbdata.TransferRate_kgs * component.count;
-                    range += atbdata.TransferRange_ms;
-                    i++;
-                }
+                if (!component.design.HasAttribute<CargoTransferAtb>())
+                    continue;
+                var atbdata = component.design.GetAttribute<CargoTransferAtb>();
+                for (int n = 0; n < component.count; n++)
+                    bays.Add((atbdata.TransferRate_kgs, atbdata.TransferRange_ms));
             }
-            int finalRate = (int)rate;
-            double finalRange = range / i;
-            return (finalRate, finalRange);
+            return bays;
         }
+
+        /// <summary>The design's transfer rate and range as a built ship's with every bay working (see the entity overload).</summary>
+        public static (double rate, double range) CalcRateAndRange(ShipDesign shipDesign)
+            => Combine(DesignBays(shipDesign));
+
     }
 }
 

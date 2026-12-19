@@ -50,9 +50,29 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "damage-replay", "Show Hit Replay Viewer",
+            () => DamageReplayWindow.GetInstance().ToggleActive(),
+            () => DamageReplayWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+        // A hit line in a ship's log opens the viewer on that hit.
+        ShipLogDisplay.OpenHitReplay = DamageReplayWindow.OpenAt;
+
+        state.RegisterDevTool(new DevToolRegistration(
+            "component-shape-editor", "Show Component Shape Editor",
+            () => ComponentShapeEditorWindow.GetInstance().ToggleActive(),
+            () => ComponentShapeEditorWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "debug-gui", "Show Pulsar GUI Debug Window",
             () => DebugGUIWindow.GetInstance().ToggleActive(),
             () => DebugGUIWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
+            "comms-preview", "Show Comms Preview (officer messages)",
+            () => CommsPreviewWindow.GetInstance().ToggleActive(),
+            () => CommsPreviewWindow.GetInstance().GetActive(),
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
@@ -71,12 +91,6 @@ public static class DevToolWindows
             "performance-window", "Show Pulsar Performance Window",
             () => PerformanceWindow.GetInstance().ToggleActive(),
             () => PerformanceWindow.GetInstance().GetActive(),
-            DevToolPlacement.SettingsList));
-
-        state.RegisterDevTool(new DevToolRegistration(
-            "damage-viewer", "DamageWindow",
-            () => DamageViewerWindow.GetInstance().ToggleActive(),
-            () => DamageViewerWindow.GetInstance().GetActive(),
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
@@ -103,6 +117,16 @@ public static class DevToolWindows
         {
             ToolbarIcon = () => state.Img_DesignShip(),
             Order = 110,
+        });
+
+        state.RegisterDevTool(new DevToolRegistration(
+            "missile-design", "Design a new Missile",
+            () => MissileDesignWindow.GetInstance().ToggleActive(),
+            () => MissileDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.Toolbar)
+        {
+            ToolbarIcon = () => state.Img_DesignMissile(),
+            Order = 120,
         });
 
         state.RegisterDevTool(new DevToolRegistration(

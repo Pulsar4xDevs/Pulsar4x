@@ -997,6 +997,10 @@ namespace Pulsar4X.Engine
             return _entities[_datablobStores[type].Keys.First()];
         }
 
+        /// <summary>True when <paramref name="factionId"/> has a sensor contact on <paramref name="entityId"/> here. Unlike <see cref="GetSensorContacts"/>, adds nothing.</summary>
+        internal bool HasSensorContact(int factionId, int entityId)
+            => _factionSensorContacts.TryGetValue(factionId, out var contacts) && contacts.SensorContactExists(entityId);
+
         public SystemSensorContacts GetSensorContacts(int factionId)
         {
             if (!_factionSensorContacts.ContainsKey(factionId))
@@ -1146,9 +1150,51 @@ namespace Pulsar4X.Engine
             if (entityFilter.HasFlag(EntityFilter.Hostile)
                 && entity.FactionOwnerID != factionId
                 && entity.FactionOwnerID != Game.NeutralFactionId
-                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId)))
+                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId) || ShotVisible(entity, factionId)))
                 return true;
             return false;
+        }
+
+        /// <summary>
+        /// Kinetic salvos and beams have no sensor profile, so they never become sensor contacts. A faction sees one
+        /// when it is aimed at one of the faction's own entities, or when the faction sees whoever fired it (its own,
+        /// a sensor contact, or granted positions). Missiles are not covered: a faction sees a missile only through
+        /// a sensor contact on it (<see cref="Pulsar4X.Sensors.MissileContacts"/>), like any other entity.
+        /// </summary>
+        public bool ShotVisible(Entity entity, int factionId)
+        {
+            int firedBy, targetId;
+            if (entity.TryGetDataBlob<Pulsar4X.Weapons.KineticSalvoDB>(out var salvo))
+            {
+                firedBy = salvo.FiredBy;
+                targetId = salvo.TargetEntity?.Id ?? -1;
+            }
+            else if (entity.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam))
+            {
+                firedBy = beam.FiredBy;
+                targetId = beam.TargetEntity?.Id ?? -1;
+            }
+            else
+                return false;
+
+            if (targetId >= 0 && TryGetEntityById(targetId, out var target) && target.FactionOwnerID == factionId)
+                return true;
+            if (firedBy < 0 || !TryGetEntityById(firedBy, out var firer) || !firer.IsValid)
+                return false;
+            if (firer.FactionOwnerID == factionId)
+                return true;
+            return firer.FactionOwnerID != Game.NeutralFactionId
+                && (EvaluateSensorContact(firer, factionId) || GrantedByOwner(firer, factionId));
+        }
+
+        /// <summary>
+        /// Tells <paramref name="factionId"/>'s clients that it gained (<see cref="MessageTypes.EntityRevealed"/>) or lost
+        /// (<see cref="MessageTypes.EntityHidden"/>) its contact on <paramref name="entityId"/>, so the map adds or drops it
+        /// at once.
+        /// </summary>
+        internal void PublishContactChange(int factionId, int entityId, bool gained)
+        {
+            PublishObserved(Message.Create(gained ? MessageTypes.EntityRevealed : MessageTypes.EntityHidden, entityId, ManagerID, factionId));
         }
 
         /// <summary>The owner has opened this ship or colony to the viewer. One direction is enough.</summary>

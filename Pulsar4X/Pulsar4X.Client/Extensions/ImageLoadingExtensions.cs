@@ -127,6 +127,11 @@ namespace Pulsar4X.Client
             return _uiState.ImgByName("DesOrd", "DesignOrdnanceIco");
         }
 
+        public static IntPtr Img_DesignMissile(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("DesMissile", "DesignMissileIco");
+        }
+
         public static IntPtr Img_GalaxyMap(this GlobalUIState _uiState)
         {
             //LoadImg("GalMap", Path.Combine(rf, "GalaxyMapIco.bmp"));

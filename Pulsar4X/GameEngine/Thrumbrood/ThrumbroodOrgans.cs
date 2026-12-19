@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -6,8 +7,11 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
+using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
 using Pulsar4X.Sensors;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -22,28 +26,61 @@ namespace Pulsar4X.Thrumbrood;
 public static class ThrumbroodOrgans
 {
     /// <summary>
-    /// Installs the component of every organ that has none (a new organ, or a slice-1 save), then sizes every
-    /// organ's component to its mass.
+    /// Marks lost every organ whose component is gone (<see cref="MarkLost"/>) and installs the component of every organ that has
+    /// none (a new organ, or a slice-1 save), at the organ's mass. A lost organ is skipped, and so is the carapace, which is the
+    /// body's armour (slice B). Living organs are not resized here: that waits for the next growth step
+    /// (<see cref="ThrumbroodBody.Step"/>). Returns true when an organ was newly marked lost.
     /// </summary>
-    public static void Sync(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
+    public static bool Sync(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
     {
         if (!creature.TryGetDataBlob<ComponentInstancesDB>(out var instances))
         {
             instances = new ComponentInstancesDB();
             creature.SetDataBlob(instances);
         }
+        bool newlyLost = MarkLost(creature, db);
         foreach (var organ in db.Organs)
         {
-            if (!string.IsNullOrEmpty(organ.ComponentId) && instances.AllComponents.TryGetValue(organ.ComponentId, out var instance))
-            {
-                Resize(creature, instance.Design, organ.Mass_kg, settings);
+            if (organ.Lost || organ.Id == ThrumbroodBody.Carapace)
                 continue;
-            }
+            if (!string.IsNullOrEmpty(organ.ComponentId) && instances.AllComponents.ContainsKey(organ.ComponentId))
+                continue;
             var design = NewDesign(creature, organ, settings);
-            instance = new ComponentInstance(design);
+            var instance = new ComponentInstance(design);
             creature.AddComponent(instance);
             organ.ComponentId = instance.UniqueID;
         }
+        return newlyLost;
+    }
+
+    /// <summary>Sizes every living organ's installed component to the organ's mass (a growth step).</summary>
+    internal static void ResizeAll(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
+    {
+        foreach (var organ in db.Organs)
+        {
+            if (!organ.Lost && ComponentOf(creature, organ) is { } instance)
+                Resize(creature, instance, organ.Id, organ.Mass_kg, settings);
+        }
+    }
+
+    /// <summary>
+    /// Marks <see cref="ThrumbroodOrgan.Lost"/> every organ that had a component which is no longer on the creature (shot off).
+    /// An organ with no component id yet is not lost: it is still to be installed. Returns true when one was newly marked.
+    /// </summary>
+    public static bool MarkLost(Entity creature, ThrumbroodDB db)
+    {
+        creature.TryGetDataBlob<ComponentInstancesDB>(out var instances);
+        bool any = false;
+        foreach (var organ in db.Organs)
+        {
+            if (organ.Lost || string.IsNullOrEmpty(organ.ComponentId) || organ.Id == ThrumbroodBody.Carapace)
+                continue;
+            if (instances != null && instances.AllComponents.ContainsKey(organ.ComponentId))
+                continue;
+            organ.Lost = true;
+            any = true;
+        }
+        return any;
     }
 
     /// <summary>The installed component of an organ, or null.</summary>
@@ -72,21 +109,70 @@ public static class ThrumbroodOrgans
             DesignVersion = 1, // grown, never researched: not a prototype
         };
         double mass = organ.Mass_kg;
-        IComponentDesignAttribute attribute = templateId switch
-        {
-            "solarArray" => new EnergySolarGenerationAtb(settings.SolarPeakWavelength_nm, settings.SolarBandwidth_nm,
-                settings.SolarBestEfficiency_pct, settings.SolarWorstEfficiency_pct, mass * settings.SolarArea_m2PerKg),
-            "battery-bank" => new EnergyStoreAtb("electricity", StoreKJ(mass, settings), StoreKW(mass, settings), StoreKW(mass, settings),
-                settings.StoreEfficiency),
-            "ion-engine" => IonDrive(mass, settings),
-            "passive-sensor" => new SensorReceiverAtb(settings.SensorPeakWavelength_nm, settings.SensorBandwidth_nm,
-                SensorBest_W(mass, settings), 10 * SensorBest_W(mass, settings), 1, 3600),
-            ThrumbroodSettings.MandiblesTemplate => new ThrumbroodMandiblesAtb(Bite(mass, settings)),
-            _ => new ThrumbroodOrganAtb(organ.Id),
-        };
-        design.AttributesByType[attribute.GetType()] = attribute;
-        SetMass(design, mass, settings);
+        foreach (var attribute in Attributes(organ, mass, settings))
+            design.AttributesByType[attribute.GetType()] = attribute;
+        SetMass(design, organ.Id, mass, settings);
         return design;
+    }
+
+    /// <summary>The attributes an organ of this kind and mass carries. The organ's template picks them.</summary>
+    static List<IComponentDesignAttribute> Attributes(ThrumbroodOrgan organ, double mass, ThrumbroodSettings settings)
+    {
+        settings.OrganTemplates.TryGetValue(organ.Id, out var templateId);
+        switch (templateId)
+        {
+            case "solarArray":
+                var solar = new List<IComponentDesignAttribute>
+                {
+                    new EnergySolarGenerationAtb(settings.SolarPeakWavelength_nm, settings.SolarBandwidth_nm,
+                        settings.SolarBestEfficiency_pct, settings.SolarWorstEfficiency_pct, mass * settings.SolarArea_m2PerKg),
+                };
+                if (organ.Id == "solar-skin") // Q3: the larva's small biomass store
+                    solar.Add(new CargoStorageAtb(BiomassStore, mass * settings.SkinStore_m3PerKg));
+                return solar;
+            case "general-cargo-hold": // the gut, the main store
+                return new List<IComponentDesignAttribute> { new CargoStorageAtb(BiomassStore, mass * settings.GutStore_m3PerKg) };
+            case "railgun": // the spine launcher: a kinetic gun throwing chitin spines, reloaded from the chitin in the stores
+                return new List<IComponentDesignAttribute>
+                {
+                    new GenericWeaponAtb(1, 1, 1, 1),
+                    new KineticWeaponAtb("Spine", settings.ChitinId, settings.SpineSlugMass_kg, settings.SpineMuzzle_ms, settings.SpineCaliber_mm,
+                        1, settings.SpineCycle_s, SpineMagazine(mass, settings), settings.SpineReload_s, settings.SpineDispersion_mrad, settings.SpineChargeEfficiency,
+                        settings.SpineRange_m),
+                };
+            case "point-defence-mount": // the heat vents: they fire at incoming missiles on their own
+                return new List<IComponentDesignAttribute> { HeatVents(mass, settings) };
+            case "laser-weapon": // the resonance crown
+                return new List<IComponentDesignAttribute>
+                {
+                    new GenericWeaponAtb(5, 1, 5, 1),
+                    new GenericBeamWeaponAtb(settings.CrownRange_m, settings.CrownWavelength_nm, mass * settings.CrownJoules_perKg,
+                        settings.CrownAperture_m, 1),
+                    new PowerConsumerAtb(mass * settings.CrownDraw_kWPerKg, 2),
+                };
+            case "battery-bank":
+                return new List<IComponentDesignAttribute>
+                {
+                    new EnergyStoreAtb("electricity", StoreKJ(mass, settings), StoreKW(mass, settings), StoreKW(mass, settings), settings.StoreEfficiency),
+                };
+            case "ion-engine":
+                return new List<IComponentDesignAttribute> { IonDrive(mass, settings) };
+            case "passive-sensor": // the sensor pits: a passive sensor and the creature's fire control
+                return new List<IComponentDesignAttribute>
+                {
+                    new SensorReceiverAtb(settings.SensorPeakWavelength_nm, settings.SensorBandwidth_nm,
+                        SensorBest_W(mass, settings), 10 * SensorBest_W(mass, settings), 1, 3600),
+                    new BeamFireControlAtbDB(FireControlRange(mass, settings), (int)settings.FireControlTracking_ms),
+                };
+            case ThrumbroodSettings.MandiblesTemplate:
+                return new List<IComponentDesignAttribute> { new ThrumbroodMandiblesAtb(Bite(mass, settings)) };
+            case "jump-drive": // slice D: the jump organ, grown once the faction ate a jump drive
+                return new List<IComponentDesignAttribute> { JumpOrgan(mass, settings) };
+            case "reactor": // slice D: the reactor organ, a cell burning biomass from the stores
+                return new List<IComponentDesignAttribute> { ReactorOrgan(mass, settings) };
+            default:
+                return new List<IComponentDesignAttribute> { new ThrumbroodOrganAtb(organ.Id) };
+        }
     }
 
     /// <summary>
@@ -94,8 +180,9 @@ public static class ThrumbroodOrgans
     /// sensitivity and bite rate follow the mass. The ion drive keeps the thrust it grew in with (its thrust ability
     /// sums thrust at install and has no uninstall, which is Movement code).
     /// </summary>
-    static void Resize(Entity creature, ComponentDesign design, double mass, ThrumbroodSettings settings)
+    static void Resize(Entity creature, ComponentInstance instance, string organId, double mass, ThrumbroodSettings settings)
     {
+        var design = instance.Design;
         // The install made the plant (EnergyGenAbilityDB); the energy so far is banked before the size changes.
         creature.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB);
         if (design.TryGetAttribute<EnergySolarGenerationAtb>(out var solar) && solar.Area_m2 != mass * settings.SolarArea_m2PerKg)
@@ -123,20 +210,76 @@ public static class ThrumbroodOrgans
         }
         if (design.TryGetAttribute<SensorReceiverAtb>(out var sensor))
         {
-            sensor.BestSensitivity_kW = SensorBest_W(mass, settings) * 0.001;
-            sensor.WorstSensitivity_kW = 10 * sensor.BestSensitivity_kW;
+            sensor.BestSensitivity_W = SensorBest_W(mass, settings);
+            sensor.WorstSensitivity_W = 10 * sensor.BestSensitivity_W;
         }
         if (design.TryGetAttribute<ThrumbroodMandiblesAtb>(out var mandibles))
             mandibles.Bite_kgPerDay = Bite(mass, settings);
-        SetMass(design, mass, settings);
+        if (design.TryGetAttribute<CargoStorageAtb>(out var hold))
+        {
+            hold.MaxVolume = mass * (organId == "solar-skin" ? settings.SkinStore_m3PerKg : settings.GutStore_m3PerKg);
+            if (creature.HasDataBlob<CargoStorageDB>())
+                StorageSpaceProcessor.RecalcVolumeCapacityAndRates(creature); // as a refit does
+        }
+        if (design.TryGetAttribute<BeamFireControlAtbDB>(out var fireControl))
+            fireControl.Range = FireControlRange(mass, settings);
+        if (design.TryGetAttribute<KineticWeaponAtb>(out var spine))
+            spine.MagazineRounds = SpineMagazine(mass, settings);
+        if (design.HasAttribute<PointDefenceAtb>())
+            design.AttributesByType[typeof(PointDefenceAtb)] = HeatVents(mass, settings);
+        if (design.TryGetAttribute<GenericBeamWeaponAtb>(out var crown))
+            crown.Energy = (int)(mass * settings.CrownJoules_perKg);
+        // The jump organ's and the reactor organ's installs are symmetric: out at the old size, in at the new.
+        if (design.TryGetAttribute<JumpDriveAtb>(out var jump) && jump.MaxJumpMass_kg != JumpOrgan(mass, settings).MaxJumpMass_kg)
+        {
+            jump.OnComponentUninstallation(creature, instance);
+            design.AttributesByType[typeof(JumpDriveAtb)] = JumpOrgan(mass, settings);
+            design.GetAttribute<JumpDriveAtb>().OnComponentInstallation(creature, instance);
+        }
+        if (design.TryGetAttribute<EnergyGenerationAtb>(out var reactor) && reactor.PowerOutputMax != ReactorOrgan(mass, settings).PowerOutputMax)
+        {
+            reactor.OnComponentUninstallation(creature, instance);
+            design.AttributesByType[typeof(EnergyGenerationAtb)] = ReactorOrgan(mass, settings);
+            design.GetAttribute<EnergyGenerationAtb>().OnComponentInstallation(creature, instance);
+        }
+        SetMass(design, organId, mass, settings);
     }
 
-    static void SetMass(ComponentDesign design, double mass, ThrumbroodSettings settings)
+    static void SetMass(ComponentDesign design, string organId, double mass, ThrumbroodSettings settings)
     {
         design.MassPerUnit = (long)Math.Round(mass);
         design.VolumePerUnit = mass / settings.Density_kgm3;
         design.Density = settings.Density_kgm3;
+        SetResources(design, organId, mass, settings);
     }
+
+    /// <summary>
+    /// The organ's materials: its chitin share (<see cref="ThrumbroodSettings.OrganChitinShare"/>) of chitin, the rest tissue.
+    /// The damage engine builds the organ's structure from these resources' PartMats.
+    /// </summary>
+    static void SetResources(ComponentDesign design, string organId, double mass, ThrumbroodSettings settings)
+    {
+        double share = settings.OrganChitinShare.TryGetValue(organId, out var s) ? s : settings.DefaultChitinShare;
+        long total = (long)Math.Round(mass);
+        long chitin = Math.Clamp((long)Math.Round(mass * share), 0, total);
+        design.ResourceCosts = new Dictionary<string, long>();
+        if (chitin > 0)
+            design.ResourceCosts[settings.ChitinId] = chitin;
+        if (total - chitin > 0)
+            design.ResourceCosts[settings.TissueId] = total - chitin;
+    }
+
+    /// <summary>The cargo type of the biomass stores (the skin's and the gut's holds).</summary>
+    const string BiomassStore = "general-storage";
+
+    /// <summary>The fire control's lock range in whole thousands of km (its unit), at least 1.</summary>
+    static int FireControlRange(double mass, ThrumbroodSettings settings)
+        => Math.Max(1, (int)Math.Round(mass * settings.FireControlRange_mPerKg / 1e6));
+
+    static int SpineMagazine(double mass, ThrumbroodSettings settings) => Math.Max(1, (int)(mass * settings.SpineMagazine_perKg));
+
+    static PointDefenceAtb HeatVents(double mass, ThrumbroodSettings settings)
+        => new(settings.VentRange_m, settings.VentTracking_ms, mass * settings.VentShots_perSPerKg, settings.VentEffectiveness, false);
 
     static double StoreKJ(double mass, ThrumbroodSettings settings) => mass * settings.StoreKJPerKg;
 
@@ -145,11 +288,21 @@ public static class ThrumbroodOrgans
     static double SensorBest_W(double mass, ThrumbroodSettings settings)
     {
         double area = mass * settings.SensorArea_m2PerKg;
-        return settings.SensorSensitivity_Wm4 / (area * area);
+        return settings.SensorSensitivity_W / area;
     }
 
     static double Bite(double mass, ThrumbroodSettings settings)
         => settings.NewOrganMass_kg > 0 ? settings.AsteroidBite_kgPerDay * mass / settings.NewOrganMass_kg : 0;
+
+    static JumpDriveAtb JumpOrgan(double mass, ThrumbroodSettings settings)
+        => new(mass * settings.JumpOrgan_MaxMassPerKg, "electricity", settings.JumpOrgan_EnergyPerTonne_kJ);
+
+    /// <summary>A cell (tank-fed) burning biomass from the stores: kW = mass × rate, biomass kg/s = kW × kg/kWh / 3600.</summary>
+    static EnergyGenerationAtb ReactorOrgan(double mass, ThrumbroodSettings settings)
+    {
+        double kW = mass * settings.ReactorOrgan_kWPerKg;
+        return new EnergyGenerationAtb(settings.BiomassId, kW * settings.ReactorOrgan_BiomassKgPerKWh / 3600, "electricity", kW, 0, 0, 1);
+    }
 
     /// <summary>As the ion-engine template: burn = mass × rate, thrust = ve × burn, power = thrust × ve / (2 × efficiency).</summary>
     static NewtonionThrustAtb IonDrive(double mass, ThrumbroodSettings settings)

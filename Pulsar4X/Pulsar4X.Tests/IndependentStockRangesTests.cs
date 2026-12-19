@@ -30,11 +30,15 @@ public class IndependentStockRangesTests : WarehouseRangeFixture
     CargoStorageDB Store => _earth.GetDataBlob<CargoStorageDB>();
     DateTime Now => _earth.StarSysDateTime;
 
+    // A player start has no heads (Jon, 16 Dec 2026): these tests run with an industry head.
+    [SetUp]
+    public void SeatIndustryHead()
+        => Assert.That(IndustrySeat.Seat(_earth, CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Ines", 1, CommanderTypes.Civilian)), Now), Is.Null);
+
     void SeatMarketHead()
     {
         if (!MarketSeat.HasHead(_earth))
             Assert.That(MarketSeat.Seat(_earth, CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian)), Now), Is.Null);
-        Assert.That(IndustrySeat.HasHead(_earth), Is.True, "Earth starts with an industry head");
     }
 
     (string id, IConstructableDesign design) BuildableGood()

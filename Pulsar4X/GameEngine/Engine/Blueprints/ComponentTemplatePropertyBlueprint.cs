@@ -32,16 +32,19 @@ namespace Pulsar4X.Blueprints
         public string MaxRangeFormula { get; set; }
 
         /// <summary>
+        /// For GuiSelectionMinMaxRange: an uncovered stretch of the track, from GapMinFormula to GapMaxFormula (a
+        /// sensor's wavelengths with no researched detector). The designer greys it out and keeps the handles out
+        /// of it, and a band may not span it (<see cref="Pulsar4X.Components.RangeGap"/>); a design that breaks
+        /// this is refused. No gap when either is omitted or GapMax is not above GapMin.
+        /// </summary>
+        public string GapMinFormula { get; set; }
+        public string GapMaxFormula { get; set; }
+
+        /// <summary>
         /// Names this property had before a rename. Designs and saves that still key the
         /// old name apply to this property.
         /// </summary>
         public List<string> FormerNames { get; set; }
-
-        /// <summary>
-        /// Values this property no longer offers, each with the value it loads as (e.g. a fuel tank's removed legacy
-        /// shells load as stainless steel). Design JSON and saved inputs that still carry an old value get the new one.
-        /// </summary>
-        public Dictionary<string, string> FormerValues { get; set; }
 
         /// <summary>
         /// A linked pair of inputs (e.g. a tank's volume and radius): the Name of the partner. Whichever of the two
@@ -63,5 +66,11 @@ namespace Pulsar4X.Blueprints
         /// a max above min, else the slider stays linear. The number box is unchanged. Off when omitted.
         /// </summary>
         public bool LogScale { get; set; }
+
+        /// <summary>
+        /// "Lower" or "Higher": which way a change of this value is an improvement. The designer colours a design's
+        /// upgrade deltas by it. Unset falls back to the designer's table of known property names.
+        /// </summary>
+        public BetterWhen Better { get; set; }
     }
 }

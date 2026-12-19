@@ -54,12 +54,19 @@ namespace Pulsar4X.Movement
             _ke = ke;
         }
 
-        internal void UpdateKeplerElements()
+        internal void UpdateKeplerElements() => UpdateKeplerElements(OwningEntity.StarSysDateTime);
+
+        /// <summary>
+        /// Re-derives the elements from the current position and velocity, with <paramref name="dateTime"/> as their epoch:
+        /// the time the position and velocity are at. A mover integrated ahead of the manager's clock (the
+        /// <see cref="NewtonianMovementProcessor"/> steps a second at a time inside one pulse) must pass the time it
+        /// integrated to, or a client that propagates the elements to the clock draws it that far ahead.
+        /// </summary>
+        internal void UpdateKeplerElements(DateTime dateTime)
         {
             double myMass = OwningEntity.GetDataBlob<MassVolumeDB>().MassTotal;
             var sgp = GeneralMath.StandardGravitationalParameter(myMass + ParentMass);
             var pos = OwningEntity.GetDataBlob<PositionDB>().RelativePosition;
-            var dateTime = OwningEntity.StarSysDateTime;
             _ke = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, CurrentVector_ms, dateTime);
         }
 

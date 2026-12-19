@@ -90,13 +90,13 @@ namespace Pulsar4X.Client
         {
             if (!(distance_m > 0) || !star.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
                 return double.NaN;
-            var emissions = Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(profile, distance_m, 0.1);
+            var emissions = Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(profile, distance_m, 100); // W/m²
             double total = 0;
             foreach (var (design, count) in components)
             {
                 if (count <= 0 || design == null || !design.TryGetAttribute<EnergySolarGenerationAtb>(out var panel))
                     continue;
-                total += EnergyGenHotloopProcessor.AbsorbedPower(panel, emissions) * count;
+                total += EnergyGenHotloopProcessor.AbsorbedPower(panel, emissions) * 0.001 * count; // W to kW
             }
             return total;
         }

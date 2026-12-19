@@ -1,5 +1,7 @@
+using System;
 using Newtonsoft.Json;
 using Pulsar4X.Engine;
+using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.Movement
@@ -18,6 +20,19 @@ namespace Pulsar4X.Movement
         /// <summary>Nameplate electrical draw while thrusting, in kW. 0 when the engines have no Power Draw.</summary>
         public double PowerDraw_kW = 0;
         public double TotalFuel_kg { get; private set; }
+
+        /// <summary>
+        /// False when a solid booster is fitted (see <see cref="NewtonionThrustAtb.CanThrottle"/>): once
+        /// <see cref="Ignited"/> it burns at full thrust until the propellant is gone. True for old saves.
+        /// </summary>
+        public bool CanThrottle = true;
+        /// <summary>A booster that cannot throttle has started its burn.</summary>
+        public bool Ignited;
+        /// <summary>Unit direction a lit booster thrusts along when nothing steers it.</summary>
+        public Vector3 BurnDirection;
+
+        /// <summary>Below this much Δv left a lit booster has burnt out, m/s.</summary>
+        public const double BurnoutDeltaV_ms = 1e-3;
 
         /// <summary>
         /// non fuel mass. will need updating when non fuel cargo is added/removed.
@@ -82,6 +97,26 @@ namespace Pulsar4X.Movement
             DeltaV = OrbitMath.TsiolkovskyRocketEquation(wetMass_kg, dryMass, ExhaustVelocity);
         }
 
+        /// <summary>
+        /// The burn to fly. Unchanged for an engine that can throttle. A booster that cannot is held at full thrust once
+        /// lit (it is lit by any burn, or already <see cref="Ignited"/>): along <paramref name="manuverDeltaV"/> when that
+        /// steers it, else along <see cref="BurnDirection"/>, with at least all the Δv it has left; zero once burnt out.
+        /// </summary>
+        public Vector3 HeldBurn(Vector3 manuverDeltaV)
+        {
+            if (CanThrottle)
+                return manuverDeltaV;
+            double asked = manuverDeltaV.Length();
+            if (!Ignited && asked <= 0)
+                return manuverDeltaV;
+            if (TotalFuel_kg <= 0 || DeltaV <= BurnoutDeltaV_ms)
+                return Vector3.Zero;
+            Vector3 direction = asked > 0 ? manuverDeltaV / asked : BurnDirection;
+            if (direction.Length() <= 0)
+                return manuverDeltaV;
+            return direction * Math.Max(asked, DeltaV);
+        }
+
         [JsonConstructor]
         private NewtonThrustAbilityDB()
         {
@@ -99,6 +134,9 @@ namespace Pulsar4X.Movement
             FuelType = db.FuelType;
             FuelBurnRate = db.FuelBurnRate;
             PowerDraw_kW = db.PowerDraw_kW;
+            CanThrottle = db.CanThrottle;
+            Ignited = db.Ignited;
+            BurnDirection = db.BurnDirection;
             //DryMass_kg = db.DryMass_kg;
             TotalFuel_kg = db.TotalFuel_kg;
             DeltaV = db.DeltaV;
@@ -119,6 +157,8 @@ namespace Pulsar4X.Movement
             string desc = "";
             desc += "Thrust : " + ThrustInNewtons + " N\n";
             desc += "Δv : " + DeltaV + " m/s\n";
+            if (!CanThrottle)
+                desc += "Solid booster: burns at full thrust until empty once lit\n";
             return desc;
         }
     }

@@ -34,6 +34,25 @@ public class ShipLogEntry
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool Routine { get; set; }
+
+    /// <summary>
+    /// A hit on this ship: the <see cref="Pulsar4X.Damage.DamageReplayRecord.Sequence"/> of its replay, when one was captured;
+    /// -1 when none. The replay store is in memory only, so after a load or once the record is pushed out it may be gone.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    [System.ComponentModel.DefaultValue(-1L)]
+    public long ReplaySequence { get; set; } = -1;
+
+    /// <summary>
+    /// Lines of one kind the log may fold together when they come one after another (a run of shoot-downs), or null.
+    /// See <see cref="ShipCombatLog.ShotDownGroup"/>.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string? Group { get; set; }
+
+    /// <summary>What the line is about, for the log filter: set by <see cref="ShipCombatLog"/>; Other for the rest.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public LogCategory Category { get; set; }
 }
 
 /// <summary>
@@ -48,6 +67,13 @@ public class ShipLogDB : BaseDataBlob
     [JsonIgnore]
     internal DateTime LastAgeTrimDay;
 
+    /// <summary>
+    /// Weapon bursts still being written into one line, by weapon and target (<see cref="ShipCombatLog.NoteFired"/>).
+    /// Not saved: after a load the next shot starts a new line.
+    /// </summary>
+    [JsonIgnore]
+    internal Dictionary<string, ShipLogBurst> Bursts = new();
+
     public override object Clone()
     {
         var copy = new ShipLogDB();
@@ -60,6 +86,9 @@ public class ShipLogDB : BaseDataBlob
                 OtherEntityId = entry.OtherEntityId,
                 Text = entry.Text,
                 Routine = entry.Routine,
+                ReplaySequence = entry.ReplaySequence,
+                Group = entry.Group,
+                Category = entry.Category,
             });
         }
         return copy;
@@ -77,16 +106,11 @@ static class ShipLogBook
         if (entity == null || string.IsNullOrWhiteSpace(text))
             return;
 
-        if (!entity.TryGetDataBlob<ShipLogDB>(out var book))
-        {
-            book = new ShipLogDB();
-            entity.SetDataBlob(book);
-        }
-
+        var book = BookOf(entity);
         if (!allowRepeat && book.Entries.Count > 0 && book.Entries[^1].Text == text)
             return;
 
-        book.Entries.Add(new ShipLogEntry
+        Add(entity, book, new ShipLogEntry
         {
             At = at,
             Kind = kind,
@@ -94,7 +118,24 @@ static class ShipLogBook
             Text = text,
             Routine = allowRepeat,
         });
-        Trim(book, at, entity.Manager?.Game?.Settings?.Retention?.ShipLog);
+    }
+
+    /// <summary>The entity's book, made when it has none.</summary>
+    internal static ShipLogDB BookOf(Entity entity)
+    {
+        if (!entity.TryGetDataBlob<ShipLogDB>(out var book))
+        {
+            book = new ShipLogDB();
+            entity.SetDataBlob(book);
+        }
+        return book;
+    }
+
+    /// <summary>Writes <paramref name="entry"/> as it is, even a repeat of the last line, and trims the book.</summary>
+    internal static void Add(Entity entity, ShipLogDB book, ShipLogEntry entry)
+    {
+        book.Entries.Add(entry);
+        Trim(book, entry.At, entity.Manager?.Game?.Settings?.Retention?.ShipLog);
     }
 
     static readonly ShipLogRetention DefaultLimits = new();
@@ -168,13 +209,13 @@ static class ShipLogBook
             $"Industry ({headName}) queued {amount} {item} for {forItem}.", allowRepeat: true);
 
     /// <summary>A job was queued on a colony line, by the player or a plan: "Industry: queued 5 Gizmo on Factory."</summary>
-    public static void NoteIndustryJob(Entity colony, long amount, string item, string line, bool repeat, long? stockBelow = null)
+    public static void NoteIndustryJob(Entity colony, long amount, string item, string line, bool repeat)
         => Append(colony, colony.StarSysDateTime, ShipLogKind.Action,
-            $"Industry: queued {amount} {item} on {line}{IndustryRepeatNote(repeat, stockBelow)}.", allowRepeat: true);
+            $"Industry: queued {amount} {item} on {line}{IndustryRepeatNote(repeat)}.", allowRepeat: true);
 
-    /// <summary>" (repeating)" or " (repeating, when stock is below 50)" for a stock order; empty for a one-shot job.</summary>
-    internal static string IndustryRepeatNote(bool repeat, long? stockBelow)
-        => stockBelow is long level ? $" (repeating, when stock is below {level})" : repeat ? " (repeating)" : "";
+    /// <summary>" (repeating)" for a repeat job; empty for a one-shot job.</summary>
+    internal static string IndustryRepeatNote(bool repeat)
+        => repeat ? " (repeating)" : "";
 
     /// <summary>
     /// A job on a colony line was cancelled, moved or edited: "Industry: cancelled Gizmo on Factory." Each is its own

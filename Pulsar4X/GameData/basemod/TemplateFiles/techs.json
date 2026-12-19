@@ -46,7 +46,8 @@
           "tech-academy-larger-classes",
           "tech-academy-better-instruction",
           "tech-academy-candidate-search",
-          "tech-administration-level"
+          "tech-administration-level",
+          "tech-salvage-operations"
         ]
       }
     }
@@ -78,7 +79,7 @@
     "Payload": {
       "UniqueID": "tech-electromagnetic-sensors",
       "Name": "Electromagnetic Sensors",
-      "Description": "Detecting and measuring the electromagnetic spectrum. Opens the antenna techs and the Surface Surveyor.",
+      "Description": "Detecting and measuring the electromagnetic spectrum. Silicon detectors: passive sensors can receive 300-1,100 nm (near ultraviolet, visible and near infrared). Opens the antenna techs, the detector techs and the Surface Surveyor.",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -88,7 +89,11 @@
           "tech-antenna-sensitivity",
           "tech-antenna-efficiency",
           "tech-antenna-bandwidth",
-          "tech-geo-surveyor"
+          "tech-geo-surveyor",
+          "tech-detector-uv",
+          "tech-detector-ingaas",
+          "tech-detector-radio",
+          "tech-coherent-processing"
         ]
       }
     }
@@ -317,11 +322,16 @@
     "Payload": {
       "UniqueID": "tech-capacitors",
       "Name": "Capacitors",
-      "Description": "Higher-energy capacitors. Raises the charge energy of the Missile Launcher (weapons work is deferred, so nothing else reads it yet).",
+      "Description": "Higher-energy capacitors. Raises the stored energy per kg of the Missile Launcher's coil and rail drive banks. Level 2 opens Coil Launchers.",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.25 ",
       "Category": "tech-category-power",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Unlocks": {
+        "2": [
+          "tech-coil-launchers"
+        ]
+      }
     }
   },
   {
@@ -722,9 +732,22 @@
       "Unlocks": {
         "1": [
           "tech-high-explosives-warheads",
-          "tech-fragmentation-warheads"
+          "tech-fragmentation-warheads",
+          "tech-ejectable-magazines"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ejectable-magazines",
+      "Name": "Ejectable Magazines",
+      "Description": "Magazines on blow-out rails behind frangible panels: a magazine that catches fire is thrown clear of the ship with its load instead of cooking off aboard. Unlocks the Ejectable option of Ordnance Storage, at a cost in mass and room.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 2000"
     }
   },
   {
@@ -790,6 +813,47 @@
   {
     "Type": "Tech",
     "Payload": {
+      "UniqueID": "tech-compressed-air",
+      "Name": "Compressed Air Launchers",
+      "Description": "Cold-launch missile tubes: a gas charge pushes the missile out. Raises the mean tube pressure (MPa) of the Missile Launcher's Compressed Air drive.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 8,
+      "DataFormula": "0.25 + [Level] * 0.15",
+      "CostFormula": "(1 + [Level]) * 400"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-coil-launchers",
+      "Name": "Coil Launchers (Gauss)",
+      "Description": "Missile tubes wound with drive coils fired from capacitor banks. Raises the equivalent tube pressure (MPa) of the Missile Launcher's Coil drive. Needs Capacitors level 2. Level 3 opens Rail Launchers.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 10,
+      "DataFormula": "2 + [Level] * 0.7",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "3": [
+          "tech-rail-launchers"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-rail-launchers",
+      "Name": "Rail Launchers",
+      "Description": "Missile tubes with a pair of rails and an armature sled. Raises the equivalent tube pressure (MPa) of the Missile Launcher's Rail drive. Needs Coil Launchers level 3.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 10,
+      "DataFormula": "8 + [Level] * 2.5",
+      "CostFormula": "(1 + [Level]) * 2000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
       "UniqueID": "tech-guidance",
       "Name": "Guidance Tech",
       "Description": "Enables different guidance options ordnance",
@@ -807,7 +871,7 @@
       "Description": "Better antennas pick up smaller signals from background noise. Feeds the Passive Sensor. Needs Electromagnetic Sensors.",
       "Category": "tech-category-sensors",
       "MaxLevel": 9,
-      "DataFormula": "0.01 - [Level] * 0.001",
+      "DataFormula": "(0.01 - [Level] * 0.001) * 0.0000000008",
       "CostFormula": "(1 + [Level]) * 500"
     }
   },
@@ -828,11 +892,115 @@
     "Payload": {
       "UniqueID": "tech-antenna-bandwidth",
       "Name": "Antenna Bandwidth",
-      "Description": "Better antennas raise the maximum bandwidth of an antenna. Feeds the Passive Sensor. Needs Electromagnetic Sensors.",
+      "Description": "Better antennas take a wider band for the same sensitivity. The widest band a sensor can have, as a fraction of its middle wavelength (Δλ/λ): 1 at the start, so a band centred on 500 nm may run 250-750 nm. Feeds the Passive Sensor and the missile seeker. Needs Electromagnetic Sensors.",
       "Category": "tech-category-sensors",
       "MaxLevel": 95,
-      "DataFormula": "500 + [Level] * 100",
+      "DataFormula": "1 + [Level] * 0.2",
       "CostFormula": "(1 + [Level]) * 500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-uv",
+      "Name": "Ultraviolet Detectors",
+      "Description": "Wide-bandgap (AlGaN) and microchannel-plate detectors. Passive sensors can receive down to 10 nm (far ultraviolet). Needs Electromagnetic Sensors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "10",
+      "CostFormula": "(1 + [Level]) * 1500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-ingaas",
+      "Name": "InGaAs Detectors",
+      "Description": "Indium gallium arsenide detectors: passive sensors can receive up to 1,700 nm (short-wave infrared: hot exhausts and reactors). Needs Electromagnetic Sensors. Opens InSb Detectors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "1700",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-insb"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-insb",
+      "Name": "InSb Detectors",
+      "Description": "Cooled indium antimonide detectors: passive sensors can receive up to 5,500 nm (mid-wave infrared: warm hulls and radiators). Needs InGaAs Detectors. Opens HgCdTe Detectors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "5500",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-hgcdte"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-hgcdte",
+      "Name": "HgCdTe Detectors",
+      "Description": "Cooled mercury cadmium telluride detectors: passive sensors can receive up to 14 µm (long-wave infrared: the waste heat of colonies and planets). Needs InSb Detectors. Opens Bolometers.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "14000",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-bolometer"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-bolometer",
+      "Name": "Bolometers",
+      "Description": "Cryogenic bolometer arrays: passive sensors can receive up to 1 mm (far infrared and submillimetre: cold bodies). Needs HgCdTe Detectors. Joins the infrared detectors to the radio receivers (1 mm).",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "1000000",
+      "CostFormula": "(1 + [Level]) * 4000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-radio",
+      "Name": "Microwave and Radio Receivers",
+      "Description": "Heterodyne receivers and dipole arrays: passive sensors can receive 1 mm to 1 km wavelength (microwave and radio: communications and radar). Needs Electromagnetic Sensors. Without Bolometers there is a gap between the infrared detectors and 1 mm.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "1e12",
+      "CostFormula": "(1 + [Level]) * 5000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-coherent-processing",
+      "Name": "Coherent Processing",
+      "Description": "Matched filters and coherent integration: an active sensor knows the waveform of its own torch and pulls its echo out of noise that would bury an unknown signal. The processing gain on echoes, 1,000,000 at the start and x3.2 a level (echo range x1.33). Feeds active sensors, fire controls and active missile seekers. Needs Electromagnetic Sensors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 6,
+      "DataFormula": "1000000 * Pow(10, [Level] * 0.5)",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "active-sensor"
+        ]
+      }
     }
   },
   {
@@ -1313,6 +1481,23 @@
       "Unlocks": {
         "1": [
           "fuel-cell"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-salvage-operations",
+      "Name": "Salvage Operations",
+      "Description": "Stripping wrecks for their parts and materials. Unlocks the Salvage Module. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "500",
+      "Unlocks": {
+        "1": [
+          "salvage-module"
         ]
       }
     }

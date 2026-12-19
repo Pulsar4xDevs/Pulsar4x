@@ -5,12 +5,13 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Events;
 using Pulsar4X.Movement;
 
 namespace Pulsar4X.Weapons;
 
-public class BeamWeaponProcessor : IHotloopProcessor
+public class BeamWeaponProcessor : IFullRateHotloopProcessor
 {
     public void Init(Game game) { }
 
@@ -23,11 +24,14 @@ public class BeamWeaponProcessor : IHotloopProcessor
     public int ProcessManager(EntityManager manager, int deltaSeconds)
     {
         var dbs = manager.GetAllDataBlobsOfType<BeamInfoDB>();
+        // Every beam arriving this step is resolved together, so hits on different ships resolve at once.
+        var hits = manager.Game.Damage.BeginQueue();
         foreach (BeamInfoDB db in dbs)
         {
             if(db.OwningEntity.IsValid)
-                UpdateBeam(db, deltaSeconds);
+                UpdateBeam(db, deltaSeconds, hits);
         }
+        hits.ResolveAll();
 
         return dbs.Count;
     }
@@ -38,7 +42,11 @@ public class BeamWeaponProcessor : IHotloopProcessor
 
 
 
-    public static void UpdateBeam(BeamInfoDB beamInfo, int seconds)
+    /// <summary>
+    /// Moves the beam, or hits or misses its target. A hit goes into <paramref name="hits"/> when given (the caller resolves
+    /// it), else it is resolved at once.
+    /// </summary>
+    public static void UpdateBeam(BeamInfoDB beamInfo, int seconds, DamageQueue? hits = null)
     {
         if(!beamInfo.TargetEntity.IsValid)
         {
@@ -89,7 +97,10 @@ public class BeamWeaponProcessor : IHotloopProcessor
                 break;
             case BeamInfoDB.BeamStates.AtTarget:
                     futurePosTime = WeaponUtils.PredictTargetPositionAndTime(0.0, nowTime, beamInfo.TargetEntity);
-                    OnHit(beamInfo, state, nowTime, futurePosTime);
+                    var queue = hits ?? beamInfo.OwningEntity.Manager.Game.Damage.BeginQueue();
+                    OnHit(beamInfo, state, nowTime, futurePosTime, queue);
+                    if (hits == null)
+                        queue.ResolveAll();
                 break;
             case BeamInfoDB.BeamStates.MissedTarget:
                 UpdatePhysics(beamInfo, seconds);
@@ -112,64 +123,97 @@ public class BeamWeaponProcessor : IHotloopProcessor
         return (beamInfo.OwningEntity.Manager as StarSystem).RNGNextBool(tohit);
     }
 
-    private static void OnHit(BeamInfoDB beamInfo, (Vector3 AbsolutePosition, Vector3 VelocityVector) state, DateTime nowTime, (Vector3 pos, double seconds) futurePosTime)
+    /// <summary>
+    /// Queues the beam's pulse on the target in <paramref name="queue"/> and removes the beam; the outcome is published when
+    /// the queue resolves it. Nothing is published when an earlier hit in the queue destroyed the target.
+    /// </summary>
+    private static void OnHit(BeamInfoDB beamInfo, (Vector3 AbsolutePosition, Vector3 VelocityVector) state, DateTime nowTime, (Vector3 pos, double seconds) futurePosTime, DamageQueue queue)
     {
-        // var posRelativeToTarget = futurePosTime.pos - state.AbsolutePosition;
-        // var shipFutureVel = beamInfo.TargetEntity.GetAbsoluteFutureVelocity(nowTime + TimeSpan.FromSeconds(futurePosTime.seconds));
-        // var relativeVelocity = shipFutureVel - beamInfo.VelocityVector;
-        // var freq = beamInfo.Frequency;
-
-        // DamageFragment damage = new DamageFragment()
-        // {
-        //     Velocity = new Vector2(relativeVelocity.X, relativeVelocity.Y),
-        //     RelativePosition = ((int)posRelativeToTarget.X, (int)posRelativeToTarget.Y),
-        //     Mass = 0.000001f,
-        //     Density = 1000,
-        //     Momentum = (float)(UniversalConstants.Science.PlankConstant * freq),
-        //     Length = (float)(beamInfo.Positions[0] - beamInfo.Positions[1]).Length(),
-        //     Energy = beamInfo.Energy,
-        // };
-        // DamageProcessor.OnTakingDamage(beamInfo.TargetEntity, damage);
-
-        var damageResult = SimpleDamage.OnTakingDamage(beamInfo.TargetEntity, 100, 500);
-
-        if(damageResult.Destroyed)
+        if (GroundStrike.IsGroundTarget(beamInfo.TargetEntity))
         {
-            // Target was destroyed
-            beamInfo.OwningEntity.Manager.Game.Events.Publish(
-                Event.Create(
-                    EventType.TargetDestroyed,
-                    nowTime,
-                    "Target has been destroyed",
-                    beamInfo.OwningEntity.FactionOwnerID,
-                    beamInfo.OwningEntity.Manager.ManagerID,
-                    beamInfo.TargetEntity.Id,
-                    new List<int>()
-                    {
-                        beamInfo.OwningEntity.FactionOwnerID,
-                        beamInfo.TargetEntity.FactionOwnerID
-                    }));
+            OnGround(beamInfo, nowTime);
+            beamInfo.OwningEntity.Destroy();
+            return;
         }
-        else if(damageResult.Damage > 0)
+        // The beam's travel direction, turned into the target's ship frame. Its whole energy arrives as one pulse.
+        var target = beamInfo.TargetEntity;
+        var facing = ShipFacing.GetFacing(target, nowTime);
+        var attacker = target.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) ? firedBy : null;
+        // The spot has spread over the range from the firer to the target now; with no firer to measure from, the waist.
+        double rangeM = attacker != null && attacker.IsValid && attacker.TryGetDataBlob<PositionDB>(out var firerPos)
+            ? (firerPos.AbsolutePosition - futurePosTime.pos).Length()
+            : 0;
+        var hit = new BeamHit(
+            facing.ImpactFrom(beamInfo.VelocityVector),
+            beamInfo.Energy,
+            DurationS: 1,
+            WavelengthNm: beamInfo.WavelengthNm,
+            BeamRadiusM: BeamOptics.SpotRadiusM(beamInfo.ApertureM, beamInfo.WavelengthNm, beamInfo.BeamQualityM2, rangeM),
+            SourceId: beamInfo.FiredBy.ToString());
+        // Read now: the beam entity is destroyed before the queue resolves.
+        var game = beamInfo.OwningEntity.Manager.Game;
+        int firedByFaction = beamInfo.OwningEntity.FactionOwnerID;
+        string systemId = beamInfo.OwningEntity.Manager.ManagerID;
+        int targetFaction = target.FactionOwnerID;
+        var parties = new List<int>() { firedByFaction, targetFaction };
+        queue.Add(target, new DamageEvent[] { hit }, attacker, null, damageResult =>
         {
-            // Target took damage
-            beamInfo.OwningEntity.Manager.Game.Events.Publish(
-                Event.Create(
-                    EventType.TargetHit,
-                    nowTime,
-                    $"Target hit for {damageResult.Damage} damage",
-                    beamInfo.OwningEntity.FactionOwnerID,
-                    beamInfo.OwningEntity.Manager.ManagerID,
-                    beamInfo.TargetEntity.Id,
-                    new List<int>()
-                    {
-                        beamInfo.OwningEntity.FactionOwnerID,
-                        beamInfo.TargetEntity.FactionOwnerID
-                    }));
-        }
+            if(damageResult.ShipDestroyed)
+            {
+                // Target was destroyed
+                game.Events.Publish(
+                    Event.Create(
+                        EventType.TargetDestroyed,
+                        nowTime,
+                        "Target has been destroyed",
+                        firedByFaction,
+                        systemId,
+                        target.Id,
+                        parties,
+                        targetFaction));
+            }
+            else if(damageResult.ComponentsDamaged > 0)
+            {
+                // Target took damage
+                game.Events.Publish(
+                    Event.Create(
+                        EventType.TargetHit,
+                        nowTime,
+                        $"Target hit: {damageResult.ComponentsDamaged} components damaged, {damageResult.ComponentsDestroyed} destroyed",
+                        firedByFaction,
+                        systemId,
+                        target.Id,
+                        parties,
+                        targetFaction));
+            }
+        });
 
         // Remove the beam from the game
         beamInfo.OwningEntity.Destroy();
+    }
+
+    /// <summary>
+    /// A pulse reaching a colony from orbit (see <see cref="GroundStrike"/>): what the atmosphere lets through comes straight
+    /// down, its spot spread over the firer's altitude (else the beam's path); the spot is its aim error on the ground.
+    /// </summary>
+    static void OnGround(BeamInfoDB beamInfo, DateTime nowTime)
+    {
+        var colony = beamInfo.TargetEntity;
+        var attacker = colony.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) && firedBy.IsValid ? firedBy : null;
+        // Along its own line from where it was fired: the slant range spreads the spot, the slant path through the air takes its share.
+        var site = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        var line = site - beamInfo.LaunchPosition;
+        double rangeM = line.Length();
+        double elevation = GroundStrike.ElevationDeg(beamInfo.LaunchPosition, colony);
+        var body = GroundStrike.BodyOf(colony);
+        double energy = beamInfo.Energy * (body != null ? GroundStrike.BeamTransmission(body, elevation) : 1);
+        double spot = BeamOptics.SpotRadiusM(beamInfo.ApertureM, beamInfo.WavelengthNm, beamInfo.BeamQualityM2, rangeM);
+        var pulse = GroundStrike.BeamPulse(energy, beamInfo.WavelengthNm, spot, beamInfo.FiredBy.ToString());
+        var up = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPos) ? site - bodyPos.AbsolutePosition : new Vector3(0, 0, 1);
+        var patch = Pulsar4X.Colonies.Impact.ColonySurfacePatch.At(body?.Id ?? -1, "", 1, 1, new Vec3d(up.X, up.Y, up.Z));
+        var (_, from) = patch.Incoming(new Vec3d(line.X, line.Y, line.Z));
+        var approach = new GroundApproach(from, elevation) { CameThroughTheAir = true, BeamRangeM = Math.Max(rangeM, 1) };
+        GroundStrike.Land(colony, new DamageEvent[] { pulse }, beamInfo.AimSlotId, Math.Max(1, spot), attacker, "a beam", nowTime, approach);
     }
 
     private static void OnMiss(BeamInfoDB beamInfoDB, DateTime nowTime)
@@ -186,7 +230,8 @@ public class BeamWeaponProcessor : IHotloopProcessor
                 {
                     beamInfoDB.OwningEntity.FactionOwnerID,
                     beamInfoDB.TargetEntity.FactionOwnerID
-                }));
+                },
+                beamInfoDB.TargetEntity.FactionOwnerID));
     }
 
     private static void UpdatePhysics(BeamInfoDB beamInfo, int seconds)
@@ -196,7 +241,11 @@ public class BeamWeaponProcessor : IHotloopProcessor
         beamInfo.Positions.Item2 = beamInfo.PosDB.AbsolutePosition;
     }
 
-    public static void FireBeamWeapon(Entity launchingEntity, Entity targetEntity, bool hitsTarget, double energy, double wavelen, double beamVelocity, double beamLenInSeconds)
+    /// <param name="wavelen">Wavelength, nm.</param>
+    /// <param name="apertureM">Diameter of the firing optic, metres.</param>
+    /// <param name="beamQualityM2">Beam quality factor M².</param>
+    public static Entity FireBeamWeapon(Entity launchingEntity, Entity targetEntity, bool hitsTarget, double energy, double wavelen, double beamVelocity, double beamLenInSeconds,
+        double apertureM = BeamOptics.DefaultApertureM, double beamQualityM2 = BeamOptics.DefaultBeamQualityM2)
     {
         var nowTime = launchingEntity.StarSysDateTime;
         var ourAbsPos = launchingEntity.GetDataBlob<PositionDB>().AbsolutePosition;
@@ -213,7 +262,9 @@ public class BeamWeaponProcessor : IHotloopProcessor
             Positions = (startPos.AbsolutePosition, startPos.AbsolutePosition),
             LaunchPosition = startPos.AbsolutePosition,
             VelocityVector = absVector,
-            Frequency = wavelen
+            WavelengthNm = wavelen,
+            ApertureM = apertureM,
+            BeamQualityM2 = beamQualityM2
         };
 
         var dataBlobs = new List<BaseDataBlob>()
@@ -226,5 +277,6 @@ public class BeamWeaponProcessor : IHotloopProcessor
 
         // Add the beam to the game
         launchingEntity.Manager.AddEntity(newbeam, dataBlobs);
+        return newbeam;
     }
 }

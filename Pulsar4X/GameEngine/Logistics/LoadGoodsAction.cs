@@ -112,9 +112,9 @@ public class LoadGoodsAction : EntityAction
             FailHard("The colony is gone.");
             return;
         }
-        if (!MarketExchangeAction.InRange(_entityCommanding, colony))
+        if (!MarketExchangeAction.InRange(_entityCommanding, colony) || SurfaceLaunch.Rate(colony, _entityCommanding) <= 0)
         {
-            FailHard("out of range");
+            FailHard(SurfaceLaunch.BlockedReason(colony, _entityCommanding, _entityCommanding.FactionOwnerID) ?? "out of range");
             return;
         }
 
@@ -667,9 +667,9 @@ public class UnloadGoodsAction : EntityAction
             _isFinished = true;
             return;
         }
-        if (!MarketExchangeAction.InRange(_entityCommanding, colony))
+        if (!MarketExchangeAction.InRange(_entityCommanding, colony) || SurfaceLaunch.Rate(_entityCommanding, colony) <= 0)
         {
-            Fail("out of range");
+            Fail(SurfaceLaunch.BlockedReason(_entityCommanding, colony, _entityCommanding.FactionOwnerID) ?? "out of range");
             _isFinished = true;
             return;
         }

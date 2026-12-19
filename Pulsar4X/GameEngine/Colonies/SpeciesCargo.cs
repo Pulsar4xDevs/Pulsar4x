@@ -4,6 +4,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Colonies
 {
@@ -15,7 +16,7 @@ namespace Pulsar4X.Colonies
     /// </summary>
     public class SpeciesCargo : ICargoable
     {
-        public const string CargoType = "passenger-storage";
+        public const string CargoType = CoreIds.PassengerStorage;
 
         /// <summary>Average mass of one person, kg.</summary>
         public const long MassPerPerson = 100;

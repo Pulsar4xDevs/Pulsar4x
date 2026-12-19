@@ -1,8 +1,10 @@
 ﻿using System;
 using Pulsar4X.Api;
+using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Orbital;
 using SDL3;
 using Pulsar4X.Input;
+using Pulsar4X.Client.Rendering;
 
 namespace Pulsar4X.Client
 {
@@ -14,17 +16,71 @@ namespace Pulsar4X.Client
         Random _rng;
         int _entityId;
         string _sysId;
+        readonly MapLight? _light;
+        // The body's unlit colour (BodyColour), and the lit disc's vertices, reused each frame.
+        readonly (byte r, byte g, byte b) _colour;
+        readonly SDL.Vertex[] _discVertices = new SDL.Vertex[LitDisc.Segments + 1];
+        // The generated surface's inputs (null when the snapshot has none), the spin, and the air for the rim.
+        readonly BodySurfaceParams? _surface;
+        // A premade picture and land/sea mask from the body's blueprint (absolute paths), or null.
+        readonly string? _texturePath;
+        readonly string? _maskPath;
+        readonly double _daySeconds;
+        readonly double _axialTiltRad;
+        readonly double _poleAzimuthRad;
+        readonly double _pressureAtm;
+        readonly LimbHaze _haze;
+        readonly RingDrawer? _rings;
+        readonly (byte r, byte g, byte b) _rimColour;
+        SphereDrawer? _drawer;
+        SpherePatch? _patch;
+        float[]? _lumps;
+        // The close-up detail tiles: of the generated look, and of the premade picture (an Earth-like body's only).
+        BodyDetailTiles? _detailTiles, _photoTiles;
+        // When the whole-sphere cloud texture was first drawn (it fades in from then), seconds on CloudClock; -1 before.
+        double _cloudsShownAt = -1;
+        static readonly System.Diagnostics.Stopwatch CloudClock = System.Diagnostics.Stopwatch.StartNew();
+        // A comet's coma and tails (null for other bodies), and whether its orbit runs retrograde (the dust tail bends the other way).
+        readonly CometTail? _cometTail;
+        readonly bool _retrograde;
+
+        /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
+        public BodyLod LastLod { get; private set; }
 
         public byte Priority { get { return 100; } }
 
-        public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU)
+        /// <summary>The body's true radius on screen last frame, pixels.</summary>
+        public double TrueRadiusPx => _viewRadius;
+
+        public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
             : base(position)
         {
             _bodyType = entity.Kind;
+            _light = light;
+            var body = entity.GetView<BodyView>();
+            var air = entity.GetView<AtmosphereView>();
+            _colour = BodyColour.For(entity.Kind, body, air);
+            var surfaceView = entity.GetView<BodySurfaceView>();
+            _surface = surfaceView?.Params;
+            _texturePath = surfaceView?.TexturePath;
+            _maskPath = surfaceView?.MaskPath;
+            _daySeconds = body?.DayLength.TotalSeconds ?? 0;
+            _axialTiltRad = (body?.AxialTiltDegrees ?? 0) * Math.PI / 180;
+            _poleAzimuthRad = (body?.PoleAzimuthDeg ?? 0) * Math.PI / 180;
+            _pressureAtm = air?.PressureAtm ?? 0;
+            _rimColour = RimColour(_surface, air);
+            _haze = HazeFor(_surface, body, _pressureAtm, Distance.AuToMt(bodyRadiusAU), _rimColour);
+            if (surfaceView?.Rings is { } rings && bodyRadiusAU > 0)
+                _rings = new RingDrawer(rings, Distance.AuToMt(bodyRadiusAU));
             _bodyRadiusAU = bodyRadiusAU;
             _entityId = entity.Id;
             _sysId = systemId;
             _rng = new Random(_entityId); //use entity id as a seed for psudoRandomness.
+            if (_bodyType == BodyKind.Comet)
+            {
+                _cometTail = new CometTail();
+                _retrograde = Math.Cos(entity.GetView<OrbitView>()?.InclinationRad ?? 0) < 0;
+            }
 
             BuildShape();
         }
@@ -64,8 +120,8 @@ namespace Pulsar4X.Client
 
         public bool Contains(System.Drawing.PointF point)
         {
-            System.Numerics.Vector2 v = new(ViewScreenPos.X, ViewScreenPos.Y);
-            return System.Numerics.Vector2.Distance(v, point.ToVector2()) <= Scale * 100;
+            double dx = _screenCentre.X - point.X, dy = _screenCentre.Y - point.Y;
+            return Math.Sqrt(dx * dx + dy * dy) <= Scale * 100;
         }
 
         void Terestrial()
@@ -74,13 +130,7 @@ namespace Pulsar4X.Client
             var points = CreatePrimitiveShapes.Circle(0, 0, 100, segments);
 
 
-            //colors picked out of my ass for a blue/green look.
-            //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
-            byte r = 0;
-            byte g = 100;
-            byte b = 100;
-            byte a = 255;
-            SDL.Color colour = new SDL.Color() { R = r, G = g, B = b, A = a };
+            SDL.Color colour = new SDL.Color() { R = _colour.r, G = _colour.g, B = _colour.b, A = 255 };
             Shapes.Add(new Shape() { Color = colour, Points = points });
         }
 
@@ -94,13 +144,7 @@ namespace Pulsar4X.Client
 
             var points = CreatePrimitiveShapes.CreateArc(0, 0, horDiameter, vertDiameter, 0, Math.PI * 2, segments);
             AsteroidShape.JagTowardCenterAndClose(points, segments, () => _rng.Next(jagMin, jagMax));
-            //colors picked out of my ass for a brown look.
-            //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
-            byte r = 150;
-            byte g = 100;
-            byte b = 50;
-            byte a = 255;
-            SDL.Color colour = new SDL.Color() { R = r, G = g, B = b, A = a };
+            SDL.Color colour = new SDL.Color() { R = _colour.r, G = _colour.g, B = _colour.b, A = 255 };
             Shapes.Add(new Shape() { Color = colour, Points = points });
         }
 
@@ -109,13 +153,7 @@ namespace Pulsar4X.Client
 
             short segments = 24;
             var points = CreatePrimitiveShapes.Circle(0, 0, 100, segments);
-            //colors picked out of my ass .
-            //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
-            byte r = 100;
-            byte g = 100;
-            byte b = 100;
-            byte a = 255;
-            SDL.Color colour = new SDL.Color() { R = r, G = g, B = b, A = a };
+            SDL.Color colour = new SDL.Color() { R = _colour.r, G = _colour.g, B = _colour.b, A = 255 };
             Shapes.Add(new Shape() { Color = colour, Points = points });
         }
 
@@ -128,88 +166,304 @@ namespace Pulsar4X.Client
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
             Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
+            _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
             base.OnFrameUpdate(matrix, camera);
         }
 
-        /// <summary>Scratch rows for the filled disc. UI thread only.</summary>
-        static SDL.FRect[] s_rowRects = new SDL.FRect[256];
+        // The centre on screen last frame, in double (ViewScreenPos saturates at int range).
+        Orbital.Vector2 _screenCentre;
+
+        /// <summary>From this drawn radius a disc's fan or a mesh would lose its float precision and the air rim's 64 sides would
+        /// show: every body is a <see cref="SpherePatch"/> (in its mean colour until a texture is ready), and the rim is left out.</summary>
+        public const double HugeRadiusPx = 20000;
+
+        /// <summary>The screen direction toward the star, from its world direction (lwx, lwy) in the map plane, under the camera
+        /// tilt; unit length, (0, 0) with no star. Screen Y runs down.</summary>
+        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth)
+        {
+            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth);
+            double len = Math.Sqrt(vx * vx + vy * vy);
+            return len > 0 ? (vx / len, -vy / len) : (0, 0);
+        }
+
+        /// <summary>The air's colour at the limb: cloud-yellow under a very thick air (Venus), orange haze on a cold thick one
+        /// (Titan), blue over a sea (Earth), pale dusty tan otherwise (Mars); a giant's is its own colour, lightened.</summary>
+        static (byte r, byte g, byte b) RimColour(BodySurfaceParams? surface, AtmosphereView? air)
+        {
+            if (surface?.Style is SurfaceStyle.GasGiant)
+                return (236, 220, 190);
+            if (surface?.Style is SurfaceStyle.IceGiant)
+                return (190, 230, 245);
+            double p = air?.PressureAtm ?? 0;
+            if (p > 10)
+                return (236, 222, 170);
+            if (p > 1 && (air?.SurfaceTemperatureC ?? 0) < -150)
+                return (214, 156, 84);
+            if (air is { Hydrosphere: true } && air.HydrosphereExtentPercent > 0)
+                return (120, 170, 255);
+            return (214, 180, 150);
+        }
+
+        /// <summary>Air thin enough to leave out of the rim (verify by eye).</summary>
+        public const double RimMinPressureAtm = 0.01;
+
+        /// <summary>Earth's air's scale height, km, at 288 K and 1 g; others scale by temperature over gravity.</summary>
+        public const double EarthScaleHeightKm = 8.5;
+
+        /// <summary>The air's haze at the limb for a rocky body with air enough for a rim (map-zoom item 8); none otherwise.</summary>
+        static LimbHaze HazeFor(BodySurfaceParams? surface, BodyView? body, double pressureAtm, double radiusM, (byte r, byte g, byte b) colour)
+        {
+            if (surface == null || surface.Style is SurfaceStyle.Small or SurfaceStyle.GasGiant or SurfaceStyle.IceGiant
+                || pressureAtm <= RimMinPressureAtm || body == null || !(radiusM > 0))
+                return default;
+            double g = body.GravityMetresPerSec2 > 0.1 ? body.GravityMetresPerSec2 : 9.81;
+            double kelvin = Math.Max(30, body.SurfaceTemperatureC + 273.15);
+            double heightKm = EarthScaleHeightKm * (kelvin / 288) / (g / 9.81);
+            float alpha = (float)Math.Clamp(0.45 + 0.15 * Math.Log10(pressureAtm), 0.1, 0.8);
+            return new LimbHaze(true, colour, heightKm * 1000 / radiusM, alpha);
+        }
+
+        /// <summary>The body's spin now, radians (<see cref="BodySpin.SpinAt"/>): its local clock against the star's direction
+        /// (<paramref name="lwx"/>, <paramref name="lwy"/>); 0 with no day length, game time or star.</summary>
+        double Spin(double lwx, double lwy)
+        {
+            if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time.GameDateTime is not { } now)
+                return 0;
+            return BodySpin.SpinAt(now, _daySeconds, _axialTiltRad, _poleAzimuthRad, lwx, lwy);
+        }
+
+        /// <summary>The body's axes in the view for this frame.</summary>
+        BodyAxes Axes(double lwx, double lwy, Camera camera)
+            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+
+        /// <summary>The colour for discs and dots: the surface's mean colour once worked out, else the colour rule's.</summary>
+        (byte r, byte g, byte b) MeanColour()
+            => _surface != null ? BodySurfaceCache.Shared.TryMeanColour(_surface, _maskPath) ?? _colour : _colour;
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
+        {
+            DrawBody(rendererPtr, camera);
+            _cometTail?.DrawComaOver(rendererPtr);
+        }
+
+        void DrawBody(IntPtr rendererPtr, Camera camera)
         {
             if (DrawShapes == null || DrawShapes.Length == 0)
                 return;
 
-            // Draw filled circle for non-asteroid body types
-            if (_bodyType != BodyKind.Asteroid)
+            // True pixel radius. A planet at the zoom cap is millions of pixels across: from MapLod.PatchMinPx a round body is a
+            // SpherePatch over the window only (positions stay small and in double until the end), and from HugeRadiusPx every
+            // body is. Below: a dot, a lit disc, or a textured sphere (MapLod).
+            double radius = Scale * 100.0;
+            // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
+            // would cover the window (StarIcon.Draw).
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            double cx = centre.X;
+            double cy = centre.Y;
+            int viewW = (int)camera.ViewPortSize.X;
+            int viewH = (int)camera.ViewPortSize.Y;
+            // A comet's coma and tails go under the nucleus, and show even when the nucleus itself is off screen.
+            if (_cometTail != null && radius < HugeRadiusPx && _light?.NearestStar(WorldPosition_m) is { } star)
+                _cometTail.Draw(rendererPtr, camera, WorldPosition_m, star, _retrograde, cx, cy, radius);
+            if (radius <= 0
+                || cx + radius < 0 || cy + radius < 0
+                || cx - radius > viewW || cy - radius > viewH)
+                return;
+
+            var lod = MapLod.ForBody(radius);
+            LastLod = lod;
+            var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+            double viewTilt = camera.TiltRad;
+
+            if (lod >= BodyLod.Sphere && _surface != null && DrawSphere(rendererPtr, lod, cx, cy, radius, viewW, viewH, (lwx, lwy), camera))
+                return;
+
+            if (radius >= HugeRadiusPx)
             {
-                var shape = DrawShapes[0];
-                if (shape.Points != null && shape.Points.Length > 2)
+                // No texture yet, or no surface: the patch in the mean colour (with the detail noise).
+                _patch ??= new SpherePatch();
+                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth);
+                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, Axes(lwx, lwy, camera), lightView, MeanColour(),
+                    haze: _haze);
+                return;
+            }
+
+            if (_bodyType == BodyKind.Asteroid)
+            {
+                // Filled irregular polygon, then the outline on top. Closing the path
+                // (see AsteroidShape) keeps the start and end of the ring together.
+                var asteroid = DrawShapes[0];
+                if (asteroid.Points != null && asteroid.Points.Length > 2)
                 {
-                    // True pixel radius. A planet at the zoom cap is millions of pixels
-                    // across, so the fill walks only the rows inside the window, and the
-                    // circle equation stays in double. An int square overflows past 46340px.
-                    double radius = Scale * 100.0;
-                    double cx = ViewScreenPos.X;
-                    double cy = ViewScreenPos.Y;
-                    int viewW = (int)camera.ViewPortSize.X;
-                    int viewH = (int)camera.ViewPortSize.Y;
-
-                    if (radius <= 0
-                        || cx + radius < 0 || cy + radius < 0
-                        || cx - radius > viewW || cy - radius > viewH)
-                        return;
-
-                    int y0 = (int)Math.Max(0, Math.Ceiling(cy - radius));
-                    int y1 = (int)Math.Min(viewH, Math.Floor(cy + radius));
-                    if (y0 > y1)
-                        return;
-
-                    // Brighter fill color derived from the body's base color, dimmed for moons
-                    float brighten = _bodyType == BodyKind.Moon ? 0.8f : 1.0f;
-                    byte fillR = (byte)Math.Min(255, (int)((shape.Color.R + 80) * brighten));
-                    byte fillG = (byte)Math.Min(255, (int)((shape.Color.G + 80) * brighten));
-                    byte fillB = (byte)Math.Min(255, (int)((shape.Color.B + 80) * brighten));
-                    SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, shape.Color.A);
-
-                    // One 1px-tall rect per row (the same pixels a horizontal line from xStart to
-                    // xEnd covers), handed to SDL in a single call rather than a call per row.
-                    int rows = y1 - y0 + 1;
-                    if (s_rowRects.Length < rows)
-                        s_rowRects = new SDL.FRect[Math.Max(rows, s_rowRects.Length * 2)];
-                    int count = 0;
-                    for (int y = y0; y <= y1; y++)
-                    {
-                        double dy = y - cy;
-                        double spanSq = radius * radius - dy * dy;
-                        if (spanSq < 0)
-                            continue;
-
-                        double xSpan = Math.Sqrt(spanSq);
-                        int xStart = (int)Math.Max(0, Math.Ceiling(cx - xSpan));
-                        int xEnd = (int)Math.Min(viewW, Math.Floor(cx + xSpan));
-                        if (xStart <= xEnd)
-                            s_rowRects[count++] = new SDL.FRect { X = xStart, Y = y, W = xEnd - xStart + 1, H = 1 };
-                    }
-                    if (count > 0)
-                        SDL.RenderFillRects(rendererPtr, s_rowRects, count);
+                    var (r, g, b) = MeanColour();
+                    SDL.SetRenderDrawColor(rendererPtr, r, g, b, 255);
+                    DrawPrimitive.FillPolygon(rendererPtr, asteroid.Points, viewW, viewH);
                 }
-                return; // skip outline for filled bodies
+                base.Draw(rendererPtr, camera);
+                return;
             }
 
-            // Filled irregular polygon, then the outline on top. Closing the path
-            // (see AsteroidShape) keeps the start and end of the ring together.
-            var asteroid = DrawShapes[0];
-            if (asteroid.Points != null && asteroid.Points.Length > 2)
+            // A dot under BodyDiscMinPx is not worth shading: flat, in the day side's colour.
+            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth);
+            bool discRings = _rings != null && lod != BodyLod.Dot;
+            if (discRings)
             {
-                int viewW = (int)camera.ViewPortSize.X;
-                int viewH = (int)camera.ViewPortSize.Y;
-                byte fillR = (byte)Math.Min(255, asteroid.Color.R + 80);
-                byte fillG = (byte)Math.Min(255, asteroid.Color.G + 80);
-                byte fillB = (byte)Math.Min(255, asteroid.Color.B + 80);
-                SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, asteroid.Color.A);
-                DrawPrimitive.FillPolygon(rendererPtr, asteroid.Points, viewW, viewH);
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad);
+                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth));
+                _rings.DrawBack(rendererPtr);
             }
-            base.Draw(rendererPtr, camera);
+            LitDisc.Fill(_discVertices, cx, cy, radius, lx, ly, MeanColour());
+            SDL.RenderGeometry(rendererPtr, IntPtr.Zero, _discVertices, _discVertices.Length, LitDisc.Indices, LitDisc.Indices.Length);
+            if (discRings)
+                _rings!.DrawFront(rendererPtr);
+        }
+
+        /// <summary>How much of the close-up detail tile shows at a drawn radius: none while a texel of the fine texture is
+        /// up to about 1.4 px, all from 4 px (map-zoom item 7).</summary>
+        public static double DetailTileWeight(double radiusPx)
+        {
+            double t = Math.Clamp((Math.Log2(2 * Math.PI * radiusPx / MapLod.FineTextureWidth) - 0.5) / 1.5, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        // Map-zoom item 7: the surface's detail tile round the middle of the view, faded in with the zoom. A rocky or small body's
+        // generated look only; an Earth-like body's (clouds, or a land/sea mask) also of its premade picture, with a fine coast
+        // and clouds (Earth detail job).
+        (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
+            bool generated)
+        {
+            double weight = DetailTileWeight(radius);
+            if (weight <= 0 || _surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surfaceParams)
+                return (default, default);
+            var clouds = CloudField.Has(surfaceParams) ? CloudField.For(surfaceParams.Seed) : null;
+            bool earthLike = clouds != null || _maskPath != null;
+            if (!generated && (_maskPath == null || _texturePath == null))
+                return (default, default);
+            var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
+            double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
+            double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
+            var bounds = earthLike || !generated ? BodyDetailTiles.BoundsFor(lat, lon, halfAngle, EarthDetail.MaxHalfDeg) : BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
+            var coast = _maskPath != null ? EarthDetail.TryCoast(_maskPath, surfaceParams.Seed) : null;
+            if (!generated)
+            {
+                if (coast == null || EarthDetail.TryPhoto(_texturePath!) is not { } photo)
+                    return (default, default);
+                _photoTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, clouds, b), bounds, weight);
+            }
+            if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
+                return (default, default);
+            if (!earthLike)
+            {
+                _detailTiles ??= new BodyDetailTiles();
+                return _detailTiles.Get(renderer, surface, bounds, weight);
+            }
+            if (_maskPath != null && coast == null)
+                return (default, default);
+            _detailTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, clouds, b), bounds, weight);
+        }
+
+        /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
+        bool DrawSphere(IntPtr renderer, BodyLod lod, double cx, double cy, double radius, int viewW, int viewH, (double x, double y) light,
+            Camera camera)
+        {
+            var cache = BodySurfaceCache.Shared;
+            // The premade picture when the setting allows and the file loads; until it does, or without one, the generated look.
+            var texture = IntPtr.Zero;
+            int texWidth = MapLod.FineTextureWidth;
+            if (_texturePath != null && (_state?.GameSettings.MapPhotoTextures ?? true) && !cache.FileFailed(_texturePath))
+                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, texWidth, _texturePath), renderer);
+            bool generated = texture == IntPtr.Zero;
+            if (texture == IntPtr.Zero)
+                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, texWidth = MapLod.TextureWidth(lod), Mask: _maskPath), renderer);
+            if (texture == IntPtr.Zero && lod == BodyLod.FineSphere)
+                texture = cache.TryTexture(new BodySurfaceCache.Key(_surface!, texWidth = MapLod.SphereTextureWidth, Mask: _maskPath), renderer);
+            if (texture == IntPtr.Zero)
+                return false;
+
+            bool small = _surface!.Style == SurfaceStyle.Small;
+            _drawer ??= new SphereDrawer();
+            var axes = Axes(light.x, light.y, camera);
+            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth);
+            // Rings (item 6): the far half under the planet, the near half over it; their shadow on the planet, its on them.
+            var shade = default(SurfaceShade);
+            bool rings = _rings != null && radius < HugeRadiusPx;
+            if (rings)
+            {
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+                _rings!.Prepare(cx, cy, radius, ringAxes, lightView);
+                _rings.DrawBack(renderer);
+                if (lightView != (0, 0, 0))
+                    shade = new SurfaceShade(ringAxes.Z, lightView, _rings.Profile);
+            }
+            // A lumpy small body keeps its mesh until it is huge on screen; then it is drawn round, a few km of ground filling the window.
+            if (!small && radius >= MapLod.PatchMinPx || radius >= HugeRadiusPx)
+            {
+                _patch ??= new SpherePatch();
+                var (under, over) = DetailTiles(renderer, cx, cy, radius, viewW, viewH, axes, generated);
+                // An Earth-like body's clouds over the whole sphere, faded in with the detail tiles (whose clouds are the same, finer).
+                // The texture is asked for from half the radius they start at, so it is ready when they do; the first time it
+                // shows it also fades in over BodyDetailTiles.FadeSeconds.
+                double cloudAlpha = CloudField.Has(_surface) ? DetailTileWeight(radius) : 0;
+                var clouds = IntPtr.Zero;
+                if (CloudField.Has(_surface) && DetailTileWeight(2 * radius) > 0)
+                    clouds = cache.TryTexture(new BodySurfaceCache.Key(_surface, CloudField.TextureWidth, Clouds: true), renderer);
+                if (clouds != IntPtr.Zero && cloudAlpha > 0)
+                {
+                    if (_cloudsShownAt < 0)
+                        _cloudsShownAt = CloudClock.Elapsed.TotalSeconds;
+                    cloudAlpha *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _cloudsShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
+                }
+                _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over,
+                    clouds, (float)cloudAlpha);
+            }
+            else
+            {
+                var mesh = SphereMesh.For(MapLod.MeshSegments(radius));
+                float[]? radii = null;
+                if (small)
+                {
+                    // Lumps on the coarse mesh only: a small body's shape does not need the finer ones.
+                    mesh = SphereMesh.For(MapLod.SphereSegments);
+                    if (_lumps == null && cache.TrySurface(_surface, _maskPath) is { } surface)
+                        _lumps = mesh.LumpyRadii(surface);
+                    radii = _lumps;
+                }
+                _drawer.Draw(renderer, texture, mesh, radii, cx, cy, radius, axes, lightView, (255, 255, 255), shade: shade);
+            }
+            if (radius < HugeRadiusPx && (!small && _pressureAtm > RimMinPressureAtm || _surface.Style is SurfaceStyle.GasGiant or SurfaceStyle.IceGiant))
+            {
+                double width = Math.Max(1.5, radius * (0.02 + 0.01 * Math.Log10(1 + _pressureAtm)));
+                float alpha = (float)Math.Clamp(0.35 + 0.1 * Math.Log10(Math.Max(_pressureAtm, 0.01)), 0.15, 0.6);
+                _drawer.DrawRim(renderer, cx, cy, radius, width, _rimColour, alpha, lightView);
+            }
+            if (rings)
+                _rings!.DrawFront(renderer);
+
+            // Designer-fixes item 7: each colony on the body as a small square at its site, turned with the surface (spin and
+            // axial tilt), on the side facing the viewer.
+            var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
+            if (system != null)
+            {
+                foreach (var entity in system.Entities)
+                {
+                    if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
+                        continue;
+                    var (bx, by, bz) = BodySurface.ToUnit(lat, lon);
+                    var (vx, vy, vz) = axes.ToView(bx, by, bz);
+                    if (vz <= 0)
+                        continue;
+                    float sx = (float)(cx + vx * radius), sy = (float)(cy - vy * radius);
+                    if (sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
+                        continue;
+                    SDL.SetRenderDrawColor(renderer, 20, 20, 20, 255);
+                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 4, Y = sy - 4, W = 8, H = 8 });
+                    SDL.SetRenderDrawColor(renderer, 255, 220, 60, 255);
+                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 3, Y = sy - 3, W = 6, H = 6 });
+                }
+            }
+            return true;
         }
     }
 }

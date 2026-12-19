@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -26,6 +27,9 @@ namespace Pulsar4X.Components
 
         /// <summary>The template asks for a log-scale slider that snaps to the step.</summary>
         public bool LogScale { get { return _templateSD.LogScale; } }
+
+        /// <summary>Which way a change of this value is an improvement, from the template; Unset when it does not say.</summary>
+        public BetterWhen Better { get { return _templateSD.Better; } }
 
         /// <summary>The partner of a linked pair of inputs (volume and radius), or null.</summary>
         public string LinkedPropertyName { get { return _templateSD.LinkedPropertyName; } }
@@ -113,6 +117,11 @@ namespace Pulsar4X.Components
             }
             if (!string.IsNullOrEmpty(_templateSD.MaxRangeFormula))
                 MaxRangeFormula = new ChainedExpression(_templateSD.MaxRangeFormula, this, factionDataStore, factionTech);
+            if (!string.IsNullOrEmpty(_templateSD.GapMinFormula) && !string.IsNullOrEmpty(_templateSD.GapMaxFormula))
+            {
+                GapMinFormula = new ChainedExpression(_templateSD.GapMinFormula, this, factionDataStore, factionTech);
+                GapMaxFormula = new ChainedExpression(_templateSD.GapMaxFormula, this, factionDataStore, factionTech);
+            }
             if (_templateSD.AttributeType != null)
             {
                 AttributeType = Type.GetType(_templateSD.AttributeType);
@@ -134,8 +143,8 @@ namespace Pulsar4X.Components
                 //don't allow a value less than 0
                 if (MinValue < 0)
                     MinValue = 0;
-                //Dont set a max value above the max length of the enum list.
-                MaxValue = Math.Min(MaxValue , Enum.GetNames(EnumType).Length);
+                //Dont set a max value above the enum's largest value.
+                MaxValue = Math.Min(MaxValue, Enum.GetValues(EnumType).Cast<object>().Max(v => Convert.ToInt32(v)));
 
                 ListSelection = (int)Value - (int)MinValue;
                 //string[] names = Enum.GetNames(EnumType);
@@ -207,9 +216,6 @@ namespace Pulsar4X.Components
 
         public void SetValueFromString(string id)
         {
-            // A value the template no longer offers loads as its replacement.
-            if (_templateSD.FormerValues != null && _templateSD.FormerValues.TryGetValue(id, out var replacement))
-                id = replacement;
             Formula.ReplaceExpression("'" + id + "'");
             Formula.Evaluate();
             ParentComponent.SetAttributes();
@@ -366,6 +372,23 @@ namespace Pulsar4X.Components
             if (MaxRangeFormula == null) return;
             MaxRangeFormula.Evaluate();
             MaxRangeValue = MaxRangeFormula.DResult;
+        }
+
+        /// <summary>
+        /// For GuiSelectionMinMaxRange: the uncovered stretch of the track (see <see cref="RangeGap"/>). No gap
+        /// while GapMaxValue is not above GapMinValue.
+        /// </summary>
+        public double GapMinValue = 0;
+        public double GapMaxValue = 0;
+        internal ChainedExpression GapMinFormula { get; set; }
+        internal ChainedExpression GapMaxFormula { get; set; }
+        public void SetGap()
+        {
+            if (GapMinFormula == null || GapMaxFormula == null) return;
+            GapMinFormula.Evaluate();
+            GapMaxFormula.Evaluate();
+            GapMinValue = GapMinFormula.DResult;
+            GapMaxValue = GapMaxFormula.DResult;
         }
 
         internal object[] AtbConstrArgs { get; set; }

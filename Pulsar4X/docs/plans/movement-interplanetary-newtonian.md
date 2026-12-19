@@ -110,7 +110,7 @@ Checked by a play-test list in the PR: Earth to Mars from the start screen with 
 - Earth to Mars Hohmann: about 259 days, heliocentric `vInf` at Earth about 2.94 km/s, at Mars about 2.65 km/s.
 - Escape from 7,008 km: hyperbolic periapsis speed 11.06 km/s against circular 7.54 km/s, Δv about 3.5 km/s.
 - Capture at Mars low orbit (1.1 × 3,390 km = 3,729 km): periapsis speed 5.48 km/s, circular 3.39 km/s, Δv about 2.1 km/s.
-- Total about 5.6 km/s. `Starship I` (28.5 t dry, 1,197 t methalox, three Raptors, Δv 13.6 km/s empty, 8.4 km/s with 100 t of cargo) covers it with a large margin, and the round trip with no refuel.
+- Total about 5.6 km/s. `Starship I` (29.7 t dry, 819.5 t methalox since the 2026-12-15 density fix (was 1,197 t), three Raptors, Δv 12.1 km/s empty (was 13.6), about 7.2 km/s with 100 t of cargo (was 8.4)) covers it with a margin, and the round trip (about 11.2 km/s) with no refuel only with an empty hold.
 - The scan numbers: relative speed 15 km/s gives 2.6 million km per two-day step against a Mars sphere diameter of 1.15 million km.
 - Earth's sphere is about 925,000 km. At 3 km/s the leaving hyperbola crosses it in about 4 days. Mars's sphere is about 577,000 km.
 

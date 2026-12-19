@@ -13,17 +13,10 @@ public static class ComponentDesignFromJson
     {
         ComponentDesign componentDesign;
 
-        // A template id that was merged into another (e.g. the two old fuel tanks) gets that template, with the
-        // old template's defaults applied first so the design comes out as it did.
         string templateId = componentDesignBlueprint.TemplateId;
         var properties = new List<ComponentDesignBlueprint.Property>();
         if(!factionDataStore.ComponentTemplates.TryGetValue(templateId, out var componentTemplateBlueprint) || componentTemplateBlueprint == null)
-        {
-            componentTemplateBlueprint = ComponentTemplateBlueprint.FindByFormerId(factionDataStore.ComponentTemplates.Values, templateId);
-            if(componentTemplateBlueprint == null)
-                throw new Exception($"{templateId} was not found in the faction data store. Please check the TemplateId matches a ComponentTemplate UniqueId");
-            properties.AddRange(componentTemplateBlueprint.FormerIds![templateId]);
-        }
+            throw new Exception($"{templateId} was not found in the faction data store. Please check the TemplateId matches a ComponentTemplate UniqueId");
         if(componentDesignBlueprint.Properties != null)
             properties.AddRange(componentDesignBlueprint.Properties);
 
@@ -33,6 +26,8 @@ public static class ComponentDesignFromJson
 
         foreach(var property in properties)
         {
+            if(componentTemplateBlueprint.RetiredPropertyNames != null && componentTemplateBlueprint.RetiredPropertyNames.Contains(property.Key))
+                continue;
             // A key the template no longer has (and no former name matches) is an error, as before.
             if(!designer.TryGetProperty(property.Key, out var designProperty))
                 throw new KeyNotFoundException($"Component design {componentDesignBlueprint.UniqueID}: template {templateId} has no property '{property.Key}'.");

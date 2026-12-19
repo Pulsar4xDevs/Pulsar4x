@@ -54,14 +54,39 @@ public interface IGameLifecycle
     GameRules? GetGameRules();
 
     void ApplyGameRules(GameRules rules);
+
+    /// <summary>
+    /// Benchmarks the running game's damage engine on this machine off the calling thread, saves the profile in the
+    /// settings folder and makes it this machine's (used by Auto damage settings). The task gives the profile's summary
+    /// line. Null when no game is loaded.
+    /// </summary>
+    System.Threading.Tasks.Task<string>? AutoTuneDamageEngine();
 }
 
-/// <summary>Engine processing rules a running game exposes for live tweaking.</summary>
+/// <summary>Engine processing rules a running game exposes for live tweaking.
+/// <see cref="DamageEngines"/> lists the registered damage engines for the picker; applying rules ignores it, and the
+/// effective counts and the tuning summary too (they are read back from the settings and this machine's profile).</summary>
+/// <param name="EffectiveThreadsPerHit">What <see cref="DamageEngineThreads"/> works out to on this machine.</param>
+/// <param name="EffectiveConcurrentShips">What <see cref="MaxConcurrentShipResolves"/> works out to on this machine.</param>
+/// <param name="DamageTuningSummary">This machine's auto-tuning result in one line, or null when it has none.</param>
 public sealed record GameRules(
     bool EnableMultiThreading,
     bool EnforceSingleThread,
     bool UseRelativeVelocity,
-    bool StrictNewtonion);
+    bool StrictNewtonion,
+    string DamageEngineId,
+    bool UseSimpleForOutOfViewNpcCombat,
+    IReadOnlyList<DamageEngineOption> DamageEngines,
+    int DamageEngineThreads = 0,
+    int MaxConcurrentShipResolves = 0,
+    int EffectiveThreadsPerHit = 1,
+    int EffectiveConcurrentShips = 1,
+    string? DamageTuningSummary = null,
+    bool GasAndFireInNpcOnlyCombat = true);
+
+/// <summary>A damage engine registered with the running game.</summary>
+/// <param name="Details">Version, capabilities and cost as text, for the picker's tooltip; empty when unknown.</param>
+public sealed record DamageEngineOption(string Id, string DisplayName, string Details = "");
 
 /// <summary>An installed mod, as listed on the new-game menu's mod-selection page.
 /// <see cref="Namespace"/> is the enable-state key.</summary>

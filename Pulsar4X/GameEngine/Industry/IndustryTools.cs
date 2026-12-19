@@ -12,12 +12,13 @@ using GameEngine.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.People;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Industry
 {
     public static class IndustryTools
     {
-        public const string ShipAssemblyIndustryType = "ship-assembly";
+        public const string ShipAssemblyIndustryType = CoreIds.ShipAssembly;
 
         public static bool IsShipyardLine(IndustryAbilityDB.ProductionLine line)
             => line?.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(ShipAssemblyIndustryType);
@@ -95,7 +96,7 @@ namespace Pulsar4X.Industry
             }
         }
 
-        public static void EditExsistingJob(Entity industryEntity, string prodLine, string jobID, bool RepeatJob = false, ushort NumberOrderd = 1, bool autoInstall = false, long? stockThreshold = null)
+        public static void EditExsistingJob(Entity industryEntity, string prodLine, string jobID, bool RepeatJob = false, ushort NumberOrderd = 1, bool autoInstall = false)
         {
             var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
@@ -116,10 +117,7 @@ namespace Pulsar4X.Industry
                     bool partBuilt = job.ProductionPointsLeft < job.ProductionPointsCost
                         || job.ResourcesRequiredRemaining.Values.Sum() < job.ResourcesCosts.Values.Sum();
                     if (job.Auto)
-                    {
                         job.NumberCompleted = 0;
-                        job.StockBatchStarted = partBuilt;
-                    }
                     else if (partBuilt)
                         job.NumberOrdered = (ushort)(job.NumberCompleted + 1);
                     else
@@ -130,26 +128,6 @@ namespace Pulsar4X.Industry
                     }
                 }
 
-                // The edit states the whole job: no level means a plain repeat job. A batch already under way finishes first.
-                if (stockThreshold != job.StockThreshold)
-                {
-                    if (stockThreshold == null)
-                    {
-                        job.StockThreshold = null;
-                        job.StockBatchStarted = false;
-                        if (job.Status == IndustryJobStatus.Idle)
-                            job.Status = IndustryJobStatus.Queued;
-                    }
-                    else
-                    {
-                        job.StockThreshold = stockThreshold;
-                        job.StockBatchStarted = job.NumberCompleted > 0
-                            || job.ProductionPointsLeft < job.ProductionPointsCost
-                            || job.Status == IndustryJobStatus.Processing;
-                    }
-                }
-                if (job.StockThreshold != null && StockDesign(industryEntity, job) is { } design)
-                    StockOrderIdles(industryEntity, job, design);
                 Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(industryEntity);
 
                 /*if (job is ConstructJob)
@@ -231,6 +209,7 @@ namespace Pulsar4X.Industry
                 // Industrial Energy Efficiency scales every point's kWh (1 at level 0).
                 double energyFactor = Pulsar4X.Energy.EnergyTech.IndustrialEnergyFactor(factionInfo.Data);
                 double energyUsed = 0;
+                double fuelUsed = 0;
 
                 foreach(var batchJob in prodLine.Jobs.ToArray())
                 {
@@ -252,10 +231,6 @@ namespace Pulsar4X.Industry
                     {
                         batchJob.Status = IndustryJobStatus.Queued;
                     }
-
-                    // A stock order idles while the colony's stock of its item is at or above its level; below it, one batch runs.
-                    if (batchJob.StockThreshold != null && StockOrderIdles(industryEntity, batchJob, designInfo))
-                        continue;
 
                     // A sifting job on a body with nothing in its crust to return waits, and takes no regolith (regolith answer 7).
                     if (Sifting.IsSifting(designInfo))
@@ -334,6 +309,7 @@ namespace Pulsar4X.Industry
                         }
                         energyUsed += pointsToUse * energyPerPoint;
                         batchJob.EnergyUsed += pointsToUse * energyPerPoint;
+                        fuelUsed += pointsToUse * batchJob.FuelPerPoint * energyFactor;
 
                         //construct only enough for the amount of resources we have.
                         batchJob.ProductionPointsLeft -= pointsToUse;
@@ -349,23 +325,15 @@ namespace Pulsar4X.Industry
                             batchJob.Status = IndustryJobStatus.Completed;
                             designInfo.OnConstructionComplete(industryEntity, stockpile, prodLineID, batchJob, designInfo);
 
-                            // The batch is done: a one-shot met its count, or a repeat/stock job reset NumberCompleted to 0.
+                            // The batch is done: a one-shot met its count, or a repeat job reset NumberCompleted to 0.
                             if (batchJob.NumberCompleted == batchJob.NumberOrdered
                                 || (batchJob.Auto && batchJob.NumberCompleted == 0))
                                 IndustrySeat.GrantForCompletedJob(industryEntity, industryEntity.StarSysDateTime);
-
-                            // A stock order's batch is done (the repeat reset its count): it waits for the stock to drop again,
-                            // or starts the next batch (and re-chains its feeders) when stock is already below the level.
-                            if (batchJob.StockThreshold != null && batchJob.NumberCompleted == 0)
-                            {
-                                batchJob.StockBatchStarted = false;
-                                StockOrderIdles(industryEntity, batchJob, designInfo);
-                                break;
-                            }
                         }
                     }
                 }
                 prodLine.EnergyUsedLastDay = energyUsed;
+                prodLine.FuelUsedLastDay = fuelUsed;
             }
 
             // A finished or stalled job changes its line's draw, and a finished site-only facility
@@ -474,96 +442,6 @@ namespace Pulsar4X.Industry
             }
         }
 
-        // ---- stock orders (civilian industry plan, slice 7) ----
-
-        /// <summary>The design a job builds, from its faction's design list, or null when the faction no longer lists it.</summary>
-        internal static IConstructableDesign? StockDesign(Entity colony, IndustryJob job)
-        {
-            var game = colony.Manager?.Game;
-            if (game == null || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
-                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
-                return null;
-            return info.IndustryDesigns.TryGetValue(job.ItemGuid, out var design) ? design : null;
-        }
-
-        /// <summary>Units of the design's item in the colony's stores (what a stock order compares with its level), or null if it is not a stored item.</summary>
-        internal static long? StockOf(Entity colony, IConstructableDesign design)
-        {
-            if (design is not ICargoable item || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
-                return null;
-            return storage.GetUnitsStoredByDesign(item, false);
-        }
-
-        /// <summary>
-        /// Why a stock order cannot be set, or null when it can. Used by the queue and edit commands.
-        /// </summary>
-        internal static string? StockOrderRefusal(Entity colony, IConstructableDesign design, bool repeat, long threshold)
-        {
-            if (threshold < 1)
-                return "A stock level must be 1 or more.";
-            if (!GameEngine.People.IndustrySeat.HasHead(colony))
-                return "A stock order needs an industry head. Seat one on this colony first.";
-            if (!repeat)
-                return "A stock order needs a repeat job. Turn on Repeat first.";
-            if (design is Pulsar4X.Ships.ShipDesign || design is not ICargoable)
-                return "A stock order needs an item the colony stores. Ships have no stock level.";
-            return null;
-        }
-
-        /// <summary>
-        /// Called for a job with a stock level. Returns true when it should idle (Status set to Idle). When the head is
-        /// gone it clears the level (the lazy backstop) and returns false. When no batch is running and stock is below
-        /// the level it starts one: it marks the batch started and re-chains the feeders, in the head's name, like slice 3.
-        /// </summary>
-        internal static bool StockOrderIdles(Entity colony, IndustryJob job, IConstructableDesign design)
-        {
-            if (job.StockThreshold is not long level)
-                return false;
-            if (!GameEngine.People.IndustrySeat.HasHead(colony))
-            {
-                ClearStockOrders(colony, "the industry head left");
-                return false;
-            }
-            if (job.StockBatchStarted)
-                return false;
-            if (StockOf(colony, design) is not long stock)
-                return false;
-            if (stock >= level)
-            {
-                job.Status = IndustryJobStatus.Idle;
-                return true;
-            }
-            job.StockBatchStarted = true;
-            if (job.Status == IndustryJobStatus.Idle)
-                job.Status = IndustryJobStatus.Queued;
-            AutoAddSubJobs(colony, job);
-            return false;
-        }
-
-        /// <summary>
-        /// Clears every stock level on the colony's jobs, so they carry on as plain repeat jobs. A later head does not
-        /// bring them back. Writes one colony log line per job.
-        /// </summary>
-        internal static void ClearStockOrders(Entity colony, string why)
-        {
-            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
-                return;
-            foreach (var (lineId, line) in industry.ProductionLines)
-            {
-                foreach (var job in line.Jobs)
-                {
-                    if (job.StockThreshold == null)
-                        continue;
-                    job.StockThreshold = null;
-                    job.StockBatchStarted = false;
-                    if (job.Status == IndustryJobStatus.Idle)
-                        job.Status = IndustryJobStatus.Queued;
-                    ShipLogBook.NoteIndustryChange(colony,
-                        $"{job.Name} on {(string.IsNullOrEmpty(line.Name) ? lineId : line.Name)} lost its stock level because {why}; it now repeats as a plain job");
-                }
-            }
-        }
-
         /// <summary>
         /// Resource units this job still needs for every remaining item (the current item's unpaid
         /// inputs plus a full recipe for each item not yet started). Used by <see cref="AutoAddSubJobs"/>
@@ -602,7 +480,7 @@ namespace Pulsar4X.Industry
 
         /// <summary>
         /// A queued or in-progress job on this colony for <paramref name="itemGuid"/> that can still take more
-        /// units (not a finished job, not an idle stock order waiting for stock to drop). Prefers a job already
+        /// units (not a finished job). Prefers a job already
         /// being worked, then a queued one. Null when none exists.
         /// </summary>
         internal static IndustryJob? ExistingOpenJob(Entity colony, string itemGuid, IndustryJob? except = null)
@@ -617,9 +495,6 @@ namespace Pulsar4X.Industry
                     if (ReferenceEquals(job, except) || job.Refit != null || job.Recycle != null || job.ItemGuid != itemGuid)
                         continue;
                     if (job.NumberCompleted >= job.NumberOrdered)
-                        continue;
-                    if (job.StockThreshold != null && !job.StockBatchStarted
-                        && job.Status == IndustryJobStatus.Idle)
                         continue;
                     if (job.Status == IndustryJobStatus.Processing
                         || job.Status == IndustryJobStatus.MissingResources)
@@ -737,8 +612,6 @@ namespace Pulsar4X.Industry
                     {
                         if (ReferenceEquals(other, parent) || other.Refit != null || other.Recycle != null)
                             continue;
-                        if (other.StockThreshold != null && !other.StockBatchStarted)
-                            continue;
                         foreach (var (id, units) in RemainingResourceDemand(other))
                         {
                             if (required.ContainsKey(id))
@@ -773,8 +646,7 @@ namespace Pulsar4X.Industry
         /// <summary>
         /// Units of <paramref name="design"/>'s item the jobs already queued on the colony's lines will still make, in
         /// the same item units as the shortfall: per job, the batches left in its current batch (ordered less completed)
-        /// times the recipe's <c>OutputAmount</c> (0 counts as 1). A repeat job counts only its current batch. A stock order that is idle (its batch not started) counts nothing, because it
-        /// makes nothing until stock drops. <paramref name="except"/> (the parent job) and refit jobs are skipped.
+        /// times the recipe's <c>OutputAmount</c> (0 counts as 1). A repeat job counts only its current batch. <paramref name="except"/> (the parent job) and refit jobs are skipped.
         /// </summary>
         internal static long QueuedOutput(Entity colony, IConstructableDesign design, IndustryJob? except = null)
         {
@@ -787,8 +659,6 @@ namespace Pulsar4X.Industry
                 foreach (var queued in line.Jobs)
                 {
                     if (ReferenceEquals(queued, except) || queued.Refit != null || queued.ItemGuid != design.UniqueID)
-                        continue;
-                    if (queued.StockThreshold != null && !queued.StockBatchStarted)
                         continue;
                     units += Math.Max(0, queued.NumberOrdered - queued.NumberCompleted) * perBatch;
                 }

@@ -21,6 +21,76 @@
         "tungsten": "[Mass] * .05",
         "copper": "[Mass] * .25"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "nozzle",
+            "Side": "Aft",
+            "Op": "bell",
+            "X": 0.0,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "tungsten": 1.0,
+              "titanium": 0.4
+            },
+            "ArmorLineX": 0.3,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.35,
+            "W": 0.25,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.6,
+              "stainless-steel": 0.3,
+              "titanium": 0.3
+            }
+          },
+          {
+            "Id": "turbopumps",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 1.0,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 0.7,
+              "copper": 0.4,
+              "titanium": 0.3
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
@@ -38,6 +108,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research'",
           "GuiHint": "GuiTextDisplay",
@@ -45,6 +116,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -61,6 +133,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -107,6 +180,87 @@
         "tungsten": "[Mass] * .25",
         "plastic": "[Mass] * .05"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "nozzle",
+            "Side": "Aft",
+            "Op": "bell",
+            "X": 0.0,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "titanium": 1.0,
+              "tungsten": 0.3
+            },
+            "ArmorLineX": 0.3,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "reactor-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.35,
+            "W": 0.3,
+            "H": 0.7,
+            "Resources": {
+              "graphite": 1.0,
+              "tungsten": 1.0,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "shadow-shield",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.65,
+            "W": 0.1,
+            "H": 0.9,
+            "Resources": {
+              "plastic": 1.0,
+              "tungsten": 0.5,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "turbopumps",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.75,
+            "W": 0.25,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 0.5
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.85,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
@@ -133,6 +287,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research'",
           "GuiHint": "GuiTextDisplay",
@@ -140,6 +295,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -147,6 +303,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -178,9 +335,9 @@
       "Formulas": {
         "Description": "Warps a ship through non-Newtonian space",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, PropertyValue('Mass'))",
+        "Volume": "Max(1, [Mass] / 250)",
         "HTK": "0.5",
-        "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
+        "CrewReq": "Max(1, 0.01 * Pow([Mass], 0.7))",
         "ResearchCost": "Min(5000, 500 * Pow(PropertyValue('Engine Power') / 2500000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.15)"
@@ -189,6 +346,81 @@
         "copper": "[Mass] * 0.25",
         "aluminium": "[Mass] * 0.25",
         "stainless-steel": "[Mass] * 0.5"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "field-coils-port",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.22,
+            "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
+            "Resources": {
+              "copper": 1.0,
+              "aluminium": 0.5
+            }
+          },
+          {
+            "Id": "field-coils-starboard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.22,
+            "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
+            "Resources": {
+              "copper": 1.0,
+              "aluminium": 0.5
+            }
+          },
+          {
+            "Id": "power-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 0.4,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "copper": 0.3,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "field-projector",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.4,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.6,
+              "copper": 0.4
+            },
+            "Form": "Sphere"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
       },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
@@ -217,6 +449,7 @@
         },
         {
           "Name": "Engine Power",
+          "Better": "Higher",
           "Units": "EP",
           "DescriptionFormula": "'Move Power for ship'",
           "GuiHint": "GuiTextDisplay",
@@ -224,6 +457,7 @@
         },
         {
           "Name": "Bubble Creation Energy Cost",
+          "Better": "Lower",
           "Units": "KJ",
           "DescriptionFormula": "'Kilojoules to raise the bubble. At level 0 a 2 tonne drive takes two thirds of the freighter batteries.'",
           "GuiHint": "GuiTextDisplay",
@@ -231,6 +465,7 @@
         },
         {
           "Name": "Bubble Sustain Energy Cost",
+          "Better": "Lower",
           "Units": "KW",
           "DescriptionFormula": "'Kilowatts to hold the bubble. A 2 tonne drive at level 0 is 15 kW, the same as the stock reactor.'",
           "GuiHint": "GuiTextDisplay",
@@ -238,6 +473,7 @@
         },
         {
           "Name": "Bubble Collapse Energy Returned",
+          "Better": "Higher",
           "Units": "KJ",
           "DescriptionFormula": "'How much energy we get back from collapsing the warp bubble'",
           "GuiHint": "GuiTextDisplay",
@@ -245,6 +481,7 @@
         },
         {
           "Name": "Gravitational Coupling",
+          "Better": "Lower",
           "Units": "",
           "DescriptionFormula": "'How hard an uphill warp draws on the reactor. Level 0 is 0.0025. Zero means no climb.'",
           "GuiHint": "GuiTextDisplay",
@@ -252,6 +489,7 @@
         },
         {
           "Name": "Bleed Fraction",
+          "Better": "Higher",
           "Units": "",
           "DescriptionFormula": "'Fraction of drive speed kept on a downhill warp.'",
           "GuiHint": "GuiTextDisplay",
@@ -274,7 +512,7 @@
       "Formulas": {
         "Description": "Takes a ship through a jump point. Warp brings it to the gate; this takes it through. Energy hungry: each jump draws from the ship's batteries in proportion to its dry mass. All numbers are placeholders, Tweaker to tune.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, [Mass] / 2)",
+        "Volume": "Max(1, [Mass] / 250)",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "[Mass] * 1 * Pow(PropertyValue('Mass') / 1000, 0.3)",
@@ -285,6 +523,69 @@
         "copper": "[Mass] * 0.3",
         "tungsten": "[Mass] * 0.2",
         "stainless-steel": "[Mass] * 0.5"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5,
+          "Height": 0.8
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Column",
+        "Zones": [
+          {
+            "Id": "capacitor-banks",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.4,
+            "H": 1.0,
+            "Resources": {
+              "copper": 0.6,
+              "stainless-steel": 0.4
+            }
+          },
+          {
+            "Id": "containment",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.4,
+            "W": 0.6,
+            "H": 1.0,
+            "Thickness": 0.08,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "tungsten": 0.3
+            },
+            "Form": "Sphere"
+          },
+          {
+            "Id": "field-generator",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.4,
+            "H": 0.7,
+            "Resources": {
+              "tungsten": 1.0,
+              "copper": 0.6,
+              "stainless-steel": 0.2
+            },
+            "Form": "Sphere"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
       },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
@@ -347,6 +648,95 @@
         "rare-earth-elements": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "ion-optics",
+            "Side": "Aft",
+            "Op": "disc",
+            "X": 0.0,
+            "W": 0.2,
+            "H": 0.9,
+            "Resources": {
+              "tungsten": 1.0,
+              "titanium": 0.4
+            },
+            "ArmorLineX": 0.15,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "discharge-chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.2,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "rare-earth-elements": 1.0,
+              "titanium": 0.6,
+              "aluminium": 0.3,
+              "copper": 0.2
+            }
+          },
+          {
+            "Id": "propellant-feed",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.1,
+            "H": 0.4,
+            "Resources": {
+              "titanium": 0.2,
+              "aluminium": 0.2
+            }
+          },
+          {
+            "Id": "power-processing",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.65,
+            "W": 0.35,
+            "H": 1.0,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 0.8,
+              "aluminium": 0.5
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.6,
+            "Y": 1.0,
+            "Faces": "Starboard"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
@@ -364,6 +754,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s. Set by the propellant; typical xenon is 40 km/s.'",
           "GuiHint": "GuiTextDisplay",
@@ -371,6 +762,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -387,6 +779,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -394,6 +787,7 @@
         },
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 70% thruster efficiency: P = F ve / (2 eta). Passed to NewtonionThrustAtb so the planner can derate thrust when the plant is short.'",
           "GuiHint": "GuiTextDisplay",
@@ -440,6 +834,96 @@
         "stainless-steel": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "magnetic-nozzle",
+            "Side": "Aft",
+            "Op": "bell",
+            "X": 0.0,
+            "W": 0.25,
+            "H": 0.9,
+            "Resources": {
+              "titanium": 0.6,
+              "rare-earth-elements": 0.5,
+              "copper": 0.2
+            },
+            "ArmorLineX": 0.2,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "magnets",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.25,
+            "W": 0.35,
+            "H": 0.9,
+            "Thickness": 0.1,
+            "Resources": {
+              "rare-earth-elements": 1.0,
+              "copper": 0.5
+            }
+          },
+          {
+            "Id": "plasma-chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.25,
+            "H": 0.5,
+            "Resources": {
+              "tungsten": 1.0,
+              "stainless-steel": 0.3,
+              "titanium": 0.2
+            }
+          },
+          {
+            "Id": "rf-generators",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 1.0,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 0.8,
+              "stainless-steel": 0.7
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.5,
+            "Y": 1.0,
+            "Faces": "Starboard"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
@@ -457,6 +941,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s. Set by the propellant; typical argon is 50 km/s.'",
           "GuiHint": "GuiTextDisplay",
@@ -464,6 +949,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine'",
           "GuiHint": "GuiTextDisplay",
@@ -480,6 +966,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -487,6 +974,7 @@
         },
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 60% thruster efficiency: P = F ve / (2 eta). Passed to NewtonionThrustAtb so the planner can derate thrust when the plant is short.'",
           "GuiHint": "GuiTextDisplay",

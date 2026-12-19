@@ -160,11 +160,12 @@ namespace Pulsar4X.Client
             // Skip the orbit when that ring misses the viewport: wholly off to one side, or passing
             // around a zoomed-in view. Also skip orbits smaller than a pixel.
             var focus = mtrx.TransformD(0, 0);
-            var unit = mtrx.TransformD(1, 0);
-            double pixelsPerMetre = Math.Sqrt((unit.X - focus.X) * (unit.X - focus.X) + (unit.Y - focus.Y) * (unit.Y - focus.Y));
+            // The true scale (the view's azimuth turn would shorten a unit X step under a tilt).
+            double pixelsPerMetre = camera.ZoomLevel * 6.6859E-12;
             double e = Math.Abs(_eccentricity);
             _screenRadius = SemiMaj * (1.0 + e) * pixelsPerMetre;
-            double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre;
+            // Under a camera tilt the ring is squashed in Y, so its inner edge can come as close as cos(tilt) of that.
+            double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre * camera.TiltScaleY;
             var view = camera.ViewPortSize;
             _onScreen = double.IsFinite(_screenRadius)
                 && _screenRadius >= 1.0

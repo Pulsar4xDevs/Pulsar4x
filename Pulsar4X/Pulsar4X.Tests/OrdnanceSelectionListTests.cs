@@ -1,6 +1,10 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
+using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Factions;
+using Pulsar4X.Tests.Weapons;
 using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Tests;
@@ -40,5 +44,33 @@ public class OrdnanceSelectionListTests
         var (names, ordnances) = OrdnanceSelectionList.Build(new Dictionary<string, OrdnanceDesign>());
         Assert.That(names, Is.Empty);
         Assert.That(ordnances, Is.Empty);
+    }
+
+    /// <summary>
+    /// The submunitions bay's Submunition Type is a missile id (a string). Reading it as a number threw
+    /// "Unexpected Result data Type System.String is not double or int" when the designer drew it.
+    /// </summary>
+    [Test]
+    public void SubmunitionsBay_DesignerFrame_ReadsTheMissileIdAsAString()
+    {
+        var kit = OrdnanceTestKit.Bare();
+        var child = kit.Missile("Bomblet", 5, (kit.Srb(), 1), (kit.Explosive(), 1));
+        var designer = new ComponentDesigner(kit.Info.Data.ComponentTemplates["missile-warhead-submunitions"], kit.Info.Data,
+            kit.Faction.GetDataBlob<FactionTechDB>());
+        var type = designer.ComponentDesignProperties["Submunition Type"];
+        Assert.That(type.GuiHint, Is.EqualTo(GuiHint.GuiOrdnanceSelectionList));
+
+        foreach (var property in designer.ComponentDesignProperties.Values)
+            Assert.DoesNotThrow(() => ComponentDesignDisplay.ReadGuiHintValues(property), property.Name);
+        Assert.That(type.ResultAsString, Is.Empty, "no missile picked yet");
+
+        type.SetValueFromString(child.UniqueID);
+        foreach (var property in designer.ComponentDesignProperties.Values)
+            Assert.DoesNotThrow(() => ComponentDesignDisplay.ReadGuiHintValues(property), property.Name);
+        Assert.That(type.ResultAsString, Is.EqualTo(child.UniqueID));
+
+        var (_, ordnances) = OrdnanceSelectionList.Build(kit.Info.MissileDesigns);
+        int row = System.Array.FindIndex(ordnances, o => o.UniqueID == type.ResultAsString);
+        Assert.That(ordnances[row].Name, Is.EqualTo("Bomblet"));
     }
 }

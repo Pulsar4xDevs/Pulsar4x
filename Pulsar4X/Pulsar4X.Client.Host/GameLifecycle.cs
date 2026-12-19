@@ -4,8 +4,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -25,8 +28,13 @@ namespace Pulsar4X.Client.Host;
 /// in the composition root. After bringing a game up it hands the UI an engine-free
 /// <see cref="GameActivation"/>.
 /// </summary>
-public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
+public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColonySite3DView
 {
+    private readonly ColonySite3DView _colonySite3D = new();
+
+    /// <summary>The colony window's 3D layout view, from the running game.</summary>
+    public void DisplayColonySite3D(int colonyId, System.Numerics.Vector2 size) => _colonySite3D.Display(Game, colonyId, size);
+
     private readonly GlobalUIState _state;
     private readonly UserScenarioStore _userScenarios;
     private ModDataStore _modDataStore = new ();
@@ -59,6 +67,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
+        // This machine's damage benchmark, if it was run here before: Auto damage settings use it when it matches this machine.
+        if (DamageTuningPath() is { } tuning)
+            DamageService.MachineProfile = DamageTuningProfile.Load(tuning);
     }
 
     /// <summary>The running engine game; dev tooling only.</summary>
@@ -219,7 +230,26 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
             .OrderBy(s => s.Id, StringComparer.Ordinal)
             .FirstOrDefault();
+        return QuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);
+    }
 
+    /// <summary>
+    /// The dev autotest (<c>--dev-autotest</c>): a quickstart of the shipped scenario <paramref name="scenarioId"/>, with the
+    /// default-enabled mods plus the ones it needs.
+    /// </summary>
+    internal GameActivation? QuickstartScenario(string scenarioId, int masterSeed)
+    {
+        var defaultEnabled = ModsState.AvailableMods
+            .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
+            .ToList();
+        var scenario = GetAvailableScenarios().FirstOrDefault(s => s.Id == scenarioId)
+            ?? throw new InvalidOperationException($"No scenario '{scenarioId}'.");
+        return QuickstartFrom(scenario, defaultEnabled, masterSeed, null, null);
+    }
+
+    GameActivation? QuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
+        NewGameGalaxyOptions? galaxy, int? galaxySize)
+    {
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
         if (scenario != null)
         {
@@ -348,16 +378,74 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.EnableMultiThreading,
                 _game.Settings.EnforceSingleThread,
                 _game.Settings.UseRelativeVelocity,
-                _game.Settings.StrictNewtonion);
+                _game.Settings.StrictNewtonion,
+                DamageEngineRegistry.ShipEngineId(_game.Settings.DamageEngineId),
+                _game.Settings.UseSimpleForOutOfViewNpcCombat,
+                ShipEngineChoices().Select(e => new DamageEngineOption(e.Id, e.DisplayName,
+                    $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList(),
+                _game.Settings.DamageEngineThreads,
+                _game.Settings.MaxConcurrentShipResolves,
+                DamageService.ResolveEffectiveThreads(_game.Settings.DamageEngineThreads, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
+                DamageService.ResolveConcurrentShips(_game.Settings.MaxConcurrentShipResolves, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
+                DamageService.MachineProfile is { } profile && profile.MatchesThisMachine() ? profile.Summary : null,
+                _game.Settings.GasAndFireInNpcOnlyCombat);
+
+    /// <summary>
+    /// The ship damage engines the settings window offers: the registered ones a player may choose
+    /// (<see cref="DamageEngineRegistry.IsPlayerChoice"/>: not a retired engine, not the hidden simple fast path), or the simple engine
+    /// alone when no other is registered.
+    /// </summary>
+    IReadOnlyList<DamageEngineInfo> ShipEngineChoices()
+    {
+        var engines = _game!.Damage.Registry.Engines;
+        var choices = engines.Where(e => DamageEngineRegistry.IsPlayerChoice(e.Id)).ToList();
+        return choices.Count > 0 ? choices : engines.Where(e => e.Id == SimpleDamageEngine.EngineId).ToList();
+    }
 
     public void ApplyGameRules(GameRules rules)
     {
         if (_game == null) return;
+        bool wasSingleThread = _game.Settings.EnforceSingleThread;
 
         _game.Settings.EnableMultiThreading = rules.EnableMultiThreading;
         _game.Settings.EnforceSingleThread = rules.EnforceSingleThread;
         _game.Settings.UseRelativeVelocity = rules.UseRelativeVelocity;
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
+        _game.Settings.DamageEngineId = rules.DamageEngineId;
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = rules.UseSimpleForOutOfViewNpcCombat;
+        _game.Settings.GasAndFireInNpcOnlyCombat = rules.GasAndFireInNpcOnlyCombat;
+        int threads = Math.Clamp(rules.DamageEngineThreads, 0, Math.Max(1, Environment.ProcessorCount));
+        bool threadsChanged = threads != _game.Settings.DamageEngineThreads;
+        _game.Settings.DamageEngineThreads = threads;
+        _game.Settings.MaxConcurrentShipResolves = Math.Clamp(rules.MaxConcurrentShipResolves, 0, Math.Max(1, Environment.ProcessorCount));
+        // Engines read their thread count when they are created, so drop them when it (or single-thread mode) changed.
+        if (threadsChanged || rules.EnforceSingleThread != wasSingleThread)
+            _game.Damage.ResetEngines();
+    }
+
+    /// <summary>This machine's damage tuning profile file in the client's settings folder, or null when there is no settings folder.</summary>
+    static string? DamageTuningPath()
+    {
+        string? appData = PulsarMainWindow.GetAppDataPath();
+        return string.IsNullOrEmpty(appData) ? null : Path.Combine(appData, DamageTuningProfile.FileName);
+    }
+
+    public Task<string>? AutoTuneDamageEngine()
+    {
+        if (_game == null) return null;
+        var registry = _game.Damage.Registry;
+        string engineId = DamageEngineRegistry.ShipEngineId(_game.Settings.DamageEngineId);
+        string? path = DamageTuningPath();
+        var library = DamageMaterials.Library(_game.StartingGameData);
+        return Task.Run(() =>
+        {
+            var profile = DamageEngineAutoTuner.Run(registry, engineId, library);
+            if (path != null)
+                profile.Save(path);
+            // Auto settings pick it up on the next hit; engines made for another thread count are made again then.
+            DamageService.MachineProfile = profile;
+            return profile.Summary;
+        });
     }
 
     public bool TryGetDesignData(out FactionInfoDB info, out FactionTechDB techs)
@@ -399,6 +487,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     /// describes the rest engine-free.</summary>
     private GameActivation Activate(Game game, Entity playerFaction, string systemId, Entity startingBody)
     {
+        // A new game played in the client stops the clock when the player first sees a doom asteroid and when it hits
+        // (docs/plans/doom-asteroid-comms.md). Not a GameSettings default, so headless games and tests keep running.
+        var eventLog = playerFaction.GetDataBlob<FactionInfoDB>().EventLog;
+        eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidDetected, true);
+        eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidImpact, true);
+
         _state.ClearGameState();
         SetGame(game);
         BindFaction(playerFaction, setAsPlayer: true);

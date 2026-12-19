@@ -92,16 +92,17 @@ public class ColonyPowerEnforcementTests
     {
         // 1,000 people (10 kW life support at the garden 0.01 kW, plus the trained pool) plus Earth's facilities: about 0.5 MW of
         // control (the 250 kW spaceport), 0.5 MW of storage, idle industry (1.2 MW at 20 % of the factory, refinery and yard),
-        // the mines (~0.7 MW) and one idle lab (0.3 MW), about 3.4 MW in all (power balance, 5 Dec 2026). One 3.5 MW thermal
-        // plant delivers 3,220 kW: lower tiers and the mines are covered, research is the tier left short.
-        SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 3.5)));
+        // the mines (~0.7 MW) and one idle lab (0.3 MW), about 3.4 MW in all (power balance, 5 Dec 2026), plus the Thermal
+        // Scanner's 50 kW (sensor rework 3b): 3,267 kW before research. One 3.7 MW thermal plant delivers 3,404 kW: lower
+        // tiers and the mines are covered, research is the tier left short.
+        SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 3.7)));
 
         ColonyPowerProcessor.RunDay(_earth);
 
         var p = Power;
-        const double delivered = 3500 * 0.92;
+        const double delivered = 3700 * 0.92;
         Assert.That(p.Demand_kW, Is.GreaterThan(delivered));
-        Assert.That(p.Dispatched_kW, Is.EqualTo(3500).Within(1e-6), "the plant runs flat out");
+        Assert.That(p.Dispatched_kW, Is.EqualTo(3700).Within(1e-6), "the plant runs flat out");
         double left = delivered;
         foreach (PowerTier tier in Enum.GetValues(typeof(PowerTier)))
         {

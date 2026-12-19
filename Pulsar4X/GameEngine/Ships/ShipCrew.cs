@@ -123,10 +123,10 @@ namespace Pulsar4X.Ships
 
         public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>();
 
-        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays.</summary>
+        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules.</summary>
         public static bool IsWorkPart(ComponentDesign d)
             => d.HasAttribute<GeoSurveyAtb>() || d.HasAttribute<GravSurveyAtb>() || d.HasAttribute<AsteroidMinerAtb>()
-               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>();
+               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>();
 
         public static CrewSplit Split(IEnumerable<(ComponentDesign design, int count)> components)
         {

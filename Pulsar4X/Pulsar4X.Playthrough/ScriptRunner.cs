@@ -123,7 +123,7 @@ public sealed class StuckJobTracker
         var list = new List<StuckJobRecord>();
         foreach (var (colony, lineName, isHead, job) in Jobs(game, faction))
         {
-            if (!_seen.TryGetValue(job.JobID, out var seen) || job.Status == IndustryJobStatus.Idle)
+            if (!_seen.TryGetValue(job.JobID, out var seen))
                 continue;
             int days = (int)(now - seen.Since).TotalDays;
             bool blocked = isHead || job.Status == IndustryJobStatus.MissingResources || !string.IsNullOrEmpty(job.WaitReason);
@@ -299,8 +299,7 @@ public sealed class ScriptRunner
                 var design = _names.Design(a["design"]);
                 string line = Line(colony, a["line"], l => IndustryTools.LineAccepts(l, design), design.IndustryTypeID, design.Name);
                 return (colony, new QueueIndustryJobCommand(colony.Id, line, design.UniqueID,
-                    a["qty"]?.Value<int>() ?? 1, a["repeat"]?.Value<bool>() ?? false, a["autoInstall"]?.Value<bool>() ?? true,
-                    a["stockBelow"]?.Value<long?>()));
+                    a["qty"]?.Value<int>() ?? 1, a["repeat"]?.Value<bool>() ?? false, a["autoInstall"]?.Value<bool>() ?? true));
             }
             case "refit":
                 return Refit(a!);
@@ -500,7 +499,7 @@ public sealed class ScriptRunner
         Record(step, null, null, $"stepped {ran}/{days} days" + (met != null ? $", until met: {met}" : until != null ? $", until not met: {until}" : ""));
     }
 
-    bool JobsIdle() => StuckJobTracker.Jobs(_game, _faction).All(j => j.Job.Status == IndustryJobStatus.Idle);
+    bool JobsIdle() => !StuckJobTracker.Jobs(_game, _faction).Any();
 
     void Snapshot(ScriptStep step)
     {

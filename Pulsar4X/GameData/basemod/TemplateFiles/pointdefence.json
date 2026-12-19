@@ -1,0 +1,493 @@
+[
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ciws-turret",
+      "Name": "CIWS Turret",
+      "Formulas": {
+        "Description": "Close-in weapon system: a fast-firing, fast-tracking turret with its own fire director. It fires only at missiles aimed at its own ship, in their last few kilometres.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 250",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.55))",
+        "ResearchCost": "[Mass]",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.6",
+        "plastic": "[Mass] * 0.1",
+        "aluminium": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0,
+          "Height": 0.6
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore, Port, Starboard",
+          "ClearArcDeg": 270
+        },
+        "Form": "Column",
+        "Zones": [
+          {
+            "Id": "magazine",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.3,
+            "H": 0.9,
+            "DriveW": { "Property": "Rate of Fire", "Ref": 50, "Exponent": 0.4, "Min": 0.6, "Max": 1.6 },
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "mount-drive",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.5,
+            "DriveH": { "Property": "Tracking Speed", "Ref": 15, "Exponent": 0.3, "Min": 0.6, "Max": 1.6, "Ceiling": 0.8 },
+            "Resources": {
+              "stainless-steel": 0.6,
+              "copper": 0.4,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "fire-director",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.25,
+            "DriveH": { "Property": "Tracking Speed", "Ref": 15, "Exponent": 0.4, "Min": 0.5, "Max": 1.8, "Ceiling": 0.5 },
+            "Resources": {
+              "plastic": 1.0,
+              "copper": 0.6,
+              "aluminium": 0.4
+            },
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "turret",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 0.4
+            },
+            "Form": "Sphere",
+            "Round": true,
+            "ArmorLineX": 0.55,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "barrels",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.8,
+            "W": 0.2,
+            "H": 0.3,
+            "DriveW": { "Property": "Range", "Ref": 5, "Exponent": 0.4, "Min": 0.6, "Max": 1.5 },
+            "DriveH": { "Property": "Rate of Fire", "Ref": 50, "Exponent": 0.4, "Min": 0.5, "Max": 1.5, "Ceiling": 0.6 },
+            "Resources": {
+              "stainless-steel": 0.5
+            },
+            "Form": "Cylinder",
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "muzzle",
+            "Kind": "kinetic",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Range",
+          "Units": "km",
+          "DescriptionFormula": "'Engagement range in km'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "10",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Tracking Speed",
+          "Units": "km/s",
+          "DescriptionFormula": "'Missile speed tracked fully, in km/s'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "40",
+          "MinFormula": "5",
+          "StepFormula": "1",
+          "PropertyFormula": "15"
+        },
+        {
+          "Name": "Rate of Fire",
+          "Units": "shots/s",
+          "DescriptionFormula": "'Shots per second'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "100",
+          "MinFormula": "10",
+          "StepFormula": "5",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "Accuracy",
+          "Units": "%",
+          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is up to the damage engine: a hit through the simple model is a kill'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Round Material",
+          "DescriptionFormula": "'What the rounds are made of: their density and the material the damage engine sees when a round strikes a missile.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Tungsten": "'tungsten'",
+            "Stainless steel": "'stainless-steel'"
+          },
+          "PropertyFormula": "'tungsten'"
+        },
+        {
+          "Name": "Round Calibre",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the round (the penetrator of a sabot round)'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "30",
+          "MinFormula": "10",
+          "StepFormula": "1",
+          "PropertyFormula": "13"
+        },
+        {
+          "Name": "Round Length",
+          "Units": "calibres",
+          "DescriptionFormula": "'Length of the round in calibres'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "8",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "Round Density",
+          "Units": "kg/m^3",
+          "DescriptionFormula": "'Density of the round material'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "if(PropertyValue('Round Material') = 'tungsten', 19300, 8000)"
+        },
+        {
+          "Name": "Round Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of one round: a cylinder one calibre wide and Round Length calibres long'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "PropertyValue('Round Density') * 3.14159265358979 * Pow(PropertyValue('Round Calibre') / 2000, 2) * (PropertyValue('Round Calibre') / 1000) * PropertyValue('Round Length')"
+        },
+        {
+          "Name": "Muzzle Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed of the round leaving the barrel, relative to the ship'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "2000",
+          "MinFormula": "500",
+          "StepFormula": "50",
+          "PropertyFormula": "1100"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "2000 + PropertyValue('Range') * 200 + PropertyValue('Tracking Speed') * 50 + PropertyValue('Rate of Fire') * 20"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range') * 1000.0, PropertyValue('Tracking Speed') * 1000.0, PropertyValue('Rate of Fire') * 1.0, PropertyValue('Accuracy') / 100.0, 1.0, PropertyValue('Round Material'), PropertyValue('Round Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Round Calibre') * 1.0)",
+          "AttributeType": "Pulsar4X.Weapons.PointDefenceAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "point-defence-mount",
+      "Name": "Point Defence Mount",
+      "Formulas": {
+        "Description": "A point defence turret with a longer reach and a slower, more accurate gun. Fires at missiles aimed at its own ship, or in area defence mode at missiles aimed at friendly ships nearby.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 250",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.55))",
+        "ResearchCost": "[Mass]",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.5",
+        "plastic": "[Mass] * 0.2",
+        "aluminium": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0,
+          "Height": 0.6
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore, Port, Starboard",
+          "ClearArcDeg": 270
+        },
+        "Form": "Column",
+        "Zones": [
+          {
+            "Id": "magazine",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.3,
+            "H": 0.9,
+            "DriveW": { "Property": "Rate of Fire", "Ref": 4, "Exponent": 0.4, "Min": 0.6, "Max": 1.5 },
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "breech",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 0.8,
+              "copper": 0.3,
+              "plastic": 0.1
+            }
+          },
+          {
+            "Id": "tracking-sensor",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.2,
+            "DriveH": { "Property": "Tracking Speed", "Ref": 10, "Exponent": 0.4, "Min": 0.5, "Max": 1.8, "Ceiling": 0.45 },
+            "Resources": {
+              "plastic": 1.0,
+              "copper": 0.6,
+              "aluminium": 0.3
+            },
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "turret",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.2,
+            "H": 0.8,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.6
+            },
+            "Form": "Sphere",
+            "Round": true,
+            "ArmorLineX": 0.55,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "barrel",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.7,
+            "W": 0.3,
+            "H": 0.2,
+            "DriveW": { "Property": "Range", "Ref": 30, "Exponent": 0.4, "Min": 0.6, "Max": 1.5 },
+            "DriveH": { "Property": "Rate of Fire", "Ref": 4, "Exponent": 0.3, "Min": 0.6, "Max": 1.8, "Ceiling": 0.45 },
+            "Resources": {
+              "stainless-steel": 1.0
+            },
+            "Form": "Cylinder",
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "muzzle",
+            "Kind": "kinetic",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
+      "ComponentType": "Weapon",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Range",
+          "Units": "km",
+          "DescriptionFormula": "'Engagement range in km'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "100",
+          "MinFormula": "10",
+          "StepFormula": "5",
+          "PropertyFormula": "30"
+        },
+        {
+          "Name": "Tracking Speed",
+          "Units": "km/s",
+          "DescriptionFormula": "'Missile speed tracked fully, in km/s'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "25",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "Rate of Fire",
+          "Units": "shots/s",
+          "DescriptionFormula": "'Shots per second'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "Accuracy",
+          "Units": "%",
+          "DescriptionFormula": "'Chance that one shot strikes a fully tracked, full size missile. What the strike does is up to the damage engine: a hit through the simple model is a kill'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "25"
+        },
+        {
+          "Name": "Round Material",
+          "DescriptionFormula": "'What the rounds are made of: their density and the material the damage engine sees when a round strikes a missile.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Tungsten": "'tungsten'",
+            "Stainless steel": "'stainless-steel'"
+          },
+          "PropertyFormula": "'stainless-steel'"
+        },
+        {
+          "Name": "Round Calibre",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the round (the penetrator of a sabot round)'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "76",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "PropertyFormula": "40"
+        },
+        {
+          "Name": "Round Length",
+          "Units": "calibres",
+          "DescriptionFormula": "'Length of the round in calibres'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "8",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "Round Density",
+          "Units": "kg/m^3",
+          "DescriptionFormula": "'Density of the round material'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "if(PropertyValue('Round Material') = 'tungsten', 19300, 8000)"
+        },
+        {
+          "Name": "Round Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of one round: a cylinder one calibre wide and Round Length calibres long'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "PropertyValue('Round Density') * 3.14159265358979 * Pow(PropertyValue('Round Calibre') / 2000, 2) * (PropertyValue('Round Calibre') / 1000) * PropertyValue('Round Length')"
+        },
+        {
+          "Name": "Muzzle Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed of the round leaving the barrel, relative to the ship'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "2000",
+          "MinFormula": "500",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "3000 + PropertyValue('Range') * 60 + PropertyValue('Tracking Speed') * 100 + PropertyValue('Rate of Fire') * 150"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range') * 1000.0, PropertyValue('Tracking Speed') * 1000.0, PropertyValue('Rate of Fire') * 1.0, PropertyValue('Accuracy') / 100.0, 0.0, PropertyValue('Round Material'), PropertyValue('Round Mass') * 1.0, PropertyValue('Muzzle Velocity') * 1.0, PropertyValue('Round Calibre') * 1.0)",
+          "AttributeType": "Pulsar4X.Weapons.PointDefenceAtb"
+        }
+      ]
+    }
+  }
+]

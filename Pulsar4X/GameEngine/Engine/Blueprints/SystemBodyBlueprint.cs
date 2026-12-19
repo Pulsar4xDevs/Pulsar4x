@@ -100,5 +100,65 @@ public class SystemBodyBlueprint : Blueprint
     /// <summary>When true, this body has a seabed layer even if its hydrosphere is below the ocean threshold.</summary>
     public bool? Ocean { get; set; }
     public string? GenerateMinerals { get; set; }
+    /// <summary>
+    /// When true, every faction present at game start knows this body's crust at L2 (full, exact readings), with no
+    /// Crust Survey. Unset counts as true for <see cref="Pulsar4X.Api.CoreIds.EarthBody"/> only, so data written before
+    /// this flag still grants Earth's crust; false turns that off.
+    /// </summary>
+    public bool? KnownCrust { get; set; }
 
+    /// <summary>
+    /// A premade look for the body (docs/plans/map-3d.md §2.5), drawn on the system map in place of the generated surface (a
+    /// setting switches back). Paths are relative to the system's folder in the data file and are made absolute when it loads.
+    /// </summary>
+    public SurfaceBlueprint? Surface { get; set; }
+
+    /// <summary>The body's rings (map-zoom item 6), drawn on the map in its equatorial plane; visual only, no game effect.</summary>
+    public RingsBlueprint? Rings { get; set; }
+
+    public class RingsBlueprint
+    {
+        /// <summary>The ring system's inner and outer edge, km from the planet's centre.</summary>
+        public double InnerKm { get; set; }
+        public double OuterKm { get; set; }
+        /// <summary>Opacity to starlight, 0 to 1, where there are no <see cref="Bands"/> (and no picture).</summary>
+        public double Opacity { get; set; } = 0.3;
+        /// <summary>Colour as "#rrggbb".</summary>
+        public string? Colour { get; set; }
+        /// <summary>A radial strip picture (PNG, inner edge on the left; alpha is opacity), relative to the system's folder; absolute once loaded.</summary>
+        public string? Texture { get; set; }
+        /// <summary>The separate rings, when it is not one sheet.</summary>
+        public List<RingBandBlueprint>? Bands { get; set; }
+        /// <summary>Seed of the fine structure drawn over bands (0: none).</summary>
+        public int Seed { get; set; }
+    }
+
+    public class RingBandBlueprint
+    {
+        public double InnerKm { get; set; }
+        public double OuterKm { get; set; }
+        public double Opacity { get; set; }
+    }
+
+    public class SurfaceBlueprint
+    {
+        /// <summary>Equirectangular colour map (PNG or JPG): longitude -180° at the left edge, 0 in the middle, north up.</summary>
+        public string? Texture { get; set; }
+        /// <summary>Equirectangular land/sea mask, same layout: light land, dark sea. Decides land or sea in the generated surface
+        /// (the impact cinematic, strike scenes) and in the map's generated look.</summary>
+        public string? Mask { get; set; }
+        /// <summary>A cloud layer; read but not drawn yet (a later item).</summary>
+        public string? Clouds { get; set; }
+
+        /// <summary>A copy with each relative path made absolute against <paramref name="directory"/>.</summary>
+        public SurfaceBlueprint ResolvedAgainst(string directory) => new()
+        {
+            Texture = Resolve(Texture, directory),
+            Mask = Resolve(Mask, directory),
+            Clouds = Resolve(Clouds, directory),
+        };
+
+        static string? Resolve(string? path, string directory)
+            => string.IsNullOrWhiteSpace(path) ? null : System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, path));
+    }
 }

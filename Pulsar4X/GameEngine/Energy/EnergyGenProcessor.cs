@@ -14,6 +14,9 @@ namespace Pulsar4X.Energy
         {
             EnergyGenAbilityDB _energyGenDB = entity.GetDataBlob<EnergyGenAbilityDB>();
 
+            // Lasers draw only while engaged: a target lost without an order is noticed here (LaserEngagement).
+            LaserEngagement.RefreshAuxDemand(entity);
+
             // Kilowatts are kilojoules per second. Warp books the bubble by rewinding
             // one second and integrating forward with the creation demand set, so a
             // backwards call only moves the mark. A zero step does not add energy;

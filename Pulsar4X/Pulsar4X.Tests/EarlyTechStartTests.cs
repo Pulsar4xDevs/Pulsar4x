@@ -335,7 +335,7 @@ public class EarlyTechStartTests
                 {
                     var transfer = design.GetAttribute<CargoTransferAtb>();
                     Assert.That(transfer.TransferRate_kgs, Is.EqualTo(10));
-                    Assert.That(transfer.TransferRange_ms, Is.EqualTo(1000));
+                    Assert.That(transfer.TransferRange_ms, Is.EqualTo(7000), "ground-launched (spaceport rework 1219)");
                 }
             }
         }
@@ -571,8 +571,8 @@ public class EarlyTechStartTests
         var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
-        // ~1200 t of methalox through Raptor-class engines (ve = 3.6 km/s, Isp ~ 370 s).
-        Assert.That(thrust.TotalFuel_kg, Is.InRange(1.1e6, 1.3e6));
+        // ~820 t of methalox (1,000 m³ at 819.5 kg/m³) through Raptor-class engines (ve = 3.6 km/s, Isp ~ 370 s).
+        Assert.That(thrust.TotalFuel_kg, Is.InRange(0.75e6, 0.9e6));
         Assert.That(thrust.ExhaustVelocity, Is.InRange(3500, 3700));
         Assert.That(thrust.ThrustInNewtons, Is.GreaterThan(5e6));
 

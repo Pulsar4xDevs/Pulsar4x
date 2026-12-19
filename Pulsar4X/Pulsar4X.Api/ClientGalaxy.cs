@@ -35,6 +35,9 @@ public interface IClientGalaxy
     /// <summary>The faction's game log, oldest first: the backlog pushed on connect plus every
     /// event received since.</summary>
     IReadOnlyList<LogEvent> EventLog { get; }
+
+    /// <summary>The faction's officer comms messages and tutorial state. <see cref="CommsSnapshot.Empty"/> until the first push.</summary>
+    CommsSnapshot Comms { get; }
 }
 
 /// <summary>A single star system within the client galaxy model.</summary>

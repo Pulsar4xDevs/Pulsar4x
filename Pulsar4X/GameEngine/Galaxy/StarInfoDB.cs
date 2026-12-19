@@ -87,6 +87,11 @@ namespace Pulsar4X.Galaxy
         [JsonIgnore]
         public double MaxHabitableRadius_m => Distance.AuToMt(MaxHabitableRadius_AU);
 
+        /// <summary>The blueprint's premade surface picture for the map (absolute path; null: the map generates one from the
+        /// star's type). See <c>StarBlueprint.Surface</c>.</summary>
+        [JsonProperty]
+        public string? SurfaceTexture { get; internal set; }
+
         public StarInfoDB() { }
 
         public StarInfoDB(StarInfoDB starInfoDB)
@@ -99,6 +104,7 @@ namespace Pulsar4X.Galaxy
             SpectralType = starInfoDB.SpectralType;
             SpectralSubDivision = starInfoDB.SpectralSubDivision;
             LuminosityClass = starInfoDB.LuminosityClass;
+            SurfaceTexture = starInfoDB.SurfaceTexture;
 
         }
 

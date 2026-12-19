@@ -56,7 +56,7 @@ public class GeoSurveyorCostTests
         uint actual = design.TryGetAttribute<GeoSurveyAtb>(out var geo) ? geo.Speed : design.GetAttribute<GravSurveyAtb>().Speed;
         Assert.That(actual, Is.EqualTo((uint)speed), "survey speed");
         Assert.That(design.MassPerUnit, Is.EqualTo(100L * speed), "mass");
-        Assert.That(design.VolumePerUnit, Is.EqualTo(10d * speed).Within(1e-9), "volume");
+        Assert.That(design.VolumePerUnit, Is.EqualTo(100d * speed / 300).Within(1e-9), "volume (300 kg/m^3)");
         Assert.That(design.CrewReq, Is.EqualTo(crew), "crew");
         // The 2026-11-15 size pass: credits x speed^0.1, build points x speed^0.15 on top of linear (the template
         // default is speed 1, so speed 1 keeps the old numbers). Research is the backlog 27 shape:

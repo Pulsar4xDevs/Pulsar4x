@@ -152,9 +152,10 @@ namespace Pulsar4X.Storage
 
             // When it all fits, all of it goes in: dividing the volume back by the unit volume can land a hair under the
             // count (3 x 0.0002202643 / 0.0002202643 is 2.999...) and the cast would drop a unit.
+            // A store kept over its capacity (a refit's part, a packed prefab on the ground) has a negative free volume: nothing more fits.
             long amountToAdd = totalVolume <= store.FreeVolume
                 ? count
-                : (long)(store.FreeVolume / cargoItem.VolumePerUnit);
+                : Math.Max(0, (long)(store.FreeVolume / cargoItem.VolumePerUnit));
 
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
@@ -488,8 +489,9 @@ namespace Pulsar4X.Storage
         }
 
         /// <summary>
-        /// Will randomly dump cargo if volume to remove is more than the free volume.
-        /// TODO: should create an entity in space depending on type of cargo.
+        /// Changes a store's capacity. When it shrinks below what is stored, random cargo kinds are taken out until it fits again
+        /// (only as many units as the overflow needs). On a ship or station in space part of what was taken out survives as salvage
+        /// crates other ships can collect (see <see cref="CargoCrates"/>); the rest is destroyed. A colony just loses it.
         /// TODO: cargoLibrary should be a global library not just a faction one, or we'll have problems from captured ships.
         /// </summary>
         /// <param name="typeID">cargo typeID</param>
@@ -500,22 +502,48 @@ namespace Pulsar4X.Storage
             var type = db.TypeStores[typeID];
             type.MaxVolume += volumeChange;
             type.FreeVolume += volumeChange;
+            if (type.MaxVolume < 0)
+                type.MaxVolume = 0; // a store cannot have less than no room
 
-            if(type.FreeVolume < 0)
+            // Only a store that shrank throws out what no longer fits. One kept over its capacity on purpose (a refit's part, packed
+            // prefabs on a colony's ground) stays so when its capacity is recounted or grows.
+            if (type.FreeVolume >= 0 || volumeChange >= 0)
+                return;
+
+            var owner = db.OwningEntity;
+            var mgr = owner.Manager;
+            var lost = new System.Collections.Generic.List<(ICargoable item, long units)>();
+            var indexlist = type.CurrentStoreInUnits.Where(kv => kv.Value > 0).Select(kv => kv.Key).OrderBy(id => id).ToList();
+            // Nothing (left) to dump, e.g. an empty store whose free volume was already short: stop instead of picking from an empty list.
+            while (type.FreeVolume < 0 && indexlist.Count > 0)
             {
-                var mgr = db.OwningEntity.Manager;
-                var indexlist = type.CurrentStoreInUnits.Keys.ToList();
-                while (type.FreeVolume < 0)
+                var cargoID = indexlist[mgr.RNGNext(indexlist.Count)];
+                indexlist.Remove(cargoID);
+                ICargoable? cargoItem = null;
+                if (type.Cargoables.ContainsKey(cargoID))
+                    cargoItem = type.Cargoables[cargoID];
+                else
                 {
-                    var prngIndex = mgr.RNGNext(0, type.CurrentStoreInUnits.Count - 1);
-                    var cargoID = indexlist[prngIndex];
-                    ICargoable cargoItem = cargoLibrary.GetAny(cargoID);
-                    var volPerUnit = cargoItem.VolumePerUnit;
-                    long unitsStored = type.CurrentStoreInUnits[cargoID];
-                    var volumeRemoved = db.AddRemoveCargoByVolume(cargoItem, volumeChange);
-                    type.FreeVolume += volumeRemoved;
-                    indexlist.Remove(cargoID);
+                    try { cargoItem = cargoLibrary.GetAny(cargoID); }
+                    catch (System.Collections.Generic.KeyNotFoundException) { }
                 }
+                if (cargoItem == null)
+                    continue;
+
+                long unitsStored = type.CurrentStoreInUnits[cargoID];
+                double overflow = -type.FreeVolume;
+                long needed = cargoItem.VolumePerUnit > 0 ? (long)Math.Ceiling(overflow / cargoItem.VolumePerUnit) : unitsStored;
+                long removed = db.RemoveCargoByUnit(cargoItem, Math.Min(unitsStored, Math.Max(1, needed)));
+                if (removed > 0)
+                    lost.Add((cargoItem, removed));
+            }
+            if (type.FreeVolume < 0)
+                type.FreeVolume = type.CurrentStoreInUnits.Values.Any(units => units > 0) ? 0 : type.MaxVolume;
+
+            if (lost.Count > 0)
+            {
+                CargoCrates.SpawnFromLoss(owner, lost);
+                CargoTransferProcessor.UpdateMassFuelAndDeltaV(owner);
             }
         }
 

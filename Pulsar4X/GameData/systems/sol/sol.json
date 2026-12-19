@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "sol",
       "Name": "Sol",
+      "Surface": { "Texture": "surfaces/sol-2048.png" },
       "Info": {
         "Mass": 1.98855E+30,
         "Radius": 696342,

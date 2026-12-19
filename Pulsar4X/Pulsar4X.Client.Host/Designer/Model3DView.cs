@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Damage;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// A view-only 3D view of a model (the X-ray renderer of the Hit Replay, <see cref="XRayRenderer"/>): left drag orbits, right or
+    /// middle drag pans, the wheel zooms, a double-click frames the model again. Nothing in it can be moved. Used by the ship
+    /// designer, the component designer and the colony layout screen, each with its own instance (its own camera).
+    /// </summary>
+    public sealed class Model3DView
+    {
+        readonly XRayRenderer _xray = new();
+        readonly XRayRaster _raster = new();
+        static readonly uint Background = XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1);
+        readonly XRayCamera _camera = new();
+        readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, HullAlpha = 0.18f, ModuleAlpha = 0.85f, ShowCallouts = false };
+        ReplayModel3D? _framed;
+        DamageReplay? _replay;
+        ReplayModel3D? _replayModel;
+        // What the last frame's triangles were built for: the same model, camera, canvas and options draw the same triangles again.
+        BuildKey? _built;
+
+        readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
+            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle, double ShuttleTime);
+
+        /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
+        public XRayCamera Camera => _camera;
+
+        /// <summary>Hull transparency, 0..1.</summary>
+        public float HullAlpha
+        {
+            get => _options.HullAlpha;
+            set => _options.HullAlpha = value;
+        }
+
+        /// <summary>Plumes job: a preview of the engines firing (the "Burn" box and its throttle), share of full thrust; 0 off.
+        /// Shown only for a model with engine nozzles (<see cref="EngineNozzles"/>).</summary>
+        public float EngineThrottle
+        {
+            get => _burn ? _burnThrottle : 0f;
+            set
+            {
+                _burn = value > 0;
+                if (value > 0)
+                    _burnThrottle = Math.Clamp(value, 0.01f, 1f);
+            }
+        }
+
+        bool _burn;
+        float _burnThrottle = 1f;
+        ReplayModel3D? _nozzleModel;
+        bool _hasNozzles;
+
+        /// <summary>
+        /// Shuttle job: the shown design's shuttlebays (<see cref="Pulsar4X.Storage.CargoShuttles.BaysOf"/>), set by the ship designer;
+        /// with any, the "Shuttles" box previews its cargo shuttles flying out of the bay and back, as the map draws them during a
+        /// cargo transfer. Empty: no box.
+        /// </summary>
+        public IReadOnlyList<ShuttleBay> ShuttleBays { get; set; } = Array.Empty<ShuttleBay>();
+
+        /// <summary>Shuttle job: the "Shuttles" preview is on.</summary>
+        public bool ShowShuttles
+        {
+            get => _shuttles;
+            set => _shuttles = value;
+        }
+
+        /// <summary>Shuttle job: the preview's clock (seconds) when set, for a still picture (screenshots); else ImGui's time.</summary>
+        public double? ShuttleClock { get; set; }
+
+        /// <summary>The preview's round trip, seconds of real time.</summary>
+        public const double PreviewRoundTripS = 10;
+
+        bool _shuttles;
+
+        /// <summary>The hull's wire (the "Wire" box).</summary>
+        public bool ShowWire
+        {
+            get => _options.ShowHullWire;
+            set => _options.ShowHullWire = value;
+        }
+
+        /// <summary>
+        /// Draws the toolbar (views and hull transparency) and the canvas, <paramref name="size"/> pixels in all. A new model keeps the
+        /// camera's angle and distance unless <paramref name="reframe"/> (a different thing is shown).
+        /// </summary>
+        public void Display(string id, ReplayModel3D model, Vector2 size, string caption, bool reframe = false)
+        {
+            if (_framed == null || reframe)
+            {
+                _camera.Frame(model);
+                _framed = model;
+            }
+            if (!ReferenceEquals(_replayModel, model))
+            {
+                _replayModel = model;
+                _replay = DesignModel3D.ReplayOf(model);
+            }
+
+            if (ImGui.SmallButton("Front##" + id))
+                _camera.SetView(0f, 8f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Side##" + id))
+                _camera.SetView(90f, 5f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Top##" + id))
+                _camera.SetView(90f, 89.5f);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Reset##" + id))
+                _camera.Frame(model);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(100);
+            ImGui.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, "hull %.2f");
+            ImGui.SameLine();
+            ImGui.Checkbox("Wire##" + id, ref _options.ShowHullWire);
+            if (!ReferenceEquals(_nozzleModel, model))
+            {
+                _nozzleModel = model;
+                _hasNozzles = EngineNozzles.Of(model).Count > 0;
+            }
+            if (_hasNozzles)
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Burn##" + id, ref _burn);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Preview the engine plumes, as the map draws them while the engines fire.");
+                if (_burn)
+                {
+                    ImGui.SameLine();
+                    ImGui.SetNextItemWidth(90);
+                    ImGui.SliderFloat("##burn-throttle-" + id, ref _burnThrottle, 0.01f, 1f, "thrust %.2f");
+                }
+            }
+            _options.EngineThrottle = _hasNozzles ? EngineThrottle : 0f;
+            double shuttleTime = 0;
+            _options.Shuttles = null;
+            if (ShuttleBays.Count > 0)
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Shuttles##" + id, ref _shuttles);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Preview the cargo shuttles, as the map draws them while the ship moves cargo.");
+                if (_shuttles)
+                {
+                    shuttleTime = ShuttleClock ?? ImGui.GetTime();
+                    var b = new ModelMeshBuilder();
+                    foreach (var bay in ShuttleBays)
+                    {
+                        int count = CargoShuttle.Count(bay.RateKgS, bay.VolumeM3);
+                        double progress = CargoShuttle.Looping(shuttleTime, PreviewRoundTripS, count);
+                        CargoShuttle.AddFleet(b, bay, progress, count, 1, CargoShuttle.Target(bay, bay.X, bay.Y, 0), false);
+                    }
+                    _options.Shuttles = b.ToMesh();
+                }
+            }
+
+            float top = ImGui.GetFrameHeightWithSpacing();
+            var canvas = new Vector2(Math.Max(40f, size.X), Math.Max(40f, size.Y - top));
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##model3d-" + id, canvas, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
+            bool hovered = ImGui.IsItemHovered();
+            var io = ImGui.GetIO();
+            if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
+            {
+                // Map-zoom item 1: right drag orbits, left (and middle) drag pans, as on the system map.
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Right))
+                    _camera.Orbit(io.MouseDelta.X, io.MouseDelta.Y);
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                    _camera.Pan(io.MouseDelta.X, io.MouseDelta.Y);
+            }
+            if (hovered && io.MouseWheel != 0)
+            {
+                ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                _camera.Zoom(io.MouseWheel);
+            }
+            if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                _camera.Frame(model);
+
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(origin, origin + canvas, true);
+            // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
+            // draws last frame's triangles.
+            var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle, shuttleTime);
+            if (_built != key)
+            {
+                FrameStages.Add("model3d.rebuilds", System.Diagnostics.Stopwatch.GetTimestamp());
+                _camera.Update(origin, canvas);
+                _xray.Build(_camera, _replay!, 0, _options);
+                _raster.Paint(_xray, origin, canvas, Background);
+                _built = key;
+            }
+            // Painted on the CPU into one opaque picture, background and all (XRayRaster); without a renderer, the background and
+            // triangles go to ImGui. There, ImGui's anti-aliased fill would double their vertices and draw a seam where two meet.
+            if (!_raster.Draw(draw, origin))
+            {
+                draw.AddRectFilled(origin, origin + canvas, Background);
+                var flags = draw.Flags;
+                draw.Flags &= ~ImDrawListFlags.AntiAliasedFill;
+                _xray.Draw(draw);
+                draw.Flags = flags;
+            }
+            draw.AddText(origin + new Vector2(6, 4), XRayRenderer.Rgba(0.8f, 0.8f, 0.8f, 1), caption);
+            draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1),
+                "View only. drag: pan   right drag: orbit   wheel: zoom   double-click: frame");
+            draw.PopClipRect();
+        }
+    }
+}

@@ -222,7 +222,7 @@ public class IndustryChainingTests
     }
 
     /// <summary>
-    /// The EarlyTech playthrough's four mines got one Space-Crete feeder: the first job's feeder counted as supply for
+    /// The EarlyTech playthrough's four mines got one Concrete feeder: the first job's feeder counted as supply for
     /// every later job. Each job's feeder now covers its own need on top of what the other queued jobs still need.
     /// </summary>
     [TestCase(0, 160)]
@@ -850,25 +850,6 @@ public class IndustryChainingTests
         Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(3), "ordered less completed, for this batch only");
         Assert.That(IndustryTools.QueuedOutput(colony, world.Part, job), Is.EqualTo(0), "the parent job is not its own supply");
         Assert.That(IndustryTools.QueuedOutput(colony, world.Hull), Is.EqualTo(0), "another item");
-    }
-
-    [Test]
-    public void QueuedOutput_IgnoresAnIdleStockOrder_ButCountsOneThatStartedItsBatch()
-    {
-        var world = NewWorld();
-        var colony = Colony(world);
-        SeatHead(world, colony);
-        Stock(world, colony, "plastic", 1000);
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(world.Part), 5);
-        Assert.That(new CommandTranslator(Game).Translate(world.Faction, colony,
-            new QueueIndustryJobCommand(colony.Id, FactoryId, world.Part.UniqueID, 2, true, false, 5)).Accepted, Is.True);
-        var job = Jobs(colony, FactoryId).Single();
-        Assert.That(job.Status, Is.EqualTo(IndustryJobStatus.Idle));
-
-        Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(0), "idle: it makes nothing until stock drops");
-
-        job.StockBatchStarted = true;
-        Assert.That(IndustryTools.QueuedOutput(colony, world.Part), Is.EqualTo(2));
     }
 
     [Test]

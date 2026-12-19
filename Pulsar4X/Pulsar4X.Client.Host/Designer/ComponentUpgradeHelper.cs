@@ -63,6 +63,23 @@ public static class ComponentUpgradeHelper
         return StatDirection.Neutral;
     }
 
+    /// <summary>
+    /// The direction the designer's template property <paramref name="name"/> declares with <c>"Better"</c>, else
+    /// <see cref="ClassifyStat(string?, bool)"/> by name (fixed stats such as Mass, and templates that do not say).
+    /// </summary>
+    public static StatDirection ClassifyStat(ComponentDesigner? designer, string? name, bool isResourceCost = false)
+    {
+        if (!isResourceCost && designer != null && name != null
+            && designer.ComponentDesignProperties.TryGetValue(name, out var property))
+        {
+            if (property.Better == BetterWhen.Lower)
+                return StatDirection.LowerIsBetter;
+            if (property.Better == BetterWhen.Higher)
+                return StatDirection.HigherIsBetter;
+        }
+        return ClassifyStat(name, isResourceCost);
+    }
+
     public static StatChange ClassifyChange(double oldVal, double newVal, StatDirection direction)
     {
         if (!IsChanged(oldVal, newVal))
@@ -113,7 +130,7 @@ public static class ComponentUpgradeHelper
             if (design.DisplayStats == null || !design.DisplayStats.TryGetValue(name, out var oldVal))
                 continue;
             displayUnits.TryGetValue(name, out var unit);
-            Add(deltas, name, oldVal, newVal, unit);
+            Add(deltas, name, oldVal, newVal, unit, ClassifyStat(designer, name));
         }
 
         if (design.ResourceCosts != null)
@@ -205,10 +222,13 @@ public static class ComponentUpgradeHelper
     }
 
     static void Add(List<StatDelta> deltas, string name, double oldVal, double newVal, string? unit, bool isResourceCost = false)
+        => Add(deltas, name, oldVal, newVal, unit, ClassifyStat(name, isResourceCost));
+
+    static void Add(List<StatDelta> deltas, string name, double oldVal, double newVal, string? unit, StatDirection direction)
     {
-        var delta = CompareValues(name, oldVal, newVal, unit, isResourceCost);
-        if (delta.Change != StatChange.Unchanged)
-            deltas.Add(delta);
+        var change = ClassifyChange(oldVal, newVal, direction);
+        if (change != StatChange.Unchanged)
+            deltas.Add(new StatDelta(name, oldVal, newVal, direction, change, unit));
     }
 
     static bool EqualsUnit(string actual, string expected)
@@ -216,6 +236,8 @@ public static class ComponentUpgradeHelper
            // "m" must not match "m^2" / "m/s" / "m^3"; EqualsUnit is always called with a trimmed exact token.
            && actual.Length == expected.Length;
 
+    // The fallback by name: the fixed stats Compare adds itself (Mass … Build energy), and template properties that do
+    // not set "Better" (basemod's all do; a mod's may not).
     static readonly HashSet<string> LowerIsBetter = new(StringComparer.OrdinalIgnoreCase)
     {
         "Mass",
@@ -241,7 +263,7 @@ public static class ComponentUpgradeHelper
         "CoreMass",
         "GennyMass",
         "FuelMass",
-        "Thermal Output",
+        "Waste Heat",
     };
 
     static readonly HashSet<string> HigherIsBetter = new(StringComparer.OrdinalIgnoreCase)
@@ -263,8 +285,6 @@ public static class ComponentUpgradeHelper
         "Best Efficiency",
         "Worst Efficiency",
         "Size Efficiency",
-        "Lense Emission",
-        "Conversion Efficency",
         "Exhaust Velocity",
         "Thrust",
         "Engine Power",
@@ -287,7 +307,6 @@ public static class ComponentUpgradeHelper
         "Stored Volume",
         "TNT Equivalent",
         "Pulse Energy",
-        "Input Light",
         "FuelDuration",
         "Half-life",
         "Tank Volume",

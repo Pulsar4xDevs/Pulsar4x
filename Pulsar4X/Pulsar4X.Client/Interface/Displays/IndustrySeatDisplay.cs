@@ -113,6 +113,7 @@ public static class IndustrySeatDisplay
             ImGui.BeginDisabled();
         if (ImGui.Button("Seat###industry-seat-" + colonyId) && canSeat)
             _chooserColonyId = colonyId;
+        TutorialHighlight.Item("industry-seat", colonyId);
         if (!canSeat)
             ImGui.EndDisabled();
         if (!canSeat && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))

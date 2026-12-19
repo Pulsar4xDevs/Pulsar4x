@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Technology
 {
@@ -63,7 +64,7 @@ namespace Pulsar4X.Technology
         {
             get { return LeaderName; }
         }
-        public string CargoTypeID { get; set; } = "passenger-storage";
+        public string CargoTypeID { get; set; } = CoreIds.PassengerStorage;
         public long MassPerUnit
         {
             get { return Convert.ToInt64(_teamSize * (long)100); }

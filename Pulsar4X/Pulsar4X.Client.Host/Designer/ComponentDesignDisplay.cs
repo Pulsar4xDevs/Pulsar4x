@@ -46,6 +46,9 @@ namespace Pulsar4X.Client
 
         private NoTemplateState NoTemplateState = NoTemplateState.PleaseSelect;
         private ComponentDesigner? _componentDesigner;
+
+        /// <summary>Dev autotest: the part being designed, or null.</summary>
+        internal ComponentDesigner? AutotestDesigner => _componentDesigner;
         public ComponentTemplateBlueprint? Template { get; private set;}
         // Set when the server rejects a submitted design; shown so a failed save isn't silent.
         private string? _saveError;
@@ -68,6 +71,21 @@ namespace Pulsar4X.Client
         // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
         // even when new designs hide it (a material the faction has not unlocked). Empty for a new design.
         private readonly Dictionary<string, string> _keptOptionValues = new();
+        // "Preview at": the world the body-dependent rows (solar, cargo transfer, drop pods) are worked out for. A design-time preview
+        // only, never part of the design; kept across templates. Null until the first body-dependent template picks the default.
+        private Entity? _previewBody;
+        private bool _previewAllBodies;
+        private List<PreviewRow> _previewRows = new();
+        private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass) _previewKey;
+        /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
+        internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
+
+        /// <summary>Dev autotest: where the last-drawn dropdown of an enum property (by its name, "Shuttle Class") is, to click it open.</summary>
+        internal static readonly Dictionary<string, Vector2> AutotestEnumComboAt = new();
+        /// <summary>Dev autotest: the "All bodies" checkbox.</summary>
+        internal bool AutotestPreviewAllBodies { get => _previewAllBodies; set => _previewAllBodies = value; }
+        /// <summary>Dev autotest: the previewed world.</summary>
+        internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
         private ComponentDesignDisplay() { }
@@ -178,15 +196,24 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             //ImGui.SetCursorPosY(27f);
 
+            // Right column: statistics and costs on top, the read-only component detail preview in the middle, finalize at the bottom.
             var position = ImGui.GetCursorPos();
-            if (ImGui.BeginChild("ComponentDesignChildWindow2", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.65f), ImGuiChildFlags.Borders))
+            if (ImGui.BeginChild("ComponentDesignChildWindow2", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.36f), ImGuiChildFlags.Borders))
             {
                 GuiCostText(designInfo); //Print cost
             }
             ImGui.EndChild();
 
-            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.662f));
-            if (ImGui.BeginChild("ComponentDesignChildWindow3", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.34f), ImGuiChildFlags.Borders))
+            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.368f));
+            if (ImGui.BeginChild("ComponentDesignChildWindow4", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.37f), ImGuiChildFlags.Borders))
+            {
+                if (_componentDesigner != null && Template != null)
+                    ComponentDetailPreview.Draw(_componentDesigner, Template, ShipDesignLayout.DataFor(designInfo));
+            }
+            ImGui.EndChild();
+
+            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.746f));
+            if (ImGui.BeginChild("ComponentDesignChildWindow3", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.254f), ImGuiChildFlags.Borders))
             {
                 var sizeAvailable = ImGui.GetContentRegionAvail();
 
@@ -278,6 +305,9 @@ namespace Pulsar4X.Client
                             case GuiHint.GuiSelectionMaxMinInt:
                                 GuiHintMaxMinInt(attribute);
                                 break;
+                            case GuiHint.GuiCheckbox:
+                                GuiHintCheckbox(attribute);
+                                break;
                             case GuiHint.GuiSelectionMinMaxRange:
                                 GuiHintMinMaxRange(attribute);
                                 break;
@@ -321,6 +351,8 @@ namespace Pulsar4X.Client
         {
             if (_componentDesigner != null) //If a part time is selected
             {
+                if (TargetBodyPreview.IsBodyDependent(_componentDesigner) && GuiPreviewAt(designInfo) is { } previewBody)
+                    GuiPreviewRows(previewBody);
                 DisplayHelpers.Header("Statistics");
 
                 if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
@@ -631,6 +663,109 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
+        /// The "Preview at" dropdown (the player's colonies, or every body with "All bodies") over the statistics. Returns the world
+        /// to preview, or null when there is none (no colonies and no Earth in view).
+        /// </summary>
+        private Entity? GuiPreviewAt(FactionInfoDB designInfo)
+        {
+            var lifecycle = GameLifecycle.Instance;
+            int factionId = lifecycle?.Faction?.Id ?? -1;
+            var viewed = lifecycle?.SelectedSystem;
+            if (_previewBody is { IsValid: false })
+                _previewBody = null;
+            _previewBody ??= TargetBodyPreview.DefaultBody(designInfo, viewed);
+            bool noColonies = !designInfo.Colonies.Any(c => c is { IsValid: true });
+
+            const string previewTip = "Pick a world to see how this part would do there: solar output, whether shuttles and\n"
+                                      + "spaceports reach orbit, whether drop pods can land. A preview only; it does not change the design.";
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text("Preview at:");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(previewTip);
+            ImGui.SameLine();
+            var style = ImGui.GetStyle();
+            float checkboxWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize("All bodies").X + style.ItemSpacing.X;
+            ImGui.SetNextItemWidth(Math.Max(100f, ImGui.GetContentRegionAvail().X - checkboxWidth));
+            AutotestPreviewComboAt = ImGui.GetCursorScreenPos() + new Vector2(30f, ImGui.GetFrameHeight() * 0.5f);
+            bool isColony = _previewBody != null && designInfo.Colonies.Any(c => c is { IsValid: true }
+                && c.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colony) && colony.PlanetEntity == _previewBody);
+            string current = _previewBody == null ? "(none: 1 AU figures only)" : _previewBody.GetName(factionId) + (isColony ? "" : " (no colony)");
+            if (ImGui.BeginCombo("##previewAt", current, ImGuiComboFlags.HeightLarge))
+            {
+                var options = TargetBodyPreview.Options(designInfo, factionId, viewed, _previewAllBodies);
+                if (options.Count == 0)
+                    ImGui.TextDisabled("No colonies: tick All bodies");
+                bool grouped = options.Select(o => o.SystemName).Distinct().Count() > 1;
+                string? system = null;
+                for (int i = 0; i < options.Count; i++)
+                {
+                    var option = options[i];
+                    if (grouped && option.SystemName != system)
+                    {
+                        system = option.SystemName;
+                        ImGui.SeparatorText(system);
+                    }
+                    ImGui.PushID(i);
+                    bool selected = option.Body == _previewBody;
+                    if (ImGui.Selectable(option.Label, selected))
+                        _previewBody = option.Body;
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                    ImGui.PopID();
+                }
+                ImGui.EndCombo();
+            }
+            else if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(previewTip);
+            ImGui.SameLine();
+            AutotestAllBodiesAt = ImGui.GetCursorScreenPos() + new Vector2(ImGui.GetFrameHeight() * 0.5f, ImGui.GetFrameHeight() * 0.5f);
+            ImGui.Checkbox("All bodies", ref _previewAllBodies);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("List every planet, moon and large asteroid of your systems, not only your colonies,\nto preview a world before founding a colony there.");
+            if (noColonies)
+                ImGui.TextDisabled(_previewBody == null ? "No colonies: showing the 1 AU figures only." : "No colonies: previewing " + _previewBody.GetName(factionId) + ".");
+            return _previewBody;
+        }
+
+        /// <summary>The preview rows for <paramref name="body"/>, rebuilt when the world or the design's attributes or mass change.</summary>
+        private void GuiPreviewRows(Entity body)
+        {
+            if (_componentDesigner == null)
+                return;
+            var key = (body, (object?)TargetBodyPreview.Live<EnergySolarGenerationAtb>(_componentDesigner),
+                (object?)TargetBodyPreview.Live<CargoTransferAtb>(_componentDesigner),
+                (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue);
+            if (key != _previewKey)
+            {
+                _previewKey = key;
+                _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1);
+            }
+            if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                return;
+            ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
+            ImGui.TableSetupColumn("###previewAtValue", ImGuiTableColumnFlags.WidthStretch, 0.55f);
+            ImGui.TableHeadersRow();
+            foreach (var row in _previewRows)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text("");
+                ImGui.SameLine();
+                ImGui.TextUnformatted(row.Label);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+                ImGui.TableNextColumn();
+                if (row.Verdict != PreviewVerdict.None)
+                    ImGui.PushStyleColor(ImGuiCol.Text, row.Verdict == PreviewVerdict.Yes ? Styles.GoodColor : Styles.BadColor);
+                ImGui.TextWrapped(row.Value);
+                if (row.Verdict != PreviewVerdict.None)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>
         /// Colors a statistic when it has improved (green) or worsened (amber) versus the loaded
         /// baseline design, and shows a signed delta tooltip. Neutral changes keep the default
         /// color but still note the delta. Tooltips always use TextUnformatted so '%' units are safe.
@@ -646,7 +781,7 @@ namespace Pulsar4X.Client
         {
             var change = StatChange.Unchanged;
             if (oldValue is double old)
-                change = ComponentUpgradeHelper.ClassifyChange(old, newValue, ComponentUpgradeHelper.ClassifyStat(statName, isResourceCost));
+                change = ComponentUpgradeHelper.ClassifyChange(old, newValue, ComponentUpgradeHelper.ClassifyStat(_componentDesigner, statName, isResourceCost));
 
             if (change == StatChange.Better)
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
@@ -733,6 +868,10 @@ namespace Pulsar4X.Client
             property.SetMin();
             //attribute.SetValue();
             property.SetStep();
+            // A fire control's torch wavelength: the stretch no researched detector covers is greyed and refused.
+            property.SetGap();
+            double gapMin = property.GapMinValue;
+            double gapMax = property.GapMaxValue;
 
             var max = property.MaxValue;
             var min = property.MinValue;
@@ -753,18 +892,34 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (RangeGap.IsOpen(gapMin, gapMax))
+                DotSlider.SetNextGap(gapMin, gapMax, $"{ThrustToMassFormat.Format(gapMin)} to {ThrustToMassFormat.Format(gapMax)}: "
+                    + "nothing researched covers this. The value may not lie in it.");
             bool slid = property.LogScale
                 ? DotSlider.SliderDoubleLog("##scaler" + property.Name, ref val, min, max, property.StepValue)
                 : DotSlider.SliderDouble("##scaler" + property.Name, ref val, min, max);
             if (slid)
             {
-                property.SetValueFromInput(val);
+                property.SetValueFromInput(RangeGap.SnapOutOfGap(val, gapMin, gapMax, property.LogScale));
             }
             ImGui.SetNextItemWidth(sizeAvailable.X);
             if (ImGui.InputScalar("##input" + property.Name, ImGuiDataType.Double, valPtr, stepPtr, fstepPtr))
-                property.SetValueFromInput(val);
+                property.SetValueFromInput(RangeGap.SnapOutOfGap(val, gapMin, gapMax, property.LogScale));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+            if (RangeGap.IsOpen(gapMin, gapMax) && property.Value > gapMin && property.Value < gapMax)
+                ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f),
+                    $"{property.Name} lies in a stretch nothing researched covers; move it out to save the design.");
+        }
+
+        /// <summary>An on/off option (<see cref="GuiHint.GuiCheckbox"/>): the value is 1 when ticked, 0 when not.</summary>
+        private void GuiHintCheckbox(ComponentDesignProperty property)
+        {
+            bool on = property.Value > 0.5;
+            if (ImGui.Checkbox(property.Name + "##check" + property.Name, ref on))
+                property.SetValueFromInput(on ? 1 : 0);
+            if (ImGui.IsItemHovered() && !string.IsNullOrEmpty(property.Description))
+                ImGui.SetTooltip(property.Description);
         }
 
         private void GuiHintMaxMinInt(ComponentDesignProperty property)
@@ -817,6 +972,7 @@ namespace Pulsar4X.Client
 
             lowProperty.SetMin(); lowProperty.SetMax(); lowProperty.SetStep();
             lowProperty.SetMaxRange();
+            lowProperty.SetGap();
             highProperty.SetMin(); highProperty.SetMax();
 
             // The two properties share the same allowed band — the wider of the two ends wins.
@@ -854,12 +1010,24 @@ namespace Pulsar4X.Client
             float trackWidth = trackRightX - trackLeftX;
             if (trackWidth < 1f) { ImGui.Dummy(new Vector2(width, 1f)); return; }
 
-            double ValueToPx(double v) => trackLeftX + (v - axisMin) / (axisMax - axisMin) * trackWidth;
-            double PxToValue(float x) => axisMin + (x - trackLeftX) / trackWidth * (axisMax - axisMin);
-            double PxDeltaToValue(float dx) => dx / trackWidth * (axisMax - axisMin);
+            // A LogScale pair (a sensor's wavelength band) runs on a log track; drags move a handle to the value under
+            // its new pixel, so one code path serves both tracks.
+            bool logTrack = lowProperty.LogScale && axisMin > 0;
+            double ValueToPx(double v) => logTrack
+                ? DotSliderMath.LogValueToPx(v, axisMin, axisMax, trackLeftX, trackWidth)
+                : DotSliderMath.ValueToPx(v, axisMin, axisMax, trackLeftX, trackWidth);
+            double PxToValue(float x) => logTrack
+                ? DotSliderMath.LogPxToValue(x, axisMin, axisMax, trackLeftX, trackWidth)
+                : DotSliderMath.PxToValue(x, axisMin, axisMax, trackLeftX, trackWidth);
 
             float lowPx = (float)ValueToPx(lowVal);
             float highPx = (float)ValueToPx(highVal);
+
+            // An uncovered stretch (a sensor's wavelengths no researched detector reaches) is greyed out; the
+            // handles stay out of it and the band may not span it (RangeGap).
+            double gapMin = lowProperty.GapMinValue;
+            double gapMax = lowProperty.GapMaxValue;
+            bool gapOpen = RangeGap.IsOpen(gapMin, gapMax) && gapMax > axisMin && gapMin < axisMax;
 
             var drawList = ImGui.GetWindowDrawList();
             uint colTrack = ImGui.ColorConvertFloat4ToU32(new Vector4(0.20f, 0.20f, 0.24f, 1.0f));
@@ -877,6 +1045,19 @@ namespace Pulsar4X.Client
                 new Vector2(lowPx, trackY - TrackHeight * 0.5f),
                 new Vector2(highPx, trackY + TrackHeight * 0.5f),
                 colFill, 2f);
+
+            if (gapOpen)
+            {
+                var gapTopLeft = new Vector2((float)ValueToPx(gapMin), trackY - TrackHeight * 0.5f - 2f);
+                var gapBottomRight = new Vector2((float)ValueToPx(gapMax), trackY + TrackHeight * 0.5f + 2f);
+                drawList.AddRectFilled(gapTopLeft, gapBottomRight,
+                    ImGui.ColorConvertFloat4ToU32(new Vector4(0.42f, 0.42f, 0.42f, 0.95f)), 2f);
+                drawList.AddRect(gapTopLeft, gapBottomRight,
+                    ImGui.ColorConvertFloat4ToU32(new Vector4(0.60f, 0.60f, 0.60f, 1.00f)), 2f);
+                if (ImGui.IsMouseHoveringRect(gapTopLeft, gapBottomRight))
+                    ImGui.SetTooltip($"{ThrustToMassFormat.Format(gapMin)} to {ThrustToMassFormat.Format(gapMax)}: "
+                        + "nothing researched covers this. A band may not lie in it or span it.");
+            }
 
             // Label boxes are known before the hit targets so a drag on the number
             // moves the same handle as the dot.
@@ -963,7 +1144,8 @@ namespace Pulsar4X.Client
                 {
                     // low must stay >= highVal - maxGap (gap constraint) AND >= axisMin AND <= highVal
                     double lowFloor = Math.Max(axisMin, highVal - maxGap);
-                    double newLow = Math.Clamp(lowVal + PxDeltaToValue(dx), lowFloor, highVal);
+                    double newLow = Math.Clamp(PxToValue(lowPx + dx), lowFloor, highVal);
+                    newLow = Math.Min(RangeGap.ClampLow(newLow, highVal, gapMin, gapMax, logTrack), highVal);
                     lowProperty.SetValueFromInput(newLow);
                 }
             }
@@ -985,7 +1167,8 @@ namespace Pulsar4X.Client
                 {
                     // high must stay <= lowVal + maxGap (gap constraint) AND >= lowVal AND <= axisMax
                     double highCeil = Math.Min(axisMax, lowVal + maxGap);
-                    double newHigh = Math.Clamp(highVal + PxDeltaToValue(dx), lowVal, highCeil);
+                    double newHigh = Math.Clamp(PxToValue(highPx + dx), lowVal, highCeil);
+                    newHigh = Math.Max(RangeGap.ClampHigh(newHigh, lowVal, gapMin, gapMax, logTrack), lowVal);
                     highProperty.SetValueFromInput(newHigh);
                 }
             }
@@ -1005,7 +1188,10 @@ namespace Pulsar4X.Client
                 float dx = ImGui.GetIO().MouseDelta.X;
                 if (dx != 0)
                 {
-                    double delta = PxDeltaToValue(dx);
+                    // The low handle leads; on a log track the band keeps its width in value, not in pixels.
+                    double delta = PxToValue(lowPx + dx) - lowVal;
+                    // A band dragged into the uncovered stretch jumps to whichever side its middle has reached.
+                    delta = RangeGap.ShiftDelta(lowVal, highVal, delta, gapMin, gapMax, logTrack);
                     // Clamp so neither bound crosses the shared axis limits.
                     double maxUp = axisMax - highVal;
                     double maxDown = axisMin - lowVal;
@@ -1085,7 +1271,8 @@ namespace Pulsar4X.Client
                         new IntPtr(lowPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
                 {
                     double lowFloor = Math.Max(axisMin, highVal - maxGap);
-                    lowProperty.SetValueFromInput(Math.Clamp(lowEdit, lowFloor, highVal));
+                    double newLow = Math.Clamp(lowEdit, lowFloor, highVal);
+                    lowProperty.SetValueFromInput(Math.Min(RangeGap.ClampLow(newLow, highVal, gapMin, gapMax, logTrack), highVal));
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Minimum. " + DesignerModifierStep.Tooltip);
@@ -1095,11 +1282,16 @@ namespace Pulsar4X.Client
                         new IntPtr(highPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
                 {
                     double highCeil = Math.Min(axisMax, lowVal + maxGap);
-                    highProperty.SetValueFromInput(Math.Clamp(highEdit, lowVal, highCeil));
+                    double newHigh = Math.Clamp(highEdit, lowVal, highCeil);
+                    highProperty.SetValueFromInput(Math.Max(RangeGap.ClampHigh(newHigh, lowVal, gapMin, gapMax, logTrack), lowVal));
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Maximum. " + DesignerModifierStep.Tooltip);
             }
+            string? gapProblem = RangeGap.Problem(lowProperty.Value, highProperty.Value, gapMin, gapMax);
+            if (gapProblem != null)
+                ImGui.TextColored(Styles.BadColor, $"The band is refused: {gapProblem} "
+                    + $"({ThrustToMassFormat.Format(gapMin)} to {ThrustToMassFormat.Format(gapMax)}). Move it to one side.");
             ImGui.NewLine();
         }
 
@@ -1130,29 +1322,44 @@ namespace Pulsar4X.Client
 
         private void GuiHintEnumSelection(ComponentDesignProperty property)
         {
-            _listNames = Enum.GetNames(property.EnumType);
-
-            int maxValue = Math.Min((int)property.MaxValue, _listNames.Length);
+            // Every value from the property's min to its max, both ends included, that the enum names (a Flag Deck's Sector,
+            // a shuttlebay's Standard without Composite Materials); each shown by its [Description] if it has one.
             int minValue = Math.Max((int)property.MinValue, 0);
-            int length = maxValue - minValue;
-
-            _listNames = new string[length];
-            for (int i = 0; i < length; i++)
+            int maxValue = (int)property.MaxValue;
+            var values = new List<int>();
+            var labels = new List<string>();
+            for (int v = minValue; v <= maxValue; v++)
             {
-                _listNames[i] = Enum.GetName(property.EnumType, i + minValue) ?? string.Empty;
+                if (!Enum.IsDefined(property.EnumType, v))
+                    continue;
+                values.Add(v);
+                labels.Add(EnumLabel(property.EnumType, v));
             }
+            _listNames = labels.ToArray();
+            int selection = values.IndexOf((int)Math.Round(property.Value));
 
             Title(property.Name, property.Description);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, length))
+            AutotestEnumComboAt[property.Name] = ImGui.GetCursorScreenPos() + new Vector2(30f, ImGui.GetFrameHeight() * 0.5f);
+            if (ImGui.Combo("###Select", ref selection, _listNames, _listNames.Length) && selection >= 0)
             {
-                int enumVal = (int)Enum.Parse(property.EnumType, _listNames[property.ListSelection]);
-                property.SetValueFromInput(enumVal);
+                property.ListSelection = values[selection] - minValue;
+                property.SetValueFromInput(values[selection]);
             }
 
             ImGui.NewLine();
+        }
+
+        /// <summary>An enum value's label: its [Description], else its name with spaces before inner capitals ("LongRange" "Long Range").</summary>
+        internal static string EnumLabel(Type enumType, int value)
+        {
+            string name = Enum.GetName(enumType, value) ?? value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var field = enumType.GetField(name);
+            if (field?.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false).FirstOrDefault() is System.ComponentModel.DescriptionAttribute described)
+                return described.Description;
+            return System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ");
         }
 
         private void GuiHintOrdnanceSelection(ComponentDesignProperty property, FactionInfoDB designInfo)
@@ -1162,11 +1369,19 @@ namespace Pulsar4X.Client
 
             Title(property.Name, property.Description);
 
-            ImGui.TextWrapped(property.Value.ToString());
+            string selectedId = property.ResultAsString;
+            int match = Array.FindIndex(ordnances, o => o.UniqueID == selectedId);
+            property.ListSelection = match;
+
+            string display = match >= 0
+                ? ordnances[match].Name
+                : (string.IsNullOrEmpty(selectedId) ? "(none)" : selectedId);
+            ImGui.TextWrapped(display);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length)
+                && property.ListSelection >= 0 && property.ListSelection < ordnances.Length)
             {
                 property.SetValueFromString(ordnances[property.ListSelection].UniqueID);
             }
@@ -1247,8 +1462,11 @@ namespace Pulsar4X.Client
                 case GuiHint.GuiSelectionMinMaxRange:
                 case GuiHint.GuiEnumSelectionList:
                 case GuiHint.GuiTechSelectionList:
-                case GuiHint.GuiOrdnanceSelectionList:
+                case GuiHint.GuiCheckbox:
                     _ = property.Value;
+                    break;
+                case GuiHint.GuiOrdnanceSelectionList:
+                    _ = property.ResultAsString;
                     break;
                 case GuiHint.GuiTextSelectionFormula:
                     _ = property.ResultAsString;

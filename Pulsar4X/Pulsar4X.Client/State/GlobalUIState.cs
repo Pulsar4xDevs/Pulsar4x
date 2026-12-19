@@ -35,7 +35,7 @@ namespace Pulsar4X.Client
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
             {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},
-            {typeof(FireControl), "Fire Control" },
+            {typeof(FireControlBlankMenuHelper), "Fire Control" },
             {typeof(RenameWindow), "Rename"},
             {typeof(CreateTransferWindow), "Cargo"},
             {typeof(GotoSystemBlankMenuHelper), "Go to system"},
@@ -153,6 +153,9 @@ namespace Pulsar4X.Client
         private float _mouseDownX;
         private float _mouseDownY;
         private const float DragThreshold = 5f;
+        // Right button (map-zoom item 1): a drag turns the 3D view; a click (no drag) opens the object menu.
+        bool _rightDown, _rightDragging;
+        float _rightDownX, _rightDownY, _rightLastX, _rightLastY;
 
         // Maneuver node dragging
         private bool _isDraggingNode = false;
@@ -258,6 +261,7 @@ namespace Pulsar4X.Client
             this.Img_Cargo();
             this.Img_DesComponent();
             this.Img_DesignOrdnance();
+            this.Img_DesignMissile();
             this.Img_DesignShip();
             this.Img_Discord();
             this.Img_Down();
@@ -286,6 +290,14 @@ namespace Pulsar4X.Client
             var mainWin = (PulsarMainWindow)ViewPort;
             mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) =>
             {
+                if (e.Button.Button == 3 && !mainWin.PlatformBackend.WantsMouseCapture())
+                {
+                    _rightDown = true;
+                    _rightDragging = false;
+                    _rightDownX = _rightLastX = e.Motion.X;
+                    _rightDownY = _rightLastY = e.Motion.Y;
+                    Camera.RightDragTurned = false;
+                }
                 if (e.Button.Button == 1)
                 {
                     _mouseDownX = e.Motion.X;
@@ -306,6 +318,13 @@ namespace Pulsar4X.Client
             };
             mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) =>
             {
+                if (e.Button.Button == 3)
+                {
+                    // The map's object menu opens on the release only when this was a click, not a turn of the view.
+                    Camera.LastRightWasDrag = _rightDragging && Camera.RightDragTurned;
+                    _rightDown = false;
+                    _rightDragging = false;
+                }
                 if (e.Button.Button == 1)
                 {
                     Camera.IsGrabbingMap = false;
@@ -339,6 +358,19 @@ namespace Pulsar4X.Client
             };
             mainWin.MouseMoveOccured += (object sender, SDL.Event e) =>
             {
+                if (_rightDown)
+                {
+                    float rx = e.Motion.X - _rightDownX, ry = e.Motion.Y - _rightDownY;
+                    if (!_rightDragging && rx * rx + ry * ry > DragThreshold * DragThreshold)
+                        _rightDragging = true;
+                    if (_rightDragging && Camera.Orbit(e.Motion.X - _rightLastX, e.Motion.Y - _rightLastY))
+                        Camera.RightDragTurned = true;
+                    if (_rightDragging)
+                    {
+                        _rightLastX = e.Motion.X;
+                        _rightLastY = e.Motion.Y;
+                    }
+                }
                 if (_isDraggingNode)
                 {
                     // Reposition the node along the orbit as the mouse moves
