@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -125,5 +126,76 @@ public class RecycleUiTests
         Assert.That(RecycleUi.RefusalMessage(CommandResult.Ok("ok")), Is.Null);
         Assert.That(RecycleUi.RefusalMessage(CommandResult.Reject("That ship is in refit.")), Is.EqualTo("That ship is in refit."));
         Assert.That(RecycleUi.RefusalMessage(new CommandResult(false)), Is.EqualTo("The command was refused."));
+    }
+    static ProductionLineView Line(string id, bool shipyard, params string[] builds)
+        => new(id, id, 0)
+        {
+            IsShipyard = shipyard,
+            Constructibles = Array.ConvertAll(builds, d => new ConstructibleItemView(d, d, 1, 1, false)),
+        };
+
+    [Test]
+    public void ShipsFor_ListsEveryShipOnEachShipyardLine_AimedAtThatLine()
+    {
+        var yardA = Line("yard", true);
+        var yardB = Line("yard-2", true);
+        var factory = Line("factory", false, "sensor");
+        var industry = new IndustryView(new[] { yardA, yardB, factory })
+        {
+            RecycleShips = new[] { Ship(), Ship("Busy", 4, refusal: "That ship is in refit.") },
+        };
+
+        var onB = RecycleUi.ShipsFor(industry, yardB);
+        Assert.That(onB.Select(s => s.Name), Is.EqualTo(new[] { "Endeavour", "Busy" }));
+        Assert.That(onB.All(s => s.LineId == "yard-2"), Is.True);
+        Assert.That(onB[1].Refusal, Is.EqualTo("That ship is in refit."));
+        Assert.That(((RecycleShipCommand)RecycleUi.Command(1, onB[0])!).ProductionLineId, Is.EqualTo("yard-2"));
+        Assert.That(RecycleUi.ShipsFor(industry, factory), Is.Empty);
+    }
+
+    [Test]
+    public void ItemsFor_ListsItemsTheLineBuilds_AndKeepsUnplaceableItemsOnFactoryLines()
+    {
+        var yard = Line("yard", true);
+        var factory = Line("factory", false, "sensor");
+        var factory2 = Line("factory-2", false, "sensor");
+        var refinery = Line("refinery", false);
+        var orphan = Item("Relic", "relic", refusal: "That line cannot build it, so it cannot take it apart.", lineId: null);
+        var industry = new IndustryView(new[] { yard, factory, factory2, refinery })
+        {
+            RecycleItems = new[] { Item(), orphan },
+        };
+
+        var onFactory2 = RecycleUi.ItemsFor(industry, factory2);
+        Assert.That(onFactory2.Select(i => i.Name), Is.EqualTo(new[] { "Sensor", "Relic" }));
+        Assert.That(onFactory2[0].LineId, Is.EqualTo("factory-2"));
+        Assert.That(RecycleUi.CanQueue(onFactory2[1]), Is.False);
+        Assert.That(RecycleUi.ItemsFor(industry, factory)[0].LineId, Is.EqualTo("factory"));
+        Assert.That(RecycleUi.ItemsFor(industry, refinery).Select(i => i.Name), Is.EqualTo(new[] { "Relic" }));
+        Assert.That(RecycleUi.ItemsFor(industry, yard), Is.Empty);
+
+        var yardsOnly = new IndustryView(new[] { yard }) { RecycleItems = new[] { orphan } };
+        Assert.That(RecycleUi.ItemsFor(yardsOnly, yard).Select(i => i.Name), Is.EqualTo(new[] { "Relic" }));
+    }
+
+    [Test]
+    public void HasRecycleButton_OnlyOnLinesWithSomethingToRecycle()
+    {
+        var yard = Line("yard", true);
+        var factory = Line("factory", false, "sensor");
+        var refinery = Line("refinery", false);
+        var industry = new IndustryView(new[] { yard, factory, refinery })
+        {
+            RecycleShips = new[] { Ship() },
+            RecycleItems = new[] { Item() },
+        };
+        Assert.That(RecycleUi.HasRecycleButton(industry, yard), Is.True);
+        Assert.That(RecycleUi.HasRecycleButton(industry, factory), Is.True);
+        Assert.That(RecycleUi.HasRecycleButton(industry, refinery), Is.False);
+
+        // Candidates are owner-only, so a colony seen by another faction shows no Recycle buttons.
+        var foreign = new IndustryView(new[] { yard, factory });
+        Assert.That(RecycleUi.HasRecycleButton(foreign, yard), Is.False);
+        Assert.That(RecycleUi.HasRecycleButton(foreign, factory), Is.False);
     }
 }
