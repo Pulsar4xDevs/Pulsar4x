@@ -158,15 +158,12 @@ public sealed class LayoutValidator
                     }, slot.SlotId, $"{where} {what} reaches into the hull.");
                 if (!SpineMounts.OverHull(outline, rect))
                     Report(LayoutIssueCode.OffTheHull, slot.SlotId, $"{where} {what}'s root is off the hull's end or side.");
-                var spineArc = LayoutRules.EffectiveArc(slotInput, kind, rect, LayoutRules.NaturalFace(slotInput), settings);
-                if (spineArc != null && LayoutRules.CanMountOnSpine(slotInput))
+                // Job mount-roll-thirds-1220: a spine scanner looks straight up (dorsal) or down (ventral), not over the bow.
+                if (LayoutRules.CanMountOnSpine(slotInput) && !SpineMounts.IsFin(slotInput.Category))
                 {
-                    var region = LayoutRules.ArcPolygon(rect, spineArc.Value, 0);
-                    var blockers = slots.Where(o => !string.Equals(o.SlotId, slot.SlotId, StringComparison.Ordinal) && o.SharesHeightWith(slot, distTol)
-                                                    && region.IntersectionArea(o.RectM) > areaTol)
-                        .Select(o => o.SlotId).ToList();
+                    var blockers = SpineMounts.ArcBlockers(slot, slotInput, slots, areaTol).Select(o => o.SlotId).ToList();
                     if (blockers.Count > 0)
-                        Report(LayoutIssueCode.BlockedClearArc, slot.SlotId, $"{spineArc.Value.Direction} clear arc is blocked by {string.Join(", ", blockers)}.");
+                        Report(LayoutIssueCode.BlockedClearArc, slot.SlotId, $"{where} clear arc is blocked by {string.Join(", ", blockers)}.");
                 }
                 continue;
             }

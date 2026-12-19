@@ -731,15 +731,16 @@ namespace Pulsar4X.Client
                     moved |= done;
                     SetStatus(next switch
                     {
-                        SpineMount.Dorsal => "Mounted dorsal: on top of the hull, looking over the bow.",
-                        SpineMount.Ventral => "Mounted ventral: under the hull.",
+                        SpineMount.Dorsal => "Mounted dorsal: on top of the hull, looking straight up.",
+                        SpineMount.Ventral => "Mounted ventral: under the hull, looking straight down.",
                         _ => "Mounted on its usual face of the hull.",
                     }, done);
                 }
                 DesignerUiHooks.Item("mount-spine");
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Sensor or scanner mount: on its usual face of the hull (Face, the default), on top of the hull\n" +
-                                     "on the centreline (Dorsal) or under it (Ventral). On the plan a dorsal one is a solid box with a D badge\n" +
+                                     "on the centreline looking straight up (Dorsal) or under it looking straight down (Ventral), its sensing\n" +
+                                     "face turned away from the hull. On the plan a dorsal one is a solid box with a D badge\n" +
                                      "just above the centreline, a ventral one a dashed box with a V badge just below it.\n" +
                                      "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).");
             }
@@ -1390,8 +1391,8 @@ namespace Pulsar4X.Client
                 {
                     string label = mount switch
                     {
-                        SpineMount.Dorsal => "Mount dorsal (on top of the hull)",
-                        SpineMount.Ventral => "Mount ventral (under the hull)",
+                        SpineMount.Dorsal => "Mount dorsal (on top of the hull, looking up)",
+                        SpineMount.Ventral => "Mount ventral (under the hull, looking down)",
                         _ => "Mount on its usual face",
                     };
                     if (ImGui.MenuItem(label))
@@ -1422,7 +1423,7 @@ namespace Pulsar4X.Client
                 bool dorsal = slot.Spine == SpineMount.Dorsal;
                 double root = Math.Abs(slot.ZM) - slot.HeightM / 2;
                 bool fin = component == null || SpineMounts.IsFin(category);
-                string how = fin ? (dorsal ? "dorsal, upright above" : "ventral, upright below") : (dorsal ? "dorsal, on top of" : "ventral, under");
+                string how = fin ? (dorsal ? "dorsal, upright above" : "ventral, upright below") : (dorsal ? "dorsal, looking up from on top of" : "ventral, looking down from under");
                 ImGui.Text(FormattableString.Invariant(
                     $"Mount: {how} the hull, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
             }

@@ -14,8 +14,8 @@ namespace Pulsar4X.Tests.Layout;
 
 /// <summary>
 /// Job dorsal-ventral-sensors-1219: a sensor or survey scanner outside the armour may be mounted dorsal (on top of the hull) or
-/// ventral (under it) as well as at its usual mount, which stays the default. On the spine it sits on the centreline as it is (not
-/// turned into a fin), its root just off the hull, clear of the other parts in the plan and in 3D, with no layout error; the choice
+/// ventral (under it) as well as at its usual mount, which stays the default. On the spine it sits on the centreline (not turned
+/// into a fin), pitched so its sensing face looks straight up or down (job mount-roll-thirds-1220), its root just off the hull, clear of the other parts in the plan and in 3D, with no layout error; the choice
 /// keeps through a re-layout, Reset Pins, a recalculation and a game save. Internal parts (the gravitational surveyor, fire
 /// control) have no such mount.
 /// </summary>
@@ -53,7 +53,7 @@ public class SensorSpineMountTests
     static List<LayoutSlotInput> Scanners(ShipDesign design, ModDataStore data)
         => ShipDesignLayout.SlotInputs(design, data).Where(i => i.Scanner).ToList();
 
-    /// <summary>The spine part stands on the centreline over the hull, on its own side of the plan, its root just off the hull, as it is (not a fin).</summary>
+    /// <summary>The spine part stands on the centreline over the hull, on its own side of the plan, its root just off the hull, pitched (not a fin).</summary>
     static void AssertOnTheSpine(ShipDesign design, ModDataStore data, string slotId, SpineMount side, string label)
     {
         var layout = design.Layout!;
@@ -63,7 +63,9 @@ public class SensorSpineMountTests
         Assert.That(p.Spine, Is.EqualTo(side), $"{label}: {slotId} {side}");
         Assert.That(p.Side, Is.EqualTo(SlotSide.Outside), $"{label}: outside the armour");
         Assert.That(p.RectM.Centre.Y, Is.EqualTo(0).Within(Tol), $"{label}: on the centreline");
-        Assert.That((p.RectM.Length, p.RectM.Width, p.HeightM), Is.EqualTo((length, width, height)), $"{label}: at its own size, not turned into a fin");
+        // Job mount-roll-thirds-1220: pitched so its sensing face (its fore end) looks straight out of the hull: its own height
+        // along the ship, its width across, its length up (no longer lying as it does on the bow).
+        Assert.That((p.RectM.Length, p.RectM.Width, p.HeightM), Is.EqualTo((height, width, length)), $"{label}: pitched, its length standing out of the hull");
         Assert.That(Math.Sign(p.ZM), Is.EqualTo(side == SpineMount.Dorsal ? 1 : -1), $"{label}: on its side of the hull");
         double root = Math.Abs(p.ZM) - p.HeightM / 2;
         Assert.That(SpineMounts.IntoHull(layout, p, ShipDesignLayout.StyleFor(design).BulkheadGapM), Is.False, $"{label}: clear of the hull");

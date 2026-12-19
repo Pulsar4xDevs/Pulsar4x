@@ -1161,11 +1161,16 @@ public static class ShipSceneBuilder
             shape = ComponentShapes.Default(component.ResourceCosts);
         // Job solar-mounts-layout-1219: a panel on the hull's spine is built as the wing it is (its span across the plan, its gimbal
         // to starboard of it), then stood upright on its root (Upright); its plan blocks are the thin strip it shows from above.
-        // Job dorsal-ventral-sensors-1219: a sensor or scanner on the spine is built as it is, at its height on top of or under the hull.
+        // Job mount-roll-thirds-1220: a sensor or scanner on the spine is built lying as it would on the bow (its own length along the
+        // ship, its sensing face fore), then pitched (Pitch) so that face points straight up (dorsal) or down (ventral), its aft end,
+        // its root, on the hull.
         bool fin = placement.OnSpine && SpineMounts.IsFin(ShipDesignLayout.CategoryOf(component));
+        bool pitched = placement.OnSpine && !fin;
         var wing = fin
             ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.RectM.Length, placement.HeightM), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
-            : placement;
+            : pitched
+                ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.HeightM, placement.RectM.Width), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
+                : placement;
         var (lengthM, widthM) = Envelope(wing);
         bool thruster = component.HasAttribute<NewtonionThrustAtb>();
         var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
@@ -1208,6 +1213,8 @@ public static class ShipSceneBuilder
             var solid = ZoneSolids.Of(wing, zone, forms[i], heights[i]);
             if (fin)
                 solid = Upright(solid, placement);
+            else if (pitched)
+                solid = Pitch(solid, placement);
             double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
                 : i == fallbackZone ? (double)component.MassPerUnit : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
@@ -1277,6 +1284,26 @@ public static class ShipSceneBuilder
             WidthM = solid.HeightM,
             HeightM = solid.WidthM,
             Section = solid.Section?.Select(p => new Vec2d(-sign * p.Y, sign * p.X)).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: <paramref name="solid"/>, a zone of a sensor or scanner on the spine built lying along the ship on
+    /// the centre plane (its sensing face fore, centred on <paramref name="placement"/>'s spot along the ship), pitched a quarter turn
+    /// about the ship's Y axis through its middle so its fore end points straight up (dorsal, +Z) or down (ventral, -Z), and raised
+    /// (or lowered) to the placement's height. Its width stays across the ship; its old up turns to aft (dorsal) or fore (ventral),
+    /// as its frame then has it (<see cref="ZoneSolids.Frame"/>), so its section and its size keep.
+    /// </summary>
+    internal static ZoneSolid3D Pitch(ZoneSolid3D solid, SlotPlacement placement)
+    {
+        int sign = placement.Spine == SpineMount.Ventral ? -1 : 1;
+        var c = solid.CenterM;
+        double x0 = placement.RectM.Centre.X, along = c.X - x0;
+        var a = solid.AxisM;
+        return solid with
+        {
+            CenterM = new Vec3d(x0 - sign * c.Z, c.Y, sign * along + placement.ZM),
+            AxisM = new Vec3d(-sign * a.Z, a.Y, sign * a.X),
         };
     }
 

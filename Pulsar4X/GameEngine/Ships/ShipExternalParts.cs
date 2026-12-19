@@ -60,6 +60,30 @@ namespace Pulsar4X.Ships
                             parts.Add(new ExternalPartShape(kind, false, outside, aft.X, aft.Y, slot.SlotId));
                     }
                 }
+                else if (slot.OnSpine && !SpineMounts.IsFin(input.Category))
+                {
+                    // Job mount-roll-thirds-1220: a dorsal sensor or scanner looks straight up, so from above it shows end on: each
+                    // zone's section (its share of the part's width across, the part's own height along the ship), its sensing face last.
+                    var r = slot.RectM;
+                    foreach (var zone in spec.Zones)
+                    {
+                        double rx = r.Length / 2, ry = r.Width * Math.Clamp(zone.H, 0, 1) / 2;
+                        double[] flat;
+                        if (zone.Op == ZoneOp.Disc)
+                        {
+                            flat = new double[DiscSegments * 2];
+                            for (int i = 0; i < DiscSegments; i++)
+                            {
+                                double a = 2 * Math.PI * i / DiscSegments;
+                                flat[2 * i] = r.Centre.X + rx * Math.Cos(a);
+                                flat[2 * i + 1] = r.Centre.Y + ry * Math.Sin(a);
+                            }
+                        }
+                        else
+                            flat = new[] { r.Centre.X - rx, r.Centre.Y - ry, r.Centre.X + rx, r.Centre.Y - ry, r.Centre.X + rx, r.Centre.Y + ry, r.Centre.X - rx, r.Centre.Y + ry };
+                        parts.Add(new ExternalPartShape(kind, true, flat, aft.X, aft.Y, slot.SlotId));
+                    }
+                }
                 else
                 {
                     foreach (var zone in spec.Zones)

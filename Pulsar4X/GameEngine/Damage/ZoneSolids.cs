@@ -255,12 +255,12 @@ public static class ZoneSolids
     public static ModuleVolume3D Module(SceneBlock block, string zoneId, ZoneSolid3D solid, double from = 0, double to = 1)
     {
         double along = ((from + to) / 2 - 0.5) * solid.LengthM;
-        double halfLength = (to - from) * solid.LengthM / 2, halfWidth = solid.WidthM / 2;
-        var axis = solid.AxisM;
-        var across = new Vec3d(-axis.Y, axis.X, 0);
+        double halfLength = (to - from) * solid.LengthM / 2, halfWidth = solid.WidthM / 2, halfHeight = solid.HeightM / 2;
+        var (axis, across, up) = Frame(solid);
         var centre = solid.CenterM + axis * along;
-        var half = new Vec3d(Math.Abs(axis.X) * halfLength + Math.Abs(across.X) * halfWidth,
-            Math.Abs(axis.Y) * halfLength + Math.Abs(across.Y) * halfWidth, solid.HeightM / 2);
+        var half = new Vec3d(Math.Abs(axis.X) * halfLength + Math.Abs(across.X) * halfWidth + Math.Abs(up.X) * halfHeight,
+            Math.Abs(axis.Y) * halfLength + Math.Abs(across.Y) * halfWidth + Math.Abs(up.Y) * halfHeight,
+            Math.Abs(axis.Z) * halfLength + Math.Abs(across.Z) * halfWidth + Math.Abs(up.Z) * halfHeight);
         return new ModuleVolume3D(block.SlotId, centre, half, block.MaterialKey, block.MassKg, block.Contents)
         {
             ZoneId = zoneId,
@@ -269,6 +269,24 @@ public static class ZoneSolids
             SpanTo = to,
             VolumeM3 = solid.VolumeM3 * (VolumeUpTo(solid, to) - VolumeUpTo(solid, from)),
         };
+    }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: <paramref name="solid"/>'s own frame, unit vectors: its axis (aft to fore of the zone), across
+    /// (its width, to port of the axis) and up (its height). A solid lying in the plan (axis Z 0, every part but a dorsal or ventral
+    /// sensor) has across the plan's perpendicular to its axis and up +Z, as always. One whose axis rises or falls out of the plan has
+    /// across still level (+Y when the axis is straight up or down) and up = axis × across: a part pitched nose up about the ship's Y
+    /// axis has its old up turned to aft (and nose down, to fore).
+    /// </summary>
+    public static (Vec3d Axis, Vec3d Across, Vec3d Up) Frame(ZoneSolid3D solid)
+    {
+        var a = solid.AxisM;
+        double length = Math.Sqrt(a.X * a.X + a.Y * a.Y + a.Z * a.Z);
+        a = length > 1e-12 ? a * (1 / length) : new Vec3d(1, 0, 0);
+        double level = Math.Sqrt(a.X * a.X + a.Y * a.Y);
+        var across = level > 1e-9 ? new Vec3d(-a.Y / level, a.X / level, 0) : new Vec3d(0, 1, 0);
+        var up = new Vec3d(a.Y * across.Z - a.Z * across.Y, a.Z * across.X - a.X * across.Z, a.X * across.Y - a.Y * across.X);
+        return (a, across, up);
     }
 
     /// <summary>

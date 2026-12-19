@@ -24,11 +24,13 @@ namespace Pulsar4X.Ships.Layout;
 /// over the armour outline it is above or below every side gun's arc and every side door. One the player moves out past the
 /// outline is reported (<see cref="LayoutIssueCode.OffTheHull"/>) and is checked against arcs and doors as any outer part.</para>
 /// <para>Job dorsal-ventral-sensors-1219: a sensor or survey scanner the player mounts dorsal or ventral
-/// (<see cref="LayoutSlotInput.Spine"/>) stands on the spine too, but as it is, not turned into a fin (<see cref="IsFin"/>): its
-/// own length along the ship, its own width across, its own height up, sitting on the hull's top (or hanging under its bottom)
-/// on the centreline, still looking where it looks. Its side is the player's; a dorsal and a ventral one of one design pair off
-/// at one spot. The scanners stand in a row of their own after the solar panels, centred half-way between amidships and the
-/// bow (<see cref="ScannerX"/>), and are placed as the panels are (over the hull, clear of the parts at their height).</para>
+/// (<see cref="LayoutSlotInput.Spine"/>) stands on the spine too, not turned into a fin (<see cref="IsFin"/>) but pitched (job
+/// mount-roll-thirds-1220) so its sensing face, its fore end, looks straight up (dorsal) or straight down (ventral), its aft end
+/// the root on the hull: its own height along the ship, its own width across, its own length up, on the centreline. Its clear
+/// arc is a cone straight out from its face (<see cref="ArcBlockers"/>). Its side is the player's; a dorsal and a ventral one of
+/// one design pair off at one spot. The scanners stand in a row of their own after the solar panels, centred half-way between
+/// amidships and the bow (<see cref="ScannerX"/>), and are placed as the panels are (over the hull, clear of the parts at their
+/// height, their arcs clear where they can be).</para>
 /// </summary>
 public static class SpineMounts
 {
@@ -43,12 +45,13 @@ public static class SpineMounts
 
     /// <summary>
     /// A spine part's strip in the plan and its span: for a fin (<see cref="IsFin"/>) its own length along the ship, its own height
-    /// (thickness) across, its own width up; for a scanner its own length, width and height as they are.
+    /// (thickness) across, its own width up; for a scanner (job mount-roll-thirds-1220: pitched so its sensing face, its fore end,
+    /// points straight away from the hull) its own height along the ship, its own width across, its own length up.
     /// </summary>
     public static (double Length, double Thickness, double Span) SizeOf(LayoutSlotInput input)
     {
         var (length, width, height) = LayoutRules.OwnSize(input);
-        return IsFin(input.Category) ? (length, height, width) : (length, width, height);
+        return IsFin(input.Category) ? (length, height, width) : (height, width, length);
     }
 
     /// <summary>
@@ -59,7 +62,7 @@ public static class SpineMounts
 
     /// <summary>
     /// Job dorsal-ventral-sensors-1219: where along the ship the dorsal and ventral scanners go by default: half-way between the
-    /// middle of the hull and its bow, forward where they see over the bow, clear of the engines.
+    /// middle of the hull and its bow, clear of the engines and of the solar panels' row on the fuel tanks.
     /// </summary>
     public static double ScannerX(ShipLayout layout)
     {
@@ -130,6 +133,31 @@ public static class SpineMounts
         if (fuel.Count > 0)
             return (fuel.Min(f => f.RectM.MinX) + fuel.Max(f => f.RectM.MaxX)) / 2;
         return layout.ArmorOutlineM.Bounds.Centre.X;
+    }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: the parts in the clear arc of <paramref name="scanner"/>, a sensor or scanner on the spine, which
+    /// looks straight out from the hull (up when dorsal, down when ventral) in a cone of its arc's half angle
+    /// (<see cref="LayoutSlotInput.ClearArc"/>; none without one): every other part on its side of the plan that stands further out
+    /// than its face and, in the plan, meets its footprint widened by how far the cone has spread at that part's far end.
+    /// </summary>
+    public static IEnumerable<SlotPlacement> ArcBlockers(SlotPlacement scanner, LayoutSlotInput input, IEnumerable<SlotPlacement> others, double areaToleranceM2)
+    {
+        if (input.ClearArc == null)
+            yield break;
+        double tan = Math.Tan(Math.Clamp(input.ClearArc.HalfAngleDeg, 0, 80) * Math.PI / 180);
+        int sign = scanner.Spine == SpineMount.Ventral ? -1 : 1;
+        double face = sign * scanner.ZM + scanner.HeightM / 2;
+        foreach (var o in others)
+        {
+            if (string.Equals(o.SlotId, scanner.SlotId, StringComparison.Ordinal))
+                continue;
+            double far = sign * o.ZM + o.HeightM / 2;
+            if (far <= face + 1e-6)
+                continue;
+            if (scanner.RectM.Expanded(tan * (far - face)).OverlapArea(o.RectM) > areaToleranceM2)
+                yield return o;
+        }
     }
 
     /// <summary>
@@ -228,16 +256,12 @@ public static class SpineMounts
                     if (start + d <= box.MaxX + 1e-9)
                         xs.Add(start + d);
                 }
-                // A scanner's clear arc (its sensor's field of view) clear of the parts at its height too, where it can be.
+                // A scanner's clear arc (its sensor's field of view, straight up or down from it) clear of the parts standing
+                // further out than its face, where it can be.
                 bool ArcClear(List<SlotPlacement> unit) => unit.All(p =>
                 {
                     var input = (p.Spine == SpineMount.Dorsal ? dorsal : ventral)!;
-                    var arc = IsFin(input.Category) ? null
-                        : LayoutRules.EffectiveArc(input, LayoutRules.ClassifyKind(input), p.RectM, LayoutRules.NaturalFace(input), settings);
-                    if (arc == null)
-                        return true;
-                    var region = LayoutRules.ArcPolygon(p.RectM, arc.Value);
-                    return layout.Slots.Concat(placed).All(o => !p.SharesHeightWith(o) || region.IntersectionArea(o.RectM) <= settings.AreaToleranceM2);
+                    return IsFin(input.Category) || !ArcBlockers(p, input, layout.Slots.Concat(placed), settings.AreaToleranceM2).Any();
                 });
                 bool Rooted(List<SlotPlacement> unit) => unit.All(p => OverHull(outline, p.RectM));
                 var found = xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u) && ArcClear(u))
