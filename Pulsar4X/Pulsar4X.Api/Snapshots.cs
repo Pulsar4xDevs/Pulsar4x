@@ -1741,6 +1741,12 @@ public sealed record CargoStorageView(
     /// <summary>True when the colony's market is managed (market seat filled, or an NPC colony), so Max rules sell and the market prices itself.</summary>
     public bool MarketSeatFilled { get; init; }
 
+    /// <summary>
+    /// Industry head intel: units the colony's industry finished last calendar month, by cargo id (only items it made).
+    /// Empty when the industry seat is empty: the industry head reports it.
+    /// </summary>
+    public IReadOnlyDictionary<string, long> ProducedLastMonth { get; init; } = new Dictionary<string, long>();
+
     /// <summary>Same-faction colonies in transfer range. Empty for a colony and for a ship with no rate.</summary>
     public IReadOnlyList<int> InstallColonyIds { get; init; } = Array.Empty<int>();
 

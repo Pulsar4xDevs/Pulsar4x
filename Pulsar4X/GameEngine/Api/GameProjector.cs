@@ -2664,6 +2664,10 @@ namespace Pulsar4X.Engine.Api
                 DropPodsOnlyColonyIds = isColony ? Array.Empty<int>() : DropPodsOnlyColonies(holder),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
+                ProducedLastMonth = isColony && IndustrySeat.HasHead(holder)
+                    && holder.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industryDB)
+                    ? new Dictionary<string, long>(Pulsar4X.Industry.ProductionOutput.LastMonth(industryDB, holder.StarSysDateTime))
+                    : new Dictionary<string, long>(),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
                     ? office.Listings.Values.Count(l => !l.Relocation) : 0,
