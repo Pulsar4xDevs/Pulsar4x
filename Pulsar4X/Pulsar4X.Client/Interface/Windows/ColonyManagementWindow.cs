@@ -646,32 +646,54 @@ namespace Pulsar4X.Client
                     var candidates = colony.GetView<RecruitmentView>()?.FactionCandidates;
                     if (candidates == null)
                         return;
-                    ImGui.Separator();
-                    ImGui.TextUnformatted("Or hire a candidate:");
+                    ImGui.SeparatorText("Or hire a candidate");
                     if (candidates.Count == 0)
+                    {
                         ImGui.TextDisabled("No candidates anywhere right now.");
+                        return;
+                    }
+                    if (!ImGui.BeginTable("##admin-candidates", 5, Styles.TableFlags))
+                        return;
+                    ImGui.TableSetupColumn("##portrait", ImGuiTableColumnFlags.WidthFixed, PortraitRenderer.SmallSize);
+                    ImGui.TableSetupColumn("Candidate", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                    ImGui.TableSetupColumn("Location", ImGuiTableColumnFlags.WidthStretch, 1f);
+                    ImGui.TableSetupColumn("Wage", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                    ImGui.TableSetupColumn("##hire", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Hire").X + ImGui.GetStyle().FramePadding.X * 2);
+                    ImGui.TableHeadersRow();
                     foreach (var candidate in candidates)
                     {
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn();
                         PortraitRenderer.For(_uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
-                        ImGui.SameLine();
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(ColonyStaffingUi.CandidateNameText(candidate));
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(candidate.Location);
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(CandidateWageText(candidate));
+                        ImGui.TableNextColumn();
                         if (ImGui.Button("Hire###hire-admin-" + candidate.Id))
                         {
                             _uiState.GameClient?.SubmitCommandAsync(new HireCandidateCommand(
                                 candidate.ColonyId, candidate.Id, HireRole.Administrator, colonyId));
                             PersonAssignmentWindow.GetInstance().Dismiss();
                         }
-                        ImGui.SameLine();
-                        ImGui.TextUnformatted(candidate.Name + ", " + candidate.Location + ", wage " + CandidateWageText(candidate));
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
                     }
+                    ImGui.EndTable();
                 });
         }
 
         /// <summary>"3,000 a month" (the month's wage); falls back to "100 a day" from an older server.</summary>
         public static string CandidateWageText(CandidateView candidate)
-            => candidate.WagePerMonth > 0
-                ? candidate.WagePerMonth.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " a month"
-                : candidate.Wage.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " a day";
+            => ColonyStaffingUi.WageText(candidate);
 
+        /// <summary>
+        /// Staffing tab: the department heads and the crew pool are always shown at the top as a compact summary;
+        /// recruitment, the naval academy and the crew market follow as collapsing sections, each with a count in its header.
+        /// Population figures live on the Workforce tab.
+        /// </summary>
         private void DisplayStaffingTab(EntitySnapshot colony)
         {
             if (ImGui.BeginChild("ColonyStaffingTab"))
@@ -679,43 +701,51 @@ namespace Pulsar4X.Client
                 var colonyView = colony.GetView<ColonyView>();
                 if (colonyView != null)
                 {
-                    if (ImGui.CollapsingHeader("Industry", ImGuiTreeNodeFlags.DefaultOpen)
-                        && _uiState.GameClient?.Galaxy is { } industryGalaxy)
+                    ImGui.SeparatorText("Department heads");
+                    if (_uiState.GameClient?.Galaxy is { } galaxy
+                        && ImGui.BeginTable("##staffing-heads", 3,
+                            ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
                     {
+                        ImGui.TableSetupColumn("Seat", ImGuiTableColumnFlags.WidthFixed);
+                        ImGui.TableSetupColumn("Holder", ImGuiTableColumnFlags.WidthStretch);
+                        ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed);
                         IndustrySeatDisplay.DrawStaffing(
-                            colony.Id, colonyView, industryGalaxy, _uiState, ref _industrySeatRefusal);
-                    }
-
-                    if (ImGui.CollapsingHeader("Market", ImGuiTreeNodeFlags.DefaultOpen)
-                        && _uiState.GameClient?.Galaxy is { } marketGalaxy)
-                    {
+                            colony.Id, colonyView, galaxy, _uiState, ref _industrySeatRefusal);
                         MarketSeatDisplay.DrawStaffing(
-                            colony.Id, colonyView, marketGalaxy, _uiState, ref _marketSeatRefusal);
+                            colony.Id, colonyView, galaxy, _uiState, ref _marketSeatRefusal);
+                        ImGui.EndTable();
                     }
 
-                    if (ImGui.CollapsingHeader("Crew pool", ImGuiTreeNodeFlags.DefaultOpen))
-                        DisplayCrewPool(colonyView);
+                    ImGui.Spacing();
+                    ImGui.SeparatorText("Crew pool");
+                    DisplayCrewPool(colonyView);
                 }
 
-                if (ImGui.CollapsingHeader("Recruitment", ImGuiTreeNodeFlags.DefaultOpen))
+                ImGui.Spacing();
+                var recruitment = colony.GetView<RecruitmentView>();
+                if (ImGui.CollapsingHeader(ColonyStaffingUi.RecruitmentHeader(recruitment), ImGuiTreeNodeFlags.DefaultOpen))
                 {
-                    if (colony.GetView<RecruitmentView>() is { } recruitment)
+                    if (recruitment != null)
                         DisplayRecruitment(colony.Id, recruitment);
                     else
                         ImGui.TextDisabled("Recruitment is not available at this colony.");
+                    ImGui.Spacing();
                 }
 
-                if (ImGui.CollapsingHeader("Naval Academy", ImGuiTreeNodeFlags.DefaultOpen))
+                var academy = colony.GetView<NavalAcademyView>();
+                if (ImGui.CollapsingHeader(ColonyStaffingUi.AcademyHeader(academy), ImGuiTreeNodeFlags.DefaultOpen))
                 {
-                    if (colony.GetView<NavalAcademyView>() is { } academy)
+                    if (academy != null)
                         DisplayNavalAcademy(colony.Id, academy);
                     else
                         ImGui.TextDisabled("This colony has no naval academy.");
+                    ImGui.Spacing();
                 }
 
-                if (ImGui.CollapsingHeader("Crew market", ImGuiTreeNodeFlags.DefaultOpen))
+                var crewMarket = colony.GetView<CrewMarketView>();
+                if (ImGui.CollapsingHeader(ColonyStaffingUi.CrewMarketHeader(crewMarket), ImGuiTreeNodeFlags.DefaultOpen))
                 {
-                    if (colony.GetView<CrewMarketView>() is { } crewMarket)
+                    if (crewMarket != null)
                         ColonyCrewMarketDisplay.Display(colony.Id, crewMarket, _uiState);
                     else
                         ImGui.TextDisabled("No crew market at this colony.");
@@ -724,6 +754,7 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
+        /// <summary>One row per candidate: portrait, name and age, lab skill, wage, then the two hire buttons.</summary>
         private void DisplayRecruitment(int colonyId, RecruitmentView view)
         {
             if (view.Candidates.Count == 0)
@@ -731,23 +762,44 @@ namespace Pulsar4X.Client
                 ImGui.TextDisabled(view.EmptyReason ?? "No candidates right now.");
                 return;
             }
+            if (!ImGui.BeginTable("##staffing-candidates", 5, Styles.TableFlags))
+                return;
+            float spacing = ImGui.GetStyle().ItemSpacing.X;
+            float pad = ImGui.GetStyle().FramePadding.X * 2;
+            float hireWidth = ImGui.CalcTextSize("Administrator").X + ImGui.CalcTextSize("Lab technician").X + pad * 2 + spacing;
+            ImGui.TableSetupColumn("##portrait", ImGuiTableColumnFlags.WidthFixed, PortraitRenderer.SmallSize);
+            ImGui.TableSetupColumn("Candidate", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+            ImGui.TableSetupColumn("Lab skill", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+            ImGui.TableSetupColumn("Wage", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+            ImGui.TableSetupColumn("Hire as", ImGuiTableColumnFlags.WidthFixed, hireWidth);
+            ImGui.TableHeadersRow();
             foreach (var candidate in view.Candidates)
             {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
                 PortraitRenderer.For(_uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
-                ImGui.SameLine();
-                ImGui.BeginGroup();
-                ImGui.Text(candidate.Name + ", age " + candidate.Age);
-                ImGui.Text("Lab: " + candidate.LabCategory + ", up to " + candidate.MaxLabs + " labs. Wage " + CandidateWageText(candidate) + ".");
-                if (ImGui.Button("Hire as administrator###recruit-admin-" + candidate.Id))
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(ColonyStaffingUi.CandidateNameText(candidate));
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(ColonyStaffingUi.LabSkillText(candidate));
+                if (!string.IsNullOrEmpty(candidate.LabCategory) && ImGui.IsItemHovered())
+                    ImGui.SetTooltip("As a lab technician this person can run up to " + candidate.MaxLabs + " " + candidate.LabCategory + " labs.");
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(CandidateWageText(candidate));
+                ImGui.TableNextColumn();
+                if (ImGui.Button("Administrator###recruit-admin-" + candidate.Id))
                     _uiState.GameClient?.SubmitCommandAsync(
                         new HireCandidateCommand(colonyId, candidate.Id, HireRole.Administrator));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Hire as a civilian administrator. They can then take a city-hall chair or a department seat.");
                 ImGui.SameLine();
-                if (ImGui.Button("Hire as lab technician###recruit-lab-" + candidate.Id))
+                if (ImGui.Button("Lab technician###recruit-lab-" + candidate.Id))
                     _uiState.GameClient?.SubmitCommandAsync(
                         new HireCandidateCommand(colonyId, candidate.Id, HireRole.LabTechnician));
-                ImGui.EndGroup();
-                ImGui.Separator();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Hire as a lab technician.");
             }
+            ImGui.EndTable();
         }
 
         private static string CivilianRow(CommanderSnapshot person)
@@ -759,7 +811,7 @@ namespace Pulsar4X.Client
         /// <summary>Trained crew waiting at this colony: a stacked bar by species, then one row per species.</summary>
         private static void DisplayCrewPool(ColonyView colonyView)
         {
-            ImGui.TextUnformatted(colonyView.CrewPool.ToString("N0") + " trained crew");
+            ImGui.TextUnformatted(ColonyStaffingUi.CrewPoolText(colonyView.CrewPool));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Academy crew courses graduate into this pool. Launches here draw crew from it,\nand ships scrapped here return theirs.");
             if (colonyView.CrewPool <= 0 || colonyView.CrewPoolBySpecies.Count == 0)
@@ -773,8 +825,6 @@ namespace Pulsar4X.Client
 
         private void DisplayNavalAcademy(int colonyId, NavalAcademyView academy)
         {
-            ImGui.Text("The colony has " + Stringify.Quantity(academy.Population) + " people.");
-
             var enrolled = new HashSet<int>();
             foreach (var row in academy.Academies)
             {
@@ -788,7 +838,6 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             if (academy.Academies.Count == 0)
             {
-                ImGui.Separator();
                 CrewBars.Warning(CrewActions.NoAcademies);
                 return;
             }
@@ -798,35 +847,39 @@ namespace Pulsar4X.Client
 
         private void DisplayAcademy(int colonyId, NavalAcademyView academy, NavalAcademyClassView row, int index, IClientGalaxy? galaxy, HashSet<int> enrolled)
         {
-            ImGui.Separator();
-            ImGui.Text("Academy " + (index + 1));
+            if (index > 0)
+            {
+                ImGui.Spacing();
+                ImGui.Separator();
+            }
+            ImGui.TextUnformatted("Academy " + (index + 1));
             ImGui.SameLine();
-            ImGui.TextColored(Styles.DescriptiveColor,
-                row.SeatsInUse + " of " + row.ClassSize + " seats in use. "
-                + row.TrainingPeriodMonths + " months. Mean cap " + row.MeanCap + ".");
+            ImGui.TextColored(Styles.DescriptiveColor, ColonyStaffingUi.AcademySummary(row));
 
             foreach (var cohort in row.Cohorts)
             {
                 string date = DateDisplay.FormatDate(cohort.Graduation);
                 if (cohort.Course == AcademyCourseKind.Crew)
                     continue; // Listed under the crew course below.
+                // Button first so the buttons line up whatever the counts and dates (as in the crew course below).
+                if (ImGui.SmallButton("Cancel###cancel-" + row.ComponentId + "-" + cohort.CohortId))
+                    _uiState.GameClient?.SubmitCommandAsync(
+                        new CancelAcademyCourseCommand(colonyId, row.ComponentId, cohort.CohortId));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Stop this course.");
+                ImGui.SameLine();
                 if (cohort.Course == AcademyCourseKind.Class)
                 {
-                    string word = cohort.Count == 1 ? "recruit" : "recruits";
-                    ImGui.Text(cohort.Count + " " + word + ". Finishes " + date + ".");
+                    ImGui.TextUnformatted(ColonyStaffingUi.ClassCohortText(cohort.Count, date));
                 }
                 else
                 {
-                    string who = "An officer";
+                    string who = "an officer";
                     var person = galaxy?.Commanders.FirstOrDefault(officer => officer.Id == cohort.OfficerId);
                     if (person != null)
                         who = OfficerLine(person);
-                    ImGui.Text("Command course for " + who + ". Finishes " + date + ".");
+                    ImGui.TextUnformatted(ColonyStaffingUi.CommandCohortText(who, date));
                 }
-                ImGui.SameLine();
-                if (ImGui.Button("Cancel###cancel-" + row.ComponentId + "-" + cohort.CohortId))
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new CancelAcademyCourseCommand(colonyId, row.ComponentId, cohort.CohortId));
             }
 
             int free = row.ClassSize - row.SeatsInUse;
