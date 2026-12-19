@@ -418,7 +418,7 @@ namespace Pulsar4X.Engine.Api
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonMoveDB>(out var nm) ? ToNewtonMoveView(nm, e)
                 : e.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var spiral) ? ToSpiralNewtonMoveView(spiral, e)
                 : null,
-            (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns, e) : null,
             (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
                 ? ToProjectileView(e)
                 : null,
@@ -792,6 +792,7 @@ namespace Pulsar4X.Engine.Api
             {
                 Burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime),
                 ThrottleFraction = thrust > 0 && Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime) ? 1 : 0,
+                BurnStartsAt = n.ActionOnDateTime,
             };
         }
 
@@ -834,10 +835,43 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n)
+        private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n, Entity entity)
             => new(n.SOIParent?.Id,
                    n.SOIParent?.GetSOI_m() ?? 0,
-                   ToOrbitView(n.CurrentTrajectory, n.SOIParent?.Id));
+                   ToOrbitView(n.CurrentTrajectory, n.SOIParent?.Id))
+            {
+                BurnDeltaVMps = ToVec3(NewtonSimpleBurnNow(n, entity.StarSysDateTime)),
+                BurnStartsAt = n.ActionOnDateTime,
+            };
+
+        /// <summary>
+        /// Which way a simple (orbit-to-orbit) burn thrusts now, for the map's ship heading: the velocity change from the start
+        /// trajectory to the target one at the burn's node, kept in the ship's radial/along-track frame and turned to where the
+        /// ship is now on its current trajectory (the node can lie a while back). Zero once the burn is over, or when it has no
+        /// usable direction. SOI-parent frame, world axes, m/s.
+        /// </summary>
+        internal static Pulsar4X.Orbital.Vector3 NewtonSimpleBurnNow(Pulsar4X.Movement.NewtonSimpleMoveDB n, DateTime now)
+        {
+            if (n.IsComplete || n.IsFailed)
+                return Pulsar4X.Orbital.Vector3.Zero;
+            var start = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.StartTrajectory, n.ActionOnDateTime);
+            var target = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.TargetTrajectory, n.ActionOnDateTime);
+            var dv = (Pulsar4X.Orbital.Vector3)target.velocity - (Pulsar4X.Orbital.Vector3)start.velocity;
+            double r0 = Math.Sqrt(start.position.X * start.position.X + start.position.Y * start.position.Y);
+            var at = now > n.ActionOnDateTime ? now : n.ActionOnDateTime;
+            var position = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.CurrentTrajectory, at).position;
+            double r1 = Math.Sqrt(position.X * position.X + position.Y * position.Y);
+            if (!double.IsFinite(dv.X) || !double.IsFinite(dv.Y) || !(r0 > 0))
+                return Pulsar4X.Orbital.Vector3.Zero;
+            if (!double.IsFinite(r1) || !(r1 > 0))
+                return dv;
+            // Radial and along-track parts at the node (along-track is radial turned a quarter anticlockwise)...
+            double ux = start.position.X / r0, uy = start.position.Y / r0;
+            double radial = dv.X * ux + dv.Y * uy, along = -dv.X * uy + dv.Y * ux;
+            // ...laid on the same axes where the ship is now.
+            double nx = position.X / r1, ny = position.Y / r1;
+            return new Pulsar4X.Orbital.Vector3(radial * nx - along * ny, radial * ny + along * nx, dv.Z);
+        }
 
         /// <summary>The body's surface inputs and premade pictures, and its rings: the blueprint's, else (a generated giant) rings
         /// from its surface seed now and then (map-zoom item 6).</summary>

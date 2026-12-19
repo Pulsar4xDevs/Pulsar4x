@@ -382,3 +382,7 @@ Still failing after job single-shuttlebay-1219 made the smallest stock bay Shutt
 ### GeoSurvey_EmptyChair_NotAtBody_IsRejected expects a rejection the translator no longer gives
 
 2026-12-20, job sensor-rework-1220. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` (line 663) asserts that an empty-chair surveyor away from Mars is refused with "not at". Since commit 0afcb47c6 ("Captainless geo survey: an empty-chair ship plots the trip…"), `CommandTranslator.PlotGeoSurvey` plots the trip and then the survey, so the command is accepted. The test predates that change; the sensor rework does not touch this path. Either the test should assert the plotted trip (as the at-body test does), or the behaviour should change back. Ask Jon which.
+
+### MapOutlineSnapshotTests: ships of one design no longer share the parts array
+
+2026-12-20, job ship-burn-orientation-rcs. `MapOutlineSnapshotTests.ShipsCarryTheirHullOutline_AndMissilesTheirBodySize` fails at line 69 ("ships of one design share the parts array"): two ships with the same hull outline get different `ShipView.ExternalParts` instances. The burn-orientation job does not touch `ShipView` or its parts; likely from the ring-panel/mount commits (d1a07eefb, ac7546e76) giving parts per ship. Not looked into: either the parts cache should key per design again, or the test should allow per-ship parts.

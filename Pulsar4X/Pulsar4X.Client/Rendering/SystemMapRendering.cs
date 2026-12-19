@@ -55,6 +55,9 @@ namespace Pulsar4X.Client.Rendering
         ConcurrentDictionary<int, Icon> _moveIcons = new ();
         ConcurrentDictionary<int, Icon> _entityIcons = new ();
         ConcurrentDictionary<int, Icon> _bodyIcons = new ();
+        // Burn orientation 1220: each ship's drawn nose heading, turned smoothly; kept across its icon's rebuilds, dropped when the
+        // ship leaves the system.
+        ConcurrentDictionary<int, ShipAttitude> _attitudes = new ();
 
         HashSet<EntityLabel> _allLabels = new ();
         HashSet<EntityLabel> _visibleLabels = new ();
@@ -272,7 +275,10 @@ namespace Pulsar4X.Client.Rendering
                     return (null, null);
                 var outline = view.HullOutlineM as double[] ?? view.HullOutlineM?.ToArray();
                 var model = outline == null ? null : ShipModelCache.Shared.TryGet(_state.GameClient, partnerId, outline);
-                return (model, MapHeading.Of(partner, galaxy.Time.GameDateTime));
+                double? heading = _attitudes.TryGetValue(partnerId, out var attitude) && attitude.Heading is { } drawn
+                    ? drawn
+                    : MapHeading.Of(partner, galaxy.Time.GameDateTime);
+                return (model, heading);
             };
         }
 
@@ -368,7 +374,8 @@ namespace Pulsar4X.Client.Rendering
                     shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
                     () => _state.GameClient?.Galaxy.Time.GameDateTime,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
-                    dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList()));
+                    dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
+                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude())));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
@@ -481,6 +488,7 @@ namespace Pulsar4X.Client.Rendering
                 {
                     RemoveIconable(entityId);
                     _iconedSnapshots.Remove(entityId);
+                    _attitudes.TryRemove(entityId, out _);
                     changed = true;
                 }
             }
