@@ -35,14 +35,15 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Part of the glow behind a shuttle's engines (self-lit, see-through, pale blue).</summary>
         public const byte Glow = 249;
 
-        /// <summary>True for a lit shuttle triangle (not its engines' <see cref="Glow"/>).</summary>
-        public static bool IsShuttle(byte part) => part is Body or Trim or Window;
+        /// <summary>True for a lit shuttle triangle, orbital or Spaceport (<see cref="SpaceportShuttle"/>; not its engines' <see cref="Glow"/>).</summary>
+        public static bool IsShuttle(byte part) => part is Body or Trim or Window || SpaceportShuttle.IsPart(part);
 
         /// <summary>A shuttle part's colour before lighting, 0..1.</summary>
         public static (float R, float G, float B) Colour(byte part) => part switch
         {
             Trim => (0.95f, 0.72f, 0.18f),
             Window => (0.10f, 0.14f, 0.20f),
+            _ when SpaceportShuttle.IsPart(part) => SpaceportShuttle.Colour(part),
             _ => (0.80f, 0.80f, 0.76f),
         };
 
@@ -340,7 +341,7 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>Length of a colony Spaceport's shuttle visiting a ship (m): it has no bay on the map to size it by.</summary>
-        public const double VisitorLengthM = 6;
+        public const double VisitorLengthM = SpaceportShuttle.LengthM;
 
         /// <summary>
         /// Shuttles a colony's Spaceport flies up to a ship for its share of a transfer (kg/s, <paramref name="partnerRateKgS"/>): by
@@ -418,9 +419,9 @@ namespace Pulsar4X.Client.Rendering
                     : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
                 var (at, heading) = VisitorPose(phase, far, dock);
                 if (holds[i % docks.Count] is { } hold)
-                    RefuelHose.AddHeld(b, Model, length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold);
+                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold);
                 else
-                    b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                    b.AddPlaced(SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), at.X, at.Y, at.Z, heading, length);
                 added++;
             }
             return added;
