@@ -346,9 +346,11 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             if(galaxy == null) return;
 
-            // The survey step is about one ship (its message's focus): the window selects it and scrolls to it, once a step.
+            // The survey, captain and refuel steps are about one ship (its message's focus): the window selects it and scrolls
+            // to it, once a step.
             var comms = galaxy.Comms;
-            if (comms.TutorialStepTrigger == TutorialTrigger.SurveyOrdered && comms.TutorialStepId != tutorialShipStep
+            if (comms.TutorialStepTrigger is TutorialTrigger.SurveyOrdered or TutorialTrigger.CaptainSeated or TutorialTrigger.RefuelOrdered
+                && comms.TutorialStepId != tutorialShipStep
                 && comms.Messages.FirstOrDefault(m => m.TutorialStepId == comms.TutorialStepId)?.FocusEntityId is int tutorialShip
                 && FindShip(galaxy, tutorialShip) != null)
             {
@@ -1458,6 +1460,7 @@ namespace Pulsar4X.Client
             string? refusal = ship == null ? null : CrewRules.AssignCaptainRefusal(ship);
             if (CrewBars.GatedSmallButton(label + "###captain-" + shipId, refusal, tooltip))
                 captainChooserShipId = shipId;
+            TutorialHighlight.Item("captain-seat", shipId);
         }
 
         private void DisplayCaptainChooser(IClientGalaxy galaxy)

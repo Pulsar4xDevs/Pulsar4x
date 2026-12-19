@@ -221,8 +221,8 @@ public class OfficerCommsTests
         while (Projected().TutorialStepId is { } next && next != "ship")
             Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, next)).Accepted, Is.True, next);
         var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
-        Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
-        Assert.That(ship.SpeakerEntityId, Is.GreaterThanOrEqualTo(0), "a real captain");
+        Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator), "the colony official brings in the ship");
+        Assert.That(ship.SpeakerEntityId, Is.EqualTo(ChairHolder(HomeColony)));
         Assert.That(ship.FocusEntityId, Is.EqualTo(TutorialDirector.TutorialShip(_player)!.Id));
 
         foreach (var step in TutorialDirector.Steps.SkipWhile(s => s.Id != "ship"))
@@ -260,31 +260,19 @@ public class OfficerCommsTests
     }
 
     [Test]
-    public void Tutorial_TheColonyOfficialSpeaks_UntilTheStepsMoveOnToShips()
+    public void Tutorial_TheColonyOfficialSpeaks_UntilTheCaptainIsSeated_ThenTheCaptain()
     {
+        var ids = TutorialDirector.Steps.Select(s => s.Id).ToList();
         int firstCaptain = TutorialDirector.Steps.ToList().FindIndex(s => s.Speaker == CommsSpeakerRole.Captain);
-        Assert.That(firstCaptain, Is.GreaterThan(0));
+        Assert.That(firstCaptain, Is.EqualTo(ids.IndexOf("captain") + 1), "the captain speaks first right after being seated");
         foreach (var step in TutorialDirector.Steps.Take(firstCaptain))
             Assert.That(step.Speaker, Is.EqualTo(CommsSpeakerRole.Administrator), step.Id);
-        foreach (var step in TutorialDirector.Steps.Where(s => s.Speaker == CommsSpeakerRole.Captain))
-            Assert.That(step.Focus, Is.EqualTo(TutorialFocus.CaptainedShip), step.Id + ": a captain speaks only about the ship");
-        Assert.That(TutorialDirector.Steps.Skip(firstCaptain).TakeWhile(s => s.Speaker == CommsSpeakerRole.Captain)
-                .Any(s => s.Targets?.Contains("colony") == true), Is.False, "no colony step is said by the captain");
-    }
-
-    [Test]
-    public void Tutorial_TimeStep_FinishesOnceTheClockPassesIt()
-    {
-        TutorialDirector.Start(_player, Now);
-        foreach (var step in TutorialDirector.Steps.TakeWhile(s => s.Trigger != TutorialTrigger.TimeAdvanced))
-            Assert.That(TutorialDirector.Advance(_player, step.Id, Now), Is.Null);
-        var db = FactionComms.Of(_player);
-        Assert.That(TutorialDirector.Current(db)!.Id, Is.EqualTo("time"));
-
-        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the clock has not moved");
-        Assert.That(TutorialDirector.Check(_player, Now + TimeSpan.FromHours(1)), Is.True);
-        Assert.That(TutorialDirector.Current(db)!.Id, Is.EqualTo("done"));
-        Assert.That(TutorialDirector.Check(_player, Now + TimeSpan.FromHours(2)), Is.False, "the last step waits for the player");
+        foreach (var step in TutorialDirector.Steps.Skip(firstCaptain).Where(s => s.Id != "done"))
+        {
+            Assert.That(step.Speaker, Is.EqualTo(CommsSpeakerRole.Captain), step.Id);
+            Assert.That(step.Focus, Is.EqualTo(TutorialFocus.TutorialShip), step.Id + ": a captain's message focuses their ship");
+        }
+        Assert.That(TutorialDirector.Steps[^1].Speaker, Is.EqualTo(CommsSpeakerRole.Administrator), "the colony official closes");
     }
 
     [Test]

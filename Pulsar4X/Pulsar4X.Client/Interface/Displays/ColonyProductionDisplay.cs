@@ -183,7 +183,10 @@ namespace Pulsar4X.Client
                         if (line.IsShipyard)
                         {
                             ImGui.SameLine();
-                            if (ImGui.Button("+ New Refit"))
+                            bool newRefit = ImGui.Button("+ New Refit");
+                            if (TutorialHighlight.On)
+                                TutorialHighlight.Item("production-new-refit:" + line.Id);
+                            if (newRefit)
                             {
                                 _selectedProdLine = line.Id;
                                 _rightPaneIsRefit = true;
@@ -984,7 +987,10 @@ namespace Pulsar4X.Client
             bool blocked = selected.OverSlip || targetObsolete || !RefitJobDisplay.HasWork(removeIds, mountIds, missingParts);
             if (blocked)
                 ImGui.BeginDisabled();
-            if (ImGui.Button("Queue refit"))
+            bool queueRefit = ImGui.Button("Queue refit");
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("refit-queue");
+            if (queueRefit)
             {
                 uiState.GameClient?.SubmitCommandAsync(new QueueShipRefitCommand(
                     entityId, line.Id, selected.EntityId, removeIds, mountIds, target?.DesignId,

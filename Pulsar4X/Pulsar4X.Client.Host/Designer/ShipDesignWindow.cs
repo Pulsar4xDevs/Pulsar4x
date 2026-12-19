@@ -520,6 +520,7 @@ namespace Pulsar4X.Client
                 && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
                     _armor, _armorThickness, SelectedDesignTanker);
             bool clicked = ImGui.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design");
+            TutorialHighlight.Item("shipdesign-save");
             if (savesAsCopy && ImGui.IsItemHovered())
                 ImGui.SetTooltip(ShipDesignSaveUi.CopyTooltip(stored!.DesignVersion));
             if (clicked)

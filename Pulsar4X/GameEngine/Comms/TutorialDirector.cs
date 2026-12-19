@@ -5,15 +5,19 @@ using GameEngine.Engine.Orders;
 using GameEngine.People;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Comms;
 
@@ -22,19 +26,21 @@ public enum TutorialFocus
 {
     None,
     HomeColony,
-    CaptainedShip,
+    /// <summary><see cref="TutorialDirector.TutorialShip"/>, captained or not.</summary>
+    TutorialShip,
 }
 
 /// <summary>
 /// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
 /// colony's planet), <c>{moon}</c> (that planet's moon), <c>{item}</c> and <c>{line}</c> (<see cref="TutorialDirector.TutorialItemId"/>
 /// and the line that makes it), <c>{facility}</c> and <c>{facility-line}</c> (<see cref="TutorialDirector.TutorialFacilityId"/>
-/// and its line), <c>{make}</c> (<see cref="TutorialDirector.TutorialMakeTarget"/>), <c>{ship}</c>
-/// (<see cref="TutorialDirector.TutorialShip"/>) and <c>{faction}</c>; they are filled in when the step is posted.
+/// and its line), <c>{prefab}</c> and <c>{prefab-line}</c> (<see cref="TutorialDirector.TutorialPrefabId"/> and its line),
+/// <c>{yard-line}</c> (the home colony's shipyard line), <c>{make}</c> (<see cref="TutorialDirector.TutorialMakeTarget"/>),
+/// <c>{ship}</c> (<see cref="TutorialDirector.TutorialShip"/>) and <c>{faction}</c>; they are filled in when the step is posted.
 /// <para><see cref="Targets"/> names the UI the client outlines for this step: levels split by <c>&gt;</c> (what opens the
 /// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{moon}</c>, <c>{colony}</c>
-/// and <c>{ship}</c> in it become entity ids, <c>{line}</c> and <c>{facility-line}</c> production line ids and <c>{item}</c>
-/// and <c>{facility}</c> design ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
+/// and <c>{ship}</c> in it become entity ids, <c>{line}</c>, <c>{facility-line}</c>, <c>{prefab-line}</c> and <c>{yard-line}</c>
+/// production line ids and <c>{item}</c>, <c>{facility}</c> and <c>{prefab}</c> design ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -65,6 +71,15 @@ public static class TutorialDirector
     /// that nobody queues on the refinery.
     /// </summary>
     public const string TutorialFacilityId = "default-design-passive-sensor-s50";
+
+    /// <summary>
+    /// The prefab the new-colony step queues: the Prefab Warehouse, a crate-able store a new colony needs first. Built on the
+    /// factory line, carried as cargo and dropped in a drop pod.
+    /// </summary>
+    public const string TutorialPrefabId = "default-design-warehouse-prefab";
+
+    /// <summary>The cargo store a general cargo hold adds (the <c>general-cargo-hold</c> template's <c>CargoStorageAtb</c>).</summary>
+    const string GeneralStore = "general-storage";
 
     /// <summary>The Make target the warehouse step asks for on <see cref="TutorialItemId"/>: enough Plastic for the sensor, with some to spare.</summary>
     public const long TutorialMakeTarget = 50;
@@ -165,43 +180,99 @@ public static class TutorialDirector
             TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
             "Look over the Buy and Sell handles, then press Next.",
             OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
-        new TutorialStep("ship", CommsSpeakerRole.Captain,
-            "Reporting for duty",
-            "This is the {ship}. We are crewed, fuelled and waiting for orders. "
-            + "Select us to see our status card; the Fleet window gives us orders.",
-            TutorialFocus.CaptainedShip, TutorialTrigger.FocusSelected,
+        // Early Tech 1219: Starship I starts with her captain ashore, so the Colony Head walks the player through the survey
+        // and seating the captain; the captain takes over from there.
+        new TutorialStep("ship", CommsSpeakerRole.Administrator,
+            "Our ship",
+            "This is the {ship}: crewed and fuelled, but her captain is still ashore. With nobody in the chair, nobody aboard "
+            + "plans for her; you plot each move yourself and she flies it as given. "
+            + "Select her to see her status card; the Fleet window gives her orders.",
+            TutorialFocus.TutorialShip, TutorialTrigger.FocusSelected,
             "Click the {ship} under Fleets in the list on the right, or on the map.",
             "selector-section:Fleets > selector-ship:{ship}"),
-        new TutorialStep("survey", CommsSpeakerRole.Captain,
+        new TutorialStep("survey", CommsSpeakerRole.Administrator,
             "Survey {moon}",
-            "Nobody has surveyed {moon} properly yet, and our geo surveyor can. Give us the order: "
-            + "Fleet & Ship Management on our card, then the Orders tab, then Geo Survey under This ship, "
-            + "then {moon}. {moon} sits under {planet} in the list; open {planet} with its arrow if it is closed. "
-            + "I plan the trip myself once the order is in.",
-            TutorialFocus.CaptainedShip, TutorialTrigger.SurveyOrdered,
-            "Order the {ship} to geo-survey {moon}.",
-            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:GeoSurvey-Ship"
+            "Nobody has surveyed {moon} properly yet, and the {ship}'s geo surveyor can. Plot it: "
+            + "Fleet & Ship Management on her card, then the Orders tab, then Geo survey ... under Actions, then {moon}. "
+            + "{moon} sits under {planet} in the list; open {planet} with its arrow if it is closed. "
+            + "That plots the trip to {moon} and the survey there, one after the other.",
+            TutorialFocus.TutorialShip, TutorialTrigger.SurveyOrdered,
+            "Plot a geo survey of {moon} for the {ship}.",
+            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-plot:GeoSurvey"
             + " > geosurvey-button-node:{planet} > geosurvey-button:{moon}"),
+        new TutorialStep("time", CommsSpeakerRole.Administrator,
+            "Set the clock running",
+            "The plot is in, but nothing moves while the clock is stopped. Use the time controls at the top of the screen "
+            + "to start time or step it forward. The trip and the survey take some days; the game pauses itself when "
+            + "something needs you, and I will call when {moon}'s survey is in.",
+            TutorialFocus.TutorialShip, TutorialTrigger.SurveyFinished,
+            "Start the clock and let it run until the survey of {moon} is done."),
+        new TutorialStep("captain", CommsSpeakerRole.Administrator,
+            "Seat a captain",
+            "{moon} is surveyed. Plotting every move by hand will not do for what comes next. "
+            + "A captain plans the trips, the fuel and the work for you; you just give the order. "
+            + "Our captain is waiting ashore. In the Fleet window, press the Captain button beside the {ship}'s name, "
+            + "pick the officer, and Assign. The captain will take it from there.",
+            TutorialFocus.TutorialShip, TutorialTrigger.CaptainSeated,
+            "Seat a captain on the {ship}.",
+            "selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"),
+        new TutorialStep("colonise", CommsSpeakerRole.Captain,
+            "Colonise {moon}",
+            "Captain here, and glad to be aboard. Our survey says {moon} can take a colony. Claim it: select {moon} "
+            + "and press Colonize on its card, in the survey tree. The colony starts as a claim on the ground: "
+            + "no people, no power, no stores. We will fix that next.",
+            TutorialFocus.TutorialShip, TutorialTrigger.ColonyFounded,
+            "Found a colony on {moon}: Colonize on its card.",
+            "selector-section:Celestial Bodies > selector-body:{moon} > card-colonize:{moon}"),
+        new TutorialStep("refuel", CommsSpeakerRole.Captain,
+            "Refuel at {planet}",
+            "The trip out and the survey cost us fuel, and anything we do for the new colony starts at {colony}. "
+            + "Send us home: the Orders tab, Refuel at ..., then {colony}. I plot the flight and take on fuel when we arrive.",
+            TutorialFocus.TutorialShip, TutorialTrigger.RefuelOrdered,
+            "Order the {ship} to refuel at {colony}.",
+            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship"
+            + " > refuelAt-button-node:{planet} > refuelAt-button:{colony}"),
+        new TutorialStep("design", CommsSpeakerRole.Captain,
+            "A ship for the colony",
+            "A new colony gets everything from orbit: prefab facilities, colonists, supplies. The {ship} has no cargo hold "
+            + "and no shuttle bay, so she cannot carry any of it. Let us design a ship that can. Open the Ship Designer "
+            + "from the toolbar, start from our Starship (or a new hull), add a Cargo Hold and a Shuttlebay, "
+            + "and save it under a new name.",
+            TutorialFocus.TutorialShip, TutorialTrigger.CargoDesignSaved,
+            "Save a ship design with a cargo hold or a shuttle bay.",
+            "toolbar:ship-design > shipdesign-save"),
+        new TutorialStep("build", CommsSpeakerRole.Captain,
+            "Build it, or refit us",
+            "Now the {yard-line} at {colony} can make that design real, two ways. Build a new ship: + New Job on the "
+            + "{yard-line} line and pick the design. Or refit the {ship} to it: + New Refit, pick us and the new design, "
+            + "and Queue refit; we must be at {planet} for that, so let the refuel trip finish first. "
+            + "Either works. Keep the clock running; I will report when she is ready.",
+            TutorialFocus.TutorialShip, TutorialTrigger.CargoShipReady,
+            "Build a ship of the new design, or refit the {ship} to it.",
+            OpenColony + " > colony-tab:Production > production-new-job:{yard-line} | production-new-refit:{yard-line}"),
+        new TutorialStep("prefabs", CommsSpeakerRole.Captain,
+            "Prefabs for {moon}",
+            "We have a hull that can carry. What {moon} needs first is somewhere to put things. A {prefab} is built at "
+            + "{colony} as a crate, rides down in a drop pod and unpacks on the ground. Queue one: on the {prefab-line} line "
+            + "press + New Job, choose {prefab}, and queue it. Infrastructure, power and a Prefab Spaceport follow the same way.",
+            TutorialFocus.TutorialShip, TutorialTrigger.PrefabQueued,
+            "Queue a {prefab} job on the {prefab-line} line.",
+            OpenColony + " > colony-tab:Production > production-new-job:{prefab-line} > production-design-combo"
+            + " > production-design:{prefab} > production-queue:{prefab}"),
         // Cargo drop pods 1219: how cargo reaches a new colony with no Spaceport. Outlines the box when Create Transfer is open.
         new TutorialStep("cargo-drop-pods", CommsSpeakerRole.Captain,
             "Cargo for a colony without a Spaceport",
-            "One thing for later. A new colony has no Spaceport, and our shuttles cannot land cargo through the air of a world "
-            + "like Mars. Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals "
+            "When the crates are ready, load them aboard at {colony} and take them to {moon}. A new colony has no Spaceport. "
+            + "Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals "
             + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. From low orbit we drop "
             + "the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first.",
-            TutorialFocus.CaptainedShip, TutorialTrigger.Acknowledge,
+            TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
             "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",
             "transfer-pack"),
-        new TutorialStep("time", CommsSpeakerRole.Captain,
-            "Set the clock running",
-            "We are ready, but nothing moves while the clock is stopped. Use the time controls at the top of the screen "
-            + "to start time or step it forward. The game pauses itself when something needs you.",
-            TutorialFocus.CaptainedShip, TutorialTrigger.TimeAdvanced,
-            "Start the clock, or step it once."),
         new TutorialStep("done", CommsSpeakerRole.Administrator,
             "You have the helm",
-            "That is the basics. Your officers will call in when something needs you: a survey find, a threat, "
-            + "a finished project. Old messages stay in the comms inbox.",
+            "That is the basics. {moon} is ours to build up. Your officers will call in when something needs you: "
+            + "a survey find, a threat, a finished project. Old messages stay in the comms inbox.",
             TutorialFocus.None, TutorialTrigger.Acknowledge),
     };
 
@@ -283,21 +354,33 @@ public static class TutorialDirector
         {
             TutorialTrigger.TimeAdvanced => now > db.TutorialStepPostedOn,
             TutorialTrigger.SurveyOrdered => TutorialShip(faction) is { } ship && HomeMoon(faction) is { } moon
-                && (OrderedToSurvey(ship, moon) || (FleetOf(ship) is { } fleet && OrderedToSurvey(fleet, moon))),
+                && (OrderedToSurvey(ship, moon) || PlottedSurvey(ship, moon) || (FleetOf(ship) is { } fleet && OrderedToSurvey(fleet, moon))
+                    || Surveyed(faction, moon)),
+            TutorialTrigger.SurveyFinished => HomeMoon(faction) is { } surveyed && Surveyed(faction, surveyed),
+            TutorialTrigger.CaptainSeated => TutorialShip(faction) is { } seated && HasCaptain(seated),
+            TutorialTrigger.ColonyFounded => HomeMoon(faction) is { } site && site.TryGetFactionColonyOnBody(faction.Id, out _),
+            TutorialTrigger.RefuelOrdered => HomeColony(faction) is { } home && OwnShips(faction).Any(s => OrderedToRefuel(s, home)),
+            TutorialTrigger.CargoDesignSaved => faction.TryGetDataBlob<FactionInfoDB>(out var designs)
+                && designs.ShipDesigns.Values.Any(d => !d.IsObsolete && DesignCarriesCargo(d)),
+            TutorialTrigger.CargoShipReady => OwnShips(faction).Any(ShipCarriesCargo),
+            TutorialTrigger.PrefabQueued => DesignJobs(HomeColony(faction), TutorialPrefabId).Any(),
             TutorialTrigger.JobQueued => DesignJobs(HomeColony(faction), TutorialFacilityId).Any(),
             TutorialTrigger.IndustryHeadSeated => HomeColony(faction) is { } colony && IndustrySeat.HasHead(colony),
             TutorialTrigger.MakeTargetSet => HomeColony(faction) is { } stocked
                 && StockRules.Get(stocked, TutorialItemId)?.IndustryMin == TutorialMakeTarget,
-            
             TutorialTrigger.MarketHeadSeated => HomeColony(faction) is { } market && MarketSeat.HasHead(market),
             _ => false,
         };
         return done && Advance(faction, step.Id, now) == null;
     }
 
-    /// <summary>The ship the ship steps are about: the first captained ship that can geo-survey (Starship I in Early Tech), else any captained ship.</summary>
+    /// <summary>
+    /// The ship the ship steps are about: the first captained ship that can geo-survey, else any captained ship, else the first
+    /// of the faction's ships that can geo-survey with or without a captain (Starship I in Early Tech, whose captain starts ashore).
+    /// </summary>
     public static Entity? TutorialShip(Entity faction)
-        => CommsSpeakerResolver.CaptainedShip(faction, ship => ship.HasGeoSurveyAbility()) ?? CommsSpeakerResolver.CaptainedShip(faction);
+        => CommsSpeakerResolver.CaptainedShip(faction, ship => ship.HasGeoSurveyAbility()) ?? CommsSpeakerResolver.CaptainedShip(faction)
+            ?? OwnShips(faction).FirstOrDefault(ship => ship.HasGeoSurveyAbility());
 
     /// <summary>The home planet's moon (Luna), which the survey step names; null when it has none.</summary>
     public static Entity? HomeMoon(Entity faction)
@@ -335,6 +418,23 @@ public static class TutorialDirector
         return null;
     }
 
+    /// <summary>The home colony's first shipyard line (it builds and refits ships), or null.</summary>
+    public static IndustryAbilityDB.ProductionLine? ShipyardLine(Entity faction, out string lineId)
+    {
+        lineId = "";
+        if (HomeColony(faction) is not { } colony || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            return null;
+        foreach (var (id, line) in industry.ProductionLines)
+        {
+            if (IndustryTools.IsShipyardLine(line))
+            {
+                lineId = id;
+                return line;
+            }
+        }
+        return null;
+    }
+
     static IEnumerable<IndustryJob> DesignJobs(Entity? colony, string designId)
     {
         if (colony == null || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
@@ -352,6 +452,48 @@ public static class TutorialDirector
     static bool OrderedToSurvey(Entity unit, Entity body)
         => unit.TryGetDataBlob<GoalsDB>(out var goals)
             && goals.GivenGoal is { Type: GoalType.ServeyBodies } goal && goal.TargetEntityID == body.Id;
+
+    // An empty-chair ship's survey is a plotted GeoSurveyOrder on its queue, not a goal.
+    static bool PlottedSurvey(Entity ship, Entity body)
+        => ship.TryGetDataBlob<ActionQueueDB>(out var queue)
+            && queue.ActionList.Any(action => action is GeoSurveyOrder survey && survey.Target == body && action.Status != ActionStatus.Failed);
+
+    // The first survey level is what founding a colony needs (ColonizeAction.CanColonize); the early surveyor stops there.
+    static bool Surveyed(Entity faction, Entity body)
+        => body.TryGetDataBlob<GeoSurveyableDB>(out var survey) && survey.HasLevel(faction.Id, 1);
+
+    static bool HasCaptain(Entity ship) => ship.TryGetDataBlob<ShipInfoDB>(out var info) && info.CommanderID >= 0;
+
+    static bool OrderedToRefuel(Entity ship, Entity colony)
+        => ship.TryGetDataBlob<GoalsDB>(out var goals)
+            && goals.GivenGoal is { Type: GoalType.RefuelAt } goal && goal.TargetEntityID == colony.Id;
+
+    /// <summary>A design that can carry goods: a general cargo hold, or a shuttle bay.</summary>
+    static bool DesignCarriesCargo(ShipDesign design)
+        => design.Components.Any(c => c.count > 0
+            && (c.design.HasAttribute<CargoTransferAtb>()
+                || (c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == GeneralStore)));
+
+    /// <summary>A ship that can carry goods: a general cargo store, or a shuttle bay. A refit counts once it has finished.</summary>
+    static bool ShipCarriesCargo(Entity ship)
+        => (ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TypeStores.ContainsKey(GeneralStore))
+            || (ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)
+                && parts.AllComponents.Values.Any(part => part.Design != null && part.Design.HasAttribute<CargoTransferAtb>()));
+
+    /// <summary>The faction's ships in every system, in fleet order first so the starting ship comes first.</summary>
+    static IEnumerable<Entity> OwnShips(Entity faction)
+    {
+        if (faction.Manager?.Game is not { } game)
+            yield break;
+        foreach (var system in game.Systems)
+        {
+            foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            {
+                if (ship.IsValid && ship.FactionOwnerID == faction.Id)
+                    yield return ship;
+            }
+        }
+    }
 
     // The fleet the ship is in, when the order went to the fleet.
     static Entity? FleetOf(Entity ship)
@@ -377,7 +519,7 @@ public static class TutorialDirector
         Entity? focus = step.Focus switch
         {
             TutorialFocus.HomeColony => planet,
-            TutorialFocus.CaptainedShip => ship,
+            TutorialFocus.TutorialShip => ship,
             _ => null,
         };
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
@@ -398,13 +540,18 @@ public static class TutorialDirector
         Entity? ship = TutorialShip(faction);
         TutorialLine(faction, TutorialItemId, out var lineId);
         TutorialLine(faction, TutorialFacilityId, out var facilityLineId);
+        TutorialLine(faction, TutorialPrefabId, out var prefabLineId);
+        ShipyardLine(faction, out var yardLineId);
         return step.Targets.Replace("{colony}", (colony?.Id ?? -1).ToString())
             .Replace("{planet}", (planet?.Id ?? -1).ToString())
             .Replace("{moon}", (HomeMoon(faction)?.Id ?? -1).ToString())
             .Replace("{ship}", (ship?.Id ?? -1).ToString())
             .Replace("{facility-line}", facilityLineId)
+            .Replace("{prefab-line}", prefabLineId)
+            .Replace("{yard-line}", yardLineId)
             .Replace("{line}", lineId)
             .Replace("{facility}", TutorialFacilityId)
+            .Replace("{prefab}", TutorialPrefabId)
             .Replace("{item}", TutorialItemId);
     }
 
@@ -428,13 +575,18 @@ public static class TutorialDirector
         string item = info != null && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design) ? design.Name : "Plastic";
         string facility = info != null && info.IndustryDesigns.TryGetValue(TutorialFacilityId, out var facilityDesign)
             ? facilityDesign.Name : "Passive Sensor S50";
+        string prefab = info != null && info.IndustryDesigns.TryGetValue(TutorialPrefabId, out var prefabDesign)
+            ? prefabDesign.Name : "Prefab Warehouse";
         return text.Replace("{colony}", colony?.GetName(faction.Id) ?? "our colony")
             .Replace("{planet}", planet?.GetName(faction.Id) ?? "our home world")
             .Replace("{moon}", HomeMoon(faction)?.GetName(faction.Id) ?? "the nearest moon")
             .Replace("{ship}", TutorialShip(faction)?.GetName(faction.Id) ?? "our first ship")
             .Replace("{facility-line}", TutorialLine(faction, TutorialFacilityId, out _)?.Name ?? "factory")
+            .Replace("{prefab-line}", TutorialLine(faction, TutorialPrefabId, out _)?.Name ?? "factory")
+            .Replace("{yard-line}", ShipyardLine(faction, out _)?.Name ?? "shipyard")
             .Replace("{line}", TutorialLine(faction, TutorialItemId, out _)?.Name ?? "refinery")
             .Replace("{facility}", facility)
+            .Replace("{prefab}", prefab)
             .Replace("{item}", item)
             .Replace("{make}", TutorialMakeTarget.ToString())
             .Replace("{faction}", faction.GetName(faction.Id));

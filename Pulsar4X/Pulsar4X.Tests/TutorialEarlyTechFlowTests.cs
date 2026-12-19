@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameEngine.People;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
+using Pulsar4X.Components;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
+using Pulsar4X.Industry;
+using Pulsar4X.People;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// The Early Tech tutorial past the survey order, on a fresh quickstart per test (the steps move the clock and change the
+/// faction): the survey finishing hands over to seating a captain, the captain then speaks; Colonize, a refuel order, a saved
+/// cargo design, a cargo ship (built or refit) and a queued prefab each finish their step.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class TutorialEarlyTechFlowTests
+{
+    Game _game = null!;
+    Entity _player = null!;
+    EngineGameServer _server = null!;
+    PlayerSession _session;
+
+    [SetUp]
+    public void CreateGame()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.EarlyTech");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
+        _game = created.game;
+        _game.Settings.EnforceSingleThread = true;
+        _player = created.faction;
+        _server = new EngineGameServer(_game);
+        var connect = _server.Connect(new ConnectRequest { FactionId = _player.Id });
+        Assert.That(connect.Success, Is.True, connect.FailureReason);
+        _session = connect.Session;
+    }
+
+    [TearDown]
+    public void Dispose() => _server.Dispose();
+
+    CommandResult Submit(GameCommand command) => _server.SubmitCommand(_session, command);
+
+    CommsSnapshot Projected() => new GameProjector(_game).ProjectComms(_player.Id);
+
+    DateTime Now => _game.TimePulse.GameGlobalDateTime;
+
+    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+
+    Entity Earth => Info.Colonies.First(c => c.IsValid);
+
+    CommsMessageSnapshot Message(string stepId) => Projected().Messages.Single(m => m.TutorialStepId == stepId);
+
+    void RunTo(string stepId)
+    {
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.True);
+        while (Projected().TutorialStepId is { } current && current != stepId)
+            Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, current)).Accepted, Is.True, current);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo(stepId));
+    }
+
+    void Step(TimeSpan length)
+    {
+        _game.TimePulse.TimeStep(Now + length);
+        _game.TimePulse.WaitUntilStopped();
+        Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
+    }
+
+    [Test, Timeout(300000)]
+    public void SurveyFinished_ThenTheColonyHeadAsksForACaptain_ThenTheCaptainLeadsToTheEnd()
+    {
+        var ship = TutorialDirector.TutorialShip(_player)!;
+        var moon = TutorialDirector.HomeMoon(_player)!;
+        RunTo("survey");
+        var order = Submit(new GeoSurveyCommand(ship.Id, moon.Id));
+        Assert.That(order.Accepted, Is.True, order.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("time"));
+
+        // The captainless Starship flies the plotted trip and survey; the step waits for the survey, not the clock.
+        var start = Now;
+        while (!moon.GetDataBlob<GeoSurveyableDB>().HasLevel(_player.Id, 1) && Now < start + TimeSpan.FromDays(200))
+        {
+            Assert.That(TutorialDirector.Current(FactionComms.Of(_player))!.Id, Is.EqualTo("time"));
+            Step(TimeSpan.FromDays(5));
+            TutorialDirector.Check(_player, Now);
+        }
+        Assert.That(moon.GetDataBlob<GeoSurveyableDB>().HasLevel(_player.Id, 1), Is.True, "the captainless survey of Luna finishes");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("captain"), "the finished survey hands over to seating a captain");
+
+        var comms = Projected();
+        var captainStep = Message("captain");
+        Assert.That(captainStep.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator), "the Colony Head asks for the captain");
+        Assert.That(captainStep.SpeakerEntityId, Is.GreaterThanOrEqualTo(0));
+        Assert.That(comms.TutorialTargets, Does.Contain("captain-seat:" + ship.Id).And.EndWith("assign-confirm"));
+
+        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
+            && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"), "seating the captain finishes the step");
+
+        // From here the captain speaks.
+        var colonise = Message("colonise");
+        Assert.That(colonise.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
+        Assert.That(colonise.SpeakerEntityId, Is.EqualTo(officer.Id), "Starship I's new captain");
+        Assert.That(colonise.SpeakerTitle, Does.Contain("Starship I"));
+        Assert.That(colonise.Title, Is.EqualTo("Colonise Luna"));
+        Assert.That(Projected().TutorialTargets, Does.EndWith("card-colonize:" + moon.Id));
+        Assert.That(Submit(new CreateColonyCommand(_player.Id, moon.Id)).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"), "founding the colony finishes the step");
+
+        Assert.That(Message("refuel").SpeakerEntityId, Is.EqualTo(officer.Id));
+        Assert.That(Projected().TutorialTargets, Does.Contain("fleet-order:RefuelAt-Ship").And.EndWith("refuelAt-button:" + Earth.Id));
+        var refuel = Submit(new RefuelAtCommand(ship.Id, Earth.Id));
+        Assert.That(refuel.Accepted, Is.True, refuel.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "the refuel order finishes the step");
+
+        Assert.That(Message("design").SpeakerEntityId, Is.EqualTo(officer.Id));
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "no starting design carries cargo");
+        var starship = Info.ShipDesigns["early-ship-design-starship"];
+        var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
+        components.Add(new ShipComponentCount("default-design-cargo-hold-1t", 1));
+        components.Add(new ShipComponentCount("default-design-shuttlebay-light-2", 1));
+        var saved = Submit(new SaveShipDesignCommand(_player.Id, null, "Starship Cargo", components,
+            starship.Armor.type.UniqueID, starship.Armor.thickness, false));
+        Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("build"), "saving a cargo design finishes the step");
+
+        TutorialDirector.ShipyardLine(_player, out var yardLineId);
+        Assert.That(Projected().TutorialTargets, Does.Contain("production-new-job:" + yardLineId).And.Contain("production-new-refit:" + yardLineId));
+        Assert.That(Message("build").Body, Does.Contain("Ship Yard").And.Not.Contain("{"));
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the design alone does not finish the build step");
+        // What a finished build job leaves: a new ship of the design at Earth (the job itself is the shipyard's, tested elsewhere).
+        var design = Info.ShipDesigns.Values.Single(d => d.Name == "Starship Cargo");
+        ShipFactory.CreateShip(design, _player, Earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Starship II");
+        Assert.That(TutorialDirector.Check(_player, Now), Is.True, "a newly built cargo ship finishes the step");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("prefabs"));
+
+        var prefabLine = TutorialDirector.TutorialLine(_player, TutorialDirector.TutorialPrefabId, out var prefabLineId);
+        Assert.That(prefabLine, Is.Not.Null, "Earth has a line that builds the Prefab Warehouse");
+        Assert.That(Message("prefabs").Body, Does.Contain("Prefab Warehouse").And.Not.Contain("{"));
+        Assert.That(Projected().TutorialTargets, Does.Contain("production-new-job:" + prefabLineId)
+            .And.EndWith("production-queue:" + TutorialDirector.TutorialPrefabId));
+        var queued = Submit(new QueueIndustryJobCommand(Earth.Id, prefabLineId, TutorialDirector.TutorialPrefabId, 1, false, false));
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("cargo-drop-pods"), "queuing the prefab finishes the step");
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "cargo-drop-pods")).Accepted, Is.True);
+        Assert.That(Message("done").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);
+        Assert.That(Projected().TutorialState, Is.EqualTo(TutorialState.Completed));
+        Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+    }
+
+    [Test, Timeout(300000)]
+    public void BuildStep_AlsoFinishes_WhenStarshipIIsRefitWithACargoHold()
+    {
+        var ship = TutorialDirector.TutorialShip(_player)!;
+        RunTo("build");
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "no ship carries cargo at the start");
+
+        // A Cargo Hold crate in Earth's warehouse, mounted on Starship I by Earth's shipyard.
+        var earth = Earth;
+        var yard = TutorialDirector.ShipyardLine(_player, out var yardLineId)!;
+        Assert.That(yard, Is.Not.Null);
+        var crate = new ComponentInstance((ComponentDesign)Info.IndustryDesigns["default-design-cargo-hold-1t"]);
+        Assert.That(earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+        var refit = Submit(new QueueShipRefitCommand(earth.Id, yardLineId, ship.Id, Array.Empty<int>(), new[] { crate.ID }));
+        Assert.That(refit.Accepted, Is.True, refit.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("build"), "a queued refit is not a finished one");
+
+        for (int day = 0; day < 60 && ShipRefitJob.JobsOf(earth).Any(); day++)
+            new IndustryProcessor().ProcessEntity(earth, 0);
+        Assert.That(ShipRefitJob.OnShip(ship, crate.ID), Is.True, "the refit finished");
+        Assert.That(TutorialDirector.Check(_player, Now), Is.True, "a refit that adds a cargo hold finishes the step");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("prefabs"));
+    }
+}
