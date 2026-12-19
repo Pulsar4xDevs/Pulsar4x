@@ -48,6 +48,8 @@ namespace Pulsar4X.Client
         private OrderBand selectedBand = OrderBand.Ship;
         // The selected row is a manual plot. A goal row clears it. The agent does not replan these.
         private bool plotting;
+        // An empty chair's "Geo survey ..." (pick a body; the trip there is plotted too), not "Geo survey <here>".
+        private bool geoPlotList;
         private int goodsSourceId = -1;
         private int goodsDestId = -1;
         // Drop-pod ship orders 1219: Move goods' "Pack in drop pods" box. Picking a destination only drop pods reach ticks it; picking
@@ -1016,8 +1018,22 @@ namespace Pulsar4X.Client
             if (thrust && CrewBars.GatedSelectable("Match orbit ...", selectedIssueOrderType == IssueOrderType.PlotMatchOrbit, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.PlotMatchOrbit, plot: true);
             var geoSite = CurrentGeoSurveySite(galaxy);
-            if (geoSite != null && CrewBars.GatedSelectable("Geo survey " + NameOf(geoSite), plotGeo, CrewRules.OrderRefusal(orderShip)))
+            if (geoSite != null && CrewBars.GatedSelectable("Geo survey " + NameOf(geoSite), plotGeo && !geoPlotList, CrewRules.OrderRefusal(orderShip)))
+            {
                 Choose(IssueOrderType.GeoSurvey, plot: true);
+                geoPlotList = false;
+            }
+            // An empty chair can also pick any body from a list: the engine plots the trip there and the survey.
+            if (orderShip is { CanGeoSurvey: true } && !ShipHasCaptain(orderShip))
+            {
+                if (CrewBars.GatedSelectable("Geo survey ...", plotGeo && geoPlotList, CrewRules.OrderRefusal(orderShip)))
+                {
+                    Choose(IssueOrderType.GeoSurvey, plot: true);
+                    geoPlotList = true;
+                }
+                if (TutorialHighlight.On)
+                    TutorialHighlight.Item("fleet-plot:GeoSurvey");
+            }
             var gravSite = CurrentGravSurveySite(galaxy);
             if (gravSite != null && CrewBars.GatedSelectable("Grav survey " + NameOf(gravSite), plotGrav, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.GravSurvey, plot: true);
@@ -1184,7 +1200,7 @@ namespace Pulsar4X.Client
                     bool atGeo = CurrentGeoSurveySite(galaxy) != null;
                     bool atGrav = CurrentGravSurveySite(galaxy) != null;
                     bool shipGeo = orderShip.CanGeoSurvey && selectedIssueOrderType == IssueOrderType.GeoSurvey
-                        && (!plot || atGeo);
+                        && (!plot || atGeo || geoPlotList);
                     bool shipGrav = orderShip.CanGravSurvey && selectedIssueOrderType == IssueOrderType.GravSurvey
                         && (!plot || atGrav);
                     bool shipMine = orderShip.CanMineAsteroids
@@ -1288,10 +1304,12 @@ namespace Pulsar4X.Client
                             starTargetsSystem: false);
                         break;
                     case IssueOrderType.GeoSurvey:
-                        if (plot)
+                        if (plot && !geoPlotList)
                             DisplayPlotSurveyHere(galaxy, commanded.Value, geo: true);
                         else
                         {
+                            if (plot)
+                                ImGui.TextWrapped("Plots the trip to the body and the survey there. The queue does not replan.");
                             if (GeoSurveyUi.TierNote(candidates.Select(e => e.GetView<GeoSurveyView>())) is { } tierNote)
                             {
                                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);

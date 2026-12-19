@@ -2000,9 +2000,15 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Nothing to geo-survey here.");
             if (RejectAlreadySurveyed(ship, surveyable) is { } done)
                 return done;
-            if (!IsAtGeoSite(ship, body))
-                return CommandResult.Reject("The ship is not at this body.");
-            return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+            if (IsAtGeoSite(ship, body))
+                return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+
+            // Not there yet: plot the trip, then the survey, as a captain's survey goal would (ServeyBodyPlanner.PlanActions).
+            if (!MovePlanner.TryBuildMoveActions(ship, body, out var actions, out var reason, ship.StarSysDateTime))
+                return CommandResult.Reject(string.IsNullOrEmpty(reason) ? "The trip to this body could not be plotted."
+                    : MoveRefusalText.Readable(reason, body.TryGetDataBlob<NameDB>(out var name) ? name.GetName(ship.FactionOwnerID) : null));
+            actions.Add(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+            return DispatchActions(actions, reason);
         }
 
         /// <summary>Null while the ship's survey tier can still raise the body's level, else the refusal.</summary>
