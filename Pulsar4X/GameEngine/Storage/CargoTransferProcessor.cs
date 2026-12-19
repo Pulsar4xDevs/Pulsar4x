@@ -300,6 +300,10 @@ namespace Pulsar4X.Storage
                     moveFrom.TotalStoredMass -= moved * sourcePerUnit * sourceItem.MassPerUnit;
                     if (moveFrom.TotalStoredMass < 0 && moveFrom.TotalStoredMass > -1e-6)
                         moveFrom.TotalStoredMass = 0;
+                    // Escrow left the source's entry at 0 while the units were in transit. Once the last of them
+                    // has gone, drop the emptied entry as RemoveCargoByUnit would; until then it shows what is in transit.
+                    if (CargoMath.GetUnitCountInEscro(moveFrom, sourceItem) == 0)
+                        CargoMath.DropIfEmpty(store, sourceItem.ID);
                 }
 
                 double massAccounted = countToXfer * itemMassPerUnit;
