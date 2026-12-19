@@ -963,7 +963,8 @@ namespace Pulsar4X.Client
             }
             ImGui.EndChild();
 
-            long cost = 0;
+            // Same sum as ShipRefitJob.RefitCost: setup once, then each part off, on, or still to be built.
+            long cost = line.RefitSetupCost;
             var removeIds = new List<int>();
             var mountIds = new List<int>();
             foreach (var part in selected.Parts)
@@ -981,8 +982,11 @@ namespace Pulsar4X.Client
                 mountIds.Add(part.ComponentId);
             }
 
-            ImGui.Text("Cost " + cost);
             var missingParts = diff?.Missing;
+            foreach (var part in missingParts ?? Array.Empty<RefitMissingPartView>())
+                cost += part.Cost * Math.Max(0, part.Count);
+            string? eta = RefitJobDisplay.Eta(cost, line.RefitPointsPerDay);
+            ImGui.Text("Cost " + cost + (eta == null ? "" : "  (" + eta.ToLowerInvariant() + ")"));
             bool targetObsolete = target != null && target.IsObsolete;
             bool blocked = selected.OverSlip || targetObsolete || !RefitJobDisplay.HasWork(removeIds, mountIds, missingParts);
             if (blocked)
