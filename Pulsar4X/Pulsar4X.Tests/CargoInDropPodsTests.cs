@@ -356,7 +356,7 @@ public class CargoInDropPodsTests
         int step = ids.IndexOf("cargo-drop-pods");
         Assert.That(ids.IndexOf("prefabs"), Is.LessThan(step), "the note follows the prefabs");
         Assert.That(step, Is.EqualTo(ids.IndexOf("refuel") + 1), "the refuel is the last action step");
-        Assert.That(ids.IndexOf("done"), Is.EqualTo(step + 1));
+        Assert.That(ids.IndexOf("migration"), Is.EqualTo(step + 1), "the migration note follows it");
         var pods = TutorialDirector.Steps[step];
         Assert.That(pods.Speaker, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(pods.Body, Does.Contain("Pack in drop pods").And.Contain("Prefab Spaceport"));

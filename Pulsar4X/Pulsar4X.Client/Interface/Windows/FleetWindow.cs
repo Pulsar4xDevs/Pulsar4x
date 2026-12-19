@@ -3474,7 +3474,10 @@ namespace Pulsar4X.Client
                         any = true;
                         long units = Math.Min(sell.SellQuantity, buy.BuyQuantity);
                         string id = "pair-" + source.Id + "-" + dest.Id + "-" + sell.CargoId;
-                        if(!ImGui.Button(NameOf(source) + " to " + NameOf(dest) + ": " + sell.Name + " (" + units + ")###" + id))
+                        bool clicked = ImGui.Button(NameOf(source) + " to " + NameOf(dest) + ": " + MigrationLabels.ListingName(sell) + " (" + units + ")###" + id);
+                        if(sell.Relocation && ImGui.IsItemHovered())
+                            ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+                        if(!clicked)
                             continue;
                         if(trade && orderShip != null)
                             SubmitFleetCommand(new TradePairCommand(orderShip.Id, source.Id, dest.Id, sell.CargoId));
