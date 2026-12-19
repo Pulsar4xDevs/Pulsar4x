@@ -502,7 +502,7 @@ public class CrewPayTests
     public void Launches_AreHeld_WhileNegative()
     {
         if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
-            Assert.Ignore("no launch complex on Earth");
+            Assert.Fail("Earth's Spaceport gives it launch pads");
         var pad = launch.Pads.Values.First();
         var design = Info.ShipDesigns.Values.First();
         pad.ShipDesignId = design.UniqueID;

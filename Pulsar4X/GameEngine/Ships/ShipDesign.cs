@@ -159,7 +159,7 @@ namespace Pulsar4X.Ships
                 industryEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                     Pulsar4X.Events.EventType.ProductionCompleted,
                     industryEntity.StarSysDateTime,
-                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the launch complex",
+                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the Spaceport",
                     industryEntity.FactionOwnerID,
                     industryEntity.Manager.ManagerID,
                     industryEntity.Id));

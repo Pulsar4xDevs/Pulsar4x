@@ -226,7 +226,7 @@ namespace Pulsar4X.Client
             "storage" or "logistics" => new(0.62f, 0.45f, 0.28f),
             "industry" or "refinery" => new(0.82f, 0.82f, 0.82f),
             "admin" or "research" or "academy" => new(0.30f, 0.55f, 1.00f),
-            "spaceport" or "launch" or "shipyard" => new(0.62f, 0.48f, 1.00f),
+            "spaceport" or "shipyard" => new(0.62f, 0.48f, 1.00f),
             "farm" => new(0.55f, 0.85f, 0.30f),
             _ => new(0.50f, 0.55f, 0.62f),
         };

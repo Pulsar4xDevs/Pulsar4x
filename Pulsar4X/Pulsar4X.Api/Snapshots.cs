@@ -2132,7 +2132,7 @@ public sealed record AcademyCohortView(
 /// each line can build (with cost previews against the local stockpile).</summary>
 public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLines) : IComponentView
 {
-    /// <summary>Launch pads on this colony. Empty when the colony has no launch complex.</summary>
+    /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
 
     /// <summary>The seated industry head's entity id on this colony. -1 when the seat is empty or this entity is not a colony.</summary>
@@ -2187,9 +2187,10 @@ public sealed record RecycleJobInfo(string Kind, int ShipEntityId, string Design
     public string WaitReason { get; init; } = "";
 }
 
+/// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
 {
-    /// <summary>Display name of the propellant this pad burns, from its launch complex design.</summary>
+    /// <summary>Display name of the propellant this pad burns, from its Spaceport design.</summary>
     public string LaunchFuel { get; init; } = "";
 
     /// <summary>Why the ship on this pad has not launched, e.g. "Not enough RP-1". Empty when it can go or the pad is free.</summary>

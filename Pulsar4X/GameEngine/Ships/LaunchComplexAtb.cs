@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
@@ -8,6 +9,12 @@ using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
+    /// <summary>
+    /// The ship-launch side of a site-built Spaceport: its launch pads also lift the colony's
+    /// finished shipyard hulls (and its launch queue) to low orbit. One <see cref="LaunchPad"/> per
+    /// Spaceport pad, each taking ships up to <see cref="MaxTonnage"/> kg and burning
+    /// <see cref="LaunchFuel"/>. The Prefab Spaceport has no such attribute: it moves cargo only.
+    /// </summary>
     public class LaunchComplexAtb : IComponentDesignAttribute
     {
         /// <summary>
@@ -16,7 +23,7 @@ namespace Pulsar4X.Ships
         /// </summary>
         public const string DefaultLaunchFuel = CoreIds.Rp1;
 
-        /// <summary>The propellants a launch complex may burn. The one list every launch fuel id is checked against.</summary>
+        /// <summary>The propellants a Spaceport's pads may burn. The one list every launch fuel id is checked against.</summary>
         public static readonly IReadOnlyList<string> AllowedLaunchFuels = new[] { CoreIds.Rp1, CoreIds.Methalox, CoreIds.Hydrolox };
 
         /// <summary>
@@ -44,33 +51,49 @@ namespace Pulsar4X.Ships
         /// <summary>The launch fuel, checked by <see cref="NormalizeLaunchFuel"/>.</summary>
         public string LaunchFuel => NormalizeLaunchFuel(LaunchFuelId);
 
+        /// <summary>Ship launch pads one installed component gives the colony: the Spaceport's Launch Pads. At least 1.</summary>
+        [JsonProperty]
+        public int PadCount { get; private set; } = 1;
+
         [JsonConstructor]
         private LaunchComplexAtb() { }
 
         public LaunchComplexAtb(double maxTonnage) : this(maxTonnage, DefaultLaunchFuel) { }
 
-        public LaunchComplexAtb(double maxTonnage, string launchFuelId)
+        public LaunchComplexAtb(double maxTonnage, string launchFuelId) : this(maxTonnage, launchFuelId, 1) { }
+
+        /// <summary>The Spaceport template's <c>AtbConstrArgs(Ship Launch Mass, Launch Fuel, Launch Pads)</c>, where the pad count may come as a double.</summary>
+        public LaunchComplexAtb(double maxTonnage, string launchFuelId, double padCount) : this(maxTonnage, launchFuelId, (int)Math.Round(padCount)) { }
+
+        public LaunchComplexAtb(double maxTonnage, string launchFuelId, int padCount)
         {
             MaxTonnage = maxTonnage;
             LaunchFuelId = NormalizeLaunchFuel(launchFuelId);
+            PadCount = Math.Max(1, padCount);
         }
+
+        /// <summary>
+        /// Key of a component's <paramref name="index"/>th pad (0-based) in <see cref="LaunchComplexDB.Pads"/>:
+        /// the component instance id for the first, "{id}#n" for the rest.
+        /// </summary>
+        public static string PadKey(string componentInstanceId, int index)
+            => index == 0 ? componentInstanceId : componentInstanceId + "#" + (index + 1);
 
         public void OnComponentInstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            var pad = new LaunchPad
-            {
-                MaxTonnage = (long)MaxTonnage,
-                LaunchFuelId = LaunchFuel,
-            };
-
             if (!parentEntity.TryGetDataBlob<LaunchComplexDB>(out var db))
             {
-                db = new LaunchComplexDB(componentInstance.UniqueID, pad);
+                db = new LaunchComplexDB();
                 parentEntity.SetDataBlob(db);
             }
-            else
+
+            for (int i = 0; i < Math.Max(1, PadCount); i++)
             {
-                db.Pads[componentInstance.UniqueID] = pad;
+                db.Pads[PadKey(componentInstance.UniqueID, i)] = new LaunchPad
+                {
+                    MaxTonnage = (long)MaxTonnage,
+                    LaunchFuelId = LaunchFuel,
+                };
             }
         }
 
@@ -78,7 +101,8 @@ namespace Pulsar4X.Ships
         {
             if (parentEntity.TryGetDataBlob<LaunchComplexDB>(out var db))
             {
-                db.Pads.Remove(componentInstance.UniqueID);
+                for (int i = 0; i < Math.Max(1, PadCount); i++)
+                    db.Pads.Remove(PadKey(componentInstance.UniqueID, i));
                 if (db.Pads.Count == 0)
                 {
                     parentEntity.RemoveDataBlob<LaunchComplexDB>();
@@ -88,12 +112,13 @@ namespace Pulsar4X.Ships
 
         public string AtbName()
         {
-            return "Launch Complex";
+            return "Ship Launch";
         }
 
         public string AtbDescription()
         {
-            return $"Launch pad capable of launching ships up to {MaxTonnage:N0} kg, burning {LaunchFuel}";
+            string pads = PadCount == 1 ? "1 pad" : PadCount + " pads";
+            return $"{pads} launching ships up to {MaxTonnage:N0} kg into orbit, burning {LaunchFuel}";
         }
     }
 }

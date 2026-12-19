@@ -598,7 +598,7 @@
       "UniqueID": "spaceport",
       "Name": "Spaceport",
       "Formulas": {
-        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. Launch Pads sets the rate and the size; Launch Vehicle sets the payload and the reach. It stores half its size. Assembled in place. It cannot be freighted.",
+        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. The same pads put the colony's finished shipyard hulls into orbit, one ship a pad at a time, burning the design's Launch Fuel. Launch Pads sets the rate and the size; Launch Vehicle sets the payload and the reach. It stores half its size. Assembled in place. It cannot be freighted.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -732,7 +732,7 @@
         },
         {
           "Name": "Launch Pads",
-          "DescriptionFormula": "'How many launch pads, each flying one launch vehicle at a time. Each adds its payload every turnaround, and the port grows by one pad lot.'",
+          "DescriptionFormula": "'How many launch pads, each flying one launch vehicle at a time. Each adds its payload every turnaround, launches one ship at a time, and the port grows by one pad lot.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "40",
@@ -772,6 +772,29 @@
           "Units": "m^3",
           "GuiHint": "None",
           "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 30000, if(PropertyValue('Launch Vehicle') < 2.5, 22500, 15000))"
+        },
+        {
+          "Name": "Ship Launch Mass",
+          "Better": "Higher",
+          "Units": "kg",
+          "DescriptionFormula": "'Heaviest ship a pad can put into low orbit: a finished shipyard hull rides the launch vehicle as its upper stage, twice the vehicle payload. Super-heavy lifter 200 t, heavy lifter 100 t, high-energy 40 t. Every pad launches ships as well as cargo.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Vehicle Payload') * 2000"
+        },
+        {
+          "Name": "Launch Fuel",
+          "DescriptionFormula": "'The propellant the pads burn to lift a ship to orbit.'",
+          "GuiHint": "GuiFuelTypeSelection",
+          "DataDict": {
+            "fuel-storage": "'conventional'"
+          },
+          "PropertyFormula": "UniqueID('rp-1')"
+        },
+        {
+          "Name": "DBargsLaunch",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ship Launch Mass'), PropertyValue('Launch Fuel'), PropertyValue('Launch Pads') * 1.0)",
+          "AttributeType": "Pulsar4X.Ships.LaunchComplexAtb"
         },
         {
           "Name": "Size",

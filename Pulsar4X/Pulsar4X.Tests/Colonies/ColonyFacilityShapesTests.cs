@@ -163,11 +163,11 @@ public class ColonyFacilityShapesTests
         Assert.That(side.TopM, Is.EqualTo(10).Within(1e-9));
         Assert.That(side.BottomM, Is.EqualTo(0));
 
-        var shape = _store.ComponentTemplates["launch-complex"].Shape!;
+        var shape = _store.ComponentTemplates["dedicated-mine"].Shape!;
         var back = ComponentShapeEditorLogic.FromJson(ComponentShapeEditorLogic.ToJson(shape));
-        var bunker = back.Zones.Single(z => z.Id == "control-bunker").Rise!;
-        Assert.That((bunker.Form, bunker.Base, bunker.Top), Is.EqualTo((RiseForm.Hall, -0.2, 0.1)));
-        Assert.That(ComponentShapeEditorLogic.DeepCopy(shape).Zones.Single(z => z.Id == "flame-trench").Rise!.Form, Is.EqualTo(RiseForm.Pit));
+        var pit = back.Zones.Single(z => z.Id == "open-pit").Rise!;
+        Assert.That((pit.Form, pit.Base, pit.Top), Is.EqualTo((RiseForm.Pit, -1.5, 0.0)));
+        Assert.That(ComponentShapeEditorLogic.DeepCopy(shape).Zones.Single(z => z.Id == "open-pit").Rise!.Base, Is.EqualTo(-1.5));
         var mantle = _store.ComponentTemplates["mantle-mine"].Shape!;
         var shaft = mantle.Zones.Single(z => z.Id == "shaft-collar").Rise!;
         foreach (var copy in new[] { ComponentShapeEditorLogic.FromJson(ComponentShapeEditorLogic.ToJson(mantle)), ComponentShapeEditorLogic.DeepCopy(mantle) })

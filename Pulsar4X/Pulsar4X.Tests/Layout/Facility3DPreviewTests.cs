@@ -53,7 +53,7 @@ public class Facility3DPreviewTests
     [TestCase("dedicated-mine")]
     [TestCase("research-lab")]
     [TestCase("thermal-plant")]
-    [TestCase("launch-complex")]
+    [TestCase("spaceport")]
     [TestCase("infrastructure")]
     public void AFacility_BecomesA3DModel_OnItsGround_WithinItsFootprint(string templateId)
     {

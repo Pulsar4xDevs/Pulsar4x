@@ -90,8 +90,6 @@ namespace Pulsar4X.Colonies.Layout
                 return "academy";
             if (names.Contains("GroundSurveyAtb"))
                 return "survey";
-            if (names.Contains("LaunchComplexAtb"))
-                return "launch";
             if (names.Contains("IndustryAtb") || names.Contains("ConstructionAtb"))
                 return "industry";
             if (design.TryGetAttribute<CargoStorageAtb>(out var storage))

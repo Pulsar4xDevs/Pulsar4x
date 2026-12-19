@@ -23,7 +23,6 @@ public class DesignerSliderTemplateTests
         "crew-quarters/Berths",
         "dedicated-mine/Area",
         "grid-battery/Mass",
-        "launch-complex/Max Tonnage",
         "mantle-mine/Area",
         "passenger-hold/Berths",
         "seabed-mine/Area",
