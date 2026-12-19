@@ -50,6 +50,11 @@ namespace Pulsar4X.Client
         private bool plotting;
         private int goodsSourceId = -1;
         private int goodsDestId = -1;
+        // Drop-pod ship orders 1219: Move goods' "Pack in drop pods" box. Picking a destination only drop pods reach ticks it; picking
+        // one that takes unpacked cargo unticks it again, unless the player ticked it by hand.
+        private bool goodsPack;
+        private bool goodsPackByHand;
+        private int goodsPackDestId = -1;
         private int bootSourceId = -1;
         private int bootDestId = -1;
         private readonly Dictionary<string, int> bootCounts = new();
@@ -62,6 +67,7 @@ namespace Pulsar4X.Client
         private string bootSitePick = "";
         private bool bootHideObsolete = true;
         private int loadColonyId = -1;
+        private bool loadPack;
         private int unloadColonyId = -1;
         private WaitIssueKind waitKind = WaitIssueKind.UntilDate;
         private int waitYear;
@@ -2178,17 +2184,90 @@ namespace Pulsar4X.Client
                 return;
             }
             DrawPileAmounts(goodsAmounts, piles);
+
+            // Drop-pod ship orders 1219: the ship (a fleet: its flagship) says which colonies only drop pods reach.
+            var hull = SubjectEntity(galaxy);
+            if(hull == null && selectedFleet?.FlagshipId is int flagship && SubjectSystemId() is { } systemId)
+                hull = galaxy.GetSystem(systemId)?.GetEntity(flagship);
+            bool podsOnly = hull?.GetView<CargoStorageView>()?.DropPodsOnlyColonyIds.Contains(dest.Id) == true;
+            if(goodsPackDestId != dest.Id)
+            {
+                goodsPackDestId = dest.Id;
+                if(podsOnly)
+                    goodsPack = true;
+                else if(!goodsPackByHand)
+                    goodsPack = false;
+            }
+            if(podsOnly)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, CreateTransferWindow.DropPodColour);
+                ImGui.TextWrapped(NameOf(dest) + " has no Spaceport and the shuttles cannot reach it: pack in drop pods so the cargo can be dropped.");
+                ImGui.PopStyleColor();
+            }
+            if(DisplayPackInDropPods(ref goodsPack, goodsAmounts, piles, NameOf(source)))
+                goodsPackByHand = goodsPack;
+
             if(!ImGui.Button("Move goods"))
                 return;
             var items = Chosen(goodsAmounts, piles);
             if(items.Count == 0)
                 return;
             if(orderShip == null)
-                SubmitFleetCommand(new FleetMoveGoodsCommand(commandedId, source.Id, dest.Id, items));
+                SubmitFleetCommand(new FleetMoveGoodsCommand(commandedId, source.Id, dest.Id, items) { PackInDropPods = goodsPack });
             else if(ManualPlot)
-                SubmitFleetCommand(new QueueMoveGoodsCommand(commandedId, source.Id, dest.Id, items));
+                SubmitFleetCommand(new QueueMoveGoodsCommand(commandedId, source.Id, dest.Id, items) { PackInDropPods = goodsPack });
             else
-                SubmitFleetCommand(new MoveGoodsCommand(commandedId, source.Id, dest.Id, items));
+                SubmitFleetCommand(new MoveGoodsCommand(commandedId, source.Id, dest.Id, items) { PackInDropPods = goodsPack });
+        }
+
+        /// <summary>
+        /// Drop-pod ship orders 1219: the "Pack in drop pods" box for a load from the colony <paramref name="sourceName"/>, and, ticked,
+        /// the drop pods and the shell overhead of the chosen piles, as Create Transfer shows them. Returns true when the player clicked it.
+        /// </summary>
+        static bool DisplayPackInDropPods(ref bool pack, Dictionary<int, int> amounts, List<CargoItemView> piles, string sourceName)
+        {
+            bool clicked = ImGui.Checkbox("Pack in drop pods", ref pack);
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip("Pack the goods loaded from " + sourceName + " into expendable drop pods.\n"
+                    + "Packed cargo can be dropped from low orbit one way down onto a colony with no Spaceport (parachutes in air,\n"
+                    + "retro-rockets on low-gravity airless worlds), where it unpacks into the colony's stores.\n"
+                    + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent for its shell, in mass and in hold space.");
+            if(!pack)
+                return clicked;
+
+            var lines = new List<string>();
+            double goodsKg = 0;
+            long pods = 0, shellKg = 0;
+            bool others = false;
+            foreach(var item in piles)
+            {
+                if(!amounts.TryGetValue(item.Id, out var asked) || asked <= 0)
+                    continue;
+                if(!item.CanPack)
+                {
+                    others = true;
+                    continue;
+                }
+                var (_, units) = DropPodPacking.Packed(asked, item.Units, item.MassPerUnitKg);
+                if(units <= 0)
+                    continue;
+                lines.Add($"{Stringify.Quantity(units)} {item.Name}");
+                goodsKg += units * item.MassPerUnitKg;
+                pods += DropPodPacking.Pods(units, item.MassPerUnitKg);
+                shellKg += DropPodPacking.ShellKg(units, item.MassPerUnitKg);
+            }
+            ImGui.PushStyleColor(ImGuiCol.Text, CreateTransferWindow.DropPodColour);
+            if(lines.Count > 0)
+                ImGui.TextWrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
+                    + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass and hold space). "
+                    + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
+            else
+                ImGui.TextWrapped($"Goods loaded from {sourceName} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
+                    + $"+{DropPodPacking.ShellShare * 100:0} per cent for the shells). Set the amounts above.");
+            if(others)
+                ImGui.TextWrapped("Colonists and prefab facilities are drop pods already: they go aboard as they are.");
+            ImGui.PopStyleColor();
+            return clicked;
         }
 
         // Source, destination and crates for one captained ship. The From and To fields are Move goods':
@@ -2866,19 +2945,23 @@ namespace Pulsar4X.Client
                 return;
             }
             DrawPileAmounts(loadAmounts, piles);
+            DisplayPackInDropPods(ref loadPack, loadAmounts, piles, NameOf(source));
             if(!ImGui.Button("Load"))
                 return;
             var items = Chosen(loadAmounts, piles);
             if(items.Count == 0)
                 return;
-            SubmitFleetCommand(new LoadGoodsCommand(shipId, source.Id, items));
+            SubmitFleetCommand(new LoadGoodsCommand(shipId, source.Id, items) { PackInDropPods = loadPack });
         }
 
         private void DisplayUnloadGoods(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int shipId)
         {
             ImGui.TextWrapped("Unload onto a colony in cargo range. Goods that do not fit stay aboard.");
             var ship = SubjectEntity(galaxy);
-            var colonies = OwnedWarehouses(candidates).Where(InCargoRange).ToList();
+            // Drop-pod ship orders 1219: a colony below that only drop pods reach takes cargo packed in drop pods.
+            var dropTo = ship?.GetView<CargoStorageView>()?.DropPodColonyIds ?? Array.Empty<int>();
+            bool Reaches(EntitySnapshot colony) => InCargoRange(colony) || dropTo.Contains(colony.Id);
+            var colonies = OwnedWarehouses(candidates).Where(Reaches).ToList();
             if(colonies.Count == 0)
             {
                 ImGui.Text("No colony in cargo range.");
@@ -2889,7 +2972,7 @@ namespace Pulsar4X.Client
 
             DisplayHelpers.Header("To");
             DisplayTargetTree(candidates,
-                e => OwnedWarehouse(e) && InCargoRange(e),
+                e => OwnedWarehouse(e) && Reaches(e),
                 "unload-to",
                 id => unloadColonyId = id,
                 starTargetsSystem: false,
@@ -3060,6 +3143,8 @@ namespace Pulsar4X.Client
             ImGui.TextWrapped(trade
                 ? "One buy and one sell inside this band."
                 : "One posted haul inside this band. A fleet splits that load across its holds.");
+            if(!trade)
+                ImGui.TextWrapped("The captain packs cargo in drop pods when the destination has no Spaceport and the shuttles cannot reach it.");
 
             bool any = false;
             for(int i = 0; i < colonies.Count; i++)

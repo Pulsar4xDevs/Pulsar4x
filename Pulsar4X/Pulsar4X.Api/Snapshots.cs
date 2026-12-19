@@ -1726,6 +1726,12 @@ public sealed record CargoStorageView(
     /// shuttles that reach): only drop pods, packed cargo among them, can go down.
     /// </summary>
     public IReadOnlyList<int> UnpackedCargoBlockedColonyIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// Drop-pod ship orders 1219: the faction's colonies, anywhere, that unpacked cargo from this store (a ship) cannot go down to even
+    /// from low orbit: no Spaceport there and shuttles that do not reach. Cargo for them must be packed in drop pods. Empty for a colony.
+    /// </summary>
+    public IReadOnlyList<int> DropPodsOnlyColonyIds { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>

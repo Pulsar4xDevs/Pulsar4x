@@ -73,11 +73,14 @@ public sealed class PackedCargo : ICargoable
     }
 
     /// <summary>The packed item <paramref name="store"/> already holds for <paramref name="contents"/>, or null.</summary>
-    public static PackedCargo? In(CargoStorageDB store, ICargoable contents)
+    public static PackedCargo? In(CargoStorageDB store, ICargoable contents) => In(store, contents.ID);
+
+    /// <summary>The packed item <paramref name="store"/> already holds for the goods with id <paramref name="contentsId"/>, or null.</summary>
+    public static PackedCargo? In(CargoStorageDB store, int contentsId)
     {
         if (store.TypeStores.TryGetValue(CoreIds.GeneralStorage, out var general))
             foreach (var item in general.Cargoables.Values)
-                if (item is PackedCargo packed && packed.Contents.ID == contents.ID)
+                if (item is PackedCargo packed && packed.Contents.ID == contentsId)
                     return packed;
         return null;
     }

@@ -116,7 +116,15 @@ public sealed record MoveGoodsCommand(
     int TargetEntityId,
     int SourceId,
     int DestId,
-    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// Cargo drop pods 1219: the load at the source colony packs the goods into expendable drop pods (<see cref="DropPodPacking"/>), so
+    /// they can be dropped onto a colony with no Spaceport and unpack there. Items that cannot be packed (<see cref="CargoItemView.CanPack"/>)
+    /// go as they are. Whole packs only, rounded up within what is there.
+    /// </summary>
+    public bool PackInDropPods { get; init; }
+}
 
 /// <summary>
 /// Multi-faction phase 2: move warehouse piles from the targeted colony to another of the faction's colonies on the
@@ -193,15 +201,34 @@ public sealed record QueueMoveGoodsCommand(
     int TargetEntityId,
     int SourceId,
     int DestId,
-    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// Cargo drop pods 1219: the load at the source colony packs the goods into expendable drop pods (<see cref="DropPodPacking"/>), so
+    /// they can be dropped onto a colony with no Spaceport and unpack there. Items that cannot be packed (<see cref="CargoItemView.CanPack"/>)
+    /// go as they are. Whole packs only, rounded up within what is there.
+    /// </summary>
+    public bool PackInDropPods { get; init; }
+}
 
 /// <summary>Empty chair, in cargo range. Load these piles from the colony. Escrow waits until the action starts.</summary>
 public sealed record LoadGoodsCommand(
     int TargetEntityId,
     int ColonyId,
-    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// Cargo drop pods 1219: the load at the source colony packs the goods into expendable drop pods (<see cref="DropPodPacking"/>), so
+    /// they can be dropped onto a colony with no Spaceport and unpack there. Items that cannot be packed (<see cref="CargoItemView.CanPack"/>)
+    /// go as they are. Whole packs only, rounded up within what is there.
+    /// </summary>
+    public bool PackInDropPods { get; init; }
+}
 
-/// <summary>Empty chair, in cargo range. Unload these piles from the ship onto the colony.</summary>
+/// <summary>
+/// Empty chair, in cargo range. Unload these piles from the ship onto the colony. Cargo drop pods 1219: units of cargo packed in drop
+/// pods (<see cref="CargoItemView.IsPacked"/>) are its goods' units; packed cargo alone can be dropped onto a colony with no Spaceport.
+/// </summary>
 public sealed record UnloadGoodsCommand(
     int TargetEntityId,
     int ColonyId,
@@ -228,7 +255,15 @@ public sealed record FleetMoveGoodsCommand(
     int TargetEntityId,
     int SourceId,
     int DestId,
-    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId)
+{
+    /// <summary>
+    /// Cargo drop pods 1219: the load at the source colony packs the goods into expendable drop pods (<see cref="DropPodPacking"/>), so
+    /// they can be dropped onto a colony with no Spaceport and unpack there. Items that cannot be packed (<see cref="CargoItemView.CanPack"/>)
+    /// go as they are. Whole packs only, rounded up within what is there.
+    /// </summary>
+    public bool PackInDropPods { get; init; }
+}
 
 /// <summary>
 /// Post or replace one cargo row on a colony's market book, and keep the matching policy row
