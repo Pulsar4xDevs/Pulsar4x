@@ -1144,8 +1144,8 @@ namespace Pulsar4X.Ships
                 if (slot == null)
                     break;
                 // A surface, external or straddling slot turns to point out of the armour face it was dropped on; its twin
-                // takes the mirrored turn.
-                if (exposed)
+                // takes the mirrored turn. (Not a panel of a ring at an angle, job mount-roll-thirds-1220: its angle points it.)
+                if (exposed && slot.RadialDeg == null)
                 {
                     var natural = LayoutRules.NaturalFace(input!);
                     var face = LayoutRules.OutwardFace(slot.RectM, design.Layout.ArmorOutlineM);

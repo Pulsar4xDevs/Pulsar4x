@@ -200,7 +200,9 @@ public class SolarRingTests
         design.SetSideMountSlots(Panels(design).Select(p => p.SlotId).ToList(), Data);
         var before = Panels(design);
         double x = before[0].RectM.Centre.X;
+        // As the designer drags and drops it, snapping.
         ShipDesignLayout.MoveSlot(design, before[1].SlotId, ShipDesignLayout.MirrorTwinOf(design.Layout!, before[1].SlotId), x - 0.5, 0);
+        ShipDesignLayout.DropSlot(design, before[1].SlotId, Data, snap: true);
         design.RefreshLayout(Data);
         var moved = Panels(design);
         Assert.That(moved.All(p => Math.Abs(p.RectM.Centre.X - (x - 0.5)) < 1e-6 && p.Pinned), Is.True, "the whole ring moved and is pinned");
@@ -210,5 +212,29 @@ public class SolarRingTests
         Assert.That(sideMounted, Has.Count.EqualTo(3));
         design.SetSideMountSlots(sideMounted, Data);
         AssertRing(design, SpineMounts.RingAngles(3, side: true), side: true, "after the save's mount list");
+    }
+    [Test]
+    public void ASideRing_KeepsThroughAGameSave_AndARelayoutAfterIt()
+    {
+        // Its own game: this edits the faction's stored design, which the other tests clone.
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 503).Game;
+        game.Settings.EnforceSingleThread = true;
+        using var scope = game.EnterScope();
+        var info = game.Factions[game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+        var data = game.StartingGameData;
+        var design = info.ShipDesigns.Values.Single(d => d.Name == "Sanctum Adroit Gunship");
+        design.Components = design.Components.Select(c => c.design.UniqueID == Panel ? (c.design, 3) : c).ToList();
+        design.Recalculate(info);
+        design.GetOrCreateLayout(data);
+        design.SetSideMountSlots(Panels(design).Select(p => p.SlotId).ToList(), data);
+        var ring = Panels(design).Select(p => (p.SlotId, p.RadialDeg, p.SideRing, p.RectM, p.ZM)).OrderBy(p => p.SlotId).ToList();
+        Assert.That(ring.All(p => p.SideRing), Is.True);
+
+        var loaded = Game.Load(Game.Save(game));
+        var loadedDesign = loaded.Factions[loaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>().ShipDesigns[design.UniqueID];
+        var back = loadedDesign.Layout!.Slots.Where(s => s.ComponentDesignId == Panel).Select(p => (p.SlotId, p.RadialDeg, p.SideRing, p.RectM, p.ZM)).OrderBy(p => p.SlotId).ToList();
+        Assert.That(back, Is.EqualTo(ring), "the saved layout keeps the ring");
+        loadedDesign.Relayout(loaded.StartingGameData);
+        Assert.That(loadedDesign.Layout!.Slots.Where(s => s.ComponentDesignId == Panel).All(p => p.SideRing && p.OnSpine), Is.True, "Auto-Layout after loading keeps the side ring");
     }
 }
