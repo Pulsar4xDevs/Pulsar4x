@@ -95,7 +95,7 @@ namespace Pulsar4X.Client
         MapLight? _light;
         ShipModelRenderer? _model3D;
         double _blend3D;
-        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView.ThrottleFraction), a plume from each nozzle, as long
+        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView or NewtonSimpleMoveView.ThrottleFraction), a plume from each nozzle, as long
         // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
         // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
         double _throttle;
@@ -278,7 +278,7 @@ namespace Pulsar4X.Client
                 var mesh = lengthPx >= MapLod.ShipFineMinPx
                     ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
                     : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
-                mesh = WithShuttles(mesh, model.ShuttleBays);
+                mesh = WithShuttles(mesh, model);
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
@@ -393,49 +393,62 @@ namespace Pulsar4X.Client
             return plumed;
         }
 
-        // The model's mesh with the shuttles out of their bays now, or the mesh itself when none are out (or it moves no cargo).
-        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, IReadOnlyList<ShuttleBay> bays)
+        // The model's mesh with the shuttles out now, or the mesh itself when none are out (or it moves no cargo): its own shuttles
+        // out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its docking points for the
+        // colony's share (cargo lifted off Earth: only the Spaceport flies it).
+        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model)
         {
-            if (_shuttles is not { } view || _shuttlePartner == null || bays.Count == 0 || !(view.OwnRateKgPerSec > 0))
+            if (_shuttles is not { } view || _shuttlePartner == null)
+                return mesh;
+            var bays = model.ShuttleBays;
+            bool lands = view.PartnerPositionId != view.PartnerId;
+            bool own = bays.Count > 0 && view.OwnRateKgPerSec > 0;
+            double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
+            bool visitors = lands && partnerRate > 0;
+            if (!own && !visitors)
                 return mesh;
             var now = _clock?.Invoke();
             double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
-            double totalBay = 0;
-            foreach (var bay in bays)
-                totalBay += bay.VolumeM3;
+            var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
+            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
+            // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
+            double ProgressFor(int count) => measured
+                ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
             // The other end in the ship's frame (+X nose, +Y port).
             var offset = _shuttlePartner.AbsolutePosition - WorldPosition_m;
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
-            bool lands = view.PartnerPositionId != view.PartnerId;
-            // A partner ship: its docking points (cargo hatch, fuel tank) in this ship's frame.
-            IReadOnlyList<DockingPoint> dock = Array.Empty<DockingPoint>();
-            double relativeHeading = 0;
-            if (!lands && _partnerDock?.Invoke() is { Model: { } partnerModel, Heading: var partnerHeading })
-            {
-                dock = partnerModel.DockingPoints;
-                relativeHeading = (partnerHeading ?? _lastHeading) - _lastHeading;
-            }
             var b = new ModelMeshBuilder();
             b.Add(mesh);
             int added = 0;
-            foreach (var bay in bays)
+            if (own)
             {
-                int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
-                if (count == 0)
-                    continue;
-                int trips = CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec);
-                double progress;
-                if (CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg) is { } p)
-                    progress = p;
-                else
+                // A partner ship: its docking points (cargo hatch, fuel tank) in this ship's frame.
+                IReadOnlyList<DockingPoint> dock = Array.Empty<DockingPoint>();
+                double relativeHeading = 0;
+                if (!lands && _partnerDock?.Invoke() is { Model: { } partnerModel, Heading: var partnerHeading })
                 {
-                    // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
-                    progress = CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
-                    trips = 1;
+                    dock = partnerModel.DockingPoints;
+                    relativeHeading = (partnerHeading ?? _lastHeading) - _lastHeading;
                 }
-                var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
-                added += CargoShuttle.AddFleet(b, bay, progress, count, trips, target, lands);
+                double totalBay = 0;
+                foreach (var bay in bays)
+                    totalBay += bay.VolumeM3;
+                foreach (var bay in bays)
+                {
+                    int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
+                    if (count == 0)
+                        continue;
+                    var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, target, lands);
+                }
+            }
+            if (visitors)
+            {
+                int count = CargoShuttle.VisitorCount(partnerRate);
+                double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
+                added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
+                    view.PartnerRadiusM, halfWidth);
             }
             return added > 0 ? b.ToMesh() : mesh;
         }

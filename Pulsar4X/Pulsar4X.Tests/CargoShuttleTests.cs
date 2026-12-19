@@ -239,6 +239,101 @@ public class CargoShuttleTests
         Assert.That(ShipMapModels.Of(noBay, data)?.ShuttleBays ?? Array.Empty<ShuttleBay>(), Is.Empty);
     }
 
+    /// <summary>
+    /// Zoomed shuttles 1220 (Jon's Luna run): a Move Goods load at a home colony on a world only a Spaceport lifts off (Earth). The
+    /// ship's own shuttles cannot climb to orbit, so its own rate is 0 and the colony's Spaceport flies the whole load; the view
+    /// says so (own 0, the colony's share above it, down to the planet), so the map draws the Spaceport's shuttles visiting the
+    /// ship rather than nothing.
+    /// </summary>
+    [Test]
+    public void Snapshot_MoveGoodsLoad_FromASpaceportOnlyWorld_ShowsTheColonysShare()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var colony = kit.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == kit.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == kit.Planet);
+        var withBay = kit.Info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
+            && d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()));
+        kit.ShipDesign = withBay;
+        var freighter = kit.Ship(kit.Faction, "Move Goods Test");
+        var leg = SurfaceLaunch.LegOf(colony, freighter);
+        TestContext.Out.WriteLine($"leg {leg}; colony rate {colony.GetDataBlob<CargoStorageDB>().TransferRate} range {colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps}; "
+            + $"ship range {freighter.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps}");
+        Assert.That(leg.Surface, Is.EqualTo(colony), "the colony stands on the planet the ship orbits");
+        Assert.That(leg.NeedsSpaceport, Is.True, "only a Spaceport lifts off the home world");
+
+        var store = colony.GetDataBlob<CargoStorageDB>();
+        var item = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value >= 200)
+                .Select(kv => t.Cargoables[kv.Key]))
+            .First(c => c is not SpeciesCargo && !DropPods.IsDropPod(c) && c.MassPerUnit > 0
+                && CargoMath.GetFreeUnitSpace(freighter.GetDataBlob<CargoStorageDB>(), c) >= 100);
+        var (shipOrder, colonyOrder) = CargoTransferOrder.CreateLoadPair(kit.Faction.Id, freighter, colony,
+            new List<(ICargoable, long)> { (item, 100) });
+        Assert.That(shipOrder.IsValidCommand(kit.Game), Is.True);
+        shipOrder.Execute(freighter.StarSysDateTime);
+        Assert.That(kit.Game.OrderHandler.HandleOrder(colonyOrder), Is.True);
+
+        var view = new GameProjector(kit.Game).ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>();
+        Assert.That(view, Is.Not.Null, "loading by shuttle: a shuttle view, not a drop pod one");
+        TestContext.Out.WriteLine(view!.ToString());
+        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(0), "the ship's own shuttles cannot lift off this world");
+        Assert.That(view.RateKgPerSec, Is.GreaterThan(0), "the Spaceport lifts the load");
+        Assert.That(view.PartnerId, Is.EqualTo(colony.Id));
+        Assert.That(view.PartnerPositionId, Is.EqualTo(kit.Planet.Id), "the Spaceport's shuttles come up from the planet");
+        Assert.That(CargoShuttle.VisitorCount(view.RateKgPerSec - view.OwnRateKgPerSec), Is.GreaterThan(0), "so the map flies them");
+    }
+
+    /// <summary>
+    /// Zoomed shuttles 1220: a colony Spaceport's shuttles visiting a ship come in from the planet's side, stop at the ship's docking
+    /// point (a fuel tank for fuel, else a cargo hatch; beside the hull when it has none) and go back.
+    /// </summary>
+    [Test]
+    public void Visitors_FlyFromThePlanet_ToTheShipsDockingPoint_AndBack()
+    {
+        var far = (X: 0.0, Y: -1000.0, Z: 0.0);
+        var dock = (X: 2.0, Y: -6.0, Z: 0.0);
+        var (start, _) = CargoShuttle.VisitorPose(0, far, dock);
+        Assert.That(start.Y, Is.EqualTo(far.Y).Within(1e-9), "a round trip starts at the planet end");
+        var (stopped, _) = CargoShuttle.VisitorPose(0.5, far, dock);
+        Assert.That(stopped, Is.EqualTo(dock), "half way it is stopped at the dock");
+        var (back, heading) = CargoShuttle.VisitorPose(0.99, far, dock);
+        Assert.That(back.Y, Is.LessThan(-900), "and goes back");
+        Assert.That(heading.Y, Is.LessThan(0), "nose toward the planet");
+
+        var points = new List<DockingPoint>
+        {
+            new(5, 4, 0, 1, false), new(5, -4, 0, -1, false), new(-10, -4, 0, -1, true),
+        };
+        // One shuttle half way through its only trip: docked. The planet is to starboard (-Y), 1000 km off.
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, points, fuel: true, progress: 0.5, count: 1, trips: 1, 0, -1e6, 6e5, 5), Is.EqualTo(1));
+        var mesh = b.ToMesh();
+        var (cx, cy) = Centre(mesh);
+        Assert.That(cx, Is.EqualTo(-10).Within(CargoShuttle.VisitorLengthM), "fuel: at the fuel tank");
+        Assert.That(cy, Is.EqualTo(-4 - CargoShuttle.VisitorLengthM / 2).Within(CargoShuttle.VisitorLengthM), "outside it");
+
+        b = new ModelMeshBuilder();
+        CargoShuttle.AddVisitors(b, Array.Empty<DockingPoint>(), fuel: false, progress: 0.5, count: 1, trips: 1, 0, -1e6, 6e5, 5);
+        (cx, cy) = Centre(b.ToMesh());
+        Assert.That(cy, Is.LessThan(-5), "no docking point: beside the hull on the planet's side");
+
+        Assert.That(CargoShuttle.AddVisitors(new ModelMeshBuilder(), points, false, progress: 1, count: 3, trips: 2, 0, -1e6, 6e5, 5),
+            Is.EqualTo(0), "the transfer done: all home");
+        Assert.That(CargoShuttle.VisitorCount(0), Is.EqualTo(0));
+        Assert.That(CargoShuttle.VisitorCount(55), Is.EqualTo(CargoShuttle.MaxShuttles));
+    }
+
+    static (double X, double Y) Centre(Mesh3D mesh)
+    {
+        double x = 0, y = 0;
+        int n = mesh.Points.Length / 3;
+        for (int i = 0; i < n; i++)
+        {
+            x += mesh.Points[3 * i];
+            y += mesh.Points[3 * i + 1];
+        }
+        return (x / n, y / n);
+    }
+
     static void Start(Entity ship, Entity colony, ICargoable item)
     {
         var data = new CargoTransferDataDB(ship, colony, new List<(ICargoable, long)> { (item, 100) });

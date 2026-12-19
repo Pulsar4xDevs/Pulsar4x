@@ -284,6 +284,75 @@ namespace Pulsar4X.Client.Rendering
             return best;
         }
 
+        /// <summary>Length of a colony Spaceport's shuttle visiting a ship (m): it has no bay on the map to size it by.</summary>
+        public const double VisitorLengthM = 6;
+
+        /// <summary>
+        /// Shuttles a colony's Spaceport flies up to a ship for its share of a transfer (kg/s, <paramref name="partnerRateKgS"/>): by
+        /// the rate, one per <see cref="RatePerShuttleKgS"/>, 1 to <see cref="MaxShuttles"/>; 0 with no rate.
+        /// </summary>
+        public static int VisitorCount(double partnerRateKgS) => Count(partnerRateKgS, MaxShuttles * BayM3PerShuttle);
+
+        /// <summary>
+        /// A visiting shuttle's place and heading (unit) at <paramref name="phase"/> of a round trip from <paramref name="far"/> (on the
+        /// way to the planet) to <paramref name="dock"/> (beside the ship) and back, ship frame: in, stopped at the dock while it
+        /// unloads, out again. Always visible (the planet end is far off screen).
+        /// </summary>
+        public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Heading) VisitorPose(double phase,
+            (double X, double Y, double Z) far, (double X, double Y, double Z) dock)
+        {
+            var inbound = Unit(Sub(dock, far), (1, 0, 0));
+            var outbound = (-inbound.X, -inbound.Y, -inbound.Z);
+            phase -= Math.Floor(phase);
+            if (phase < Arrive)
+                return (Lerp(far, dock, Smooth(phase / Arrive)), inbound);
+            if (phase < Leave)
+            {
+                double t = (phase - Arrive) / (Leave - Arrive);
+                return (dock, Turn(inbound, outbound, Math.Max(0, (t - 0.5) / 0.5)));
+            }
+            return (Lerp(dock, far, Smooth((phase - Leave) / (1 - Leave))), outbound);
+        }
+
+        /// <summary>
+        /// Adds the shuttles a colony's Spaceport flies to this ship at transfer <paramref name="progress"/> to <paramref name="b"/>:
+        /// <paramref name="count"/> of them, each flying <paramref name="trips"/> round trips (<see cref="Phase"/>) between the planet,
+        /// (<paramref name="offsetX"/>, <paramref name="offsetY"/>) away in the ship's frame with radius <paramref name="planetRadiusM"/>,
+        /// and this ship's docking points (<paramref name="points"/>: cargo hatches, or fuel tanks for <paramref name="fuel"/>; any
+        /// kind when it has none of that kind), taken in turn; with no docking point, beside the hull on the planet's side,
+        /// <paramref name="hullHalfWidthM"/> out. Returns how many were added.
+        /// </summary>
+        public static int AddVisitors(ModelMeshBuilder b, IReadOnlyList<DockingPoint> points, bool fuel, double progress, int count,
+            int trips, double offsetX, double offsetY, double planetRadiusM, double hullHalfWidthM)
+        {
+            double length = VisitorLengthM;
+            var docks = new List<(double X, double Y, double Z)>();
+            bool any = !points.Any(p => p.Fuel == fuel);
+            foreach (var p in points)
+                if (any || p.Fuel == fuel)
+                    docks.Add((p.X, p.Y + p.Side * length / 2, p.Z));
+            if (docks.Count == 0)
+                docks.Add((0, (offsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
+            int added = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (Phase(progress, i, count, trips) is not { } phase)
+                    continue;
+                var dock = docks[i % docks.Count];
+                double dx = offsetX - dock.X, dy = offsetY - dock.Y;
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                double reach = dist - planetRadiusM - length;
+                // The far end: on the line to the planet, short of its surface; with the planet too near, off the docking side.
+                var far = dist > 0 && reach > 4 * length
+                    ? (dock.X + dx / dist * reach, dock.Y + dy / dist * reach, dock.Z)
+                    : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
+                var (at, heading) = VisitorPose(phase, far, dock);
+                b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                added++;
+            }
+            return added;
+        }
+
         static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 
         static (double X, double Y, double Z) Lerp((double X, double Y, double Z) a, (double X, double Y, double Z) b, double t)

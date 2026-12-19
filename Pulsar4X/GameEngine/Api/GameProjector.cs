@@ -836,14 +836,20 @@ namespace Pulsar4X.Engine.Api
         }
 
         private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n, Entity entity)
-            => new(n.SOIParent?.Id,
+        {
+            bool burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime);
+            bool thrust = entity.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var thrustAbility) && thrustAbility.ThrustInNewtons > 0;
+            return new(n.SOIParent?.Id,
                    n.SOIParent?.GetSOI_m() ?? 0,
                    ToOrbitView(n.CurrentTrajectory, n.SOIParent?.Id))
             {
                 BurnDeltaVMps = ToVec3(NewtonSimpleBurnNow(n, entity.StarSysDateTime)),
                 BurnStartsAt = n.ActionOnDateTime,
+                Burning = burning,
+                ThrottleFraction = thrust && burning ? 1 : 0,
             };
 
+        }
         /// <summary>
         /// Which way a simple (orbit-to-orbit) burn thrusts now, for the map's ship heading: the velocity change from the start
         /// trajectory to the target one at the burn's node, kept in the ship's radial/along-track frame and turned to where the

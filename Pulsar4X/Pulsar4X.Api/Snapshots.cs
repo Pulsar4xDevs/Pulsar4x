@@ -429,6 +429,14 @@ public sealed record NewtonSimpleMoveView(
 
     /// <summary>When the burn's engines light (game time). View data only.</summary>
     public DateTime BurnStartsAt { get; init; }
+
+    /// <summary>The manoeuvre's burn is running now (its time has come, not complete or failed): the map draws the plume only
+    /// then. View data only.</summary>
+    public bool Burning { get; init; }
+
+    /// <summary>How hard the engines are firing now, as a share of full thrust: 1 while <see cref="Burning"/> (the burn takes
+    /// the engines' full fuel rate), else 0. The map scales the engine plumes by it. View data only.</summary>
+    public double ThrottleFraction { get; init; }
 }
 
 /// <summary>Marks an in-flight projectile (missile).</summary>
