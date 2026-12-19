@@ -145,6 +145,8 @@ namespace Pulsar4X.Client.Rendering
                     (r, g, bl) = (hr, hg, hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
+                else if (RefuelHose.IsRefuel(part))
+                    (r, g, bl) = RefuelHose.Colour(part);
                 else if (DropPodCapsule.IsPod(part))
                     (r, g, bl) = DropPodCapsule.Colour(part);
                 else
