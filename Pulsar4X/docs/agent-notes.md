@@ -414,3 +414,11 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### Passengers draw life support: the Warp Tech Freighter cannot carry a full load, and the designer does not count them
 
 2026-12-20, job rebalance-passenger-quarters. Passengers in a ship's passenger store now book 1 kW each x the life-support factor into the must-run demand (`ShipCrew.RefreshLifeSupport`, `ShipCrew.PassengersAboard`). The warp-tech-start Freighter (`default-ship-design-freighter`) has a 49 kW reactor for about 25 crew; with its Passenger Quarters 100 full it needs about 125 kW, so life support fails and `WarpMath.PriceCruise` has no output left for the bubble. The ship designer's life-support row and `WarpMath.DesignWarpWarnings` count crew capacity only (`ShipDesignWindow` `_lifeSupportCapacity = crewTotals.PeopleCapacity`), so a design shows no warning. Needs a choice: a bigger Freighter plant, fewer berths on it, and/or passenger berths in the designer's life-support total.
+
+### A ship with no shuttlebay shows no Spaceport shuttles
+
+2026-12-20, job fix-spaceport-shuttle-travel. `CargoShuttles.ViewOf` (GameEngine/Storage/CargoShuttles.cs) returns null unless the ship itself has a `CargoTransferAtb` bay, so a ship with no shuttlebay that a colony Spaceport loads or refuels gets no `CargoShuttleView` and the map draws none of the Spaceport's visiting shuttles. Showing them would mean a view for any ship in a transfer with a colony (behaviour choice); left as it is.
+
+### Spaceport shuttles aim at the planet orthographically under the tilted perspective view
+
+2026-12-20, job fix-spaceport-shuttle-travel. Shuttles are added to the ship's model mesh, which `ShipModelRenderer.Build` draws orthographically round the ship's centre, while the planet is drawn with the tilted perspective (`Camera.ViewCoordinateV2_m`). When both the ship's model and the planet are on screen under a tilt, the shuttles' far end (the planet's surface on the line to it) may not sit on the drawn planet. Zoomed in on the ship (the usual case) the far end is just off screen and this does not show.

@@ -278,7 +278,9 @@ namespace Pulsar4X.Client
                 var mesh = lengthPx >= MapLod.ShipFineMinPx
                     ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
                     : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
-                mesh = WithShuttles(mesh, model);
+                var size = camera.ViewPortSize;
+                mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
+                    camera.TiltRad, size.X, size.Y));
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
@@ -395,8 +397,9 @@ namespace Pulsar4X.Client
 
         // The model's mesh with the shuttles out now, or the mesh itself when none are out (or it moves no cargo): its own shuttles
         // out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its docking points for the
-        // colony's share (cargo lifted off Earth: only the Spaceport flies it).
-        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model)
+        // colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far end off screen (the
+        // planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
+        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
         {
             if (_shuttles is not { } view || _shuttlePartner == null)
                 return mesh;
@@ -439,7 +442,7 @@ namespace Pulsar4X.Client
                     int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
                     if (count == 0)
                         continue;
-                    var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
+                    var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
                     added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, target, lands);
                 }
             }
@@ -448,7 +451,7 @@ namespace Pulsar4X.Client
                 int count = CargoShuttle.VisitorCount(partnerRate);
                 double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
                 added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
-                    view.PartnerRadiusM, halfWidth);
+                    view.PartnerRadiusM, halfWidth, screen);
             }
             return added > 0 ? b.ToMesh() : mesh;
         }

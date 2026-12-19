@@ -322,6 +322,114 @@ public class CargoShuttleTests
         Assert.That(CargoShuttle.VisitorCount(55), Is.EqualTo(CargoShuttle.MaxShuttles));
     }
 
+    // Shuttle travel 1220: a ship in a 400 km orbit round Earth, the planet straight to starboard (-Y); the camera on the ship,
+    // 1 px a metre (a 100 m ship is 100 px long), nose to screen right, top-down, in a 1920 x 1080 window.
+    const double EarthRadiusM = 6.371e6, EarthCentreM = EarthRadiusM + 4e5;
+    static readonly CargoShuttle.ScreenFrame OnTheShip = new(960, 540, 0, 1, 0, 1920, 1080);
+
+    // A single visiting shuttle's middle (ship frame) at progress (its only trip's phase), no docking point (it stops 11 m to starboard).
+    static (double X, double Y) Visitor(double progress, CargoShuttle.ScreenFrame? screen)
+    {
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, Array.Empty<DockingPoint>(), false, progress, 1, 1, 0, -EarthCentreM, EarthRadiusM, 5, screen),
+            Is.EqualTo(1));
+        return Centre(b.ToMesh());
+    }
+
+    static (double X, double Y) OnScreen(CargoShuttle.ScreenFrame f, (double X, double Y) p)
+        => (f.CentreX + (p.X * Math.Cos(f.Heading) - p.Y * Math.Sin(f.Heading)) * f.Ppm,
+            f.CentreY - (p.X * Math.Sin(f.Heading) + p.Y * Math.Cos(f.Heading)) * Math.Cos(f.Tilt) * f.Ppm);
+
+    static bool Seen(CargoShuttle.ScreenFrame f, (double X, double Y) p)
+    {
+        var (sx, sy) = OnScreen(f, p);
+        return sx >= 0 && sx <= f.WidthPx && sy >= 0 && sy <= f.HeightPx;
+    }
+
+    [Test]
+    public void MetresToLeave_IsTheDistanceToTheWindowsEdgePlusTheMargin()
+    {
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 2, 0, 1000, 500, 10), Is.EqualTo(455).Within(1e-9), "right: (1010 - 100) / 2");
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 0, -1, 1000, 500, 10), Is.EqualTo(110).Within(1e-9), "up");
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 1, 1, 1000, 500, 0), Is.EqualTo(400).Within(1e-9), "the nearer edge");
+        Assert.That(CargoShuttle.MetresToLeave(2000, 100, 1, 0, 1000, 500, 0), Is.EqualTo(0), "already out that way");
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 0, 0, 1000, 500, 0), Is.EqualTo(double.PositiveInfinity), "no motion on screen");
+    }
+
+    /// <summary>
+    /// Shuttle travel 1220 (Jon's playtest: the Earth Spaceport's shuttles popped in at the ship and vanished). Zoomed in on the ship
+    /// the planet is 400 km off screen; the far end comes in to just off the screen's edge on the planet's side, so a shuttle comes in
+    /// from off screen, stops at the ship and flies back out, on screen most of the trip and never jumping. Without the view it still
+    /// starts at the planet's surface, 400 km off, and is on screen only for a sliver of the trip.
+    /// </summary>
+    [Test]
+    public void Visitors_ZoomedInOnTheShip_FlyInFromOffScreenOnThePlanetsSide()
+    {
+        var f = OnTheShip;
+        var start = Visitor(0, f);
+        var (sx, sy) = OnScreen(f, start);
+        Assert.That(sy, Is.GreaterThan(f.HeightPx + CargoShuttle.VisitorLengthM / 2 * f.Ppm), "starts wholly off screen below (starboard)");
+        Assert.That(sy, Is.LessThan(f.HeightPx + 3 * CargoShuttle.VisitorLengthM * f.Ppm), "just off it, not 400 km away");
+        Assert.That(sx, Is.EqualTo(f.CentreX).Within(CargoShuttle.VisitorLengthM), "on the line to the planet");
+        Assert.That(OnScreen(f, Visitor(0.9999, f)).Y, Is.GreaterThan(f.HeightPx), "and ends the trip off screen there");
+        var docked = Visitor(0.5, f);
+        Assert.That(docked.Y, Is.EqualTo(-11).Within(CargoShuttle.VisitorLengthM), "stopped beside the hull half way");
+
+        int seen = 0, seenUnclamped = 0, steps = 2000;
+        double reach = Math.Abs(start.Y - docked.Y), biggest = 0;
+        var last = start;
+        for (int i = 0; i <= steps; i++)
+        {
+            double phase = i / (double)steps * 0.9999;
+            var p = Visitor(phase, f);
+            if (Seen(f, p))
+                seen++;
+            if (Seen(f, Visitor(phase, null)))
+                seenUnclamped++;
+            biggest = Math.Max(biggest, Math.Abs(p.Y - last.Y));
+            last = p;
+        }
+        Assert.That(seen, Is.GreaterThan(0.7 * steps), "on screen most of the round trip");
+        Assert.That(seenUnclamped, Is.LessThan(0.3 * steps), "the old way (planet's surface as the far end): seen a sliver at the dock");
+        Assert.That(biggest, Is.LessThan(0.01 * reach), "flies smoothly (no jump)");
+    }
+
+    [Test]
+    public void Visitors_PlanetOnScreen_FlyFromItsSurface()
+    {
+        // Zoomed out: 10 km a pixel, the planet's near side well on screen.
+        var f = OnTheShip with { Ppm = 1e-4 };
+        var start = Visitor(0, f);
+        Assert.That(start.Y, Is.EqualTo(-(EarthCentreM - EarthRadiusM - CargoShuttle.VisitorLengthM)).Within(CargoShuttle.VisitorLengthM),
+            "from the planet's surface, a shuttle length up");
+        Assert.That(Visitor(0, null).Y, Is.EqualTo(start.Y).Within(1e-6), "as without the view");
+    }
+
+    [Test]
+    public void Visitors_Tilted_StillComeInFromJustOffScreen()
+    {
+        var f = OnTheShip with { Tilt = 55 * Math.PI / 180, Heading = 0.4 };
+        var (sx, sy) = OnScreen(f, Visitor(0, f));
+        bool off = sx < 0 || sx > f.WidthPx || sy < 0 || sy > f.HeightPx;
+        Assert.That(off, Is.True, $"starts off screen ({sx:0}, {sy:0})");
+        Assert.That(Math.Max(Math.Max(-sx, sx - f.WidthPx), Math.Max(-sy, sy - f.HeightPx)), Is.LessThan(3 * CargoShuttle.VisitorLengthM),
+            "just off it");
+    }
+
+    [Test]
+    public void Target_PartnerOffScreen_IsJustOffScreenOnItsSide()
+    {
+        double len = CargoShuttle.LengthM(Bay.VolumeM3);
+        var f = OnTheShip;
+        var t = CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM, f);
+        Assert.That(t.X, Is.EqualTo(Bay.X).Within(1e-9));
+        Assert.That(-t.Y, Is.EqualTo(540 + len * f.Ppm).Within(1e-6), "the screen's bottom edge, a shuttle length past it");
+        var zoomedOut = CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM, f with { Ppm = 1e-4 });
+        Assert.That(zoomedOut, Is.EqualTo(CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM)), "the planet on screen: at it");
+        var near = CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM, f with { Ppm = 100 });
+        Assert.That(-near.Y, Is.EqualTo(Bay.DoorY + 4 * len).Within(1e-9), "never nearer than beside the ship");
+    }
+
     static (double X, double Y) Centre(Mesh3D mesh)
     {
         double x = 0, y = 0;
