@@ -156,7 +156,7 @@ public class TutorialEarlyTechTests
             Is.False, "no shuttle bay");
         var design = _player.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
         Assert.That(design.Components.Select(c => c.design.UniqueID),
-            Has.No.Member("default-design-cargo-hold-1t").And.No.Member("default-design-shuttlebay-light-2"));
+            Has.No.Member("default-design-cargo-hold-1t").And.No.Member("default-design-shuttlebay-light-1"));
 
         var officers = _player.GetDataBlob<FactionInfoDB>().Commanders
             .Where(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy).ToList();

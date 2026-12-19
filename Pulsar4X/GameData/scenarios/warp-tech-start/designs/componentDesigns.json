@@ -190,11 +190,11 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-shuttlebay-light-2",
-      "Name": "Shuttlebay 2 Light",
+      "UniqueId": "default-design-shuttlebay-light-1",
+      "Name": "Shuttlebay 1 Light",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
-        { "Key": "Shuttle Count", "Value": 2 },
+        { "Key": "Shuttle Count", "Value": 1 },
         { "Key": "Shuttle Class", "Value": 1 }
       ]
     }

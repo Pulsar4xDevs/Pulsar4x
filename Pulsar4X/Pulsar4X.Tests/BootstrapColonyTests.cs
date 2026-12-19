@@ -1617,7 +1617,7 @@ public class BootstrapColonyTests
             "default-design-fuel-tank-1500",
             "default-design-shuttlebay",
             "default-design-shuttlebay-standard-4", // the Colony Ship's bay (shuttlebay rework 1219)
-            "default-design-shuttlebay-light-2", // the Starships' and the Courier's
+            "default-design-shuttlebay-light-1", // the Starships' and the Courier's
             "default-design-cargo-hold-5t",
             "default-design-passenger-hold",
             "default-design-crew-quarters-1",

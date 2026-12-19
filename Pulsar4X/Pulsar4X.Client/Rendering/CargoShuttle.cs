@@ -59,7 +59,7 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>
         /// Shuttlebay rework 1219: the most shuttles drawn from one bay (a big bay's shuttles take turns): one per door column and deck of
-        /// the stock bays (6 Standard: 2 columns x 2 decks x 2 rows = 6, 4 Standard 4, 2 Light 2), at most this many.
+        /// the stock bays (6 Standard: 2 columns x 2 decks x 2 rows = 6, 4 Standard 4, 1 Light 1), at most this many.
         /// </summary>
         public const int MaxDrawnPerBay = 12;
 

@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
+using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Modding;
@@ -15,7 +16,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Shuttlebay rework 1219, stock designs (Jon's decision): Freighter and Tanker carry 6 Standard shuttles, the Colony Ship 4 Standard,
-/// both Starships and the Cargo Courier 2 Light; their crew fits their bunks, and their delta-v is measured (dry mass and the
+/// both Starships and the Cargo Courier 1 Light (19 Dec playtest: the smallest stock bay carries a single shuttle); their crew fits their bunks, and their delta-v is measured (dry mass and the
 /// rocket equation on full tanks, as the ship designer shows it).
 /// </summary>
 [TestFixture]
@@ -69,8 +70,8 @@ public class ShuttlebayStockDesignTests
     [TestCase(WarpTech, "default-ship-design-freighter", "default-design-shuttlebay", 6, 16.667)]
     [TestCase(WarpTech, "default-ship-design-tanker", "default-design-shuttlebay", 6, 16.667)]
     [TestCase(WarpTech, "default-ship-design-colony-ship", "default-design-shuttlebay-standard-4", 4, 11.111)]
-    [TestCase(WarpTech, "default-ship-design-starship", "default-design-shuttlebay-light-2", 2, 1.667)]
-    [TestCase(WarpTech, "default-ship-design-courier", "default-design-shuttlebay-light-2", 2, 1.667)]
+    [TestCase(WarpTech, "default-ship-design-starship", "default-design-shuttlebay-light-1", 1, 0.833)]
+    [TestCase(WarpTech, "default-ship-design-courier", "default-design-shuttlebay-light-1", 1, 0.833)]
     public void StockShip_CarriesItsShuttlebay_AndItsCrewFits(string scenario, string designId, string bayId, int shuttles, double rate)
     {
         var (_, faction) = Start(scenario);
@@ -99,6 +100,32 @@ public class ShuttlebayStockDesignTests
         if (!info.ShipDesigns.TryGetValue(designId, out var design))
             Assert.Ignore(designId + " is not in this start");
         Assert.That(design.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>()), Is.False);
+    }
+
+    /// <summary>19 Dec 2026 playtest: the smallest stock bay carries a single Light shuttle, and the designer allows one.</summary>
+    [TestCase(WarpTech)]
+    [TestCase(EarlyTech)]
+    public void TheSmallestStockBay_CarriesOneLightShuttle_WithinTheTemplate(string scenario)
+    {
+        var (_, faction) = Start(scenario);
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var bays = info.ComponentDesigns.Values.Where(d => d.TemplateID == "cargo-Shuttlebay").ToList();
+        double Count(ComponentDesign d) => Convert.ToDouble(d.TemplatePropertyValues.First(p => p.propName == "Shuttle Count").propValue);
+        double Class(ComponentDesign d) => Convert.ToDouble(d.TemplatePropertyValues.First(p => p.propName == "Shuttle Class").propValue);
+        var smallest = bays.OrderBy(Count).First();
+        Assert.That(smallest.UniqueID, Is.EqualTo("default-design-shuttlebay-light-1"));
+        Assert.That(smallest.Name, Is.EqualTo("Shuttlebay 1 Light"));
+        Assert.That(Count(smallest), Is.EqualTo(1));
+        Assert.That(Class(smallest), Is.EqualTo(1), "Light");
+        Assert.That(bays.Any(d => d.UniqueID == "default-design-shuttlebay-light-2"), Is.False, "the old two-shuttle id is gone");
+
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates["cargo-Shuttlebay"], info.Data, faction.GetDataBlob<FactionTechDB>(), "bay-check");
+        var count = designer.ComponentDesignProperties["Shuttle Count"];
+        count.SetMin(); count.SetMax();
+        Assert.That(count.MinValue, Is.LessThanOrEqualTo(1));
+        Assert.That(count.MaxValue, Is.GreaterThanOrEqualTo(1));
+        count.SetValueFromInput(1);
+        Assert.That(count.Value, Is.EqualTo(1), "the designer keeps one shuttle");
     }
 
     [Test]
