@@ -979,6 +979,19 @@ public sealed record ColonyNeedsView : IComponentView
     /// <summary>Industry, mining and research multiplier (0.9 below 20, 1.05 above 80).</summary>
     public double OutputFactor { get; init; } = 1;
 
+    // ---- Per-person rates (from the ColonyNeeds constants and the spice setting), for the Workforce tab. ----
+    /// <summary>Every species here has colony cost 0: the world feeds and waters its people, so food and water use is 0.</summary>
+    public bool SelfSupplied { get; init; }
+    /// <summary>Food and water a person eats and drinks a day off a self-supplied world, kg.</summary>
+    public double FoodPerPersonPerDay { get; init; }
+    public double WaterPerPersonPerDay { get; init; }
+    /// <summary>Monthly wants per 1,000 people, kg.</summary>
+    public double ConsumerGoodsPer1000PerMonth { get; init; }
+    public double MedicalPer1000PerMonth { get; init; }
+    public double LuxuryPer1000PerMonth { get; init; }
+    /// <summary>The spice setting, kg per 1,000 people a month; filled whether or not the owner has spice yet.</summary>
+    public double SpicePer1000PerMonth { get; init; }
+
     // ---- Phase 7b: consumer goods, medical supplies and luxuries (kg; monthly wants per 1,000 people). ----
     /// <summary>Average kg a day wanted (monthly want / 30): 2, 1 and 0.5 kg per 1,000 people a month.</summary>
     public double ConsumerGoodsPerDay { get; init; }
