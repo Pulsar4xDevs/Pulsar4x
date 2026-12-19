@@ -1799,7 +1799,7 @@
       "UniqueID": "prefab-power",
       "Name": "Prefab Power Generator",
       "Formulas": {
-        "Description": "A freightable power unit for a new colony's grid: fold-out solar panels, or a fuel cell or RTG once researched, with its cabling and inverter in one crate. Use it to power a farm, mine or factory on a bare colony before a site power plant can be built. Drop pods: dropped from low orbit, it lands one way down on a colony with no Spaceport (parachutes in air, retro-rockets on low-gravity airless worlds); heavier ones come down as several pods. It lands packed and waits in the colony's crates until a Construction Office assembles it. It cannot be lifted off again without a Spaceport.",
+        "Description": "A freightable power unit for a new colony's grid: fold-out solar panels, or a fuel cell or RTG once researched. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
         "Mass": "100 + PropertyValue('Power Output') * 2 + PropertyValue('Power Source Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
