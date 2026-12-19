@@ -172,8 +172,15 @@ namespace Pulsar4X.Colonies
             return f;
         }
 
-        /// <summary>Migration rank multiplier: 1.2 while luxuries are supplied.</summary>
-        public static double MigrationPull(Entity colony) => GoodsMet(colony, LuxuryId) == true ? LuxuryMigrationPull : 1.0;
+        /// <summary>Migration rank multiplier: 1.2 while luxuries are supplied, times the colony's wage pull
+        /// (<see cref="Workforce.WageMigrationPull"/>) when its owner pays wages.</summary>
+        public static double MigrationPull(Entity colony)
+        {
+            double pull = GoodsMet(colony, LuxuryId) == true ? LuxuryMigrationPull : 1.0;
+            if (Pulsar4X.Factions.FactionSpending.PaysWages(colony.Manager?.Game, colony.FactionOwnerID))
+                pull *= Workforce.WageMigrationPull(Workforce.WageLevel(colony));
+            return pull;
+        }
 
         public static void Ensure(Entity colony)
         {
@@ -412,7 +419,13 @@ namespace Pulsar4X.Colonies
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
                 && faction.TryGetDataBlob<FactionInfoDB>(out var fi))
-                parts.Add(fi.Money.GetCurrentFunds() < 0 ? ("Wages unpaid", -15) : ("Wages paid", 5));
+            {
+                bool unpaid = fi.Money.GetCurrentFunds() < 0;
+                parts.Add(unpaid ? ("Wages unpaid", -15) : ("Wages paid", 5));
+                // The colony's wage level, only while wages are paid; none at the baseline 1x.
+                if (!unpaid && wf.WageLevel != 1.0)
+                    parts.Add(($"Wage level {wf.WageLevel * 100:0}%", Workforce.WageSatisfaction(wf.WageLevel)));
+            }
             if (!SelfSupplied(colony) && colony.TryGetDataBlob<ColonyInfoDB>(out var info)
                 && info.Population.Keys.Any(id => MigrationPlanner.Crowded(colony, id, includeLeaving: false) > 0))
                 parts.Add(("Overcrowded", -15));
@@ -421,7 +434,7 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 

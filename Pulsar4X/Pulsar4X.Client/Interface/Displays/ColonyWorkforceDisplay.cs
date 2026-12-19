@@ -196,13 +196,14 @@ namespace Pulsar4X.Client
                 ImGui.EndTable();
             }
 
-            if (view.StaffWagePerDay > 0 || view.StaffWagesPerMonth > 0)
+            if (view.BaseStaffWagePerDay > 0 || view.StaffWagesPerMonth > 0)
             {
                 ImGui.TextUnformatted("Staff wages " + Stringify.Money(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture)
                     + " a month (" + Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture) + " a day each).");
                 string exactWages = Stringify.MoneyExactTip(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture);
                 if (exactWages.Length > 0 && ImGui.IsItemHovered())
                     ImGui.SetTooltip(exactWages + " a month");
+                DrawWageLevel(colonyId, view, uiState);
             }
 
             if (needs != null)
@@ -321,6 +322,61 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>The wage level tooltip: the trade-off either way.</summary>
+        public const string WageLevelTip =
+            "This colony's staff wage, as a share of the standard wage (own staff and commuters alike).\n"
+            + "Higher wages cost more credits, but raise satisfaction and attract migrants.\n"
+            + "Lower wages save credits, but reduce satisfaction, and an unhappy colony loses people.";
+
+        /// <summary>"Wage level 120% ($2.40 a day each)".</summary>
+        public static string WageLevelText(WorkforceView view, CultureInfo? culture = null)
+            => "Wage level " + (view.WageLevel * 100).ToString("0", CultureInfo.InvariantCulture) + "% ("
+                + Stringify.Money(view.StaffWagePerDay, 2, culture) + " a day each)";
+
+        /// <summary>The level one step down or up, clamped to the engine's range (the engine clamps again).</summary>
+        public static double StepWageLevel(double level, int steps)
+            => Math.Clamp(Math.Round(level + steps * WageLevelStep, 1, MidpointRounding.AwayFromZero), MinWageLevel, MaxWageLevel);
+
+        /// <summary>Mirrors the engine's range (Workforce.MinWageLevel / MaxWageLevel / WageLevelStep).</summary>
+        public const double MinWageLevel = 0.0, MaxWageLevel = 3.0, WageLevelStep = 0.1;
+
+        static void DrawWageLevel(int colonyId, WorkforceView view, GlobalUIState uiState)
+        {
+            bool atMin = view.WageLevel <= MinWageLevel;
+            if (atMin)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("-##wage-level"))
+                uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, -1)));
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Lower the wage level by 10%.");
+            if (atMin)
+                ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.TextUnformatted(WageLevelText(view, CultureInfo.CurrentCulture));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(WageLevelTip);
+            ImGui.SameLine();
+            bool atMax = view.WageLevel >= MaxWageLevel;
+            if (atMax)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("+##wage-level"))
+                uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, 1)));
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Raise the wage level by 10%.");
+            if (atMax)
+                ImGui.EndDisabled();
+            ImGui.SameLine();
+            bool standard = view.WageLevel == 1.0;
+            if (standard)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("Standard##wage-level"))
+                uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, 1.0));
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Back to the standard wage (100%).");
+            if (standard)
+                ImGui.EndDisabled();
+        }
+
         static void DrawConsumption(ColonyNeedsView needs, DateTime? now)
         {
             ImGui.Spacing();
@@ -374,7 +430,7 @@ namespace Pulsar4X.Client
                 SummaryRow("Output", FactorText(needs.OutputFactor), "Industry, mining and research multiplier.");
                 SummaryRow("Medical", FactorText(needs.MedicalFactor), "Shortage-death multiplier: 0.5 while medical supplies are met, else 1.");
                 SummaryRow("Goods growth", FactorText(needs.GoodsGrowthFactor), "Population growth from goods alone (already part of Growth).");
-                SummaryRow("Luxury pull", FactorText(needs.LuxuryMigrationPull), "Migration destination rank multiplier: 1.2 while luxuries are met.");
+                SummaryRow("Migration pull", FactorText(needs.LuxuryMigrationPull), "Migration destination rank multiplier: 1.2 while luxuries are met, times the wage level pull (0.5 at 0%, 1 at 100%, 1.5 at 200%).");
                 if (needs.SpiceKnown)
                     SummaryRow("Spice bonus", SpiceBonusText(needs), "Satisfaction target bonus while last month's spice was met. No penalty when it is short.");
                 if (needs.WormsHere)

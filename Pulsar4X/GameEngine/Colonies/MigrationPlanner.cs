@@ -234,7 +234,7 @@ namespace Pulsar4X.Colonies
         /// there wants to leave.
         /// </summary>
         /// <summary>Satisfaction band for ranking destinations; a colony in shortage ranks last.</summary>
-        static int Band(Entity colony)
+        internal static int Band(Entity colony)
             => ColonyNeeds.GrowthStopped(colony) ? -1 : (int)Math.Floor(ColonyNeeds.Satisfaction(colony) * ColonyNeeds.MigrationPull(colony) / 10);
 
         public static long Support(Entity colony, Entity species)
