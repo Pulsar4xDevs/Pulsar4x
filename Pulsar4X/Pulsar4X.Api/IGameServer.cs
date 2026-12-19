@@ -35,6 +35,13 @@ public interface IGameServer
     /// </summary>
     PriceIntelView GetPriceIntel(PlayerSession session, int colonyId);
 
+    /// <summary>
+    /// The market head's Profit hints for this colony: goods it can make now, ranked by expected profit at current
+    /// same-body prices. Locked (Unlocked false) when no market head is seated or the head does not know Profit hints.
+    /// Does not change any state.
+    /// </summary>
+    ProfitHintsView GetProfitHints(PlayerSession session, int colonyId);
+
     /// <summary>Time until the next transfer window, with a rough Δv, from one body to every other body in this
     /// star system. A null <paramref name="originBodyId"/> uses the faction's start colony body (its first colony
     /// in this system). Cached in the engine, so it is cheap to ask again. Does not change any state.</summary>
