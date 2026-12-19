@@ -364,7 +364,8 @@ namespace Pulsar4X.Client.Rendering
                 AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
                     shipView.ExternalParts, shipView.ArmorBreaches,
                     outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
-                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0,
+                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction
+                        : entity.GetView<NewtonSimpleMoveView>() is { Burning: true } simpleBurn ? simpleBurn.ThrottleFraction : 0,
                     shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
                     () => _state.GameClient?.Galaxy.Time.GameDateTime,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,

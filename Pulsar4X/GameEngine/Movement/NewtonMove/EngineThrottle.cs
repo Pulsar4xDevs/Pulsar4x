@@ -28,5 +28,13 @@ namespace Pulsar4X.Movement
         /// <summary>A Newtonian manoeuvre is set and its time has come (the engines fire).</summary>
         public static bool Burning(NewtonMoveDB move, DateTime now)
             => move.ManuverDeltaV.Length() > 0 && move.ActionOnDateTime <= now;
+
+        /// <summary>
+        /// A player manoeuvre's burn (transfer, circularise, change of altitude, match orbit; <see cref="NewtonSimpleProcessor"/>) is
+        /// running now: its time has come and it has not completed or failed. It burns at the engines' full fuel rate, so at full
+        /// thrust. For the views only: <see cref="Of"/> (and the sensors' drive load through it) does not count it yet.
+        /// </summary>
+        public static bool Burning(NewtonSimpleMoveDB move, DateTime now)
+            => !move.IsComplete && !move.IsFailed && move.SOIParent != null && move.ActionOnDateTime <= now;
     }
 }

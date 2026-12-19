@@ -418,7 +418,7 @@ namespace Pulsar4X.Engine.Api
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonMoveDB>(out var nm) ? ToNewtonMoveView(nm, e)
                 : e.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var spiral) ? ToSpiralNewtonMoveView(spiral, e)
                 : null,
-            (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns, e) : null,
             (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
                 ? ToProjectileView(e)
                 : null,
@@ -834,10 +834,18 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n)
-            => new(n.SOIParent?.Id,
+        private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n, Entity entity)
+        {
+            bool burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime);
+            bool thrust = entity.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var thrustAbility) && thrustAbility.ThrustInNewtons > 0;
+            return new(n.SOIParent?.Id,
                    n.SOIParent?.GetSOI_m() ?? 0,
-                   ToOrbitView(n.CurrentTrajectory, n.SOIParent?.Id));
+                   ToOrbitView(n.CurrentTrajectory, n.SOIParent?.Id))
+            {
+                Burning = burning,
+                ThrottleFraction = thrust && burning ? 1 : 0,
+            };
+        }
 
         /// <summary>The body's surface inputs and premade pictures, and its rings: the blueprint's, else (a generated giant) rings
         /// from its surface seed now and then (map-zoom item 6).</summary>
