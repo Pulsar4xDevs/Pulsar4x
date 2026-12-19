@@ -2112,6 +2112,15 @@ public sealed record RecycleJobInfo(string Kind, int ShipEntityId, string Design
 
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
 {
+    /// <summary>The ship on the pad. Empty when the pad is free.</summary>
+    public string ShipName { get; init; } = "";
+
+    /// <summary>The design of the ship on the pad. Empty when the pad is free.</summary>
+    public string ShipDesignName { get; init; } = "";
+
+    /// <summary>Mass of the ship on the pad, kg (the same unit as <see cref="MaxTonnage"/>). 0 when free.</summary>
+    public long ShipMass { get; init; }
+
     /// <summary>Display name of the propellant this pad burns, from its launch complex design.</summary>
     public string LaunchFuel { get; init; } = "";
 

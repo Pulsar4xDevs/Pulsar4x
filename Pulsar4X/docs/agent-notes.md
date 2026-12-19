@@ -410,3 +410,10 @@ TheTree_HasNoCycle, RollWeights). Not looked into.
 only at its last step. A run that ends early (the burn-window out-of-memory crash did) leaves it off in the saved settings,
 and the next tutorial autotest never starts the tutorial. It was set back by hand. Restoring it on any exit, or not saving
 settings during autotests, would fix it.
+
+### MissingInputsPin and MissingInputsPanel have no caller in the game
+
+2026-12-18, ui-work. The Production window's second pass removed `ColonyProductionDisplay`, the last game code that drew
+`MissingInputsPin` (and through it `MissingInputsPanel`). Both remain, with their tests (`MissingInputsPinTests`,
+`IndustryChainingTests` uses `MissingInputsPin.StockText`). The Production window shows a waiting job's shortfall and fix
+itself (docs/design/ui-production-window.md). Delete them and their tests, or reuse them, when someone decides.

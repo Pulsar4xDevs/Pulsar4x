@@ -13,7 +13,7 @@ namespace Pulsar4X.Client
     /// and queues saying what each is doing and when it finishes, with the fix beside any job that waits, and a detail
     /// pane for the one line, job, place or installation queue picked.
     /// </summary>
-    public class ProductionPanel : UniquePulsarGuiWindow<ProductionPanel>
+    public partial class ProductionPanel : UniquePulsarGuiWindow<ProductionPanel>
     {
         internal const string Title = "Production";
 
@@ -49,10 +49,7 @@ namespace Pulsar4X.Client
         string? _fixRefusal;
         (int EntityId, string LineId, string JobId, string Name)? _confirmCancel;
 
-        readonly Dictionary<int, ColonyProductionDisplay> _forms = new();
-        readonly Dictionary<int, ColonyConstructionDisplay> _construction = new();
         string? _seatRefusal;
-        readonly Dictionary<int, string?> _recycleRefusals = new();
 
         private ProductionPanel() { }
 
@@ -449,7 +446,7 @@ namespace Pulsar4X.Client
         private bool InstallationsShow(Place place, ConstructionView construction, string filter)
         {
             if (_waitingOnly) return false;
-            return filter.Length == 0 || Matches(place.Name, filter) || Matches("Installations", filter)
+            return filter.Length == 0 || Matches(place.Name, filter) || Matches("Installation queue", filter)
                 || construction.BuildQueue.Any(j => Matches(j.Name, filter));
         }
 
@@ -503,10 +500,12 @@ namespace Pulsar4X.Client
             }
             if (place.Entity.Kind == BodyKind.Colony && place.Industry is { } industry)
             {
+                // Grey cannot be read on the selection colour, which spans this row when it is not a tree node.
+                Vector4? colour = selected && !grouped ? null : Dim;
                 if (industry.IndustryHeadName is { Length: > 0 } head)
-                    DimText((grouped ? "· " : "") + "head: " + head);
+                    Coloured((grouped ? "· " : "") + "industry head: " + head, colour);
                 else
-                    DimText((grouped ? "· " : "") + "no industry head");
+                    Coloured((grouped ? "· " : "") + "no industry head", colour);
                 Hint(industry.IndustryHeadName is { Length: > 0 }
                     ? "The industry head queues missing inputs and works the Make stock targets. Click the place for more."
                     : "Nobody runs industry here, so missing inputs are not queued for you. Click the place to seat someone.");
@@ -614,7 +613,8 @@ namespace Pulsar4X.Client
             if (Count(job) is { Length: > 0 } count)
             {
                 ImGui.SameLine();
-                DimText(count);
+                // Grey cannot be read on the selection colour.
+                Coloured(count, selected ? null : Dim);
             }
 
             ImGui.TableNextColumn();
@@ -794,10 +794,12 @@ namespace Pulsar4X.Client
                 flags |= ImGuiTreeNodeFlags.Leaf;
             if (selected)
                 flags |= ImGuiTreeNodeFlags.Selected;
-            bool open = ImGui.TreeNodeEx($"Installations###prod-cons-{entityId}", flags);
+            bool open = ImGui.TreeNodeEx($"Installation queue###prod-cons-{entityId}", flags);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("production-installations", entityId);
             if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
                 PickInstallations(place);
-            Hint("Installations and parts being assembled or mounted here, in order. Click to add, reorder or remove.");
+            Hint("The installations being mounted or assembled here, in order. Click to add, reorder or remove.");
 
             ImGui.TableNextColumn();
             if (construction.BuildQueue.Count == 0)
@@ -860,7 +862,6 @@ namespace Pulsar4X.Client
 
         private void Detail(Place place, IClientGalaxy galaxy)
         {
-            int entityId = place.Entity.Id;
             switch (_pick)
             {
                 case Pick.Place:
@@ -868,13 +869,7 @@ namespace Pulsar4X.Client
                     PlaceDetail(place, galaxy);
                     break;
                 case Pick.Installations:
-                    Heading("Installations at " + place.Name);
-                    ImGui.TextWrapped("Finished installations, and parts brought here, are assembled or mounted in this order, "
-                        + "using the place's construction points.");
-                    ImGui.Spacing();
-                    if (!_construction.TryGetValue(entityId, out var display))
-                        _construction[entityId] = display = new ColonyConstructionDisplay();
-                    display.Display(entityId, place.Construction, _uiState);
+                    InstallationsDetail(place);
                     break;
                 case Pick.Line:
                     if (place.Lines.FirstOrDefault(l => l.Id == _lineId) is { } line && place.Industry != null)
@@ -888,47 +883,8 @@ namespace Pulsar4X.Client
             }
         }
 
-        private void PlaceDetail(Place place, IClientGalaxy galaxy)
-        {
-            int entityId = place.Entity.Id;
-            if (place.Industry is not { } industry)
-            {
-                ImGui.TextDisabled("No production lines here; its installation queue is in the list.");
-                return;
-            }
-
-            if (place.Entity.Kind == BodyKind.Colony)
-            {
-                ImGui.SeparatorText("Industry head");
-                IndustrySeatDisplay.DrawProduction(entityId, industry, galaxy, _uiState, ref _seatRefusal);
-                if (industry.IndustryHeadName is { Length: > 0 } head)
-                    ImGui.TextWrapped($"{head} queues the inputs a job is short of on the fastest line here, queues the parts waiting "
-                        + "refits need, and works this colony's Make stock targets (Stock & Logistics).");
-                else
-                    ImGui.TextWrapped("Nobody runs industry here. Until someone is seated, a job short of an input just waits: queue "
-                        + "the input yourself (the Make buttons under a waiting job), and Make stock targets do nothing.");
-            }
-
-            if (RecycleDisplay.HasRows(industry))
-            {
-                _recycleRefusals.TryGetValue(entityId, out var recycleRefusal);
-                RecycleDisplay.Draw(entityId, industry, _uiState, ref recycleRefusal);
-                _recycleRefusals[entityId] = recycleRefusal;
-            }
-
-            ColonyProductionDisplay.LaunchPads(industry.Pads);
-
-            foreach (var line in industry.ProductionLines)
-            {
-                if (!line.IsShipyard) continue;
-                ImGui.SeparatorText(line.Name);
-                ColonyProductionDisplay.YardList(line);
-            }
-        }
-
         private void LineDetail(Place place, IndustryView industry, ProductionLineView line)
         {
-            int entityId = place.Entity.Id;
             Heading($"{line.Name} at {place.Name}");
             var facts = new List<string>();
             double rate = LineRate(line);
@@ -938,16 +894,13 @@ namespace Pulsar4X.Client
                 facts.Add("facility: " + line.FacilityDesignName);
             if (line.IsShipyard)
             {
-                facts.Add($"slip {line.SlipSize:N0} t");
+                facts.Add(double.IsPositiveInfinity(line.SlipSize) ? "builds hulls of any mass" : "builds hulls up to " + Mass(line.SlipSize));
                 if (line.RefitPointsPerDay > 0)
-                    facts.Add($"refits {line.RefitPointsPerDay:N0} pts/day");
+                    facts.Add($"refits at {line.RefitPointsPerDay:N0} pts/day");
             }
             DimText(string.Join(" · ", facts));
             Hint(PointsHelp + (line.IsShipyard ? " The slip is the heaviest hull this yard can build." : ""));
             ImGui.Spacing();
-
-            if (!_forms.TryGetValue(entityId, out var form))
-                _forms[entityId] = form = new ColonyProductionDisplay();
 
             if (!ImGui.BeginTabBar("##line-tabs"))
                 return;
@@ -958,16 +911,13 @@ namespace Pulsar4X.Client
             }
             if (line.IsShipyard && Tab("Refit a ship", LineTab.Refit, null))
             {
-                ImGui.TextWrapped("Change a ship in range to another design: its parts are removed or mounted here, using the yard's refit points.");
-                ImGui.Spacing();
-                form.RefitSection(entityId, industry, line, _uiState);
+                RefitTab(place, industry, line);
                 ImGui.EndTabItem();
             }
-            if (Tab("Upgrade facility", LineTab.Upgrade, line.UpgradeReason.Length > 0 ? line.UpgradeReason : null))
+            bool canUpgrade = line.UpgradeInProgress || line.UpgradeTargets.Count > 0;
+            if (Tab("Upgrade facility", LineTab.Upgrade, canUpgrade ? null : line.UpgradeReason))
             {
-                ImGui.TextWrapped("Replace this line's facility with a newer design of the same kind. The line keeps working meanwhile.");
-                ImGui.Spacing();
-                form.UpgradeSection(entityId, line, _uiState);
+                UpgradeTab(place, line);
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
@@ -980,6 +930,8 @@ namespace Pulsar4X.Client
             if (disabledReason != null)
                 ImGui.BeginDisabled();
             bool open = TabItem.Begin(label + "##" + tab, flags);
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("production-tab:" + tab);
             if (disabledReason != null)
             {
                 ImGui.EndDisabled();
@@ -1107,15 +1059,15 @@ namespace Pulsar4X.Client
                 ImGui.TableSetupColumn("Input", ImGuiTableColumnFlags.None, 0.5f);
                 ImGui.TableSetupColumn($"For {_quantity:N0}", ImGuiTableColumnFlags.None, 0.25f);
                 ImGui.TableSetupColumn("Here now", ImGuiTableColumnFlags.None, 0.25f);
-                ImGui.TableHeadersRow();
+                Headers($"For {_quantity:N0}", "Here now");
 
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted("Work");
                 Hint(PointsHelp);
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted($"{design.IndustryPointsPerUnit * _quantity:N0} pts");
+                Right($"{design.IndustryPointsPerUnit * _quantity:N0} pts");
                 ImGui.TableNextColumn();
-                DimText(design.LinePointsPerDay > 0 ? $"{design.LinePointsPerDay:N0} a day" : "-");
+                Right(design.LinePointsPerDay > 0 ? $"{design.LinePointsPerDay:N0} a day" : "-", Dim);
 
                 foreach (var cost in design.Costs)
                 {
@@ -1125,17 +1077,17 @@ namespace Pulsar4X.Client
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(cost.Name);
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(total.ToString("N0"));
+                    Right(total.ToString("N0"));
                     ImGui.TableNextColumn();
                     if (isShort)
                     {
-                        Finances.ColouredText(Styles.BadColor, $"{Stringify.Quantity(cost.Available)}, {total - cost.Available:N0} short");
+                        Right($"{Stringify.Quantity(cost.Available)}, {total - cost.Available:N0} short", Styles.BadColor);
                         Hint(cost.CanProduce ? "Make it here, bring it in, or buy it. The job waits for it, taking it as it arrives."
                             : "Nothing here can make it: bring it in or buy it. The job waits for it.");
                     }
                     else
                     {
-                        ImGui.TextUnformatted(Stringify.Quantity(cost.Available));
+                        Right(Stringify.Quantity(cost.Available));
                     }
                 }
                 ImGui.EndTable();
@@ -1216,45 +1168,84 @@ namespace Pulsar4X.Client
             if (job.CrewWarning.Length > 0)
                 CrewBars.Warning(job.CrewWarning);
 
-            if (job.IsRefit)
+            if (job.Refit is { } refit)
             {
-                ImGui.SeparatorText("Refit");
-                ImGui.TextWrapped(RefitJobDisplay.Tooltip(job));
+                ImGui.SeparatorText("Parts");
+                if (refit.Removing.Count + refit.Mounting.Count == 0)
+                    ImGui.TextDisabled("No parts change.");
+                else if (ImGui.BeginTable("##job-refit", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                {
+                    ImGui.TableSetupColumn("Part", ImGuiTableColumnFlags.None, 0.6f);
+                    ImGui.TableSetupColumn("Change", ImGuiTableColumnFlags.None, 0.4f);
+                    ImGui.TableHeadersRow();
+                    foreach (var part in refit.Removing)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(part);
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted("comes off");
+                    }
+                    foreach (var part in refit.Mounting)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(part);
+                        ImGui.TableNextColumn();
+                        if (refit.WaitingFor.Contains(part))
+                            Finances.ColouredText(Styles.BadColor, "goes on: not here yet");
+                        else
+                            ImGui.TextUnformatted("goes on");
+                    }
+                    ImGui.EndTable();
+                }
+                DimText($"{job.ProductionPointsLeft:N0} refit pts left, at {refit.PointsPerDay:N0} a day.");
             }
-            else if (job.IsRecycle)
+            else if (job.Recycle is { } recycle)
             {
-                ImGui.SeparatorText("Recycling");
-                ImGui.TextWrapped(RecycleUi.Tooltip(job));
+                ImGui.SeparatorText("Each one returns");
+                if (recycle.Returns.Count == 0)
+                    ImGui.TextDisabled("Nothing.");
+                else if (ImGui.BeginTable("##job-returns", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                {
+                    ImGui.TableSetupColumn("Material", ImGuiTableColumnFlags.None, 0.6f);
+                    ImGui.TableSetupColumn("Amount", ImGuiTableColumnFlags.None, 0.4f);
+                    Headers("Amount");
+                    foreach (var r in recycle.Returns)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(r.Name);
+                        ImGui.TableNextColumn();
+                        Right(r.Amount.ToString("N0"));
+                    }
+                    ImGui.EndTable();
+                }
             }
             else if (job.RemainingRequirements.Count > 0)
             {
                 ImGui.SeparatorText("Still needed for the current item");
-                if (ImGui.BeginTable("##job-needs", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                if (BeginList("##job-needs", 4))
                 {
-                    ImGui.TableSetupColumn("Input", ImGuiTableColumnFlags.None, 0.5f);
-                    ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.None, 0.25f);
-                    ImGui.TableSetupColumn("Free here", ImGuiTableColumnFlags.None, 0.25f);
-                    ImGui.TableHeadersRow();
+                    ImGui.TableSetupColumn("Input", ImGuiTableColumnFlags.None, 0.3f);
+                    ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.None, 0.15f);
+                    ImGui.TableSetupColumn("Free here", ImGuiTableColumnFlags.None, 0.2f);
+                    ImGui.TableSetupColumn("What to do", ImGuiTableColumnFlags.None, 0.35f);
+                    Headers("Needed", "Free here");
                     foreach (var r in job.RemainingRequirements)
                     {
                         var missing = job.MissingInputs.FirstOrDefault(m => m.Name == r.Name);
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted(r.Name);
                         ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(r.Amount.ToString("N0"));
+                        Right(r.Amount.ToString("N0"));
                         ImGui.TableNextColumn();
                         if (missing != null)
-                            Finances.ColouredText(Styles.BadColor, $"{missing.InStock:N0}, {missing.Short:N0} short");
+                            Right($"{missing.InStock:N0}, {missing.Short:N0} short", Styles.BadColor);
                         else
-                            DimText("enough");
+                            Right("enough", Dim);
+                        ImGui.TableNextColumn();
+                        if (missing != null)
+                            Fix(place, missing, "detail-" + missing.ItemId);
                     }
                     ImGui.EndTable();
-                }
-                foreach (var input in job.MissingInputs)
-                {
-                    ImGui.TextUnformatted(input.Name + ":");
-                    ImGui.SameLine();
-                    Fix(place, input, "detail-" + input.ItemId);
                 }
             }
 

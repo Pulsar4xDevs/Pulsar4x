@@ -122,7 +122,7 @@ public static class TutorialDirector
             "Look at the {line} line: nothing was queued for the {item} the sensor needs. The {line} could make it, but "
             + "nobody asked; the job just waits. I can mind one queue, not the whole of our industry. An industry head can: "
             + "they queue the parts a job is short of and work the stock targets I will show you. "
-            + "Two of our civilians are free. Click {colony} itself in Production, press Seat beside Industry head, pick one, and Assign. "
+            + "Two of our civilians are free. Click {colony} itself in Production, press Appoint under Industry head, pick one, and Assign. "
             + "People on the bar lists every post too.",
             TutorialFocus.HomeColony, TutorialTrigger.IndustryHeadSeated,
             "Seat an industry head.",

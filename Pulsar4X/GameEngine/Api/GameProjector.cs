@@ -2826,6 +2826,9 @@ namespace Pulsar4X.Engine.Api
                     pads.Add(new LaunchPadStateView(pad.MaxTonnage, pad.ShipDesignId == null)
                     {
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
+                        ShipName = pad.ShipName ?? "",
+                        ShipDesignName = padDesign?.Name ?? "",
+                        ShipMass = (long)pad.ShipMass,
                         Reason = LaunchComplexProcessor.PadHoldReason(entity, pad),
                         CrewRequired = required,
                         CrewToBoard = board,

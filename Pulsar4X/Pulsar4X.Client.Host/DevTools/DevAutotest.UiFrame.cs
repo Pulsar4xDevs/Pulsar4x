@@ -85,6 +85,42 @@ namespace Pulsar4X.Client
                     Shot(shot);
                     yield return 3;
                 }
+
+                // A yard's refit tab with a ship and a design picked, the facility upgrade tab, and the installation queue.
+                var industry = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null).SelectMany(x => x!.Entities)
+                    .FirstOrDefault(e => e.Id == colony.Id)?.GetView<Pulsar4X.Api.IndustryView>();
+                var yard = industry?.ProductionLines.FirstOrDefault(l => l.IsShipyard && l.RefitPointsPerDay > 0);
+                var clicks = new List<(string Targets, string Shot)>();
+                if (yard != null)
+                {
+                    string refit = $"production-refit:{yard.Id}";
+                    if (yard.RefitShips.FirstOrDefault() is { } ship)
+                        refit += $" > production-refit-ship:{ship.EntityId}";
+                    if (yard.RefitTargets.FirstOrDefault(t => !t.IsObsolete) is { } target)
+                        refit += $" > production-refit-target:{target.DesignId}";
+                    clicks.Add((refit, "03e-production-refit"));
+                }
+                if (industry?.ProductionLines.FirstOrDefault(l => l.UpgradeTargets.Any(t => !t.IsObsolete)) is { } upgradable)
+                    clicks.Add(($"production-new-job:{upgradable.Id} > production-tab:Upgrade > production-upgrade:"
+                                + upgradable.UpgradeTargets.First(t => !t.IsObsolete).DesignId, "03f-production-upgrade"));
+                else
+                    Log("no line here has an upgrade to show");
+                clicks.Add(($"production-installations:{colony.Id}", "03g-production-installations"));
+                foreach (var (targets, shot) in clicks)
+                {
+                    foreach (var target in targets.Split(" > "))
+                    {
+                        TutorialHighlight.SetTargets(null, null);
+                        TutorialHighlight.SetTargets("ui-frame", target);
+                        foreach (int wait in Fixes1217Click(target))
+                            yield return wait;
+                        yield return 5;
+                    }
+                    TutorialHighlight.SetTargets(null, null);
+                    yield return 20;
+                    Shot(shot);
+                    yield return 3;
+                }
             }
 
             GameLogWindow.GetInstance().SetActive(true);

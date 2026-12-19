@@ -78,20 +78,45 @@ public static class IndustrySeatDisplay
         ref string? refusal)
     {
         TakePendingRefusal(ref refusal);
+        bool seated = IndustrySeatUi.IsSeated(industry.IndustryHeadId);
         PortraitRenderer.For(uiState).Draw(PortraitIdentity.IndustryHead(industry), PortraitRenderer.SmallSize);
         HeadCardWindow.PortraitClick(colonyId, industry.IndustryHeadId, HeadSeat.IndustryHead);
         ImGui.SameLine();
         ImGui.BeginGroup();
-        ImGui.TextUnformatted(IndustrySeatUi.HolderText(industry.IndustryHeadId, industry.IndustryHeadName));
-        ImGui.TextUnformatted("Industry head");
-        ImGui.EndGroup();
+        ImGui.PushFont(Styles.MediumFont, 16f);
+        ImGui.TextUnformatted(seated ? IndustrySeatUi.HolderText(industry.IndustryHeadId, industry.IndustryHeadName) : "Nobody");
+        ImGui.PopFont();
+        ImGui.TextDisabled(seated ? "Industry head (click the portrait for their card)" : "The industry head's seat is empty");
         if (galaxy != null)
         {
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            DrawSeatButtons(colonyId, industry.IndustryHeadId, galaxy, uiState, ref refusal);
-            ImGui.EndGroup();
+            var candidates = IndustrySeatUi.Candidates(
+                galaxy.Commanders,
+                IndustrySeatUi.CityHallIds(IndustrySeatUi.ColonyViews(galaxy)));
+            bool canSeat = candidates.Count > 0;
+            if (!canSeat)
+                ImGui.BeginDisabled();
+            if (ImGui.Button((seated ? "Replace..." : "Appoint...") + "###industry-seat-" + colonyId) && canSeat)
+                _chooserColonyId = colonyId;
+            TutorialHighlight.Item("industry-seat", colonyId);
+            if (!canSeat)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(canSeat
+                    ? "Choose a free civilian for the seat."
+                    : "No unassigned civilians. Hire an administrator first.\nA city-hall chair holder cannot take this seat.");
+            if (seated)
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Dismiss###industry-unseat-" + colonyId))
+                {
+                    Submit(uiState, new UnseatIndustryHeadCommand(colonyId));
+                    TakePendingRefusal(ref refusal);
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Empty the seat. Nobody then queues missing inputs here.");
+            }
         }
+        ImGui.EndGroup();
         DrawRefusal(refusal);
     }
 
