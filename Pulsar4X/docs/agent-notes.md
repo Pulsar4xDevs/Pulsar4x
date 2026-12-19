@@ -406,3 +406,11 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### MapOutlineSnapshotTests: ships of one design no longer share the parts array
 
 2026-12-20, job ship-burn-orientation-rcs. `MapOutlineSnapshotTests.ShipsCarryTheirHullOutline_AndMissilesTheirBodySize` fails at line 69 ("ships of one design share the parts array"): two ships with the same hull outline get different `ShipView.ExternalParts` instances. The burn-orientation job does not touch `ShipView` or its parts; likely from the ring-panel/mount commits (d1a07eefb, ac7546e76) giving parts per ship. Not looked into: either the parts cache should key per design again, or the test should allow per-ship parts.
+
+### A ship with no shuttlebay shows no Spaceport shuttles
+
+2026-12-20, job fix-spaceport-shuttle-travel. `CargoShuttles.ViewOf` (GameEngine/Storage/CargoShuttles.cs) returns null unless the ship itself has a `CargoTransferAtb` bay, so a ship with no shuttlebay that a colony Spaceport loads or refuels gets no `CargoShuttleView` and the map draws none of the Spaceport's visiting shuttles. Showing them would mean a view for any ship in a transfer with a colony (behaviour choice); left as it is.
+
+### Spaceport shuttles aim at the planet orthographically under the tilted perspective view
+
+2026-12-20, job fix-spaceport-shuttle-travel. Shuttles are added to the ship's model mesh, which `ShipModelRenderer.Build` draws orthographically round the ship's centre, while the planet is drawn with the tilted perspective (`Camera.ViewCoordinateV2_m`). When both the ship's model and the planet are on screen under a tilt, the shuttles' far end (the planet's surface on the line to it) may not sit on the drawn planet. Zoomed in on the ship (the usual case) the far end is just off screen and this does not show.
