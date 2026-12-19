@@ -163,6 +163,12 @@ namespace Pulsar4X.Factions
         public List<Pulsar4X.Ships.Layout.LayoutStyle> LayoutStyles { get; internal set; } = new ();
 
         /// <summary>
+        /// The faction's auto-naming rules for component and ship designs, set from the designers' name rule popups
+        /// (<see cref="Pulsar4X.Api.SaveNamingRuleCommand"/>).
+        /// </summary>
+        public Pulsar4X.Naming.NamingRules NamingRules { get; internal set; } = new ();
+
+        /// <summary>
         /// This includes non researched and not constructible designs.
         /// Does Not Include Refined Materials
         /// </summary>
@@ -257,6 +263,7 @@ namespace Pulsar4X.Factions
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
+            NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);

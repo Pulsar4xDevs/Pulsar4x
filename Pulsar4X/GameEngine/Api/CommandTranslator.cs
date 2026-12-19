@@ -140,6 +140,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
                 [typeof(SaveLayoutStyleCommand)] = TranslateSaveLayoutStyle,
                 [typeof(DeleteLayoutStyleCommand)] = TranslateDeleteLayoutStyle,
+                [typeof(SaveNamingRuleCommand)] = TranslateSaveNamingRule,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
@@ -3232,6 +3233,43 @@ namespace Pulsar4X.Engine.Api
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
                 || factionInfo.LayoutStyles.RemoveAll(s => s.Id == delete.StyleId) == 0)
                 return CommandResult.Reject($"Layout style {delete.StyleId} not found.");
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSaveNamingRule(Entity faction, Entity commanded, GameCommand command)
+        {
+            var save = (SaveNamingRuleCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A naming rule can only be saved by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                return CommandResult.Reject("The faction has no data store.");
+            string? pattern = string.IsNullOrWhiteSpace(save.Pattern) ? null : save.Pattern.Trim();
+            if (pattern != null && pattern.Length > 200)
+                return CommandResult.Reject("The naming rule is too long (200 characters at most).");
+
+            var rules = factionInfo.NamingRules;
+            switch (save.Scope)
+            {
+                case NamingRuleScope.ComponentDefault:
+                    rules.ComponentRule = pattern ?? Pulsar4X.Naming.NamingRules.DefaultComponentRule;
+                    break;
+                case NamingRuleScope.Ship:
+                    rules.ShipRule = pattern ?? Pulsar4X.Naming.NamingRules.DefaultShipRule;
+                    break;
+                case NamingRuleScope.ComponentTemplate:
+                    if (string.IsNullOrWhiteSpace(save.TemplateId))
+                        return CommandResult.Reject("A template's naming rule needs the template id.");
+                    if (!factionInfo.Data.ComponentTemplates.ContainsKey(save.TemplateId)
+                        && !factionInfo.Data.LockedComponentTemplates.ContainsKey(save.TemplateId))
+                        return CommandResult.Reject($"Component template {save.TemplateId} not found.");
+                    if (pattern == null)
+                        rules.TemplateRules.Remove(save.TemplateId);
+                    else
+                        rules.TemplateRules[save.TemplateId] = pattern;
+                    break;
+                default:
+                    return CommandResult.Reject($"Unknown naming rule scope {save.Scope}.");
+            }
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

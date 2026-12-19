@@ -893,6 +893,22 @@ public sealed record SaveLayoutStyleCommand(int TargetEntityId, string StyleId, 
 /// they are laid out.</summary>
 public sealed record DeleteLayoutStyleCommand(int TargetEntityId, string StyleId) : GameCommand(TargetEntityId);
 
+/// <summary>Which of a faction's auto-naming rules <see cref="SaveNamingRuleCommand"/> sets.</summary>
+public enum NamingRuleScope
+{
+    /// <summary>The rule every component template uses unless it has its own.</summary>
+    ComponentDefault,
+    /// <summary>One component template's own rule (<see cref="SaveNamingRuleCommand.TemplateId"/>).</summary>
+    ComponentTemplate,
+    /// <summary>The ship design rule.</summary>
+    Ship,
+}
+
+/// <summary>Set one of the faction's auto-naming rules (commanded entity: the faction itself): a token pattern such as
+/// "{Template} {Attr1} {Attr2} {Roman}". A null or blank <see cref="Pattern"/> resets it: the default and ship rules go back
+/// to the built-in rule, a template's own rule is removed so the template uses the faction default again.</summary>
+public sealed record SaveNamingRuleCommand(int TargetEntityId, NamingRuleScope Scope, string? TemplateId, string? Pattern) : GameCommand(TargetEntityId);
+
 /// <summary>A slot the designer pinned in a ship design's top-down layout: its centre in metres (+X nose, +Y port) and its
 /// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.
 /// <see cref="TiltDeg"/>: an outer part's free angle on top of the quarter turn (-45..45). <see cref="Held"/>: not pinned by the

@@ -55,6 +55,9 @@ namespace Pulsar4X.Client
         // The saved design currently loaded into the sliders; used to color improved/worsened stats.
         private ComponentDesignSummary? _baselineDesign;
         private static byte[] _nameInputBuffer = new byte[128];
+        // The Name field follows the faction's naming rule for a new design until the player types a name.
+        private readonly AutoNameField _autoName = new();
+        private readonly NameRulePopup _nameRule = new(ship: false);
         private static Tech[]? _techSDs;
         private static string[]? _techNames;
         private static int _techSelectedIndex = -1;
@@ -124,6 +127,7 @@ namespace Pulsar4X.Client
             _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
             _optionStats.Clear();
             _keptOptionValues.Clear();
+            _autoName.StartNew();
 
             NoTemplateState = NoTemplateState.Created;
         }
@@ -143,6 +147,8 @@ namespace Pulsar4X.Client
 
             NoTemplateState = NoTemplateState.Created;
 
+            // An existing design keeps its name; the Auto button renames it by the rule.
+            _autoName.KeepName();
             _nameInputBuffer = Utils.BytesFromString(component.Name);
 
             // Replay the design's saved inputs, then restore the fuel combos' selection state
@@ -219,7 +225,7 @@ namespace Pulsar4X.Client
 
                 DisplayHelpers.Header("Finalize the Design");
                 ImGui.Text("Name");
-                ImGui.InputText("###designname", _nameInputBuffer, (uint)_nameInputBuffer.Length);
+                DisplayNameField(uiState, designInfo);
                 if (_saveError != null)
                     ImGui.TextColored(Styles.BadColor, _saveError);
                 ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
@@ -257,6 +263,52 @@ namespace Pulsar4X.Client
                 }
             }
             ImGui.EndChild();
+        }
+
+        /// <summary>
+        /// The Name field, the naming rule button and the Auto button. While auto-naming, the name follows the faction's rule
+        /// for this template as the sliders move; typing a name pauses that, Auto resumes it.
+        /// </summary>
+        private void DisplayNameField(GlobalUIState uiState, FactionInfoDB designInfo)
+        {
+            if (_componentDesigner == null || Template == null)
+                return;
+            var rules = designInfo.NamingRules;
+            var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner);
+            var existing = designInfo.ComponentDesigns.Values.Select(d => d.Name).ToList();
+            string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ComponentName(pattern, facts, existing);
+
+            string current = Utils.StringFromBytes(_nameInputBuffer);
+            if (_autoName.NameToShow(current, AutoName(rules.ComponentRuleFor(Template.UniqueID))) is { } name)
+                _nameInputBuffer = Utils.BytesFromString(name, Math.Max(128, name.Length * 2));
+
+            float buttons = ImGui.CalcTextSize("Aa").X + ImGui.CalcTextSize("Auto").X + ImGui.GetStyle().FramePadding.X * 4
+                            + ImGui.GetStyle().ItemSpacing.X * 2;
+            ImGui.SetNextItemWidth(Math.Max(80f, ImGui.GetContentRegionAvail().X - buttons));
+            if (ImGui.InputText("###designname", _nameInputBuffer, (uint)_nameInputBuffer.Length))
+                _autoName.Typed();
+            ImGui.SameLine();
+            Action<GameCommand, Action<CommandResult>>? submit = uiState.GameClient is { } client
+                ? (command, onResult) => client.SubmitCommandAsync(command).ContinueWith(task =>
+                {
+                    if (task.IsCompletedSuccessfully)
+                        onResult(task.Result);
+                }, System.Threading.Tasks.TaskContinuationOptions.ExecuteSynchronously)
+                : null;
+            _nameRule.Draw(rules, Template.UniqueID, Template.Name, Pulsar4X.Naming.AutoNaming.NamedAttributeTokens(facts), AutoName,
+                uiState.GameClient?.Session.FactionId ?? 0, submit, _autoName.Resume);
+            ImGui.SameLine();
+            bool auto = _autoName.Auto;
+            if (auto)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+            if (ImGui.Button("Auto###component-auto-name"))
+                _autoName.Resume();
+            if (auto)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(auto
+                    ? "Auto-naming: the name follows the naming rule as the design changes. Type a name to stop."
+                    : "Name this design by the naming rule again, and keep following it.");
         }
 
         internal void GuiDesignUI(GlobalUIState uiState, FactionInfoDB designInfo, FactionTechDB designTechs) //Creates all UI elements need for designing the Component
