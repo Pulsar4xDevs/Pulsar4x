@@ -25,8 +25,8 @@ namespace Pulsar4X.Client
             yield return 30;
             var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
             _state.GameSettings.ShowTutorial = false; // not saved: the run never saves settings
-            Log($"Starting {DoomScenario}");
-            var activation = lifecycle.QuickstartScenario(DoomScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            Log("Starting the doom asteroid impact test start (Warp Tech Start, Ellie 3 days out)");
+            var activation = lifecycle.QuickstartDoomImpactStart(12345) ?? throw new InvalidOperationException("the scenario gave no game");
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             game.Damage.Replays.CaptureAll = true;
