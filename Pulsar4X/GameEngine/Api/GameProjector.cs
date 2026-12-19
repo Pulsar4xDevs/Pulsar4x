@@ -2438,6 +2438,7 @@ namespace Pulsar4X.Engine.Api
                         DesignId = designId,
                         CargoId = string.IsNullOrEmpty(designId) ? cargoable.UniqueID : designId,
                         IsCrate = isCrate,
+                        IsPrefab = DropPods.IsPrefab(DropPods.DesignOf(cargoable)),
                         DropPods = cargoable is SpeciesCargo or PackedCargo ? 1 : DropPods.PodsPerUnit(cargoable),
                         PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
                         PackedGoodsKgPerUnit = cargoable is PackedCargo goods ? goods.Contents.MassPerUnit : 0,
@@ -2812,6 +2813,7 @@ namespace Pulsar4X.Engine.Api
                         IsShipDesign = isShipDesign,
                         IsMaterial = isMaterial,
                         IsObsolete = ObsoleteDesigns.IsObsolete(design),
+                        IsPrefab = DropPods.IsPrefab(design as Pulsar4X.Components.ComponentDesign),
                         TemplateName = design is Pulsar4X.Components.ComponentDesign templated ? templated.TemplateName ?? "" : "",
                         Description = design switch
                         {
@@ -3674,6 +3676,7 @@ namespace Pulsar4X.Engine.Api
                 .Select(t => new ComponentTemplateSummary(t.UniqueID, t.Name, t.ComponentType ?? "", TemplateDescription(t))
                 {
                     MountFlags = (ComponentMountFlags)(int)t.MountType,
+                    IsPrefab = DropPods.IsPrefab(t),
                 })
                 .OrderBy(t => t.Name)
                 .ToList();
@@ -3697,6 +3700,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     PropertyValues = values,
                     IsCrate = LocalConstructionJob.IsCrate(design),
+                    IsPrefab = DropPods.IsPrefab(design),
                     IsSiteOnly = LocalConstructionJob.IsSiteOnly(design),
                     ResourceCosts = CostLines(info, design),
                     Infrastructure = InfrastructureSuitability.WindowOf(design),

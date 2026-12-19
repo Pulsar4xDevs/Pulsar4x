@@ -25,6 +25,8 @@ public readonly record struct WarehouseStockRow(
     public long? MaxAllowedMin { get; init; }
     /// <summary>Mass of one unit in kg; exactly 1 means the figures are kilograms (compact kg/t/kt labels).</summary>
     public long MassPerUnitKg { get; init; }
+    /// <summary>Prefab audit 1219: a prefab facility crate (packs as drop pods); the warehouse's Prefab filter keeps these.</summary>
+    public bool IsPrefab { get; init; }
 }
 
 /// <summary>
@@ -145,7 +147,8 @@ public static class WarehouseStockUi
                     if (byId.TryGetValue(id, out var existing))
                     {
                         if (string.IsNullOrEmpty(existing.TypeName) && typeName.Length > 0)
-                            byId[id] = existing with { TypeName = typeName };
+                            existing = existing with { TypeName = typeName };
+                        byId[id] = existing with { IsPrefab = existing.IsPrefab || item.IsPrefab };
                         continue;
                     }
                     byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false)
@@ -154,6 +157,7 @@ public static class WarehouseStockUi
                         TypeName = typeName,
                         IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
                         MassPerUnitKg = (long)Math.Round(item.MassPerUnitKg),
+                        IsPrefab = item.IsPrefab,
                     };
                 }
             }

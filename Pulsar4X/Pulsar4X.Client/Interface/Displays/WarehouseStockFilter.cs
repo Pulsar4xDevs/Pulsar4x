@@ -52,7 +52,16 @@ public static class WarehouseStockFilter
         return source.Where(row => NameMatches(row.Name, search) && CategoryMatches(row, category)).ToList();
     }
 
-    /// <summary>Distinct producing sectors (<see cref="WarehouseSectors.SectorOf"/>) of the rows, sorted.</summary>
+    /// <summary>
+    /// Prefab audit 1219: the filter choice that keeps prefab facility crates (<see cref="WarehouseStockRow.IsPrefab"/>), whatever
+    /// their producing sector. Offered beside the sectors when a row is a prefab.
+    /// </summary>
+    public const string Prefab = "Prefab";
+
+    /// <summary>
+    /// Distinct producing sectors (<see cref="WarehouseSectors.SectorOf"/>) of the rows, sorted, and <see cref="Prefab"/> when a row
+    /// is a prefab facility.
+    /// </summary>
     public static IReadOnlyList<string> Sectors(
         IEnumerable<WarehouseStockRow>? rows,
         IReadOnlyDictionary<string, string>? producers)
@@ -61,8 +70,22 @@ public static class WarehouseStockFilter
             return Array.Empty<string>();
         var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
+        {
             names.Add(WarehouseSectors.SectorOf(row, producers));
+            if (row.IsPrefab)
+                names.Add(Prefab);
+        }
         return names.ToList();
+    }
+
+    /// <summary>A blank sector keeps every row; <see cref="Prefab"/> keeps prefab facilities; any other keeps the rows of that sector.</summary>
+    public static bool SectorMatches(WarehouseStockRow row, string? sector, IReadOnlyDictionary<string, string>? producers)
+    {
+        if (string.IsNullOrWhiteSpace(sector))
+            return true;
+        if (string.Equals(sector, Prefab, StringComparison.OrdinalIgnoreCase))
+            return row.IsPrefab;
+        return string.Equals(WarehouseSectors.SectorOf(row, producers), sector, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -93,8 +116,7 @@ public static class WarehouseStockFilter
         var source = rows ?? Array.Empty<WarehouseStockRow>();
         return source.Where(row => (!onlyInStock || InStock(row))
                                    && NameMatches(row.Name, search)
-                                   && (string.IsNullOrWhiteSpace(sector)
-                                       || string.Equals(WarehouseSectors.SectorOf(row, producers), sector, StringComparison.OrdinalIgnoreCase)))
+                                   && SectorMatches(row, sector, producers))
             .ToList();
     }
 }

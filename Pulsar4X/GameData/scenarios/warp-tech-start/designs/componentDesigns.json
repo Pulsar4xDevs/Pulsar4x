@@ -344,7 +344,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-logistics-office-trade",
-      "Name": "Trade Logistics Office",
+      "Name": "Prefab Trade Logistics Office",
       "TemplateId": "logistics-office",
       "Properties": [
         { "Key": "Logistic Capacity", "Value": 5 }
@@ -808,6 +808,18 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-prefab-power-solar",
+      "Name": "Prefab Solar Power 100 kW",
+      "TemplateId": "prefab-power",
+      "Properties": [
+        { "Key": "Power Source", "Value": "Fold-out solar panels" },
+        { "Key": "Power Output", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-ship-construction",
       "Name": "Construction Bay",
       "TemplateId": "ship-construction",
@@ -1201,7 +1213,7 @@
     "Payload": {
       "UniqueId": "default-design-farm-small",
       "Name": "Prefab Farm",
-      "TemplateId": "farm-site",
+      "TemplateId": "farm",
       "Properties": [
         { "Key": "Size", "Value": 2500 }
       ]
