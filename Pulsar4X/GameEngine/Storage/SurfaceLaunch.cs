@@ -137,6 +137,23 @@ public static class SurfaceLaunch
     }
 
     /// <summary>
+    /// Cargo drop pods 1219: true when <paramref name="ship"/> can put unpacked cargo down on <paramref name="colony"/> from a low orbit
+    /// over it: the colony has a Spaceport, or it is not on the ground, or the ship's shuttles (or the colony's own) reach the climb
+    /// (<see cref="LaunchDv_mps"/>). False means only drop pods can go down there. Used where the ship is not there yet (a haul
+    /// captain choosing at load time whether to pack).
+    /// </summary>
+    public static bool ReceivesUnpacked(Entity ship, Entity colony)
+    {
+        if (SurfaceBodyOf(colony) is not { } body || colony.GetSOIParentEntity() != body
+            || !body.TryGetDataBlob<MassVolumeDB>(out var mass) || !OnSurface(MoveMath.GetRelativeState(colony).pos.Length(), mass.RadiusInM))
+            return true;
+        if (colony.TryGetDataBlob<CargoStorageDB>(out var ground) && ground.TransferBays != null)
+            return true;
+        double dv = LaunchDv_mps(body);
+        return (ship.TryGetDataBlob<CargoStorageDB>(out var hold) && hold.RateAt(dv) > 0) || (ground != null && ground.RateAt(dv) > 0);
+    }
+
+    /// <summary>
     /// Cargo drop pods 1219: the actionable hint shown wherever unpacked cargo is refused a way down onto a colony with no Spaceport.
     /// </summary>
     public const string DropPodHint = "Drop a Prefab Spaceport first, or load cargo packed in drop pods (tick \"Pack in drop pods\" when loading).";
