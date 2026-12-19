@@ -182,6 +182,16 @@ public static class TutorialDirector
             "Order the {ship} to geo-survey {moon}.",
             "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:GeoSurvey-Ship"
             + " > geosurvey-button-node:{planet} > geosurvey-button:{moon}"),
+        // Cargo drop pods 1219: how cargo reaches a new colony with no Spaceport. Outlines the box when Create Transfer is open.
+        new TutorialStep("cargo-drop-pods", CommsSpeakerRole.Captain,
+            "Cargo for a colony without a Spaceport",
+            "One thing for later. A new colony has no Spaceport, and our shuttles cannot land cargo through the air of a world "
+            + "like Mars. Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals "
+            + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. From low orbit we drop "
+            + "the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first.",
+            TutorialFocus.CaptainedShip, TutorialTrigger.Acknowledge,
+            "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",
+            "transfer-pack"),
         new TutorialStep("time", CommsSpeakerRole.Captain,
             "Set the clock running",
             "We are ready, but nothing moves while the clock is stopped. Use the time controls at the top of the screen "

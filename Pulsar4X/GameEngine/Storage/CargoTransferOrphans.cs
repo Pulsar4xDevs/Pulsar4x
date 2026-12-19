@@ -170,8 +170,8 @@ static class CargoTransferOrphans
     {
         if (b == null)
             return false;
-        // Either way will do: a drop shuttle lands cargo that no bay could lift (SurfaceLaunch).
-        return SurfaceLaunch.Rate(a, b) > 0 || SurfaceLaunch.Rate(b, a) > 0;
+        // Either way will do: drop pods land cargo that no bay could lift (DropPods).
+        return DropPods.Rate(a, b) > 0 || DropPods.Rate(b, a) > 0;
     }
 
     static CargoTransferOrder? Direct(ActionQueueDB queue, CargoTransferDataDB data)

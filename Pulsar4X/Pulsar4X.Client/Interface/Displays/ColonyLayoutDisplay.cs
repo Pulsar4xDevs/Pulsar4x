@@ -284,7 +284,8 @@ namespace Pulsar4X.Client
             _drop = new DropPodLandingAnimation(title, pods, last.Atmosphere, deployed, ImGui.GetTime());
             _dropColonyId = colonyId;
             _dropCaption = DropPodLandingAnimation.Caption(title, units, pods, last.Atmosphere,
-                    deployed, packed: fresh.Any(l => !l.Deployed && !l.People), people: fresh.Any(l => l.People))
+                    deployed, packed: fresh.Any(l => !l.Deployed && !l.People && !l.Cargo), people: fresh.Any(l => l.People),
+                    cargo: fresh.Any(l => l.Cargo))
                 + (pods > DropPodLandingAnimation.MaxDrawn ? $" (showing {DropPodLandingAnimation.MaxDrawn})" : "");
             (_side, _show3D, _fitSide) = (true, false, true);
         }

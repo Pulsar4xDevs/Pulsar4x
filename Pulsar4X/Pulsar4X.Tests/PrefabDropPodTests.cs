@@ -24,7 +24,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Prefab drop pods 1219: every prefab facility is packed as drop pods (<see cref="DropPodAtb"/>), which a ship in low orbit drops one
-/// way down onto a colony with no Spaceport and no drop shuttles: aerobraking onto Mars, retro-landing onto Luna and Ceres. Other cargo
+/// way down onto a colony with no Spaceport and no special shuttles: aerobraking onto Mars, retro-landing onto Luna and Ceres. Other cargo
 /// keeps the ordinary rules, and nothing is lifted off Mars without a Spaceport. Heavier prefabs come down as more pods.
 /// </summary>
 [TestFixture]
@@ -91,7 +91,6 @@ public class PrefabDropPodTests
     (double Rate, double Range) StandardBay()
     {
         var bay = Design("cargo-Shuttlebay").GetAttribute<CargoTransferAtb>();
-        Assert.That(bay.OneWayDown, Is.False);
         return (bay.TransferRate_kgs, bay.TransferRange_ms);
     }
 
@@ -275,7 +274,7 @@ public class PrefabDropPodTests
     {
         var (colony, ship) = BareColonyAndFreighter("Mars", 300_000, colonyWarehouse: true);
         string blocked = SurfaceLaunch.BlockedReason(ship, colony, _faction.Id)!;
-        Assert.That(blocked, Does.Contain("drop shuttles"));
+        Assert.That(blocked, Does.Contain("load cargo packed in drop pods"));
         Assert.That(DropPods.TransferRejection(ship, colony, new ICargoable[] { Goods }, blocked, _faction.Id), Is.EqualTo(blocked));
 
         var crate = Load(ship, PrefabSpaceport());

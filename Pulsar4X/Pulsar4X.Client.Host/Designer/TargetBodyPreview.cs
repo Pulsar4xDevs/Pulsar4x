@@ -230,7 +230,8 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Cargo transfer at the body: the climb from the ground to low orbit, and whether the part's range covers it.
         /// <paramref name="groundInstallation"/>: a colony's Spaceport (both ways within range); else a ship's shuttle bay (lands
-        /// within range, lifts only off a body that does not need a Spaceport) or drop-shuttle bay (down only, onto worlds with air).
+        /// within range, lifts only off a body that does not need a Spaceport). Cargo drop pods 1219: for a shuttle bay, a last row on
+        /// cargo packed in drop pods, which goes down where the shuttles cannot.
         /// </summary>
         public static List<PreviewRow> TransferRows(Entity body, int factionId, CargoTransferAtb transfer, bool groundInstallation)
         {
@@ -260,15 +261,6 @@ namespace Pulsar4X.Client
                         ? "Only a Spaceport on the colony can lift cargo off " + name + ": " + why + ". Ship shuttles still land cargo there within their range."
                         : "Ships' shuttles can lift cargo off " + name + " too (airless, climb at most " + Mps(SurfaceLaunch.SpaceportNeededAboveDv_mps) + ")."));
             }
-            else if (transfer.OneWayDown)
-            {
-                rows.Add(new PreviewRow("Lands cargo", air ? "yes, aerobrakes" : "no, airless",
-                    "Drop shuttles glide down through the air, one way only. Their range (" + Mps(range) + ") is the deorbit burn alone,\n"
-                    + "which from a low orbit is small; they cannot land on an airless world.", Verdict(air)));
-                rows.Add(new PreviewRow("Lifts cargo", "no, one way down",
-                    "Drop shuttles never lift cargo. Off " + name + " only "
-                    + (needsPort ? "a Spaceport on the colony can (" + why + ")." : "a Spaceport or ordinary shuttles can."), PreviewVerdict.No));
-            }
             else
             {
                 rows.Add(new PreviewRow("Lands cargo", (reaches ? "yes, " : "no, ") + rangeText,
@@ -283,10 +275,20 @@ namespace Pulsar4X.Client
                     Verdict(lifts)));
             }
 
-            bool works = transfer.OneWayDown ? air : reaches;
-            double rate = works ? transfer.TransferRate_kgs : 0;
-            rows.Add(new PreviewRow("Transfer rate", works ? rate.ToString("0.###", Inv) + " kg/s" : "0 (out of reach)",
+            double rate = reaches ? transfer.TransferRate_kgs : 0;
+            rows.Add(new PreviewRow("Transfer rate", reaches ? rate.ToString("0.###", Inv) + " kg/s" : "0 (out of reach)",
                 "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."));
+
+            // Cargo drop pods 1219: where the shuttles cannot land, cargo packed in drop pods still goes down from low orbit.
+            if (!groundInstallation)
+            {
+                bool pods = air || climb <= DropPods.MaxRetroLandingDv_mps;
+                rows.Add(new PreviewRow("Cargo in drop pods", pods ? (air ? "lands, chutes" : "lands, retro-rockets") : "no, too heavy",
+                    "Cargo packed in drop pods (tick \"Pack in drop pods\" when loading it) is dropped from low orbit one way down onto a colony\n"
+                    + "with no Spaceport, whatever these shuttles reach: aerobraking and parachutes where there is air, retro-rockets on an\n"
+                    + "airless world whose way down is at most " + Mps(DropPods.MaxRetroLandingDv_mps) + ". It unpacks where it lands. "
+                    + "The shuttles push the pods out at their rate.", Verdict(pods)));
+            }
             return rows;
         }
 

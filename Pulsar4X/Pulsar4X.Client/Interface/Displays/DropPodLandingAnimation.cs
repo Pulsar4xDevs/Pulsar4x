@@ -280,9 +280,11 @@ namespace Pulsar4X.Client
         /// <summary>The title shown over the view: "Drop pods landing: 1 Prefab Spaceport, 2 pods (parachutes)".</summary>
         /// <summary>
         /// The line over a salvo: what came down, its pods, how, and what became of it: <paramref name="deployed"/> prefabs set themselves
-        /// up, <paramref name="packed"/> ones wait packed for a construction office, <paramref name="people"/> colonists joined the colony.
+        /// up, <paramref name="packed"/> ones wait packed for a construction office, <paramref name="people"/> colonists joined the colony,
+        /// <paramref name="cargo"/> cargo packed in drop pods unpacked into the colony's stores.
         /// </summary>
-        public static string Caption(string title, long units, int pods, bool atmosphere, bool deployed, bool packed = false, bool people = false)
+        public static string Caption(string title, long units, int pods, bool atmosphere, bool deployed, bool packed = false, bool people = false,
+            bool cargo = false)
         {
             var fates = new List<string>();
             if (deployed)
@@ -291,6 +293,8 @@ namespace Pulsar4X.Client
                 fates.Add("other prefabs landed packed, for a construction office to assemble");
             if (people)
                 fates.Add("colonists moved in");
+            if (cargo)
+                fates.Add("cargo unpacked into the colony's stores");
             return $"Drop pods landing: {units} {title}, {pods} {(pods == 1 ? "pod" : "pods")} "
                    + (atmosphere ? "(reentry, parachutes)" : "(retro-rockets)")
                    + (fates.Count > 0 ? "; " + string.Join("; ", fates) : "");
