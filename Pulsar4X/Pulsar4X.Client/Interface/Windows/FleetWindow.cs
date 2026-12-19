@@ -147,6 +147,8 @@ namespace Pulsar4X.Client
         private readonly CommandRefusalNotice submitNotice = new();
         private ColonyConstructionDisplay? _shipConstruction;
         private readonly ShipFireControlDisplay _fireControl = new();
+        // Orders tab: while an order is being edited, the queue column folds into a drawer.
+        private readonly OrdersLayoutUi ordersLayout = new();
         // Set by ShowFireControl: the Fire Control tab is selected on the next frame.
         private bool _selectFireControlTab;
         private bool _selectConstructionTab;
@@ -232,6 +234,7 @@ namespace Pulsar4X.Client
             inspectShipId = null;
             inspectSystemId = null;
             inspectShip = null;
+            ordersLayout.Reset();
         }
 
         private static FleetSnapshot? FindFleet(IReadOnlyList<FleetSnapshot> fleets, int fleetId)
@@ -259,6 +262,7 @@ namespace Pulsar4X.Client
             inspectShipId = null;
             inspectSystemId = null;
             inspectShip = null;
+            ordersLayout.Reset();
             SetActive(true);
         }
 
@@ -350,7 +354,11 @@ namespace Pulsar4X.Client
 
         internal override void Display()
         {
-            if(!IsActive) return;
+            if(!IsActive)
+            {
+                ordersLayout.Reset();
+                return;
+            }
 
             var galaxy = _uiState.GameClient?.Galaxy;
             if(galaxy == null) return;
@@ -503,19 +511,32 @@ namespace Pulsar4X.Client
                 TutorialHighlight.Item("fleet-tab:Orders");
                 if (ordersOpen)
                 {
+                    ordersLayout.Follow(orderShip?.Id ?? selectedFleet?.Id);
                     var size = ImGui.GetContentRegionAvail();
-                    var column = new Vector2(size.X * 0.33f, size.Y);
-                    var formSize = new Vector2(size.X * 0.33f - (size.X * 0.01f), size.Y);
-                    if (ImGui.BeginChild("Orders-Queue", column, ImGuiChildFlags.Borders))
-                        DisplayOrders();
+                    var columns = ordersLayout.Columns(size.X, ImGui.GetFrameHeight() * 1.6f, ImGui.GetStyle().ItemSpacing.X);
+                    if (ImGui.BeginChild("Orders-Queue", new Vector2(columns.Queue, size.Y), ImGuiChildFlags.Borders))
+                    {
+                        if (columns.Mode == OrdersDrawerMode.Collapsed)
+                            DisplayOrdersDrawerStrip();
+                        else
+                        {
+                            if (columns.Mode == OrdersDrawerMode.Peek)
+                                DisplayOrdersDrawerBar();
+                            DisplayOrders();
+                        }
+                    }
                     ImGui.EndChild();
                     ImGui.SameLine();
-                    if (ImGui.BeginChild("IssueOrders-List", column, ImGuiChildFlags.Borders))
+                    if (ImGui.BeginChild("IssueOrders-List", new Vector2(columns.Choices, size.Y), ImGuiChildFlags.Borders))
                         DisplayOrderChoices(galaxy);
                     ImGui.EndChild();
                     ImGui.SameLine();
-                    IssueOrdersDisplay(galaxy, formSize);
+                    IssueOrdersDisplay(galaxy, new Vector2(columns.Editor, size.Y));
                     ImGui.EndTabItem();
+                }
+                else
+                {
+                    ordersLayout.Reset();
                 }
 
                 if (orderShip != null
@@ -981,6 +1002,7 @@ namespace Pulsar4X.Client
 
         void Choose(IssueOrderType type, bool plot, OrderBand band = OrderBand.Ship)
         {
+            ordersLayout.BeginEditing();
             selectedIssueOrderType = type;
             plotting = plot;
             if (!plot)
@@ -1215,6 +1237,14 @@ namespace Pulsar4X.Client
                 {
                     ImGui.EndChild();
                     return;
+                }
+
+                if (ordersLayout.Editing)
+                {
+                    if (ImGui.Button("< Back##orders-editing"))
+                        ordersLayout.Reset();
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Stop editing and show the orders list again. Queued orders are kept.");
                 }
 
                 DisplayCommandLine();
@@ -4137,6 +4167,38 @@ namespace Pulsar4X.Client
                 () => SubmitFleetCommand(new AssignFlagOfficerCommand(holderId, -1)),
                 () => flagChooserHolderId = null,
                 OfficerRow);
+        }
+
+        /// <summary>The collapsed orders drawer: a toggle to peek at the queue, and how many orders it holds.</summary>
+        private void DisplayOrdersDrawerStrip()
+        {
+            if (ImGui.Button(">##orders-drawer", new Vector2(-1, 0)))
+                ordersLayout.ToggleDrawer();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Show the orders list");
+            int count = orderShip?.Orders.Count ?? selectedFleet?.Orders.Count ?? 0;
+            ImGui.TextUnformatted(count.ToString());
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(count == 1 ? "1 order queued" : count + " orders queued");
+            if (ImGui.Button("X##orders-drawer-back", new Vector2(-1, 0)))
+                ordersLayout.Reset();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Back: stop editing and restore the orders list. Queued orders are kept.");
+        }
+
+        /// <summary>The drawer pulled open while editing: fold it away again, or go back to the normal layout.</summary>
+        private void DisplayOrdersDrawerBar()
+        {
+            if (ImGui.Button("<##orders-drawer"))
+                ordersLayout.ToggleDrawer();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Hide the orders list");
+            ImGui.SameLine();
+            if (ImGui.Button("Back##orders-drawer-back"))
+                ordersLayout.Reset();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Stop editing and restore the orders list. Queued orders are kept.");
+            ImGui.Separator();
         }
 
         private void DisplayOrders()
