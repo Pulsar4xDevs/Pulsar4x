@@ -33,7 +33,6 @@ namespace Pulsar4X.Client
         const string ColonyScenario = "Pulsar4x.Scenario.WarpTechStart";
         /// <summary>With <see cref="Flag"/>: play the doom asteroid scenario to Ellie's impact and its cinematic instead (<see cref="DoomScript"/>).</summary>
         public const string DoomFlag = "--dev-autotest-doom-impact";
-        const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
         /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
         public const string BombardFlag = "--dev-autotest-bombard";
         /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's ground attack missile on the hostile colony in play, and its cinematic (<see cref="StrikeScript"/>).</summary>
@@ -1462,8 +1461,8 @@ namespace Pulsar4X.Client
         {
             yield return 30;
             var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
-            Log($"Starting {DoomScenario}");
-            var activation = lifecycle.QuickstartScenario(DoomScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            Log("Starting the doom asteroid impact test start (Warp Tech Start, Ellie 3 days out)");
+            var activation = lifecycle.QuickstartDoomImpactStart(12345) ?? throw new InvalidOperationException("the scenario gave no game");
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             _state.ActivateGameUI(activation);
