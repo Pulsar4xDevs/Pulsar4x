@@ -628,7 +628,8 @@ namespace Pulsar4X.Client.Rendering
             // the bodies' orbit rings and the stars, then the bodies, then ships, missiles and beams with their orbit and move
             // lines on top; a planet's own ring, which runs through its centre, stays under its disc. Tilted (map-zoom item 3),
             // stars, bodies and ships go far to near by Camera.ViewDepth, so a ship behind a planet is hidden where the disc
-            // covers it and one in front crosses it; ship orbit and move lines are split at the biggest sphere on screen.
+            // covers it and one in front crosses it; ship orbit and move lines are split at the biggest sphere on screen. A star or
+            // body behind the camera's eye (Camera.IsBehindCamera) is left out, so a zoomed-in ship is not covered by it.
             s_PerfMarkDrawOrbit.Begin();
             foreach (var (id, item) in _orbitRings)
                 if (_bodyIcons.ContainsKey(id))
@@ -701,17 +702,29 @@ namespace Pulsar4X.Client.Rendering
             _depthOrder.Clear();
             Icon? big = null;
             double bigR = 0;
+            // A star or body behind the camera (Camera.IsBehindCamera: past the eye's near plane where it would cover the
+            // camera's point) is not drawn, nor used to split the lines, so it cannot cover the ship the camera is on.
             foreach (var item in _entityIcons.Values)
             {
+                if (item is StarIcon star)
+                {
+                    if (BehindCamera(item, star.TrueRadiusPx))
+                        continue;
+                    if (star.TrueRadiusPx > bigR && OnScreen(item, star.TrueRadiusPx))
+                        (big, bigR) = (item, star.TrueRadiusPx);
+                }
                 _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
-                if (item is StarIcon star && star.TrueRadiusPx > bigR && OnScreen(item, star.TrueRadiusPx))
-                    (big, bigR) = (item, star.TrueRadiusPx);
             }
             foreach (var item in _bodyIcons.Values)
             {
+                if (item is SysBodyIcon body)
+                {
+                    if (BehindCamera(item, body.TrueRadiusPx))
+                        continue;
+                    if (body.TrueRadiusPx > bigR && OnScreen(item, body.TrueRadiusPx))
+                        (big, bigR) = (item, body.TrueRadiusPx);
+                }
                 _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
-                if (item is SysBodyIcon body && body.TrueRadiusPx > bigR && OnScreen(item, body.TrueRadiusPx))
-                    (big, bigR) = (item, body.TrueRadiusPx);
             }
             _depthOrder.Sort((a, b) => a.depth != b.depth ? a.depth.CompareTo(b.depth) : a.kind.CompareTo(b.kind));
 
@@ -744,6 +757,9 @@ namespace Pulsar4X.Client.Rendering
                 DrawShipLines();
             s_PerfMarkDrawEntity.End();
         }
+
+        // A sphere drawn radiusPx across, back in metres for the camera's eye test.
+        bool BehindCamera(Icon icon, double radiusPx) => _camera.IsBehindCamera(icon.WorldPosition_m, _camera.WorldDistance_m((float)radiusPx));
 
         bool OnScreen(Icon icon, double r)
         {

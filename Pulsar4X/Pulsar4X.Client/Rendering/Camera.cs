@@ -204,6 +204,65 @@ namespace Pulsar4X.Client
             return -ry * Math.Sin(tilt);
         }
 
+        // ----- the eye: where a camera would stand for this view, so a sphere behind it is not drawn over the focus -----
+
+        /// <summary>The vertical field of view the eye is placed for, degrees: the eye stands where a 60° view would show the
+        /// window's height in metres.</summary>
+        public const double EyeFovDegrees = 60;
+        /// <summary>How far in front of the eye the near plane is, as a part of the eye distance.</summary>
+        public const double NearPlaneFraction = 0.05;
+
+        /// <summary>
+        /// How far the eye stands from the camera's point toward the viewer, metres: the window's height in metres
+        /// (<paramref name="viewHeightPx"/> / <paramref name="zoomLevel"/> AU) over 2·tan(<see cref="EyeFovDegrees"/>/2), about
+        /// 0.87 of it. Zoomed in, the eye comes close; zoomed out, it goes far.
+        /// </summary>
+        public static double EyeDistance_m(double zoomLevel, double viewHeightPx)
+            => Distance.AuToMt(viewHeightPx / zoomLevel) / (2 * Math.Tan(EyeFovDegrees * Math.PI / 360));
+
+        /// <summary>The eye distance for this camera's zoom and window, metres (<see cref="EyeDistance_m(double, double)"/>).</summary>
+        public double EyeDistance_m() => EyeDistance_m(ZoomLevel, ViewPortSize.Y);
+
+        /// <summary>
+        /// Whether a sphere is hidden from the camera's point by the near plane, so it must not be drawn over it.
+        /// (<paramref name="dx"/>, <paramref name="dy"/>) is its centre in the map plane from the camera's point, metres. In the
+        /// view frame its centre is at X = x turned by <paramref name="azimuth"/>, Y = (y turned)·cos(tilt) and depth
+        /// Z = -(y turned)·sin(tilt) toward the viewer (<see cref="ViewDepth"/>); the eye is at depth <paramref name="eye_m"/>
+        /// and the near plane at P = eye·(1 - <see cref="NearPlaneFraction"/>). Seen along the view, a sphere shows only the side
+        /// facing the viewer, all at depth Z or more, so it is behind the camera when
+        /// <list type="bullet">
+        /// <item>its centre is at or past the near plane (Z ≥ P): all of its facing side is behind the eye; or</item>
+        /// <item>it covers the camera's point on screen and the side facing the viewer there, depth Z + √(R² - X² - Y²), is at or
+        /// past the near plane: the camera stands between the point and the sphere (or inside the sphere).</item>
+        /// </list>
+        /// Never when not tilted (the map seen from straight down keeps every sphere), nor when the camera's point is inside the
+        /// sphere (the camera is on that body).
+        /// </summary>
+        public static bool SphereBehindEye(double dx, double dy, double radius_m, double tilt, double azimuth, double eye_m)
+        {
+            if (tilt == 0)
+                return false;
+            double ca = Math.Cos(azimuth), sa = Math.Sin(azimuth);
+            double x = dx * ca - dy * sa, ry = dx * sa + dy * ca;
+            double y = ry * Math.Cos(tilt), z = -ry * Math.Sin(tilt);
+            double r2 = radius_m * radius_m;
+            if (x * x + y * y + z * z <= r2)
+                return false;
+            double near = eye_m * (1 - NearPlaneFraction);
+            if (z >= near)
+                return true;
+            double across2 = x * x + y * y;
+            return across2 < r2 && z + Math.Sqrt(r2 - across2) >= near;
+        }
+
+        /// <summary>Whether a sphere at <paramref name="centreM"/> of radius <paramref name="radius_m"/> is behind this camera
+        /// (<see cref="SphereBehindEye"/> at this tilt, turn and <see cref="EyeDistance_m()"/>).</summary>
+        public bool IsBehindCamera(Orbital.Vector3 centreM, double radius_m)
+        {
+            var cam = CameraWorldPosition;
+            return SphereBehindEye(centreM.X - cam.X, centreM.Y - cam.Y, radius_m, TiltRad, Azimuth, EyeDistance_m());
+        }
+
         /// <summary>A map-plane direction turned by the view's <see cref="Azimuth"/> (as everything on the map is drawn).</summary>
         public (double x, double y) TurnByAzimuth((double x, double y) d)
         {
