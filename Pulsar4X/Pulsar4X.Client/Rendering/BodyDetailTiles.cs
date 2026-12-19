@@ -25,8 +25,9 @@ namespace Pulsar4X.Client.Rendering
     /// Map-zoom item 7: a generated body's surface gains detail as the map zooms in past its texture. Around the middle of the
     /// view a tile (<see cref="Size"/> texels square) of the same generated surface is filled in the background with more
     /// noise octaves (<see cref="BodySurface.SampleAt(double, double, double, int)"/>) and a little hill shading, and faded in
-    /// over the patch. A new tile (the view moved off it, or the zoom changed a power of two) fades in over the old, so nothing
-    /// pops, and the frame only draws: the work is on a worker thread. One per body icon; UI thread only.
+    /// over the patch. A new tile (the view moved off it, or the zoom changed a power of two) fades in over the old, which then
+    /// fades out (<see cref="HandOff"/>), so nothing pops, and the frame only draws: the work is on a worker thread. One per
+    /// body icon; UI thread only.
     /// </summary>
     public sealed class BodyDetailTiles
     {
@@ -81,8 +82,9 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>
         /// The overlays to draw this frame for a view at those bounds (<paramref name="wanted"/>) on <paramref name="surface"/>,
-        /// at <paramref name="weight"/> (0 to 1, the zoom's fade-in): the old tile under the new while the new fades in. Starts a
-        /// fill when the wanted tile is not the current one and none is being filled.
+        /// at <paramref name="weight"/> (0 to 1, the zoom's fade-in): the old tile under the new while the new fades in, then
+        /// fading out (<see cref="HandOff"/>). A filled tile waits until no hand-off is running. Starts a fill when the wanted
+        /// tile is not the current one and none is being filled.
         /// </summary>
         public (DetailOverlay under, DetailOverlay over) Get(IntPtr renderer, BodySurface surface, DetailBounds wanted, double weight)
             => Get(renderer, b => Fill(surface, b, _size), wanted, weight);
@@ -92,13 +94,18 @@ namespace Pulsar4X.Client.Rendering
         public (DetailOverlay under, DetailOverlay over) Get(IntPtr renderer, Func<DetailBounds, byte[]> fill, DetailBounds wanted, double weight)
         {
             double now = Clock.Elapsed.TotalSeconds;
-            if (_pending is { Pixels: { } px } ready)
+            // The old tile goes only once it has faded out; a new one comes in only when no hand-off is running, so no tile
+            // still on screen is dropped at once (its clouds would snap to the softer whole-sphere layer's).
+            if (_previous != null && _current != null && HandOff(now - _current.ReadyAt).under <= 0)
+            {
+                SDL.DestroyTexture(_previous.Texture);
+                _previous = null;
+            }
+            if (_previous == null && _pending is { Pixels: { } px } ready)
             {
                 ready.Texture = Create(renderer, px, _size);
                 ready.Pixels = null;
                 ready.ReadyAt = now;
-                if (_previous != null)
-                    SDL.DestroyTexture(_previous.Texture);
                 _previous = _current;
                 _current = ready;
                 _pending = null;
@@ -109,15 +116,22 @@ namespace Pulsar4X.Client.Rendering
             float w = (float)Math.Clamp(weight, 0, 1);
             if (_current == null || _current.Texture == IntPtr.Zero)
                 return (default, default);
-            float fade = (float)Math.Clamp((now - _current.ReadyAt) / FadeSeconds, 0, 1);
-            if (fade >= 1 && _previous != null)
-            {
-                SDL.DestroyTexture(_previous.Texture);
-                _previous = null;
-            }
-            var over = new DetailOverlay(_current.Texture, _current.Bounds, w * fade);
-            var under = _previous != null ? new DetailOverlay(_previous.Texture, _previous.Bounds, w) : default;
+            var (underShare, overShare) = HandOff(now - _current.ReadyAt);
+            var over = new DetailOverlay(_current.Texture, _current.Bounds, w * overShare);
+            var under = _previous != null ? new DetailOverlay(_previous.Texture, _previous.Bounds, w * underShare) : default;
             return (under, over);
+        }
+
+        /// <summary>
+        /// The hand-off from the old tile to a new one, <paramref name="secondsSinceReady"/> after the new one came in: each
+        /// one's share of the zoom's weight. The new one fades in over the old (still in full) for <see cref="FadeSeconds"/>,
+        /// then the old fades out under it for as long, and is dropped at 0. Where only the old tile lies (the view moved on)
+        /// its detail and clouds fade to the whole sphere's instead of snapping to them.
+        /// </summary>
+        public static (float under, float over) HandOff(double secondsSinceReady)
+        {
+            double t = secondsSinceReady / FadeSeconds;
+            return ((float)Math.Clamp(2 - t, 0, 1), (float)Math.Clamp(t, 0, 1));
         }
 
         void Start(Func<DetailBounds, byte[]> fill, DetailBounds bounds)
