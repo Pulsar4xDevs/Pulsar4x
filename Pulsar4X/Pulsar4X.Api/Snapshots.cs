@@ -3052,6 +3052,12 @@ public sealed record OrderSnapshot(
     /// Shown small under the order name. Empty for orders without steps.
     /// </summary>
     public string PhaseText { get; init; } = "";
+
+    /// <summary>
+    /// 0..1 progress of the step in <see cref="PhaseText"/> alone, drawn as a slim bar
+    /// under the step line. Null when the step has no measurable progress.
+    /// </summary>
+    public double? PhaseProgress { get; init; }
 }
 
 /// <summary>The entity's own order queue (owner-only; fleets/ships also carry orders in the

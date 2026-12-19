@@ -148,12 +148,12 @@ namespace Pulsar4X.Client
                                 ImGui.TableNextColumn();
                                 // Progress is null while waiting for stock; the bar is not drawn.
                                 bool hasPhase = !string.IsNullOrEmpty(order.PhaseText);
-                                OrderRowProgress.DrawBehindLabel(order.Progress, hasPhase ? 2 : 1);
+                                OrderRowProgress.DrawBehindLabel(order.Progress, OrderRowProgress.LabelLines(order));
                                 if (ImGui.Selectable(WaitOrderUi.OrderLabel(order) + "###" + order.OrderId, false, ImGuiSelectableFlags.SpanAllColumns))
                                 {
                                 }
                                 if (hasPhase)
-                                    OrderRowProgress.PhaseLine(order.PhaseText);
+                                    OrderRowProgress.PhaseLine(order.PhaseText, order.PhaseProgress);
 
                                 ImGui.TableNextColumn();
                                 ImGui.TextUnformatted(order.IsWaiting && !string.IsNullOrEmpty(order.StatusText)
