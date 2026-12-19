@@ -363,10 +363,14 @@ namespace Pulsar4X.Ships
             {
                 Slots = layout.Slots.Select(s =>
                 {
-                    if (!mountable.Contains(s.SlotId) || slotIds.Contains(s.SlotId) != s.OnSpine)
+                    if (!mountable.Contains(s.SlotId) || slotIds.Contains(s.SlotId) != s.SpineMounted)
                         return s;
-                    // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine.
-                    return s with { Spine = s.OnSpine ? SpineMount.None : SpineMount.Dorsal, Pinned = false, Held = false };
+                    // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine, and none
+                    // for a side (three or more on a side stand in a ring, job mount-roll-thirds-1220).
+                    return s with
+                    {
+                        Spine = s.SpineMounted ? SpineMount.None : SpineMount.Dorsal, RadialDeg = null, SpanM = 0, SideRing = false, Pinned = false, Held = false,
+                    };
                 }).ToList(),
             };
             Layout = ShipDesignLayout.Solve(this, slots, Layout);

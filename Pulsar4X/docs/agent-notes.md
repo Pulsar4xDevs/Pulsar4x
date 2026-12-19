@@ -86,6 +86,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### DamageSim3D does not hit a small outer part's solids
+
+2026-12-20, job mount-roll-thirds-1220. A throwaway test fired a 0.5 kg slug at 15 km/s at the Surveyor's passive sensor: from straight above with the sensor mounted dorsal (its solids' axis +Z), the same scene with that axis laid flat, and the sensor at its usual bow mount hit from the fore and from above. DamageSim3D completed every time with no NaN, but never damaged the sensor; the slug went on into the hull (crew quarters). With the sensor's `Solid` set to null (its box only) the same hit destroyed it. So the plugin seems to miss small outer solids whatever their axis. Not changed here; a question for the DamageSim3D repo. Do not hand-edit `lib/DamageSim3D`.
+
+### ComponentShapeTests.ZoneMassesMatchResourceCostForEveryTemplate fails at DevBranch 1052075c3
+
+2026-12-20, job mount-roll-thirds-1220. "prefab-power shape leaves resources unclaimed: silicon". It fails on the branch point as well, so it is not this job's. Not changed.
+
 ### A thin missile skin hardly slows a fragment in DamageSim3D
 
 2026-12-17, job fixes-1217. `MissileDamageBodyTests.DamageSim3D_ResolvesAHitOnAMissile_AndASkinStopsALightFragment` fired 10 g at 1 km/s on the Dart's nose and expected 5 mm of steel skin to stop it. With the vendored DamageSim3D, 5 mm barely changes the damage behind it (even a 1 g fragment goes through almost unslowed); 15 mm still lets it through and 20 mm stops it. The scene's bow plate is in place (x = hull end, outward normal +X) and the cell hint makes no difference. The test now uses 20 mm. Whether a few mm of plate on a small body should do more is a question for the DamageSim3D repo; do not hand-edit `lib/DamageSim3D`.

@@ -43,6 +43,13 @@ public sealed class AutoLayoutSolver
     /// <see cref="LayoutSlotInput.PinnedPlacement"/> keep the previous placement.
     /// </summary>
     public ShipLayout Solve(IReadOnlyList<LayoutSlotInput> slots, LayoutHullInput hull, ResolvedLayoutStyle style, ShipLayout? previous = null)
+        => Solve(slots, hull, style, previous, new HashSet<string>(StringComparer.Ordinal));
+
+    /// <summary>
+    /// <see cref="Solve(IReadOnlyList{LayoutSlotInput}, LayoutHullInput, ResolvedLayoutStyle, ShipLayout?)"/>, with the solar designs
+    /// <paramref name="flat"/> whose side ring could not stand its roots on the hull laid on the plan's sides instead.
+    /// </summary>
+    ShipLayout Solve(IReadOnlyList<LayoutSlotInput> slots, LayoutHullInput hull, ResolvedLayoutStyle style, ShipLayout? previous, HashSet<string> flat)
     {
         ArgumentNullException.ThrowIfNull(slots);
         ArgumentNullException.ThrowIfNull(hull);
@@ -51,8 +58,8 @@ public sealed class AutoLayoutSolver
             throw new ArgumentOutOfRangeException(nameof(hull), hull.DiameterM, "Hull diameter must be above zero.");
         // Job solar-mounts-layout-1219: solar panels stand on the hull's spine unless the player mounted them on a side, so the rest
         // is laid out without them and they go on the spine after. Job dorsal-ventral-sensors-1219: so do the sensors and scanners
-        // the player mounted dorsal or ventral.
-        var spine = slots.Where(LayoutRules.StandsOnSpine).ToList();
+        // the player mounted dorsal or ventral. Job mount-roll-thirds-1220: and three or more side-mounted panels of one design, in a ring.
+        var spine = slots.Where(s => LayoutRules.StandsOnSpine(s) || (SpineMounts.InSideRing(s, slots) && !flat.Contains(s.ComponentDesignId))).ToList();
         var rest = spine.Count == 0 ? slots : slots.Where(s => !spine.Contains(s)).ToList();
         // Designer overhaul (Q3): the style's own ends are always kept. A rounded nose is no longer swapped quietly for a plainer
         // one when it adds a layout error; the error shows, and the designer moves the part in the way (LayoutFix).
@@ -61,11 +68,17 @@ public sealed class AutoLayoutSolver
         // A hull too small to hold a panel's root anywhere (a probe shorter than its wings): that panel, and its twin, go on the
         // sides instead, as they would have been before the spine was the default. A scanner stays where the player mounted it
         // (the validator reports it off the hull).
-        var homeless = spine.Where(s => LayoutRules.SpineByDefault(s) && !s.Pinned && !s.Held && !SpineMounts.OverHull(layout.ArmorOutlineM, layout.Find(s.SlotId)!.RectM))
+        var homeless = spine.Where(s => LayoutRules.SpineByDefault(s) && !s.SideMount && !s.Pinned && !s.Held && !SpineMounts.OverHull(layout.ArmorOutlineM, layout.Find(s.SlotId)!))
             .Select(s => s.ComponentDesignId).ToHashSet(StringComparer.Ordinal);
-        if (homeless.Count == 0)
+        // Job mount-roll-thirds-1220: so does a side ring (three or more on a side) that cannot stand its roots on the hull, or finds
+        // no spot clear of the other parts: its panels go on the plan's sides, port and starboard, as one or two do.
+        bool Meets(SlotPlacement p) => layout.Slots.Any(o => o.SlotId != p.SlotId && o.RectM.OverlapArea(p.RectM) > Settings.AreaToleranceM2 && p.SharesHeightWith(o));
+        var unrooted = spine.Where(s => LayoutRules.SpineByDefault(s) && s.SideMount && !s.Pinned && !s.Held
+                                        && (!SpineMounts.OverHull(layout.ArmorOutlineM, layout.Find(s.SlotId)!) || Meets(layout.Find(s.SlotId)!)))
+            .Select(s => s.ComponentDesignId).Where(flat.Add).ToList();
+        if (homeless.Count == 0 && unrooted.Count == 0)
             return layout;
-        return Solve(slots.Select(s => spine.Contains(s) && homeless.Contains(s.ComponentDesignId) ? s with { SideMount = true } : s).ToList(), hull, style, previous);
+        return Solve(slots.Select(s => spine.Contains(s) && homeless.Contains(s.ComponentDesignId) ? s with { SideMount = true } : s).ToList(), hull, style, previous, flat);
     }
 
     private sealed class Item

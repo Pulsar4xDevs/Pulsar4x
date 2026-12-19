@@ -94,14 +94,9 @@ namespace Pulsar4X.Damage
         /// <summary>The test points of a solid: a block's 8 corners; points round each end and the middle of a round one; the corners of its section at each end of one with its own (<see cref="ZoneSolid3D.Section"/>).</summary>
         internal static IEnumerable<Vec3d> Points(ZoneSolid3D s)
         {
-            double ax = s.AxisM.X, ay = s.AxisM.Y;
-            double len = Math.Sqrt(ax * ax + ay * ay);
-            if (len < 1e-12)
-                (ax, ay, len) = (1, 0, 1);
-            ax /= len;
-            ay /= len;
-            Vec3d At(double along, double across, double up)
-                => new(s.CenterM.X + ax * along - ay * across, s.CenterM.Y + ay * along + ax * across, s.CenterM.Z + up);
+            // Job mount-roll-thirds-1220: in the solid's own frame, which may point up or down (ZoneSolids.Frame).
+            var (axis, side, top) = ZoneSolids.Frame(s);
+            Vec3d At(double along, double across, double up) => s.CenterM + axis * along + side * across + top * up;
             double l = s.LengthM / 2, w = s.WidthM / 2, h = s.HeightM / 2;
             if (s.Section is { Count: >= 3 } section && s.Form is SolidForm.Column or SolidForm.Cylinder)
             {

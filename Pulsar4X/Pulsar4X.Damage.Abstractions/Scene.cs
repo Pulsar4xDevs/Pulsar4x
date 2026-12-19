@@ -519,7 +519,10 @@ public enum SolidForm
 /// thick as in the plan round the sides and open (a Column) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
 /// bottom, so the zone inside it fits it exactly.</para>
 /// </summary>
-/// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector in the plan (Z 0).</param>
+/// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector; in the plan (Z 0) for every part
+/// but a sensor mounted dorsal or ventral, whose sensing face points straight up or down (Z ±1). Across (<paramref name="WidthM"/>)
+/// is level, to port of the axis (+Y when it is vertical), and up (<paramref name="HeightM"/>) is axis × across: +Z for an axis in
+/// the plan.</param>
 /// <param name="LengthM">Size along <paramref name="AxisM"/>, metres.</param>
 /// <param name="WidthM">Size across, in the plan, metres.</param>
 /// <param name="HeightM">Size along Z, metres.</param>
@@ -558,7 +561,7 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// <summary>
     /// A <see cref="SolidForm.Column"/> or <see cref="SolidForm.Cylinder"/> whose section across its axis is this polygon instead of
     /// its box or ellipse: points (across, up), metres from <see cref="CenterM"/>, across along the plan perpendicular to
-    /// <see cref="AxisM"/> (to port of it) and up along Z, counter-clockwise, star-shaped about the axis. A bay with doors in the
+    /// <see cref="AxisM"/> (to port of it) and up (along Z for an axis in the plan), counter-clockwise, star-shaped about the axis. A bay with doors in the
     /// hull (a shuttlebay, a cargo hold) is a lozenge seen from the front so its doors slope with the hull, and each door the
     /// band of that lozenge's side. A view hint: <see cref="VolumeM3"/> and the box are the zone's, and an engine that does not
     /// read it sees the box. Null for the rest. Init-only.

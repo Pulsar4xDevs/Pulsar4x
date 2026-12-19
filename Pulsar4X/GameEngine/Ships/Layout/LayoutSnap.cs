@@ -318,8 +318,9 @@ public static class LayoutSnap
         if (slot == null)
             return null;
         // Job solar-mounts-layout-1219: a spine panel stands on the centreline where it is dropped along the ship; nothing in the plan stops it.
+        // Job mount-roll-thirds-1220: a panel of a ring at an angle keeps its place across (its angle sets it).
         if (slot.OnSpine)
-            return slot.RectM with { Centre = new Vec2(slot.RectM.Centre.X, 0) };
+            return slot.RadialDeg != null ? slot.RectM : slot.RectM with { Centre = new Vec2(slot.RectM.Centre.X, 0) };
         var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
         foreach (var input in inputs)
             kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));

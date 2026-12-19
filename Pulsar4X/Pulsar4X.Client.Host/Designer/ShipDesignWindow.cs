@@ -553,7 +553,7 @@ namespace Pulsar4X.Client
                         .Select(c => c.design.UniqueID)
                         .ToHashSet(StringComparer.Ordinal);
                     var sideMounted = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
-                        .Where(s => !s.OnSpine && solarDesigns.Contains(s.ComponentDesignId))
+                        .Where(s => !s.SpineMounted && solarDesigns.Contains(s.ComponentDesignId))
                         .Select(s => s.SlotId)
                         .ToList();
                     // Job dorsal-ventral-sensors-1219: the sensors and scanners mounted dorsal or ventral (always sent: empty puts
