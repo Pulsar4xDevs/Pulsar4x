@@ -112,8 +112,8 @@ public static class TutorialDirector
         new TutorialStep("first-job", CommsSpeakerRole.Administrator,
             "Our first job",
             "Production lists each colony's lines, and each line works through its own queue. Let us build something small: "
-            + "a {facility}, a sensor we can mount on {planet}. Press Add job on {colony}'s {facility-line} line, pick {facility} "
-            + "under What to make, and press its Queue button. It needs some {item}, and we have none.",
+            + "a {facility}, a sensor we can mount on {planet}. Press Add job on {colony}'s {facility-line} line, pick the {facility} "
+            + "tile, and press Queue at the bottom. It needs some {item}, and we have none.",
             TutorialFocus.HomeColony, TutorialTrigger.JobQueued,
             "Queue a {facility} job on the {facility-line} line.",
             "function:Production > production-new-job:{facility-line} > production-design:{facility} > production-queue:{facility}"),
@@ -122,7 +122,7 @@ public static class TutorialDirector
             "Look at the {line} line: nothing was queued for the {item} the sensor needs. The {line} could make it, but "
             + "nobody asked; the job just waits. I can mind one queue, not the whole of our industry. An industry head can: "
             + "they queue the parts a job is short of and work the stock targets I will show you. "
-            + "Two of our civilians are free. Click {colony} itself in Production, press Appoint under Industry head, pick one, and Assign. "
+            + "Two of our civilians are free. In Production, press Appoint a head on the banner over {colony}'s lines, pick one, and Assign. "
             + "People on the bar lists every post too.",
             TutorialFocus.HomeColony, TutorialTrigger.IndustryHeadSeated,
             "Seat an industry head.",

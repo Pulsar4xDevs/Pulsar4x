@@ -53,128 +53,97 @@ So the overview must answer 1 and 2 at a glance, 3 is the main action, 4 is inli
 
 ## 4. Hierarchy
 
-Level 0, the summary line at the top: the whole picture in one sentence ("2 of 3 lines working · 1 job waiting for
-inputs"), with "Waiting only" beside it when anything waits.
+Asked 18 Dec, after the second pass (tables in a two-pane layout): "you mostly just kept the original UI and dusted it up...
+RADICALLY redesign the windows contents... If something in imgui doesn't support what you want add it." The window is now
+drawn like a modern web dashboard, on a widget kit of its own (`Widgets/Kit.cs`, section 6), and works as **pages** instead
+of an overview with a detail pane:
 
-Level 1, the overview (always visible): places, their lines, and each line's queue. One row per line says its state in a
-word. One row per job: what, how many made, progress or the reason it waits, when it finishes. A waiting job has a fix row
-under it.
+- **Header** on every page: "Production" (24 px), the place chips (one per colony or ship that makes anything, with a red
+  count of its waiting jobs) and, on the two top pages, a **Lines | Schedule** segmented switch.
+- **Lines** (the board) and **Schedule** are the top pages. Every other page (Add a job, Job, Facilities, Installation
+  queue, Refit a ship, Upgrade facility) has a breadcrumb row instead: "< Lines   / Earth HQ / Factory / Add a job".
+- Nothing deeper than one page; breakdowns are tooltips.
 
-Level 2, the detail pane (beside the overview when wide, under it when narrow): one thing at a time, its header naming it:
-- a **line**: the line's facts and the job form ("Add a job to Factory"), or its Refit or Upgrade form;
-- a **job**: everything about it and its actions;
-- a **place**: industry head (with what the head does), shipyards and launch pads, recycling;
-- an **installation queue**: the queue, crates to mount, designs to assemble.
+## 5. The top pages
 
-Nothing deeper than that; breakdowns are tooltips.
+**Headline tiles** (four across, two when narrower than 700 px): Lines ("0 of 3 working", "2 idle"), Waiting ("1 job",
+the first wait reason; click to show only waiting jobs, again for all), Next done (the earliest job that finishes, and
+when), Industry head (the name or "Nobody" in yellow; click: Facilities).
 
-## 5. Overview
+**Lines** (the board):
+- With nobody seated at a colony, a yellow **banner**: "Nobody runs industry at Earth HQ", what that costs, and **Appoint a
+  head** (outline id `industry-seat:<colony>`, so the tutorial lights it directly).
+- **One card per line**, its accent stripe and icon tile coloured by kind (shipyard violet with a rocket, refinery teal with
+  layers, factory blue with a gear). Its header: name, a state pill (Idle, Working, "Working · a job waits", "Stuck:
+  waiting for inputs", "Paused: funds negative"), "500 industry pts/day" (and the slip for a yard), and on the right
+  **Upgrade** (when the line has another design), **Refit** (yards), **Add job**.
+- The line's jobs are **cards on a belt**, left to right in the order they get points, joined by chevrons over a dashed
+  line, ending in a dashed + slot. A card: "#1", the state dot and word, the name, the count; then either a progress ring with
+  "Done in 3.2d" and the points left on this item, or in red the wait reason and the fix button (Make 36 Plastic, a
+  "36 coming" pill, or Bring in / Buy). Hover shows a cancel ×; click opens the Job page; **drag a card onto another to move
+  it** in the queue. An idle line is one slim dashed strip, "Refinery is idle · add a job".
+- **Installation queue** card: rate, state pill, **Open**, and the first four installations with bars and times.
+- **Facilities** tiles: Shipyards (slip, hulls waiting), Launch pads (free of total), Recycling (what could be taken apart).
+  Each opens Facilities.
 
-Columns: **Line / job** (name), **Progress** (bar, or the waiting reason), **Done in** (time), and the row's actions.
+**Schedule**: a Gantt chart, one row per line, a day axis with round ticks from "now". A running job is a solid bar in its
+line's colour (a thin white strip for the current item's progress), a waiting one a striped red bar to the edge, a repeating
+one hatched at its end; jobs under a repeat are counted ("+2 after the repeat"). Hover: when it starts and ends. Click: the
+Job page.
 
-- **Place row** (only with more than one place): name; Progress says "n of m lines working", and "n waiting" in the
-  warning colour. Click: the place in the detail pane.
-- **Line row**: name, then its rate in grey ("100 pts/day"; hover explains industry points). Progress says the line's
-  state in a word: **Working**, **Idle - nothing queued** (grey), **Waiting for inputs** (warning colour), **Paused:
-  funds negative**. Action: **Add job** (a real button). Click the row: the line and its job form.
-- **Job row**: name with the count ("Passive Sensor S50, 1 of 2 made"; "repeating" for a repeat job). Progress: a bar with
-  the current item's percent, or in the warning colour **"Needs Plastic"**; refits and recycling say their own wait reason.
-  Done in: "about 3 days" for the whole job, counted down the line's queue at the line's rate (jobs ahead that are waiting
-  take no points; a repeating job ahead means "after the repeating job"). Actions: **up**, **down**, **cancel** with
-  tooltips; cancel asks first. Click: the job in the detail pane.
-- **Fix row** under a waiting job, one per short input: "Plastic: 36 short." then the fix:
-  - buildable here and not yet covered: **Make 36 Plastic** (button, on the line the engine names, with that line's name
-    in the tooltip);
-  - already covered by queued jobs: "coming: 36 queued on Refinery";
-  - not buildable here: "no line here makes it: bring some in (Stock & Logistics) or buy it (Market)", the two words links.
-- **Installation queue row** (a place's construction queue): "Installation queue", rate in grey, state word, **Add**; its jobs as
-  rows with progress and time. Click: the installation queue in the detail pane.
+## 6. The other pages
 
-## 6. Detail pane
+### The widget kit (`Widgets/Kit.cs`)
+ImGui has no cards, pills, rings or toggles, so the kit draws them with the draw list, in Roboto Medium at whole pixel sizes
+(14 body, 12 small, 17 title, 24 hero: fractional sizes blurred the small capitals). Palette: a dark canvas, raised
+surfaces, one blue accent, and green, yellow, red, violet and teal for meaning. Parts: `BeginCard`/`EndCard` (rounded,
+with an accent stripe), `BeginTile`/`EndTile` (a clickable surface with content placed on top), `StatTile`, `Callout`
+(icon, title, body, one action), `Empty` (dashed placeholder), `Pill`, `Chip`, `Button` in five tones, `IconButton`,
+`Toggle`, `Segmented`, `Stepper`, `Ring`, `Bar`, `Hatch`, `Avatar`, and 23 vector glyphs. A `Segmented` segment carries
+the outline id `<id>:<label>` (the switch is `prod-view:Lines|Schedule`).
 
-Header always names the thing: "Factory at Earth HQ", "Passive Sensor S50 on Factory", "Earth HQ", "Installation queue at
-Earth HQ".
-
-### The pane grammar (every pane, so one is learnt once)
-
-Asked 18 Dec, after the first pass left the place pane's old displays in place: "PROFESSIONALLY design these windows in
-their entirety". Every pane is built from the same few parts:
-- **Header**: the name (16 px), one grey line of facts joined with " · ", then the state sentence when there is one.
-- **Sections** are `SeparatorText` with a noun for what they hold. No collapsing headers: a pane shows one thing, and it scrolls.
-  A form's sections are numbered in the order the player decides ("1. Which ship", "2. Refit to", ...).
-- A section opens with **at most one grey sentence** on what it is for, only where its name does not say.
-- **Lists are tables** with a header row. Number columns are right-aligned and so is their header label, with the unit in the
-  cell ("85 T", "1,749 pts"); cells get 8 px side padding so a number does not run into the text after it. Masses use one
-  decimal.
-- **An empty list is one grey sentence** saying what would fill it and how ("No installation crates in the warehouse. A
-  factory makes them: the Prefab designs under Add a job.").
-- **A row's action is a button in its last column**, a verb ("Recycle", "Mount", "Assemble", "Refit a ship"). A disabled one
-  keeps its label and says why on hover; where a form's commit is blocked, the reasons are also written in red under it.
-- A **refused command** shows in red under the section that sent it (`CommandRefusalNotice`).
-- Grey text on a selected row is drawn in the normal colour, since grey cannot be read on the selection blue.
-
-### Line: Add a job (the main action)
-A line of facts under the header: rate, facility design, for a yard its slip and refit rate. Then three tabs, as ImGui tabs
-(a recognisable control): **Add a job**, **Refit a ship** (yards only), **Upgrade facility** (disabled with the reason in
-its tooltip). The tab body explains itself in its first sentence.
-
-Add a job, top to bottom in the order the player decides:
-1. **What to make**: search, "Hide obsolete" when any are, then a list: Design, One takes (time for one at this line's
-   rate), Inputs here ("on hand for one" in grey, "short of X" in plain text: not an alarm until it is queued, so no red).
-   Selecting a row opens the steps below.
-2. **How many**: quantity with - and +; **Keep making (repeat)** ("starts again each time it finishes, until you cancel
-   it; the jobs below it wait"); **Install when done**, disabled with the reason when it can't.
-3. **What it needs**: work in points against the line's rate, then each input for the chosen quantity against what is
-   here now, short ones in red with the shortfall; "Makes N Design"; crew for ships.
-4. **Commit**: one button that says the whole action, "Queue 2 x Passive Sensor S50 (about 4 days)", Appraise beside it
-   for non-ship designs. Under it, when an input is short, the consequence: with an industry head, "the industry head
-   will queue them"; without, "nobody runs industry here, so they will not be queued for you".
+### Add a job
+The line's icon and "Add a job to Factory" with its rate and queue length. Search, "Show obsolete" when any are, and chips:
+All, **Inputs on hand** (only what this place can start now), and one per category with its count. Then a **grid of design
+tiles**: name, kind, the time for one at this line's rate, and a dot with "inputs on hand" (green), "short: Plastic"
+(yellow) or "too big for the slip" (red). Choosing a tile opens the **configure card** under the grid (the grid then scrolls
+on its own, so the card stays in view): description; **How many** stepper with 5 / 10 / 25 chips; **Keep making it
+(repeat)** and **Install it when done** toggles; **Needs for N** as bars of have against need, short ones in red; and the
+commit row: where it goes and how long, the head consequence when short ("nobody will queue what is short for you" in
+yellow), **Appraise**, and **Queue 1 × Passive Sensor S50**.
 
 ### Job
-State sentence ("Working: 45% of the current item, about 3 days for the job." or "Waiting: needs Plastic"), the count,
-what it still needs (Input, Needed, Free here, What to do: the fix button on the short input's own row), then Move up,
-Move down, Cancel job. A refit lists its parts (Part, Change: comes off / goes on / goes on: not here yet) and the refit
-points left; a recycling job lists what each one returns.
+A hero card: a large ring with the percent, the state pill, the name, "Job 1 of 1 on Factory at Earth HQ", and three facts
+(Made, Done, Work left on this item). A callout says why it waits, is paused or is in line. Then what it still needs as bars
+with the fix beside the short one; a refit's parts as − and + rows; a recycling job's returns. **Place in the queue**: To the
+top, Up, Down, and Cancel job (asks first).
 
-### Line: Refit a ship (yards)
-1. **Which ship**: Ship, Mass, Fits the slip ("no: too heavy" with the slip reason on hover). Empty: no ship in range, move
-   one here.
-2. **Refit to**: "Pick the parts by hand", then each design with what it would change: Parts off, Parts on, To build first.
-   The counts let the player compare designs before choosing one.
-3. **Parts**: the ship's parts with a Remove tick, the warehouse's with a Mount tick, ticked rows first and unticked ones grey;
-   choosing a design ticks them ("Ticked to match Newton Tug. Change a tick to keep or add a part."). Parts nowhere here: Part,
-   Needed, Queued here, Made on, and **Queue the missing parts** (the old rule: the fastest non-yard line, counting queued
-   output). The refit is queued now and waits for them.
-4. **Queue it**: "Work: 8 refit pts, under a day at 10 a day", the button "Queue refit: Starship I to Newton Tug", and any
-   blocking reason in red under it (over the slip, obsolete design, nothing ticked).
-
-### Line: Upgrade facility
-"Now: Factory", then 1. **Upgrade to** (Design, How: mount a crate / assemble here, Takes at this place's installation rate,
-Can it start: yes / no with the reason), 2. **What changes** (Stat, Now, After; After green when better, red when worse),
-3. **What it uses** (a crate, or the recipe against stock), then "Queue the upgrade to X (about N days)". While an upgrade is
-queued the tab says so with a link to the installation queue. The tab is disabled, reason on hover, when there is no other
-design.
-
-### Place
-1. **Industry head**: portrait (click: their card), the name or "Nobody" in the heading font, "Industry head" or "The
-   industry head's seat is empty", **Appoint...** or **Replace...** and **Dismiss**. Under it the three duties as bullets:
-   "X does this at Earth HQ:" in the normal colour, or, with nobody seated, "Nobody is seated, so none of this happens at
-   Earth HQ:" in yellow with the bullets grey and the way round it ("queue a short input yourself: the Make button under the
-   waiting job"). The tutorial's step says "press Appoint under Industry head".
-2. **Shipyards and launch pads**: what a slip and a pad are, in one sentence. Shipyard, Heaviest hull, Refits (pts/day),
-   **Refit a ship** (opens the yard's Refit tab). Launch pad, Lifts up to, On the pad (ship, design and mass, or "empty"),
-   Status ("ready for the next hull", "launching", the hold reason in red, "launching short of crew" in yellow). No pad: a
-   yellow sentence that hulls cannot leave. Finished hulls waiting: Hull, Design, Mass, Why it waits.
-3. **Recycling**: the return fraction and which line does it, then What, Here (count, or "ship"), Returns (wrapped, for the
-   quantity), Work, How many, **Recycle**.
+### Facilities
+- **Industry head** card: portrait (click: their card) or a dashed empty avatar, the name or "Nobody", **Appoint a head** /
+  **Replace** and **Dismiss**, then the three duties with a tick each, or crosses in grey and "Nobody is seated, so none of
+  this happens" in yellow with the way round it.
+- **Shipyards and launch pads** as tiles: the slip or pad mass large, what it means small, a yard's **Refit** button, a pad's
+  status light and what is on it. No pad: a yellow callout. Finished hulls waiting are listed under them.
+- **Recycling** tiles: what comes back as chips (two rows, then "+N more"), a stepper for warehouse items, the work, and
+  **Recycle**.
 
 ### Installation queue
-Header with installation pts/day and the count, then one sentence: one at a time, top first; a crate is mounted, a design
-that cannot be cargo is assembled. For a ship, "Install at" picks the colony in range. Then **Queue** (Installation, How,
-Progress, Done in counted down the queue, ^ v x), **Mount a crate from the warehouse** (Crate, Work, Takes, **Mount**), and
-**Assemble on site** (Design, Work, Takes, Inputs here, **Assemble**). One click on a row's button queues it; there is no
-select-then-Add step. A refusal (a seabed mine on a dry body) shows as "can't here" with the reason on hover, and the
-button is disabled.
+Header with the rate and the rule (one at a time, top first; crate mounted, site-only design assembled). For a ship,
+"Install at". The queue as rows with a bar, points, time counted down the queue, and ^ v × buttons. Then **Mount a crate**
+and **Assemble on site** as tile grids: time and points, a dot with the inputs state or "can't be built here", and the verb
+button (disabled with the reason on hover).
+
+### Refit a ship
+Numbered steps with a check when done: 1. **Which ship** (tiles: mass, fits the slip or not); 2. **Refit to** ("Pick the
+parts by hand", then each design with pills "8 off", "3 on", "3 to build"); 3. **Parts** as a diff, "Coming off" in red and
+"Going on, from the warehouse" in green, each row toggling, ticked rows first; parts nowhere here under "Still to build" with
+the line that makes them and **Queue the missing parts**; 4. **Queue it**: the counts, the time, any blocking reason in red,
+and **Queue refit: Starship I to Newton Tug**.
+
+### Upgrade facility
+1. **Upgrade to** tiles (how, time at the installation rate, can it start); 2. **Now against after**, a table of stats with
+a ±% pill green when better, red when worse; 3. **What it uses** as bars; then **Queue the upgrade to X · about N days**.
+While an upgrade is queued the page is one callout with **Show the queue**.
 
 ## 7. Wording rules used
 
@@ -193,15 +162,15 @@ old pad row said "100,000 t").
 
 ## 9. Build status
 
-Built 2026-12-18 on `ui-work` (`ProductionPanel.cs`), checked in the UI-frame autotest's shots 03 to 03d (overview,
-job form with a design picked, a waiting job, the place) and the tutorial autotest; not played. The tutorial's first-job
-text now says Add job and What to make. Job rows carry the outline id `production-job:<job id>`.
+Built 2026-12-18 on `ui-work`. The third pass (sections 4 to 6) replaced the first two: `ProductionPanel.cs` (shell,
+header, headline tiles, schedule maths), `.Board.cs` (lines and schedule), `.Catalog.cs` (Add a job), `.Job.cs`,
+`.Facilities.cs` (facilities and the installation queue), `.Yard.cs` (refit and upgrade), on `Widgets/Kit.cs`.
+`ProductionPanel.Panes.cs` and `IndustrySeatDisplay.DrawProduction` were removed. Checked in the UI-frame autotest's shots 01
+to 03h (board, composer with a design picked, job, schedule, refit with a ship and a design picked, installation queue,
+facilities) and the tutorial autotest (Completed); not played. Shot 03f, the upgrade page, is skipped in EarlyTech: no line
+there has another facility design. The tutorial's first-job and industry-head texts name the tile and the banner.
 
-The second pass, the same day, redid the rest to the pane grammar above: the place pane, the Refit and Upgrade tabs, the
-installation queue, and the job pane's refit and recycle parts (`ProductionPanel.Panes.cs`; the head card is
-`IndustrySeatDisplay.DrawProduction`). Checked in the UI-frame shots 03b to 03e and 03g (refit with a ship and a design
-picked; the installation queue) and the tutorial autotest. Shot 03f, the upgrade tab, is skipped in EarlyTech: no line there
-has another facility design, so the upgrade tab has not been seen with a design picked. `ColonyProductionDisplay` and
-`RecycleDisplay` were removed; `ColonyConstructionDisplay` stays for the ship window. New outline ids:
-`production-refit:<line>`, `production-refit-ship:<ship>`, `production-refit-target:<design>`, `production-tab:<AddJob|Refit|Upgrade>`,
-`production-upgrade:<design>`, `production-installations:<place>`.
+Outline ids: `production-location:<place>`, `prod-view:<Lines|Schedule>`, `production-new-job:<line>`,
+`production-design:<design>`, `production-queue:<design>`, `production-job:<job>`, `production-facilities:<place>`,
+`industry-seat:<colony>`, `production-refit:<line>`, `production-refit-ship:<ship>`, `production-refit-target:<design>`,
+`production-upgrade-open:<line>`, `production-upgrade:<design>`, `production-installations:<place>`.

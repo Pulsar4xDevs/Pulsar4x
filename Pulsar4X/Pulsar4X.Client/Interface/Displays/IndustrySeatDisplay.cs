@@ -70,53 +70,24 @@ public static class IndustrySeatDisplay
             person => person.Name);
     }
 
-    public static void DrawProduction(
-        int colonyId,
-        IndustryView industry,
-        IClientGalaxy? galaxy,
-        GlobalUIState uiState,
-        ref string? refusal)
+    /// <summary>Opens the shared assignment chooser for the colony's industry seat (drawn by <see cref="DrawChooser"/>).</summary>
+    public static void OpenChooser(int colonyId) => _chooserColonyId = colonyId;
+
+    /// <summary>True when some civilian could take an industry seat.</summary>
+    public static bool AnyCandidate(IClientGalaxy galaxy)
+        => IndustrySeatUi.Candidates(galaxy.Commanders, IndustrySeatUi.CityHallIds(IndustrySeatUi.ColonyViews(galaxy))).Count > 0;
+
+    /// <summary>Empties the colony's industry seat; a refusal arrives through <paramref name="refusal"/>.</summary>
+    public static void Unseat(int colonyId, GlobalUIState uiState, ref string? refusal)
+    {
+        Submit(uiState, new UnseatIndustryHeadCommand(colonyId));
+        TakePendingRefusal(ref refusal);
+    }
+
+    /// <summary>A refusal from the last seat command, in red, when there is one.</summary>
+    public static void DrawRefusalLine(ref string? refusal)
     {
         TakePendingRefusal(ref refusal);
-        bool seated = IndustrySeatUi.IsSeated(industry.IndustryHeadId);
-        PortraitRenderer.For(uiState).Draw(PortraitIdentity.IndustryHead(industry), PortraitRenderer.SmallSize);
-        HeadCardWindow.PortraitClick(colonyId, industry.IndustryHeadId, HeadSeat.IndustryHead);
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        ImGui.PushFont(Styles.MediumFont, 16f);
-        ImGui.TextUnformatted(seated ? IndustrySeatUi.HolderText(industry.IndustryHeadId, industry.IndustryHeadName) : "Nobody");
-        ImGui.PopFont();
-        ImGui.TextDisabled(seated ? "Industry head (click the portrait for their card)" : "The industry head's seat is empty");
-        if (galaxy != null)
-        {
-            var candidates = IndustrySeatUi.Candidates(
-                galaxy.Commanders,
-                IndustrySeatUi.CityHallIds(IndustrySeatUi.ColonyViews(galaxy)));
-            bool canSeat = candidates.Count > 0;
-            if (!canSeat)
-                ImGui.BeginDisabled();
-            if (ImGui.Button((seated ? "Replace..." : "Appoint...") + "###industry-seat-" + colonyId) && canSeat)
-                _chooserColonyId = colonyId;
-            TutorialHighlight.Item("industry-seat", colonyId);
-            if (!canSeat)
-                ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(canSeat
-                    ? "Choose a free civilian for the seat."
-                    : "No unassigned civilians. Hire an administrator first.\nA city-hall chair holder cannot take this seat.");
-            if (seated)
-            {
-                ImGui.SameLine();
-                if (ImGui.Button("Dismiss###industry-unseat-" + colonyId))
-                {
-                    Submit(uiState, new UnseatIndustryHeadCommand(colonyId));
-                    TakePendingRefusal(ref refusal);
-                }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Empty the seat. Nobody then queues missing inputs here.");
-            }
-        }
-        ImGui.EndGroup();
         DrawRefusal(refusal);
     }
 
