@@ -143,7 +143,7 @@ namespace Pulsar4X.Client
                         freqSliderMin = _freqTimeSpanValue;
 
                     string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
-                    if (DotSlider.SliderFloat("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, freqFormat, ImGuiSliderFlags.None))
+                    if (DotSlider.SliderFloatLadder("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, _freqSpanType == 0, freqFormat))
                     {
                         _freqTimeSpanValue = _freqSpanType == 0
                             ? (float)Math.Round(_freqTimeSpanValue)
