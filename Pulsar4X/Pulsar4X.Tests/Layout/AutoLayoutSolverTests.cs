@@ -267,15 +267,19 @@ public class AutoLayoutSolverTests
     }
 
     [Test]
-    public void Symmetric_OddExternal_GoesForeOnTheCentreline()
+    public void Symmetric_ThreeSideMountedSolar_StandInARingInThirds()
     {
+        // Job mount-roll-thirds-1220: three side-mounted panels of one design no longer put the odd one on the fore face; they
+        // stand in a ring round the hull, 120° apart, starting out to port.
         var slots = Warship();
         slots.Add(Slot("s16", "solar", 10, CoreCategory.Solar) with { AspectHint = 4, AllowedFaces = LayoutFace.Both | LayoutFace.Fore });
         var style = Balanced with { SolarFace = LayoutFace.Both | LayoutFace.Fore };
         slots = SideMounted(slots);
         var layout = Solve(slots, style);
-        var odd = layout.Find("s16")!.RectM;
-        Assert.That(LayoutRules.FaceOf(odd, layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Fore));
+        var ring = new[] { "s10", "s11", "s16" }.Select(id => layout.Find(id)!).ToList();
+        Assert.That(ring.All(p => p.OnSpine && p.SideRing), Is.True, "all three in the side ring");
+        Assert.That(ring.Select(p => p.AroundDeg).OrderBy(a => a), Is.EqualTo(new[] { 0.0, 120.0, 240.0 }).Within(1e-9));
+        Assert.That(ring.Select(p => p.RectM.Centre.X).Distinct().Count(), Is.EqualTo(1), "at one spot along the ship");
         var result = Validate(layout, slots, style);
         Assert.That(result.IsValid, Is.True, Describe(result));
         Assert.That(result.Has(LayoutIssueCode.SymmetryViolation), Is.False, Describe(result));

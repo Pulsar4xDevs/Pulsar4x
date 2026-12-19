@@ -11,17 +11,23 @@ namespace Pulsar4X.Ships.Layout;
 /// <para>The panel's plane holds the ship's axis and Z: its own length runs along the ship, its span (its own width, out from its
 /// gimbal) rises straight up or down, its gimbal at the root against the hull. From above it is a thin strip on the centreline,
 /// its own length by its own thickness (<see cref="SizeOf"/>).</para>
-/// <para>Two of one design are a pair, the first dorsal and the second ventral at one spot along the ship (mirrored across the
-/// plan, so they balance as a side pair does); an odd one is dorsal. The pairs (and lone panels) stand one after another along the
-/// spine, fore to aft in slot order with the style's mount spacing between them, the row centred on the middle of the fuel tanks
-/// along the ship (<see cref="TargetX"/>; amidships with no fuel tank): one pair right at the middle. A pair that is not clear
-/// there goes to the nearest spot in steps, aft before fore at each distance, where its root stands over the hull
-/// (<see cref="OverHull"/>) and it is clear of the other parts at its height; failing that, the nearest spot clear of them. Its
-/// root stands the style's external standoff plus <see cref="ClearanceM"/> off the hull there (<see cref="HullTop"/>).</para>
+/// <para>Job mount-roll-thirds-1220: the panels of one design stand in a ring round the hull at one spot along the ship, evenly
+/// spaced (<see cref="RingAngles"/>), each pointing straight out from the ship's axis: one alone is dorsal, two a dorsal and a
+/// ventral (mirrored across the plan, so they balance as a side pair does), three one up and two lower ones 120° from it, four a
+/// cross, and so on. Panels mounted on a side stand on the plan's sides when one or two, and from three (<see cref="RingFrom"/>)
+/// in the same ring turned a quarter turn back about the ship's axis (a roll), the first out to port. A panel at an angle
+/// (<see cref="SlotPlacement.RadialDeg"/>) has its root just off the hull's skin along its direction. The rings (and the
+/// scanners' pairs, below) stand one after another along the spine, fore to aft in slot order with the style's mount spacing
+/// between them, the row centred on the middle of the fuel tanks along the ship (<see cref="TargetX"/>; amidships with no fuel
+/// tank): one ring right at the middle. A ring that is not clear there goes to the nearest spot in steps, aft before fore at each
+/// distance, where its roots stand over the hull (<see cref="OverHull(Polygon2, SlotPlacement)"/>) and it is clear of the other
+/// parts at its height; failing that, the nearest spot clear of them. Its root stands the style's external standoff plus
+/// <see cref="ClearanceM"/> off the hull there (<see cref="HullTop"/>, <see cref="Reach"/>).</para>
 /// <para>A panel is held at its root, its gimbal (the middle <see cref="RootShare"/> of its length): that must stand over the hull,
 /// but its ends may overhang the hull's ends, as on a probe too short for its panels (the Sensor Sat), as side panels may.</para>
 /// <para>A spine panel is left out of the armour contour, the supports (its own gimbal holds it) and the plan's sides: with its root
-/// over the armour outline it is above or below every side gun's arc and every side door. One the player moves out past the
+/// over the armour outline it is above or below every side gun's arc and every side door (a panel of a ring at an angle only where
+/// it does not reach down to the plan's height). One the player moves out past the
 /// outline is reported (<see cref="LayoutIssueCode.OffTheHull"/>) and is checked against arcs and doors as any outer part.</para>
 /// <para>Job dorsal-ventral-sensors-1219: a sensor or survey scanner the player mounts dorsal or ventral
 /// (<see cref="LayoutSlotInput.Spine"/>) stands on the spine too, not turned into a fin (<see cref="IsFin"/>) but pitched (job
@@ -115,13 +121,127 @@ public static class SpineMounts
         return mount == SpineMount.Ventral ? -z : z;
     }
 
-    /// <summary>Whether the root of a spine panel lying along <paramref name="rect"/> (the middle <see cref="RootShare"/> of it) stands wholly over the armour <paramref name="outline"/> in the plan.</summary>
+    /// <summary>
+    /// Job mount-roll-thirds-1220: a side-mounted group of this many solar panels of one design, or more, stands in a ring round the
+    /// hull (<see cref="RingAngles"/>) instead of on the plan's sides; one or two stay on the sides (port and starboard).
+    /// </summary>
+    public const int RingFrom = 3;
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: the directions (degrees about the ship's X axis from port toward dorsal, <see cref="SlotPlacement.RadialDeg"/>)
+    /// of <paramref name="count"/> solar panels of one design in a ring, evenly spaced, 360 / count apart: thirds for three, quarters
+    /// for four, 72° for five, 60° for six. Mounted dorsal/ventral (the default) the first points straight up (one alone is dorsal,
+    /// two a dorsal and a ventral, three one up and two lower ones mirrored port and starboard); mounted on a side the ring is the
+    /// same turned a quarter turn back about the ship's axis, the first pointing out to port (three: port, and two to starboard,
+    /// one above and one below). That quarter turn (a roll about X) is all the mount switch changes.
+    /// </summary>
+    public static double[] RingAngles(int count, bool side)
+    {
+        double start = side ? 0 : 90;
+        return Enumerable.Range(0, Math.Max(0, count)).Select(k => Normalised(start + 360.0 * k / count)).ToArray();
+    }
+
+    /// <summary>An angle in degrees in 0..360, a hair off a quarter turn snapped onto it.</summary>
+    static double Normalised(double deg)
+    {
+        double a = ((deg % 360) + 360) % 360;
+        double q = Math.Round(a / 90) * 90;
+        return Math.Abs(a - q) < 1e-9 ? q % 360 : a;
+    }
+
+    /// <summary>Whether a direction (degrees, <see cref="RingAngles"/>) is straight up or down.</summary>
+    public static bool Vertical(double deg) => Math.Abs(Math.Cos(deg * Math.PI / 180)) < 1e-9;
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: whether <paramref name="slot"/> is a solar panel mounted on a side in a side ring: three or more
+    /// of its design in <paramref name="all"/> are side-mounted (<see cref="RingFrom"/>).
+    /// </summary>
+    public static bool InSideRing(LayoutSlotInput slot, IReadOnlyList<LayoutSlotInput> all)
+    {
+        static bool SidePanel(LayoutSlotInput s) => s.SideMount && LayoutRules.CanMountOnSpine(s) && LayoutRules.SpineByDefault(s);
+        return SidePanel(slot) && all.Count(o => SidePanel(o) && string.Equals(o.ComponentDesignId, slot.ComponentDesignId, StringComparison.Ordinal)) >= RingFrom;
+    }
+
+    /// <summary>Whether the layout stands <paramref name="slot"/> out of the hull with <see cref="Place"/>: on the spine (<see cref="LayoutRules.StandsOnSpine"/>) or in a side ring.</summary>
+    public static bool StandsOut(LayoutSlotInput slot, IReadOnlyList<LayoutSlotInput> all) => LayoutRules.StandsOnSpine(slot) || InSideRing(slot, all);
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: how far from the ship's axis a panel pointing out along <paramref name="deg"/>, its root edge
+    /// <paramref name="halfThicknessM"/> either side of that line, meets the hull: the hull's section taken as an ellipse
+    /// <paramref name="halfWidthM"/> across and <paramref name="halfHeightM"/> up, both corners of the root on or outside it.
+    /// </summary>
+    public static double Reach(double halfWidthM, double halfHeightM, double deg, double halfThicknessM)
+    {
+        double a = Math.Max(1e-6, halfWidthM), b = Math.Max(1e-6, halfHeightM);
+        double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180);
+        double A = c * c / (a * a) + s * s / (b * b);
+        double best = 1 / Math.Sqrt(A);
+        foreach (double o in new[] { -halfThicknessM, halfThicknessM })
+        {
+            // The corner rho * d + o * n (n = (-s, c)) on the ellipse.
+            double B = 2 * (-c * o * s / (a * a) + s * o * c / (b * b));
+            double C = o * o * s * s / (a * a) + o * o * c * c / (b * b) - 1;
+            double disc = B * B - 4 * A * C;
+            if (disc >= 0)
+                best = Math.Max(best, (-B + Math.Sqrt(disc)) / (2 * A));
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: the placement of a panel of a ring at <paramref name="deg"/> (not straight up or down) over
+    /// <paramref name="rect"/>'s stretch of the ship: its root just off the hull there (the armour outline's widest half-width
+    /// across, <see cref="HullTop"/> up, <see cref="Reach"/>), its span out along its direction; its box seen from above and from
+    /// the side.
+    /// </summary>
+    static (RectM Rect, double ZM, double HeightM) AtAngle(ShipLayout layout, double x, double length, double thickness, double span, double deg,
+        double marginM, double standoffM)
+    {
+        double minX = x - length / 2, maxX = x + length / 2;
+        var v = layout.ArmorOutlineM.Vertices;
+        double halfWidth = v.Select(p => p.X).Where(px => px > minX && px < maxX).Append(minX).Append(maxX).Max(px => HalfWidthAt(v, px));
+        double top = HullTop(layout, minX, maxX, marginM);
+        double root = Reach(halfWidth, top, deg, thickness / 2) + Math.Max(0, standoffM) + ClearanceM;
+        double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180);
+        double out_ = root + span / 2;
+        double across = Math.Abs(c) * span + Math.Abs(s) * thickness, up = Math.Abs(s) * span + Math.Abs(c) * thickness;
+        return (new RectM(x, out_ * c, length, across), out_ * s, up);
+    }
+
+    /// <summary>
+    /// Whether the root of a spine panel lying along <paramref name="rect"/> (the middle <see cref="RootShare"/> of it) stands wholly
+    /// over the armour <paramref name="outline"/> in the plan.
+    /// </summary>
     public static bool OverHull(Polygon2 outline, RectM rect)
         => (rect with { Length = rect.Length * RootShare }).Corners().All(c => outline.SignedDistanceInside(c) >= -1e-6);
 
-    /// <summary>Whether spine <paramref name="slot"/>'s root reaches into the hull (<see cref="HullTop"/> with <paramref name="marginM"/>).</summary>
+    /// <summary>
+    /// Job mount-roll-thirds-1220: whether spine <paramref name="slot"/>'s root stands over the hull: <see cref="OverHull(Polygon2, RectM)"/>
+    /// for a part straight up or down; for a panel at an angle, the middle of its length on the centreline (it stands on the hull's
+    /// skin at that stretch of the ship, out to one side).
+    /// </summary>
+    public static bool OverHull(Polygon2 outline, SlotPlacement slot)
+        => OverHull(outline, slot.RadialDeg == null ? slot.RectM : new RectM(slot.RectM.Centre.X, 0, slot.RectM.Length, 0));
+
+    /// <summary>Whether spine <paramref name="slot"/>'s root reaches into the hull (<see cref="HullTop"/> with <paramref name="marginM"/>; at an angle, <see cref="Reach"/>).</summary>
     public static bool IntoHull(ShipLayout layout, SlotPlacement slot, double marginM)
-        => Math.Abs(slot.ZM) - slot.HeightM / 2 < HullTop(layout, slot.RectM.MinX, slot.RectM.MaxX, marginM) - 1e-6;
+    {
+        if (slot.RadialDeg is not double deg)
+            return Math.Abs(slot.ZM) - slot.HeightM / 2 < HullTop(layout, slot.RectM.MinX, slot.RectM.MaxX, marginM) - 1e-6;
+        var (_, thickness, _) = AngledSize(slot);
+        var at = AtAngle(layout, slot.RectM.Centre.X, slot.RectM.Length, thickness, slot.SpanM, deg, marginM, 0);
+        double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180);
+        double outNow = slot.RectM.Centre.Y * c + slot.ZM * s, outLeast = at.Rect.Centre.Y * c + at.ZM * s - ClearanceM;
+        return outNow < outLeast - 1e-6;
+    }
+
+    /// <summary>A panel at an angle's own length, thickness and span, from its boxes (<see cref="SlotPlacement.SpanM"/> is its span).</summary>
+    static (double Length, double Thickness, double Span) AngledSize(SlotPlacement slot)
+    {
+        double deg = slot.AroundDeg, c = Math.Abs(Math.Cos(deg * Math.PI / 180)), s = Math.Abs(Math.Sin(deg * Math.PI / 180));
+        double thickness = s >= c ? (slot.RectM.Width - c * slot.SpanM) / s : (slot.HeightM - s * slot.SpanM) / c;
+        return (slot.RectM.Length, Math.Max(0, thickness), slot.SpanM);
+    }
 
     /// <summary>
     /// Where along the ship solar panels go by default (job solar-mounts-layout-1219): the middle of the fuel tanks' span along
@@ -163,8 +283,13 @@ public static class SpineMounts
     /// <summary>
     /// <paramref name="layout"/> (laid out without them) with the spine panels <paramref name="spine"/> placed on its spine, as the
     /// class summary says. A pinned or held one that was on the spine in <paramref name="previous"/> (or has its own
-    /// <see cref="LayoutSlotInput.PinnedPlacement"/>) keeps its spot along the ship and its side (dorsal or ventral); its height
-    /// follows the hull. <paramref name="inputs"/> are every slot's, for the fuel tanks.
+    /// <see cref="LayoutSlotInput.PinnedPlacement"/>) keeps its spot along the ship and its side (dorsal or ventral, or its angle in a
+    /// ring); its height follows the hull. <paramref name="inputs"/> are every slot's, for the fuel tanks and the bay doors.
+    /// <para>Job mount-roll-thirds-1220: the solar panels of one design and one mount stand in a ring at one spot along the ship
+    /// (<see cref="RingAngles"/>): mounted dorsal/ventral the first straight up, mounted on a side (three or more, <see cref="RingFrom"/>)
+    /// the first out to port. A panel at an angle stands with its root just off the hull's skin along its direction and its span
+    /// pointing straight out from the ship's axis (<see cref="AtAngle"/>); it keeps clear of the plan's parts at its height, of the
+    /// bay doors where it reaches down to the plan, and of the outer parts' clear arcs where it can.</para>
     /// </summary>
     public static ShipLayout Place(ShipLayout layout, IReadOnlyList<LayoutSlotInput> spine, IReadOnlyList<LayoutSlotInput> inputs, LayoutHullInput hull,
         ResolvedLayoutStyle style, LayoutSettings settings, ShipLayout? previous)
@@ -175,22 +300,54 @@ public static class SpineMounts
         double spacing = Math.Max(0, settings.MountSpacingM);
         var placed = new List<SlotPlacement>();
 
-        SlotPlacement Placement(LayoutSlotInput input, double x, SpineMount mount, bool kept)
+        SlotPlacement Placement(LayoutSlotInput input, double x, double deg, bool kept)
         {
             var (length, thickness, span) = SizeOf(input);
-            var rect = new RectM(x, 0, length, thickness);
+            bool sideRing = IsFin(input.Category) && input.SideMount;
+            if (Vertical(deg))
+            {
+                var mount = Math.Sin(deg * Math.PI / 180) < 0 ? SpineMount.Ventral : SpineMount.Dorsal;
+                var rect = new RectM(x, 0, length, thickness);
+                return new SlotPlacement
+                {
+                    SlotId = input.SlotId,
+                    ComponentDesignId = input.ComponentDesignId,
+                    RectM = rect,
+                    Side = SlotSide.Outside,
+                    Pinned = input.Pinned,
+                    Held = input.Held && !input.Pinned && kept,
+                    ZM = ZFor(layout, rect, span, mount, margin, settings.ExternalStandoffM),
+                    HeightM = span,
+                    Spine = mount,
+                    SideRing = sideRing,
+                };
+            }
+            var at = AtAngle(layout, x, length, thickness, span, deg, margin, settings.ExternalStandoffM);
             return new SlotPlacement
             {
                 SlotId = input.SlotId,
                 ComponentDesignId = input.ComponentDesignId,
-                RectM = rect,
+                RectM = at.Rect,
                 Side = SlotSide.Outside,
                 Pinned = input.Pinned,
                 Held = input.Held && !input.Pinned && kept,
-                ZM = ZFor(layout, rect, span, mount, margin, settings.ExternalStandoffM),
-                HeightM = span,
-                Spine = mount,
+                ZM = at.ZM,
+                HeightM = at.HeightM,
+                Spine = at.ZM < -1e-9 ? SpineMount.Ventral : SpineMount.Dorsal,
+                RadialDeg = deg,
+                SpanM = span,
+                SideRing = sideRing,
             };
+        }
+
+        // Each solar panel's place in its ring: the panels of one design and one mount, in slot order (job mount-roll-thirds-1220).
+        var angleOf = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var ring in spine.Where(i => IsFin(i.Category)).GroupBy(i => (i.ComponentDesignId, i.SideMount)))
+        {
+            var members = ring.OrderBy(i => i.SlotId, StringComparer.Ordinal).ToList();
+            var angles = RingAngles(members.Count, ring.Key.SideMount);
+            for (int k = 0; k < members.Count; k++)
+                angleOf[members[k].SlotId] = angles[k];
         }
 
         var free = new List<LayoutSlotInput>();
@@ -199,53 +356,69 @@ public static class SpineMounts
             var before = previous?.Find(input.SlotId);
             if ((input.Pinned || input.Held) && before is { OnSpine: true })
             {
-                placed.Add(Placement(input, input.PinnedPlacement?.RectM.Centre.X ?? before.RectM.Centre.X, before.Spine, true));
+                // It keeps its side or its angle in its ring, when it is still of the same mount.
+                double deg = IsFin(input.Category) && before.SideRing != input.SideMount ? angleOf[input.SlotId] : before.AroundDeg;
+                placed.Add(Placement(input, input.PinnedPlacement?.RectM.Centre.X ?? before.RectM.Centre.X, deg, true));
                 continue;
             }
             free.Add(input);
         }
 
-        // Pairs of one design, in slot order, a dorsal one and a ventral one at one spot. A solar panel's side is the layout's:
-        // the first of each two dorsal, the second ventral, an odd one dorsal. A scanner's is the player's; the dorsal and ventral
-        // ones of one design pair off in slot order and the rest stand alone.
-        var units = new List<(LayoutSlotInput? Dorsal, LayoutSlotInput? Ventral)>();
-        foreach (var design in free.GroupBy(i => i.ComponentDesignId, StringComparer.Ordinal))
+        // The units that stand at one spot along the ship. A solar panel's ring: the free panels of one design and one mount, each
+        // at its angle. A scanner's side is the player's; the dorsal and ventral ones of one design pair off in slot order and the
+        // rest stand alone.
+        var units = new List<List<(LayoutSlotInput Input, double Deg)>>();
+        foreach (var ring in free.Where(i => IsFin(i.Category)).GroupBy(i => (i.ComponentDesignId, i.SideMount)))
+            units.Add(ring.Select(i => (i, angleOf[i.SlotId])).ToList());
+        foreach (var design in free.Where(i => !IsFin(i.Category)).GroupBy(i => i.ComponentDesignId, StringComparer.Ordinal))
         {
             var members = design.ToList();
-            var dorsals = members.Where((m, k) => LayoutRules.SpineByDefault(m) ? k % 2 == 0 : m.Spine != SpineMount.Ventral).ToList();
+            var dorsals = members.Where(m => m.Spine != SpineMount.Ventral).ToList();
             var ventrals = members.Except(dorsals).ToList();
             for (int k = 0; k < Math.Max(dorsals.Count, ventrals.Count); k++)
-                units.Add((k < dorsals.Count ? dorsals[k] : null, k < ventrals.Count ? ventrals[k] : null));
+            {
+                var unit = new List<(LayoutSlotInput, double)>();
+                if (k < dorsals.Count)
+                    unit.Add((dorsals[k], 90));
+                if (k < ventrals.Count)
+                    unit.Add((ventrals[k], 270));
+                units.Add(unit);
+            }
         }
-        static LayoutSlotInput Lead((LayoutSlotInput? Dorsal, LayoutSlotInput? Ventral) u) => (u.Dorsal ?? u.Ventral)!;
+        static LayoutSlotInput Lead(List<(LayoutSlotInput Input, double Deg)> u) => u[0].Input;
         var outline = layout.ArmorOutlineM;
         var box = outline.Bounds;
+        var doors = BayDoorSpans.Of(layout, inputs, style.ArmorClearanceM);
+        var inputById = inputs.GroupBy(i => i.SlotId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        // The clear arcs of the plan's outer parts (a gun on a side), which a panel reaching down to the plan stays out of where it can.
+        var arcs = layout.Slots.Select(o =>
+        {
+            if (!inputById.TryGetValue(o.SlotId, out var input) || LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal)
+                return null;
+            var arc = LayoutRules.EffectiveArc(input, LayoutRules.ClassifyKind(input), o.RectM, LayoutRules.OutwardFace(o.RectM, outline), settings);
+            return arc == null ? null : new { Slot = o, Region = LayoutRules.ArcPolygon(o.RectM, arc.Value, o.TiltDeg) };
+        }).Where(a => a != null).ToList();
         units = units.OrderBy(u => Lead(u).SlotId, StringComparer.Ordinal).ToList();
         // The solar panels' row centred on the fuel tanks, then the scanners' row forward of amidships.
         Row(units.Where(u => IsFin(Lead(u).Category)).ToList(), TargetX(layout, inputs));
         Row(units.Where(u => !IsFin(Lead(u).Category)).ToList(), ScannerX(layout));
 
-        void Row(List<(LayoutSlotInput? Dorsal, LayoutSlotInput? Ventral)> row, double target)
+        void Row(List<List<(LayoutSlotInput Input, double Deg)>> row, double target)
         {
             // The row of them, fore to aft, centred on the target.
-            double cursor = target + (row.Sum(u => SizeOf(Lead(u)).Length) + spacing * Math.Max(0, row.Count - 1)) / 2;
-            foreach (var (dorsal, ventral) in row)
+            double LengthOf(List<(LayoutSlotInput Input, double Deg)> u) => u.Max(m => SizeOf(m.Input).Length);
+            double cursor = target + (row.Sum(LengthOf) + spacing * Math.Max(0, row.Count - 1)) / 2;
+            foreach (var members in row)
             {
-                var (length, _, _) = SizeOf((dorsal ?? ventral)!);
+                double length = LengthOf(members);
                 double start = cursor - length / 2;
                 cursor -= length + spacing;
-                List<SlotPlacement> At(double x)
-                {
-                    var unit = new List<SlotPlacement>();
-                    if (dorsal != null)
-                        unit.Add(Placement(dorsal, x, SpineMount.Dorsal, false));
-                    if (ventral != null)
-                        unit.Add(Placement(ventral, x, SpineMount.Ventral, false));
-                    return unit;
-                }
-                // Clear of every part it would meet at its height: the other spine parts, and anything standing out above or below the hull.
+                List<SlotPlacement> At(double x) => members.Select(m => Placement(m.Input, x, m.Deg, false)).ToList();
+                // Clear of every part it would meet at its height: the other spine parts, and anything standing out above or below
+                // the hull (or, for a panel reaching down to the plan, beside it); and of the bay doors there.
                 bool Clear(List<SlotPlacement> unit) => unit.All(p => layout.Slots.Concat(placed).All(o =>
-                    o.RectM.Expanded(spacing).OverlapArea(p.RectM) <= settings.AreaToleranceM2 || !p.SharesHeightWith(o)));
+                    o.RectM.Expanded(spacing).OverlapArea(p.RectM) <= settings.AreaToleranceM2 || !p.SharesHeightWith(o))
+                    && (p.RadialDeg == null || Math.Abs(p.ZM) >= p.HeightM / 2 || !BayDoorSpans.Blocked(p.RectM, doors, settings.AreaToleranceM2).Any()));
 
                 // Its spot in the row first, then aft and fore in steps, aft before fore at each distance, its middle along the hull.
                 var xs = new List<double> { start };
@@ -257,13 +430,16 @@ public static class SpineMounts
                         xs.Add(start + d);
                 }
                 // A scanner's clear arc (its sensor's field of view, straight up or down from it) clear of the parts standing
-                // further out than its face, where it can be.
+                // further out than its face, and a panel out of the plan's clear arcs at its height, where they can be.
                 bool ArcClear(List<SlotPlacement> unit) => unit.All(p =>
                 {
-                    var input = (p.Spine == SpineMount.Dorsal ? dorsal : ventral)!;
-                    return IsFin(input.Category) || !ArcBlockers(p, input, layout.Slots.Concat(placed), settings.AreaToleranceM2).Any();
+                    var input = members.First(m => m.Input.SlotId == p.SlotId).Input;
+                    if (!IsFin(input.Category))
+                        return !ArcBlockers(p, input, layout.Slots.Concat(placed), settings.AreaToleranceM2).Any();
+                    return p.RadialDeg == null
+                           || arcs.All(a => !p.SharesHeightWith(a!.Slot) || a.Region.IntersectionArea(p.RectM) <= settings.AreaToleranceM2);
                 });
-                bool Rooted(List<SlotPlacement> unit) => unit.All(p => OverHull(outline, p.RectM));
+                bool Rooted(List<SlotPlacement> unit) => unit.All(p => OverHull(outline, p));
                 var found = xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u) && ArcClear(u))
                             ?? xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u))
                             ?? xs.Select(At).FirstOrDefault(Clear)
@@ -277,7 +453,7 @@ public static class SpineMounts
 
     /// <summary>
     /// <paramref name="layout"/> with each spine panel outside the armour and its root just off the hull where it now stands (after
-    /// the armour was wrapped again, or a slot moved). Nothing moves in the plan.
+    /// the armour was wrapped again, or a slot moved). Nothing moves along the ship; a panel at an angle keeps its angle.
     /// </summary>
     public static ShipLayout Settle(ShipLayout layout, LayoutHullInput hull, ResolvedLayoutStyle style)
     {
@@ -285,11 +461,14 @@ public static class SpineMounts
             return layout;
         double margin = Math.Max(0, hull.ArmorThicknessM) + style.ArmorClearanceM;
         double standoff = style.ApplyTo(LayoutSettings.Default).ExternalStandoffM;
-        return layout with
+        SlotPlacement Seated(SlotPlacement s)
         {
-            Slots = layout.Slots.Select(s => s.OnSpine
-                ? s with { Side = SlotSide.Outside, ZM = ZFor(layout, s.RectM, s.HeightM, s.Spine, margin, standoff) }
-                : s).ToList(),
-        };
+            if (s.RadialDeg is not double deg)
+                return s with { Side = SlotSide.Outside, ZM = ZFor(layout, s.RectM, s.HeightM, s.Spine, margin, standoff) };
+            var (length, thickness, span) = AngledSize(s);
+            var at = AtAngle(layout, s.RectM.Centre.X, length, thickness, span, deg, margin, standoff);
+            return s with { Side = SlotSide.Outside, RectM = at.Rect, ZM = at.ZM, HeightM = at.HeightM };
+        }
+        return layout with { Slots = layout.Slots.Select(s => s.OnSpine ? Seated(s) : s).ToList() };
     }
 }

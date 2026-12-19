@@ -1166,8 +1166,9 @@ public static class ShipSceneBuilder
         // its root, on the hull.
         bool fin = placement.OnSpine && SpineMounts.IsFin(ShipDesignLayout.CategoryOf(component));
         bool pitched = placement.OnSpine && !fin;
+        // Job mount-roll-thirds-1220: a panel of a ring at an angle is built as the same wing, its span its own (Span), then rolled.
         var wing = fin
-            ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.RectM.Length, placement.HeightM), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
+            ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.RectM.Length, placement.Span), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
             : pitched
                 ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.HeightM, placement.RectM.Width), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
                 : placement;
@@ -1274,6 +1275,8 @@ public static class ShipSceneBuilder
     /// </summary>
     internal static ZoneSolid3D Upright(ZoneSolid3D solid, SlotPlacement placement)
     {
+        if (placement.RadialDeg is double deg)
+            return Roll(solid, deg, new Vec3d(0, placement.RectM.Centre.Y, placement.ZM));
         int sign = placement.Spine == SpineMount.Ventral ? -1 : 1;
         var c = solid.CenterM;
         // Dorsal: port (+Y) turns up (+Z) and up turns to starboard; ventral the other way.
@@ -1284,6 +1287,42 @@ public static class ShipSceneBuilder
             WidthM = solid.HeightM,
             HeightM = solid.WidthM,
             Section = solid.Section?.Select(p => new Vec2d(-sign * p.Y, sign * p.X)).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: <paramref name="solid"/>, a zone of a panel of a ring built as a wing lying in the plan on the
+    /// centreline (its span to port), rolled about the ship's X axis by <paramref name="deg"/> so its span points out along that
+    /// direction (0 port, 90 up), then moved by <paramref name="offset"/> (its middle's place across and up). Its axis stays along
+    /// the ship; its section across the axis turns with it (<see cref="ZoneSolid3D.Section"/>: the zone's box, or ellipse, turned),
+    /// and its width and height become that turned section's box.
+    /// </summary>
+    internal static ZoneSolid3D Roll(ZoneSolid3D solid, double deg, Vec3d offset)
+    {
+        double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180);
+        var p = solid.CenterM;
+        var centre = new Vec3d(p.X, p.Y * c - p.Z * s + offset.Y, p.Y * s + p.Z * c + offset.Z);
+        if (solid.Form is not (SolidForm.Column or SolidForm.Cylinder))
+            return solid with { CenterM = centre };
+        // The section across the axis (across to port, up), turned: across is +Y and up +Z for a wing along +X, -Y and +Z along -X.
+        double flip = solid.AxisM.X < 0 ? -1 : 1;
+        double hw = solid.WidthM / 2, hh = solid.HeightM / 2;
+        bool round = solid.Form == SolidForm.Cylinder || solid.Elliptic;
+        var section = solid.Section?.ToList() ?? (round
+            ? Enumerable.Range(0, SolidMeshes.RingSegments).Select(k => new Vec2d(hw * Math.Cos(2 * Math.PI * k / SolidMeshes.RingSegments), hh * Math.Sin(2 * Math.PI * k / SolidMeshes.RingSegments))).ToList()
+            : new List<Vec2d> { new(hw, -hh), new(hw, hh), new(-hw, hh), new(-hw, -hh) });
+        var turned = section.Select(q =>
+        {
+            double y = flip * q.X, z = q.Y;
+            double ty = y * c - z * s, tz = y * s + z * c;
+            return new Vec2d(flip * ty, tz);
+        }).ToList();
+        return solid with
+        {
+            CenterM = centre,
+            WidthM = turned.Max(q => q.X) - turned.Min(q => q.X),
+            HeightM = turned.Max(q => q.Y) - turned.Min(q => q.Y),
+            Section = turned,
         };
     }
 
@@ -1316,12 +1355,28 @@ public static class ShipSceneBuilder
     {
         foreach (var slot in layout.Slots.Where(s => s.OnSpine))
         {
-            int sign = slot.Spine == SpineMount.Ventral ? -1 : 1;
-            double top = HullTopAt(hull, slot.RectM.MinX, slot.RectM.MaxX, sign);
-            double shift = sign * (top + Math.Max(0, standoffM) + SpineMounts.ClearanceM + slot.HeightM / 2) - slot.ZM;
-            if (Math.Abs(shift) < 1e-9)
-                continue;
-            var lift = new Vec3d(0, 0, shift);
+            Vec3d lift;
+            if (slot.RadialDeg is double deg)
+            {
+                // Job mount-roll-thirds-1220: a panel at an angle moves out (or in) along its direction until its root stands as far
+                // off the hull's skin there.
+                double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180);
+                double thickness = Math.Abs(s) >= Math.Abs(c) ? (slot.RectM.Width - Math.Abs(c) * slot.SpanM) / Math.Abs(s) : (slot.HeightM - Math.Abs(s) * slot.SpanM) / Math.Abs(c);
+                double reach = SkinAlong(hull, slot.RectM.MinX, slot.RectM.MaxX, deg, Math.Max(0, thickness) / 2);
+                double move = reach + Math.Max(0, standoffM) + SpineMounts.ClearanceM + slot.SpanM / 2 - (slot.RectM.Centre.Y * c + slot.ZM * s);
+                if (Math.Abs(move) < 1e-9)
+                    continue;
+                lift = new Vec3d(0, c * move, s * move);
+            }
+            else
+            {
+                int sign = slot.Spine == SpineMount.Ventral ? -1 : 1;
+                double top = HullTopAt(hull, slot.RectM.MinX, slot.RectM.MaxX, sign);
+                double shift = sign * (top + Math.Max(0, standoffM) + SpineMounts.ClearanceM + slot.HeightM / 2) - slot.ZM;
+                if (Math.Abs(shift) < 1e-9)
+                    continue;
+                lift = new Vec3d(0, 0, shift);
+            }
             for (int i = 0; i < volumes.Count; i++)
             {
                 var v = volumes[i];
@@ -1330,6 +1385,37 @@ public static class ShipSceneBuilder
                 volumes[i] = v with { CenterM = v.CenterM + lift, Solid = v.Solid is { } solid ? solid with { CenterM = solid.CenterM + lift } : null };
             }
         }
+    }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: how far out from the ship's axis the 3D hull's skin reaches, from <paramref name="minX"/> to
+    /// <paramref name="maxX"/> (at both ends and every station between, as drawn, <see cref="HullSection.Ring"/>), under a panel
+    /// pointing out along <paramref name="deg"/> (0 port, 90 up) whose root edge lies <paramref name="halfThicknessM"/> either side
+    /// of that line: the distance along it at which both corners of the root are on or outside the skin.
+    /// </summary>
+    public static double SkinAlong(HullBody3D hull, double minX, double maxX, double deg, double halfThicknessM)
+    {
+        double a = deg * Math.PI / 180;
+        double reach = 0;
+        foreach (double x in hull.Stations.Select(st => st.XM).Where(x => x > minX && x < maxX).Append(minX).Append(maxX))
+        {
+            var ring = HullSection.Ring(hull, x);
+            double Skin(double angle) => HullSection.Crossing(ring, Math.Cos(angle), Math.Sin(angle))?.Skin ?? 0;
+            double rho = Skin(a);
+            foreach (double o in new[] { -halfThicknessM, halfThicknessM })
+            {
+                // The corner rho * d + o * n: the skin along the ray through it, then rho for which the corner is that far out.
+                double guess = rho;
+                for (int i = 0; i < 3; i++)
+                {
+                    double r = Skin(a + Math.Atan2(o, Math.Max(1e-9, guess)));
+                    guess = Math.Sqrt(Math.Max(0, r * r - o * o));
+                }
+                rho = Math.Max(rho, guess);
+            }
+            reach = Math.Max(reach, rho);
+        }
+        return reach;
     }
 
     /// <summary>The 3D hull's highest half-height from <paramref name="minX"/> to <paramref name="maxX"/>: at both ends and every station between.
@@ -1806,9 +1892,15 @@ public static class ShipSceneBuilder
             }
             if (ReferenceEquals(ball, old) || old.LengthM <= 0 || old.WidthM <= 0 || old.HeightM <= 0)
                 continue;
-            // Along the sphere's axis its length; across it, its width and height.
-            bool alongX = Math.Abs(old.AxisM.X) >= Math.Abs(old.AxisM.Y);
-            double sx = ball.LengthM / (alongX ? old.LengthM : old.WidthM), sy = ball.LengthM / (alongX ? old.WidthM : old.LengthM), sz = ball.LengthM / old.HeightM;
+            // Along the sphere's axis its length; across it, its width and height (job mount-roll-thirds-1220: in its own frame,
+            // which may point up, ZoneSolids.Frame).
+            var (axis, across, up) = ZoneSolids.Frame(old);
+            double SizeAlong(Func<Vec3d, double> world)
+            {
+                double a = Math.Abs(world(axis)), b = Math.Abs(world(across)), h = Math.Abs(world(up));
+                return a >= b && a >= h ? old.LengthM : b >= h ? old.WidthM : old.HeightM;
+            }
+            double sx = ball.LengthM / SizeAlong(q => q.X), sy = ball.LengthM / SizeAlong(q => q.Y), sz = ball.LengthM / SizeAlong(q => q.Z);
             var c = old.CenterM;
             var placed = v with
             {

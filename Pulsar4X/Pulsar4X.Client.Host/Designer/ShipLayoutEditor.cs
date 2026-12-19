@@ -221,12 +221,15 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Job solar-mounts-layout-1219: the screen box a solar panel on the hull's spine is drawn in and picked by: its strip along
         /// the ship, at least <see cref="SpineStripPx"/> wide, the dorsal one just above the centreline on screen (toward the top of
-        /// the plan) and the ventral one just below it, so a pair at one spot shows (and picks) as two strips side by side.
+        /// the plan) and the ventral one just below it, so a pair at one spot shows (and picks) as two strips side by side. Job
+        /// mount-roll-thirds-1220: a panel of a ring at an angle covers a wide box seen from above; it is drawn in the half of it
+        /// toward the top of the screen when above the plan (or level with it) and the half toward the bottom when below, so the
+        /// upper and lower panels of a ring that cover one box show (and pick) side by side.
         /// </summary>
         public static (Vector2 Min, Vector2 Max) SpineStrip(PlanTransform t, SlotPlacement slot)
         {
             var (a, b) = t.ToScreen(slot.RectM);
-            float w = Math.Max(SpineStripPx, b.Y - a.Y);
+            float w = Math.Max(SpineStripPx, slot.RadialDeg != null ? (b.Y - a.Y) / 2 : b.Y - a.Y);
             float y = t.ToScreen(slot.RectM.Centre).Y;
             return slot.Spine == SpineMount.Ventral ? (new Vector2(a.X, y), new Vector2(b.X, y + w)) : (new Vector2(a.X, y - w), new Vector2(b.X, y));
         }
@@ -706,18 +709,23 @@ namespace Pulsar4X.Client
             if (CanMountOnSpine(design, data, slot))
             {
                 ImGui.SameLine();
-                if (ImGui.Button((slot.OnSpine ? "Mount: Dorsal/Ventral" : "Mount: Side") + "##spine"))
+                if (ImGui.Button((slot.SpineMounted ? "Mount: Dorsal/Ventral" : "Mount: Side") + "##spine"))
                 {
-                    bool done = ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.OnSpine, data, mirror);
+                    bool done = ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.SpineMounted, data, mirror);
                     moved |= done;
-                    SetStatus(slot.OnSpine ? "Mounted on the side." : "Mounted dorsal/ventral: upright above and below the hull, clear of the guns on its sides.", done);
+                    SetStatus(slot.SpineMounted
+                        ? "Mounted on the side: one or two out to port and starboard, three or more in a ring starting at port."
+                        : "Mounted dorsal/ventral: a ring round the hull starting straight up (a pair above and below the hull).", done);
                 }
                 DesignerUiHooks.Item("mount-spine");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Solar panel mount: upright on the hull's spine, one of a pair above the hull and one below it\n" +
-                                     "(Dorsal/Ventral, the default), or on the hull's side (Side). On the plan a dorsal panel is a solid strip\n" +
-                                     "with a D badge just above the centreline, a ventral one a dashed strip with a V badge just below it.\n" +
-                                     "Click to switch back and forth; its mirror twin follows (Shift: alone).");
+                    ImGui.SetTooltip("Solar panel mount. The panels of one design stand in a ring round the hull, evenly spaced and each pointing\n" +
+                                     "straight out: one alone, a pair, thirds (120° apart), quarters, and so on. Dorsal/Ventral (the default)\n" +
+                                     "starts the ring straight up: a pair is one above the hull and one below it. Side turns the ring a quarter\n" +
+                                     "turn about the ship's axis, starting out to port: a pair is port and starboard, three are port and two\n" +
+                                     "to starboard above and below. On the plan a panel above the hull is solid with a D badge, one below it\n" +
+                                     "dashed with a V badge; one at an angle is drawn by the box it covers from above, its angle in its label.\n" +
+                                     "Click to switch: every panel of this design mounted the same way follows (Shift: this one alone).");
             }
             // Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour keeps its usual mount (the default), or sits on
             // top of the hull (dorsal) or under it (ventral). The button steps through the three.
@@ -1242,7 +1250,7 @@ namespace Pulsar4X.Client
                 float r = Math.Max(6f, ImGui.GetTextLineHeight() * 0.55f);
                 var badge = new Vector2(a.X + r + 1f, dorsal ? a.Y - r - 2f : b.Y + r + 2f);
                 MountBadge(draw, badge, r, dorsal ? "D" : "V", mountColour);
-                string label = NameOf(slot) + (dorsal ? " (dorsal)" : " (ventral)");
+                string label = NameOf(slot) + (slot.RadialDeg is double deg ? FormattableString.Invariant($" (ring {deg:0}°)") : dorsal ? " (dorsal)" : " (ventral)");
                 var textSize = ImGui.CalcTextSize(label);
                 if (textSize.X + 2 * r + 8f < b.X - a.X)
                 {
@@ -1380,9 +1388,9 @@ namespace Pulsar4X.Client
                 edited = true;
             }
             DesignerUiHooks.Item("menu-rotate90");
-            if (CanMountOnSpine(design, data, slot) && ImGui.MenuItem(slot.OnSpine ? "Mount on the side" : "Mount dorsal/ventral (upright on the spine)"))
+            if (CanMountOnSpine(design, data, slot) && ImGui.MenuItem(slot.SpineMounted ? "Mount on the side (ring from port)" : "Mount dorsal/ventral (ring from straight up)"))
             {
-                ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.OnSpine, data, mirror);
+                ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.SpineMounted, data, mirror);
                 edited = true;
             }
             if (CanMountScannerOnSpine(design, data, slot))
@@ -1424,8 +1432,12 @@ namespace Pulsar4X.Client
                 double root = Math.Abs(slot.ZM) - slot.HeightM / 2;
                 bool fin = component == null || SpineMounts.IsFin(category);
                 string how = fin ? (dorsal ? "dorsal, upright above" : "ventral, upright below") : (dorsal ? "dorsal, looking up from on top of" : "ventral, looking down from under");
-                ImGui.Text(FormattableString.Invariant(
-                    $"Mount: {how} the hull, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
+                if (slot.RadialDeg is double deg)
+                    ImGui.Text(FormattableString.Invariant(
+                        $"Mount: in a ring{(slot.SideRing ? " (side)" : "")}, pointing out {deg:0}° round from port toward dorsal, {slot.SpanM:0.##} m span"));
+                else
+                    ImGui.Text(FormattableString.Invariant(
+                        $"Mount: {how} the hull{(slot.SideRing ? " (side ring)" : "")}, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
             }
             ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout (click the pin to unpin)" : "Not pinned: Auto-Layout may move it");
             if (component != null)

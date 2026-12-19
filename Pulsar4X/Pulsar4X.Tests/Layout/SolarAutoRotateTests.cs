@@ -280,10 +280,11 @@ public class SolarAutoRotateTests
         var panelDesign = design.Components.First(c => c.design.UniqueID == "default-design_solarpanel").design;
         design.Components = design.Components.Where(c => ShipDesignLayout.CategoryOf(c.design) != CoreCategory.Solar).Append((panelDesign, 3)).ToList();
         design.Recalculate(_info);
-        // Job solar-mounts-layout-1219: on the sides (they stand on the spine by default).
-        design.SetSideMountSlots(ShipDesignLayout.SlotInputs(design, Data).Where(i => i.Category == CoreCategory.Solar).Select(i => i.SlotId).ToList(), Data);
         var names = ShipDesignLayout.SlotNames(design);
         string panel = names.First(kv => kv.Value == "Solar Panel #3").Key; // the odd one, no twin
+        // Job solar-mounts-layout-1219: on a side (they stand on the spine by default). Job mount-roll-thirds-1220: only this one,
+        // a lone side panel (three side-mounted panels of one design now stand in a ring round the hull).
+        design.SetSideMountSlots(new[] { panel }, Data);
         Assert.That(ShipDesignLayout.MirrorTwinOf(design.Layout!, panel), Is.Null);
         var box = design.Layout!.ArmorOutlineM.Bounds;
         ShipDesignLayout.MoveSlot(design, panel, null, -0.45, box.MinY - 3);
