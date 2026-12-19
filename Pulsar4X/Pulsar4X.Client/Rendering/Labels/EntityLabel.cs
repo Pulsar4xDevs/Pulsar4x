@@ -145,6 +145,7 @@ namespace Pulsar4X.Client
         }
 
         private bool _pressed = false;
+        private bool _behindCamera = false;
         public virtual bool OnPointerDown(SDL.Event sevent)
         {
             _pressed = true;
@@ -175,7 +176,11 @@ namespace Pulsar4X.Client
                 MeasureName();
             }
 
-            var point = camera.ViewCoordinateV2_m(_position.AbsolutePosition);
+            var worldPos = _position.AbsolutePosition;
+            _behindCamera = _radiusAU > 0
+                ? camera.IsBehindCamera(worldPos, Distance.AuToMt(_radiusAU))
+                : camera.IsPointBehindCamera(worldPos);
+            var point = camera.ViewCoordinateV2_m(worldPos);
 
             float anchorX = (float)point.X;
             float anchorY = (float)point.Y;
@@ -183,7 +188,7 @@ namespace Pulsar4X.Client
             // Diagonal distance from body center to the elbow must clear the
             // body's on-screen radius. The leader rises by `offset` in both X
             // and Y, so its length along the diagonal is offset*sqrt(2).
-            float viewRadius = camera.ViewDistance(_radiusAU);
+            float viewRadius = camera.ViewDistanceAt(_radiusAU, worldPos);
             const float invSqrt2 = 0.70710678f;
             float offset = MathF.Max(MinLeaderOffset, (viewRadius + BodyEdgeGap) * invSqrt2);
 
@@ -233,7 +238,7 @@ namespace Pulsar4X.Client
 
         public void Draw(IntPtr rendererPtr, Camera camera)
         {
-            if (rendererPtr == IntPtr.Zero ||
+            if (_behindCamera || rendererPtr == IntPtr.Zero ||
                     ! camera.IsOnScreen(Rect.X, Rect.Y, Rect.Width, Rect.Height))
                 return;
 
