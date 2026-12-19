@@ -68,23 +68,32 @@ namespace Pulsar4X.Client
         public static string RelocateButtonLabel() => "Relocate (" + RelocateFee.ToString("0", CultureInfo.InvariantCulture) + " cr each)";
 
         /// <summary>One consumption good. Food and water use <see cref="Short"/>; 7b goods use <see cref="Met"/> (null before the first monthly draw).
-        /// A <see cref="BonusOnly"/> good (spice) gives a bonus when met and costs nothing when short.</summary>
+        /// A <see cref="BonusOnly"/> good (spice) gives a bonus when met and costs nothing when short.
+        /// <see cref="Rate"/> is kg per person a day for food and water, kg per 1,000 people a month for the monthly goods;
+        /// <see cref="SelfSupplied"/> marks food and water on a world that feeds and waters its people itself.</summary>
         public readonly record struct NeedGoodRow(
-            string Name, double PerDay, long Stock, double? DaysOfStock, bool Short, bool? Met = null, bool MonthlyMet = false, bool BonusOnly = false);
+            string Name, double PerDay, long Stock, double? DaysOfStock, bool Short, bool? Met = null, bool MonthlyMet = false, bool BonusOnly = false,
+            double Rate = 0, bool SelfSupplied = false);
 
         /// <summary>The consumption rows; spice only once the faction has spice as cargo.</summary>
         public static NeedGoodRow[] Goods(ColonyNeedsView needs)
         {
             var goods = new List<NeedGoodRow>
             {
-                new NeedGoodRow("Food", needs.FoodPerDay, needs.FoodStock, needs.FoodDaysOfStock, needs.FoodShort),
-                new NeedGoodRow("Water", needs.WaterPerDay, needs.WaterStock, needs.WaterDaysOfStock, needs.WaterShort),
-                new NeedGoodRow("Consumer Goods", needs.ConsumerGoodsPerDay, needs.ConsumerGoodsStock, needs.ConsumerGoodsDaysOfStock, needs.ConsumerGoodsShort, needs.ConsumerGoodsMet, true),
-                new NeedGoodRow("Medical Supplies", needs.MedicalPerDay, needs.MedicalStock, needs.MedicalDaysOfStock, needs.MedicalShort, needs.MedicalMet, true),
-                new NeedGoodRow("Luxury Goods", needs.LuxuryPerDay, needs.LuxuryStock, needs.LuxuryDaysOfStock, needs.LuxuryShort, needs.LuxuryMet, true),
+                new NeedGoodRow("Food", needs.FoodPerDay, needs.FoodStock, needs.FoodDaysOfStock, needs.FoodShort,
+                    Rate: needs.FoodPerPersonPerDay, SelfSupplied: needs.SelfSupplied),
+                new NeedGoodRow("Water", needs.WaterPerDay, needs.WaterStock, needs.WaterDaysOfStock, needs.WaterShort,
+                    Rate: needs.WaterPerPersonPerDay, SelfSupplied: needs.SelfSupplied),
+                new NeedGoodRow("Consumer Goods", needs.ConsumerGoodsPerDay, needs.ConsumerGoodsStock, needs.ConsumerGoodsDaysOfStock, needs.ConsumerGoodsShort, needs.ConsumerGoodsMet, true,
+                    Rate: needs.ConsumerGoodsPer1000PerMonth),
+                new NeedGoodRow("Medical Supplies", needs.MedicalPerDay, needs.MedicalStock, needs.MedicalDaysOfStock, needs.MedicalShort, needs.MedicalMet, true,
+                    Rate: needs.MedicalPer1000PerMonth),
+                new NeedGoodRow("Luxury Goods", needs.LuxuryPerDay, needs.LuxuryStock, needs.LuxuryDaysOfStock, needs.LuxuryShort, needs.LuxuryMet, true,
+                    Rate: needs.LuxuryPer1000PerMonth),
             };
             if (needs.SpiceKnown)
-                goods.Add(new NeedGoodRow("Spice", needs.SpicePerDay, needs.SpiceStock, needs.SpiceDaysOfStock, false, needs.SpiceMet, true, true));
+                goods.Add(new NeedGoodRow("Spice", needs.SpicePerDay, needs.SpiceStock, needs.SpiceDaysOfStock, false, needs.SpiceMet, true, true,
+                    Rate: needs.SpicePer1000PerMonth));
             return goods.ToArray();
         }
 
@@ -105,6 +114,26 @@ namespace Pulsar4X.Client
 
         static string Percent(double share)
             => (share * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+        /// <summary>Shown under the consumption table on a self-supplied world.</summary>
+        public const string SelfSuppliedNote = "This world feeds and waters its people itself, so food and water are not drawn from stock.";
+
+        /// <summary>"0.5 kg per person a day".</summary>
+        public static string FormatPerPersonPerDay(double kg)
+            => kg.ToString("0.##", CultureInfo.InvariantCulture) + " kg per person a day";
+
+        /// <summary>"2 kg per 1,000 people a month".</summary>
+        public static string FormatPer1000PerMonth(double kg)
+            => kg.ToString("0.##", CultureInfo.InvariantCulture) + " kg per 1,000 people a month";
+
+        /// <summary>The row's per-person rate; food and water on a self-supplied world add "(self-supplied)".</summary>
+        public static string RateText(NeedGoodRow good)
+        {
+            if (good.MonthlyMet)
+                return FormatPer1000PerMonth(good.Rate);
+            string text = FormatPerPersonPerDay(good.Rate);
+            return good.SelfSupplied ? text + " (self-supplied)" : text;
+        }
 
         public static string FormatPerDay(double amount)
             => amount.ToString("0.##", CultureInfo.InvariantCulture) + " a day";
@@ -381,9 +410,10 @@ namespace Pulsar4X.Client
         {
             ImGui.Spacing();
             ImGui.TextUnformatted("Consumption");
-            if (ImGui.BeginTable("##workforce-needs", 5, Styles.TableFlags | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+            if (ImGui.BeginTable("##workforce-needs", 6, Styles.TableFlags | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
             {
                 ImGui.TableSetupColumn("Good");
+                ImGui.TableSetupColumn("Rate");
                 ImGui.TableSetupColumn("Use");
                 ImGui.TableSetupColumn("Stock");
                 ImGui.TableSetupColumn("Days of stock");
@@ -394,6 +424,8 @@ namespace Pulsar4X.Client
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(good.Name);
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(RateText(good));
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(FormatPerDay(good.PerDay));
                     ImGui.TableNextColumn();
@@ -410,6 +442,8 @@ namespace Pulsar4X.Client
                 }
                 ImGui.EndTable();
             }
+            if (needs.SelfSupplied)
+                ImGui.TextDisabled(SelfSuppliedNote);
 
             if (ImGui.BeginTable("##workforce-needs-summary", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
             {
