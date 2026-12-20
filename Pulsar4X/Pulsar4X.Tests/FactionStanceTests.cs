@@ -140,6 +140,9 @@ public class FactionStanceTests : ApiTestBase
     {
         var session = Connect();
         int otherId = OtherFactionId(session.FactionId);
+        // The stance list only shows factions the viewer has seen: give the viewer a contact on one of theirs.
+        var theirs = OwnedBy(otherId);
+        _ = new Pulsar4X.Sensors.SensorContact(_game.Factions[session.FactionId], theirs, _game.TimePulse.GameGlobalDateTime);
         var rows = _projector.ProjectStances(session.FactionId);
 
         Assert.That(rows.Select(r => r.FactionId), Does.Not.Contain(session.FactionId));
