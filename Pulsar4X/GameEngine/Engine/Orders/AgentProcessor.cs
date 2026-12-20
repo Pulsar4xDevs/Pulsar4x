@@ -216,6 +216,7 @@ public class AgentProcessor : IInstanceProcessor
 
                 // Continue: enqueue work, then mark Active.
                 HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                NotePassengerCommitment(managedEntity, goal);
                 SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
 
                 goal.Status = GoalStatus.Active;
@@ -238,6 +239,7 @@ public class AgentProcessor : IInstanceProcessor
                             break;
                         }
                         HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                        NotePassengerCommitment(managedEntity, goal);
                     }
 
                     // TODO: cancel-propagation to siblings on failure.
@@ -297,6 +299,7 @@ public class AgentProcessor : IInstanceProcessor
                         }
 
                         HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                        NotePassengerCommitment(managedEntity, goal);
                         SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                     }
 
@@ -348,6 +351,7 @@ public class AgentProcessor : IInstanceProcessor
                             }
 
                             HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                            NotePassengerCommitment(managedEntity, goal);
                             SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                             ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                         }
@@ -606,6 +610,17 @@ public class AgentProcessor : IInstanceProcessor
     {
         goal.Status = GoalStatus.Failed;
         goal.Message = message;
+    }
+
+    /// <summary>
+    /// Passengers: once an order is under way (a route committed, a fleet share handed down), the places it books at
+    /// the destination are taken, so the waiting queues are recounted without adding a daily batch.
+    /// </summary>
+    static void NotePassengerCommitment(Entity managedEntity, Goal goal)
+    {
+        if (goal.Type is not (GoalType.Passengers or GoalType.FleetPassengers) || managedEntity.Manager == null)
+            return;
+        MigrationBook.Refresh(managedEntity.Manager, accrueVoluntary: false, signUp: false);
     }
 
     /// <summary>

@@ -523,6 +523,135 @@ public class PassengerMigrationGoalTests
             "a move toward Luna is queued straight away");
     }
 
+
+    // ------------------------------------------------------------------ slots reserved on order or pickup, not by waiting queues
+
+    /// <summary>A big colony of another faction on Earth, with mutual trade, created after Earth HQ so it has a higher id.</summary>
+    static Entity NpcEarthColony(Sol sol, long people = 6000)
+    {
+        var npc = FactionFactory.CreateFaction(sol.Game, "Rivals");
+        var npcInfo = npc.GetDataBlob<FactionInfoDB>();
+        var info = sol.Faction.GetDataBlob<FactionInfoDB>();
+        info.Stances[npc.Id] = FactionStance.Friendly;
+        npcInfo.Stances[sol.Faction.Id] = FactionStance.Friendly;
+        FactionStanceRules.SetGrant(info, npc.Id, FactionGrants.Trade, true);
+        FactionStanceRules.SetGrant(npcInfo, sol.Faction.Id, FactionGrants.Trade, true);
+        npcInfo.Species.Add(sol.Species);
+        SpeciesCargo.Register(npcInfo.Data, npcInfo.Species);
+
+        var colonyInfo = new ColonyInfoDB { PlanetEntity = sol.EarthBody };
+        colonyInfo.Population[sol.Species.Id] = people;
+        var colony = Entity.Create(npc.Id);
+        sol.System.AddEntity(colony, new List<BaseDataBlob>
+        {
+            new NameDB("Rival Earth"),
+            colonyInfo,
+            new ColonyLifeSupportDB { MaxPopulation = 20000 },
+            new CargoStorageDB("general-storage", 1000),
+            new ComponentInstancesDB(),
+            new PositionDB(sol.EarthBody.GetDataBlob<PositionDB>().AbsolutePosition, sol.Star),
+            MassVolumeDB.NewFromMassAndRadius_m(5.972e24, 6.371e6),
+            new ActionQueueDB(),
+            new GoalsDB(),
+        });
+        var design = new ComponentDesign
+        {
+            UniqueID = "test-infrastructure-20000-npc",
+            Name = "Infrastructure",
+            CargoTypeID = "general-storage",
+            VolumePerUnit = 1,
+            MassPerUnit = 1,
+            Density = 1,
+        };
+        design.AttributesByType[typeof(PopulationSupportAtbDB)] = new PopulationSupportAtbDB(20000);
+        colony.AddComponent(design);
+        Workforce.Ensure(colony);
+        ColonyNeeds.Ensure(colony);
+        colony.GetDataBlob<ColonyNeedsDB>().Satisfaction = 82;
+        Assert.That(colony.Id, Is.GreaterThan(sol.Earth.Id), "the NPC colony comes after the player Earth colony in id order");
+        return colony;
+    }
+
+    [Test]
+    public void WaitingQueues_DoNotLockOtherOriginsOut_SoAnNpcColonyAlsoHasPassengersForLuna()
+    {
+        var sol = Sol.Build();
+        var npc = NpcEarthColony(sol);
+        sol.FrontierWage(2.0);
+        long places = Math.Min(MigrationPlanner.OpenJobs(sol.Luna), MigrationPlanner.Room(sol.Luna, sol.Species.Id));
+        Assert.That(places, Is.EqualTo(Sol.LunaJobs));
+
+        MigrationBook.Refresh(sol.Manager);
+        for (int day = 0; day < 8; day++)
+            sol.Day();
+
+        long earth = MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id);
+        long rival = MigrationBook.Waiting(npc, sol.Luna.Id, sol.Species.Id);
+        Assert.That(earth, Is.EqualTo(places), "the lower-id Earth colony queues up to Luna's places");
+        Assert.That(rival, Is.GreaterThan(0), "the higher-id NPC colony also has passengers waiting for Luna");
+        Assert.That(rival, Is.EqualTo(places), "each origin may queue up to Luna's places while nobody is committed");
+        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(places), "Luna still only takes its own places");
+    }
+
+    [Test]
+    public void AnOrderUnderWay_BooksLunasPlaces_AndBoardingNeverOverfillsLuna()
+    {
+        var sol = Sol.Build();
+        var npc = NpcEarthColony(sol);
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        for (int day = 0; day < 8; day++)
+            sol.Day();
+        long places = Math.Min(MigrationPlanner.OpenJobs(sol.Luna), MigrationPlanner.Room(sol.Luna, sol.Species.Id));
+        Assert.That(MigrationBook.Waiting(npc, sol.Luna.Id, sol.Species.Id), Is.EqualTo(places));
+
+        // A second liner is ordered to carry a fleet share of 120 from Earth to Luna and is on its way to board.
+        var second = sol.Liner("Second liner", berths: 120);
+        var booked = new Goal(GoalType.Passengers)
+        {
+            ParentGoalId = "fleet",
+            FixedPassengerRoute = true,
+            SourceEntityId = sol.Earth.Id,
+            DestEntityId = sol.Luna.Id,
+            CargoId = sol.Species.Id.ToString(),
+            UnitShare = 120,
+            Status = GoalStatus.Active,
+        };
+        second.SetDataBlob(new GoalsDB { ActiveGoal = booked });
+        MigrationBook.Refresh(sol.Manager, accrueVoluntary: false, signUp: false);
+        Assert.That(MigrationBook.Waiting(npc, sol.Luna.Id, sol.Species.Id), Is.EqualTo(places - 120), "the order books 120 of Luna's places for the other origins");
+        Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(places), "the people the ordered ship collects still wait at its origin");
+        Assert.That(MigrationPlanner.PlacesLeft(sol.Luna, sol.Species.Id), Is.EqualTo(places - 120));
+
+        // The first liner boards at Earth: it may take only the places the other order left.
+        var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = sol.Luna.Id };
+        sol.AtEarth();
+        long boarded = sol.RunLeg(goal, PassengerSide.Board);
+        Assert.That(boarded, Is.EqualTo(places - 120), "boards only what Luna can still accept beside the booked order");
+
+        // Picked up: the people aboard are committed to Luna, so nothing is left for the NPC colony.
+        sol.Ship.SetDataBlob(new GoalsDB { ActiveGoal = goal });
+        goal.Status = GoalStatus.Active;
+        MigrationBook.Refresh(sol.Manager, accrueVoluntary: false, signUp: false);
+        Assert.That(MigrationBook.Waiting(npc, sol.Luna.Id, sol.Species.Id), Is.EqualTo(0), "Luna's places are all committed");
+        Assert.That(MigrationPlanner.PlacesLeft(sol.Luna, sol.Species.Id), Is.EqualTo(0));
+
+        // Even if the NPC queue were stale, a ship boarding there cannot overfill Luna.
+        npc.GetDataBlob<ColonyMigrationDB>().Waiting.Add(new PassengerQueue { DestinationId = sol.Luna.Id, SpeciesId = sol.Species.Id, Voluntary = 100 });
+        var third = sol.Liner("Third liner");
+        third.GetDataBlob<PositionDB>().RelativePosition = npc.GetDataBlob<PositionDB>().AbsolutePosition;
+        foreach (var holder in new[] { npc, third })
+        {
+            holder.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
+            holder.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        }
+        var board = PassengerExchangeAction.Create(third, npc.Id, sol.Luna.Id, sol.Species.Id, PassengerSide.Board, 100);
+        Assert.That(board.IsValidCommand(sol.Game), Is.True);
+        board.Execute(sol.Now);
+        Assert.That(third.GetDataBlob<CargoStorageDB>().GetUnitsStored(sol.People, false), Is.EqualTo(0), "nobody boards for a destination whose places are taken");
+        Assert.That(board.Details, Does.Contain("already taken"));
+    }
+
     // ------------------------------------------------------------------ scene
 
     sealed class Sol

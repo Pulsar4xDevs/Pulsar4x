@@ -29,11 +29,12 @@ public static class MigrationBook
     /// the voluntary people already waiting, capped by room and open jobs; a route with nobody voluntary waiting yet gets
     /// its first batch, so repeated refreshes never add more than that one.
     /// </summary>
-    public static long Refresh(EntityManager manager, bool accrueVoluntary = true)
+    /// <param name="signUp">False for a recount after a passenger order or pickup: no route gains a batch, not even its first.</param>
+    public static long Refresh(EntityManager manager, bool accrueVoluntary = true, bool signUp = true)
     {
         RegisterSpecies(manager);
 
-        var offers = MigrationPlanner.Offers(manager, accrueVoluntary);
+        var offers = MigrationPlanner.Offers(manager, accrueVoluntary, signUp);
         var colonies = manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().OrderBy(c => c.Id).ToList();
         long waitingTotal = 0;
         foreach (var colony in colonies)
@@ -44,6 +45,8 @@ public static class MigrationBook
             ledger.OpenJobs = MigrationPlanner.OpenJobs(colony);
         }
 
+        var speciesOffered = new Dictionary<int, HashSet<int>>();
+        var pushedOffered = new Dictionary<int, long>();
         foreach (var offer in offers)
         {
             if (offer.Leaving + offer.Voluntary < MigrationPlanner.MinimumRoom)
@@ -65,12 +68,31 @@ public static class MigrationBook
                 Voluntary = offer.Voluntary,
             });
             offer.Destination.GetDataBlob<ColonyMigrationDB>().Accepting += offer.Accepted;
+            if (!speciesOffered.TryGetValue(offer.Destination.Id, out var kinds))
+                speciesOffered[offer.Destination.Id] = kinds = new HashSet<int>();
+            kinds.Add(offer.SpeciesId);
+            pushedOffered[offer.Destination.Id] = (pushedOffered.TryGetValue(offer.Destination.Id, out var pushed) ? pushed : 0) + offer.Leaving;
             waitingTotal += offer.Leaving + offer.Voluntary;
         }
 
+        // Several origins may each queue up to the same destination's places; the destination still only takes its
+        // housing room, and for volunteers its open jobs, less the people already committed to it by orders and pickups.
+        var committed = MigrationPlanner.Committed(manager);
         foreach (var colony in colonies)
         {
             var ledger = colony.GetDataBlob<ColonyMigrationDB>();
+            if (ledger.Accepting > 0 && speciesOffered.TryGetValue(colony.Id, out var kinds))
+            {
+                long room = long.MaxValue;
+                foreach (var speciesId in kinds)
+                    room = Math.Min(room, MigrationPlanner.Room(colony, speciesId) - committed.RoomAt(colony.Id, speciesId));
+                room = Math.Max(0, room);
+                long committedJobs = committed.JobsAt(colony.Id);
+                long pushed = Math.Min(pushedOffered.TryGetValue(colony.Id, out var p) ? p : 0, room);
+                long voluntaryRoom = Math.Min(room - pushed, Math.Max(0, ledger.OpenJobs - committedJobs - pushed));
+                long voluntary = Math.Min(ledger.Accepting - (pushedOffered.TryGetValue(colony.Id, out var q) ? q : 0), Math.Max(0, voluntaryRoom));
+                ledger.Accepting = pushed + Math.Max(0, voluntary);
+            }
             ledger.Status = Status(colony, ledger, colonies);
         }
         return waitingTotal;

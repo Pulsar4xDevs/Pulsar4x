@@ -106,12 +106,28 @@ public class PassengerExchangeAction : EntityAction
         if (Side == PassengerSide.Board)
         {
             long waiting = MigrationBook.Waiting(colony, OtherColonyId, SpeciesId);
-            long boarded = PassengerAdapter.Board(colony, ship, people, Math.Min(requested, waiting));
+            long wanted = Math.Min(requested, waiting);
+            // Places at the destination are taken by orders and pickups: never board more than it can still accept.
+            bool capped = false;
+            if (wanted > 0 && game.GlobalManager.TryGetGlobalEntityById(OtherColonyId, out var destination)
+                && destination.HasDataBlob<ColonyInfoDB>())
+            {
+                long places = MigrationPlanner.PlacesLeft(destination, SpeciesId, ship, colony);
+                if (places < wanted)
+                {
+                    wanted = places;
+                    capped = true;
+                }
+            }
+            long boarded = wanted > 0 ? PassengerAdapter.Board(colony, ship, people, wanted) : 0;
             MigrationBook.Boarded(colony, OtherColonyId, SpeciesId, boarded);
             CargoTransferProcessor.UpdateMassFuelAndDeltaV(ship);
             // Somebody else's ship took them first: nothing to do, not a failed order. The goal plans again.
-            _details = boarded > 0 ? "Boarded " + Count(boarded) : "Nobody waiting";
+            _details = boarded > 0 ? "Boarded " + Count(boarded)
+                : capped ? "The destination's places are already taken" : "Nobody waiting";
             _isFinished = true;
+            // The people aboard are now committed to the destination: other origins' queues shrink to what is left.
+            RefreshLedgers(colony, OtherColonyId);
             return;
         }
 
@@ -134,6 +150,17 @@ public class PassengerExchangeAction : EntityAction
         }
         _details = "Landed " + Count(landed);
         _isFinished = true;
+        // Landed people are no longer committed, but they fill jobs and room: recount the queues.
+        RefreshLedgers(colony, OtherColonyId);
+    }
+
+    /// <summary>Recount the passenger ledgers of the systems holding either colony, without adding a daily batch.</summary>
+    static void RefreshLedgers(Entity colony, int otherColonyId)
+    {
+        MigrationBook.Refresh(colony.Manager, accrueVoluntary: false, signUp: false);
+        if (colony.Manager.Game != null && colony.Manager.Game.GlobalManager.TryGetGlobalEntityById(otherColonyId, out var other)
+            && other.Manager != null && other.Manager != colony.Manager)
+            MigrationBook.Refresh(other.Manager, accrueVoluntary: false, signUp: false);
     }
 
     /// <summary>The species as <paramref name="factionId"/> knows it, under the instance the hold already keeps those people as.</summary>
