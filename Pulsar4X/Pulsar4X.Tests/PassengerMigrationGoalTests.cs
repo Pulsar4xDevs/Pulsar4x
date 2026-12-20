@@ -652,6 +652,108 @@ public class PassengerMigrationGoalTests
         Assert.That(board.Details, Does.Contain("already taken"));
     }
 
+    // ------------------------------------------------------------------ same-body routes are not space shuttle routes
+
+    /// <summary>Put <paramref name="people"/> waiting at <paramref name="origin"/> for <paramref name="dest"/>, straight into the ledger.</summary>
+    static void Queue(Entity origin, Entity dest, Entity species, long people)
+    {
+        if (!origin.TryGetDataBlob<ColonyMigrationDB>(out var ledger))
+            origin.SetDataBlob(ledger = new ColonyMigrationDB());
+        ledger.Waiting.RemoveAll(row => row.DestinationId == dest.Id);
+        ledger.Waiting.Add(new PassengerQueue { DestinationId = dest.Id, SpeciesId = species.Id, Voluntary = people });
+    }
+
+    [Test]
+    public void SameBodyColonies_AreNotASpaceShuttleRoute_ButEarthToLunaStillIs()
+    {
+        var sol = Sol.Build();
+        var npc = NpcEarthColony(sol);
+        Assert.That(SameBody.Is(sol.Earth, npc), Is.True, "Earth HQ and the rival colony share Earth");
+        Assert.That(SameBody.Is(sol.Earth, sol.Luna), Is.False, "Luna is a moon, a different body");
+
+        // Only same-body migrants wait: no ship takes them, free-roaming or on the fixed route.
+        Queue(sol.Earth, npc, sol.Species, 500);
+        Queue(npc, sol.Earth, sol.Species, 500);
+        Assert.That(PassengerPlan.TryChoose(sol.Ship, sol.Ship, new Goal(GoalType.Passengers), new(), out _), Is.False,
+            "free-roaming skips Earth-to-Earth migrants");
+        var fixedSame = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = npc.Id };
+        Assert.That(PassengerPlan.TryChoose(sol.Ship, sol.Ship, fixedSame, new(), out _), Is.False,
+            "a fixed Earth-to-Earth shuttle finds no run");
+
+        sol.AtEarth();
+        var free = new PassengerPlan().Plan(sol.Ship, new Goal(GoalType.Passengers), sol.Now);
+        Assert.That(free.Message, Is.EqualTo(PassengerPlan.NobodyWaiting));
+        Assert.That(free.Actions.Single(), Is.InstanceOf<WaitOrder>());
+        var standing = new PassengerPlan().Plan(sol.Ship, fixedSame, sol.Now);
+        Assert.That(standing.Status, Is.EqualTo(GoalStatus.Failed));
+        Assert.That(standing.Message, Is.EqualTo(PassengerPlan.SameBodyRoute));
+
+        // Earth to Luna still works beside the same-body queues.
+        Queue(sol.Earth, sol.Luna, sol.Species, 120);
+        Assert.That(PassengerPlan.TryChoose(sol.Ship, sol.Ship, new Goal(GoalType.Passengers), new(), out var run), Is.True);
+        Assert.That(run.Origin.Id, Is.EqualTo(sol.Earth.Id));
+        Assert.That(run.Destination.Id, Is.EqualTo(sol.Luna.Id), "the off-world route is picked, not the same-body one");
+        var plan = new PassengerPlan().Plan(sol.Ship, new Goal(GoalType.Passengers), sol.Now);
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
+        Assert.That(plan.Actions.OfType<PassengerExchangeAction>().Single().Side, Is.EqualTo(PassengerSide.Board));
+        Assert.That(plan.Route!.DestEntityId, Is.EqualTo(sol.Luna.Id));
+
+        var luna = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = sol.Luna.Id };
+        var shuttle = new PassengerPlan().Plan(sol.Ship, luna, sol.Now);
+        Assert.That(shuttle.Actions.OfType<PassengerExchangeAction>().Single().Side, Is.EqualTo(PassengerSide.Board), "a fixed Earth to Luna shuttle still boards");
+    }
+
+    [Test]
+    public void FleetPassengers_HandsDownNoSameBodyRun_ButStillHandsDownEarthToLuna()
+    {
+        var sol = Sol.Build();
+        var npc = NpcEarthColony(sol);
+        var fleet = sol.FleetOf(sol.Ship);
+        Queue(sol.Earth, npc, sol.Species, 500);
+        Queue(npc, sol.Earth, sol.Species, 500);
+
+        var onlySame = new FleetPassengerPlan().Plan(fleet, new Goal(GoalType.FleetPassengers), sol.Now);
+        Assert.That(onlySame.SubGoals, Is.Empty, "the fleet hands no ship an Earth-to-Earth run");
+        Assert.That(onlySame.Message, Is.EqualTo(PassengerPlan.NobodyWaiting));
+
+        Queue(sol.Earth, sol.Luna, sol.Species, 120);
+        var plan = new FleetPassengerPlan().Plan(fleet, new Goal(GoalType.FleetPassengers), sol.Now);
+        var (_, child) = plan.SubGoals.Single();
+        Assert.That(child.SourceEntityId, Is.EqualTo(sol.Earth.Id));
+        Assert.That(child.DestEntityId, Is.EqualTo(sol.Luna.Id), "the fleet still hands down Earth to Luna");
+
+        // A share already handed down for a same-body route closes instead of boarding.
+        var stale = new Goal(GoalType.Passengers)
+        {
+            ParentGoalId = "fleet", SourceEntityId = sol.Earth.Id, DestEntityId = npc.Id, CargoId = sol.Species.Id.ToString(), UnitShare = 100,
+        };
+        sol.AtEarth();
+        var closed = new PassengerPlan().Plan(sol.Ship, stale, sol.Now);
+        Assert.That(closed.Status, Is.EqualTo(GoalStatus.Completed));
+        Assert.That(closed.Message, Is.EqualTo(PassengerPlan.SameBodyRoute));
+    }
+
+    [Test]
+    public void SameBodyFixedShuttleOrder_IsRefused()
+    {
+        var sol = Sol.Build();
+        var npc = NpcEarthColony(sol);
+        var translator = new CommandTranslator(sol.Game);
+
+        var ship = translator.Translate(sol.Faction, sol.Ship, new PassengersCommand(sol.Ship.Id, sol.Earth.Id, npc.Id));
+        Assert.That(ship.Accepted, Is.False);
+        Assert.That(ship.RejectionReason, Is.EqualTo(PassengerPlan.SameBodyRoute));
+
+        // A fleet order goes through the same PassengerRoute check.
+        // A ship that can fly, with people waiting at Earth for Luna.
+        sol.MakeFlyable();
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        sol.AtEarth();
+        Assert.That(translator.Translate(sol.Faction, sol.Ship, new PassengersCommand(sol.Ship.Id, sol.Earth.Id, sol.Luna.Id)).Accepted, Is.True,
+            "Earth to Luna is still a valid shuttle");
+    }
+
     // ------------------------------------------------------------------ scene
 
     sealed class Sol

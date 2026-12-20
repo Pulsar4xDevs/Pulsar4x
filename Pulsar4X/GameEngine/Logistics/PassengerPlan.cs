@@ -43,6 +43,7 @@ public class PassengerPlan : IGoalPlanner
     public const string NotFreight = "Colonists are not freight: they travel on the Passengers goal.";
     public const string NoBerths = "The ship has no Passenger Quarters.";
     public const string NobodyWaiting = "waiting for passengers";
+    public const string SameBodyRoute = "Both colonies are on the same body: colonists there move on the ground, not by ship.";
 
     /// <summary>How long a ship with nobody to carry holds before it looks again.</summary>
     public static readonly TimeSpan WaitStep = TimeSpan.FromDays(1);
@@ -85,6 +86,8 @@ public class PassengerPlan : IGoalPlanner
             if (!TryColony(ship, goal.SourceEntityId, out var from) || !TryColony(ship, goal.DestEntityId, out var to)
                 || !int.TryParse(goal.CargoId, NumberStyles.None, CultureInfo.InvariantCulture, out int species))
                 return PlanResult.Done("share closed");
+            if (SameBody.Is(from, to))
+                return PlanResult.Done(SameBodyRoute);
             long waiting = MigrationBook.Waiting(from, to.Id, species);
             if (waiting < MigrationPlanner.MinimumRoom)
                 return PlanResult.Done("share closed");
@@ -98,6 +101,8 @@ public class PassengerPlan : IGoalPlanner
         {
             if (!TryColony(ship, goal.SourceEntityId, out var from) || !TryColony(ship, goal.DestEntityId, out var to))
                 return PlanResult.Fail("The route's colony is gone.");
+            if (SameBody.Is(from, to))
+                return PlanResult.Fail(SameBodyRoute);
             if (!FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, from.FactionOwnerID)
                 || !FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, to.FactionOwnerID))
                 return PlanResult.Fail("Trade is not mutual.");
@@ -152,6 +157,9 @@ public class PassengerPlan : IGoalPlanner
                 if (left < MigrationPlanner.MinimumRoom)
                     continue;
                 if (!TryColony(ship, row.DestinationId, out var dest))
+                    continue;
+                // Same body settles on the ground (multi-faction phase 2): no space shuttle between colonies on one planet.
+                if (SameBody.Is(origin, dest))
                     continue;
                 if (!FactionStanceRules.CanTrade(game, ship.FactionOwnerID, dest.FactionOwnerID) || !JumpRoute.CanReach(ship, dest))
                     continue;

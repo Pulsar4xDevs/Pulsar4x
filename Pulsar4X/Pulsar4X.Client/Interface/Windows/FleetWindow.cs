@@ -3507,6 +3507,10 @@ namespace Pulsar4X.Client
                 {
                     if(dest.Id == source.Id || PairBand(source, dest.Id, placed) != selectedBand)
                         continue;
+                    // Colonies on the same body (Earth to Earth) move people on the ground: no space shuttle route.
+                    if(source.GetView<ColonyView>()?.PlanetEntityId is int sourceBody
+                        && dest.GetView<ColonyView>()?.PlanetEntityId is int destBody && sourceBody == destBody)
+                        continue;
                     long waiting = migration?.Routes.Where(r => r.DestinationId == dest.Id).Sum(r => r.Pushed + r.Voluntary) ?? 0;
                     routes.Add((source, dest, waiting));
                 }

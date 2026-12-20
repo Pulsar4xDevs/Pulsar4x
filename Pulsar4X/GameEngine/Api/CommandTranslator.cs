@@ -516,6 +516,8 @@ namespace Pulsar4X.Engine.Api
                 return RejectTradeReach(commanded);
             if (source.Id == dest.Id || !source.HasDataBlob<ColonyInfoDB>() || !dest.HasDataBlob<ColonyInfoDB>())
                 return CommandResult.Reject("A passenger route needs two colonies.");
+            if (Logistics.SameBody.Is(source, dest))
+                return CommandResult.Reject(PassengerPlan.SameBodyRoute);
             if (!FactionStanceRules.CanTrade(_game, faction.Id, source.FactionOwnerID)
                 || !FactionStanceRules.CanTrade(_game, faction.Id, dest.FactionOwnerID))
                 return CommandResult.Reject("Trade is not mutual.");
