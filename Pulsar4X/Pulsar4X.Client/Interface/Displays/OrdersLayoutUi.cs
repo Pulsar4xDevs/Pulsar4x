@@ -64,6 +64,9 @@ public sealed class OrdersLayoutUi
         DrawerOpen = false;
     }
 
+    /// <summary>Execute queued the order being edited: stop editing and show the three columns again, like Back.</summary>
+    public void OnOrderExecuted() => Reset();
+
     /// <summary>The ship or fleet the tab shows this frame. A different one resets the layout.</summary>
     public void Follow(int? subject)
     {

@@ -3966,7 +3966,11 @@ namespace Pulsar4X.Client
             if(!canSend)
                 ImGui.BeginDisabled();
             if(ImGui.Button("Execute") && canSend)
+            {
                 SubmitMove(commandedId, tripTargetId, plot);
+                // The order is queued: show the orders list at full width again, like Back.
+                ordersLayout.OnOrderExecuted();
+            }
             if(!canSend)
                 ImGui.EndDisabled();
 

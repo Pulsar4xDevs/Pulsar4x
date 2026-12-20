@@ -98,6 +98,28 @@ public class OrdersLayoutUiTests
         Assert.That(layout.Columns(Width, Strip, Spacing), Is.EqualTo(new OrdersLayoutUi().Columns(Width, Strip, Spacing)));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExecuteRestoresNormalLayout(bool peeking)
+    {
+        var layout = new OrdersLayoutUi();
+        layout.BeginEditing();
+        if (peeking)
+            layout.ToggleDrawer();
+        Assert.That(layout.Mode, Is.Not.EqualTo(OrdersDrawerMode.Open));
+
+        layout.OnOrderExecuted();
+
+        Assert.That(layout.Editing, Is.False);
+        Assert.That(layout.DrawerOpen, Is.False);
+        Assert.That(layout.Mode, Is.EqualTo(OrdersDrawerMode.Open));
+        Assert.That(layout.Columns(Width, Strip, Spacing), Is.EqualTo(new OrdersLayoutUi().Columns(Width, Strip, Spacing)));
+
+        // Picking the next order type collapses the queue again as usual.
+        layout.BeginEditing();
+        Assert.That(layout.Mode, Is.EqualTo(OrdersDrawerMode.Collapsed));
+    }
+
     [Test]
     public void SameSubjectKeepsEditingAnotherResets()
     {
