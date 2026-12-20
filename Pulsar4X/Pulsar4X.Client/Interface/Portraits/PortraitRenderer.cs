@@ -144,7 +144,10 @@ public sealed class PortraitRenderer
             {
                 string path = Path.Combine(PulsarMainWindow.ResourcesPath, "Portraits", relativePath);
                 if (File.Exists(path))
-                    loaded = Image.LoadTexture(renderer, path);
+                    {
+                        loaded = Image.LoadTexture(renderer, path);
+                        Rendering.SdlTextureTracker.TrackCreate(loaded, "Portraits");
+                    }
             }
         }
         catch
@@ -180,6 +183,7 @@ public sealed class PortraitRenderer
                 continue;
             try
             {
+                Rendering.SdlTextureTracker.TrackDestroy(texture);
                 SDL.DestroyTexture(texture);
             }
             catch

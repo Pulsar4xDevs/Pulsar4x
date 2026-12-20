@@ -360,9 +360,13 @@ namespace Pulsar4X.Client
             if (_texture == 0 || _textureWidth != _width || _textureHeight != _height)
             {
                 if (_texture != 0)
+                {
+                    Rendering.SdlTextureTracker.TrackDestroy(_texture);
                     SDL.DestroyTexture(_texture);
+                }
                 // ImGui's packed colour (red in the low byte) is SDL's ABGR8888 on a little-endian machine.
                 _texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Streaming, _width, _height);
+                Rendering.SdlTextureTracker.TrackCreate(_texture, "XRayRaster", _width, _height);
                 _textureWidth = _width;
                 _textureHeight = _height;
                 if (_texture == 0)
@@ -399,7 +403,10 @@ namespace Pulsar4X.Client
         {
             Free();
             if (_texture != 0)
+            {
+                Rendering.SdlTextureTracker.TrackDestroy(_texture);
                 SDL.DestroyTexture(_texture);
+            }
             _texture = 0;
             GC.SuppressFinalize(this);
         }

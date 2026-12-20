@@ -129,6 +129,7 @@ namespace Pulsar4X.Client
 
             var p = _nameTexture;
             _nameTexture = IntPtr.Zero;
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackDestroy(p);
             SDL.DestroyTexture(p);
         }
 
@@ -227,6 +228,7 @@ namespace Pulsar4X.Client
                     _name,
                     0,
                     _color);
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackSurfaceCreate(textSurface, "EntityLabel");
 
             if (textSurface == IntPtr.Zero) {
                 Trace.WriteLine("EntityLabel: failed to create surface");
@@ -234,14 +236,17 @@ namespace Pulsar4X.Client
             }
 
             _nameTexture = SDL.CreateTextureFromSurface(rendererPtr, textSurface);
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackCreate(_nameTexture, "EntityLabel");
 
             if (_nameTexture == IntPtr.Zero) {
+                Pulsar4X.Client.Rendering.SdlTextureTracker.TrackSurfaceDestroy(textSurface);
                 SDL.DestroySurface(textSurface);
 
                 Trace.WriteLine("EntityLabel: failed to create texture from surface");
                 return false;
             }
 
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackSurfaceDestroy(textSurface);
             SDL.DestroySurface(textSurface);
 
             return true;

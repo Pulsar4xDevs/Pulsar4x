@@ -19,11 +19,13 @@ public static class FeedbackWindowCapture
         IntPtr surface = SDL.RenderReadPixels(renderer, null);
         if (surface == IntPtr.Zero)
             return null;
+        Rendering.SdlTextureTracker.TrackSurfaceCreate(surface, "FeedbackCapture");
         IntPtr io = IntPtr.Zero;
         bool ok = false;
         try
         {
             thumbnail = SDL.CreateTextureFromSurface(renderer, surface);
+            Rendering.SdlTextureTracker.TrackCreate(thumbnail, "FeedbackCapture");
             if (thumbnail != IntPtr.Zero && SDL.GetTextureSize(thumbnail, out float tw, out float th))
             {
                 width = (int)tw;
@@ -62,6 +64,7 @@ public static class FeedbackWindowCapture
             }
             if (io != IntPtr.Zero)
                 SDL.CloseIO(io);
+            Rendering.SdlTextureTracker.TrackSurfaceDestroy(surface);
             SDL.DestroySurface(surface);
         }
     }
@@ -70,6 +73,7 @@ public static class FeedbackWindowCapture
     {
         if (thumbnail == IntPtr.Zero)
             return;
+        Rendering.SdlTextureTracker.TrackDestroy(thumbnail);
         SDL.DestroyTexture(thumbnail);
         thumbnail = IntPtr.Zero;
     }

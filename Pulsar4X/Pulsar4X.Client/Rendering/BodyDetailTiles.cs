@@ -98,6 +98,7 @@ namespace Pulsar4X.Client.Rendering
             // still on screen is dropped at once (its clouds would snap to the softer whole-sphere layer's).
             if (_previous != null && _current != null && HandOff(now - _current.ReadyAt).under <= 0)
             {
+                SdlTextureTracker.TrackDestroy(_previous.Texture);
                 SDL.DestroyTexture(_previous.Texture);
                 _previous = null;
             }
@@ -183,6 +184,7 @@ namespace Pulsar4X.Client.Rendering
         static unsafe IntPtr Create(IntPtr renderer, byte[] pixels, int size)
         {
             var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, size, size);
+            SdlTextureTracker.TrackCreate(texture, "BodyDetailTiles", size, size);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = pixels)

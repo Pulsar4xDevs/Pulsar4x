@@ -48,6 +48,7 @@ namespace Pulsar4X.Client
             if (File.Exists(path))
             {
                 _shipTexture = Image.LoadTexture(renderer, path);
+                SdlTextureTracker.TrackCreate(_shipTexture, "ShipIcon");
                 if (_shipTexture != IntPtr.Zero)
                 {
                     SDL.GetTextureSize(_shipTexture, out float w, out float h);
