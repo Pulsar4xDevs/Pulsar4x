@@ -482,7 +482,20 @@ namespace Pulsar4X.Client.Rendering
                 {
                     if (ReferenceEquals(iconed, entity))
                         continue;
+                    // Keep the fade and animation state the old icons had (clouds faded in, detail tiles, shuttle progress
+                    // run on from when the shuttles were first drawn): the server re-pushes colonies, their planets and ships
+                    // every clock advance, and rebuilding from scratch restarted the cloud fade and jumped the shuttles once a tick.
+                    _bodyIcons.TryGetValue(entity.Id, out var oldBody);
+                    _entityIcons.TryGetValue(entity.Id, out var oldEntity);
                     RemoveIconable(entity.Id);
+                    _iconedSnapshots[entity.Id] = entity;
+                    AddIconable(entity);
+                    if (oldBody is SysBodyIcon ob && _bodyIcons.TryGetValue(entity.Id, out var newBody) && newBody is SysBodyIcon nb)
+                        nb.KeepDrawnStateFrom(ob);
+                    if (oldEntity is ShipIcon os && _entityIcons.TryGetValue(entity.Id, out var newEntity) && newEntity is ShipIcon ns)
+                        ns.KeepShuttleRunFrom(os);
+                    changed = true;
+                    continue;
                 }
 
                 _iconedSnapshots[entity.Id] = entity;

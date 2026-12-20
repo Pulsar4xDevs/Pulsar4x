@@ -20,6 +20,26 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Initialize the ship icon texture. Call this once during startup.
         /// </summary>
+        /// <summary>
+        /// Carries on the shuttle run of the icon this one replaces when the ship's snapshot was re-pushed (every clock advance
+        /// for a ship with power generation): the same progress base and the same start time, so the shuttles keep flying from
+        /// where they were instead of restarting from the new snapshot's progress at the drawn time, which is ahead of the
+        /// snapshot's time between ticks. Only for the same transfer (same partner, fuel or cargo).
+        /// </summary>
+        internal void KeepShuttleRunFrom(ShipIcon old)
+        {
+            if (_shuttles == null || old._shuttles == null || old._shuttleSince == null)
+                return;
+            if (_shuttles.PartnerId != old._shuttles.PartnerId || _shuttles.PartnerPositionId != old._shuttles.PartnerPositionId
+                || _shuttles.Fuel != old._shuttles.Fuel || _shuttles.Progress.HasValue != old._shuttles.Progress.HasValue)
+                return;
+            _shuttles = old._shuttles;
+            _shuttleSince = old._shuttleSince;
+        }
+
+        /// <summary>The shuttle progress base and start time the shuttles are drawn from; for the tests.</summary>
+        internal (CargoShuttleView? View, DateTime? Since) ShuttleRun => (_shuttles, _shuttleSince);
+
         public static void InitializeTexture(IntPtr renderer)
         {
             if (_textureInitialized) return;

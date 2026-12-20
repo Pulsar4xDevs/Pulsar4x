@@ -47,6 +47,28 @@ namespace Pulsar4X.Client
         /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
         public BodyLod LastLod { get; private set; }
 
+        /// <summary>
+        /// Takes over the drawn state of the icon this one replaces when the body's snapshot was re-pushed (every clock advance
+        /// for a planet with a colony): the whole-sphere clouds' fade-in start and the close-up detail tiles, so the clouds and
+        /// detail do not vanish and fade in again each tick. Only when the surface itself is unchanged.
+        /// </summary>
+        internal void KeepDrawnStateFrom(SysBodyIcon old)
+        {
+            if (!Equals(_surface, old._surface) || _texturePath != old._texturePath || _maskPath != old._maskPath)
+                return;
+            _cloudsShownAt = old._cloudsShownAt;
+            _detailTiles = old._detailTiles;
+            _photoTiles = old._photoTiles;
+            old._detailTiles = null;
+            old._photoTiles = null;
+        }
+
+        /// <summary>When the whole-sphere clouds started fading in (seconds on the cloud clock), -1 before they showed; for the tests.</summary>
+        internal double CloudsShownAt => _cloudsShownAt;
+
+        /// <summary>Marks the clouds as shown since <paramref name="seconds"/> on the cloud clock; for the tests.</summary>
+        internal void SetCloudsShownAt(double seconds) => _cloudsShownAt = seconds;
+
         public byte Priority { get { return 100; } }
 
         /// <summary>The body's true radius on screen last frame, pixels.</summary>
