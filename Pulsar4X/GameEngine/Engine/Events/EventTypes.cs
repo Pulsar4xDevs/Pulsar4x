@@ -173,5 +173,12 @@ namespace Pulsar4X.Events
         /// <summary>The Thrumbrood learned to grow a jump organ or a reactor organ from a part they ate (<see cref="Pulsar4X.Thrumbrood.ThrumbroodProcessor"/>).</summary>
         ThrumbroodHarvest,
         #endregion
+
+        #region Sensors (appended so saved ordinals stay put)
+        /// <summary>A faction's passive receivers heard another faction's active torch aimed at one of its ships or colonies (<see cref="Pulsar4X.Sensors.Emcon"/>).</summary>
+        BeingPainted,
+        /// <summary>A faction's passive sensors resolved a body well enough to found a colony on it (<see cref="Pulsar4X.Sensors.PlanetScan"/>).</summary>
+        SensorScanCompleted,
+        #endregion
     }
 }

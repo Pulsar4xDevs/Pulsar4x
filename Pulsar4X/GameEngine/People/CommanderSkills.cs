@@ -178,6 +178,11 @@ public static class CommanderTechniques
     /// </summary>
     public const float PriceIntelTradeQuality = 1.25f;
 
+    /// <summary>
+    /// Trade quality that unlocks Profit hints. Same bar as Price intel (25 skill points, quality 1.25).
+    /// </summary>
+    public const float ProfitHintsTradeQuality = 1.25f;
+
     public static readonly CommanderTechnique WarpBrake = new(
         "Warp brake",
         "Coasts out in a gravity well and warps back to low orbit to shed speed.",
@@ -193,7 +198,12 @@ public static class CommanderTechniques
         "Compares this colony's listed prices to trade-partner markets on the same body.",
         db => CommanderSkills.Quality(db, SkillDomain.Trade) >= PriceIntelTradeQuality);
 
-    public static readonly CommanderTechnique[] All = { WarpBrake, FactorySplit, PriceIntel };
+    public static readonly CommanderTechnique ProfitHints = new(
+        "Profit hints",
+        "Ranks goods this colony can make now by expected profit: buyer price on the same body against recipe cost at market prices.",
+        db => CommanderSkills.Quality(db, SkillDomain.Trade) >= ProfitHintsTradeQuality);
+
+    public static readonly CommanderTechnique[] All = { WarpBrake, FactorySplit, PriceIntel, ProfitHints };
 
     /// <summary>
     /// The commander aboard this ship. A fleet commander who is not aboard does not count.
@@ -212,4 +222,10 @@ public static class CommanderTechniques
         => GameEngine.People.MarketSeat.TryGetHead(colony, out var head)
             && head.TryGetDataBlob<CommanderDB>(out var db)
             && PriceIntel.Known(db);
+
+    /// <summary>The seated market head on this colony knows Profit hints.</summary>
+    public static bool KnowsProfitHints(Entity colony)
+        => GameEngine.People.MarketSeat.TryGetHead(colony, out var head)
+            && head.TryGetDataBlob<CommanderDB>(out var db)
+            && ProfitHints.Known(db);
 }

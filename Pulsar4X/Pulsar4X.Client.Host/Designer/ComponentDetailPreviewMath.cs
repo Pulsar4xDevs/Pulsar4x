@@ -239,7 +239,7 @@ namespace Pulsar4X.Client
                 return null;
             try
             {
-                var shuttleClass = (ShuttleClass)Math.Clamp((int)Math.Round(cls.Value), 0, 3);
+                var shuttleClass = (ShuttleClass)Math.Clamp((int)Math.Round(cls.Value), 1, 3);
                 return ShuttlebayPack.Of((int)Math.Round(count.Value), shuttleClass, designer.VolumeM3Value > 0 ? designer.VolumeM3Value : null);
             }
             catch (Exception)
@@ -323,6 +323,15 @@ namespace Pulsar4X.Client
         public static string SiteDimensionText(ComponentFootprint f)
             => string.Format(CultureInfo.InvariantCulture, "E-W {0}  x  N-S {1}  x  H {2}  ({3:N0} m²)",
                 Metres(f.LengthM), Metres(f.WidthM), Metres(f.DepthM), f.PlanAreaM2);
+
+        /// <summary>
+        /// The view buttons over the preview: a facility (a Shape with a Site) is Plan, Side and 3D; a ship part 2D and 3D. The 3D
+        /// view needs the game's mod data; without it a facility keeps Plan and Side and a ship part has no buttons.
+        /// </summary>
+        public static IReadOnlyList<string> ViewModes(ComponentShapeSpec spec, bool hasModData)
+            => spec.Site != null
+                ? hasModData ? new[] { "Plan", "Side", "3D" } : new[] { "Plan", "Side" }
+                : hasModData ? new[] { "2D", "3D" } : Array.Empty<string>();
 
         /// <summary>
         /// Each zone's share of the component's structure mass (from the live resource costs, split as the damage scene does) and

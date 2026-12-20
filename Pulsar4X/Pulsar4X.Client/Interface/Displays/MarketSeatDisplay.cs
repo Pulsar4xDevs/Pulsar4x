@@ -20,6 +20,10 @@ public static class MarketSeatDisplay
         _pendingReady = false;
     }
 
+    /// <summary>
+    /// One row of the Staffing tab's department-head table: seat, holder (Vacant greyed; skills and bonuses on hover;
+    /// a refusal underneath), then Seat/Replace and Unseat. Call between BeginTable and EndTable (3 columns).
+    /// </summary>
     public static void DrawStaffing(
         int colonyId,
         ColonyView view,
@@ -28,9 +32,24 @@ public static class MarketSeatDisplay
         ref string? refusal)
     {
         TakePendingRefusal(ref refusal);
-        ImGui.TextUnformatted("Market head: " + MarketSeatUi.HolderText(view.MarketHeadId, view.MarketHeadName));
-        DrawSeatButtons(colonyId, view.MarketHeadId, galaxy, uiState, ref refusal);
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Styles.DescriptiveColor, ColonyStaffingUi.MarketHeadLabel);
+
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        if (ColonyStaffingUi.IsVacant(view.MarketHeadId, view.MarketHeadName))
+            ImGui.TextDisabled(ColonyStaffingUi.VacantLabel);
+        else
+            ImGui.TextUnformatted(view.MarketHeadName);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(ColonyStaffingUi.HolderTip(
+                ColonyStaffingUi.MarketHeadRole, view.MarketHeadId, ColonyStaffingUi.FindPerson(view.MarketHeadId, galaxy.Commanders)).Replace("%", "%%"));
         DrawRefusal(refusal);
+
+        ImGui.TableNextColumn();
+        DrawSeatButtons(colonyId, view.MarketHeadId, galaxy, uiState, ref refusal);
     }
 
     public static void DrawChooser(
@@ -114,9 +133,12 @@ public static class MarketSeatDisplay
         bool seated = MarketSeatUi.IsSeated(marketHeadId);
         bool canSeat = candidates.Count > 0;
 
+        // Wide enough for "Replace", so Unseat stays put whichever label the seat button shows.
+        var seatSize = new System.Numerics.Vector2(
+            ImGui.CalcTextSize(ColonyStaffingUi.SeatButtonLabel(true)).X + ImGui.GetStyle().FramePadding.X * 2, 0);
         if (!canSeat)
             ImGui.BeginDisabled();
-        bool seat = ImGui.Button("Seat###market-seat-" + colonyId);
+        bool seat = ImGui.Button(ColonyStaffingUi.SeatButtonLabel(seated) + "###market-seat-" + colonyId, seatSize);
         TutorialHighlight.Item("market-seat", colonyId);
         if (seat && canSeat)
             _chooserColonyId = colonyId;
@@ -128,7 +150,7 @@ public static class MarketSeatDisplay
         ImGui.SameLine();
         if (!seated)
             ImGui.BeginDisabled();
-        if (ImGui.Button("Unseat###market-unseat-" + colonyId) && seated)
+        if (ImGui.Button(ColonyStaffingUi.UnseatButtonLabel + "###market-unseat-" + colonyId) && seated)
         {
             Submit(uiState, new UnseatMarketHeadCommand(colonyId));
             TakePendingRefusal(ref refusal);
@@ -144,7 +166,9 @@ public static class MarketSeatDisplay
         if (string.IsNullOrEmpty(refusal))
             return;
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+        ImGui.PushTextWrapPos(0f);
         ImGui.TextUnformatted(refusal);
+        ImGui.PopTextWrapPos();
         ImGui.PopStyleColor();
     }
 

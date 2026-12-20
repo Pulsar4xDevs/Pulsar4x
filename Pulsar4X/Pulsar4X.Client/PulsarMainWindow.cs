@@ -539,7 +539,10 @@ namespace Pulsar4X.Client
             if (!s_debugTextCache.TryGetValue(y, out var cached) || cached.Text != text)
             {
                 if (cached.Texture != IntPtr.Zero)
+                {
+                    Rendering.SdlTextureTracker.TrackDestroy(cached.Texture);
                     SDL.DestroyTexture(cached.Texture);
+                }
                 s_debugTextCache.Remove(y);
 
                 SDL.Color white = new () {
@@ -554,6 +557,7 @@ namespace Pulsar4X.Client
                         text,
                         0,
                         white);
+                Rendering.SdlTextureTracker.TrackSurfaceCreate(surface, "DebugText");
 
                 if (surface == IntPtr.Zero) {
                     Trace.WriteLine("RenderDebugText: failed to create surface");
@@ -561,6 +565,8 @@ namespace Pulsar4X.Client
                 }
 
                 IntPtr texture = SDL.CreateTextureFromSurface(renderer, surface);
+                Rendering.SdlTextureTracker.TrackCreate(texture, "DebugText");
+                Rendering.SdlTextureTracker.TrackSurfaceDestroy(surface);
                 SDL.DestroySurface(surface);
 
                 if (texture == IntPtr.Zero) {
@@ -587,7 +593,10 @@ namespace Pulsar4X.Client
         {
             foreach (var cached in s_debugTextCache.Values)
                 if (cached.Texture != IntPtr.Zero)
+                {
+                    Rendering.SdlTextureTracker.TrackDestroy(cached.Texture);
                     SDL.DestroyTexture(cached.Texture);
+                }
             s_debugTextCache.Clear();
         }
     }

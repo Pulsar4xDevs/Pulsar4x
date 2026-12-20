@@ -308,22 +308,37 @@ namespace Pulsar4X.Client
             Kit.EndCard();
         }
 
-        /// <summary>One input: its name, how many against what is here as a bar, and the shortfall.</summary>
+        /// <summary>How well stock covers a need: enough, some but short, or none at all.</summary>
+        public enum HaveNeedStatus { Enough, Partial, Missing }
+
+        /// <summary>A need of 0 or less is always enough; a negative stock counts as none.</summary>
+        public static HaveNeedStatus ClassifyHaveNeed(long have, long need)
+        {
+            if (need <= 0 || have >= need)
+                return HaveNeedStatus.Enough;
+            if (have > 0)
+                return HaveNeedStatus.Partial;
+            return HaveNeedStatus.Missing;
+        }
+
+        /// <summary>One input: its name, how many against what is here as a bar (green enough, yellow short, red none), and the shortfall.</summary>
         static void NeedRow(string name, long need, long have, float width, string? note, string tip)
         {
             var p = ImGui.GetCursorScreenPos();
             var dl = ImGui.GetWindowDrawList();
             bool work = have < 0;
-            bool enough = work || have >= need;
+            var status = work ? HaveNeedStatus.Enough : ClassifyHaveNeed(have, need);
+            bool enough = status == HaveNeedStatus.Enough;
+            var tone = status switch { HaveNeedStatus.Enough => Kit.Success, HaveNeedStatus.Partial => Kit.Warning, _ => Kit.Danger };
             Kit.TextFit(p, name, width * 0.36f, Kit.Text, Kit.SmallPx + 1);
             var barAt = p + new Vector2(width * 0.38f, 5);
             var barSize = new Vector2(width * 0.3f, 7);
             if (work)
                 Kit.DrawBar(dl, barAt, barSize, 1f, Kit.Alpha(Kit.Accent, 0.5f));
             else
-                Kit.DrawBar(dl, barAt, barSize, need > 0 ? (float)Math.Min(1.0, have / (double)need) : 1f, enough ? Kit.Success : Kit.Danger);
+                Kit.DrawBar(dl, barAt, barSize, need > 0 ? (float)Math.Min(1.0, Math.Max(0, have) / (double)need) : 1f, tone);
             string right = work ? $"{need:N0} pts" : enough ? $"{need:N0}" : $"{need - have:N0} short";
-            Kit.TextFit(p + new Vector2(width * 0.71f, 0), right, width * 0.29f, enough ? Kit.Muted : Kit.Danger, Kit.SmallPx);
+            Kit.TextFit(p + new Vector2(width * 0.71f, 0), right, width * 0.29f, enough ? Kit.Muted : tone, Kit.SmallPx);
             ImGui.Dummy(new Vector2(width, 18));
             Kit.Tip(work ? $"{need:N0} industry points at {note}. {tip}" : $"Needs {need:N0}, {have:N0} here. {tip}");
         }

@@ -56,6 +56,14 @@ public class CargoTransferDataDB : BaseDataBlob
     [JsonProperty]
     internal bool CrossFactionPassengers { get; private set; }
 
+    /// <summary>
+    /// Cargo drop pods 1219: the <see cref="PackedCargo"/> lines being packed as they leave their source: the source holds the open
+    /// goods (<see cref="PackedCargo.Contents"/>), and escrow, delivery and a cancel count them there in goods, x
+    /// <see cref="PackedCargo.UnitsPerPack"/> a pack.
+    /// </summary>
+    [JsonProperty]
+    internal HashSet<int> PackingIds { get; private set; } = new();
+
     [JsonConstructor]
     private CargoTransferDataDB(){}
         
@@ -82,6 +90,9 @@ public class CargoTransferDataDB : BaseDataBlob
         }
 
         MovePassengersOffColonies();
+        // Passengers held for the shuttles have left the ship's store: they no longer draw its life support.
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(PrimaryEntity);
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(SecondaryEntity);
     }
 
     bool CrossesFactions(List<(ICargoable item, long amount)> itemsToTransfer)
@@ -185,16 +196,31 @@ public class CargoTransferDataDB : BaseDataBlob
             return;
         }
 
+        // Cargo drop pods 1219: packing as it leaves: the source holds the open goods, a pack's worth to each unit held.
+        var sourceItem = cargoItem;
+        long perUnit = 1;
+        if (cargoItem is PackedCargo packed && sourceStore != null
+            && !(sourceStore.TypeStores.TryGetValue(packed.CargoTypeID, out var packedStore) && packedStore.CurrentStoreInUnits.ContainsKey(packed.ID)))
+        {
+            PackingIds.Add(packed.ID);
+            sourceItem = packed.Contents;
+            perUnit = packed.UnitsPerPack;
+        }
+
         if (sourceStore == null
-            || !sourceStore.TypeStores.TryGetValue(cargoItem.CargoTypeID, out var store)
-            || !store.CurrentStoreInUnits.TryGetValue(cargoItem.ID, out var amountInStore))
+            || !sourceStore.TypeStores.TryGetValue(sourceItem.CargoTypeID, out var store)
+            || !store.CurrentStoreInUnits.TryGetValue(sourceItem.ID, out var amountInStore))
         {
             held.Add((cargoItem, 0, 0));
             return;
         }
+        amountInStore /= perUnit;
 
         long room = long.MaxValue;
-        if (!(cargoItem is SpeciesCargo && OnColonyBooks(destEntity)))
+        // Prefab drop pods 1219: a drop-pod facility landing on a colony with no room in its warehouse sets itself up there.
+        // Cargo drop pods 1219: packed cargo reaching a colony unpacks there, over capacity if need be.
+        if (!(cargoItem is SpeciesCargo && OnColonyBooks(destEntity)) && !DropPods.DeploysOn(cargoItem, destEntity)
+            && !DropPods.UnpacksOn(cargoItem, destEntity))
         {
             if (destStore != null && destStore.TypeStores.ContainsKey(cargoItem.CargoTypeID))
                 room = Math.Max(0, CargoMath.GetFreeUnitSpace(destStore, cargoItem));
@@ -203,7 +229,7 @@ public class CargoTransferDataDB : BaseDataBlob
         }
 
         long amountToRemove = Math.Min(unitAmount, Math.Min(amountInStore, room));
-        store.CurrentStoreInUnits[cargoItem.ID] -= amountToRemove;
+        store.CurrentStoreInUnits[sourceItem.ID] -= amountToRemove * perUnit;
         held.Add((cargoItem, amountToRemove, cargoItem.MassPerUnit * amountToRemove));
     }
 
@@ -264,8 +290,8 @@ public class CargoTransferDataDB : BaseDataBlob
         if (EscrowReturned)
             return;
         EscrowReturned = true;
-        Restore(SecondaryStorageDB, EscroHeldInSecondary);
-        Restore(PrimaryStorageDB, EscroHeldInPrimary);
+        Restore(SecondaryStorageDB, EscroHeldInSecondary, PackingIds);
+        Restore(PrimaryStorageDB, EscroHeldInPrimary, PackingIds);
         if (PassengersBoarded && !CrossFactionPassengers)
         {
             ReturnToColony(SecondaryEntity, EscroHeldInSecondary);
@@ -273,6 +299,9 @@ public class CargoTransferDataDB : BaseDataBlob
         }
         EscroHeldInSecondary.Clear();
         EscroHeldInPrimary.Clear();
+        // Passengers put back in a ship's store draw its life support again.
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(PrimaryEntity);
+        Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(SecondaryEntity);
         PrimaryStorageDB?.EscroItems.Remove(this);
         SecondaryStorageDB?.EscroItems.Remove(this);
         DropBlob(PrimaryEntity);
@@ -287,14 +316,18 @@ public class CargoTransferDataDB : BaseDataBlob
             entity.RemoveDataBlob<CargoTransferDB>();
     }
 
-    static void Restore(CargoStorageDB store, SafeList<(ICargoable item, long count, double mass)> held)
+    static void Restore(CargoStorageDB store, SafeList<(ICargoable item, long count, double mass)> held, HashSet<int> packing)
     {
         if (store == null)
             return;
-        foreach (var (item, count, _) in held)
+        foreach (var (heldItem, heldCount, _) in held)
         {
-            if (item == null || count <= 0)
+            if (heldItem == null || heldCount <= 0)
                 continue;
+            // Cargo drop pods 1219: packs not yet gone go back unpacked, as the goods they were taken from.
+            var (item, count) = heldItem is PackedCargo packed && packing.Contains(packed.ID)
+                ? (packed.Contents, heldCount * packed.UnitsPerPack)
+                : (heldItem, heldCount);
             if (!store.TypeStores.TryGetValue(item.CargoTypeID, out var type))
                 continue;
             if (type.CurrentStoreInUnits.ContainsKey(item.ID))

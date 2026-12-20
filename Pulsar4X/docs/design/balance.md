@@ -56,7 +56,7 @@ Component `Volume` is m³ (ship layout, cargo holds, missile bodies and bay fit 
 - Point defence, CIWS and missile launcher 600; reactors and power plants 400; RTG, warp and jump drives 250 kg/m³.
 - Sensors, fire control and surveyors 300; asteroid miner 500; crates and site buildings 300 kg/m³.
 - Conventional engines stay `max(1, mass / 150)`; ion, plasma and NTR keep their own figures.
-- Hollow parts are their space: cargo, fuel and ordnance holds are their capacity; crew quarters, bridge and construction bay `mass * 0.1`; passenger hold 4 m³ a berth (its passenger store stays 0.065 m³ a person); a submunition bay `Bay Capacity / 500`; solar array `Area * 0.02`.
+- Hollow parts are their space: cargo, fuel and ordnance holds are their capacity; crew quarters, bridge and construction bay `mass * 0.1`; passenger hold `mass * 0.1` too, with mass `200 * Berths^0.85` (four fifths of crew quarters' `250 * Berths^0.85`: about 100 kg and 10 m³ a berth at 100 berths; its passenger store stays 0.065 m³ a person, and each passenger aboard draws life support like a crew member); a submunition bay `Bay Capacity / 500`; solar array `Area * 0.02`.
 
 ## Clock ladder
 

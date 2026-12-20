@@ -216,6 +216,7 @@ public class AgentProcessor : IInstanceProcessor
 
                 // Continue: enqueue work, then mark Active.
                 HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                NotePassengerCommitment(managedEntity, goal);
                 SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
 
                 goal.Status = GoalStatus.Active;
@@ -238,6 +239,7 @@ public class AgentProcessor : IInstanceProcessor
                             break;
                         }
                         HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                        NotePassengerCommitment(managedEntity, goal);
                     }
 
                     // TODO: cancel-propagation to siblings on failure.
@@ -246,7 +248,7 @@ public class AgentProcessor : IInstanceProcessor
                     // Fleet bootstrap and a fleet shipment are multi-trip: the planner decides when it is done or failed, one ship's
                     // finished or failed trip does not end the order.
                     bool standing = goal.Type is GoalType.SurveyStanding or GoalType.MineStanding or GoalType.FleetBootstrap
-                        or GoalType.FleetDeliverShipment;
+                        or GoalType.FleetDeliverShipment or GoalType.FleetPassengers;
                     var mine = SubGoalsOf(managedEntity, goal);
                     if (!standing && mine.Count > 0 && mine.All(g => g.Status == GoalStatus.Completed))
                         goal.Status = GoalStatus.Completed;
@@ -297,6 +299,7 @@ public class AgentProcessor : IInstanceProcessor
                         }
 
                         HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                        NotePassengerCommitment(managedEntity, goal);
                         SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                     }
 
@@ -348,6 +351,7 @@ public class AgentProcessor : IInstanceProcessor
                             }
 
                             HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                            NotePassengerCommitment(managedEntity, goal);
                             SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                             ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                         }
@@ -609,6 +613,17 @@ public class AgentProcessor : IInstanceProcessor
     }
 
     /// <summary>
+    /// Passengers: once an order is under way (a route committed, a fleet share handed down), the places it books at
+    /// the destination are taken, so the waiting queues are recounted without adding a daily batch.
+    /// </summary>
+    static void NotePassengerCommitment(Entity managedEntity, Goal goal)
+    {
+        if (goal.Type is not (GoalType.Passengers or GoalType.FleetPassengers) || managedEntity.Manager == null)
+            return;
+        MigrationBook.Refresh(managedEntity.Manager, accrueVoluntary: false, signUp: false);
+    }
+
+    /// <summary>
     /// Planners often Continue with an empty message (work still in flight). Don't wipe a
     /// previous Warp/Hohmann line the UI is showing on the status row.
     /// </summary>
@@ -672,6 +687,13 @@ public class AgentProcessor : IInstanceProcessor
     // or two systems on two threads never see each other's entries.
     [ThreadStatic] static HashSet<int>? _agentReentry;
 
+    // Units whose agent was woken while its own RunAgentNow was still on the stack. The outer call runs the
+    // follow-up itself as soon as its pass ends, instead of parking it for RecheckInterval.
+    [ThreadStatic] static HashSet<int>? _agentFollowUp;
+
+    /// <summary>Most agent passes one outer <see cref="RunAgentNow(Entity, DateTime)"/> runs back to back.</summary>
+    internal const int MaxImmediatePasses = 8;
+
     internal static void RunAgentNow(Entity unit, DateTime atDateTime)
     {
         DateTime now = unit.Manager.ManagerSubpulses.NextSafeInterruptTime;
@@ -681,28 +703,68 @@ public class AgentProcessor : IInstanceProcessor
         // HandleOrder → ActionQueueProcessor can wake the agent while SubmitActions
         // is still inside Planning (instant Circularise on an already-circular ship).
         // Re-enter Planning would enqueue another full plan and overflow the stack.
+        // The wake is not dropped, though: an instant action (boarding passengers, a market trade) finishes inside
+        // SubmitActions, and the next step (fly to the destination) used to wait a whole RecheckInterval.
         _agentReentry ??= new HashSet<int>();
         if (!_agentReentry.Add(unit.Id))
         {
-            ScheduleAgent(unit, unit.StarSysDateTime + CommanderSkills.RecheckInterval(unit));
+            _agentFollowUp ??= new HashSet<int>();
+            _agentFollowUp.Add(unit.Id);
             return;
         }
 
         try
         {
             var game = unit.Manager.Game;
-            ProcessEntityStatic(unit, atDateTime);
-            game.Messages.Publish(
-                Message.Create(
-                    MessageTypes.OrdersChanged,
-                    unit.Id,
-                    unit.Manager.ManagerID,
-                    unit.FactionOwnerID));
+            int passes = 0;
+            while (true)
+            {
+                _agentFollowUp?.Remove(unit.Id);
+                ProcessEntityStatic(unit, atDateTime);
+                passes++;
+                game.Messages.Publish(
+                    Message.Create(
+                        MessageTypes.OrdersChanged,
+                        unit.Id,
+                        unit.Manager.ManagerID,
+                        unit.FactionOwnerID));
+
+                if (_agentFollowUp == null || !_agentFollowUp.Contains(unit.Id))
+                    break;
+
+                // Something woke us again during that pass. Run it now while it is safe to; otherwise keep the old
+                // behaviour and look again after RecheckInterval.
+                if (passes >= MaxImmediatePasses || !CanRunFollowUp(unit))
+                {
+                    _agentFollowUp.Remove(unit.Id);
+                    if (unit.IsValid && unit.Manager != null)
+                        ScheduleAgent(unit, unit.StarSysDateTime + CommanderSkills.RecheckInterval(unit));
+                    break;
+                }
+            }
         }
         finally
         {
+            _agentFollowUp?.Remove(unit.Id);
             _agentReentry.Remove(unit.Id);
         }
+    }
+
+    /// <summary>A follow-up pass is worth running only for a live unit that still holds a goal that is not over.</summary>
+    static bool CanRunFollowUp(Entity unit)
+    {
+        if (!unit.IsValid || unit.Manager == null)
+            return false;
+        Entity managed = unit;
+        if (unit.TryGetDataBlob<CommanderDB>(out var commanderDB) && commanderDB.AssignedTo != -1
+            && !unit.Manager.TryGetGlobalEntityById(commanderDB.AssignedTo, out managed))
+            return false;
+        if (!managed.IsValid || !managed.TryGetDataBlob<GoalsDB>(out var goals))
+            return false;
+        var goal = goals.ActiveGoal;
+        if (goal == null)
+            return goals.GivenGoal == null; // idle: may pick an autonomous task
+        return goal.Status is not (GoalStatus.Completed or GoalStatus.Failed) || goals.GivenGoal == null;
     }
 
     // ===================================================================
@@ -728,8 +790,12 @@ public class AgentProcessor : IInstanceProcessor
                 GoalType.MineAsteroids => entity.HasOrChildHasAbility<AsteroidMineAbilityDB>(),
                 GoalType.ListeningPost => entity.HasOrChildHasAbility<SensorAbilityDB>(),
                 GoalType.Scout => entity.HasOrChildHasAbility<SensorAbilityDB>(),
+                // A hold of Passenger Quarters only carries no goods: that ship is a liner, on the Passengers goal.
                 GoalType.Trade or GoalType.Freighter => entity.HasDataBlob<ShipInfoDB>()
-                    && entity.HasDataBlob<CargoStorageDB>()
+                    && PassengerPlan.CarriesFreight(entity)
+                    && (entity.HasDataBlob<WarpAbilityDB>() || entity.HasDataBlob<NewtonThrustAbilityDB>()),
+                GoalType.Passengers => entity.HasDataBlob<ShipInfoDB>()
+                    && PassengerPlan.HasBerths(entity)
                     && (entity.HasDataBlob<WarpAbilityDB>() || entity.HasDataBlob<NewtonThrustAbilityDB>()),
                 GoalType.MakeProfit or GoalType.HelpOwn => true,
                 GoalType.ManageWarehouse => entity.HasDataBlob<ColonyInfoDB>(),
@@ -787,7 +853,7 @@ public class AgentProcessor : IInstanceProcessor
         {
             GoalType.StayAlive or GoalType.DontRunOutOfFuel => 1.0f * agent.Caution,
             GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ScanAnomalies => 1.0f * agent.Curiosity,
-            GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter => 1.0f * agent.Greed,
+            GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter or GoalType.Passengers => 1.0f * agent.Greed,
             GoalType.Attack or GoalType.Patrol or GoalType.Scout => 1.0f * agent.Aggression,
             _ => 1.0f
         };

@@ -183,6 +183,7 @@ namespace Pulsar4X.Client
                     selectedTemplate = template;
                     ComponentDesignDisplay.GetInstance().SetTemplate(selectedTemplate, _uiState);
                 }
+                TutorialHighlight.Item("componentdesign-template:" + template.Id);
                 DisplayHelpers.DescriptiveTooltip(template.Name, template.ComponentType, template.Description);
             }
         }

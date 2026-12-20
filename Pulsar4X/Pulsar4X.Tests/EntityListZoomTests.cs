@@ -206,6 +206,7 @@ public class EntityListZoomTests
         public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null) => throw new NotSupportedException();
         public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
         public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
+        public ProfitHintsView GetProfitHints(int colonyId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public ShipMapModel? GetShipModel(int shipId) => null;
         public void Update() { }

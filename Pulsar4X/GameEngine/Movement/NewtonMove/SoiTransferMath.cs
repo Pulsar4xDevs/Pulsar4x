@@ -157,8 +157,9 @@ internal static class SoiTransferMath
 
         // One lunar orbit is enough: the excess direction barely moves in two hours.
         // Leaving the sphere tens of thousands of kilometres from the moon pulls the
-        // Earth periapsis down, so raise the aim until the predicted periapsis is
-        // clear of the planet.
+        // Earth periapsis down, so the aim is raised until the predicted periapsis is
+        // clear of the planet, then narrowed between an aim that falls short and one
+        // that clears it, so the arrival lands just above the asked orbit.
         double period = 2 * Math.PI / nShip;
         double floorRp = rEarth;
         double aim = floorRp;
@@ -169,7 +170,12 @@ internal static class SoiTransferMath
         bool found = false;
         bool any = false;
         double chosenDv = 0;
-        for (int lift = 0; lift < 6; lift++)
+        double chosenRp = double.NegativeInfinity;
+        double lowAim = double.NaN;
+        double lowRp = 0;
+        double highAim = double.NaN;
+        double highRp = 0;
+        for (int step = 0; step < 16; step++)
         {
             found = false;
             bestDv = double.PositiveInfinity;
@@ -229,14 +235,59 @@ internal static class SoiTransferMath
 
             if (!found)
                 break;
-            chosen = best;
-            chosenDv = bestDv;
-            any = true;
             double predicted = EarthPeriapsis(moonKE, muEarth, muMoon, soi, best.DepartAt, best.ShipPos, best.DepartVel);
-            if (!double.IsFinite(predicted) || predicted >= floorRp || aim > 8.0 * floorRp)
+            if (!double.IsFinite(predicted))
+            {
+                // A window with no readable arrival is kept only when nothing else turned up.
+                if (!any)
+                {
+                    chosen = best;
+                    chosenDv = bestDv;
+                    any = true;
+                }
                 break;
-            double scale = predicted > 1 ? floorRp / predicted : 1.5;
-            aim *= Math.Max(1.2, scale);
+            }
+
+            // Keep the lowest arrival at or above the floor. Until one exists, keep the highest.
+            bool clear = predicted >= floorRp;
+            bool chosenClear = chosenRp >= floorRp;
+            if (!any || (clear && (!chosenClear || predicted < chosenRp)) || (!clear && !chosenClear && predicted > chosenRp))
+            {
+                chosen = best;
+                chosenDv = bestDv;
+                chosenRp = predicted;
+                any = true;
+            }
+
+            if (clear)
+            {
+                // Close enough above the floor, or the first aim already clears it: keep it.
+                if (predicted <= 1.03 * floorRp || double.IsNaN(lowAim))
+                    break;
+                highAim = aim;
+                highRp = predicted;
+            }
+            else
+            {
+                lowAim = aim;
+                lowRp = predicted;
+            }
+
+            if (double.IsNaN(highAim))
+            {
+                if (aim > 8.0 * floorRp)
+                    break;
+                double scale = predicted > 1 ? floorRp / predicted : 1.5;
+                aim *= Math.Max(1.2, scale);
+                continue;
+            }
+
+            // Interpolate toward a periapsis just above the floor, kept off the bracket ends.
+            double span = highAim - lowAim;
+            if (span < 1e-4 * floorRp)
+                break;
+            double f = highRp > lowRp ? (1.01 * floorRp - lowRp) / (highRp - lowRp) : 0.5;
+            aim = lowAim + span * Math.Clamp(f, 0.1, 0.9);
         }
 
         if (!any)

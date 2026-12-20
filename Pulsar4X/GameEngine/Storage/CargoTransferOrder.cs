@@ -241,6 +241,34 @@ public class CargoTransferOrder : EntityAction
         return count;
     }
 
+    /// <summary>
+    /// Cargo drop pods 1219: units of the goods <paramref name="itemId"/> this transfer escrowed, open or packed in drop pods (each pack
+    /// counted as the goods it holds). <paramref name="packed"/> is true when any went as packs.
+    /// </summary>
+    internal long TakenGoods(int itemId, out bool packed)
+    {
+        packed = false;
+        if (TransferData == null)
+            return 0;
+        long count = 0;
+        foreach (var held in new[] { TransferData.EscroHeldInPrimary, TransferData.EscroHeldInSecondary })
+        {
+            foreach (var tup in held)
+            {
+                if (tup.item == null)
+                    continue;
+                if (tup.item.ID == itemId)
+                    count += tup.count;
+                else if (tup.item is PackedCargo pack && pack.Contents.ID == itemId && tup.count > 0)
+                {
+                    count += tup.count * pack.UnitsPerPack;
+                    packed = true;
+                }
+            }
+        }
+        return count;
+    }
+
     internal bool HasData(CargoTransferDataDB data) => ReferenceEquals(TransferData, data);
 
     /// <summary>
@@ -346,6 +374,7 @@ public class CargoTransferOrder : EntityAction
         {
             CargoTransferDB transferDB = new CargoTransferDB(TransferData);
             transferDB.ParentStorageDB = EntityCommanding.GetDataBlob<CargoStorageDB>();
+            transferDB.PaidUpTo = atDateTime;
             EntityCommanding.SetDataBlob(transferDB);
             IsRunning = true;
         }
@@ -415,7 +444,9 @@ public class CargoTransferOrder : EntityAction
         // ActionQueueProcessor queries IsFinished more than once per pass (status, then
         // queue removal). The first true result detaches the transfer; later queries must
         // not look the blob up again.
-        if(_isFinished && _entityCommanding.HasDataBlob<CargoTransferDB>())
+        // Prefab drop pods 1219: only this order's own transfer. A finished order asked again after the next transfer on the same
+        // entity started took that one's blob away, and the next transfer sat in escrow for ever.
+        if(_isFinished && _entityCommanding.TryGetDataBlob<CargoTransferDB>(out var running) && running.TransferData == TransferData)
         {
             //TransferData.PrimaryStorageDB.EscroItems.Remove(TransferData);
             //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);

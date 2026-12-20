@@ -539,10 +539,11 @@ public static class CommandGate
         Pulsar4X.Api.MoveToBodyCommand or Pulsar4X.Api.MineAsteroidsCommand or Pulsar4X.Api.RefuelAtCommand
             or Pulsar4X.Api.TradeCommand or Pulsar4X.Api.FreighterCommand or Pulsar4X.Api.MoveGoodsCommand
             or Pulsar4X.Api.BootstrapColonyCommand or Pulsar4X.Api.ClaimHaulCommand or Pulsar4X.Api.HaulPairCommand
-            or Pulsar4X.Api.TradePairCommand
+            or Pulsar4X.Api.TradePairCommand or Pulsar4X.Api.PassengersCommand
             => OrderKind.ShipGoal,
         Pulsar4X.Api.FleetTradeCommand or Pulsar4X.Api.FleetFreighterCommand or Pulsar4X.Api.FleetHaulContractCommand
             or Pulsar4X.Api.FleetMoveGoodsCommand or Pulsar4X.Api.FleetBootstrapCommand or Pulsar4X.Api.FleetHubAndSpokeCommand
+            or Pulsar4X.Api.FleetPassengersCommand
             => OrderKind.FleetGoal,
         Pulsar4X.Api.SetFireControlWeaponsCommand or Pulsar4X.Api.SetFireControlTargetCommand or Pulsar4X.Api.AssignOrdnanceCommand
             or Pulsar4X.Api.SetFireModeCommand or Pulsar4X.Api.SetPointDefenceSettingsCommand

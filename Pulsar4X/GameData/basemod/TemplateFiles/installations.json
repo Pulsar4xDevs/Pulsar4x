@@ -184,7 +184,7 @@
       "UniqueID": "automine",
       "Name": "Prefab RoboMiner",
       "Formulas": {
-        "Description": "A freightable unmanned resources collector. The site mine is the heavier twin.",
+        "Description": "A freightable unmanned resources collector; the site mine is the heavier twin. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
         "Mass": "PropertyValue('Size') * 800",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -295,6 +295,13 @@
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
         {
           "Name": "Power Draw",
           "Better": "Lower",
@@ -818,7 +825,7 @@
       "UniqueID": "refinery",
       "Name": "Prefab Refinery",
       "Formulas": {
-        "Description": "A freightable refinery. The site refinery is the heavier twin.",
+        "Description": "A freightable refinery; the site refinery is the heavier twin. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -956,6 +963,13 @@
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
         {
           "Name": "Power Draw",
           "Better": "Lower",
@@ -1229,11 +1243,11 @@
       "UniqueID": "factory",
       "Name": "Prefab Factory",
       "Formulas": {
-        "Description": "A freightable factory. The site factory is the heavier twin.",
-        "Mass": "PropertyValue('Size') * 0.4",
+        "Description": "A freightable factory; the site factory is the heavier twin. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "300 + PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 200, -0.25)",
+        "CrewReq": "PropertyValue('Size') * 0.008 * Pow(PropertyValue('Size') / 200, -0.25)",
         "ResearchCost": "0",
         "CreditCost": "120 * Pow(PropertyValue('Size') / 200, 1.1)",
         "BuildPointCost": "PropertyValue('Size') * 9 * Pow(PropertyValue('Size') / 200, 0.15)"
@@ -1338,6 +1352,13 @@
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
         {
           "Name": "Power Draw",
           "Better": "Lower",
@@ -1820,7 +1841,7 @@
       "UniqueID": "logistics-office",
       "Name": "Prefab Logistics Office",
       "Formulas": {
-        "Description": "A freightable office for import and export. The site office handles more goods.",
+        "Description": "A freightable office for import and export; the site office handles more goods. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
         "Mass": "1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -1912,6 +1933,13 @@
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
         {
           "Name": "Power Draw",
           "Better": "Lower",
@@ -2687,8 +2715,8 @@
       "UniqueID": "planetary-spaceport-crate",
       "Name": "Prefab Spaceport",
       "Formulas": {
-        "Description": "A freightable launch pad with small ground-launched rockets: the colony end of cargo transfers, to and from ships in orbit, the climb to orbit included. Enough to lift cargo off Mars or Luna; a world like Earth needs a site-built Spaceport. It moves cargo and does not store it.",
-        "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
+        "Description": "A freightable launch pad with small ground-launched rockets for moving cargo to and from orbit; Earth-like worlds need a site-built Spaceport. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "250 + 1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75) * Pow(PropertyValue('Transfer Range') / 7000, 0.5)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "2 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)",
@@ -2780,6 +2808,13 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
           "Name": "Power Draw",
           "Better": "Lower",
           "Units": "kW",
@@ -2808,7 +2843,7 @@
           "Name": "Transfer Range",
           "Units": "m/s",
           "DescriptionFormula": "'Delta-v from the ground to a ship in orbit its rockets can make, the climb to orbit included (about 4600 m/s to low orbit round Mars, 1900 off Luna, a few hundred off Ceres). Heavier with more range.'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "10000",
           "MinFormula": "1000",
@@ -2837,8 +2872,8 @@
       "UniqueID": "infrastructure",
       "Name": "Prefab Infrastructure",
       "Formulas": {
-        "Description": "A freightable colony support crate: power, roads, utilities, housing, and a small warehouse. An empty colony mounts this to get its first storage. The site template is the heavier twin and stores nothing.",
-        "Mass": "400",
+        "Description": "A freightable colony support crate with power, roads, utilities, housing and a small warehouse, giving an empty colony its first storage. Drop pods land it one way on a colony with no Spaceport, and it sets itself up where it lands.",
+        "Mass": "400 + PropertyValue('Power Source Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "4",
@@ -2847,10 +2882,10 @@
         "BuildPointCost": "100"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.2",
+        "iron": "[Mass] * 0.3",
         "aluminium": "[Mass] * 0.1",
-        "titanium": "[Mass] * 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962",
-        "tungsten": "[Mass] * 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2"
+        "titanium": "[Mass] * (0.05 + 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962)",
+        "tungsten": "[Mass] * (0.05 + 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2)"
       },
       "Shape": {
         "Envelope": {
@@ -2930,9 +2965,83 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12, 1)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
+          "Name": "Power Source",
+          "DescriptionFormula": "'Built-in power, so the habitat runs on a bare colony before there is any grid. Fold-out solar panels are always available and free to run, but give less the farther from the Sun, under thick air, and only by day. A fuel cell (needs Fuel Cells) burns methalox from the colony store. An RTG (needs Nuclear Power) gives steady power with no fuel. Options not yet researched are not listed.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Fold-out solar panels": "'solar'",
+            "Fuel cell": "'fuel-cell'",
+            "RTG": "'rtg'"
+          },
+          "PropertyFormula": "'solar'"
+        },
+        {
+          "Name": "Power Output",
+          "Better": "Higher",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate output of the built-in power source. Fold-out solar panels are sized to give about this as a day average on Mars (1.5 AU, under air); several times more near Earth on an airless world, less in the outer system or under thick air (see the solar output at 1 AU).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "Panel Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') * 100"
+        },
+        {
+          "Name": "Fuel Use",
+          "Better": "Lower",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Methalox the fuel cell burns a day at full output (60 % efficient, 10 MJ/kg).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') / (0.6 * 10 * 1000) * 86400"
+        },
+        {
+          "Name": "Power Source Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+        },
+        {
+          "Name": "DBargsSolar",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsFuelCell",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "AtbConstrArgs('methalox', 10, 0.6, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
+          "Name": "DBargsRtg",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'rtg', true, false)",
+          "PropertyFormula": "AtbConstrArgs('', 0, 0, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
           "Name": "Support Colonists",
           "Better": "Higher",
-          "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
+          "DescriptionFormula": "'Population supported when the gravity, atmosphere and temperature of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "200"
         },
@@ -2946,7 +3055,7 @@
         {
           "Name": "Support Capacity",
           "Better": "Higher",
-          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
+          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity, pressure and temperature tolerances below.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "400"
         },
@@ -2991,6 +3100,43 @@
           "PropertyFormula": "1.1"
         },
         {
+          "Name": "Min Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Surface temperature range (°C) this infrastructure can operate in. Earth is about 15 °C, Luna about 5 °C. The track runs from -50 to +60 °C until Cryogenic or Heat-Shielded Habitat Engineering opens it further. A window wider than 70 °C, or reaching below -20 °C or above +50 °C, draws power for heating and cooling.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Temperature",
+          "MaxFormula": "Min(600, 60 + TechData('tech-infra-temperature-max-extension'))",
+          "MinFormula": "Max(-270, -50 - TechData('tech-infra-temperature-min-extension'))",
+          "MaxRangeFormula": "TechData('tech-infra-temperature-range')",
+          "StepFormula": "1",
+          "PropertyFormula": "-20"
+        },
+        {
+          "Name": "Max Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Upper bound of the temperature operating range. Configured via the Min Temperature range slider.'",
+          "GuiHint": "None",
+          "MaxFormula": "Min(600, 60 + TechData('tech-infra-temperature-max-extension'))",
+          "MinFormula": "Max(-270, -50 - TechData('tech-infra-temperature-min-extension'))",
+          "StepFormula": "1",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Heating and cooling for the temperature window, life support priority: 0.05 kW for each °C the window is wider than 70 °C, reaches below -20 °C, or reaches above +50 °C. A window inside -20 to +50 °C draws nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.05 * (Max(0, PropertyValue('Max Temperature') - PropertyValue('Min Temperature') - 70) + Max(0, -20 - PropertyValue('Min Temperature')) + Max(0, PropertyValue('Max Temperature') - 50))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "DBargs",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(UniqueID('general-storage'), PropertyValue('Storage Amount'))",
@@ -3021,6 +3167,12 @@
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
         },
         {
+          "Name": "DBargsTemperature",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Temperature'), PropertyValue('Max Temperature'))",
+          "AttributeType": "Pulsar4X.Galaxy.TemperatureToleranceAtb"
+        },
+        {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
@@ -3036,7 +3188,7 @@
       "UniqueID": "infrastructure-site",
       "Name": "Infrastructure",
       "Formulas": {
-        "Description": "Site-built colony support. Assembled in place. The gravity and pressure windows are the same width as the prefab, on a track that runs the full range, so a site can be aimed at any body a prefab can. Cost rises as the window moves away from Earth. It does not store cargo. The prefab crate is what gives an empty colony its first warehouse.",
+        "Description": "Site-built colony support. Assembled in place. The gravity, pressure and temperature windows are the same width as the prefab, on a track that runs the full range, so a site can be aimed at any body a prefab can. Cost rises as the window moves away from Earth gravity and pressure; a cold, hot or wide temperature window draws power. It does not store cargo. The prefab crate is what gives an empty colony its first warehouse.",
         "Mass": "20000",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -3146,14 +3298,14 @@
         {
           "Name": "Support Colonists",
           "Better": "Higher",
-          "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
+          "DescriptionFormula": "'Population supported when the gravity, atmosphere and temperature of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "4000"
         },
         {
           "Name": "Support Capacity",
           "Better": "Higher",
-          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
+          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity, pressure and temperature tolerances below.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "8000"
         },
@@ -3198,6 +3350,43 @@
           "PropertyFormula": "1.1"
         },
         {
+          "Name": "Min Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Surface temperature range (°C). The track runs from -270 to +600 °C. The window is the same width as the prefab. A window wider than 70 °C, or reaching below -20 °C or above +50 °C, draws power for heating and cooling.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Temperature",
+          "MaxFormula": "600",
+          "MinFormula": "-270",
+          "MaxRangeFormula": "TechData('tech-infra-temperature-range')",
+          "StepFormula": "1",
+          "PropertyFormula": "-20"
+        },
+        {
+          "Name": "Max Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Upper bound of the temperature operating range.'",
+          "GuiHint": "None",
+          "MaxFormula": "600",
+          "MinFormula": "-270",
+          "StepFormula": "1",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Heating and cooling for the temperature window, life support priority: 1 kW for each °C the window is wider than 70 °C, reaches below -20 °C, or reaches above +50 °C. A window inside -20 to +50 °C draws nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 * (Max(0, PropertyValue('Max Temperature') - PropertyValue('Min Temperature') - 70) + Max(0, -20 - PropertyValue('Min Temperature')) + Max(0, PropertyValue('Max Temperature') - 50))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Hostility",
           "DescriptionFormula": "'Cost multiplier. Earth-centered is about 1. A window far from 9.81 m/s² and 1 atm costs more.'",
           "GuiHint": "GuiTextDisplay",
@@ -3226,6 +3415,12 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Pressure'), PropertyValue('Max Pressure'))",
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
+        },
+        {
+          "Name": "DBargsTemperature",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Temperature'), PropertyValue('Max Temperature'))",
+          "AttributeType": "Pulsar4X.Galaxy.TemperatureToleranceAtb"
         },
         {
           "Name": "Ground Area",
@@ -3396,8 +3591,8 @@
       "UniqueID": "local-construction",
       "Name": "Prefab Construction Office",
       "Formulas": {
-        "Description": "A freightable construction office. Each level gives five installation points a day. The site office is heavier and gives eight.",
-        "Mass": "PropertyValue('Level') * 2000",
+        "Description": "A small, light construction office, worked by colonists, that assembles packed prefabs; each level gives five installation points a day. Drop pods land it one way on a colony with no Spaceport, and it sets itself up where it lands.",
+        "Mass": "PropertyValue('Level') * 2000 + PropertyValue('Power Source Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "1.0",
         "CrewReq": "PropertyValue('Level') * 10 * Pow(PropertyValue('Level') / 1, -0.25)",
@@ -3409,7 +3604,8 @@
         "aluminium": "[Mass] * 0.35",
         "titanium": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.20",
-        "copper": "[Mass] * 0.15"
+        "copper": "[Mass] * 0.15",
+        "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)"
       },
       "Shape": {
         "Envelope": {
@@ -3462,7 +3658,8 @@
             "H": 0.4,
             "Resources": {
               "aluminium": 1.0,
-              "copper": 1.0
+              "copper": 1.0,
+              "silicon": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           },
@@ -3488,6 +3685,13 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12, 1)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
           "Name": "Power Draw",
           "Better": "Lower",
           "Units": "kW",
@@ -3501,6 +3705,73 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4)",
           "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Power Source",
+          "DescriptionFormula": "'Built-in power, so the office runs on a bare colony before there is any grid. Fold-out solar panels are always available and free to run, but give less the farther from the Sun, under thick air, and only by day. A fuel cell (needs Fuel Cells) burns methalox from the colony store. An RTG (needs Nuclear Power) gives steady power with no fuel. Options not yet researched are not listed.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Fold-out solar panels": "'solar'",
+            "Fuel cell": "'fuel-cell'",
+            "RTG": "'rtg'"
+          },
+          "PropertyFormula": "'solar'"
+        },
+        {
+          "Name": "Power Output",
+          "Better": "Higher",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate output of the built-in power source. Fold-out solar panels are sized to give about this as a day average on Mars (1.5 AU, under air); several times more near Earth on an airless world, less in the outer system or under thick air (see the solar output at 1 AU).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Power Draw')"
+        },
+        {
+          "Name": "Panel Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') * 100"
+        },
+        {
+          "Name": "Fuel Use",
+          "Better": "Lower",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Methalox the fuel cell burns a day at full output (60 % efficient, 10 MJ/kg).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') / (0.6 * 10 * 1000) * 86400"
+        },
+        {
+          "Name": "Power Source Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the built-in power source: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+        },
+        {
+          "Name": "DBargsSolar",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsFuelCell",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "AtbConstrArgs('methalox', 10, 0.6, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
+          "Name": "DBargsRtg",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'rtg', true, false)",
+          "PropertyFormula": "AtbConstrArgs('', 0, 0, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
         },
         {
           "Name": "Level",
@@ -3817,173 +4088,10 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "launch-complex",
-      "Name": "Launch Complex",
-      "Formulas": {
-        "Description": "A launch facility for putting ships into orbit. Each installation provides one launch pad.",
-        "Mass": "PropertyValue('Max Tonnage') * 0.01",
-        "Volume": "[Mass] / 300",
-        "HTK": "1.0",
-        "CrewReq": "50",
-        "ResearchCost": "0",
-        "CreditCost": "500 * Pow(PropertyValue('Max Tonnage') / 100000, 1.1)",
-        "BuildPointCost": "[Mass] * Pow(PropertyValue('Max Tonnage') / 100000, 0.15)"
-      },
-      "ResourceCost": {
-        "iron": "[Mass] * 0.4",
-        "aluminium": "[Mass] * 0.2",
-        "stainless-steel": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "space-crete": "[Mass] * 0.1"
-      },
-      "Shape": {
-        "Envelope": {
-          "Aspect": 1.2
-        },
-        "Placement": {
-          "Exposure": "Internal",
-          "Faces": "None",
-          "ClearArcDeg": 0
-        },
-        "Site": {
-          "Kind": "launch",
-          "Albedo": 0.35,
-          "Hardness": "Heavy",
-          "HeightM": 50,
-          "AreaProperty": "Ground Area"
-        },
-        "Zones": [
-          {
-            "Id": "launch-pad",
-            "Side": "Center",
-            "Op": "disc",
-            "X": 0.03,
-            "W": 0.45,
-            "H": 0.6,
-            "Resources": {
-              "space-crete": 1.0,
-              "iron": 1.0
-            },
-            "Rise": { "Form": "Block", "Top": 0.06 }
-          },
-          {
-            "Id": "flame-trench",
-            "Side": "Center",
-            "Op": "rect",
-            "X": 0.3,
-            "W": 0.22,
-            "H": 0.1,
-            "Resources": {
-              "space-crete": 0.3,
-              "stainless-steel": 0.3
-            },
-            "Rise": { "Form": "Pit", "Base": -0.25, "Top": 0 }
-          },
-          {
-            "Id": "service-tower",
-            "Side": "Port",
-            "Op": "rect",
-            "X": 0.2,
-            "W": 0.06,
-            "H": 0.12,
-            "Resources": {
-              "stainless-steel": 0.5,
-              "iron": 0.5
-            },
-            "Rise": { "Form": "Mast", "Top": 1 }
-          },
-          {
-            "Id": "propellant-tanks",
-            "Side": "Port",
-            "Op": "disc",
-            "X": 0.58,
-            "W": 0.16,
-            "H": 0.3,
-            "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 1.0
-            },
-            "Rise": { "Form": "Hall", "Top": 0.35 }
-          },
-          {
-            "Id": "control-bunker",
-            "Side": "Starboard",
-            "Op": "rect",
-            "X": 0.78,
-            "W": 0.18,
-            "H": 0.28,
-            "Resources": {
-              "space-crete": 1.0,
-              "copper": 1.0,
-              "aluminium": 1.0
-            },
-            "Rise": { "Form": "Hall", "Base": -0.2, "Top": 0.1 }
-          }
-        ],
-        "Hardpoints": []
-      },
-      "ComponentType": "Facility",
-      "MountType": "PlanetInstallation",
-      "CargoTypeID": "None",
-      "IndustryTypeID": "installation-construction",
-      "Properties": [
-        {
-          "Name": "Power Draw",
-          "Better": "Lower",
-          "Units": "kW",
-          "DescriptionFormula": "'0.5 kW per crew.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.5 * 50"
-        },
-        {
-          "Name": "DBargsPower",
-          "DescriptionFormula": "''",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
-          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
-        },
-        {
-          "Name": "Max Tonnage",
-          "DescriptionFormula": "'Maximum ship mass this launch pad can handle (kg)'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "10000000",
-          "MinFormula": "10000",
-          "StepFormula": "10000",
-          "LogScale": true,
-          "PropertyFormula": "100000"
-        },
-        {
-          "Name": "Launch Fuel",
-          "DescriptionFormula": "'The propellant this pad burns to lift a ship to orbit'",
-          "GuiHint": "GuiFuelTypeSelection",
-          "DataDict": {
-            "fuel-storage": "'conventional'"
-          },
-          "PropertyFormula": "UniqueID('rp-1')"
-        },
-        {
-          "Name": "DBargs",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Max Tonnage'), PropertyValue('Launch Fuel'))",
-          "AttributeType": "Pulsar4X.Ships.LaunchComplexAtb"
-        },
-        {
-          "Name": "Ground Area",
-          "Units": "m²",
-          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Pow(PropertyValue('Max Tonnage'), 0.5) * 100"
-        }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentTemplate",
-    "Payload": {
       "UniqueID": "farm-site",
       "Name": "Farm",
       "Formulas": {
-        "Description": "A site-built hydroponic farm: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, run by 500 staff.",
+        "Description": "A site-built hydroponic farm: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, run by 500 staff. Assembled in place; it cannot be freighted. The Prefab Farm is the lighter, freightable twin.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -4152,6 +4260,170 @@
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 20"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "farm",
+      "Name": "Prefab Farm",
+      "Formulas": {
+        "Description": "A freightable hydroponic farm: 1 kg water and 1 kWh make 1 kg food, the same food per size as the site Farm. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "PropertyValue('Size') * 0.4",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.15 * Pow(PropertyValue('Size') / 2500, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 2500, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 2500, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.15",
+        "aluminium": "[Mass] * 0.35",
+        "titanium": "[Mass] * 0.15",
+        "stainless-steel": "[Mass] * 0.25",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "farm",
+          "Albedo": 0.6,
+          "Hardness": "Light",
+          "HeightM": 5,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "grow-rack-port",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.6,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
+          },
+          {
+            "Id": "grow-rack-starboard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.6,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
+          },
+          {
+            "Id": "water-tank",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.68,
+            "W": 0.3,
+            "H": 0.3,
+            "Resources": {
+              "titanium": 1.0,
+              "iron": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "plant-room",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.3,
+            "H": 0.4,
+            "Resources": {
+              "copper": 1.0,
+              "iron": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'1 kWh per kg of food. The installed load equals the process capacity; a farm has no extra hotel load yet.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the farm can turn into work: 1 kWh per kg of food. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Farm Points') / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation. Food per size is the same as the site Farm.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "2500"
+        },
+        {
+          "Name": "Farm Points",
+          "DescriptionFormula": "'Grows kg of food per day'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.4"
+        },
+        {
+          "Name": "FarmAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "agriculture": "PropertyValue('Farm Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 8"
         }
       ]
     }

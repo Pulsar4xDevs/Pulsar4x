@@ -18,9 +18,9 @@ namespace Pulsar4X.Storage;
 /// <item>A ship's shuttles bring cargo down within their range. They lift cargo off the surface only from a body that does not
 /// <see cref="NeedsSpaceport"/> (airless and low gravity: Luna, Ceres, asteroids); from Earth, Mars or Mercury only the colony's
 /// Spaceport lifts.</item>
-/// <item>A ship's drop shuttles (<see cref="CargoTransferAtb.OneWayDown"/>) bring cargo down onto a body with an atmosphere, their
-/// range the deorbit burn only (<see cref="Leg.DeorbitDv_mps"/>), and never lift anything.</item>
 /// </list>
+/// Drop pods (prefabs, colonists and cargo drop pods 1219: cargo packed in drop pods) have their own way down on top of these
+/// (<see cref="DropPods"/>).
 /// </summary>
 public static class SurfaceLaunch
 {
@@ -101,10 +101,7 @@ public static class SurfaceLaunch
             return store.RateAt(leg.Dv_mps);
         if (from == leg.Surface)
             return leg.NeedsSpaceport ? 0 : store.RateAt(leg.Dv_mps);
-        double rate = store.RateAt(leg.Dv_mps);
-        if (leg.Atmosphere)
-            rate += store.DropRateAt(leg.DeorbitDv_mps);
-        return rate;
+        return store.RateAt(leg.Dv_mps);
     }
 
     /// <summary>Both ends' rate (kg/s, before crew) for cargo going from <paramref name="from"/> to <paramref name="to"/>, whether or not a transfer runs.</summary>
@@ -121,8 +118,8 @@ public static class SurfaceLaunch
 
     /// <summary>
     /// Why no cargo can go from <paramref name="from"/> to <paramref name="to"/> wherever the ship in orbit is: cargo to lift off a
-    /// body that <see cref="NeedsSpaceport"/> from a colony with no Spaceport, or cargo to land on a body with an atmosphere for a
-    /// colony with no Spaceport from a ship with neither drop shuttles nor shuttles that reach. Null otherwise (moving closer may help).
+    /// body that <see cref="NeedsSpaceport"/> from a colony with no Spaceport, or unpacked cargo to land on a body with an atmosphere
+    /// for a colony with no Spaceport from a ship whose shuttles do not reach. Null otherwise (moving closer may help).
     /// </summary>
     public static string? NoSpaceportReason(Entity from, Entity to, int factionId)
     {
@@ -134,10 +131,32 @@ public static class SurfaceLaunch
         string colony = leg.Surface.GetName(factionId);
         if (from == leg.Surface)
             return leg.NeedsSpaceport ? $"Build a Spaceport on {colony} to lift cargo to orbit." : null;
-        if (leg.Atmosphere && !(from.TryGetDataBlob<CargoStorageDB>(out var ship) && ship.DropBays != null))
-            return $"Landing cargo on {colony} needs drop shuttles (aerobraking, one way down) or a Spaceport on {colony}.";
+        if (leg.Atmosphere)
+            return $"Landing cargo on {colony} needs a Spaceport there. {DropPodHint}";
         return null;
     }
+
+    /// <summary>
+    /// Cargo drop pods 1219: true when <paramref name="ship"/> can put unpacked cargo down on <paramref name="colony"/> from a low orbit
+    /// over it: the colony has a Spaceport, or it is not on the ground, or the ship's shuttles (or the colony's own) reach the climb
+    /// (<see cref="LaunchDv_mps"/>). False means only drop pods can go down there. Used where the ship is not there yet (a haul
+    /// captain choosing at load time whether to pack).
+    /// </summary>
+    public static bool ReceivesUnpacked(Entity ship, Entity colony)
+    {
+        if (SurfaceBodyOf(colony) is not { } body || colony.GetSOIParentEntity() != body
+            || !body.TryGetDataBlob<MassVolumeDB>(out var mass) || !OnSurface(MoveMath.GetRelativeState(colony).pos.Length(), mass.RadiusInM))
+            return true;
+        if (colony.TryGetDataBlob<CargoStorageDB>(out var ground) && ground.TransferBays != null)
+            return true;
+        double dv = LaunchDv_mps(body);
+        return (ship.TryGetDataBlob<CargoStorageDB>(out var hold) && hold.RateAt(dv) > 0) || (ground != null && ground.RateAt(dv) > 0);
+    }
+
+    /// <summary>
+    /// Cargo drop pods 1219: the actionable hint shown wherever unpacked cargo is refused a way down onto a colony with no Spaceport.
+    /// </summary>
+    public const string DropPodHint = "Drop a Prefab Spaceport first, or load cargo packed in drop pods (tick \"Pack in drop pods\" when loading).";
 
     /// <summary>
     /// Why no cargo can go from <paramref name="from"/> to <paramref name="to"/> when one of them is a colony on the ground, or null
@@ -160,7 +179,9 @@ public static class SurfaceLaunch
                 : $"Out of shuttle range: lifting cargo off {colony} takes {needs} m/s; longer-range shuttles or a Spaceport on {colony} can.";
         }
         if (leg.Atmosphere)
-            return $"Landing cargo on {colony} takes {needs} m/s: use drop shuttles (aerobraking, one way down) or build a Spaceport on {colony}.";
+            return $"Landing cargo on {colony} takes {needs} m/s, out of shuttle reach. {DropPodHint}";
+        if (LaunchDv_mps(leg.Body!) <= DropPods.MaxRetroLandingDv_mps)
+            return $"Out of shuttle range: landing cargo on {colony} takes {needs} m/s; longer-range shuttles can. Or: {DropPodHint}";
         return $"Out of shuttle range: landing cargo on {colony} takes {needs} m/s; longer-range shuttles or a Spaceport on {colony} can.";
     }
 }

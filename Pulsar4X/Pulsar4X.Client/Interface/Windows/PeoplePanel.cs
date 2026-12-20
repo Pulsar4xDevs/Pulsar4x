@@ -295,7 +295,7 @@ namespace Pulsar4X.Client
             {
                 var system = galaxy.GetSystem(chosen.SystemId);
                 ColonyWorkforceDisplay.Display(chosen.Entity.Id, chosen.Entity.GetView<WorkforceView>()!, _uiState,
-                    chosen.Entity.GetView<ColonyNeedsView>(), system?.DateTime);
+                    chosen.Entity.GetView<ColonyNeedsView>(), system?.DateTime, chosen.Entity.GetView<MigrationView>());
             }
             ImGui.EndChild();
         }

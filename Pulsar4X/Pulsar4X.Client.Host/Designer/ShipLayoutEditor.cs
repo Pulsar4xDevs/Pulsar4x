@@ -215,6 +215,33 @@ namespace Pulsar4X.Client
             => p.X >= rect.MinX && p.X <= rect.MaxX && p.Y >= rect.MinY && p.Y <= rect.MaxY;
 
         /// <summary>The slot under <paramref name="point"/>; where slots overlap (a mount on its target) the smallest wins.</summary>
+        /// <summary>Job solar-mounts-layout-1219: how wide (px) a spine panel's strip is drawn at least, either side of the centreline.</summary>
+        public const float SpineStripPx = 8f;
+
+        /// <summary>
+        /// Job solar-mounts-layout-1219: the screen box a solar panel on the hull's spine is drawn in and picked by: its strip along
+        /// the ship, at least <see cref="SpineStripPx"/> wide, the dorsal one just above the centreline on screen (toward the top of
+        /// the plan) and the ventral one just below it, so a pair at one spot shows (and picks) as two strips side by side. Job
+        /// mount-roll-thirds-1220: a panel of a ring at an angle covers a wide box seen from above; it is drawn in the half of it
+        /// toward the top of the screen when above the plan (or level with it) and the half toward the bottom when below, so the
+        /// upper and lower panels of a ring that cover one box show (and pick) side by side.
+        /// </summary>
+        public static (Vector2 Min, Vector2 Max) SpineStrip(PlanTransform t, SlotPlacement slot)
+        {
+            var (a, b) = t.ToScreen(slot.RectM);
+            float w = Math.Max(SpineStripPx, slot.RadialDeg != null ? (b.Y - a.Y) / 2 : b.Y - a.Y);
+            float y = t.ToScreen(slot.RectM.Centre).Y;
+            return slot.Spine == SpineMount.Ventral ? (new Vector2(a.X, y), new Vector2(b.X, y + w)) : (new Vector2(a.X, y - w), new Vector2(b.X, y));
+        }
+
+        /// <summary>The spine panel whose strip (<see cref="SpineStrip"/>) holds <paramref name="screen"/>, or null.</summary>
+        public static SlotPlacement? SpineSlotAt(ShipLayout layout, PlanTransform t, Vector2 screen)
+            => layout.Slots.Where(s => s.OnSpine).OrderBy(s => s.SlotId, StringComparer.Ordinal).FirstOrDefault(s =>
+            {
+                var (a, b) = SpineStrip(t, s);
+                return screen.X >= a.X && screen.X <= b.X && screen.Y >= a.Y && screen.Y <= b.Y;
+            });
+
         public static SlotPlacement? SlotAt(ShipLayout layout, Vec2 point)
             => layout.Slots.Where(s => Contains(s.RectM, point)).OrderBy(s => s.RectM.Area).ThenBy(s => s.SlotId, StringComparer.Ordinal).FirstOrDefault();
 
@@ -344,13 +371,13 @@ namespace Pulsar4X.Client
             return edited;
         }
 
-        // The pieces of the editor, for the designer's screen layouts (ShipDesignWindow.ScreenLayout). DisplayToolbar comes first
-        // each frame: it refreshes the check. The rest draw only when the design has a layout.
+        // The pieces of the editor, for the Ship Design window's layout (view in the middle, tabs at the sides). DisplayToolbar comes
+        // first each frame: it refreshes the check. The rest draw only when the design has a layout.
 
         /// <summary>
         /// The view's toolbar (2D/3D, style, Auto-Layout, Reset Pins, zoom), wrapping to a new line when the width runs out.
-        /// <paramref name="compact"/> leaves out Rules and Expand, for screen layouts that show the rules in a tab and give the view
-        /// its room already. True when the layout was edited.
+        /// <paramref name="compact"/> leaves out Rules and Expand, for the Ship Design window, which shows the rules in a tab and gives
+        /// the view its room already. True when the layout was edited.
         /// </summary>
         public bool DisplayToolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction, bool compact)
         {
@@ -678,21 +705,52 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("Engine cluster: three or more of one engine stand in a ring round the stern (Radial, the default)\n" +
                                      "or side by side across it (Side-by-side). Click to switch; the ship is laid out again.");
             }
-            // Job solar-panels-1219: a solar panel mounts on the sides (the default) or ventrally, flat under the hull.
-            if (CanMountVentral(design, data, slot))
+            // Job solar-mounts-layout-1219: a solar panel stands upright on the hull's spine (the default) or mounts on a side.
+            if (CanMountOnSpine(design, data, slot))
             {
                 ImGui.SameLine();
-                if (ImGui.Button((slot.Ventral ? "Mount: Ventral" : "Mount: Side") + "##ventral"))
+                if (ImGui.Button((slot.SpineMounted ? "Mount: Dorsal/Ventral" : "Mount: Side") + "##spine"))
                 {
-                    bool done = ShipDesignLayout.MountVentral(design, slot.SlotId, !slot.Ventral, data, mirror);
+                    bool done = ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.SpineMounted, data, mirror);
                     moved |= done;
-                    SetStatus(slot.Ventral ? "Mounted on the side again." : "Mounted ventrally: flat under the hull, clear of the guns on its sides.", done);
+                    SetStatus(slot.SpineMounted
+                        ? "Mounted on the side: one or two out to port and starboard, three or more in a ring starting at port."
+                        : "Mounted dorsal/ventral: a ring round the hull starting straight up (a pair above and below the hull).", done);
                 }
-                DesignerUiHooks.Item("mount-ventral");
+                DesignerUiHooks.Item("mount-spine");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Solar panel mount: on the hull's side (Side, the default) or flat under its underside (Ventral),\n" +
-                                     "out of the way of the guns and bay doors on the sides. On the plan a ventral panel is drawn dashed\n" +
-                                     "under the hull with a V badge. Click to switch back and forth; its mirror twin follows (Shift: alone).");
+                    ImGui.SetTooltip("Solar panel mount. The panels of one design stand in a ring round the hull, evenly spaced and each pointing\n" +
+                                     "straight out: one alone, a pair, thirds (120° apart), quarters, and so on. Dorsal/Ventral (the default)\n" +
+                                     "starts the ring straight up: a pair is one above the hull and one below it. Side turns the ring a quarter\n" +
+                                     "turn about the ship's axis, starting out to port: a pair is port and starboard, three are port and two\n" +
+                                     "to starboard above and below. On the plan a panel above the hull is solid with a D badge, one below it\n" +
+                                     "dashed with a V badge; one at an angle is drawn by the box it covers from above, its angle in its label.\n" +
+                                     "Click to switch: every panel of this design mounted the same way follows (Shift: this one alone).");
+            }
+            // Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour keeps its usual mount (the default), or sits on
+            // top of the hull (dorsal) or under it (ventral). The button steps through the three.
+            else if (CanMountScannerOnSpine(design, data, slot))
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Mount: " + ScannerMountName(slot.Spine) + "##spine"))
+                {
+                    var next = ShipDesignLayout.NextScannerMount(slot.Spine);
+                    bool done = ShipDesignLayout.SetSpineMount(design, slot.SlotId, next, data, mirror);
+                    moved |= done;
+                    SetStatus(next switch
+                    {
+                        SpineMount.Dorsal => "Mounted dorsal: on top of the hull, looking straight up.",
+                        SpineMount.Ventral => "Mounted ventral: under the hull, looking straight down.",
+                        _ => "Mounted on its usual face of the hull.",
+                    }, done);
+                }
+                DesignerUiHooks.Item("mount-spine");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Sensor or scanner mount: on its usual face of the hull (Face, the default), on top of the hull\n" +
+                                     "on the centreline looking straight up (Dorsal) or under it looking straight down (Ventral), its sensing\n" +
+                                     "face turned away from the hull. On the plan a dorsal one is a solid box with a D badge\n" +
+                                     "just above the centreline, a ventral one a dashed box with a V badge just below it.\n" +
+                                     "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).");
             }
 
             // Turning (designer overhaul point 5, Q5): quarter turns for every part; free angles for outer parts only.
@@ -804,12 +862,33 @@ namespace Pulsar4X.Client
             return LayoutRules.ClassifyKind(ShipDesignLayout.SlotInput(slot.SlotId, component, data)) != LayoutMountKind.Internal;
         }
 
-        /// <summary>Job solar-panels-1219: a solar panel, which may mount ventrally (<see cref="LayoutRules.CanMountVentral"/>).</summary>
-        static bool CanMountVentral(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        /// <summary>Job solar-mounts-layout-1219: a solar panel, which may stand on the hull's spine (<see cref="LayoutRules.CanMountOnSpine"/>).</summary>
+        static bool CanMountOnSpine(ShipDesign design, ModDataStore? data, SlotPlacement slot)
         {
             var component = ComponentOf(design, slot);
-            return component != null && LayoutRules.CanMountVentral(ShipDesignLayout.SlotInput(slot.SlotId, component, data));
+            if (component == null)
+                return false;
+            var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
+            return LayoutRules.CanMountOnSpine(input) && LayoutRules.SpineByDefault(input);
         }
+
+        /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour, which the player may mount dorsal or ventral.</summary>
+        static bool CanMountScannerOnSpine(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        {
+            var component = ComponentOf(design, slot);
+            if (component == null)
+                return false;
+            var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
+            return LayoutRules.CanMountOnSpine(input) && !LayoutRules.SpineByDefault(input);
+        }
+
+        /// <summary>Job dorsal-ventral-sensors-1219: a scanner's mount as the mount button names it.</summary>
+        static string ScannerMountName(SpineMount mount) => mount switch
+        {
+            SpineMount.Dorsal => "Dorsal",
+            SpineMount.Ventral => "Ventral",
+            _ => "Face",
+        };
 
         static readonly Vector4 PinColour = new(1f, 0.85f, 0.3f, 1f);
 
@@ -906,7 +985,8 @@ namespace Pulsar4X.Client
             var t = _dragSlotId != null ? _dragTransform : _view.Apply(fit, origin, size);
             AutotestTransform = t;
             var plan = t.ToPlan(mouse);
-            var hit = hovered ? ShipLayoutView.SlotAt(layout, plan) : null;
+            // A spine panel's strip is drawn over the hull at least a few pixels wide: it is picked there first.
+            var hit = hovered ? ShipLayoutView.SpineSlotAt(layout, t, mouse) ?? ShipLayoutView.SlotAt(layout, plan) : null;
             // Dragging empty space or the middle button pans.
             if (_dragSlotId == null)
             {
@@ -1051,21 +1131,6 @@ namespace Pulsar4X.Client
             var doors = DoorsOf(design, data, layout);
             if (layout.SpacedArmorOutlineM != null)
                 Outline(draw, t, layout.SpacedArmorOutlineM, ImGui.GetColorU32(new Vector4(0.55f, 0.60f, 0.70f, 0.55f)), 1f, 0, doors);
-            // Job solar-panels-1219: a ventral panel lies under the hull, so it is drawn first, faintly, and outlined dashed on top below.
-            foreach (var slot in layout.Slots.Where(s => s.Ventral))
-            {
-                var component = ComponentOf(design, slot);
-                var colour = ShipLayoutView.ColourOf(component != null ? ShipLayoutView.GroupOf(DamageRoles.Of(component)) : LayoutColourGroup.Other);
-                var spec = component != null ? ShapeOf(design, data, slot, component) : null;
-                if (spec != null && slot.TiltDeg == 0)
-                    foreach (var piece in ShipLayoutShapes.Project(slot, spec))
-                        DrawZone(draw, t, piece, ShipLayoutShapes.ZoneColour(piece.Zone, colour), 0.45f);
-                else
-                {
-                    var (va, vb) = t.ToScreen(slot.RectM);
-                    draw.AddRectFilled(va, vb, ImGui.GetColorU32(colour with { W = 0.45f }));
-                }
-            }
             Outline(draw, t, layout.ArmorOutlineM, ImGui.GetColorU32(new Vector4(0.80f, 0.84f, 0.90f, 1f)), 2f,
                 ImGui.GetColorU32(new Vector4(0.30f, 0.34f, 0.40f, 0.25f)), doors);
             DoorMarks(draw, t, doors);
@@ -1074,7 +1139,7 @@ namespace Pulsar4X.Client
 
             string? hoverId = _dragSlotId ?? hit?.SlotId;
             string? twinId = _dragSlotId != null && !_dragFree ? _dragTwinId : null;
-            foreach (var slot in layout.Slots.Where(s => !s.Ventral).OrderByDescending(s => s.RectM.Area).ThenBy(s => s.SlotId, StringComparer.Ordinal))
+            foreach (var slot in layout.Slots.Where(s => !s.OnSpine).OrderByDescending(s => s.RectM.Area).ThenBy(s => s.SlotId, StringComparer.Ordinal))
             {
                 var component = ComponentOf(design, slot);
                 // Coloured by its damage role, as the 3D view colours it (designer-fixes-1218 item 2).
@@ -1160,32 +1225,44 @@ namespace Pulsar4X.Client
                 }
             }
 
-            // Ventral panels over the rest: a dashed outline (under the hull) with a V badge and the name.
-            foreach (var slot in layout.Slots.Where(s => s.Ventral))
+            // Job solar-mounts-layout-1219: spine panels over the rest, each a strip along the centreline (ShipLayoutView.SpineStrip):
+            // a dorsal one solid just above it with a D badge, a ventral one dashed just below it with a V badge.
+            foreach (var slot in layout.Slots.Where(s => s.OnSpine))
             {
-                var (a, b) = t.ToScreen(slot.RectM);
+                var (a, b) = ShipLayoutView.SpineStrip(t, slot);
+                bool dorsal = slot.Spine == SpineMount.Dorsal;
+                var mountColour = dorsal ? DorsalColour : VentralColour;
+                var component = ComponentOf(design, slot);
+                var colour = ShipLayoutView.ColourOf(component != null ? ShipLayoutView.GroupOf(DamageRoles.Of(component)) : LayoutColourGroup.Other);
                 bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId || ListHover.Contains(slot.SlotId);
                 bool isSelected = slot.SlotId == _selectedSlotId;
                 bool error = _errorSlots.Contains(slot.SlotId);
+                draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = dorsal ? (isHover ? 0.95f : 0.80f) : (isHover ? 0.70f : 0.45f) }));
                 uint edge = error ? ImGui.GetColorU32(Styles.BadColor)
                     : isSelected ? ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f))
-                    : ImGui.GetColorU32(VentralColour with { W = isHover ? 1f : 0.9f });
-                DashedRect(draw, a, b, edge, isHover || isSelected || error ? 2f : 1.5f);
-                VentralBadge(draw, new Vector2(b.X, a.Y), slot.Pinned);
-                string label = NameOf(slot) + " (ventral)";
+                    : ImGui.GetColorU32(mountColour with { W = isHover ? 1f : 0.9f });
+                float edgeWidth = isHover || isSelected || error ? 2f : 1.5f;
+                if (dorsal)
+                    draw.AddRect(a, b, edge, 0f, ImDrawFlags.None, edgeWidth);
+                else
+                    DashedRect(draw, a, b, edge, edgeWidth, 4f, 3f);
+                // The badge at the strip's fore end (left on screen), outside it: above a dorsal strip, below a ventral one.
+                float r = Math.Max(6f, ImGui.GetTextLineHeight() * 0.55f);
+                var badge = new Vector2(a.X + r + 1f, dorsal ? a.Y - r - 2f : b.Y + r + 2f);
+                MountBadge(draw, badge, r, dorsal ? "D" : "V", mountColour);
+                string label = NameOf(slot) + (slot.RadialDeg is double deg ? FormattableString.Invariant($" (ring {deg:0}°)") : dorsal ? " (dorsal)" : " (ventral)");
                 var textSize = ImGui.CalcTextSize(label);
-                if (textSize.X + 6f < b.X - a.X && textSize.Y + 4f < b.Y - a.Y)
+                if (textSize.X + 2 * r + 8f < b.X - a.X)
                 {
-                    var at = (a + b) / 2 - textSize / 2;
+                    var at = new Vector2(a.X + 2 * r + 6f, dorsal ? a.Y - textSize.Y - 1f : b.Y + 1f);
                     draw.AddText(at + new Vector2(1f, 1f), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), label);
-                    draw.AddText(at, ImGui.GetColorU32(VentralColour), label);
+                    draw.AddText(at, ImGui.GetColorU32(mountColour), label);
                 }
                 if (slot.Pinned)
                 {
-                    var head = PinGlyphAt(t, slot);
-                    float r = PinGlyphRadius(t, slot);
-                    draw.AddCircleFilled(head, r, ImGui.GetColorU32(PinColour));
-                    draw.AddCircle(head, r, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), 0, 1.2f);
+                    var head = new Vector2(b.X - r - 1f, badge.Y);
+                    draw.AddCircleFilled(head, r * 0.8f, ImGui.GetColorU32(PinColour));
+                    draw.AddCircle(head, r * 0.8f, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), 0, 1.2f);
                 }
             }
 
@@ -1207,7 +1284,7 @@ namespace Pulsar4X.Client
             ScaleBar(draw, t, origin, size);
             draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "STARBOARD -Y");
             draw.AddText(origin + new Vector2(8f, size.Y - 2 * ImGui.GetTextLineHeight() - 14f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
-            Legend(draw, origin, size, layout.Slots.Any(s => s.Ventral));
+            Legend(draw, origin, size, layout.Slots.Any(s => s.OnSpine));
             draw.PopClipRect();
 
             if (hit != null && _dragSlotId == null && !_panning && !ImGui.IsPopupOpen("##ship-layout-slot-menu"))
@@ -1311,12 +1388,29 @@ namespace Pulsar4X.Client
                 edited = true;
             }
             DesignerUiHooks.Item("menu-rotate90");
-            if (CanMountVentral(design, data, slot) && ImGui.MenuItem(slot.Ventral ? "Mount on the side" : "Mount ventrally (under the hull)"))
+            if (CanMountOnSpine(design, data, slot) && ImGui.MenuItem(slot.SpineMounted ? "Mount on the side (ring from port)" : "Mount dorsal/ventral (ring from straight up)"))
             {
-                ShipDesignLayout.MountVentral(design, slot.SlotId, !slot.Ventral, data, mirror);
+                ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.SpineMounted, data, mirror);
                 edited = true;
             }
-            DesignerUiHooks.Item("menu-ventral");
+            if (CanMountScannerOnSpine(design, data, slot))
+            {
+                foreach (var mount in new[] { SpineMount.None, SpineMount.Dorsal, SpineMount.Ventral }.Where(m => m != slot.Spine))
+                {
+                    string label = mount switch
+                    {
+                        SpineMount.Dorsal => "Mount dorsal (on top of the hull, looking up)",
+                        SpineMount.Ventral => "Mount ventral (under the hull, looking down)",
+                        _ => "Mount on its usual face",
+                    };
+                    if (ImGui.MenuItem(label))
+                    {
+                        ShipDesignLayout.SetSpineMount(design, slot.SlotId, mount, data, mirror);
+                        edited = true;
+                    }
+                }
+            }
+            DesignerUiHooks.Item("menu-spine");
             ImGui.EndPopup();
             return edited;
         }
@@ -1332,8 +1426,19 @@ namespace Pulsar4X.Client
             ImGui.Text(FormattableString.Invariant($"Size: {slot.RectM.Length:0.##} m x {slot.RectM.Width:0.##} m, turned {Normalised(slot.AngleDeg):0.#}°"));
             ImGui.Text($"Centre: {slot.RectM.Centre.X:0.##} m fore, {slot.RectM.Centre.Y:0.##} m port");
             ImGui.Text($"Against the armour: {slot.Side}");
-            if (slot.Ventral)
-                ImGui.Text(FormattableString.Invariant($"Mount: ventral, flat under the hull ({-slot.ZM:0.##} m below the centre plane)"));
+            if (slot.OnSpine)
+            {
+                bool dorsal = slot.Spine == SpineMount.Dorsal;
+                double root = Math.Abs(slot.ZM) - slot.HeightM / 2;
+                bool fin = component == null || SpineMounts.IsFin(category);
+                string how = fin ? (dorsal ? "dorsal, upright above" : "ventral, upright below") : (dorsal ? "dorsal, looking up from on top of" : "ventral, looking down from under");
+                if (slot.RadialDeg is double deg)
+                    ImGui.Text(FormattableString.Invariant(
+                        $"Mount: in a ring{(slot.SideRing ? " (side)" : "")}, pointing out {deg:0}° round from port toward dorsal, {slot.SpanM:0.##} m span"));
+                else
+                    ImGui.Text(FormattableString.Invariant(
+                        $"Mount: {how} the hull{(slot.SideRing ? " (side ring)" : "")}, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
+            }
             ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout (click the pin to unpin)" : "Not pinned: Auto-Layout may move it");
             if (component != null)
             {
@@ -1455,7 +1560,7 @@ namespace Pulsar4X.Client
         {
             if (!ReferenceEquals(layout, _doorsLayout))
             {
-                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).ArmorClearanceM);
                 _doorsLayout = layout;
             }
             return _doors;
@@ -1511,7 +1616,9 @@ namespace Pulsar4X.Client
         /// <summary>The supports' colour in the plan: the 3D views' Structure colour.</summary>
         static readonly Vector4 SupportColour = new(PartColours.Of("Structure")!.Value, 0.95f);
 
-        /// <summary>Job solar-panels-1219: the dashed outline, badge and label of a ventral panel on the plan.</summary>
+        /// <summary>Job solar-mounts-layout-1219: the outline, badge and label of a dorsal panel on the plan (solid) and a ventral one (dashed).</summary>
+        static readonly Vector4 DorsalColour = new(1f, 0.75f, 0.35f, 1f);
+
         static readonly Vector4 VentralColour = new(0.45f, 0.85f, 1f, 1f);
 
         /// <summary>An axis-aligned rectangle outlined in dashes, <paramref name="dash"/> px on, <paramref name="gap"/> px off.</summary>
@@ -1531,18 +1638,16 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>A small "V" in a dark disc at <paramref name="corner"/> (a ventral panel's fore-starboard corner on screen), nudged in when it is pinned.</summary>
-        static void VentralBadge(ImDrawListPtr draw, Vector2 corner, bool pinned)
+        /// <summary>A small letter (<paramref name="text"/>) in a dark disc of radius <paramref name="r"/> at <paramref name="centre"/>, ringed in <paramref name="colour"/>.</summary>
+        static void MountBadge(ImDrawListPtr draw, Vector2 centre, float r, string text, Vector4 colour)
         {
-            float r = Math.Max(6f, ImGui.GetTextLineHeight() * 0.55f);
-            var centre = corner + new Vector2(-r - 1f, r + 1f + (pinned ? 2f * r : 0f));
             draw.AddCircleFilled(centre, r, ImGui.GetColorU32(new Vector4(0.05f, 0.08f, 0.12f, 0.95f)));
-            draw.AddCircle(centre, r, ImGui.GetColorU32(VentralColour), 0, 1.2f);
-            var size = ImGui.CalcTextSize("V");
-            draw.AddText(centre - size / 2, ImGui.GetColorU32(VentralColour), "V");
+            draw.AddCircle(centre, r, ImGui.GetColorU32(colour), 0, 1.2f);
+            var size = ImGui.CalcTextSize(text);
+            draw.AddText(centre - size / 2, ImGui.GetColorU32(colour), text);
         }
 
-        static void Legend(ImDrawListPtr draw, Vector2 origin, Vector2 size, bool ventral)
+        static void Legend(ImDrawListPtr draw, Vector2 origin, Vector2 size, bool spine)
         {
             float lineHeight = ImGui.GetTextLineHeight();
             var groups = Enum.GetValues<LayoutColourGroup>();
@@ -1557,8 +1662,11 @@ namespace Pulsar4X.Client
             }
             draw.AddRectFilled(at + new Vector2(0, 3f), at + new Vector2(9f, lineHeight - 2f), ImGui.GetColorU32(SupportColour));
             draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(Styles.NeutralColor), "Supports");
-            if (ventral)
+            if (spine)
             {
+                at.Y += lineHeight + 1f;
+                draw.AddRect(at + new Vector2(0, 3f), at + new Vector2(9f, lineHeight - 2f), ImGui.GetColorU32(DorsalColour), 0f, ImDrawFlags.None, 1f);
+                draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(DorsalColour), "Dorsal (D)");
                 at.Y += lineHeight + 1f;
                 DashedRect(draw, at + new Vector2(0, 3f), at + new Vector2(9f, lineHeight - 2f), ImGui.GetColorU32(VentralColour), 1f, 3f, 2f);
                 draw.AddText(at + new Vector2(13f, 0), ImGui.GetColorU32(VentralColour), "Ventral (V)");

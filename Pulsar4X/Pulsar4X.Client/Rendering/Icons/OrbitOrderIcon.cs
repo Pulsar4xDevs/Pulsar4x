@@ -243,10 +243,11 @@ namespace Pulsar4X.Client
             ViewScreenPos = camera.ViewCoordinate_m(WorldPosition_m);
 
 
-            _soiViewRadius = camera.ViewDistance(_soiWorldRadius_AU);
-            _targetViewRadius = camera.ViewDistance(_targetWorldRadius_AU);
+            _soiViewRadius = camera.ViewDistanceAt(_soiWorldRadius_AU, WorldPosition_m);
+            _targetViewRadius = camera.ViewDistanceAt(_targetWorldRadius_AU, WorldPosition_m);
             int index = _index;
-
+            bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+            var origin = WorldPosition_m;
 
             Vector2 translated;
             _drawPoints = new SDL.Point[_numberOfDrawSegments];
@@ -258,13 +259,19 @@ namespace Pulsar4X.Client
                 else
                     index = 0;
 
+                if (perspective)
+                {
+                    _drawPoints[i] = camera.ViewCoordinate_m(new Vector2(origin.X + _points[index].X, origin.Y + _points[index].Y));
+                }
+                else
+                {
+                    translated = matrix.TransformD(Distance.MToAU( _points[index].X), Distance.MToAU(_points[index].Y)); //add zoom transformation.
 
-                translated = matrix.TransformD(Distance.MToAU( _points[index].X), Distance.MToAU(_points[index].Y)); //add zoom transformation.
+                    int x = (int)(ViewScreenPos.X + translated.X);
+                    int y = (int)(ViewScreenPos.Y + translated.Y);
 
-                int x = (int)(ViewScreenPos.X + translated.X);
-                int y = (int)(ViewScreenPos.Y + translated.Y);
-
-                _drawPoints[i] = new SDL.Point() { X = x, Y = y };
+                    _drawPoints[i] = new SDL.Point() { X = x, Y = y };
+                }
             }
 
 

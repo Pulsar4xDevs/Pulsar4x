@@ -715,6 +715,10 @@ namespace Pulsar4X.Client
                 return;
             }
 
+            // A foreign contact: what our sensors make of it (identification ladder, estimates, its spectrum).
+            if (_entity.GetView<ContactView>() is { } contact)
+                SensorContactPanel.Display(contact);
+
             switch (_bodyType)
             {
                 case UserOrbitSettings.OrbitBodyType.Ship:
@@ -849,8 +853,55 @@ namespace Pulsar4X.Client
             var treeColony = new SurveyTreeColony(
                 IsColonizable: _entity?.HasView<ColonizableView>() == true,
                 HasColony: colony != null,
-                HasInstalledInfrastructure: infrastructure is { HasInstalledInfrastructure: true });
-            SurveyProgressTree.Draw("##survey-tree", GeoSurveyUi.BuildTree(geo, treeColony), _accentColor);
+                HasInstalledInfrastructure: infrastructure is { HasInstalledInfrastructure: true },
+                GroundSurveyStationLayers: infrastructure?.GroundSurveyStationLayers);
+            var treeModel = GeoSurveyUi.BuildTree(geo, treeColony);
+            var treeOrigin = ImGui.GetCursorScreenPos();
+            float treeAvail = ImGui.GetContentRegionAvail().X;
+            bool showColonize = ColonizeAction.CanColonize(_entity, colony != null);
+            // The Colonize node is part of the survey tree (Surface → Colonize → Infra). When the
+            // player can found a colony here, the card's Colonize button takes the place of that
+            // node's label, so the button adds no height to the card.
+            SurveyProgressTree.Draw("##survey-tree", treeModel, _accentColor,
+                showColonize ? SurveyTreeIds.Colonize : null);
+            if (showColonize)
+            {
+                var afterTree = ImGui.GetCursorScreenPos();
+                var layout = SurveyProgressTree.Arrange(treeModel, ImGui.CalcTextSize, treeAvail, ImGui.GetFontSize());
+                var colonize = layout.Node(SurveyTreeIds.Colonize);
+                bool placed = colonize is { };
+                if (colonize is { } node)
+                {
+                    // SmallButton draws with zero vertical frame padding, so it is as tall as the label.
+                    var textSize = ImGui.CalcTextSize("Colonize");
+                    float buttonWidth = textSize.X + ImGui.GetStyle().FramePadding.X * 2f;
+                    float labelCentreX = node.LabelPos.X + node.LabelSize.X * 0.5f;
+                    ImGui.SetCursorScreenPos(new Vector2(
+                        treeOrigin.X + labelCentreX - buttonWidth * 0.5f,
+                        treeOrigin.Y + node.LabelPos.Y));
+                }
+                // Same action as the System window's Colonize button.
+                // Primary call to action: solid accent blue, brighter on hover, light border,
+                // white text. SmallButton keeps it as tall as the label it replaces.
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.16f, 0.45f, 0.85f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.28f, 0.58f, 1f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.10f, 0.36f, 0.72f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.62f, 0.80f, 1f, 0.9f));
+                ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+                ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 3f);
+                if (ImGui.SmallButton("Colonize##card-colonize"))
+                    ColonizeAction.Submit(_uiState.GameClient, _entity!.Id);
+                ImGui.PopStyleVar(2);
+                ImGui.PopStyleColor(5);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Found a colony on this body");
+                TutorialHighlight.Item("card-colonize", _entity!.Id);
+                if (placed)
+                    ImGui.SetCursorScreenPos(afterTree);
+                else
+                    ImGui.Spacing();
+            }
             if (GeoSurveyUi.IsCappedBelowCrust(geo))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);

@@ -118,6 +118,32 @@ public class EarthDetailTests
         Assert.That(Pulsar4X.Client.SysBodyIcon.DetailTileWeight(1500), Is.EqualTo(1));
     }
 
+    /// <summary>Cloud flicker in the tilted view: a new detail tile fades in over the old, and only then does the old fade
+    /// out, so a tile on screen is never dropped at once (where only it lay, its sharp clouds would snap to the whole-sphere
+    /// layer's softer, wider ones).</summary>
+    [Test]
+    public void TileHandOff_FadesTheOldTileOutAfterTheNewIsIn()
+    {
+        double fade = BodyDetailTiles.FadeSeconds;
+        Assert.That(BodyDetailTiles.HandOff(0), Is.EqualTo((1f, 0f)), "the new tile comes in unseen over the old");
+        Assert.That(BodyDetailTiles.HandOff(fade / 2), Is.EqualTo((1f, 0.5f)));
+        Assert.That(BodyDetailTiles.HandOff(fade), Is.EqualTo((1f, 1f)), "the old stays in full until the new is in");
+        Assert.That(BodyDetailTiles.HandOff(1.5 * fade), Is.EqualTo((0.5f, 1f)), "then it fades out");
+        Assert.That(BodyDetailTiles.HandOff(2 * fade), Is.EqualTo((0f, 1f)), "and is dropped");
+        Assert.That(BodyDetailTiles.HandOff(10 * fade), Is.EqualTo((0f, 1f)));
+
+        // No step: a frame later neither share has moved more than the frame's part of a fade.
+        const double frame = 1 / 60.0;
+        for (double t = 0; t < 3 * fade; t += frame)
+        {
+            var (u0, o0) = BodyDetailTiles.HandOff(t);
+            var (u1, o1) = BodyDetailTiles.HandOff(t + frame);
+            Assert.That(Math.Abs(u1 - u0), Is.LessThanOrEqualTo(frame / fade + 1e-6), $"old tile at {t:0.000} s");
+            Assert.That(Math.Abs(o1 - o0), Is.LessThanOrEqualTo(frame / fade + 1e-6), $"new tile at {t:0.000} s");
+            Assert.That(u0 >= 1 || o0 >= 1, Is.True, "one of the two is always in full");
+        }
+    }
+
     /// <summary>Far from the mask's coast the fine coast is the mask's side at every detail level (no new islands out at sea,
     /// no lakes inland); near it, the detail moves the line both ways; a one-pixel island survives the smoothing.</summary>
     [Test]

@@ -106,6 +106,69 @@ public static class DotSliderMath
         return ClampToRange(Math.Round(raw / step, MidpointRounding.AwayFromZero) * step, min, max);
     }
 
+    /// <summary>The mantissas of the nice-number ladder, repeated in every decade: 1, 2, 2.5, 5, 10, 20, 25, 50 ...</summary>
+    static readonly double[] LadderMantissas = { 1, 2, 2.5, 5 };
+
+    /// <summary>
+    /// The nice-number ladder value nearest to the value in log space, kept inside the range. The
+    /// ladder is 1, 2, 2.5 and 5 times each power of ten (... 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10 ...);
+    /// min and max count as rungs too, so a range whose ends are off the ladder can still reach them.
+    /// With wholeNumbers only whole rungs of 1 or more count (1, 2, 5, 10, 20, 25, 50 ...). A tie
+    /// goes to the lower rung. When min is not above zero or max is not above min the value is only
+    /// clamped.
+    /// </summary>
+    public static double SnapToLadder(double value, double min, double max, bool wholeNumbers)
+    {
+        if (!(min > 0) || max <= min || double.IsNaN(value))
+            return ClampToRange(value, min, max);
+        double v = Math.Clamp(value, min, max);
+        double best = min;
+        double bestDist = Math.Abs(Math.Log(v / min));
+        double maxDist = Math.Abs(Math.Log(max / v));
+        if (maxDist < bestDist)
+        {
+            best = max;
+            bestDist = maxDist;
+        }
+        int decade = (int)Math.Floor(Math.Log10(v));
+        for (int k = decade - 1; k <= decade + 1; k++)
+        {
+            foreach (double m in LadderMantissas)
+            {
+                // A division by an exact power of ten gives the same double as the literal (0.0025).
+                double rung = k >= 0 ? m * Math.Pow(10, k) : m / Math.Pow(10, -k);
+                if (rung < min || rung > max)
+                    continue;
+                if (wholeNumbers && (rung < 1 || rung != Math.Floor(rung)))
+                    continue;
+                double dist = Math.Abs(Math.Log(rung / v));
+                if (dist < bestDist || (dist == bestDist && rung < best))
+                {
+                    best = rung;
+                    bestDist = dist;
+                }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The value a drag on a log track with nice-number snapping gives for a pointer x: the log
+    /// value under the pointer (see <see cref="LogPxToValue"/>) snapped by <see cref="SnapToLadder"/>.
+    /// The track ends give min and max exactly.
+    /// </summary>
+    public static double LadderDrag(float x, double min, double max, bool wholeNumbers, float trackLeft, float trackWidth)
+    {
+        if (trackWidth <= 0)
+            return min;
+        double t = (x - trackLeft) / (double)trackWidth;
+        if (t <= 0)
+            return min;
+        if (t >= 1)
+            return max;
+        return SnapToLadder(LogPxToValue(x, min, max, trackLeft, trackWidth), min, max, wholeNumbers);
+    }
+
     /// <summary>
     /// The nearest multiple of the step (half rounds away from zero), kept inside the range. A step
     /// that is not above zero rounds to a whole number.

@@ -123,10 +123,24 @@ public sealed record LayoutSlotInput
     /// </summary>
     public bool Held { get; init; }
     /// <summary>
-    /// Job solar-panels-1219: lay it flat under the hull's underside (-Z) instead of on a side (<see cref="SlotPlacement.Ventral"/>).
-    /// Honoured for a solar panel only (<see cref="LayoutRules.CanMountVentral"/>); ignored for anything else.
+    /// Job solar-mounts-layout-1219: the player mounted this solar panel on a side of the plan. Without it a solar panel stands
+    /// upright on the hull's spine, dorsal or ventral (<see cref="SlotPlacement.Spine"/>, <see cref="LayoutRules.CanMountOnSpine"/>).
+    /// Ignored for anything that may not mount on the spine.
     /// </summary>
-    public bool Ventral { get; init; }
+    public bool SideMount { get; init; }
+    /// <summary>
+    /// Job dorsal-ventral-sensors-1219: a sensor or survey scanner (a sensor receiver, a geological or gravitational surveyor). One
+    /// outside the armour may stand on the hull's spine, dorsal or ventral, when the player mounts it there (<see cref="Spine"/>,
+    /// <see cref="LayoutRules.CanMountOnSpine"/>); by default it keeps its usual mount.
+    /// </summary>
+    public bool Scanner { get; init; }
+    /// <summary>
+    /// Job dorsal-ventral-sensors-1219: the side of the hull the player mounted this <see cref="Scanner"/> on, on top of it
+    /// (<see cref="SpineMount.Dorsal"/>) or under it (<see cref="SpineMount.Ventral"/>); <see cref="SpineMount.None"/>, the
+    /// default, keeps its usual mount. Ignored for a solar panel (on the spine unless <see cref="SideMount"/>, the layout picks
+    /// its side) and anything that may not mount on the spine.
+    /// </summary>
+    public SpineMount Spine { get; init; }
     /// <summary>
     /// The slot's row in the design's component list (designer overhaul phase 4, Q2): inside the armour the spine runs fore to
     /// aft in this order wherever the rules allow (engines always at the stern). Equal (zero) when the list order is not known.

@@ -215,6 +215,10 @@ namespace Pulsar4X.Client
         public void Show() => SDL.ShowWindow(Window);
         public void Hide() => SDL.HideWindow(Window);
         public void Maximize() => SDL.MaximizeWindow(Window);
+        public void Minimize() => SDL.MinimizeWindow(Window);
+        /// <summary>Back from minimised or maximised to the normal size.</summary>
+        public void Restore() => SDL.RestoreWindow(Window);
+        public bool IsMinimized => (Flags & SDL.WindowFlags.Minimized) != 0;
         public (float, float, SDL.MouseButtonFlags) GetMouseState()
         {
             var flags = SDL.GetMouseState(out float x, out float y);
@@ -247,6 +251,7 @@ namespace Pulsar4X.Client
 
                 long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 Update();
+                Rendering.SdlTextureTracker.SampleMemory();
                 FrameStages.Add("frame.update", stage);
                 stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 BeginFrame();

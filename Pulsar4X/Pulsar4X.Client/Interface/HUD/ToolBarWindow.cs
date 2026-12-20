@@ -52,6 +52,7 @@ namespace Pulsar4X.Client
                     TooltipText = tool.Label,
                     OnClick = new Action(tool.Toggle),
                     GetActive = new Func<bool>(tool.IsActive),
+                    TutorialId = "toolbar:" + tool.Key,
                 });
             }
         }

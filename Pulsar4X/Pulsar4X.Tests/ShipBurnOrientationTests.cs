@@ -1,0 +1,245 @@
+using System;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+using Pulsar4X.Tests.Weapons;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Burn orientation 1220: the map points a ship's nose along its burn's Δv (engines and plume aft) for Newtonian burns and simple
+/// orbit-to-orbit burns (SOI transfer, circularise, match orbit), else along its velocity; the drawn nose turns there smoothly
+/// (ShipAttitude) and the RCS jets puff on the right sides for the turn (RcsPuffs).
+/// </summary>
+[TestFixture]
+public class ShipBurnOrientationTests
+{
+    static readonly DateTime Now = new(2100, 1, 1);
+
+    static EntitySnapshot Snapshot(params IComponentView[] views) => new() { Id = 1, Views = views };
+
+    static OrbitView NoOrbit => new(0, 0, 0, null);
+
+    [Test]
+    public void NewtonBurn_Retrograde_NoseAlongTheBurnNotTheVelocity()
+    {
+        var move = new NewtonMoveView(1, 1e9, new Vec3(0, 7000, 0), new Vec3(0, -300, 0), 1e5, NoOrbit) { Burning = true, BurnStartsAt = Now };
+        Assert.That(MapHeading.Of(Snapshot(move), Now)!.Value, Is.EqualTo(-Math.PI / 2).Within(1e-12), "retrograde burn: nose aft of the velocity");
+
+        var radial = move with { ManeuverDeltaVMps = new Vec3(500, 0, 0) };
+        Assert.That(MapHeading.Of(Snapshot(radial), Now)!.Value, Is.EqualTo(0).Within(1e-12), "radial-out burn");
+
+        var coasting = move with { ManeuverDeltaVMps = new Vec3(0, 0, 0), Burning = false };
+        Assert.That(MapHeading.Of(Snapshot(coasting), Now)!.Value, Is.EqualTo(Math.PI / 2).Within(1e-12), "coasting: along the velocity");
+    }
+
+    [Test]
+    public void NewtonBurn_TurnsToTheBurnOnlyWithinTheLead()
+    {
+        var later = new NewtonMoveView(1, 1e9, new Vec3(0, 7000, 0), new Vec3(0, -300, 0), 1e5, NoOrbit)
+        {
+            BurnStartsAt = Now + TimeSpan.FromSeconds(MapHeading.BurnLeadSeconds + 5),
+        };
+        Assert.That(MapHeading.Of(Snapshot(later), Now)!.Value, Is.EqualTo(Math.PI / 2).Within(1e-12), "burn far off: still along the velocity");
+        var soon = later with { BurnStartsAt = Now + TimeSpan.FromSeconds(MapHeading.BurnLeadSeconds - 1) };
+        Assert.That(MapHeading.Of(Snapshot(soon), Now)!.Value, Is.EqualTo(-Math.PI / 2).Within(1e-12), "burn within the lead: turned to it");
+        var unknown = later with { BurnStartsAt = default };
+        Assert.That(MapHeading.Of(Snapshot(unknown), Now)!.Value, Is.EqualTo(-Math.PI / 2).Within(1e-12), "no start time (a missile's): burning");
+    }
+
+    [Test]
+    public void SimpleBurn_ViewHeading_FollowsTheBurnAndFallsBackWhenDone()
+    {
+        var simple = new NewtonSimpleMoveView(1, 1e9, NoOrbit) { BurnDeltaVMps = new Vec3(-100, 0, 0), BurnStartsAt = Now };
+        Assert.That(MapHeading.Of(Snapshot(simple), Now)!.Value, Is.EqualTo(Math.PI).Within(1e-12));
+        var done = simple with { BurnDeltaVMps = default };
+        Assert.That(MapHeading.Of(Snapshot(done), Now), Is.Null, "no burn and no trajectory to read a velocity from");
+    }
+
+    [Test]
+    public void SimpleBurn_Capture_ThrustsRetrograde_AndTurnsWithTheShip()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        double r = 2e7, v = Math.Sqrt(sgp / r);
+        var at = kit.Game.TimePulse.GameGlobalDateTime;
+        var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v * 1.2, 0), at);
+        var target = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v, 0), at);
+        var db = new NewtonSimpleMoveDB(kit.Planet, start, target, at);
+
+        var dv = GameProjector.NewtonSimpleBurnNow(db, at);
+        Assert.That(Math.Atan2(dv.Y, dv.X), Is.EqualTo(-Math.PI / 2).Within(1e-6), "capture burn: retrograde, against the +Y velocity");
+        Assert.That(dv.Length(), Is.EqualTo(0.2 * v).Within(1e-6 * v));
+
+        // A while on, the ship has swung round the planet on its (start) trajectory; the burn stays retrograde to it.
+        var later = at + TimeSpan.FromSeconds(2000);
+        var pos = OrbitalMath.GetStateVectors(start, later).position;
+        var vel = OrbitalMath.GetStateVectors(start, later).velocity;
+        Assume.That(Math.Atan2(pos.Y, pos.X), Is.GreaterThan(0.05), "the ship has moved round");
+        var turned = GameProjector.NewtonSimpleBurnNow(db, later);
+        double radial = (turned.X * pos.X + turned.Y * pos.Y) / Math.Sqrt(pos.X * pos.X + pos.Y * pos.Y);
+        double along = (-turned.X * pos.Y + turned.Y * pos.X) / Math.Sqrt(pos.X * pos.X + pos.Y * pos.Y);
+        Assert.That(radial, Is.EqualTo(0).Within(1e-6 * v), "no radial part, as at the node");
+        Assert.That(along, Is.EqualTo(-0.2 * v).Within(1e-6 * v), "still against the along-track direction");
+        Assert.That(vel.X * turned.X + vel.Y * turned.Y, Is.LessThan(0), "against the velocity");
+
+        db.IsComplete = true;
+        Assert.That(GameProjector.NewtonSimpleBurnNow(db, later).Length(), Is.EqualTo(0), "finished: no burn heading");
+    }
+
+    [Test]
+    public void SimpleBurn_IsProjected_AndTheMapNosePointsRetrograde()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Capture Test");
+        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        double r = 2e7, v = Math.Sqrt(sgp / r);
+        var at = ship.StarSysDateTime;
+        var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v * 1.2, 0), at);
+        var target = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v, 0), at);
+        ship.SetDataBlob(new NewtonSimpleMoveDB(kit.Planet, start, target, at));
+
+        var snapshot = new GameProjector(kit.Game).ProjectEntity(ship, kit.Faction.Id);
+        var view = snapshot.GetView<NewtonSimpleMoveView>();
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.BurnStartsAt, Is.EqualTo(at));
+        Assert.That(Math.Atan2(view.BurnDeltaVMps.Y, view.BurnDeltaVMps.X), Is.EqualTo(-Math.PI / 2).Within(1e-6));
+        Assert.That(MapHeading.Of(snapshot, at)!.Value, Is.EqualTo(-Math.PI / 2).Within(1e-6), "the nose points along the retro burn");
+    }
+
+    [Test]
+    public void AngleDiff_IsTheShortWayRound()
+    {
+        Assert.That(ShipAttitude.AngleDiff(0, 1), Is.EqualTo(1).Within(1e-12));
+        Assert.That(ShipAttitude.AngleDiff(3.0, -3.0), Is.EqualTo(2 * Math.PI - 6).Within(1e-12), "across +π: anticlockwise");
+        Assert.That(ShipAttitude.AngleDiff(-3.0, 3.0), Is.EqualTo(6 - 2 * Math.PI).Within(1e-12), "across -π: clockwise");
+        Assert.That(ShipAttitude.AngleDiff(0, 7 * Math.PI), Is.EqualTo(Math.PI).Within(1e-9), "half a turn reads +π");
+        Assert.That(ShipAttitude.Wrap(5 * Math.PI / 2), Is.EqualTo(Math.PI / 2).Within(1e-12));
+    }
+
+    [Test]
+    public void Attitude_SnapsFirst_ThenTurnsAtTheLimitedRate_AndStopsOnTheTarget()
+    {
+        var a = new ShipAttitude();
+        Assert.That(a.Update(1.0, 10), Is.EqualTo(1.0).Within(1e-12), "first sight: snap");
+        double t = 10;
+        double last = 1.0;
+        double peak = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            t += 1.0 / 60;
+            double h = a.Update(1.0 + Math.PI * 0.9, t)!.Value;
+            peak = Math.Max(peak, Math.Abs(ShipAttitude.AngleDiff(last, h)) * 60);
+            last = h;
+        }
+        Assert.That(ShipAttitude.AngleDiff(1.0, last), Is.GreaterThan(0).And.LessThan(Math.PI * 0.9), "a second in: on the way, not there");
+        Assert.That(peak, Is.LessThanOrEqualTo(ShipAttitude.MaxRateRadS + 1e-9), "never faster than the limit");
+        Assert.That(a.Puff, Is.GreaterThan(0), "the jets fired to start the turn");
+        for (int i = 0; i < 4 * 60; i++)
+        {
+            t += 1.0 / 60;
+            last = a.Update(1.0 + Math.PI * 0.9, t)!.Value;
+        }
+        Assert.That(ShipAttitude.AngleDiff(last, 1.0 + Math.PI * 0.9), Is.EqualTo(0).Within(1e-9), "five seconds: there, stopped");
+        Assert.That(a.RateRadS, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Attitude_TurnsAcrossPi_TheShortWay()
+    {
+        var a = new ShipAttitude();
+        a.Update(3.0, 0);
+        double t = 0;
+        double h = 3.0;
+        for (int i = 0; i < 6; i++)
+        {
+            t += 1.0 / 60;
+            h = a.Update(-3.0, t)!.Value;
+        }
+        Assert.That(a.RateRadS, Is.GreaterThan(0), "3 → -3 is anticlockwise through π");
+        Assert.That(a.TorqueSign, Is.EqualTo(1));
+        for (int i = 0; i < 3 * 60; i++)
+        {
+            t += 1.0 / 60;
+            h = a.Update(-3.0, t)!.Value;
+        }
+        Assert.That(h, Is.EqualTo(-3.0).Within(1e-9));
+    }
+
+    [Test]
+    public void Attitude_SnapsAfterAGap_AndHoldsWithoutATarget()
+    {
+        var a = new ShipAttitude();
+        a.Update(0, 0);
+        Assert.That(a.Update(null, 0.1), Is.EqualTo(0), "no target: hold");
+        Assert.That(a.Update(2.5, 0.1 + ShipAttitude.StaleSeconds + 0.5), Is.EqualTo(2.5).Within(1e-12), "not drawn for a while: snap");
+        Assert.That(a.Puff, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Attitude_DeceleratesWithTheOppositeJets()
+    {
+        var a = new ShipAttitude();
+        a.Update(0, 0);
+        double t = 0;
+        bool sawBrake = false;
+        for (int i = 0; i < 4 * 60; i++)
+        {
+            t += 1.0 / 60;
+            a.Update(-2.0, t);
+            if (a.RateRadS < -0.1 && a.TorqueSign == 1)
+                sawBrake = true;
+        }
+        Assert.That(sawBrake, Is.True, "turning clockwise, the jets push anticlockwise to stop it");
+    }
+
+    // A plain 100 m x 20 m box hull, nose +X.
+    static readonly double[] Box = { 50, 10, -50, 10, -50, -10, 50, -10 };
+
+    [Test]
+    public void RcsPuffs_Anticlockwise_NoseStarboardBlowsStarboard_TailPortBlowsPort()
+    {
+        var puffs = RcsPuffs.For(Box, 1);
+        Assert.That(puffs, Has.Length.EqualTo(2));
+        var nose = puffs[0];
+        var tail = puffs[1];
+        Assert.That(nose.X, Is.EqualTo(50 - 100 * RcsPuffs.InsetFraction).Within(1e-9));
+        Assert.That(nose.Y, Is.EqualTo(-10).Within(1e-9), "on the starboard side of the nose");
+        Assert.That((nose.DirX, nose.DirY), Is.EqualTo((0.0, -1.0)), "blowing starboard pushes the nose to port: anticlockwise");
+        Assert.That(tail.X, Is.EqualTo(-50 + 100 * RcsPuffs.InsetFraction).Within(1e-9));
+        Assert.That(tail.Y, Is.EqualTo(10).Within(1e-9), "on the port side of the tail");
+        Assert.That((tail.DirX, tail.DirY), Is.EqualTo((0.0, 1.0)), "blowing port pushes the tail to starboard");
+
+        // Each jet's reaction (against its exhaust) about the centre has the sign of the turn: z = x*Fy - y*Fx.
+        foreach (var p in puffs)
+            Assert.That(p.X * -p.DirY - p.Y * -p.DirX, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void RcsPuffs_Clockwise_IsTheMirror_AndZeroGivesNone()
+    {
+        var puffs = RcsPuffs.For(Box, -1);
+        Assert.That(puffs[0].Y, Is.EqualTo(10).Within(1e-9));
+        Assert.That((puffs[0].DirX, puffs[0].DirY), Is.EqualTo((0.0, 1.0)));
+        Assert.That(puffs[1].Y, Is.EqualTo(-10).Within(1e-9));
+        Assert.That((puffs[1].DirX, puffs[1].DirY), Is.EqualTo((0.0, -1.0)));
+        foreach (var p in puffs)
+            Assert.That(p.X * -p.DirY - p.Y * -p.DirX, Is.LessThan(0));
+        Assert.That(RcsPuffs.For(Box, 0), Is.Empty);
+    }
+
+    [Test]
+    public void RcsPuffs_SitOnATaperedHull()
+    {
+        // A dart: wide at the tail, a point at the nose.
+        double[] dart = { 50, 0, -50, 10, -50, -10 };
+        var puffs = RcsPuffs.For(dart, 1);
+        Assert.That(puffs[0].Y, Is.EqualTo(-(50 - 38) / 100.0 * 10).Within(1e-9), "on the narrowing hull near the nose");
+        Assert.That(puffs[1].Y, Is.EqualTo((50 + 38) / 100.0 * 10).Within(1e-9));
+    }
+}

@@ -64,6 +64,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public PriceIntelView GetPriceIntel(int colonyId)
         => Inner.GetPriceIntel(colonyId);
 
+    public ProfitHintsView GetProfitHints(int colonyId)
+        => Inner.GetProfitHints(colonyId);
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
         => Inner.PreviewTransferWindows(systemId, originBodyId);
 

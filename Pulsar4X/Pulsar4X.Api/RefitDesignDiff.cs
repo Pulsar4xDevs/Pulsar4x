@@ -13,6 +13,7 @@ public static class RefitDesignDiff
     {
         var wanted = new Dictionary<string, int>();
         var names = new Dictionary<string, string>();
+        var costs = new Dictionary<string, long>();
         foreach (var part in target.Parts)
         {
             if (part.Count <= 0 || string.IsNullOrEmpty(part.DesignId))
@@ -20,6 +21,7 @@ public static class RefitDesignDiff
             wanted.TryGetValue(part.DesignId, out var count);
             wanted[part.DesignId] = count + part.Count;
             names[part.DesignId] = part.Name;
+            costs[part.DesignId] = part.Cost;
         }
 
         var aboard = Group(onShip);
@@ -62,8 +64,9 @@ public static class RefitDesignDiff
             if (still > 0)
             {
                 names.TryGetValue(designId, out var name);
+                costs.TryGetValue(designId, out var cost);
                 missing.Add(new RefitMissingPartView(
-                    designId, string.IsNullOrEmpty(name) ? designId : name, still));
+                    designId, string.IsNullOrEmpty(name) ? designId : name, still) { Cost = cost });
             }
         }
 

@@ -405,6 +405,7 @@ static class ShipLogBook
             GoalType.Colonise => target.Length > 0 ? "Colonise " + target : "Colonise",
             GoalType.Trade => "Trade",
             GoalType.Freighter => "Haul",
+            GoalType.Passengers or GoalType.FleetPassengers => "Passengers",
             GoalType.RunIndustry => "Refine",
             GoalType.OfferStock => "Offer stock",
             GoalType.RunMarket => "Run the market",

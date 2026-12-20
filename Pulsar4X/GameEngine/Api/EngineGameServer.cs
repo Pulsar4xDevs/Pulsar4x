@@ -399,6 +399,17 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.PriceIntel.For(_game, colony);
         }
 
+        public ProfitHintsView GetProfitHints(PlayerSession session, int colonyId)
+        {
+            if (!_game.Factions.ContainsKey(session.FactionId))
+                return ProfitHintsView.Locked(-1, "Unknown faction for session.");
+            if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
+                return ProfitHintsView.Locked(-1, "colony not found");
+            if (colony.FactionOwnerID != session.FactionId)
+                return ProfitHintsView.Locked(-1, "colony not found");
+            return Pulsar4X.Logistics.ProfitHints.For(_game, colony);
+        }
+
         public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
         {
             // Any ship the map shows: its hull outline is in the snapshot already.

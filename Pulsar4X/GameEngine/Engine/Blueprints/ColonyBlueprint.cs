@@ -113,6 +113,11 @@ public class ColonyBlueprint : Blueprint
         public List<StartingItemBlueprint>? Cargo { get; set; }
         /// <summary>True for a starting ship that flies without a captain (e.g. the Sensor Sat, which has no spare berth).</summary>
         public bool NoCaptain { get; set; }
+        /// <summary>
+        /// True for a starting ship whose captain waits ashore: the officer is hired but not seated, so the ship starts with an
+        /// empty chair and the player seats them (the Early Tech Starship I, for the tutorial).
+        /// </summary>
+        public bool CaptainAshore { get; set; }
     }
 
     public struct LaunchQueueBlueprint

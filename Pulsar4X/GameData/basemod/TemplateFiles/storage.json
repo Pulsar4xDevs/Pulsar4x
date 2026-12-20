@@ -5,8 +5,8 @@
       "UniqueID": "warehouse-facility",
       "Name": "Prefab Warehouse",
       "Formulas": {
-        "Description": "A freightable general-cargo store. Volume is capped at 2000. The site warehouse is the large twin.",
-        "Mass": "PropertyValue('Size Efficiency') * 0.6",
+        "Description": "A freightable general-cargo store, volume capped at 2000; the site warehouse is the large twin. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "200 + PropertyValue('Storage Volume') * 2",
         "Volume": "PropertyValue('Storage Volume') + PropertyValue('Size Efficiency')",
         "HTK": "0.5",
         "CrewReq": "Max(1, PropertyValue('Size Efficiency') * 0.1 * Pow(PropertyValue('Storage Volume') / 500, -0.25))",
@@ -83,6 +83,13 @@
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
         {
           "Name": "Power Draw",
           "Better": "Lower",
@@ -486,14 +493,14 @@
       "UniqueID": "passenger-hold",
       "Name": "Passenger Quarters",
       "Formulas": {
-        "Description": "Berths for people in transit between colonies. One person takes about 0.065 m^3 and 100 kg. Holds no freight.",
-        "Mass": "PropertyValue('Berths') * 0.1",
-        "Volume": "PropertyValue('Berths') * 4",
+        "Description": "Cabins, seats and a share of galley and washroom for people in transit between colonies. Packed tighter than crew quarters: each berth is four fifths of a crew berth, about 100 kg and 10 m^3 at 100 berths, less in bigger quarters. Each passenger aboard draws life support like a crew member, 1 kW x the Closed-Loop Life Support factor. A passenger (about 100 kg) is carried on top. Holds no freight.",
+        "Mass": "200 * Pow(PropertyValue('Berths'), 0.85)",
+        "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.06 * Pow(PropertyValue('Berths'), 0.7))",
         "ResearchCost": "0",
-        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Berths') / 100, 0.1)",
-        "BuildPointCost": "[Mass] * 4.5 * Pow(PropertyValue('Berths') / 100, 0.15)"
+        "CreditCost": "[Mass] * 0.12",
+        "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
         "stainless-steel": "[Mass] * 0.4",
@@ -577,6 +584,13 @@
           "PropertyFormula": "100"
         },
         {
+          "Name": "Life Support at Full Berths",
+          "Units": "kW",
+          "DescriptionFormula": "'Life support with every berth filled: 1 kW per passenger x the Closed-Loop Life Support factor at design time. Display only; the ship books life support for the passengers actually aboard.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Berths') * TechData('tech-life-support-efficiency')"
+        },
+        {
           "Name": "DBargsStor",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs('passenger-storage', PropertyValue('Berths') * 0.065)",
@@ -591,7 +605,7 @@
       "UniqueID": "spaceport",
       "Name": "Spaceport",
       "Formulas": {
-        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. Launch Pads sets the rate and the size; Launch Vehicle sets the payload and the reach. It stores half its size. Assembled in place. It cannot be freighted.",
+        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. The same pads put the colony's finished shipyard hulls into orbit, one ship a pad at a time, burning the design's Launch Fuel. Launch Pads sets the rate and the size; Launch Vehicle sets the payload and the reach. It stores half its size. Assembled in place. It cannot be freighted.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -725,7 +739,7 @@
         },
         {
           "Name": "Launch Pads",
-          "DescriptionFormula": "'How many launch pads, each flying one launch vehicle at a time. Each adds its payload every turnaround, and the port grows by one pad lot.'",
+          "DescriptionFormula": "'How many launch pads, each flying one launch vehicle at a time. Each adds its payload every turnaround, launches one ship at a time, and the port grows by one pad lot.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "40",
@@ -765,6 +779,29 @@
           "Units": "m^3",
           "GuiHint": "None",
           "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 30000, if(PropertyValue('Launch Vehicle') < 2.5, 22500, 15000))"
+        },
+        {
+          "Name": "Ship Launch Mass",
+          "Better": "Higher",
+          "Units": "kg",
+          "DescriptionFormula": "'Heaviest ship a pad can put into low orbit: a finished shipyard hull rides the launch vehicle as its upper stage, twice the vehicle payload. Super-heavy lifter 200 t, heavy lifter 100 t, high-energy 40 t. Every pad launches ships as well as cargo.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Vehicle Payload') * 2000"
+        },
+        {
+          "Name": "Launch Fuel",
+          "DescriptionFormula": "'The propellant the pads burn to lift a ship to orbit.'",
+          "GuiHint": "GuiFuelTypeSelection",
+          "DataDict": {
+            "fuel-storage": "'conventional'"
+          },
+          "PropertyFormula": "UniqueID('rp-1')"
+        },
+        {
+          "Name": "DBargsLaunch",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ship Launch Mass'), PropertyValue('Launch Fuel'), PropertyValue('Launch Pads') * 1.0)",
+          "AttributeType": "Pulsar4X.Ships.LaunchComplexAtb"
         },
         {
           "Name": "Size",
@@ -824,7 +861,7 @@
       "UniqueID": "cargo-Shuttlebay",
       "Name": "Cargo Shuttlebay",
       "Formulas": {
-        "Description": "A shuttlebay across the ship carrying its own cargo shuttles, a shuttle-sized armoured door for each shuttle position on each side, for moving cargo and fuel to and from other ships and colonies. Shuttle Count sets how many shuttles (the rate and the bay's size); Shuttle Class sets which: Light (3 t payload, 500 m/s), Standard (10 t, 1500 m/s), Long-range (12 t, 3000 m/s; needs Composite Materials), or Drop shuttle (aerobraking, 8 t): one way down onto a world with an atmosphere, nothing comes back up. Lifting cargo off the surface of a world with an atmosphere, or one that takes more than 2.5 km/s to reach orbit, needs a Spaceport on that colony. The shuttles are chemical rockets (Chemical Rocketry): Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption lengthen their reach, Construction Automation shortens their round trips. Composite Materials also lightens the bay and the shuttles by 15%.",
+        "Description": "A shuttlebay across the ship carrying its own cargo shuttles, a shuttle-sized armoured door for each shuttle position on each side, for moving cargo and fuel to and from other ships and colonies. Shuttle Count sets how many shuttles (the rate and the bay's size); Shuttle Class sets which: Light (3 t payload, 500 m/s), Standard (10 t, 1500 m/s), or Long-range (12 t, 3000 m/s; needs Composite Materials). Lifting cargo off the surface of a world with an atmosphere, or one that takes more than 2.5 km/s to reach orbit, needs a Spaceport on that colony. To land cargo on a colony with no Spaceport that the shuttles cannot reach, pack it in drop pods when loading it: the shuttles push the pods out from low orbit and they come down one way. The shuttles are chemical rockets (Chemical Rocketry): Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption lengthen their reach, Construction Automation shortens their round trips. Composite Materials also lightens the bay and the shuttles by 15%.",
         "Mass": "1.5 * PropertyValue('Bay Volume') * PropertyValue('Composite Factor') + PropertyValue('Door Count') * PropertyValue('Door Width') * PropertyValue('Door Height') * 20 + PropertyValue('Shuttle Count') * PropertyValue('Shuttle Dry Mass') * 1000 * PropertyValue('Composite Factor') * 1.10",
         "Volume": "PropertyValue('Bay Volume')",
         "HTK": "0.5",
@@ -956,11 +993,11 @@
         },
         {
           "Name": "Shuttle Class",
-          "DescriptionFormula": "'Which shuttles. Drop shuttle (aerobraking): 2 t dry, 8 t payload, 6.0 x 3.0 x 2.6 m, a heat-shielded glider that only goes down, onto a world with an atmosphere, from up to 1500 m/s of deorbit burn; it cannot lift anything back up or work between ships. Light: 1.6 t dry, 3 t payload, 500 m/s, 5.0 x 2.4 x 2.0 m. Standard: 4.5 t, 10 t, 1500 m/s, 8.0 x 3.6 x 3.0 m. Long-range: 10 t, 12 t, 3000 m/s, 12.0 x 4.5 x 4.0 m, hydrolox; needs Composite Materials.'",
+          "DescriptionFormula": "'Which shuttles. Light: 1.6 t dry, 3 t payload, 500 m/s, 5.0 x 2.4 x 2.0 m. Standard: 4.5 t, 10 t, 1500 m/s, 8.0 x 3.6 x 3.0 m. Long-range: 10 t, 12 t, 3000 m/s, 12.0 x 4.5 x 4.0 m, hydrolox; needs Composite Materials.'",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName": "Pulsar4X.Storage.ShuttleClass",
           "MaxFormula": "if(TechLevel('tech-composite-materials') > 0, 3, 2)",
-          "MinFormula": "0",
+          "MinFormula": "1",
           "StepFormula": "1",
           "PropertyFormula": "2"
         },
@@ -969,19 +1006,19 @@
           "Units": "t",
           "DescriptionFormula": "'Each shuttle, empty: carried dry, its propellant not modelled.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 2.0, if(PropertyValue('Shuttle Class') < 1.5, 1.6, if(PropertyValue('Shuttle Class') < 2.5, 4.5, 10.0)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 1.6, if(PropertyValue('Shuttle Class') < 2.5, 4.5, 10.0))"
         },
         {
           "Name": "Shuttle Payload",
           "Units": "t",
           "DescriptionFormula": "'Cargo one shuttle carries each round trip.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 8.0, if(PropertyValue('Shuttle Class') < 1.5, 3.0, if(PropertyValue('Shuttle Class') < 2.5, 10.0, 12.0)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 3.0, if(PropertyValue('Shuttle Class') < 2.5, 10.0, 12.0))"
         },
         {
           "Name": "Class Range",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 1500, if(PropertyValue('Shuttle Class') < 1.5, 500, if(PropertyValue('Shuttle Class') < 2.5, 1500, 3000)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 500, if(PropertyValue('Shuttle Class') < 2.5, 1500, 3000))"
         },
         {
           "Name": "Shuttle Exhaust Velocity",
@@ -993,28 +1030,28 @@
           "Units": "m",
           "DescriptionFormula": "'Each shuttle, nose to tail: it lies across the ship, nose inboard, so its tail faces its door.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 6.0, if(PropertyValue('Shuttle Class') < 1.5, 5.0, if(PropertyValue('Shuttle Class') < 2.5, 8.0, 12.0)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 5.0, if(PropertyValue('Shuttle Class') < 2.5, 8.0, 12.0))"
         },
         {
           "Name": "Shuttle Width",
           "Units": "m",
           "DescriptionFormula": "'Each shuttle, across its wings: along the ship in the bay.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 3.0, if(PropertyValue('Shuttle Class') < 1.5, 2.4, if(PropertyValue('Shuttle Class') < 2.5, 3.6, 4.5)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 2.4, if(PropertyValue('Shuttle Class') < 2.5, 3.6, 4.5))"
         },
         {
           "Name": "Shuttle Height",
           "Units": "m",
           "DescriptionFormula": "'Each shuttle, high.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 2.6, if(PropertyValue('Shuttle Class') < 1.5, 2.0, if(PropertyValue('Shuttle Class') < 2.5, 3.0, 4.0)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 2.0, if(PropertyValue('Shuttle Class') < 2.5, 3.0, 4.0))"
         },
         {
           "Name": "Shuttle Gap",
           "Units": "m",
           "DescriptionFormula": "'Clearance round each shuttle in its cell.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 0.5, 0.6, if(PropertyValue('Shuttle Class') < 1.5, 0.6, if(PropertyValue('Shuttle Class') < 2.5, 0.8, 1.0)))"
+          "PropertyFormula": "if(PropertyValue('Shuttle Class') < 1.5, 0.6, if(PropertyValue('Shuttle Class') < 2.5, 0.8, 1.0))"
         },
         {
           "Name": "Cell Volume",
@@ -1085,14 +1122,14 @@
           "Name": "Transfer Range",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Delta-v between the two ends the shuttles can bridge. Rocket Engine Exhaust Velocity raises it in step with their exhaust velocity (3615 m/s methalox, 4462 m/s hydrolox for Long-range), and Rocket Engine Fuel Consumption raises it as it cuts the propellant a burn takes. For drop shuttles it is the deorbit burn they can make; the atmosphere does the rest.'",
+          "DescriptionFormula": "'Delta-v between the two ends the shuttles can bridge. Rocket Engine Exhaust Velocity raises it in step with their exhaust velocity (3615 m/s methalox, 4462 m/s hydrolox for Long-range), and Rocket Engine Fuel Consumption raises it as it cuts the propellant a burn takes.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Class Range') * (PropertyValue('Shuttle Exhaust Velocity') + TechData('tech-conventional-engine-exhaust-velocity')) / PropertyValue('Shuttle Exhaust Velocity') / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'), if(PropertyValue('Shuttle Class') < 0.5, 1.0, 0.0))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
           "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         }
       ]

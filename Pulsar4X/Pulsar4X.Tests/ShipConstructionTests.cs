@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -290,7 +291,16 @@ public class ShipConstructionTests
         var ship = ColonyShip(world, planet);
         InRange(ship, colony);
 
-        var office = world.Info.ComponentDesigns["default-design-local-construction"];
+        // An RTG office: this test system has no star for the stock office's fold-out panels, and a colony's offices build only
+        // with power (construction bay seeding 1219).
+        world.Info.Data.Unlock("local-construction");
+        var office = ComponentDesignFromJson.Create(world.Faction, world.Info.Data, new ComponentDesignBlueprint
+        {
+            UniqueID = "rtg-office-" + Guid.NewGuid().ToString("N"),
+            Name = "RTG Prefab Construction Office",
+            TemplateId = "local-construction",
+            Properties = new List<ComponentDesignBlueprint.Property> { new() { Key = "Power Source", Value = new Newtonsoft.Json.Linq.JValue("RTG") } },
+        });
         colony.AddComponent(office);
         long colonyRate = colony.GetDataBlob<LocalConstructionDB>().PointsPerDay;
         Assert.That(colonyRate, Is.EqualTo(5)); // one Level 1 prefab office
@@ -417,7 +427,7 @@ public class ShipConstructionTests
             "default-design-fuel-tank-1500",
             "default-design-shuttlebay",
             "default-design-shuttlebay-standard-4", // the Colony Ship's bay (shuttlebay rework 1219)
-            "default-design-shuttlebay-light-2", // the Starships' and the Courier's
+            "default-design-shuttlebay-light-1", // the Starships' and the Courier's
             "default-design-cargo-hold-5t",
             "default-design-passenger-hold",
             "default-design-crew-quarters-1",

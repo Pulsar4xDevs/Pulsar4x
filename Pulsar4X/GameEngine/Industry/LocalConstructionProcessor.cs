@@ -45,7 +45,12 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return;
 
         // Crew plan phase 3: a ship's construction bay short of crew builds at F² (colonies are 1).
-        long pointsLeft = (long)Math.Floor(constructionDB.PointsPerDay * Pulsar4X.Ships.ShipCrew.WorkRate(entity) + 1e-9);
+        // Construction bay seeding 1219: a colony's offices build at its Industry staffing and power shares (ColonyRate).
+        // The staffing is recounted first, so an office that landed today is not worked by staff the colony does not have.
+        if (entity.HasDataBlob<ColonyWorkforceDB>())
+            Workforce.Recalc(entity);
+        double rate = entity.HasDataBlob<ColonyInfoDB>() ? ColonyRate(entity) : Pulsar4X.Ships.ShipCrew.WorkRate(entity);
+        long pointsLeft = (long)Math.Floor(constructionDB.PointsPerDay * rate + 1e-9);
         int queuedBefore = constructionDB.BuildQueue.Count;
         double scrapBefore = Pulsar4X.Energy.ColonyPowerProcessor.Scrapping_kW(entity);
         while (pointsLeft > 0 && constructionDB.BuildQueue.Count > 0)
@@ -94,6 +99,62 @@ public class LocalConstructionProcessor : IHotloopProcessor
         if (constructionDB.BuildQueue.Count != queuedBefore
             || Math.Abs(Pulsar4X.Energy.ColonyPowerProcessor.Scrapping_kW(entity) - scrapBefore) > 1e-9)
             Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(entity);
+    }
+
+    /// <summary>
+    /// Construction bay seeding 1219: the share of its installation points a colony's construction offices spend today: its Industry
+    /// staffing share (<see cref="Workforce.Share"/>, 0 with no one to work them) times its Industry power share
+    /// (<see cref="PowerShare"/>), as factory lines.
+    /// </summary>
+    public static double ColonyRate(Entity colony)
+    {
+        return Workforce.Share(colony, StaffTier.Industry) * PowerShare(colony);
+    }
+
+    /// <summary>
+    /// The share of their power a colony's construction offices get: the grid's Industry share
+    /// (<see cref="Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction"/>), or what their own built-in power sources give (a Prefab
+    /// Construction Office's fold-out panels, fuel cell or RTG) over their working draw, whichever is more. An office with its own power
+    /// runs on it first, so a Spaceport or factory that takes the colony's grid does not stop it.
+    /// </summary>
+    public static double PowerShare(Entity colony)
+    {
+        double grid = Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.Industry);
+        if (grid >= 1 || !colony.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var power)
+            || !colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+            return grid;
+        double draw = 0, own = 0;
+        foreach (var (design, count) in instances.DesignsAndComponentCount)
+        {
+            if (count <= 0 || !design.HasAttribute<ConstructionAtb>()
+                || !design.TryGetAttribute<Pulsar4X.Energy.PowerConsumerAtb>(out var consumer) || !(consumer.Draw_kW > 0))
+                continue;
+            draw += consumer.Draw_kW * count;
+            own += power.Plants.Where(p => p.DesignId == design.UniqueID).Sum(p => p.Output_kW);
+        }
+        return draw > 0 ? Math.Max(grid, Math.Min(1, own / draw)) : grid;
+    }
+
+    /// <summary>
+    /// Why a colony's construction offices build less than their installation points today (<see cref="ColonyRate"/>), or null when
+    /// they build at full rate (or the entity is not a colony).
+    /// </summary>
+    public static string? ColonyRateNote(Entity colony)
+    {
+        if (!colony.HasDataBlob<ColonyInfoDB>())
+            return null;
+        double staff = Workforce.Share(colony, StaffTier.Industry);
+        double power = PowerShare(colony);
+        var notes = new List<string>();
+        if (staff <= 0 && colony.HasDataBlob<ColonyWorkforceDB>() && Workforce.PopulationOf(colony) <= 0)
+            notes.Add("Needs a workforce: no colonists live here, so the construction offices build nothing. Bring colonists (drop pods can land them).");
+        else if (staff <= 0)
+            notes.Add("Needs a workforce: no Industry staff, so the construction offices build nothing.");
+        else if (staff < 1)
+            notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "Short of Industry staff: building at {0:0}%.", staff * 100));
+        if (power < 1)
+            notes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "Short of power: building at {0:0}%.", power * 100));
+        return notes.Count == 0 ? null : string.Join(" ", notes);
     }
 
     /// <summary>
@@ -410,6 +471,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // The armour may have changed, and with it the hull's albedo.
         if (ship.TryGetDataBlob<SensorProfileDB>(out var profile))
             profile.Reflectivity = SensorProfileTools.ShipAlbedo(design);
+            profile.AlbedoCurve = SensorProfileTools.ShipAlbedoCurve(design);
     }
 
     static bool CountsMatch(Entity ship, ShipDesign design)
@@ -632,7 +694,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         if (!colony.HasDataBlob<ColonyInfoDB>() || colony.FactionOwnerID != actor.FactionOwnerID)
             return false;
-        if (!InTransferRange(actor, colony))
+        if (!InMountRange(actor, colony))
             return false;
         target = colony;
         return true;
@@ -689,7 +751,42 @@ public class LocalConstructionProcessor : IHotloopProcessor
     }
 
     /// <summary>
-    /// Same-faction colonies in cargo-transfer range, ordered by name then id.
+    /// Construction bay seeding 1219: in range for <paramref name="ship"/>'s Construction Bay to work on <paramref name="colony"/>. The bay
+    /// is a team and its equipment: they shuttle down, do the work and come back up, so cargo-transfer rules must hold both ways
+    /// (<see cref="InTransferRange"/> down and up): the ship's own shuttles reach the ground and lift off again, or the colony's Spaceport
+    /// reaches the ship's orbit. Drop pods only go down, so they do not count. Off a planetary surface (a colony in
+    /// orbit) both ways are the plain transfer, as before.
+    /// </summary>
+    public static bool InMountRange(Entity ship, Entity colony)
+        => InTransferRange(ship, colony) && InTransferRange(colony, ship);
+
+    /// <summary>
+    /// Why <paramref name="ship"/>'s Construction Bay cannot work on <paramref name="colony"/> from where it is, or null when it can
+    /// (<see cref="InMountRange"/>). Names as <paramref name="factionId"/> knows them.
+    /// </summary>
+    public static string? MountBlockedReason(Entity ship, Entity colony, int factionId)
+    {
+        if (InMountRange(ship, colony))
+            return null;
+        var leg = SurfaceLaunch.LegOf(ship, colony);
+        if (leg.Surface != colony || double.IsInfinity(leg.Dv_mps))
+            return "That colony is out of transfer range.";
+        string name = colony.GetName(factionId);
+        string needs = leg.Dv_mps.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        if (colony.TryGetDataBlob<CargoStorageDB>(out var ground) && ground.TransferBays != null)
+            return $"Out of range for the Construction Bay: its team shuttles down to {name} and back up, and the Spaceport on {name} cannot reach this orbit: "
+                   + $"it takes {needs} m/s, the Spaceport reaches {ground.TransferRangeDv_mps:0} m/s. Move to a lower orbit.";
+        string shipReach = ship.TryGetDataBlob<CargoStorageDB>(out var hold)
+            ? $"this ship's shuttles reach {hold.TransferRangeDv_mps:0} m/s"
+            : "this ship has no shuttlebay";
+        if (leg.NeedsSpaceport)
+            return BayNeedsSpaceport(name);
+        return $"Out of range for the Construction Bay: its team needs a shuttlebay whose shuttles reach {name} and back ({needs} m/s; {shipReach}), "
+               + $"or a Spaceport on {name} that reaches this orbit.";
+    }
+
+    /// <summary>
+    /// Same-faction colonies the ship's Construction Bay can work on (<see cref="InMountRange"/>), ordered by name then id.
     /// </summary>
     public static List<Entity> ColoniesInRange(Entity ship)
     {
@@ -701,7 +798,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         {
             if (colony.FactionOwnerID != ship.FactionOwnerID)
                 continue;
-            if (!InTransferRange(ship, colony))
+            if (!InMountRange(ship, colony))
                 continue;
             found.Add(colony);
         }
@@ -711,6 +808,41 @@ public class LocalConstructionProcessor : IHotloopProcessor
         {
             int byName = string.Compare(NameOf(a, factionId), NameOf(b, factionId), StringComparison.Ordinal);
             return byName != 0 ? byName : a.Id.CompareTo(b.Id);
+        });
+        return found;
+    }
+
+    /// <summary>
+    /// Why a Construction Bay can never work on <paramref name="colonyName"/>, a colony on a body only a Spaceport lifts off (air, or a
+    /// climb over <see cref="SurfaceLaunch.SpaceportNeededAboveDv_mps"/>) that has no Spaceport.
+    /// </summary>
+    public static string BayNeedsSpaceport(string colonyName)
+        => $"Out of range for the Construction Bay: its team shuttles down to {colonyName} and back up, and nothing lifts off {colonyName} without a Spaceport "
+           + "(drop pods only go down). Drop a Prefab Spaceport and assemble it there first, "
+           + "or send a Prefab Construction Office with colonists.";
+
+    /// <summary>
+    /// Construction bay seeding 1219: same-faction colonies on the body the ship orbits that its Construction Bay cannot work on
+    /// from here, each with why (<see cref="MountBlockedReason"/>), ordered by name then id.
+    /// </summary>
+    public static List<(Entity Colony, string Reason)> ColoniesBlocked(Entity ship)
+    {
+        var found = new List<(Entity, string)>();
+        var body = ship.GetSOIParentEntity();
+        if (ship.Manager == null || body == null)
+            return found;
+        int factionId = ship.FactionOwnerID;
+        foreach (var colony in ship.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+        {
+            if (colony.FactionOwnerID != factionId || SurfaceLaunch.SurfaceBodyOf(colony) != body)
+                continue;
+            if (MountBlockedReason(ship, colony, factionId) is { } reason)
+                found.Add((colony, reason));
+        }
+        found.Sort((a, b) =>
+        {
+            int byName = string.Compare(NameOf(a.Item1, factionId), NameOf(b.Item1, factionId), StringComparison.Ordinal);
+            return byName != 0 ? byName : a.Item1.Id.CompareTo(b.Item1.Id);
         });
         return found;
     }

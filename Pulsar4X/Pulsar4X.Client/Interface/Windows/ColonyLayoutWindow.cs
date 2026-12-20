@@ -43,7 +43,7 @@ namespace Pulsar4X.Client
             {
                 if (!w.Visible) return;
                 ImGui.TextUnformatted(colony.GetView<NameView>()?.Name ?? "Colony");
-                _layoutDisplay.Display(colony.Id, layout, _uiState.Lifecycle as IColonySite3DView);
+                _layoutDisplay.Display(colony.Id, layout, _uiState.Lifecycle as IColonySite3DView, colony.GetView<DropPodLandingsView>());
             }
         }
     }

@@ -30,8 +30,6 @@ namespace Pulsar4X.Storage
             }
             
             cargoStorageDB.SetTransferBays(WorkingBays(instancesDB));
-            var drops = WorkingBays(instancesDB, drop: true);
-            cargoStorageDB.DropBays = drops.Count > 0 ? drops : null;
         }
 
        /// <summary>
@@ -87,8 +85,8 @@ namespace Pulsar4X.Storage
             return calculatedMaxStorage;
         }
 
-        /// <summary>Each working shuttlebay instance's (rate kg/s, range m/s), in instance order; drop-shuttle bays only when <paramref name="drop"/>.</summary>
-        internal static List<(double RateKgS, double RangeDv_mps)> WorkingBays(ComponentInstancesDB instancesDB, bool drop = false)
+        /// <summary>Each working shuttlebay instance's (rate kg/s, range m/s), in instance order.</summary>
+        internal static List<(double RateKgS, double RangeDv_mps)> WorkingBays(ComponentInstancesDB instancesDB)
         {
             var bays = new List<(double, double)>();
             if (instancesDB.TryGetComponentsByAttribute<CargoTransferAtb>(out List<ComponentInstance> componentTransferInstances))
@@ -99,8 +97,6 @@ namespace Pulsar4X.Storage
                     if (!instance.IsWorking || !design.HasAttribute<CargoTransferAtb>())
                         continue;
                     var atbdata = design.GetAttribute<CargoTransferAtb>();
-                    if (atbdata.OneWayDown != drop)
-                        continue;
                     bays.Add((atbdata.TransferRate_kgs, atbdata.TransferRange_ms));
                 }
             }

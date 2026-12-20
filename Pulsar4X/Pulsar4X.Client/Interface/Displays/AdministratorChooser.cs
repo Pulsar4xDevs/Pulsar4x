@@ -79,23 +79,42 @@ namespace Pulsar4X.Client
                     var candidates = colony.GetView<RecruitmentView>()?.FactionCandidates;
                     if (candidates == null)
                         return;
-                    ImGui.Separator();
-                    ImGui.TextUnformatted("Or hire a candidate:");
+                    ImGui.SeparatorText("Or hire a candidate");
                     if (candidates.Count == 0)
+                    {
                         ImGui.TextDisabled("No candidates anywhere right now.");
+                        return;
+                    }
+                    if (!ImGui.BeginTable("##admin-candidates", 5, Styles.TableFlags))
+                        return;
+                    ImGui.TableSetupColumn("##portrait", ImGuiTableColumnFlags.WidthFixed, PortraitRenderer.SmallSize);
+                    ImGui.TableSetupColumn("Candidate", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                    ImGui.TableSetupColumn("Location", ImGuiTableColumnFlags.WidthStretch, 1f);
+                    ImGui.TableSetupColumn("Wage", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                    ImGui.TableSetupColumn("##hire", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Hire").X + ImGui.GetStyle().FramePadding.X * 2);
+                    ImGui.TableHeadersRow();
                     foreach (var candidate in candidates)
                     {
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn();
                         PortraitRenderer.For(uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
-                        ImGui.SameLine();
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(ColonyStaffingUi.CandidateNameText(candidate));
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(candidate.Location);
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(ColonyStaffingDisplay.CandidateWageText(candidate));
+                        ImGui.TableNextColumn();
                         if (ImGui.Button("Hire###hire-admin-" + candidate.Id))
                         {
                             uiState.GameClient?.SubmitCommandAsync(new HireCandidateCommand(
                                 candidate.ColonyId, candidate.Id, HireRole.Administrator, colonyId));
                             PersonAssignmentWindow.GetInstance().Dismiss();
                         }
-                        ImGui.SameLine();
-                        ImGui.TextUnformatted(candidate.Name + ", " + candidate.Location + ", wage " + ColonyStaffingDisplay.CandidateWageText(candidate));
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
                     }
+                    ImGui.EndTable();
                 });
         }
 

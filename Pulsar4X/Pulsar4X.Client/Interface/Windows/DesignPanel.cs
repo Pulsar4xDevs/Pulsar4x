@@ -51,9 +51,13 @@ namespace Pulsar4X.Client
 
                 if (ImGui.Button("New ship"))
                     OpenDesigner("ship-design", null);
+                if (TutorialHighlight.On)
+                    TutorialHighlight.Item("design-new:ship-design");
                 ImGui.SameLine();
                 if (ImGui.Button("New component"))
                     OpenDesigner("component-design", null);
+                if (TutorialHighlight.On)
+                    TutorialHighlight.Item("design-new:component-design");
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Pick a template in the component designer.");
                 ImGui.SameLine();

@@ -6,23 +6,15 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// Relocation listings and haul rows for one office. The commands are the ones the market and intel lists used.
+    /// A colony's migration status (<see cref="MigrationDisplay"/>) and the haul rows for its office. Migration needs no
+    /// Logistics Office; the haul commands are the ones the market and intel lists used.
     /// </summary>
     public static class ShippingDisplay
     {
         public static void Display(
             EntitySnapshot office, MarketView? market, IntelBookView? book, IClientSystem? system, GlobalUIState uiState)
         {
-            var relocations = new List<MarketGoodView>();
-            if (market != null)
-            {
-                foreach (var good in market.Goods)
-                {
-                    if (good.Relocation)
-                        relocations.Add(good);
-                }
-            }
-
+            var migration = office.GetView<MigrationView>();
             var hauls = new List<IntelRowView>();
             if (book != null)
             {
@@ -33,36 +25,18 @@ namespace Pulsar4X.Client
                 }
             }
 
-            if (relocations.Count == 0 && hauls.Count == 0)
+            if (migration == null && hauls.Count == 0)
             {
-                ImGui.Text("No relocations or hauls at this office.");
+                ImGui.Text("No migration or hauls at this colony yet.");
                 return;
             }
 
-            if (relocations.Count > 0)
-            {
-                ImGui.TextDisabled("Relocations");
-                foreach (var good in relocations)
-                {
-                    ImGui.PushID("reloc-" + good.CargoId);
-                    ImGui.Text(good.Name);
-                    if (!string.IsNullOrEmpty(good.Note))
-                        ImGui.TextWrapped(good.Note);
-                    ImGui.TextWrapped("Stock " + good.Stock.ToString("N0", CultureInfo.InvariantCulture)
-                        + "    Sell " + good.SellQuantity.ToString("N0", CultureInfo.InvariantCulture)
-                        + "    Buy " + good.BuyQuantity.ToString("N0", CultureInfo.InvariantCulture)
-                        + "    Reserve " + good.Reserve.ToString("N0", CultureInfo.InvariantCulture));
-                    ImGui.TextWrapped("This follows the population. It does not use an office slot.");
-                    if (market != null && market.CanEdit && ImGui.Button("Remove"))
-                        uiState.GameClient?.SubmitCommandAsync(new ClearMarketListingCommand(office.Id, good.CargoId));
-                    ImGui.PopID();
-                    ImGui.Spacing();
-                }
-            }
+            if (migration != null)
+                MigrationDisplay.Display(migration);
 
             if (hauls.Count == 0)
                 return;
-            if (relocations.Count > 0)
+            if (migration != null)
                 ImGui.Separator();
             ImGui.TextDisabled("Hauls");
             bool canEdit = book != null && book.CanEdit;

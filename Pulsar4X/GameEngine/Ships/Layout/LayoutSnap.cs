@@ -317,22 +317,25 @@ public static class LayoutSnap
         var slot = layout.Find(slotId);
         if (slot == null)
             return null;
-        // Job solar-panels-1219: a ventral panel lies under the hull where it is dropped; nothing in the plan stops it.
-        if (slot.Ventral)
-            return slot.RectM;
+        // Job solar-mounts-layout-1219: a spine panel stands on the centreline where it is dropped along the ship; nothing in the plan stops it.
+        // Job mount-roll-thirds-1220: a panel of a ring at an angle keeps its place across (its angle sets it).
+        if (slot.OnSpine)
+            return slot.RadialDeg != null ? slot.RectM : slot.RectM with { Centre = new Vec2(slot.RectM.Centre.X, 0) };
         var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
         foreach (var input in inputs)
             kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
         var others = layout.Slots
             .Where(o => !string.Equals(o.SlotId, slotId, StringComparison.Ordinal)
                         && !string.Equals(o.SlotId, ignoreSlotId, StringComparison.Ordinal)
-                        && !o.Ventral
+                        && !o.OnSpine
                         && !string.Equals(o.MountedOnSlotId, slotId, StringComparison.Ordinal)
                         && !string.Equals(slot.MountedOnSlotId, o.SlotId, StringComparison.Ordinal))
             .OrderBy(o => o.SlotId, StringComparer.Ordinal)
             .ToList();
         var own = kinds.TryGetValue(slotId, out var ownKind) ? ownKind : LayoutMountKind.Internal;
         double gap = Math.Max(0, style.BulkheadGapM);
+        // Between a part and the armour: the bulkhead gap and the armour standoff (armour-standoff-1219).
+        double clear = style.ArmorClearanceM;
         var obstacles = others.Select(o =>
         {
             var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
@@ -340,7 +343,7 @@ public static class LayoutSnap
             double clearance = internalOther && (!o.Pinned || own == LayoutMountKind.Straddle) ? gap
                 : own != LayoutMountKind.Internal || internalOther ? 0
                 : kind == LayoutMountKind.Straddle ? gap
-                : gap + Math.Max(0, armorM);
+                : clear + Math.Max(0, armorM);
             return new SnapObstacle(o.RectM, clearance, Target: o.Pinned || internalOther);
         }).ToList();
         if (own == LayoutMountKind.Straddle)
@@ -351,7 +354,7 @@ public static class LayoutSnap
                 var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
                 return new HullPart(o.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
             }).ToList();
-            var armour = HullContour.Outline(parts, gap, Math.Max(0, armorM), f, 0, layout.Ends);
+            var armour = HullContour.Outline(parts, clear, Math.Max(0, armorM), f, 0, layout.Ends);
             var onArmour = OntoArmour(slot.RectM, obstacles, armour, f);
             if (onArmour != null)
                 return onArmour;

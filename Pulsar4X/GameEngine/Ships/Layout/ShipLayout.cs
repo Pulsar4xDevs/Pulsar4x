@@ -44,16 +44,62 @@ public sealed record SlotPlacement
     public double HeightM { get; init; }
 
     /// <summary>
-    /// Job solar-panels-1219: mounted ventrally, flat under the hull's underside (-Z) instead of on a side of the plan. Only a solar
-    /// panel may be (<see cref="LayoutRules.CanMountVentral"/>). Its <see cref="RectM"/> is where it lies under the hull in the plan,
-    /// its <see cref="ZM"/> below the hull's belly there (<see cref="VentralMounts"/>); it is always <see cref="SlotSide.Outside"/>.
-    /// The player's choice, kept with the layout: a re-layout keeps it ventral.
+    /// Job solar-mounts-layout-1219: a solar panel standing upright on the hull's spine, above it (<see cref="SpineMount.Dorsal"/>,
+    /// +Z) or below it (<see cref="SpineMount.Ventral"/>, -Z), instead of on a side of the plan; <see cref="SpineMount.None"/> for
+    /// every other part and a side-mounted panel. The default mount of a solar panel (<see cref="LayoutRules.CanMountOnSpine"/>).
+    /// Its <see cref="RectM"/> is the thin strip it shows from above, along the ship on the centreline (its own length by its own
+    /// thickness); <see cref="HeightM"/> is its span and <see cref="ZM"/> puts its root just clear of the hull's top or bottom there
+    /// (<see cref="SpineMounts"/>). It is always <see cref="SlotSide.Outside"/>. A side panel stays on its side across a re-layout:
+    /// a solar panel with <see cref="SpineMount.None"/> in the previous layout is the player's choice (<see cref="LayoutSlotInput.SideMount"/>).
     /// </summary>
-    public bool Ventral { get; init; }
+    public SpineMount Spine { get; init; }
+
+    /// <summary>Standing on the hull's spine (<see cref="Spine"/> dorsal or ventral).</summary>
+    public bool OnSpine => Spine != SpineMount.None;
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: a solar panel of a ring (<see cref="SpineMounts"/>) standing out of the hull at an angle between
+    /// straight up and straight down: the direction it points out along, degrees about the ship's X axis from port (+Y, 0) toward
+    /// dorsal (+Z, 90), starboard 180, ventral 270. Null for a part straight up or down (dorsal or ventral, by <see cref="Spine"/>)
+    /// and every part off the spine. Such a panel's <see cref="RectM"/> is the box it covers seen from above, <see cref="ZM"/> and
+    /// <see cref="HeightM"/> the middle and the height of the box it covers seen from the side (so overlaps keep their meaning),
+    /// <see cref="Spine"/> dorsal above the plan (or level with it) and ventral below it, and <see cref="SpanM"/> its span.
+    /// </summary>
+    public double? RadialDeg { get; init; }
+
+    /// <summary>Job mount-roll-thirds-1220: the span of a panel at an angle (<see cref="RadialDeg"/>): how far it reaches out from its root, metres. 0 for the rest.</summary>
+    public double SpanM { get; init; }
+
+    /// <summary>
+    /// Job mount-roll-thirds-1220: a solar panel the player mounted on a side, standing in the side ring of its design (three or
+    /// more mounted on a side stand in a ring, <see cref="SpineMounts.RingFrom"/>; the ring starts at port). On the spine
+    /// (<see cref="OnSpine"/>) but side-mounted: Auto-Layout keeps it on a side.
+    /// </summary>
+    public bool SideRing { get; init; }
+
+    /// <summary>Job mount-roll-thirds-1220: the direction a spine part points out along (<see cref="RadialDeg"/>): 90 straight up, 270 straight down.</summary>
+    public double AroundDeg => RadialDeg ?? (Spine == SpineMount.Ventral ? 270 : 90);
+
+    /// <summary>Job mount-roll-thirds-1220: on the spine and not side-mounted: a solar panel mounted dorsal/ventral (the default), or a scanner mounted dorsal or ventral.</summary>
+    public bool SpineMounted => OnSpine && !SideRing;
+
+    /// <summary>Job mount-roll-thirds-1220: how far a spine part reaches out from its root: its <see cref="SpanM"/> at an angle, its height straight up or down.</summary>
+    public double Span => RadialDeg != null ? SpanM : HeightM;
 
     /// <summary>True when the two placements' Z ranges overlap (either height unknown counts as overlapping).</summary>
     public bool SharesHeightWith(SlotPlacement other, double toleranceM = 1e-6)
         => !(HeightM > 0 && other.HeightM > 0) || Math.Abs(ZM - other.ZM) < (HeightM + other.HeightM) / 2 - toleranceM;
+}
+
+/// <summary>Job solar-mounts-layout-1219: where a solar panel stands on the hull's spine (<see cref="SlotPlacement.Spine"/>).</summary>
+public enum SpineMount
+{
+    /// <summary>Not on the spine: an ordinary part of the plan (a side-mounted panel too).</summary>
+    None,
+    /// <summary>Upright above the hull (+Z).</summary>
+    Dorsal,
+    /// <summary>Upright below the hull (-Z).</summary>
+    Ventral,
 }
 
 /// <summary>A part the layout could not fit at its own shape (job component-shapes): placed anyway, never squashed, and reported.</summary>

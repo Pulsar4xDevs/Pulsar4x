@@ -247,8 +247,23 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         return QuickstartFrom(scenario, defaultEnabled, masterSeed, null, null);
     }
 
+    /// <summary>
+    /// Dev autotest only: the old "Doom Asteroid Impact (Test)" start, built without its scenario. A quickstart of the Warp Tech
+    /// Start with that scenario's DefaultStart overrides (end-of-life on, Ellie detected and 3 days from Earth, landing at
+    /// 45 N 5 W, no Thrumbrood).
+    /// </summary>
+    internal GameActivation? QuickstartDoomImpactStart(int masterSeed)
+    {
+        var defaultEnabled = ModsState.AvailableMods
+            .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
+            .ToList();
+        var warpTechStart = GetAvailableScenarios().FirstOrDefault(s => s.Id == "Pulsar4x.Scenario.WarpTechStart")
+            ?? throw new InvalidOperationException("No scenario 'Pulsar4x.Scenario.WarpTechStart'.");
+        return QuickstartFrom(warpTechStart, defaultEnabled, masterSeed, null, null, doomImpactStart: true);
+    }
+
     GameActivation? QuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
-        NewGameGalaxyOptions? galaxy, int? galaxySize)
+        NewGameGalaxyOptions? galaxy, int? galaxySize, bool doomImpactStart = false)
     {
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
         if (scenario != null)
@@ -262,6 +277,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         }
 
         var catalog = LoadMods(modManifestPaths, scenario?.Id);
+        if (doomImpactStart && _modDataStore.ScenarioDefaultStart is { } doomStart)
+        {
+            doomStart.ThrumbroodJumps = 0;
+            doomStart.EleStart = true;
+            doomStart.DoomAsteroidDays = 3;
+            doomStart.DoomAsteroidImpactLatitudeDeg = 45.0;
+            doomStart.DoomAsteroidImpactLongitudeDeg = -5.0;
+            catalog = BuildCatalog(_modDataStore);
+        }
         // The seed the new-game screen shows (its default, or what the player typed or rerolled there).
         var request = BuildQuickstartRequest(modManifestPaths, catalog, masterSeed);
         // ...and its galaxy settings, when the screen was opened.

@@ -121,6 +121,8 @@ namespace Pulsar4X.Client
                 ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
             if (ImGui.Button(label + "##stock-section"))
                 _hauls = hauls;
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item(hauls ? "stock-section:hauls" : "stock-section:goods");
             if (on)
                 ImGui.PopStyleColor();
         }

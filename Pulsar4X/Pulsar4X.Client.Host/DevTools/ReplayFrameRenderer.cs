@@ -33,6 +33,7 @@ namespace Pulsar4X.Client
             Height = height;
             _list = new ImDrawListPtr(ImGuiNative.ImDrawList_ImDrawList(ImGuiNative.igGetDrawListSharedData()));
             _target = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Target, width, height);
+            Rendering.SdlTextureTracker.TrackCreate(_target, "ReplayFrame", width, height);
             if (_target == IntPtr.Zero)
                 Error = $"SDL could not make a {width} x {height} target texture: {SDL.GetError()}";
         }
@@ -117,6 +118,7 @@ namespace Pulsar4X.Client
         {
             if (_target != IntPtr.Zero)
             {
+                Rendering.SdlTextureTracker.TrackDestroy(_target);
                 SDL.DestroyTexture(_target);
                 _target = IntPtr.Zero;
             }

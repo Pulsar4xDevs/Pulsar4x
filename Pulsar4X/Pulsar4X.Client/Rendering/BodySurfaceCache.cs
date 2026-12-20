@@ -66,7 +66,7 @@ namespace Pulsar4X.Client.Rendering
         {
             _budget = budgetBytes;
             _createTexture = createTexture ?? CreateSdlTexture;
-            _destroyTexture = destroyTexture ?? SDL.DestroyTexture;
+            _destroyTexture = destroyTexture ?? (t => { SdlTextureTracker.TrackDestroy(t); SDL.DestroyTexture(t); });
             _inline = inline;
             _loadFile = loadFile ?? (path => System.IO.File.Exists(path) ? Image.Load(path) : IntPtr.Zero);
             _log = log ?? Console.WriteLine;
@@ -162,6 +162,7 @@ namespace Pulsar4X.Client.Rendering
             if (entry.Texture == IntPtr.Zero && entry.Loaded)
             {
                 entry.Texture = SDL.CreateTextureFromSurface(renderer, entry.FileSurface);
+                SdlTextureTracker.TrackCreate(entry.Texture, "BodySurfaceCache", entry.Width, entry.Height);
                 SDL.DestroySurface(entry.FileSurface);
                 entry.FileSurface = IntPtr.Zero;
                 entry.Loaded = false;
@@ -259,6 +260,7 @@ namespace Pulsar4X.Client.Rendering
         {
             // Bytes r, g, b, a in memory: ABGR8888 on a little-endian machine (SDL's RGBA32).
             var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, width, height);
+            SdlTextureTracker.TrackCreate(texture, "BodySurfaceCache", width, height);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = pixels)

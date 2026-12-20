@@ -173,6 +173,13 @@ namespace Pulsar4X.Client
                 DrawAutoPricingBanner(entity);
                 DrawSupplyStatus(entity);
             }
+            // Migration offers are not listed here; say where they are.
+            if (listed.Count < market.Goods.Count)
+            {
+                ImGui.TextDisabled(MigrationLabels.MarketTabNote);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+            }
 
             // Narrow (the entity card, or a small window): the goods list sits above the detail at full width.
             if (compact || ImGui.GetContentRegionAvail().X < 600f)
@@ -346,7 +353,16 @@ namespace Pulsar4X.Client
             ImGui.TableSetupColumn("Good", ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableSetupColumn("Bid", ImGuiTableColumnFlags.WidthFixed, 52f);
             ImGui.TableSetupColumn("Ask", ImGuiTableColumnFlags.WidthFixed, 52f);
-            ImGui.TableHeadersRow();
+            // Header cells by hand (as TableHeadersRow draws them) so Bid and Ask can carry a tooltip.
+            ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+            int column = 0;
+            if (ui.Compare)
+                HeaderCell(column++, "");
+            HeaderCell(column++, "Good");
+            HeaderCell(column++, "Bid");
+            HoverText(MarketTabUi.BidTooltip);
+            HeaderCell(column, "Ask");
+            HoverText(MarketTabUi.AskTooltip);
 
             uint selectedBg = ImGui.ColorConvertFloat4ToU32(new Vector4(0.26f, 0.59f, 0.98f, 0.35f));
             for (int i = 0; i < listed.Count; i++)
@@ -390,10 +406,12 @@ namespace Pulsar4X.Client
                 NameTooltip(good.Name, shown);
                 ImGui.TableNextColumn();
                 RightText(Money(good.Bid));
+                HoverText(MarketTabUi.BidTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = good.CargoId;
                 ImGui.TableNextColumn();
                 RightText(Money(good.Ask));
+                HoverText(MarketTabUi.AskTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = good.CargoId;
                 ImGui.PopID();
@@ -427,10 +445,12 @@ namespace Pulsar4X.Client
                 NameTooltip(choice.Name, shown);
                 ImGui.TableNextColumn();
                 RightText("—");
+                HoverText(MarketTabUi.BidTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = choice.CargoId;
                 ImGui.TableNextColumn();
                 RightText("—");
+                HoverText(MarketTabUi.AskTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = choice.CargoId;
                 ImGui.PopID();
@@ -632,6 +652,8 @@ namespace Pulsar4X.Client
                 else
                     ImGui.TextUnformatted(fact.Value);
                 ImGui.EndChild();
+                if (MarketTabUi.Tooltip(fact.Id) is string tip)
+                    HoverText(tip);
             }
             ImGui.PopStyleVar();
             ImGui.PopStyleColor();
@@ -995,10 +1017,12 @@ namespace Pulsar4X.Client
                 ImGui.InputInt("Sell", ref edit.Sell);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputDouble("Ask", ref edit.Ask, 0, 0, "%.2f");
+                HoverText(MarketTabUi.AskTooltip);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputInt("Buy", ref edit.Buy);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputDouble("Bid", ref edit.Bid, 0, 0, "%.2f");
+                HoverText(MarketTabUi.BidTooltip);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputInt("Reserve", ref edit.Reserve);
                 return;
@@ -1007,10 +1031,12 @@ namespace Pulsar4X.Client
             FieldInt("Sell", ref edit.Sell);
             ImGui.SameLine();
             FieldDouble("Ask", ref edit.Ask);
+            HoverText(MarketTabUi.AskTooltip);
             ImGui.SameLine();
             FieldInt("Buy", ref edit.Buy);
             ImGui.SameLine();
             FieldDouble("Bid", ref edit.Bid);
+            HoverText(MarketTabUi.BidTooltip);
             ImGui.SameLine();
             FieldInt("Reserve", ref edit.Reserve);
         }
@@ -1086,6 +1112,23 @@ namespace Pulsar4X.Client
             if (width < 8f)
                 width = 8f;
             return ResearchWindow.FitText(name, width, static t => ImGui.CalcTextSize(t).X);
+        }
+
+        static void HeaderCell(int column, string label)
+        {
+            ImGui.TableSetColumnIndex(column);
+            ImGui.PushID(column);
+            ImGui.TableHeader(label);
+            ImGui.PopID();
+        }
+
+        static void HoverText(string text)
+        {
+            if (!ImGui.IsItemHovered())
+                return;
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
         }
 
         static void NameTooltip(string fullName, string shown)

@@ -283,7 +283,10 @@ namespace Pulsar4X.Client
             if (colony.GetView<ColonyView>() is { } colonyView)
                 MarketSeatDisplay.DrawMarket(colony.Id, colonyView, galaxy, _uiState, ref _seatRefusal);
             if (office.Own)
+            {
                 PriceIntelDisplay.Draw(colony.Id, _uiState.GameClient, DateDisplay.FormatDateTime(system.DateTime));
+                ProfitHintsDisplay.Draw(colony.Id, _uiState.GameClient, DateDisplay.FormatDateTime(system.DateTime));
+            }
             MarketTabDisplay.Display(colony, office.Market, colony.GetView<MarketHistoryView>(), colony.GetView<IntelBookView>(),
                 system.SystemId, system.DateTime, _uiState, false, bottomReserve);
             if (!office.Own)

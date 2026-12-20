@@ -208,8 +208,9 @@ public class CrewBerthTests
         else
         {
             Assert.That(stock["Newton Tug"], Is.EqualTo((2, 2, 2)));
-            // Mk0 geo surveyor (crew 4) plus four extra bunks: 7 crew, 7 bunks, still 2 officer slots.
-            Assert.That(stock["Starship"], Is.EqualTo((7, 7, 2)));
+            // Mk0 geo surveyor (crew 4) and no shuttle bay since the Early Tech tutorial 1219 (the player adds a hold or shuttle bay):
+            // 6 crew, 8 bunks, still 2 officer slots.
+            Assert.That(stock["Starship"], Is.EqualTo((6, 8, 2)));
         }
     }
 

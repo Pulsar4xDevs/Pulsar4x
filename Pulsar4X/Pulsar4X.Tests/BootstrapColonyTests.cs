@@ -192,7 +192,7 @@ public class BootstrapColonyTests
         mount.Execute(scene.Ship.StarSysDateTime);
 
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
-        Assert.That(mount.FailureMessage, Is.EqualTo("The colony is out of transfer range."));
+        Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(mount.IsFinished(), Is.True);
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
@@ -212,7 +212,7 @@ public class BootstrapColonyTests
 
         Assert.That(mount.IsFinished(), Is.True);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
-        Assert.That(mount.FailureMessage, Is.EqualTo("The colony is out of transfer range."));
+        Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
 
@@ -994,7 +994,7 @@ public class BootstrapColonyTests
         Assert.That(mars!.Covers(3.7, 0.95), Is.True, mars.ToString());
         Assert.That(InfrastructureSuitability.WindowOf(scene.Info.ComponentDesigns[Factory]), Is.Null);
         Stock(scene, MarsInfra);
-        scene.SetClimate(3.7, 0.95f);
+        scene.SetClimate(3.7, 0.95f, -63f);
 
         // The player asked for the Earth design, but only the Mars one fits Mars, so Mars is the default.
         var (_, goal, result) = Order(scene, infra: null);
@@ -1014,7 +1014,7 @@ public class BootstrapColonyTests
         var marsCrate = new ComponentInstance(scene.Info.ComponentDesigns[MarsInfra]);
         scene.Dest.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000);
         Assert.That(scene.Dest.GetDataBlob<CargoStorageDB>().AddCargoByUnit(marsCrate, 1), Is.EqualTo(1));
-        scene.SetClimate(3.7, 0.95f);
+        scene.SetClimate(3.7, 0.95f, -63f);
 
         var (_, _, result) = Order(scene);
 
@@ -1549,6 +1549,8 @@ public class BootstrapColonyTests
         });
         colony.FactionOwnerID = owner.Id;
         colony.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000);
+        // A Spaceport's reach: a Construction Bay's team shuttles down and needs a way back up (construction bay seeding 1219).
+        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
         colony.GetDataBlob<NameDB>().SetName(owner.Id, name);
         return colony;
     }
@@ -1615,7 +1617,7 @@ public class BootstrapColonyTests
             "default-design-fuel-tank-1500",
             "default-design-shuttlebay",
             "default-design-shuttlebay-standard-4", // the Colony Ship's bay (shuttlebay rework 1219)
-            "default-design-shuttlebay-light-2", // the Starships' and the Courier's
+            "default-design-shuttlebay-light-1", // the Starships' and the Courier's
             "default-design-cargo-hold-5t",
             "default-design-passenger-hold",
             "default-design-crew-quarters-1",
@@ -1707,10 +1709,12 @@ public class BootstrapColonyTests
         }
 
         /// <summary>The destination planet's gravity (m/s squared) and pressure (atm) as the infrastructure check reads them.</summary>
-        public void SetClimate(double gravity, float pressure)
+        public void SetClimate(double gravity, float pressure, float? surfaceTemperatureC = null)
         {
             Planet.GetDataBlob<SystemBodyInfoDB>().Gravity = gravity;
             Planet.GetDataBlob<AtmosphereDB>().Pressure = pressure;
+            if (surfaceTemperatureC is { } t)
+                Planet.GetDataBlob<AtmosphereDB>().SurfaceTemperature = t;
         }
 
         public Entity ColonyAt(Entity planet, Entity owner, string name)

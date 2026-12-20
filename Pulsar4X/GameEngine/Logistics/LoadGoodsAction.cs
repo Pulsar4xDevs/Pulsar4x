@@ -33,6 +33,10 @@ public class LoadGoodsAction : EntityAction
     [JsonProperty]
     bool _plotDestination;
 
+    /// <summary>Cargo drop pods 1219: the goods go aboard packed in drop pods (<see cref="PackedCargo"/>).</summary>
+    [JsonProperty]
+    bool _packInDropPods;
+
     [JsonProperty]
     List<MoveGoodsLine> _lines = new();
 
@@ -62,7 +66,7 @@ public class LoadGoodsAction : EntityAction
     LoadGoodsAction() { }
 
     public static LoadGoodsAction Create(
-        Entity ship, int colonyId, int destId, IReadOnlyList<MoveGoodsLine> lines, bool plotDestination)
+        Entity ship, int colonyId, int destId, IReadOnlyList<MoveGoodsLine> lines, bool plotDestination, bool packInDropPods = false)
     {
         var now = ship.StarSysDateTime;
         return new LoadGoodsAction
@@ -74,6 +78,7 @@ public class LoadGoodsAction : EntityAction
             _colonyId = colonyId,
             _destId = destId,
             _plotDestination = plotDestination,
+            _packInDropPods = packInDropPods,
             _lines = MoveGoodsPlan.CopyLines(lines),
         };
     }
@@ -125,7 +130,7 @@ public class LoadGoodsAction : EntityAction
             return;
         }
 
-        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false);
+        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false, pack: _packInDropPods);
         var shortIds = ShortItemIds(colony, remaining, clamped);
 
         if (clamped.Count > 0)
@@ -216,7 +221,7 @@ public class LoadGoodsAction : EntityAction
             return true;
         }
 
-        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false);
+        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false, pack: _packInDropPods);
         if (clamped.Count > 0)
             return false; // Execute will start the next batch
 
@@ -367,7 +372,7 @@ public class LoadGoodsAction : EntityAction
         foreach (var line in _lines)
         {
             if (line.Loaded > 0)
-                unloadLines.Add(new MoveGoodsLine { ItemId = line.ItemId, Requested = line.Loaded });
+                unloadLines.Add(new MoveGoodsLine { ItemId = line.ItemId, Requested = line.Loaded, Packed = line.Packed });
         }
         var unload = UnloadGoodsAction.Create(ship, _destId, unloadLines);
         unload.ParentGoalId = ParentGoalId;
@@ -417,6 +422,7 @@ public class LoadGoodsAction : EntityAction
             _colonyId = _colonyId,
             _destId = _destId,
             _plotDestination = _plotDestination,
+            _packInDropPods = _packInDropPods,
             _lines = MoveGoodsPlan.CopyLines(_lines ?? new List<MoveGoodsLine>()),
         };
     }
@@ -471,8 +477,11 @@ public class LoadGoodsAction : EntityAction
         {
             if (item == null)
                 continue;
-            taken.TryGetValue(item.ID, out var have);
-            taken[item.ID] = have + amount;
+            // Cargo drop pods 1219: packs count as the goods they hold.
+            int id = item is PackedCargo packed ? packed.Contents.ID : item.ID;
+            long units = item is PackedCargo pack ? amount * pack.UnitsPerPack : amount;
+            taken.TryGetValue(id, out var have);
+            taken[id] = have + units;
         }
 
         var shortIds = new List<int>();
@@ -521,7 +530,10 @@ public class LoadGoodsAction : EntityAction
         }
 
         foreach (var line in _lines)
-            line.Loaded += shipOrder.Taken(line.ItemId);
+        {
+            line.Loaded += shipOrder.TakenGoods(line.ItemId, out bool packed);
+            line.Packed |= packed;
+        }
 
         if (shipOrder.Taken(clamped[0].item.ID) <= 0 && !HasAnyTaken(shipOrder, clamped))
         {
@@ -667,7 +679,9 @@ public class UnloadGoodsAction : EntityAction
             _isFinished = true;
             return;
         }
-        if (!MarketExchangeAction.InRange(_entityCommanding, colony) || SurfaceLaunch.Rate(_entityCommanding, colony) <= 0)
+        // Cargo drop pods 1219: drop pods alone (packed goods, prefab facilities) can be dropped onto a colony with no Spaceport.
+        bool drop = MoveGoodsPlan.AboardAreDropPods(_entityCommanding, _lines, useLoaded: false) && DropPods.CanDrop(_entityCommanding, colony);
+        if (!drop && (!MarketExchangeAction.InRange(_entityCommanding, colony) || SurfaceLaunch.Rate(_entityCommanding, colony) <= 0))
         {
             Fail(SurfaceLaunch.BlockedReason(_entityCommanding, colony, _entityCommanding.FactionOwnerID) ?? "out of range");
             _isFinished = true;

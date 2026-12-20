@@ -66,12 +66,15 @@ namespace Pulsar4X.Engine.Api
                 [typeof(FreighterCommand)] = TranslateFreighter,
                 [typeof(FleetTradeCommand)] = TranslateFleetTrade,
                 [typeof(FleetFreighterCommand)] = TranslateFleetFreighter,
+                [typeof(PassengersCommand)] = TranslatePassengers,
+                [typeof(FleetPassengersCommand)] = TranslateFleetPassengers,
                 [typeof(FleetHaulContractCommand)] = TranslateFleetHaulContract,
                 [typeof(MoveGoodsCommand)] = TranslateMoveGoods,
                 [typeof(MoveGoodsSameBodyCommand)] = TranslateMoveGoodsSameBody,
                 [typeof(ContractStaffCommand)] = TranslateStaff,
                 [typeof(RelocateCommutersCommand)] = TranslateStaff,
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
+                [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
@@ -140,8 +143,11 @@ namespace Pulsar4X.Engine.Api
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
                 [typeof(SaveLayoutStyleCommand)] = TranslateSaveLayoutStyle,
                 [typeof(DeleteLayoutStyleCommand)] = TranslateDeleteLayoutStyle,
+                [typeof(SaveNamingRuleCommand)] = TranslateSaveNamingRule,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
+                [typeof(SetEmconCommand)] = TranslateSetEmcon,
+                [typeof(SetSensorPointingCommand)] = TranslateSetSensorPointing,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
                 [typeof(CollectCargoCommand)] = TranslateCollectCargo,
                 [typeof(SalvageCommand)] = TranslateSalvage,
@@ -463,6 +469,65 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(goal.Id);
         }
 
+        private CommandResult TranslatePassengers(Entity faction, Entity commanded, GameCommand command)
+        {
+            var passengers = (PassengersCommand)command;
+            if (commanded.HasDataBlob<FleetDB>())
+                return CommandResult.Reject("Passengers is one ship.");
+            if (RejectGoalWithoutCaptain(commanded) is { } rejected)
+                return rejected;
+            if (!PassengerPlan.HasBerths(commanded))
+                return CommandResult.Reject(PassengerPlan.NoBerths);
+
+            var goal = new Goal(GoalType.Passengers);
+            if (PassengerRoute(faction, commanded, passengers.SourceId, passengers.DestId, goal) is { } badRoute)
+                return badRoute;
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
+        }
+
+        private CommandResult TranslateFleetPassengers(Entity faction, Entity commanded, GameCommand command)
+        {
+            var passengers = (FleetPassengersCommand)command;
+            if (RejectUnlessFleet(commanded) is { } notFleet)
+                return notFleet;
+
+            var goal = new Goal(GoalType.FleetPassengers);
+            if (PassengerRoute(faction, commanded, passengers.SourceId, passengers.DestId, goal) is { } badRoute)
+                return badRoute;
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
+        }
+
+        /// <summary>
+        /// A passenger order's fixed route, written onto <paramref name="goal"/>. Both ids -1 leaves the goal free-roaming. Null when
+        /// the route is fine, else the refusal: two colonies, both inside the unit's logistics reach, both ones it may trade with.
+        /// </summary>
+        private CommandResult? PassengerRoute(Entity faction, Entity commanded, int sourceId, int destId, Goal goal)
+        {
+            if (sourceId < 0 && destId < 0)
+                return null;
+            if (!TryResolve(sourceId, out var source) || !TryResolve(destId, out var dest)
+                || !LogisticsSpan.ContractReaches(commanded, source, dest))
+                return RejectTradeReach(commanded);
+            if (source.Id == dest.Id || !source.HasDataBlob<ColonyInfoDB>() || !dest.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("A passenger route needs two colonies.");
+            if (Logistics.SameBody.Is(source, dest))
+                return CommandResult.Reject(PassengerPlan.SameBodyRoute);
+            if (!FactionStanceRules.CanTrade(_game, faction.Id, source.FactionOwnerID)
+                || !FactionStanceRules.CanTrade(_game, faction.Id, dest.FactionOwnerID))
+                return CommandResult.Reject("Trade is not mutual.");
+            goal.FixedPassengerRoute = true;
+            goal.SourceEntityId = source.Id;
+            goal.DestEntityId = dest.Id;
+            goal.TargetEntityID = ColonyAnchor(dest);
+            return null;
+        }
+
         private CommandResult TranslateFleetTrade(Entity faction, Entity commanded, GameCommand command)
         {
             var trade = (FleetTradeCommand)command;
@@ -544,6 +609,7 @@ namespace Pulsar4X.Engine.Api
                 SourceEntityId = cmd.SourceId,
                 DestEntityId = cmd.DestId,
                 MoveGoodsLines = lines,
+                PackInDropPods = cmd.PackInDropPods,
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
@@ -578,6 +644,9 @@ namespace Pulsar4X.Engine.Api
 
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
                 return RejectTradeReach(commanded);
+            // Construction bay seeding 1219: the bay's team shuttles down and back up; nothing lifts off Mars without a Spaceport.
+            if (BootstrapColonyPlan.NeverReaches(dest))
+                return CommandResult.Reject(LocalConstructionProcessor.BayNeedsSpaceport(dest.GetName(faction.Id)));
             var goal = new Goal(GoalType.BootstrapColony)
             {
                 Name = "Bootstrap colony",
@@ -690,7 +759,7 @@ namespace Pulsar4X.Engine.Api
         /// <summary>
         /// The infrastructure check of the fleet Bootstrap order (decision 18). It runs only when the list has an
         /// infrastructure line, and reads the source cargo only. The designs in the source cargo that cover the
-        /// destination body's gravity and pressure are the fits, and none is a rejection, whatever the player
+        /// destination body's gravity, pressure and temperature are the fits, and none is a rejection, whatever the player
         /// picked. The player's design is used as picked, and a null pick is the best fit. Every infrastructure
         /// line of the list becomes one line of the chosen design, at the first infrastructure line's place.
         /// </summary>
@@ -704,11 +773,11 @@ namespace Pulsar4X.Engine.Api
             if (first < 0)
                 return null;
 
-            var (gravity, pressure) = InfrastructureSuitability.ClimateOf(dest);
+            var (gravity, pressure, temperature) = InfrastructureSuitability.ClimateOf(dest);
             var candidates = InfrastructureSuitability.InStock(source)
                 .Select(d => (d.UniqueID, InfrastructureSuitability.WindowOf(d)!))
                 .ToList();
-            var best = InfrastructureFit.Best(candidates, gravity, pressure);
+            var best = InfrastructureFit.Best(candidates, gravity, pressure, temperature);
             if (best == null)
             {
                 string planet = dest.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity.IsValid
@@ -751,7 +820,7 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject(string.IsNullOrEmpty(reason) ? "out of range" : reason);
                 actions.AddRange(moves);
             }
-            actions.Add(LoadGoodsAction.Create(commanded, cmd.SourceId, cmd.DestId, lines, plotDestination: true));
+            actions.Add(LoadGoodsAction.Create(commanded, cmd.SourceId, cmd.DestId, lines, plotDestination: true, packInDropPods: cmd.PackInDropPods));
             return DispatchActions(actions, "Nothing to move.");
         }
 
@@ -770,7 +839,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject(SurfaceLaunch.BlockedReason(colony, commanded, faction.Id) ?? "out of range");
             if (RejectLines(colony, cmd.Items, aboard: false, out var lines) is { } linesBad)
                 return linesBad;
-            return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false));
+            return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false, packInDropPods: cmd.PackInDropPods));
         }
 
 
@@ -821,10 +890,23 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("the colony is gone.");
             if (RejectWarehouse(faction, colony) is { } bad)
                 return bad;
-            if (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(commanded, colony) <= 0)
-                return CommandResult.Reject(SurfaceLaunch.BlockedReason(commanded, colony, faction.Id) ?? "out of range");
             if (RejectLines(commanded, cmd.Items, aboard: true, out var lines) is { } linesBad)
                 return linesBad;
+            // Cargo drop pods 1219: packed cargo is asked for in its goods' units; the unload takes it in whole packs, and it alone (with
+            // the other drop pods) can be dropped onto a colony with no Spaceport.
+            foreach (var line in lines)
+            {
+                if (MoveGoodsPlan.TryCargo(commanded, line.ItemId, out var aboard) && aboard is PackedCargo packed)
+                {
+                    line.ItemId = packed.Contents.ID;
+                    line.Packed = true;
+                }
+            }
+            bool podsOnly = MoveGoodsPlan.AboardAreDropPods(commanded, lines, useLoaded: false);
+            if (!(podsOnly && DropPods.CanDrop(commanded, colony))
+                && (!MarketExchangeAction.InRange(commanded, colony) || SurfaceLaunch.Rate(commanded, colony) <= 0))
+                return CommandResult.Reject((podsOnly ? DropPods.WhyNot(commanded, colony, faction.Id) : null)
+                    ?? SurfaceLaunch.BlockedReason(commanded, colony, faction.Id) ?? "out of range");
             return Dispatch(UnloadGoodsAction.Create(commanded, colony.Id, lines));
         }
 
@@ -843,6 +925,7 @@ namespace Pulsar4X.Engine.Api
                 SourceEntityId = cmd.SourceId,
                 DestEntityId = cmd.DestId,
                 MoveGoodsLines = lines,
+                PackInDropPods = cmd.PackInDropPods,
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
@@ -917,6 +1000,9 @@ namespace Pulsar4X.Engine.Api
             {
                 case SetStaffTargetCommand t:
                     Pulsar4X.Colonies.Workforce.SetTarget(commanded, t.Target);
+                    return CommandResult.Ok("");
+                case SetColonyWageLevelCommand w:
+                    Pulsar4X.Colonies.Workforce.SetWageLevel(commanded, w.WageLevel);
                     return CommandResult.Ok("");
                 case ContractStaffCommand c:
                     if (!TryResolve(c.BlocColonyId, out var bloc) || !bloc.HasDataBlob<ColonyInfoDB>())
@@ -1694,9 +1780,9 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The transfer partner has no cargo storage.");
             if (transfer.Items is not { Count: > 0 })
                 return CommandResult.Reject("Nothing to transfer.");
-            // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or drop shuttles.
-            if (SurfaceLaunch.BlockedReason(commanded, partner, faction.Id) is { } blocked)
-                return CommandResult.Reject(blocked);
+            // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or shuttles that reach.
+            // Prefab drop pods 1219: unless every item going down is a drop pod (cargo drop pods 1219: packed cargo too) that can be dropped from here (checked below).
+            string? blocked = SurfaceLaunch.BlockedReason(commanded, partner, faction.Id);
 
             // Items travel as cargo-item ids; resolve each against the source's stores (this also
             // covers entity-specific cargoables like component instances, which aren't in the
@@ -1719,9 +1805,28 @@ namespace Pulsar4X.Engine.Api
                 if (cargoable == null)
                     return CommandResult.Reject($"Cargo item {cargoItemId} is not in the source's storage.");
 
+                long count = units;
+                // Cargo drop pods 1219: packed cargo is asked for in its goods' units, and moves in whole packs.
+                if (cargoable is PackedCargo held)
+                    count = (units + held.UnitsPerPack - 1) / held.UnitsPerPack;
+                else if (transfer.PackInDropPods && PackedCargo.CanPack(cargoable) && !partner.HasDataBlob<ColonyInfoDB>())
+                {
+                    long available = storage.TypeStores.TryGetValue(cargoable.CargoTypeID, out var source)
+                        && source.CurrentStoreInUnits.TryGetValue(cargoable.ID, out var there) ? there : 0;
+                    var (packs, _) = DropPodPacking.Packed(units, available, cargoable.MassPerUnit);
+                    if (packs <= 0)
+                        return CommandResult.Reject($"Too little {cargoable.Name} to pack in drop pods: a pack holds "
+                            + $"{DropPodPacking.UnitsPerPack(cargoable.MassPerUnit)}.");
+                    cargoable = PackedCargo.In(partner.GetDataBlob<CargoStorageDB>(), cargoable) ?? new PackedCargo(cargoable);
+                    count = packs;
+                }
+
                 // Negative = out of the primary (commanded) entity, per the engine's convention.
-                items.Add((cargoable, -units));
+                items.Add((cargoable, -count));
             }
+            if (blocked != null
+                && DropPods.TransferRejection(commanded, partner, items.Select(i => i.Item1).ToList(), blocked, faction.Id) is { } refused)
+                return CommandResult.Reject(refused);
 
             return CargoTransferOrder.CreateCommands(faction.Id, commanded, partner, items)
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
@@ -1963,9 +2068,15 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Nothing to geo-survey here.");
             if (RejectAlreadySurveyed(ship, surveyable) is { } done)
                 return done;
-            if (!IsAtGeoSite(ship, body))
-                return CommandResult.Reject("The ship is not at this body.");
-            return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+            if (IsAtGeoSite(ship, body))
+                return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+
+            // Not there yet: plot the trip, then the survey, as a captain's survey goal would (ServeyBodyPlanner.PlanActions).
+            if (!MovePlanner.TryBuildMoveActions(ship, body, out var actions, out var reason, ship.StarSysDateTime))
+                return CommandResult.Reject(string.IsNullOrEmpty(reason) ? "The trip to this body could not be plotted."
+                    : MoveRefusalText.Readable(reason, body.TryGetDataBlob<NameDB>(out var name) ? name.GetName(ship.FactionOwnerID) : null));
+            actions.Add(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+            return DispatchActions(actions, reason);
         }
 
         /// <summary>Null while the ship's survey tier can still raise the body's level, else the refusal.</summary>
@@ -2990,18 +3101,41 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
-            // Job solar-panels-1219: ventral mounts name solar panels of the saved component list.
-            if (save.VentralSlots != null)
+            // Job solar-mounts-layout-1219: side mounts name solar panels of the saved component list.
+            if (save.SideMountSlots != null)
             {
                 var solarSlots = new HashSet<string>(StringComparer.Ordinal);
                 for (int row = 0; row < components.Count; row++)
                     if (Pulsar4X.Ships.ShipDesignLayout.CategoryOf(components[row].design) == Pulsar4X.Ships.Layout.CoreCategory.Solar)
                         for (int n = 0; n < components[row].count; n++)
                             solarSlots.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n));
-                foreach (var slotId in save.VentralSlots)
+                foreach (var slotId in save.SideMountSlots)
                 {
                     if (slotId == null || !solarSlots.Contains(slotId))
-                        return CommandResult.Reject($"Ventral mount names slot {slotId}, which is not a solar panel of the design.");
+                        return CommandResult.Reject($"Side mount names slot {slotId}, which is not a solar panel of the design.");
+                }
+            }
+
+            // Job dorsal-ventral-sensors-1219: spine mounts name sensors and scanners of the saved component list that may stand there.
+            if (save.SpineMountSlots != null)
+            {
+                var scanData = Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo);
+                var scannerSlots = new HashSet<string>(StringComparer.Ordinal);
+                for (int row = 0; row < components.Count; row++)
+                    for (int n = 0; n < components[row].count; n++)
+                    {
+                        string id = Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n);
+                        var input = Pulsar4X.Ships.ShipDesignLayout.SlotInput(id, components[row].design, scanData);
+                        if (Pulsar4X.Ships.Layout.LayoutRules.CanMountOnSpine(input) && !Pulsar4X.Ships.Layout.LayoutRules.SpineByDefault(input))
+                            scannerSlots.Add(id);
+                    }
+                var named = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var mount in save.SpineMountSlots)
+                {
+                    if (mount?.SlotId == null || !scannerSlots.Contains(mount.SlotId))
+                        return CommandResult.Reject($"Spine mount names slot {mount?.SlotId}, which is not a sensor or scanner of the design that may mount dorsal or ventral.");
+                    if (!named.Add(mount.SlotId))
+                        return CommandResult.Reject($"Spine mount names slot {mount.SlotId} twice.");
                 }
             }
 
@@ -3063,9 +3197,16 @@ namespace Pulsar4X.Engine.Api
                     design.SupportMaterialId = save.SupportMaterialId;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
-                if (save.VentralSlots != null)
+                if (save.SideMountSlots != null)
                 {
-                    design.SetVentralSlots(save.VentralSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.SetSideMountSlots(save.SideMountSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.Recalculate(factionInfo);
+                }
+                if (save.SpineMountSlots != null)
+                {
+                    design.SetSpineMountSlots(save.SpineMountSlots.ToDictionary(m => m.SlotId,
+                            m => m.Ventral ? Pulsar4X.Ships.Layout.SpineMount.Ventral : Pulsar4X.Ships.Layout.SpineMount.Dorsal, StringComparer.Ordinal),
+                        Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
                     design.Recalculate(factionInfo);
                 }
                 if (save.LayoutPins != null)
@@ -3162,6 +3303,43 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
+        private CommandResult TranslateSaveNamingRule(Entity faction, Entity commanded, GameCommand command)
+        {
+            var save = (SaveNamingRuleCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A naming rule can only be saved by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                return CommandResult.Reject("The faction has no data store.");
+            string? pattern = string.IsNullOrWhiteSpace(save.Pattern) ? null : save.Pattern.Trim();
+            if (pattern != null && pattern.Length > 200)
+                return CommandResult.Reject("The naming rule is too long (200 characters at most).");
+
+            var rules = factionInfo.NamingRules;
+            switch (save.Scope)
+            {
+                case NamingRuleScope.ComponentDefault:
+                    rules.ComponentRule = pattern ?? Pulsar4X.Naming.NamingRules.DefaultComponentRule;
+                    break;
+                case NamingRuleScope.Ship:
+                    rules.ShipRule = pattern ?? Pulsar4X.Naming.NamingRules.DefaultShipRule;
+                    break;
+                case NamingRuleScope.ComponentTemplate:
+                    if (string.IsNullOrWhiteSpace(save.TemplateId))
+                        return CommandResult.Reject("A template's naming rule needs the template id.");
+                    if (!factionInfo.Data.ComponentTemplates.ContainsKey(save.TemplateId)
+                        && !factionInfo.Data.LockedComponentTemplates.ContainsKey(save.TemplateId))
+                        return CommandResult.Reject($"Component template {save.TemplateId} not found.");
+                    if (pattern == null)
+                        rules.TemplateRules.Remove(save.TemplateId);
+                    else
+                        rules.TemplateRules[save.TemplateId] = pattern;
+                    break;
+                default:
+                    return CommandResult.Reject($"Unknown naming rule scope {save.Scope}.");
+            }
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
         private CommandResult TranslateSetShipDesignObsolete(Entity faction, Entity commanded, GameCommand command)
         {
             var obsolete = (SetShipDesignObsoleteCommand)command;
@@ -3185,6 +3363,52 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // ----- sensors: emission control and pointing (docs/plans/sensor-rework.md, steps 4 and 5) -----
+
+        private CommandResult TranslateSetEmcon(Entity faction, Entity commanded, GameCommand command)
+        {
+            var emcon = (SetEmconCommand)command;
+            if (!commanded.HasDataBlob<Pulsar4X.Fleets.FleetDB>() && !commanded.HasDataBlob<ShipInfoDB>() && !commanded.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("Emission control is set on a ship, a colony or a fleet.");
+            int set = Pulsar4X.Sensors.Emcon.Set(commanded, (Pulsar4X.Sensors.EmconLevel)emcon.Level);
+            if (set == 0)
+                return CommandResult.Reject("The fleet has no ships.");
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetSensorPointing(Entity faction, Entity commanded, GameCommand command)
+        {
+            var point = (SetSensorPointingCommand)command;
+            if (!commanded.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var ability))
+                return CommandResult.Reject("No sensors.");
+            if (point.Pointing == SensorPointingSetting.Lock
+                && (commanded.Manager == null || !commanded.Manager.GetSensorContacts(faction.Id).SensorContactExists(point.LockTargetId)))
+                return CommandResult.Reject("A sensor can only be locked on a contact your faction holds.");
+            var axis = new Pulsar4X.Orbital.Vector3(point.AxisX, point.AxisY, point.AxisZ);
+            if (point.Pointing == SensorPointingSetting.Sector && axis.Length() <= 0)
+                return CommandResult.Reject("A sector needs a direction.");
+            int changed = 0;
+            for (int i = 0; i < ability.InstanceStates.Count && i < ability.InstanceAtributes.Count; i++)
+            {
+                var state = ability.InstanceStates[i];
+                if (!ability.InstanceAtributes[i].IsActive)
+                    continue;
+                if (point.ComponentInstanceId.Length > 0 && state.ComponentInstance.UniqueID != point.ComponentInstanceId)
+                    continue;
+                state.Pointing = (Pulsar4X.Sensors.SensorPointing)point.Pointing;
+                state.LockTargetId = point.Pointing == SensorPointingSetting.Lock ? point.LockTargetId : -1;
+                if (point.Pointing == SensorPointingSetting.Sector)
+                {
+                    state.SectorAxis = axis;
+                    state.SectorHalfAngle_rad = Math.Clamp(point.HalfAngleDeg, 0.01, 179) * Math.PI / 180;
+                }
+                changed++;
+            }
+            if (changed == 0)
+                return CommandResult.Reject("No active sensor to point.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -3550,11 +3774,15 @@ namespace Pulsar4X.Engine.Api
                 reason = "That colony was not found.";
                 return false;
             }
-            if (!colony.HasDataBlob<ColonyInfoDB>()
-                || colony.FactionOwnerID != ship.FactionOwnerID
-                || !LocalConstructionProcessor.InTransferRange(ship, colony))
+            if (!colony.HasDataBlob<ColonyInfoDB>() || colony.FactionOwnerID != ship.FactionOwnerID)
             {
                 reason = "That colony is out of transfer range.";
+                return false;
+            }
+            // Construction bay seeding 1219: the bay's team shuttles down and back up (cargo-transfer rules both ways).
+            if (LocalConstructionProcessor.MountBlockedReason(ship, colony, ship.FactionOwnerID) is { } blocked)
+            {
+                reason = blocked;
                 return false;
             }
             reason = "";

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Pulsar4X.Engine;
+using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
 
 namespace GameEngine.Engine.Orders;
@@ -24,10 +25,13 @@ public static class GoalWeighting
             ctx[GoalType.RefuelAt] = refuelMul;
 
         // Drive DontRunOutOfFuel is represented by the RefuelAt context score, not a separate plan.
-        // MakeProfit and HelpOwn are the same kind of push onto Trade and Freighter.
+        // MakeProfit and HelpOwn are the same kind of push onto Trade and Freighter (and Passengers).
         float greed = agent?.Greed ?? 1f;
         ctx[GoalType.Trade] = GoalsDB.BaseWeights[GoalType.MakeProfit] * greed;
         ctx[GoalType.Freighter] = GoalsDB.BaseWeights[GoalType.HelpOwn];
+        // Fares are profit too. A liner (berths and no other hold) can do nothing else, so it takes the full push; a cargo ship
+        // with a few berths keeps hauling and trading first.
+        ctx[GoalType.Passengers] = GoalsDB.BaseWeights[GoalType.MakeProfit] * greed * (PassengerPlan.CarriesFreight(unit) ? 0.5f : 1f);
 
         return ctx;
     }
@@ -96,7 +100,7 @@ public static class GoalWeighting
             => 1f * agent.Caution,
         GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ServeyBodies or GoalType.ScanAnomalies
             => 1f * agent.Curiosity,
-        GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter
+        GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter or GoalType.Passengers
             => 1f * agent.Greed,
         GoalType.Attack or GoalType.Patrol or GoalType.Scout
             => 1f * agent.Aggression,

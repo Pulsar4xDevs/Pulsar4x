@@ -190,11 +190,11 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-shuttlebay-light-2",
-      "Name": "Shuttlebay 2 Light",
+      "UniqueId": "default-design-shuttlebay-light-1",
+      "Name": "Shuttlebay 1 Light",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
-        { "Key": "Shuttle Count", "Value": 2 },
+        { "Key": "Shuttle Count", "Value": 1 },
         { "Key": "Shuttle Class", "Value": 1 }
       ]
     }
@@ -344,7 +344,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-logistics-office-trade",
-      "Name": "Trade Logistics Office",
+      "Name": "Prefab Trade Logistics Office",
       "TemplateId": "logistics-office",
       "Properties": [
         { "Key": "Logistic Capacity", "Value": 5 }
@@ -651,7 +651,9 @@
         { "Key": "Min Gravity", "Value": 8.829 },
         { "Key": "Max Gravity", "Value": 10.791 },
         { "Key": "Min Pressure", "Value": 0.9 },
-        { "Key": "Max Pressure", "Value": 1.1 }
+        { "Key": "Max Pressure", "Value": 1.1 },
+        { "Key": "Min Temperature", "Value": -20 },
+        { "Key": "Max Temperature", "Value": 50 }
       ]
     }
   },
@@ -665,7 +667,9 @@
         { "Key": "Min Gravity", "Value": 3.0 },
         { "Key": "Max Gravity", "Value": 4.9 },
         { "Key": "Min Pressure", "Value": 0.85 },
-        { "Key": "Max Pressure", "Value": 1.05 }
+        { "Key": "Max Pressure", "Value": 1.05 },
+        { "Key": "Min Temperature", "Value": -90 },
+        { "Key": "Max Temperature", "Value": -20 }
       ]
     }
   },
@@ -679,7 +683,9 @@
         { "Key": "Min Gravity", "Value": 1.4 },
         { "Key": "Max Gravity", "Value": 1.8 },
         { "Key": "Min Pressure", "Value": 0 },
-        { "Key": "Max Pressure", "Value": 0.2 }
+        { "Key": "Max Pressure", "Value": 0.2 },
+        { "Key": "Min Temperature", "Value": -20 },
+        { "Key": "Max Temperature", "Value": 50 }
       ]
     }
   },
@@ -693,7 +699,9 @@
         { "Key": "Min Gravity", "Value": 0.1 },
         { "Key": "Max Gravity", "Value": 0.5 },
         { "Key": "Min Pressure", "Value": 0 },
-        { "Key": "Max Pressure", "Value": 0.2 }
+        { "Key": "Max Pressure", "Value": 0.2 },
+        { "Key": "Min Temperature", "Value": -140 },
+        { "Key": "Max Temperature", "Value": -70 }
       ]
     }
   },
@@ -707,7 +715,9 @@
         { "Key": "Min Gravity", "Value": 9.6 },
         { "Key": "Max Gravity", "Value": 10.0 },
         { "Key": "Min Pressure", "Value": 0.9 },
-        { "Key": "Max Pressure", "Value": 1.1 }
+        { "Key": "Max Pressure", "Value": 1.1 },
+        { "Key": "Min Temperature", "Value": -20 },
+        { "Key": "Max Temperature", "Value": 50 }
       ]
     }
   },
@@ -808,20 +818,24 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-ship-construction",
-      "Name": "Construction Bay",
-      "TemplateId": "ship-construction",
+      "UniqueId": "default-design-prefab-power-solar",
+      "Name": "Prefab Solar Power 100 kW",
+      "TemplateId": "prefab-power",
       "Properties": [
-        { "Key": "Size", "Value": 1 }
+        { "Key": "Power Source", "Value": "Fold-out solar panels" },
+        { "Key": "Power Output", "Value": 100 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-launch-complex",
-      "Name": "Launch Complex",
-      "TemplateId": "launch-complex"
+      "UniqueId": "default-design-ship-construction",
+      "Name": "Construction Bay",
+      "TemplateId": "ship-construction",
+      "Properties": [
+        { "Key": "Size", "Value": 1 }
+      ]
     }
   },
   {
@@ -1209,7 +1223,7 @@
     "Payload": {
       "UniqueId": "default-design-farm-small",
       "Name": "Prefab Farm",
-      "TemplateId": "farm-site",
+      "TemplateId": "farm",
       "Properties": [
         { "Key": "Size", "Value": 2500 }
       ]

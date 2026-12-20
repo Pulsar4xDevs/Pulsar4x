@@ -31,9 +31,10 @@ public enum TutorialState
 }
 
 /// <summary>
-/// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> is checked by the engine;
-/// <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the client,
-/// which then sends <see cref="AdvanceTutorialCommand"/> for that step.
+/// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> and the triggers marked so are checked
+/// by the engine; <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the
+/// client, which then sends <see cref="AdvanceTutorialCommand"/> for that step. A step whose engine-checked trigger is already
+/// met when its turn comes is passed over without a message.
 /// </summary>
 public enum TutorialTrigger
 {
@@ -46,7 +47,10 @@ public enum TutorialTrigger
     CameraPinned,
     /// <summary>The player clicked one of the step's final highlighted targets (<see cref="CommsSnapshot.TutorialTargets"/>).</summary>
     TargetClicked,
-    /// <summary>The tutorial ship (or its fleet) has a geo-survey order on the home planet's moon. Checked by the engine.</summary>
+    /// <summary>
+    /// The tutorial ship (or its fleet) has a geo-survey order on the home planet's moon: a captain's survey goal, or a plotted
+    /// survey on an empty-chair ship. Checked by the engine.
+    /// </summary>
     SurveyOrdered,
     /// <summary>The home colony has a job for the tutorial facility (Passive Sensor S50). Checked by the engine.</summary>
     JobQueued,
@@ -56,6 +60,22 @@ public enum TutorialTrigger
     MakeTargetSet,
     /// <summary>The home colony's market seat is filled. Checked by the engine.</summary>
     MarketHeadSeated,
+    /// <summary>The faction has the first survey level of the home planet's moon (enough to found a colony). Checked by the engine.</summary>
+    SurveyFinished,
+    /// <summary>The tutorial ship has a captain. Checked by the engine.</summary>
+    CaptainSeated,
+    /// <summary>The faction has a colony on the home planet's moon. Checked by the engine.</summary>
+    ColonyFounded,
+    /// <summary>One of the faction's ships has a Refuel order at the home colony. Checked by the engine.</summary>
+    RefuelOrdered,
+    /// <summary>The faction has a ship design with a cargo hold or a shuttle bay. Checked by the engine.</summary>
+    CargoDesignSaved,
+    /// <summary>One of the faction's ships has a cargo hold or a shuttle bay: a new one built, or a refit finished. Checked by the engine.</summary>
+    CargoShipReady,
+    /// <summary>The home colony has a job for a Prefab Warehouse, the stock design or one the player made. Checked by the engine.</summary>
+    PrefabQueued,
+    /// <summary>The faction has a Prefab Warehouse design of its own, besides the stock one. Checked by the engine.</summary>
+    ColonyDesignSaved,
 }
 
 /// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>

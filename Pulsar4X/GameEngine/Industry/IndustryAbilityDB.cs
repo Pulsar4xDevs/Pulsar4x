@@ -9,7 +9,7 @@ namespace Pulsar4X.Industry
 {
     public class IndustryAbilityDB : BaseDataBlob, IAbilityDescription
     {
-        /// <summary>A finished hull waiting on a shipyard line. The launch pad is what puts it in orbit.</summary>
+        /// <summary>A finished hull waiting on a shipyard line. A Spaceport launch pad is what puts it in orbit.</summary>
         public class YardHull
         {
             public string DesignId = "";
@@ -32,6 +32,18 @@ namespace Pulsar4X.Industry
 
         public Dictionary<string, ProductionLine> ProductionLines { get; } = new ();
 
+        /// <summary>Calendar month (first day) that <see cref="OutputThisMonth"/> counts. Null before anything was made.</summary>
+        [JsonProperty]
+        public System.DateTime? OutputMonth { get; internal set; }
+
+        /// <summary>Units finished per item id (design or good id) in <see cref="OutputMonth"/>. See <see cref="ProductionOutput"/>.</summary>
+        [JsonProperty]
+        public Dictionary<string, long> OutputThisMonth { get; internal set; } = new ();
+
+        /// <summary>Units finished per item id in the month before <see cref="OutputMonth"/>.</summary>
+        [JsonProperty]
+        public Dictionary<string, long> OutputLastMonth { get; internal set; } = new ();
+
         [JsonConstructor]
         private IndustryAbilityDB()
         {
@@ -49,6 +61,9 @@ namespace Pulsar4X.Industry
         public IndustryAbilityDB(IndustryAbilityDB db)
         {
             ProductionLines = new Dictionary<string, ProductionLine>(db.ProductionLines);
+            OutputMonth = db.OutputMonth;
+            OutputThisMonth = new Dictionary<string, long>(db.OutputThisMonth);
+            OutputLastMonth = new Dictionary<string, long>(db.OutputLastMonth);
         }
 
         public override object Clone()

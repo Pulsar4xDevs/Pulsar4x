@@ -39,8 +39,18 @@ namespace Pulsar4X.Client
         ColonyLayoutCamera _camera;
         ColonyLayoutCamera _sideCamera;
 
+        // Prefab drop pods 1219: the newest drop-pod landing seen per colony, and the salvo being shown.
+        readonly System.Collections.Generic.Dictionary<int, int> _seenLanding = new();
+        DropPodLandingAnimation? _drop;
+        int _dropColonyId = -1;
+        string _dropCaption = "";
+
+        /// <summary>How long ago (game time) a landing may be and still play when the colony is first shown.</summary>
+        static readonly TimeSpan RecentLanding = TimeSpan.FromHours(6);
+
         /// <param name="view3D">The host's 3D view of the site; null: no 3D button.</param>
-        public void Display(int colonyId, ColonyLayoutView view, IColonySite3DView? view3D)
+        /// <param name="landings">Prefab drop pods 1219: the colony's recent drop-pod landings; a new one plays in the side view.</param>
+        public void Display(int colonyId, ColonyLayoutView view, IColonySite3DView? view3D, DropPodLandingsView? landings = null)
         {
             if (colonyId != _colonyId)
             {
@@ -48,10 +58,20 @@ namespace Pulsar4X.Client
                 _fit = true;
                 _fitSide = true;
             }
+            UpdateDropPods(colonyId, landings);
+            bool dropping = _drop != null && _dropColonyId == colonyId && _drop.Running(ImGui.GetTime());
             int installed = view.Lots.Sum(l => l.Count);
-            if (view.Lots.Count == 0)
+            if (view.Lots.Count == 0 && !dropping)
             {
                 ImGui.TextColored(Styles.DescriptiveColor, "No installations.");
+                ReplayButton(colonyId, landings, sameLine: true);
+                return;
+            }
+            if (view.Lots.Count == 0)
+            {
+                // A bare colony with drop pods coming down: the empty ground, side on.
+                ImGui.TextColored(DropPodCaptionColour, _dropCaption);
+                DisplaySide(view, EmptySide);
                 return;
             }
             if (ImGui.RadioButton("Plan", !_side && !_show3D))
@@ -89,8 +109,11 @@ namespace Pulsar4X.Client
                 else
                     _fit = true;
             }
+            ReplayButton(colonyId, landings, sameLine: true);
             ImGui.SameLine();
             ImGui.TextColored(Styles.DescriptiveColor, "(wheel: zoom, drag: pan, hover: details)");
+            if (_side && dropping)
+                ImGui.TextColored(DropPodCaptionColour, _dropCaption);
             if (_side)
             {
                 DisplaySide(view, view.Side!);
@@ -153,9 +176,10 @@ namespace Pulsar4X.Client
             bool hovered = ImGui.IsItemHovered();
             float cx = origin.X + size.X / 2, cy = origin.Y + size.Y / 2;
 
+            bool dropping = _drop != null && _dropColonyId == _colonyId && _drop.Running(ImGui.GetTime());
             if (_fitSide)
             {
-                _sideCamera = ColonyLayoutMath.FitSide(side, size.X, size.Y);
+                _sideCamera = dropping ? FitSideWithDrop(side, _drop!, size.X, size.Y) : ColonyLayoutMath.FitSide(side, size.X, size.Y);
                 _fitSide = false;
             }
             var io = ImGui.GetIO();
@@ -188,6 +212,13 @@ namespace Pulsar4X.Client
                     DrawSideLot(draw, view.Lots[lot.Lot], lot, origin, size, cx, cy);
             }
 
+            if (dropping)
+            {
+                // The salvo comes down beside the street, east of it, from the top of the view.
+                double topM = _sideCamera.ToWorld(0, origin.Y, cx, cy).Y;
+                _drop!.Draw(draw, _sideCamera, cx, cy, DropZoneX(side, _drop), Math.Max(topM, 10), ImGui.GetTime());
+            }
+
             ScaleBar(draw, origin, size, _sideCamera, "looking north, up ^");
             draw.PopClipRect();
 
@@ -197,6 +228,79 @@ namespace Pulsar4X.Client
                 if (ColonyLayoutMath.HitTestSide(view, wx, wy) is { } hit)
                     ImGui.SetTooltip(ColonyLayoutMath.Tooltip(hit));
             }
+        }
+
+        static readonly Vector4 DropPodCaptionColour = new(1.0f, 0.62f, 0.25f, 1f);
+
+        /// <summary>The ground of a colony with nothing on it yet, side on: 120 m of regolith on bedrock.</summary>
+        static readonly ColonySideView EmptySide = new(120, 20, 0, 2, 20, Array.Empty<ColonySideLotView>());
+
+        /// <summary>Dev autotest: replays the newest drop-pod landing of the colony shown next frame.</summary>
+        public static bool AutotestReplay;
+
+        /// <summary>Where the salvo's landing zone is centred: on the empty ground of a bare colony, else just east of the street.</summary>
+        static double DropZoneX(ColonySideView side, DropPodLandingAnimation drop)
+            => side.Lots.Count == 0 ? 0 : side.LengthM / 2 + DropPodLandingAnimation.PodWidthM * 4 + drop.ZoneWidthM / 2;
+
+        /// <summary>The side camera fitted to the street, its landing zone and some sky for the pods to come down through.</summary>
+        static ColonyLayoutCamera FitSideWithDrop(ColonySideView side, DropPodLandingAnimation drop, double canvasW, double canvasH)
+        {
+            double zone = DropZoneX(side, drop);
+            double minX = Math.Min(-side.LengthM / 2, zone - drop.ZoneWidthM / 2 - 6);
+            double maxX = Math.Max(side.LengthM / 2, zone + drop.ZoneWidthM / 2 + 6);
+            double top = Math.Max(side.TopM, 12) * 2.2, bottom = Math.Min(side.GroundDepthM, 15);
+            double w = Math.Max(maxX - minX, 1), h = Math.Max(top + bottom, 1);
+            double ppm = ColonyLayoutMath.FitFraction * Math.Min(Math.Max(canvasW, 1) / w, Math.Max(canvasH, 1) / h);
+            return new ColonyLayoutCamera((minX + maxX) / 2, (top - bottom) / 2, ppm);
+        }
+
+        /// <summary>Starts the salvo of every landing on <paramref name="colonyId"/> not seen yet (on a first look, those of the last few game hours).</summary>
+        void UpdateDropPods(int colonyId, DropPodLandingsView? landings)
+        {
+            if (landings == null || landings.Landings.Count == 0)
+                return;
+            int newest = landings.Landings.Max(l => l.Seq);
+            if (AutotestReplay)
+            {
+                AutotestReplay = false;
+                _seenLanding[colonyId] = newest - 1;
+            }
+            if (!_seenLanding.TryGetValue(colonyId, out int seen))
+                seen = landings.Landings.Where(l => landings.Now - l.At <= RecentLanding).Select(l => l.Seq - 1).DefaultIfEmpty(newest).Min();
+            var fresh = landings.Landings.Where(l => l.Seq > seen).ToList();
+            _seenLanding[colonyId] = Math.Max(seen, newest);
+            if (fresh.Count > 0)
+                StartDrop(colonyId, fresh);
+        }
+
+        void StartDrop(int colonyId, System.Collections.Generic.IReadOnlyList<DropPodLandingView> fresh)
+        {
+            var last = fresh[^1];
+            var names = fresh.Select(l => l.People ? l.Name + " colonists" : l.Name).Distinct().ToList();
+            string title = names.Count == 1 ? names[0] : string.Join(", ", names);
+            long units = fresh.Sum(l => l.Units);
+            int pods = (int)Math.Min(int.MaxValue, fresh.Sum(l => (long)l.Pods));
+            bool deployed = fresh.Any(l => l.Deployed);
+            _drop = new DropPodLandingAnimation(title, pods, last.Atmosphere, deployed, ImGui.GetTime());
+            _dropColonyId = colonyId;
+            _dropCaption = DropPodLandingAnimation.Caption(title, units, pods, last.Atmosphere,
+                    deployed, packed: fresh.Any(l => !l.Deployed && !l.People && !l.Cargo), people: fresh.Any(l => l.People),
+                    cargo: fresh.Any(l => l.Cargo))
+                + (pods > DropPodLandingAnimation.MaxDrawn ? $" (showing {DropPodLandingAnimation.MaxDrawn})" : "");
+            (_side, _show3D, _fitSide) = (true, false, true);
+        }
+
+        /// <summary>A small button that plays the colony's newest drop-pod landing again.</summary>
+        void ReplayButton(int colonyId, DropPodLandingsView? landings, bool sameLine)
+        {
+            if (landings == null || landings.Landings.Count == 0)
+                return;
+            if (sameLine)
+                ImGui.SameLine();
+            if (ImGui.SmallButton("Replay drop pods"))
+                StartDrop(colonyId, new[] { landings.Landings.OrderBy(l => l.Seq).Last() });
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Play the last drop pod landing on this colony again, side on.");
         }
 
         void DrawSideLot(ImDrawListPtr draw, ColonyLotView lot, ColonySideLotView side, Vector2 origin, Vector2 size, float cx, float cy)

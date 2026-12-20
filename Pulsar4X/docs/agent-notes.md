@@ -94,6 +94,18 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Manoeuvre burns do not count for sensors or the hit replay
+
+2026-12-20, job zoomed-shuttles-plumes. `EngineThrottle.Of` reads only NewtonMoveDB and low-thrust spirals. A player manoeuvre (SoiTransferAction, CirculariseAction, ChangeOrbitalAltitudeAction, MatchOrbitAction, NewtonSimpleAction) burns on NewtonSimpleMoveDB, so `SensorTools.DriveLoad` shows the ship dark in the plume band during the burn, and `DamageService`/`DamageSim3DTestHit` draw no plume in a hit replay. The map plume now uses `EngineThrottle.Burning(NewtonSimpleMoveDB, now)` through `NewtonSimpleMoveView`. Adding that to `Of` is one line, but it changes sensor detection, so it waits for a decision.
+
+### DamageSim3D does not hit a small outer part's solids
+
+2026-12-20, job mount-roll-thirds-1220. A throwaway test fired a 0.5 kg slug at 15 km/s at the Surveyor's passive sensor: from straight above with the sensor mounted dorsal (its solids' axis +Z), the same scene with that axis laid flat, and the sensor at its usual bow mount hit from the fore and from above. DamageSim3D completed every time with no NaN, but never damaged the sensor; the slug went on into the hull (crew quarters). With the sensor's `Solid` set to null (its box only) the same hit destroyed it. So the plugin seems to miss small outer solids whatever their axis. Not changed here; a question for the DamageSim3D repo. Do not hand-edit `lib/DamageSim3D`.
+
+### ComponentShapeTests.ZoneMassesMatchResourceCostForEveryTemplate fails at DevBranch 1052075c3
+
+2026-12-20, job mount-roll-thirds-1220. "prefab-power shape leaves resources unclaimed: silicon". It fails on the branch point as well, so it is not this job's. Not changed.
+
 ### A thin missile skin hardly slows a fragment in DamageSim3D
 
 2026-12-17, job fixes-1217. `MissileDamageBodyTests.DamageSim3D_ResolvesAHitOnAMissile_AndASkinStopsALightFragment` fired 10 g at 1 km/s on the Dart's nose and expected 5 mm of steel skin to stop it. With the vendored DamageSim3D, 5 mm barely changes the damage behind it (even a 1 g fragment goes through almost unslowed); 15 mm still lets it through and 20 mm stops it. The scene's bow plate is in place (x = hull end, outward normal +X) and the cell hint makes no difference. The test now uses 20 mm. Whether a few mm of plate on a small body should do more is a question for the DamageSim3D repo; do not hand-edit `lib/DamageSim3D`.
@@ -417,3 +429,84 @@ settings during autotests, would fix it.
 `MissingInputsPin` (and through it `MissingInputsPanel`). Both remain, with their tests (`MissingInputsPinTests`,
 `IndustryChainingTests` uses `MissingInputsPin.StockText`). The Production window shows a waiting job's shortfall and fix
 itself (docs/design/ui-production-window.md). Delete them and their tests, or reuse them, when someone decides.
+
+### Shuttlebays' own volume no longer matches their design volume
+
+2026-12-19, job solar-mounts-layout-1219. `ComponentShapeTests.EveryPlacedPart_HoldsItsDesignVolume` fails on the warp-tech shuttlebays: `ShipDesignLayout.OwnVolumeOf` gives 109.1 m³ for Shuttlebay 2 Light (design 160.6), 946.3 for Shuttlebay 4 Standard (995.9), 1383.1 for Shuttlebay 6 Standard (1486.4). It depends only on the part and its shape, not the layout, so it came in with the shuttlebay shape work (spaceport-shuttlebay-1219 step 1), not with the solar mounts. Not changed: the bay's shape is that job's.
+Still failing after job single-shuttlebay-1219 made the smallest stock bay Shuttlebay 1 Light (`default-design-shuttlebay-light-1`): own volume 63.0 m³, design 87.8.
+
+### Armour plates and the scene's armour blocks disagree over a bay door
+
+2026-12-19, job solar-mounts-layout-1219. `ArmorBreachProjectionTests.PlateIdsMatchTheScene_AndDestroyedExternalPartsDropOutOfTheView` fails on the MCRN Raptor (ExpanseFlashpoint) at the base commit 968606c92 too: `ShipSceneBuilder.AddArmor` leaves a bay door's stretch out of a slanted edge and cuts the rest into pieces (`BayDoorSpans.Stretches`), but `ShipArmorBreaches.Plates` cuts the whole edge, so plate `armor.N.0`'s midpoint is not inside the block of the same id. Breach damage on such a plate lands on the wrong stretch. Not changed: it is the bay-doors work's, not this job's.
+
+### Tests already failing at DevBranch 886a6b552
+
+2026-12-19, job construction-bay-seeding-1219. These fail at the base commit 886a6b552 too, so they predate this job. `ComponentUpgradeBetterTests.EveryBasemodDisplayStatTheTableKnows_DeclaresTheSameBetter`: salvage-module "Salvage Rate" declares Better Higher, but the table has it unset. `ComponentVolumeNormalizationTests.EveryShipAndMissileTemplate_HasABelievableDensity_AtItsDefaults`: salvage-module is 1.2 kg/m³ (2400 kg in 2000 m³). `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook`: 52173, expected 52176. `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin`: demand 9637 kW, expected 9200 to 9600. `NpcLabsIndustryTests.ACharter_StartsWithASmallConstructionSite_ALab_AndTheFacilityItsOutputNeeds("food", "default-design-farm-site")`: line 82, "one lab entity, owned by the company", expected 1 but there are 2. `ShipRefitTests.ColonyShipDiff_MountsTheBayWhenItIsInCargo`: line 266, expected an empty list but it has 4 items. Not looked into further.
+
+### More tests failing at DevBranch 62a4fdac6, outside the prefab audit
+
+2026-12-19, job prefab-audit-1219. These failed in the focused run and do not touch the prefab data that job changed. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions`: Cargo Courier (9, 14, 2), expected (8, 14, 2); early-tech Starship (8, 8, 2), expected (7, 7, 2). `EarlyTechStartTests.WarpTechStart_WarpShipsHaveAJumpDrive_AndEarlyTechShipsHaveNone`: "Serial Peacemaker: the hull is too heavy for its jump drive". `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany`: company Earth CrewReq 5569 / 5525, expected 6110 / 6100 (that colony has no farm). Probably the hull moulding commit; not looked into. `WarpTechPowerSizingTests` (now 9612 kW) and the NpcLabs food case are still failing, as noted above.
+
+### Daily and hourly hotloops do a tenth of their work in a system nobody watches
+
+2026-12-19, job cargo-transfer-rate-1219. Only the focused system is Foreground (`EngineGameServer.SetSystemFocus`); every other system with faction entities is Background, where `ManagerSubPulse.ProcessToNextInterupt` schedules a non-`IFullRateHotloopProcessor` every 10 × `RunFrequency`. These processors do one fixed run's worth per pass, not the time since their last pass, so in an unfocused system they work at a tenth of their rate: research, mining, industry, local construction (`PointsPerDay`), population (`TickDays`), salvage (`SalvageOps.Work(…, RunFrequency.TotalDays)`), wreck decay (`Decay(…, RunFrequency.TotalDays)`), ground survey, JP survey (hourly), colony power, colony needs, workforce, crew market. `PlaythroughRunner.Prepare` already says so ("every 10 days with no catch-up") and focuses the home system to dodge it. Cargo transfers had the same fault and now pay each transfer for the time since its own last pass (`CargoTransferDB.PaidUpTo`); the same per-pass elapsed time would fix these, but a daily processor doing ten days at once changes queue and event timing, so ask Jon before changing it. `deltaSeconds` itself must stay the sub-step span: the orbit, Newton, warp, low-thrust and action-queue processors read it as "move to `StarSysDateTime + deltaSeconds`".
+
+### SaveRoundTripTests.EarthColony_RoundTripsTheSavedGame already fails at cad5842e9
+
+2026-12-19, job cargo-transfer-rate-1219. Line 33: `StockRules.QueueTowardMin(colony)` returns 0 after `StockRules.Set(colony, "stainless-steel", 1_000_000, null)`, so the test stops before any save. Same failure with the base engine files (checked by reverting the cargo transfer change). Not looked into.
+
+### Armour standoff does not reach the design's armour mass or cost
+
+2026-12-19, job armour-standoff-1219. The new `ArmorStandoffM` layout rule moves the armour skin out in the plan, the 3D loft and the damage scene, so the scene's armour blocks and skin area grow. The design's own armour mass and cost come from `ShipDesign.GetArmorMass`, which reads the legacy `EntityDamageProfileDB.ArmorVertex` outline and ignores the layout, so neither changes with the standoff (nor with hull moulding). Making the design mass follow the layout skin would change every stock ship's mass, so ask Jon before doing it. Also: the lateral moulding pass (`ShipSceneBuilder.Mould`) adds about 10–20 ms to each scene build; the designer only rebuilds on a layout or armour change, but `DamageService` and wrecks build too. Cheaper ray marching would help if that shows up.
+
+### GeoSurvey_EmptyChair_NotAtBody_IsRejected expects a rejection the translator no longer gives
+
+2026-12-20, job sensor-rework-1220. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` (line 663) asserts that an empty-chair surveyor away from Mars is refused with "not at". Since commit 0afcb47c6 ("Captainless geo survey: an empty-chair ship plots the trip…"), `CommandTranslator.PlotGeoSurvey` plots the trip and then the survey, so the command is accepted. The test predates that change; the sensor rework does not touch this path. Either the test should assert the plotted trip (as the at-body test does), or the behaviour should change back. Ask Jon which.
+
+### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails before any save
+
+2026-12-20, job soi-planup-periapsis. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` fails at DevBranch 74b0c3914 with or without the PlanUp change: "Mars e 0 peri 3.73758E+06 no action log [… Departure burn, 2.74 Km/s. | Capture burn, 2.13 Km/s. | Arrived at Mars.] day 681". The ship arrives and the transfer action is gone, so the loop's `action == null` check fails (line 115). No save point is reached first, which suggests the ship never shows the `Cruise` phase under a non-Earth, non-Mars parent that the test waits for. Not looked into further.
+
+### Large prefabs run past their 12-pod limit
+
+Found 2026-12-20, job prefab-minimums. `DropPodAtb.PodsFor` clamps to `MaxPods` (12), so a prefab over 9,000 kg drops in 12 pods whatever it weighs. Over the limit at the top of their sliders: Prefab RoboMiner from Size 12 (800 kg a Size; Size 5000 is 4,000 t), Prefab Power Generator (solar) from about 430 kW (2000 kW is 44 t), Prefab Construction Office (solar) from Level 3. Either cap those sliders, or let a heavy unit need more pods or refuse drop pods (a design choice; not changed).
+
+### The site Warehouse is lighter per m3 than the Prefab Warehouse
+
+Found 2026-12-20, job prefab-minimums. `warehouse-site` (storage.json) weighs `Size Efficiency * 4`, 0.04 kg per m3 of storage (1,000,000 m3 is 40 t; `docs/design/balance.md` says 1.5 %, 15 t), while the Prefab Warehouse is now 200 kg plus 2 kg per m3. The site twin should be the heavier build per m3 (industry-overview.md). Not changed: it is a balance choice for the site store.
+
+### The Prefab Warehouse's volume is its deployed size, not its packed crate
+
+Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 packed; `warehouse-facility` is `Storage Volume + Size Efficiency` (the stock 500 m3 store takes 505 m3 of hold). The colony footprint (`FacilityFootprints.Of`) and ground-strike size also read `VolumePerUnit`, so a packed volume would shrink the warehouse building on the colony map. Left as it is; needs a choice (a separate packed volume, or accept the smaller footprint).
+
+### MapOutlineSnapshotTests: ships of one design no longer share the parts array
+
+2026-12-20, job ship-burn-orientation-rcs. `MapOutlineSnapshotTests.ShipsCarryTheirHullOutline_AndMissilesTheirBodySize` fails at line 69 ("ships of one design share the parts array"): two ships with the same hull outline get different `ShipView.ExternalParts` instances. The burn-orientation job does not touch `ShipView` or its parts; likely from the ring-panel/mount commits (d1a07eefb, ac7546e76) giving parts per ship. Not looked into: either the parts cache should key per design again, or the test should allow per-ship parts.
+
+### AddRemoveCargoByMass multiplies by the unit mass
+
+2026-12-20, job fix-zero-storage-rows. `CargoMath.AddRemoveCargoByMass` works out the units as `cargoItem.MassPerUnit * mass` rather than `mass / cargoItem.MassPerUnit`, so for any item whose MassPerUnit is not 1 it adds or removes the wrong number of units (every fuel burn goes through it via `CargoTransferProcessor.AddRemoveCargoMass`). It is right only for 1 kg units. Fixing it changes fuel and start-cargo amounts, so it waits for a decision.
+
+### Passengers draw life support: the Warp Tech Freighter cannot carry a full load, and the designer does not count them
+
+2026-12-20, job rebalance-passenger-quarters. Passengers in a ship's passenger store now book 1 kW each x the life-support factor into the must-run demand (`ShipCrew.RefreshLifeSupport`, `ShipCrew.PassengersAboard`). The warp-tech-start Freighter (`default-ship-design-freighter`) has a 49 kW reactor for about 25 crew; with its Passenger Quarters 100 full it needs about 125 kW, so life support fails and `WarpMath.PriceCruise` has no output left for the bubble. The ship designer's life-support row and `WarpMath.DesignWarpWarnings` count crew capacity only (`ShipDesignWindow` `_lifeSupportCapacity = crewTotals.PeopleCapacity`), so a design shows no warning. Needs a choice: a bigger Freighter plant, fewer berths on it, and/or passenger berths in the designer's life-support total.
+
+### A ship with no shuttlebay shows no Spaceport shuttles
+
+2026-12-20, job fix-spaceport-shuttle-travel. `CargoShuttles.ViewOf` (GameEngine/Storage/CargoShuttles.cs) returns null unless the ship itself has a `CargoTransferAtb` bay, so a ship with no shuttlebay that a colony Spaceport loads or refuels gets no `CargoShuttleView` and the map draws none of the Spaceport's visiting shuttles. Showing them would mean a view for any ship in a transfer with a colony (behaviour choice); left as it is.
+
+### Spaceport shuttles aim at the planet orthographically under the tilted perspective view
+
+2026-12-20, job fix-spaceport-shuttle-travel. Shuttles are added to the ship's model mesh, which `ShipModelRenderer.Build` draws orthographically round the ship's centre, while the planet is drawn with the tilted perspective (`Camera.ViewCoordinateV2_m`). When both the ship's model and the planet are on screen under a tilt, the shuttles' far end (the planet's surface on the line to it) may not sit on the drawn planet. Zoomed in on the ship (the usual case) the far end is just off screen and this does not show.
+
+### MarketListing.Relocation is no longer posted
+
+2026-12-20, job passengers-migration-goal. Colonists now move only through the migration ledger (`ColonyMigrationDB`, `MigrationBook.Refresh`) and the Passengers / Fleet Passengers goals; no market listing with `Relocation = true` is posted any more, and Trade, Haul and the fleet trade pairs skip `SpeciesCargo`. The flag and its checks (market tables, `RunMarketPlan`, listing filters) are left in place and are dead. Removing them is a cleanup across the market code, left for a separate job.
+
+### Unseeded Guid in CommsBriefings fails the determinism scan
+
+2026-12-20, job luna-migration-moon-temp-fix. `Comms/CommsBriefings.cs:129` builds `preview:{Guid.NewGuid():N}`, and `Engine_HasNoUnseededRandomnessOutsideTheKnownSites` fails on it (it came in with 8333ce9bb, the doom alert). Either seed the id or add the site to the test's known list.
+
+### Earth's blocs swap their overcrowded people with each other
+
+2026-12-20, job luna-migration-moon-temp-fix. In lunaAttemptPax.sav, after a migration refresh, Euro Consortium shows 117,177 pushed people waiting for Sino-Pacific Coalition, and Sino-Pacific and Americas Compact show 122,178 each waiting for Euro Consortium. All three are on Earth and over their own species' support (room 0), but each has 500,000 room for the other blocs' species, because `MigrationPlanner.Support` divides support by the sharing species, and an absent species counts as one more sharer. People on the same body trade places, and no ship can carry them that far. A same-body destination, or support counted across a body's colonies, probably needs a rule. That is a design choice, so it is left alone.

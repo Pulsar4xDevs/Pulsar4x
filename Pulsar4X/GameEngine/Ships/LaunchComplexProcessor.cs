@@ -207,7 +207,7 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
-        /// Takes the pad's launch fuel (picked in its launch complex design) and no other. Nothing is
+        /// Takes the pad's launch fuel (picked in its Spaceport design) and no other. Nothing is
         /// taken unless the whole amount is there. If a design picks a power plant fuel, a launch
         /// only gets what sits above the plants' runway reserve
         /// (<see cref="ColonyPowerProcessor.FuelReserveUnits"/>, the hold the market and the

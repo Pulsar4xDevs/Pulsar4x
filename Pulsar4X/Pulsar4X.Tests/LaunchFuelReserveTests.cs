@@ -27,7 +27,7 @@ namespace Pulsar4X.Tests;
 /// Jon's playtest: Earth's fissile fuels were all gone by hour 4 of day 1. The launch complex
 /// burned every fuel in the store as launch propellant, plant fuel first, to lift ISS Hermes.
 /// A launch now burns only its pad's launch fuel (rp-1, methalox or hydrolox, picked in the
-/// launch complex design), leaves a power plant fuel's runway reserve alone (methalox is one when
+/// Spaceport design), leaves a power plant fuel's runway reserve alone (methalox is one when
 /// the colony runs a Methalox Turbine), and takes nothing unless it can pay the whole cost.
 /// </summary>
 [TestFixture]
@@ -64,7 +64,7 @@ public class LaunchFuelReserveTests
         Assert.That(reserve, Is.GreaterThan(0), "Earth's fission plant keeps a runway");
         Assert.That(Stock(earth, fissile), Is.GreaterThanOrEqualTo(reserve), "the scenario starts with the runway");
 
-        // Day 1, hour by hour: the launch complex's first pass is at hour 4.
+        // Day 1, hour by hour: the launch processor's first pass is at hour 4.
         var t0 = game.TimePulse.GameGlobalDateTime;
         for (int hour = 1; hour <= 24; hour++)
         {
@@ -141,9 +141,11 @@ public class LaunchFuelReserveTests
         long reserve = ColonyPowerProcessor.FuelReserveUnits(earth, "methalox");
         Assert.That(reserve, Is.GreaterThan(0), "the turbine keeps a methalox runway");
 
-        // A methalox launch complex: Earth's pad burns methalox.
-        var pad = earth.GetDataBlob<LaunchComplexDB>().Pads.Values.Single();
-        pad.LaunchFuelId = "methalox";
+        // A methalox Spaceport: Earth's pads burn methalox. Hermes takes the first pad.
+        var pads = earth.GetDataBlob<LaunchComplexDB>().Pads.Values.ToList();
+        foreach (var each in pads)
+            each.LaunchFuelId = "methalox";
+        var pad = pads[0];
         Assert.That(pad.LaunchFuel, Is.EqualTo("methalox"));
         double cost = HermesCost(player, planet, earth);
         Assert.That(cost, Is.GreaterThan(2000));
@@ -176,8 +178,9 @@ public class LaunchFuelReserveTests
         var info = player.GetDataBlob<FactionInfoDB>();
         var fissile = info.Data.CargoGoods.GetAny(Fissile)!;
         var rp1 = info.Data.CargoGoods.GetAny("rp-1")!;
-        var pad = earth.GetDataBlob<LaunchComplexDB>().Pads.Values.Single();
-        Assert.That(pad.LaunchFuel, Is.EqualTo("rp-1"), "the default launch complex");
+        var pads = earth.GetDataBlob<LaunchComplexDB>().Pads.Values;
+        Assert.That(pads.Select(p => p.LaunchFuel), Is.All.EqualTo("rp-1"), "the default Spaceport");
+        var pad = pads.First(); // Hermes takes the first pad
 
         // No RP-1. Fissile: the runway plus more than the whole launch cost, so a launch that fell
         // back to any fuel in the store could go.
@@ -188,7 +191,7 @@ public class LaunchFuelReserveTests
         long fissileBefore = Stock(earth, fissile);
         int ships = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Count;
 
-        // Past the launch complex's first pass at hour 4 (and its next, a day later).
+        // Past the launch processor's first pass at hour 4 (and its next, a day later).
         sol.UpdateActivityState();
         var t0 = game.TimePulse.GameGlobalDateTime;
         game.TimePulse.TimeStep(t0 + TimeSpan.FromHours(30));
@@ -196,7 +199,8 @@ public class LaunchFuelReserveTests
         Assert.That(earth.StarSysDateTime, Is.GreaterThan(t0 + TimeSpan.FromHours(4)));
 
         Assert.That(sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Count, Is.EqualTo(ships), "no launch without RP-1");
-        Assert.That(earth.GetDataBlob<LaunchComplexDB>().Pads.Values.Single().ShipName, Is.EqualTo("ISS Hermes"), "Hermes waits on the pad");
+        Assert.That(earth.GetDataBlob<LaunchComplexDB>().Pads.Values.Single(p => p.ShipDesignId != null).ShipName, Is.EqualTo("ISS Hermes"), "Hermes waits on the pad");
+        Assert.That(pad.ShipName, Is.EqualTo("ISS Hermes"));
         Assert.That(Stock(earth, fissile), Is.EqualTo(fissileBefore), "fissile unchanged");
         Assert.That(LaunchComplexProcessor.PadHoldReason(earth, pad), Is.EqualTo(LaunchComplexProcessor.NotEnoughOf("RP-1")));
     }

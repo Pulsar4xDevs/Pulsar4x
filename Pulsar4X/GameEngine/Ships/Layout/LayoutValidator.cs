@@ -45,6 +45,8 @@ public enum LayoutIssueCode
     DuplicateSlot,
     /// <summary>An outer part (a gun, sensor, solar panel or anything else through or outside the armour) stands over a bay door.</summary>
     BlocksBayDoor,
+    /// <summary>A solar panel on the hull's spine (dorsal or ventral) does not have its root (its middle) over the armour outline in the plan: it is off the hull's end or side.</summary>
+    OffTheHull,
 
     // Soft warnings.
     /// <summary>A more protected internal slot sits shallower than a less protected one.</summary>
@@ -137,13 +139,32 @@ public sealed class LayoutValidator
             }
 
             var kind = LayoutRules.ClassifyKind(slotInput);
-            // Job solar-panels-1219: a ventral panel hangs under the hull; it has no face of the plan, and only must stay below the belly.
-            if (slot.Ventral)
+            // Job solar-mounts-layout-1219: a spine panel stands above or below the hull; it has no face of the plan. It must stand
+            // over the hull and clear of it. (Overlaps at its height, arcs and doors are checked below.)
+            // Job dorsal-ventral-sensors-1219: so may a sensor or scanner, sitting on the hull's top or under its bottom; its clear
+            // arc is checked against the parts standing at its height.
+            if (slot.OnSpine)
             {
-                if (!LayoutRules.CanMountVentral(slotInput))
-                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel may mount ventrally.");
-                else if (VentralMounts.IntoHull(layout, slot, Math.Max(0, style.BulkheadGapM)))
-                    Report(LayoutIssueCode.BuriedSolar, slot.SlotId, "Ventral solar panel reaches up into the hull.");
+                string where = slot.RadialDeg is double deg ? FormattableString.Invariant($"Ring ({deg:0}°)") : slot.Spine == SpineMount.Dorsal ? "Dorsal" : "Ventral";
+                string what = slotInput.Category == CoreCategory.Solar ? "solar panel" : slotInput.Scanner ? "scanner" : "part";
+                if (!LayoutRules.CanMountOnSpine(slotInput))
+                    Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, "Only a solar panel or a sensor or scanner outside the armour may mount dorsally or ventrally.");
+                else if (SpineMounts.IntoHull(layout, slot, style.ArmorClearanceM))
+                    Report(slotInput.Category switch
+                    {
+                        CoreCategory.Solar => LayoutIssueCode.BuriedSolar,
+                        CoreCategory.Sensors => LayoutIssueCode.BuriedSensor,
+                        _ => LayoutIssueCode.BuriedMount,
+                    }, slot.SlotId, $"{where} {what} reaches into the hull.");
+                if (!SpineMounts.OverHull(outline, slot))
+                    Report(LayoutIssueCode.OffTheHull, slot.SlotId, $"{where} {what}'s root is off the hull's end or side.");
+                // Job mount-roll-thirds-1220: a spine scanner looks straight up (dorsal) or down (ventral), not over the bow.
+                if (LayoutRules.CanMountOnSpine(slotInput) && !SpineMounts.IsFin(slotInput.Category))
+                {
+                    var blockers = SpineMounts.ArcBlockers(slot, slotInput, slots, areaTol).Select(o => o.SlotId).ToList();
+                    if (blockers.Count > 0)
+                        Report(LayoutIssueCode.BlockedClearArc, slot.SlotId, $"{where} clear arc is blocked by {string.Join(", ", blockers)}.");
+                }
                 continue;
             }
             double inside = outline.IntersectionArea(rect);
@@ -191,8 +212,9 @@ public sealed class LayoutValidator
                         || string.Equals(other.MountedOnSlotId, slot.SlotId, StringComparison.Ordinal)
                         || string.Equals(slot.MountedOnSlotId, other.SlotId, StringComparison.Ordinal))
                         continue;
-                    // A ventral panel wholly under the armour is in the hull's shadow, below any side part's arc.
-                    if (other.Ventral && VentralMounts.UnderHull(outline, other.RectM))
+                    // A spine panel rooted over the armour stands above or below any side part's arc; one of a ring at an angle
+                    // (job mount-roll-thirds-1220) only where it does not reach the part's height.
+                    if (other.OnSpine && SpineMounts.OverHull(outline, other) && (other.RadialDeg == null || !other.SharesHeightWith(slot, distTol)))
                         continue;
                     if (region.IntersectionArea(other.RectM) > areaTol)
                         blockers.Add(other.SlotId);
@@ -204,6 +226,7 @@ public sealed class LayoutValidator
             }
         }
 
+        bool IsInternal(SlotPlacement s) => inputById.TryGetValue(s.SlotId, out var input) && LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal;
         for (int i = 0; i < slots.Count; i++)
         {
             for (int j = i + 1; j < slots.Count; j++)
@@ -215,20 +238,26 @@ public sealed class LayoutValidator
                     continue;
                 // Parts in decks share a footprint at different heights.
                 if (a.RectM.OverlapArea(b.RectM) > areaTol && a.SharesHeightWith(b, distTol))
+                {
+                    // An outer part pushed onto an internal one is the one out of place: the error is its, so Fix moves it.
+                    if (IsInternal(a) && !IsInternal(b))
+                        (a, b) = (b, a);
                     Report(LayoutIssueCode.OverlappingSlots, a.SlotId, $"Slot '{a.SlotId}' overlaps slot '{b.SlotId}'.");
+                }
             }
         }
 
         // Job bay-doors-1218: nothing through or outside the armour stands over a bay door that opens through it.
-        var doors = BayDoorSpans.Of(layout, inputs, style.BulkheadGapM);
+        var doors = BayDoorSpans.Of(layout, inputs, style.ArmorClearanceM);
         if (doors.Count > 0)
         {
             foreach (var slot in byId.Values)
             {
                 if (!inputById.TryGetValue(slot.SlotId, out var slotInput) || LayoutRules.ClassifyKind(slotInput) == LayoutMountKind.Internal)
                     continue;
-                // A ventral panel wholly under the armour hangs below the hull's side doors.
-                if (slot.Ventral && VentralMounts.UnderHull(outline, slot.RectM))
+                // A spine panel rooted over the armour stands above or below the hull's side doors; one of a ring at an angle
+                // (job mount-roll-thirds-1220) unless it reaches down to the plan.
+                if (slot.OnSpine && SpineMounts.OverHull(outline, slot) && (slot.RadialDeg == null || Math.Abs(slot.ZM) >= slot.HeightM / 2))
                     continue;
                 foreach (var door in BayDoorSpans.Blocked(slot.RectM, doors, areaTol).Where(d => d.SlotId != slot.SlotId).Take(1))
                     Report(LayoutIssueCode.BlocksBayDoor, slot.SlotId, $"Slot stands over the bay door of '{door.SlotId}'.");
@@ -279,8 +308,9 @@ public sealed class LayoutValidator
     private static void CheckSymmetry(Dictionary<string, SlotPlacement> byId, Dictionary<string, LayoutSlotInput> inputById,
         double distTol, Action<LayoutIssueCode, string, string> report)
     {
+        // Job mount-roll-thirds-1220: a ring's panels at an angle are even round the ship's axis, not mirrored across the centreline.
         var exposed = byId.Values
-            .Where(s => inputById.TryGetValue(s.SlotId, out var input) && LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal)
+            .Where(s => inputById.TryGetValue(s.SlotId, out var input) && LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal && s.RadialDeg == null)
             .ToList();
         foreach (var design in exposed.GroupBy(s => s.ComponentDesignId, StringComparer.Ordinal))
         {

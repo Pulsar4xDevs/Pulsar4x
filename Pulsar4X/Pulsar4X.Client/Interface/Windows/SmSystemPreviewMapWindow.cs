@@ -154,13 +154,14 @@ namespace Pulsar4X.Client
             if (view.Surface == IntPtr.Zero) return;
             ReleaseTexture();
             _texture = SDL.CreateTextureFromSurface(_uiState.ViewPort.Renderer, view.Surface);
+            Rendering.SdlTextureTracker.TrackCreate(_texture, "SmPreviewMap");
             if (_texture == IntPtr.Zero)
                 _error = "Could not show the preview map: " + SDL.GetError();
         }
 
         void ReleaseTexture()
         {
-            if (_texture != IntPtr.Zero) SDL.DestroyTexture(_texture);
+            if (_texture != IntPtr.Zero) { Rendering.SdlTextureTracker.TrackDestroy(_texture); SDL.DestroyTexture(_texture); }
             _texture = IntPtr.Zero;
         }
 

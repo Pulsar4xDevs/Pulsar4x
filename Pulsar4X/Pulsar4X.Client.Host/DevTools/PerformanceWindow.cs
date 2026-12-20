@@ -77,6 +77,56 @@ namespace Pulsar4X.Client
         }
 
 
+        static void DrawMemoryAndTextures()
+        {
+            if (!ImGui.CollapsingHeader("Memory & SDL Textures", ImGuiTreeNodeFlags.DefaultOpen))
+                return;
+            const double mib = 1048576.0;
+            var (rss, gc) = Pulsar4X.Client.Rendering.SdlTextureTracker.LastMemory;
+            if (rss == 0)
+            {
+                rss = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+                gc = GC.GetTotalMemory(false);
+            }
+            var (texCount, texBytes) = Pulsar4X.Client.Rendering.SdlTextureTracker.LiveTextures();
+            var (surfCount, surfBytes) = Pulsar4X.Client.Rendering.SdlTextureTracker.LiveSurfaces();
+            ImGui.Text($"Process RSS: {rss / mib:0} MiB    Managed GC heap: {gc / mib:0} MiB");
+            ImGui.Text($"Live SDL textures: {texCount} (~{texBytes / mib:0.0} MiB)    Live SDL surfaces: {surfCount} (~{surfBytes / mib:0.0} MiB)");
+            ImGui.TextDisabled($"Spikes are logged to {Pulsar4X.Client.Rendering.SdlTextureTracker.LogPath}");
+
+            void Table(string id, System.Collections.Generic.List<Pulsar4X.Client.Rendering.SdlTextureTagStats> rows)
+            {
+                if (!ImGui.BeginTable(id, 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
+                    return;
+                ImGui.TableSetupColumn("Tag");
+                ImGui.TableSetupColumn("Live");
+                ImGui.TableSetupColumn("Created");
+                ImGui.TableSetupColumn("Destroyed");
+                ImGui.TableSetupColumn("Est. MiB");
+                ImGui.TableHeadersRow();
+                foreach (var row in rows)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn(); ImGui.Text(row.Tag);
+                    ImGui.TableNextColumn(); ImGui.Text(row.LiveCount.ToString());
+                    ImGui.TableNextColumn(); ImGui.Text(row.TotalCreated.ToString());
+                    ImGui.TableNextColumn(); ImGui.Text(row.TotalDestroyed.ToString());
+                    ImGui.TableNextColumn(); ImGui.Text((row.LiveBytes / mib).ToString("0.00"));
+                }
+                ImGui.EndTable();
+            }
+
+            ImGui.Text("Textures by source:");
+            Table("##sdltextures", Pulsar4X.Client.Rendering.SdlTextureTracker.Snapshot());
+            var surfaces = Pulsar4X.Client.Rendering.SdlTextureTracker.SurfaceSnapshot();
+            if (surfaces.Count > 0)
+            {
+                ImGui.Text("Surfaces by source:");
+                Table("##sdlsurfaces", surfaces);
+            }
+            ImGui.Separator();
+        }
+
         void SetFrameRateArray()
         {
             _currentFPS = ImGui.GetIO().Framerate;
@@ -117,6 +167,8 @@ namespace Pulsar4X.Client
                     ImGui.Text((p.PagedSystemMemorySize64 / 1048576).ToString() + "MiB");
                     ImGui.Text("Paged mem size:"); ImGui.SameLine();
                     ImGui.Text((p.PagedMemorySize64 / 1048576).ToString() + "MiB");
+
+                    DrawMemoryAndTextures();
 
                     ImGui.BeginGroup();
 

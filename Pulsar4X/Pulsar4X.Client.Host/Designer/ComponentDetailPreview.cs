@@ -47,7 +47,7 @@ namespace Pulsar4X.Client
         /// <summary>Dev autotest: the 3D view, for its camera.</summary>
         internal static Model3DView AutotestView3D => View3D;
         static ReplayModel3D? _model3D;
-        static (ComponentDesigner Designer, double Volume, double Length, double Width, long Mass, ComponentShapeSpec Spec)? _model3DKey;
+        static (ComponentDesigner Designer, double Volume, double Length, double Width, double Depth, long Mass, ComponentShapeSpec Spec)? _model3DKey;
 
         /// <param name="data">The game's mod data, for the 3D view; without it there is none.</param>
         public static void Draw(ComponentDesigner designer, ComponentTemplateBlueprint template, ModDataStore? data)
@@ -72,27 +72,26 @@ namespace Pulsar4X.Client
                     : "No shape spec: showing the default the Ship Designer uses.");
             }
 
-            if (spec.Site == null && data != null)
+            // A facility is Plan / Side / 3D, a ship part 2D / 3D (ComponentDetailPreviewMath.ViewModes).
+            var modes = ComponentDetailPreviewMath.ViewModes(spec, data != null);
+            bool show3D = _show3D && modes.Contains("3D");
+            for (int i = 0; i < modes.Count; i++)
             {
-                if (ImGui.RadioButton("2D", !_show3D))
-                    _show3D = false;
-                ImGui.SameLine();
-                if (ImGui.RadioButton("3D", _show3D))
-                    _show3D = true;
-                if (_show3D)
+                string mode = modes[i];
+                if (i > 0)
+                    ImGui.SameLine();
+                bool on = mode == "3D" ? show3D : !show3D && (mode == "Side") == (_side && spec.Site != null);
+                if (ImGui.RadioButton(mode, on))
                 {
-                    Draw3D(designer, template, spec, footprint, data);
-                    return;
+                    _show3D = mode == "3D";
+                    if (mode is "Plan" or "Side")
+                        _side = mode == "Side";
                 }
             }
-
-            if (spec.Site != null)
+            if (_show3D && modes.Contains("3D") && data != null)
             {
-                if (ImGui.RadioButton("Plan", !_side))
-                    _side = false;
-                ImGui.SameLine();
-                if (ImGui.RadioButton("Side", _side))
-                    _side = true;
+                Draw3D(designer, template, spec, footprint, data);
+                return;
             }
 
             var avail = ImGui.GetContentRegionAvail();
@@ -110,20 +109,26 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The part in 3D, view only: its zones' solids as a ship's damage scene builds them, alone at its own footprint
-        /// (<see cref="ShipSceneBuilder.BuildForComponent"/>). Rebuilt when its size, mass or shape changes.
+        /// (<see cref="ShipSceneBuilder.BuildForComponent"/>); a colony facility on its patch of ground (<see cref="FacilityModel3D"/>).
+        /// Rebuilt when its size, height, mass or shape changes.
         /// </summary>
         static void Draw3D(ComponentDesigner designer, ComponentTemplateBlueprint template, ComponentShapeSpec spec, ComponentFootprint footprint, ModDataStore data)
         {
             var draft = designer.Draft;
             // A shuttlebay's shape is made afresh each frame from its pack; its template's stands in for it in the key.
-            var key = (designer, designer.VolumeM3Value, footprint.LengthM, footprint.WidthM, draft.MassPerUnit,
+            var key = (designer, designer.VolumeM3Value, footprint.LengthM, footprint.WidthM, footprint.DepthM, draft.MassPerUnit,
                 ComponentDetailPreviewMath.PackOf(designer, template) != null ? template.Shape! : spec);
             bool reframe = _model3DKey?.Designer != designer;
             if (_model3D == null || _model3DKey != key)
             {
                 string name = !string.IsNullOrEmpty(draft.Name) ? draft.Name : template.Name;
+                // A colony facility stands on its patch of ground as the colony's 3D layout view builds it (job facility-3d-view-1219).
+                if (spec.Site != null)
+                {
+                    _model3D = FacilityModel3D.Build(draft, spec, footprint, data);
+                }
                 // Spaceport rework 1219: a shuttlebay is its own model (bay, shuttles and doors from its pack), not its zones' solids.
-                if (ComponentDetailPreviewMath.PackOf(designer, template) is { } pack)
+                else if (ComponentDetailPreviewMath.PackOf(designer, template) is { } pack)
                 {
                     var (bayVolumes, bayModules) = ShuttlebayModel3D.Build(pack, name);
                     _model3D = DesignModel3D.FromParts(bayVolumes, bayModules);
@@ -139,9 +144,10 @@ namespace Pulsar4X.Client
             }
             var avail = ImGui.GetContentRegionAvail();
             var size = new Vector2(Math.Max(60f, avail.X), Math.Max(90f, avail.Y - ImGui.GetFrameHeightWithSpacing() - 2f));
-            View3D.Display("component-3d", _model3D, size,
-                FormattableString.Invariant($"{_model3D.LengthM:0.##} x {_model3D.BeamM:0.##} x {_model3D.HeightM:0.##} m, {_model3D.Modules.Sum(m => m.Solids?.Count ?? 0)} solids"),
-                reframe);
+            string caption = spec.Site != null
+                ? FormattableString.Invariant($"{footprint.LengthM:0.##} x {footprint.WidthM:0.##} x {footprint.DepthM:0.##} m, {_model3D.Modules.Count} pieces (east +X, north +Y)")
+                : FormattableString.Invariant($"{_model3D.LengthM:0.##} x {_model3D.BeamM:0.##} x {_model3D.HeightM:0.##} m, {_model3D.Modules.Sum(m => m.Solids?.Count ?? 0)} solids");
+            View3D.Display("component-3d", _model3D, size, caption, reframe);
         }
 
         /// <summary>

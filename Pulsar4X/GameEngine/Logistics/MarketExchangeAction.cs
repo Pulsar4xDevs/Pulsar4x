@@ -46,13 +46,22 @@ public class MarketExchangeAction : EntityAction
     [JsonProperty]
     public long RequestedUnits { get; set; }
 
+    /// <summary>
+    /// Cargo drop pods 1219: the goods ride packed in drop pods (<see cref="PackedCargo"/>). Buying, they are packed as they go aboard,
+    /// whole packs only; selling, the packs aboard go down (dropped from low orbit when the colony has no Spaceport) and unpack into
+    /// the colony's stores. <see cref="RequestedUnits"/> stays in the goods' units.
+    /// </summary>
+    [JsonProperty]
+    public bool Packed { get; set; }
+
 
     internal override Entity EntityCommanding => _entityCommanding!;
 
-    public static MarketExchangeAction Create(Entity ship, int marketEntityId, string cargoId, MarketSide side, long units)
+    public static MarketExchangeAction Create(Entity ship, int marketEntityId, string cargoId, MarketSide side, long units, bool packed = false)
     {
         return new MarketExchangeAction
         {
+            Packed = packed,
             RequestingFactionGuid = ship.FactionOwnerID,
             EntityCommandingGuid = ship.Id,
             MarketEntityId = marketEntityId,
@@ -88,7 +97,8 @@ public class MarketExchangeAction : EntityAction
             return;
         }
 
-        if (!InRange(_entityCommanding, market))
+        bool drops = Packed && Side == MarketSide.SellToMarket && DropPods.CanDrop(_entityCommanding, market);
+        if (!InRange(_entityCommanding, market) && !drops)
         {
             Fail("Out of range");
             return;
@@ -142,6 +152,17 @@ public class MarketExchangeAction : EntityAction
         long shipFree = colonists ? long.MaxValue : FreeUnits(_entityCommanding, shipGood);
         long shipStock = colonists ? long.MaxValue : MarketBook.Stock(_entityCommanding, shipGood);
         long marketFree = colonists ? long.MaxValue : FreeUnits(market, marketGood);
+
+        // Cargo drop pods 1219: the ship's side counted as packs, in the goods' units. Packs unpack at a colony whatever its room.
+        PackedCargo? pack = null;
+        if (Packed && !colonists && PackedCargo.CanPack(shipGood) && _entityCommanding.TryGetDataBlob<CargoStorageDB>(out var hold))
+        {
+            pack = PackedCargo.In(hold, shipGood) ?? new PackedCargo(shipGood);
+            shipFree = FreeUnits(_entityCommanding, pack) * pack.UnitsPerPack;
+            shipStock = hold.GetUnitsStored(pack, includeEscro: false) * pack.UnitsPerPack;
+            if (market.HasDataBlob<ColonyInfoDB>())
+                marketFree = long.MaxValue;
+        }
 
         if (Side == MarketSide.BuyFromMarket)
         {
@@ -259,11 +280,19 @@ public class MarketExchangeAction : EntityAction
             return;
         }
 
-        long removed = MarketBook.Take(source, sourceStore, sourceGood, quantity);
-        long added = destStore.AddCargoByUnit(destGood, removed);
-        if (added < removed)
-            sourceStore.AddCargoByUnit(sourceGood, removed - added);
-        long moved = added;
+        long moved;
+        if (pack != null && Side == MarketSide.BuyFromMarket)
+            moved = BuyPacked(market, sourceStore, destStore, sourceGood, pack, quantity);
+        else if (pack != null)
+            moved = SellPacked(market, sourceStore, destStore, pack, quantity, drops && SurfaceLaunch.Rate(_entityCommanding, market) <= 0);
+        else
+        {
+            long removed = MarketBook.Take(source, sourceStore, sourceGood, quantity);
+            long added = destStore.AddCargoByUnit(destGood, removed);
+            if (added < removed)
+                sourceStore.AddCargoByUnit(sourceGood, removed - added);
+            moved = added;
+        }
         if (moved <= 0)
         {
             Fail("Nothing to exchange");
@@ -273,10 +302,11 @@ public class MarketExchangeAction : EntityAction
         CargoTransferProcessor.UpdateMassFuelAndDeltaV(source);
         CargoTransferProcessor.UpdateMassFuelAndDeltaV(dest);
 
+        // A packed sale goes in whole packs, so it can pass the request by part of one.
         if (Side == MarketSide.BuyFromMarket)
-            listing.SellQuantity -= moved;
+            listing.SellQuantity = Math.Max(0, listing.SellQuantity - moved);
         else
-            listing.BuyQuantity -= moved;
+            listing.BuyQuantity = Math.Max(0, listing.BuyQuantity - moved);
 
         MarketHistory.RecordTrade(market, listing, price, moved);
 
@@ -321,6 +351,7 @@ public class MarketExchangeAction : EntityAction
             CargoId = CargoId,
             Side = Side,
             RequestedUnits = RequestedUnits,
+            Packed = Packed,
             RequestingFactionGuid = RequestingFactionGuid,
             EntityCommandingGuid = EntityCommandingGuid,
             CreatedDate = CreatedDate,
@@ -387,7 +418,10 @@ public class MarketExchangeAction : EntityAction
             why = "Unknown good";
             return false;
         }
-        people = passengers;
+        // Keep one hold key per species: people already aboard under another faction's instance stay under it.
+        people = ship.TryGetDataBlob<CargoStorageDB>(out var hold)
+            ? (SpeciesCargo)SpeciesCargo.AsStoredIn(hold, passengers)
+            : passengers;
         // Ship must be allowed to trade with the colony; market permission was checked earlier.
         var game = colony.Manager?.Game ?? ship.Manager?.Game;
         if (game == null
@@ -427,13 +461,46 @@ public class MarketExchangeAction : EntityAction
             return false;
         if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return false;
-        if (!info.Data.CargoGoods.Contains(cargoId))
+        if (!info.Data.CargoGoods.Contains(cargoId) && !SpeciesCargo.EnsureKnown(game, factionId, cargoId))
             return false;
         var found = info.Data.CargoGoods.GetAny(cargoId);
         if (found == null)
             return false;
         cargo = found;
         return true;
+    }
+
+    /// <summary>
+    /// Cargo drop pods 1219: takes whole packs' worth (at most <paramref name="units"/>) of <paramref name="goods"/> off the colony and
+    /// puts them aboard packed. Returns the goods' units moved.
+    /// </summary>
+    static long BuyPacked(Entity market, CargoStorageDB colony, CargoStorageDB hold, ICargoable goods, PackedCargo pack, long units)
+    {
+        long packs = units / pack.UnitsPerPack;
+        if (packs <= 0)
+            return 0;
+        long removed = MarketBook.Take(market, colony, goods, packs * pack.UnitsPerPack);
+        long whole = removed / pack.UnitsPerPack;
+        long added = hold.AddCargoByUnit(pack, whole);
+        long back = removed - added * pack.UnitsPerPack;
+        if (back > 0)
+            colony.AddCargoByUnit(goods, back);
+        return added * pack.UnitsPerPack;
+    }
+
+    /// <summary>
+    /// Cargo drop pods 1219: unpacks whole packs (enough for <paramref name="units"/> of the goods, rounded up) from the hold into the
+    /// colony's stores; the shells are expended. <paramref name="dropped"/>: they came down by drop pod, for the colony view's landing.
+    /// Returns the goods' units moved.
+    /// </summary>
+    long SellPacked(Entity market, CargoStorageDB hold, CargoStorageDB colony, PackedCargo pack, long units, bool dropped)
+    {
+        long packs = (units + pack.UnitsPerPack - 1) / pack.UnitsPerPack;
+        long removed = hold.RemoveCargoByUnit(pack, packs);
+        long unpacked = DropPods.Unpack(colony, pack, removed);
+        if (dropped && unpacked > 0)
+            DropPods.RecordLanding(market, pack, unpacked, false, SurfaceLaunch.LegOf(_entityCommanding, market));
+        return unpacked * pack.UnitsPerPack;
     }
 
     static long FreeUnits(Entity entity, ICargoable cargo)

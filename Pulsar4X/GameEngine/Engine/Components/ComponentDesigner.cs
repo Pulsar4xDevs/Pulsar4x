@@ -124,6 +124,14 @@ namespace Pulsar4X.Components
                     }
                 }
             }
+            // An attribute whose property is now disabled (a dropdown switched away from it, e.g. a prefab's Power Source from
+            // solar to RTG) leaves the design, unless an enabled property makes the same attribute type.
+            var enabledTypes = ComponentDesignProperties.Values.Where(p => p.AttributeType != null && p.IsEnabled).Select(p => p.AttributeType).ToHashSet();
+            foreach (var designAttribute in ComponentDesignProperties.Values)
+            {
+                if (designAttribute.AttributeType != null && !designAttribute.IsEnabled && !enabledTypes.Contains(designAttribute.AttributeType))
+                    _design.AttributesByType.Remove(designAttribute.AttributeType);
+            }
         }
 
         /// <summary>
@@ -355,7 +363,12 @@ namespace Pulsar4X.Components
         public void SetMass()
         {
             MassFormula.Evaluate();
-            _design.MassPerUnit = MassFormula.LongResult;
+            // Mass is whole kg: a small design whose formula comes to less than 1 kg (a Prefab Warehouse under
+            // about 170 m3 is 0.6 kg) still has mass 1 rather than showing 0 mass.
+            long mass = MassFormula.LongResult;
+            if (mass == 0 && MassFormula.DResult > 0)
+                mass = 1;
+            _design.MassPerUnit = mass;
             _design.Density = _design.MassPerUnit / _design.VolumePerUnit;
         }
 
@@ -401,7 +414,11 @@ namespace Pulsar4X.Components
         public void SetBuildCost()
         {
             BuildCostFormula.Evaluate();
-            _design.IndustryPointCosts = BuildCostFormula.LongResult;
+            // A small design whose build cost comes to less than 1 point still takes 1 point.
+            long buildPoints = BuildCostFormula.LongResult;
+            if (buildPoints == 0 && BuildCostFormula.DResult > 0)
+                buildPoints = 1;
+            _design.IndustryPointCosts = buildPoints;
         }
 
         readonly FactionDataStore _factionDataStore;
@@ -436,13 +453,26 @@ namespace Pulsar4X.Components
         public void SetResourceCosts()
         {
             Dictionary<string, long> dict = new Dictionary<string, long>();
+            // Lines that come to more than 0 but less than 1 unit (costs are whole units, fractions are cut).
+            string? largestFractionId = null;
+            double largestFraction = 0;
             foreach (var kvp in ResourceCostFormulas)
             {
                 kvp.Value.Evaluate();
                 // A line that comes to 0 (e.g. a material the design does not use) is left out.
                 if (kvp.Value.LongResult != 0)
                     dict.Add(kvp.Key, kvp.Value.LongResult);
+                else if (kvp.Value.DResult > largestFraction)
+                {
+                    largestFraction = kvp.Value.DResult;
+                    largestFractionId = kvp.Key;
+                }
             }
+            // A small design whose every line cuts to 0 (a Prefab Warehouse under about 400 m3) would cost no
+            // resources at all, and industry crashed on such a job ("resources can't cost 0"). It costs 1 unit of
+            // the material it uses most.
+            if (dict.Count == 0 && largestFractionId != null)
+                dict.Add(largestFractionId, 1);
             _design.ResourceCosts = dict;
         }
 

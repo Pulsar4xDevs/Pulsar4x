@@ -1,3 +1,4 @@
+using Pulsar4X.Energy;
 using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
@@ -156,6 +157,7 @@ public class AutonomousTradeTests
 
             var ship = Entity.Create(faction.Id);
             system.AddEntity(ship, shipBlobs);
+            GiveWarpPower(ship, game);
 
             Entity? colony = null;
             if (withColony)
@@ -217,5 +219,27 @@ public class AutonomousTradeTests
                 Bid = 12,
             }), Is.True);
         }
+    }
+
+    internal static void GiveWarpPower(Entity ship, Game game)
+    {
+        if (ship.TryGetDataBlob<WarpAbilityDB>(out var w))
+            w.EnergyType = "electricity";
+        ship.SetDataBlob(new EnergyGenAbilityDB(game.TimePulse.GameGlobalDateTime)
+        {
+            EnergyType = new TradeTestEnergy(),
+            EnergyStored = { ["electricity"] = 1e12 },
+            EnergyStoreMax = { ["electricity"] = 1e12 },
+        });
+    }
+
+    sealed class TradeTestEnergy : ICargoable
+    {
+        public int ID => 0;
+        public string UniqueID => "electricity";
+        public string CargoTypeID => "energy";
+        public string Name => "electricity";
+        public long MassPerUnit => 0;
+        public double VolumePerUnit => 0;
     }
 }

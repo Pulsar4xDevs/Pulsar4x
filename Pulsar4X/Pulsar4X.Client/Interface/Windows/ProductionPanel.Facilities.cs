@@ -49,7 +49,7 @@ namespace Pulsar4X.Client
                     PadTile(industry.Pads[i], i, tileW);
                 }
                 if (industry.Pads.Count == 0)
-                    Kit.Callout("no-pads", Kit.Glyph.Warning, Kit.Warning, "No launch pad", "A finished hull cannot leave the yard. Install a launch complex.", null);
+                    Kit.Callout("no-pads", Kit.Glyph.Warning, Kit.Warning, "No launch pad", "A finished hull cannot leave the yard. Build a Spaceport here.", null);
 
                 var hulls = yards.SelectMany(y => y.Hulls).ToList();
                 if (hulls.Count > 0 && Kit.BeginCard("hulls", Kit.Warning))

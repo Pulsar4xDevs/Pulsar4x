@@ -1796,6 +1796,179 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "prefab-power",
+      "Name": "Prefab Power Generator",
+      "Formulas": {
+        "Description": "A freightable power unit for a new colony's grid: fold-out solar panels, or a fuel cell or RTG once researched. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "100 + PropertyValue('Power Output') * 2 + PropertyValue('Power Source Mass')",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, PropertyValue('Power Output') * 0.02)",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Power Output') / 100, 0.1)",
+        "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Power Output') / 100, 0.15)"
+      },
+      "ResourceCost": {
+        "aluminium": "[Mass] * 0.35",
+        "titanium": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.20",
+        "copper": "[Mass] * 0.15",
+        "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "power",
+          "Albedo": 0.1,
+          "Hardness": "Light",
+          "HeightM": 2,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "array-port",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.84,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": { "Form": "Block", "Top": 0.5 }
+          },
+          {
+            "Id": "array-starboard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.84,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": { "Form": "Block", "Top": 0.5 }
+          },
+          {
+            "Id": "inverter-crate",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.88,
+            "W": 0.1,
+            "H": 0.3,
+            "Resources": {
+              "copper": 1.0,
+              "stainless-steel": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
+          "Name": "Power Source",
+          "DescriptionFormula": "'Fold-out solar panels are always available and free to run, but give less the farther from the Sun, under thick air, and only by day. A fuel cell (needs Fuel Cells) burns methalox from the colony store. An RTG (needs Nuclear Power) gives steady power with no fuel, but is heavy. Options not yet researched are not listed.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Fold-out solar panels": "'solar'",
+            "Fuel cell": "'fuel-cell'",
+            "RTG": "'rtg'"
+          },
+          "PropertyFormula": "'solar'"
+        },
+        {
+          "Name": "Power Output",
+          "Better": "Higher",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate output. Fold-out solar panels are sized to give about this as a day average on Mars (1.5 AU, under air); several times more near Earth on an airless world such as Luna, less in the outer system or under thick air (see the solar output at 1 AU).'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "2000",
+          "MinFormula": "10",
+          "StepFormula": "10",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "Panel Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Fold-out thin-film solar panels, 0.2 kg per m², sized to give the nameplate output on Mars as a day average (about five times as much at Earth distance on an airless world).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') * 100"
+        },
+        {
+          "Name": "Fuel Use",
+          "Better": "Lower",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Methalox the fuel cell burns a day at full output (60 % efficient, 10 MJ/kg).'",
+          "GuiHint": "GuiTextDisplay",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "PropertyValue('Power Output') / (0.6 * 10 * 1000) * 86400"
+        },
+        {
+          "Name": "Power Source Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the power source itself: solar panels 0.2 kg per m², a fuel cell 60 W per kg, an RTG 20 W per kg. The frame, cabling and inverter add 100 kg plus 2 kg per kW.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100 * 0.2, if(PropertyValue('Power Source') = 'fuel-cell', PropertyValue('Power Output') / 0.06, PropertyValue('Power Output') / 0.02))"
+        },
+        {
+          "Name": "DBargsSolar",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'solar', true, false)",
+          "PropertyFormula": "AtbConstrArgs(550, 300, TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300), TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / 300) * 0.5, PropertyValue('Power Output') * 100)",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsFuelCell",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'fuel-cell', true, false)",
+          "PropertyFormula": "AtbConstrArgs('methalox', 10, 0.6, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
+          "Name": "DBargsRtg",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Power Source') = 'rtg', true, false)",
+          "PropertyFormula": "AtbConstrArgs('', 0, 0, PropertyValue('Power Output') / 1000, 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab). Solar panels are laid out on the ground; a fuel cell or RTG needs only a small pad.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Output') * 100, 20 + PropertyValue('Power Output') * 0.5)"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "grid-battery",
       "Name": "Grid Battery",
       "Formulas": {

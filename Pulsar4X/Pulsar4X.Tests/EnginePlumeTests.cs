@@ -7,6 +7,7 @@ using Pulsar4X.Client.Rendering;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Extensions;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 using Pulsar4X.Ships;
@@ -201,6 +202,62 @@ public class EnginePlumeTests
         var waiting = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonMoveView>()!;
         Assert.That(waiting.Burning, Is.False, "a burn set for later has not lit yet");
         Assert.That(waiting.ThrottleFraction, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Zoomed plumes 1220: a player manoeuvre (transfer, circularise, change of altitude, match orbit) burns on NewtonSimpleMoveDB,
+    /// projected as NewtonSimpleMoveView. Its plume lights only while the burn runs: not before its time, not once it is complete
+    /// or failed, and the ship is back on its orbit (no view) when the burn is done.
+    /// </summary>
+    [Test]
+    public void Snapshot_ManoeuvreBurn_LightsOnlyWhileItRuns()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Manoeuvre Plume Test");
+        Assume.That(ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0));
+        var projector = new GameProjector(kit.Game);
+        var now = ship.StarSysDateTime;
+        var parent = ship.GetSOIParentEntity()!;
+        double r = ship.GetDataBlob<Pulsar4X.Orbits.OrbitDB>().SemiMajorAxis;
+        Assert.That(ChangeOrbitalAltitudeAction.TryPlanBurns(ship, r * 1.05, now, out var burns, out string reason), Is.True, reason);
+        var (start, end, _) = burns[0];
+
+        var later = new NewtonSimpleMoveDB(parent, start, end, now + TimeSpan.FromHours(1));
+        Assert.That(EngineThrottle.Burning(later, now), Is.False, "waiting for its window");
+        ship.SetDataBlob(later);
+        var waiting = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!;
+        Assert.That(waiting.Burning, Is.False);
+        Assert.That(waiting.ThrottleFraction, Is.EqualTo(0));
+
+        // Fuel for the burn (the kit's ship flies dry).
+        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        var fuel = kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
+        Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(ship, fuel, 5000);
+        var burn = new NewtonSimpleMoveDB(parent, start, end, now);
+        ship.SetDataBlob(burn);
+        var running = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!;
+        Assert.That(running.Burning, Is.True, "its time has come: the engines fire");
+        Assert.That(running.ThrottleFraction, Is.EqualTo(1), "it burns at the engines' full rate");
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonMoveView>(), Is.Null, "not the other Newtonian view");
+
+        // One second of the burn on: still burning (the burn is longer than a second).
+        NewtonSimpleProcessor.ProcessEntity(ship, now + TimeSpan.FromSeconds(1));
+        Assert.That(burn.IsComplete || burn.IsFailed, Is.False, $"fuel {burn.FuelTotal} kg, burned {burn.FuelBurned} kg");
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!.Burning, Is.True);
+
+        burn.IsFailed = true;
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!.Burning, Is.False, "failed: out");
+        burn.IsFailed = false;
+        burn.IsComplete = true;
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!.Burning, Is.False, "complete: out");
+        burn.IsComplete = false;
+
+        // Run to the end: the ship is back on an orbit, no manoeuvre view, no plume.
+        NewtonSimpleProcessor.ProcessEntity(ship, now + TimeSpan.FromDays(1));
+        Assert.That(ship.HasDataBlob<NewtonSimpleMoveDB>(), Is.False, "the finished burn leaves the ship on its orbit");
+        var after = projector.ProjectEntity(ship, kit.Faction.Id);
+        Assert.That(after.GetView<NewtonSimpleMoveView>(), Is.Null);
+        Assert.That(after.GetView<NewtonMoveView>(), Is.Null);
     }
 
     [Test]

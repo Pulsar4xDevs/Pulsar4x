@@ -33,7 +33,6 @@ namespace Pulsar4X.Client
         const string ColonyScenario = "Pulsar4x.Scenario.WarpTechStart";
         /// <summary>With <see cref="Flag"/>: play the doom asteroid scenario to Ellie's impact and its cinematic instead (<see cref="DoomScript"/>).</summary>
         public const string DoomFlag = "--dev-autotest-doom-impact";
-        const string DoomScenario = "Pulsar4x.Scenario.DoomAsteroidImpact";
         /// <summary>With <see cref="Flag"/>: a kinetic round from orbit on the quickstart colony and its impact cinematic instead (<see cref="BombardScript"/>).</summary>
         public const string BombardFlag = "--dev-autotest-bombard";
         /// <summary>With <see cref="Flag"/>: the Orbital Strike QA frigate's ground attack missile on the hostile colony in play, and its cinematic (<see cref="StrikeScript"/>).</summary>
@@ -113,7 +112,7 @@ namespace Pulsar4X.Client
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (UiFrameFrom() ? UiFrameScript() : SpaceportShuttlebayFrom() ? SpaceportShuttlebayScript() : SolarPanelsFrom() ? SolarPanelsScript() : BayDoorsFrom() ? BayDoorsScript() : TugFrom() ? TugScript() : ThrumbroodFrom() ? ThrumbroodScript() : EarthDetailFrom() ? EarthDetailScript() : CometsFrom() ? CometsScript() : ShuttlesFrom() ? ShuttlesScript() : DesignerPlayFrom() ? DesignerPlayScript() : DoomSplitFrom() ? DoomSplitScript() : CombatStallFrom() ? CombatStallScript() : PlumesFrom() ? PlumesScript() : Fixes1217From() ? Fixes1217Script() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (UiFrameFrom() ? UiFrameScript() : CargoDropPodsFrom() ? CargoDropPodsScript() : ColonySeedingFrom() ? ColonySeedingScript() : DesignerLayoutAFrom() ? DesignerLayoutAScript() : ColoniseCardFrom() ? ColoniseCardScript() : TargetBodyFrom() ? TargetBodyScript() : DropPodExitFrom() ? DropPodExitScript() : DropPodsFrom() ? DropPodsScript() : SpaceportShuttlebayFrom() ? SpaceportShuttlebayScript() : SolarMountsFrom() ? SolarMountsScript() : BayDoorsFrom() ? BayDoorsScript() : TugFrom() ? TugScript() : ThrumbroodFrom() ? ThrumbroodScript() : EarthDetailFrom() ? EarthDetailScript() : CometsFrom() ? CometsScript() : ShuttlesFrom() ? ShuttlesScript() : DesignerPlayFrom() ? DesignerPlayScript() : DoomSplitFrom() ? DoomSplitScript() : CombatStallFrom() ? CombatStallScript() : PlumesFrom() ? PlumesScript() : Fixes1217From() ? Fixes1217Script() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -314,9 +313,18 @@ namespace Pulsar4X.Client
                 Snap("stock"), Click("function:Stock"), Click("stock-location"), Snap("sliders"), Next("warehouse-market"),
                 OpenFleetsOnAnotherFleet(), Snap("fleet-window-before"), Click("selector-ship"),
                 Snap("fleet-window-jumped"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
-                Snap("geo-survey"), Click("fleet-order:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
+                Snap("geo-survey"), Click("fleet-plot:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
                 Snap("luna"), Click("geosurvey-button:"),
                 Snap("comms"), Next("time"),
+                Snap("captain"), Click("captain-seat"), Snap("chooser"), Click("assign-person"), Click("assign-confirm"),
+                Snap("comms"), Next("design"),
+                Snap("comms"), Next("build"),
+                Snap("comms"), Next("colonise"),
+                Snap("comms"), Next("colony-design"),
+                Snap("comms"), Next("prefabs"),
+                Snap("comms"), Next("refuel"),
+                Snap("comms"), Next("cargo-drop-pods"),
+                Snap("comms"), Next("migration"),
                 Snap("comms"), Next("done")))
                 yield return wait;
             Log($"tutorial ended on step '{Step()}', state {_state.GameClient?.Galaxy.Comms.TutorialState}");
@@ -1446,8 +1454,8 @@ namespace Pulsar4X.Client
         {
             yield return 30;
             var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
-            Log($"Starting {DoomScenario}");
-            var activation = lifecycle.QuickstartScenario(DoomScenario, 12345) ?? throw new InvalidOperationException("the scenario gave no game");
+            Log("Starting the doom asteroid impact test start (Warp Tech Start, Ellie 3 days out)");
+            var activation = lifecycle.QuickstartDoomImpactStart(12345) ?? throw new InvalidOperationException("the scenario gave no game");
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             _state.ActivateGameUI(activation);

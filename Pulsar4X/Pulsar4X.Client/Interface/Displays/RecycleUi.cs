@@ -51,6 +51,42 @@ public static class RecycleUi
         return null;
     }
 
+    /// <summary>
+    /// Ships this line's Recycle pane lists: every ship candidate on a shipyard line, none elsewhere. A ship can be
+    /// scrapped in any slip, so each row is aimed at this line; its refusal (range, refit, already queued) stays.
+    /// </summary>
+    public static IReadOnlyList<RecycleCandidateView> ShipsFor(IndustryView industry, ProductionLineView line)
+    {
+        if (!line.IsShipyard)
+            return Array.Empty<RecycleCandidateView>();
+        return industry.RecycleShips.Select(ship => ship with { LineId = line.Id }).ToList();
+    }
+
+    /// <summary>
+    /// Warehouse items this line's Recycle pane lists: those the line builds (aimed at this line) or the engine already
+    /// put on it. An item no line can take stays on every non-shipyard line (every line if all are shipyards),
+    /// disabled with its refusal, so the player still sees it.
+    /// </summary>
+    public static IReadOnlyList<RecycleCandidateView> ItemsFor(IndustryView industry, ProductionLineView line)
+    {
+        bool allShipyards = industry.ProductionLines.All(l => l.IsShipyard);
+        var rows = new List<RecycleCandidateView>();
+        foreach (var item in industry.RecycleItems)
+        {
+            if (item.LineId == line.Id)
+                rows.Add(item);
+            else if (item.LineId != null && line.Constructibles.Any(c => c.DesignId == item.DesignId))
+                rows.Add(item with { LineId = line.Id });
+            else if (item.LineId == null && (!line.IsShipyard || allShipyards))
+                rows.Add(item);
+        }
+        return rows;
+    }
+
+    /// <summary>Whether the line header shows a Recycle button: it has something to list. Candidates are owner-only, so never for someone else's colony.</summary>
+    public static bool HasRecycleButton(IndustryView industry, ProductionLineView line)
+        => ShipsFor(industry, line).Count > 0 || ItemsFor(industry, line).Count > 0;
+
     public static string ReturnsText(IEnumerable<ResourceRequirement>? returns)
     {
         if (returns == null)

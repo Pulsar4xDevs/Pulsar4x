@@ -77,6 +77,15 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>Open the panel on a place's installation queue.</summary>
+        internal void OpenInstallations(int entityId, string systemId)
+        {
+            _entityId = entityId;
+            _systemId = systemId;
+            _page = Page.Installations;
+            SetActive(true);
+        }
+
         internal override void Display()
         {
             if (!IsActive) return;

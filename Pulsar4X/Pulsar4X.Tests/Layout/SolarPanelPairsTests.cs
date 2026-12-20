@@ -13,10 +13,11 @@ using Pulsar4X.Ships.Layout;
 namespace Pulsar4X.Tests.Layout;
 
 /// <summary>
-/// Job solar-panels-1219. Item 1: the starter ships carry their solar panels as mirrored port and starboard pairs of one design (the
-/// single 100 m² Solar Panel became two 50 m² halves), with the same collector area as before, and lay out with no errors. Item 2:
-/// a solar panel may mount ventrally, flat under the hull: it lies under the armour in the plan, hangs below the hull's underside
-/// in 3D clear of the guns, validates, and keeps its mount through a re-layout and a game save.
+/// Job solar-panels-1219, item 1: the starter ships carry their solar panels in pairs of one design (the single 100 m² Solar Panel
+/// became two 50 m² halves), with the same collector area as before, and lay out with no errors. Job solar-mounts-layout-1219: the
+/// pairs stand upright on the hull's spine by default, one dorsal and one ventral at one spot along the ship, clear of the hull and
+/// every other part in 3D; the designer's Mount switch puts them on the sides as mirrored port and starboard pairs and back; the
+/// choice validates and keeps through a re-layout, a drag and a game save.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -72,11 +73,68 @@ public class SolarPanelPairsTests
         }
     }
 
+    /// <summary>
+    /// Every panel stands on the spine, on the centreline: each dorsal one has a ventral twin of its design at the same spot along
+    /// the ship (<see cref="ShipDesignLayout.MirrorTwinOf"/>), as far below the plan as it is above.
+    /// </summary>
+    static void AssertSpinePairs(ShipLayout layout, List<SlotPlacement> panels, string label)
+    {
+        Assert.That(panels.All(p => p.OnSpine && p.Side == SlotSide.Outside), Is.True, $"{label}: every panel on the spine, outside the armour");
+        Assert.That(panels.Count(p => p.Spine == SpineMount.Dorsal), Is.EqualTo(panels.Count(p => p.Spine == SpineMount.Ventral)), $"{label}: as many dorsal as ventral");
+        foreach (var p in panels)
+        {
+            Assert.That(p.RectM.Centre.Y, Is.EqualTo(0).Within(Tol), $"{label}: {p.SlotId} on the centreline");
+            Assert.That(p.RectM.Width, Is.LessThan(p.HeightM), $"{label}: {p.SlotId} is a thin strip from above, its span upright");
+            Assert.That(Math.Sign(p.ZM), Is.EqualTo(p.Spine == SpineMount.Dorsal ? 1 : -1), $"{label}: {p.SlotId} on its side of the plan");
+            var twin = layout.Find(ShipDesignLayout.MirrorTwinOf(layout, p.SlotId) ?? "");
+            Assert.That(twin, Is.Not.Null, $"{label}: {p.SlotId} has a twin");
+            Assert.That(twin!.ComponentDesignId, Is.EqualTo(p.ComponentDesignId));
+            Assert.That(twin.Spine, Is.Not.EqualTo(p.Spine), $"{label}: twins on opposite sides of the hull");
+            Assert.That(twin.RectM, Is.EqualTo(p.RectM), $"{label}: twins at one spot along the ship");
+            Assert.That(twin.ZM, Is.EqualTo(-p.ZM).Within(1e-6), $"{label}: twins mirrored across the plan");
+        }
+    }
+
+    /// <summary>
+    /// In 3D each panel stands clear of the hull (its root off the hull's top or bottom over its whole length, <see cref="ShipSceneBuilder.HullTopAt"/>),
+    /// upright (taller than it is thick), and its solids' boxes meet no other part's.
+    /// </summary>
+    static void AssertClearIn3D(ShipScene scene, List<SlotPlacement> panels, string label)
+    {
+        var all = scene.Geometry3D!.Modules;
+        foreach (var p in panels)
+        {
+            var solids = Solids(scene, p.SlotId);
+            Assert.That(solids, Is.Not.Empty);
+            int sign = p.Spine == SpineMount.Dorsal ? 1 : -1;
+            foreach (var v in solids)
+            {
+                double top = ShipSceneBuilder.HullTopAt(scene.Hull!, v.CenterM.X - v.HalfExtentsM.X, v.CenterM.X + v.HalfExtentsM.X);
+                Assert.That(sign * v.CenterM.Z - v.HalfExtentsM.Z, Is.GreaterThan(top), $"{label}: 3D {p.SlotId}'s {v.ZoneId} stands clear of the hull");
+            }
+            double minZ = solids.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), maxZ = solids.Max(v => v.CenterM.Z + v.HalfExtentsM.Z);
+            double minY = solids.Min(v => v.CenterM.Y - v.HalfExtentsM.Y), maxY = solids.Max(v => v.CenterM.Y + v.HalfExtentsM.Y);
+            Assert.That(maxZ - minZ, Is.EqualTo(p.HeightM).Within(1e-6), $"{label}: 3D {p.SlotId} as tall as its span");
+            Assert.That(maxY - minY, Is.LessThan(0.2 * p.HeightM), $"{label}: 3D {p.SlotId} thin across the ship");
+            double root = sign > 0 ? minZ : -maxZ;
+            double hull = ShipSceneBuilder.HullTopAt(scene.Hull!, p.RectM.MinX, p.RectM.MaxX);
+            Assert.That(root - hull, Is.EqualTo(SpineMounts.ClearanceM).Within(1e-6), $"{label}: 3D {p.SlotId}'s root just off the hull");
+            foreach (var v in solids)
+                foreach (var o in all.Where(o => o.SlotId != p.SlotId))
+                {
+                    bool meets = Math.Abs(v.CenterM.X - o.CenterM.X) < v.HalfExtentsM.X + o.HalfExtentsM.X - 1e-6
+                                 && Math.Abs(v.CenterM.Y - o.CenterM.Y) < v.HalfExtentsM.Y + o.HalfExtentsM.Y - 1e-6
+                                 && Math.Abs(v.CenterM.Z - o.CenterM.Z) < v.HalfExtentsM.Z + o.HalfExtentsM.Z - 1e-6;
+                    Assert.That(meets, Is.False, $"{label}: 3D {p.SlotId}'s {v.ZoneId} meets {o.SlotId}'s {o.ZoneId}");
+                }
+        }
+    }
+
     [TestCase("Pulsar4x.Scenario.EarlyTech", "Newton Tug", 100)]
     [TestCase("Pulsar4x.Scenario.EarlyTech", "Starship", 100)]
     [TestCase("Pulsar4x.Scenario.WarpTechStart", "Sanctum Adroit Gunship", 100)]
     [TestCase("Pulsar4x.Scenario.WarpTechStart", "Sensor Sat", 300)]
-    public void StarterShip_CarriesMirroredPanelPairs_WithItsOldPower_AndNoLayoutErrors(string scenario, string name, double oldAreaM2)
+    public void StarterShip_CarriesDorsalVentralPanelPairs_WithItsOldPower_AndNoLayoutErrors(string scenario, string name, double oldAreaM2)
     {
         using var scope = GameOf(scenario).EnterScope();
         var (design, data) = Starter(scenario, name);
@@ -84,27 +142,18 @@ public class SolarPanelPairsTests
 
         var panels = Panels(design, data);
         Assert.That(panels.Count, Is.GreaterThanOrEqualTo(2));
-        AssertMirroredPairs(panels, name);
-        Assert.That(panels.All(p => !p.Ventral), Is.True, "starters mount their panels on the sides");
+        AssertSpinePairs(design.Layout!, panels, name);
 
         var result = design.ValidateLayout(data);
         Assert.That(result.Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
         Assert.That(result.Has(LayoutIssueCode.BlocksBayDoor), Is.False);
         Assert.That(result.Has(LayoutIssueCode.SymmetryViolation), Is.False, "no lone panel");
+        foreach (var p in panels)
+            Assert.That(SpineMounts.OverHull(design.Layout!.ArmorOutlineM, p.RectM), Is.True, $"{p.SlotId} stands over the hull");
+        Assert.That(ShipSupports.Of(design, design.Layout!, design.LayoutFaction?.Data, data).Any(s => panels.Any(p => p.SlotId == s.ForeSlotId)), Is.False,
+            "a spine panel stands on its own gimbal, not on struts");
 
-        var inputs = ShipDesignLayout.SlotInputs(design, data).ToDictionary(i => i.SlotId);
-        foreach (var weapon in design.Layout!.Slots.Where(s => inputs[s.SlotId].Category == CoreCategory.Weapons))
-            foreach (var p in panels)
-                Assert.That(p.RectM.OverlapArea(weapon.RectM), Is.LessThanOrEqualTo(Tol), $"{p.SlotId} clear of {weapon.SlotId}");
-
-        // In 3D the pair's solids mirror too.
-        var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
-        foreach (var p in panels.Where(p => p.RectM.Centre.Y > 0))
-        {
-            var twin = ShipDesignLayout.MirrorTwinOf(design.Layout, p.SlotId)!;
-            double Y(string slot) => scene.Geometry3D!.Modules.Where(v => v.SlotId == slot).Average(v => v.CenterM.Y);
-            Assert.That(Y(p.SlotId), Is.EqualTo(-Y(twin)).Within(1e-6), "3D: the twins mirror across the centreline");
-        }
+        AssertClearIn3D(ShipSceneBuilder.BuildForDesign(design, data)!, panels, name);
     }
 
     /// <summary>The solids of slot <paramref name="slotId"/> in the design's scene.</summary>
@@ -113,80 +162,67 @@ public class SolarPanelPairsTests
     [TestCase("Pulsar4x.Scenario.WarpTechStart", "Sanctum Adroit Gunship")]
     [TestCase("Pulsar4x.Scenario.EarlyTech", "Starship")]
     [TestCase("Pulsar4x.Scenario.EarlyTech", "Newton Tug")]
-    public void VentralPanels_HangUnderTheHull_ClearOfTheGuns_AndValidate(string scenario, string name)
+    public void MountSwitch_PutsThePairOnTheSides_AndBackOnTheSpine(string scenario, string name)
     {
         using var scope = GameOf(scenario).EnterScope();
         var (design, data) = Starter(scenario, name);
         var ids = Panels(design, data).Select(p => p.SlotId).ToList();
-        // The designer's Mount switch on one panel: its mirror twin follows.
-        Assert.That(ShipDesignLayout.MountVentral(design, ids[0], true, data), Is.True);
+        // The designer's Mount switch on one panel: its twin follows.
+        Assert.That(ShipDesignLayout.MountOnSpine(design, ids[0], false, data), Is.True);
+        Assert.That(ShipDesignLayout.MountOnSpine(design, ids[0], false, data), Is.False, "already on the side");
 
-        var panels = Panels(design, data);
-        Assert.That(panels.All(p => p.Ventral && p.Side == SlotSide.Outside), Is.True, "both panels ventral, outside the armour");
-        AssertMirroredPairs(panels, name + " (ventral)");
-        var layout = design.Layout!;
-        double radius = layout.SliceDepthM * 4 / Math.PI / 2;
-        foreach (var p in panels)
-        {
-            Assert.That(VentralMounts.UnderHull(layout.ArmorOutlineM, p.RectM), Is.True, $"{p.SlotId} lies under the hull in the plan");
-            Assert.That(p.ZM + p.HeightM / 2, Is.LessThan(-radius), $"{p.SlotId} hangs below the hull's underside");
-        }
-        var result = design.ValidateLayout(data);
-        Assert.That(result.Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
-        Assert.That(ShipSupports.Of(design, layout, design.LayoutFaction?.Data, data).Any(s => ids.Contains(s.ForeSlotId)), Is.False,
-            "a ventral panel has no side struts");
-
-        // 3D: below the hull's underside at its station, and below every gun.
-        var scene = ShipSceneBuilder.BuildForDesign(design, data)!;
-        var inputs = ShipDesignLayout.SlotInputs(design, data).ToDictionary(i => i.SlotId);
-        var guns = layout.Slots.Where(s => inputs[s.SlotId].Category == CoreCategory.Weapons).SelectMany(s => Solids(scene, s.SlotId)).ToList();
-        foreach (var p in panels)
-        {
-            var solids = Solids(scene, p.SlotId);
-            Assert.That(solids, Is.Not.Empty);
-            double top = solids.Max(v => v.CenterM.Z + v.HalfExtentsM.Z);
-            foreach (var v in solids)
-            {
-                var (_, belly) = ShipSceneBuilder.HullHalvesAt(scene.Hull!, v.CenterM.X);
-                Assert.That(v.CenterM.Z + v.HalfExtentsM.Z, Is.LessThan(-belly), $"3D: {p.SlotId}'s {v.ZoneId} is below the hull's underside");
-            }
-            if (guns.Count > 0)
-                Assert.That(top, Is.LessThan(guns.Min(g => g.CenterM.Z - g.HalfExtentsM.Z)), $"3D: {p.SlotId} is below every gun");
-        }
-
-        // Back on the sides (the switch again, on the other panel): mirrored as before, no errors.
-        Assert.That(ShipDesignLayout.MountVentral(design, ids[1], false, data), Is.True);
-        var back = Panels(design, data);
-        Assert.That(back.Any(p => p.Ventral), Is.False);
-        AssertMirroredPairs(back, name + " (sides again)");
+        var sides = Panels(design, data);
+        Assert.That(sides.Any(p => p.OnSpine), Is.False, "both panels on the sides");
+        AssertMirroredPairs(sides, name + " (sides)");
         Assert.That(design.ValidateLayout(data).Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
+        var inputs = ShipDesignLayout.SlotInputs(design, data).ToDictionary(i => i.SlotId);
+        foreach (var weapon in design.Layout!.Slots.Where(s => inputs[s.SlotId].Category == CoreCategory.Weapons))
+            foreach (var p in sides)
+                Assert.That(p.RectM.OverlapArea(weapon.RectM), Is.LessThanOrEqualTo(Tol), $"{p.SlotId} clear of {weapon.SlotId}");
+
+        // Back on the spine (the switch again, on the other panel): a dorsal/ventral pair as before, no errors.
+        Assert.That(ShipDesignLayout.MountOnSpine(design, ids[1], true, data), Is.True);
+        var back = Panels(design, data);
+        AssertSpinePairs(design.Layout!, back, name + " (spine again)");
+        Assert.That(design.ValidateLayout(data).Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
+
+        // Shift: one panel alone goes on the side; its twin stays on the spine.
+        Assert.That(ShipDesignLayout.MountOnSpine(design, ids[0], false, data, mirror: false), Is.True);
+        Assert.That(design.Layout!.Find(ids[0])!.OnSpine, Is.False);
+        Assert.That(design.Layout.Find(ids[1])!.OnSpine, Is.True);
     }
 
     [Test]
-    public void VentralPanel_PushedUpIntoTheHull_IsReported_AndOnlySolarMayBeVentral()
+    public void SpinePanel_IntoTheHull_OrOffItsEnd_IsReported_AndOnlySolarMayStandOnTheSpine()
     {
         using var scope = GameOf("Pulsar4x.Scenario.EarlyTech").EnterScope();
         var (design, data) = Starter("Pulsar4x.Scenario.EarlyTech", "Starship");
         var ids = Panels(design, data).Select(p => p.SlotId).ToList();
-        design.SetVentralSlots(ids, data);
         var layout = design.Layout!;
         var inputs = ShipDesignLayout.SlotInputs(design, data);
         var style = ShipDesignLayout.StyleFor(design);
+        Assert.That(new LayoutValidator().Validate(layout, inputs, style).Errors, Is.Empty);
 
-        var raised = layout with { Slots = layout.Slots.Select(s => s.SlotId == ids[0] ? s with { ZM = 0 } : s).ToList() };
-        Assert.That(new LayoutValidator().Validate(raised, inputs, style).Has(LayoutIssueCode.BuriedSolar, ids[0]), Is.True);
+        var lowered = layout with { Slots = layout.Slots.Select(s => s.SlotId == ids[0] ? s with { ZM = Math.Sign(s.ZM) * s.HeightM / 2 } : s).ToList() };
+        Assert.That(new LayoutValidator().Validate(lowered, inputs, style).Has(LayoutIssueCode.BuriedSolar, ids[0]), Is.True, "its root inside the hull");
 
-        var cargo = inputs.First(i => i.Category == CoreCategory.Cargo).SlotId;
-        var wrong = layout with { Slots = layout.Slots.Select(s => s.SlotId == cargo ? s with { Ventral = true } : s).ToList() };
+        var box = layout.ArmorOutlineM.Bounds;
+        var off = layout with { Slots = layout.Slots.Select(s => s.SlotId == ids[0] ? s with { RectM = s.RectM with { Centre = new Vec2(box.MaxX + 1, 0) } } : s).ToList() };
+        Assert.That(new LayoutValidator().Validate(off, inputs, style).Has(LayoutIssueCode.OffTheHull, ids[0]), Is.True, "past the nose");
+
+        // The fuel tank (the Starship had a cargo hold here until the Early Tech tutorial 1219): any part but a panel is refused the spine.
+        var cargo = inputs.First(i => i.Category == CoreCategory.Fuel).SlotId;
+        var wrong = layout with { Slots = layout.Slots.Select(s => s.SlotId == cargo ? s with { Spine = SpineMount.Dorsal } : s).ToList() };
         Assert.That(new LayoutValidator().Validate(wrong, inputs, style).Has(LayoutIssueCode.ForbiddenFace, cargo), Is.True);
 
-        // Asking for a cargo hold to go ventral changes nothing.
-        design.SetVentralSlots(new[] { cargo }, data);
-        Assert.That(design.Layout!.Slots.Any(s => s.Ventral), Is.False);
+        // Asking for a cargo hold to go on the side changes nothing: it has no mount to choose, and the panels stay on the spine.
+        design.SetSideMountSlots(new[] { cargo }, data);
+        Assert.That(design.Layout!.Find(cargo)!.OnSpine, Is.False);
+        Assert.That(Panels(design, data).All(p => p.OnSpine), Is.True);
     }
 
     [Test]
-    public void VentralMount_SurvivesARelayout_ADrag_AndAGameSave()
+    public void MountChoice_SurvivesARelayout_ADrag_AndAGameSave()
     {
         // Its own game: this edits the faction's stored design, which the other tests clone.
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 503).Game;
@@ -197,27 +233,38 @@ public class SolarPanelPairsTests
         var design = info.ShipDesigns.Values.Single(d => d.Name == "Sanctum Adroit Gunship");
         design.GetOrCreateLayout(data);
         var ids = Panels(design, data).Select(p => p.SlotId).ToList();
-        design.SetVentralSlots(ids, data);
 
+        // On the sides: Auto-Layout, Reset Pins and a recalculation keep it there.
+        design.SetSideMountSlots(ids, data);
         design.Relayout(data);
-        Assert.That(Panels(design, data).All(p => p.Ventral), Is.True, "Auto-Layout keeps the mount");
+        Assert.That(Panels(design, data).Any(p => p.OnSpine), Is.False, "Auto-Layout keeps the side mount");
+        design.UnpinAllSlots();
+        design.RefreshLayout(data);
+        Assert.That(Panels(design, data).Any(p => p.OnSpine), Is.False, "Reset Pins keeps it");
         design.Recalculate(info);
-        Assert.That(Panels(design, data).All(p => p.Ventral), Is.True, "a recalculation keeps it");
+        Assert.That(Panels(design, data).Any(p => p.OnSpine), Is.False, "a recalculation keeps it");
 
-        // Dragged aft with its twin, it stays ventral and under the hull, hung below the belly again.
-        var port = Panels(design, data).Single(p => p.RectM.Centre.Y > 0);
-        ShipDesignLayout.NudgeSlot(design, port.SlotId, -3, 0, data);
-        var moved = design.Layout!.Find(port.SlotId)!;
-        Assert.That(moved.Ventral, Is.True);
-        Assert.That(moved.RectM.Centre.X, Is.EqualTo(port.RectM.Centre.X - 3).Within(1e-6));
-        Assert.That(design.Layout.Find(ShipDesignLayout.MirrorTwinOf(design.Layout, port.SlotId)!)!.Ventral, Is.True, "its twin came with it");
+        // Back on the spine: the same.
+        design.SetSideMountSlots(Array.Empty<string>(), data);
+        design.Relayout(data);
+        design.Recalculate(info);
+        AssertSpinePairs(design.Layout!, Panels(design, data), "spine after a re-layout");
+
+        // Dragged aft with its twin, it stays on the spine on the centreline, its root just off the hull again.
+        var dorsal = Panels(design, data).Single(p => p.Spine == SpineMount.Dorsal);
+        ShipDesignLayout.NudgeSlot(design, dorsal.SlotId, -1, 0.5, data);
+        var moved = design.Layout!.Find(dorsal.SlotId)!;
+        Assert.That(moved.Spine, Is.EqualTo(SpineMount.Dorsal));
+        Assert.That(moved.RectM.Centre.X, Is.EqualTo(dorsal.RectM.Centre.X - 1).Within(1e-6));
+        Assert.That(moved.RectM.Centre.Y, Is.EqualTo(0).Within(Tol), "a spine panel keeps to the centreline");
+        AssertSpinePairs(design.Layout, Panels(design, data), "spine after a drag");
         Assert.That(design.ValidateLayout(data).Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
 
         var loaded = Game.Load(Game.Save(game));
         var loadedDesign = InfoOf(loaded).ShipDesigns[design.UniqueID];
         var loadedPanels = loadedDesign.Layout!.Slots.Where(s => ids.Contains(s.SlotId)).ToList();
         Assert.That(loadedPanels, Has.Count.EqualTo(2));
-        Assert.That(loadedPanels.All(p => p.Ventral), Is.True, "the saved layout keeps the ventral mount");
+        Assert.That(loadedPanels.Select(p => p.Spine), Is.EquivalentTo(new[] { SpineMount.Dorsal, SpineMount.Ventral }), "the saved layout keeps the spine mount");
         Assert.That(loadedPanels.Select(p => (p.RectM, p.ZM)), Is.EqualTo(design.Layout.Slots.Where(s => ids.Contains(s.SlotId)).Select(p => (p.RectM, p.ZM))));
     }
 }
