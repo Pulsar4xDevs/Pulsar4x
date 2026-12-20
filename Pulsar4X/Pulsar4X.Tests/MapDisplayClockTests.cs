@@ -1,0 +1,104 @@
+using System;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Rendering;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>Shuttle stepping and cloud flicker at the tick rate: the map's drawn time runs on smoothly between the
+/// simulation's clock pushes, holds while paused, and never goes back.</summary>
+[TestFixture]
+public class MapDisplayClockTests
+{
+    static readonly DateTime T0 = new(2059, 10, 31, 8, 34, 31, DateTimeKind.Utc);
+
+    static TimeState Clock(double secondsFromT0, bool running = true, double tickS = 1, double freqS = 1)
+        => new(T0 + TimeSpan.FromSeconds(secondsFromT0), running, false, TimeSpan.FromSeconds(tickS), TimeSpan.FromSeconds(freqS));
+
+    static double S(DateTime t) => (t - T0).TotalSeconds;
+
+    [Test]
+    public void DrawnTime_RunsOnBetweenTicks_AtTheSimulationRate()
+    {
+        var c = new MapDisplayClock();
+        Assert.That(S(c.Now(Clock(0), 100)), Is.EqualTo(0));
+        // 46 FPS frames between two 1 s ticks: each frame moves the drawn time on by its share, never a whole tick.
+        double prev = 0;
+        for (int f = 1; f <= 45; f++)
+        {
+            double t = S(c.Now(Clock(0), 100 + f / 46.0));
+            Assert.That(t - prev, Is.EqualTo(1 / 46.0).Within(1e-6), $"frame {f}");
+            prev = t;
+        }
+        // Half speed in real time: 1 game second per 2 real seconds.
+        var half = new MapDisplayClock();
+        half.Now(Clock(0, freqS: 2), 0);
+        Assert.That(S(half.Now(Clock(0, freqS: 2), 1)), Is.EqualTo(0.5).Within(1e-6));
+        // Faster: 1 minute per real second.
+        var fast = new MapDisplayClock();
+        fast.Now(Clock(0, tickS: 60), 0);
+        Assert.That(S(fast.Now(Clock(0, tickS: 60), 0.25)), Is.EqualTo(15).Within(1e-6));
+    }
+
+    [Test]
+    public void DrawnTime_NeverRunsMoreThanOneTickAhead_AndNeverGoesBack()
+    {
+        var c = new MapDisplayClock();
+        c.Now(Clock(0), 0);
+        Assert.That(S(c.Now(Clock(0), 5)), Is.EqualTo(1), "a late tick: held one tick ahead");
+        // The late tick arrives at 1 s: continuous.
+        Assert.That(S(c.Now(Clock(1), 5.0)), Is.EqualTo(1));
+        Assert.That(S(c.Now(Clock(1), 5.5)), Is.EqualTo(1.5).Within(1e-6));
+        // An early tick: the drawn time moves on to it, not back.
+        double before = S(c.Now(Clock(1), 5.7));
+        double after = S(c.Now(Clock(2), 5.7));
+        Assert.That(after, Is.GreaterThanOrEqualTo(before));
+        Assert.That(after, Is.EqualTo(2));
+        // A late tick while the drawn time is ahead of it: carries on from where it was.
+        var late = new MapDisplayClock();
+        late.Now(Clock(0), 0);
+        late.Now(Clock(0), 1.0);
+        late.Now(Clock(0), 1.3); // held at 1
+        Assert.That(S(late.Now(Clock(1), 1.3)), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void DrawnTime_HoldsWhilePaused_AndCarriesOnWhenStarted()
+    {
+        var c = new MapDisplayClock();
+        c.Now(Clock(0), 0);
+        double paused = S(c.Now(Clock(0), 0.4));
+        Assert.That(paused, Is.EqualTo(0.4).Within(1e-6));
+        Assert.That(S(c.Now(Clock(0, running: false), 0.4)), Is.EqualTo(0.4).Within(1e-6), "pausing does not snap back");
+        Assert.That(S(c.Now(Clock(0, running: false), 10)), Is.EqualTo(0.4).Within(1e-6), "held while paused");
+        Assert.That(S(c.Now(Clock(0), 10)), Is.EqualTo(0.4).Within(1e-6), "started again: from where it held");
+        Assert.That(S(c.Now(Clock(0), 10.3)), Is.EqualTo(0.7).Within(1e-6));
+        Assert.That(S(c.Now(Clock(0), 20)), Is.EqualTo(1), "still at most one tick ahead");
+        // A step while paused shows the stepped time.
+        c.Now(Clock(0, running: false), 21);
+        Assert.That(S(c.Now(Clock(1, running: false), 22)), Is.EqualTo(1));
+        // Loading a save (time jumps back) while paused shows the loaded time.
+        Assert.That(S(c.Now(Clock(-500, running: false), 23)), Is.EqualTo(-500));
+    }
+
+    [Test]
+    public void ShuttleProgress_AdvancesEveryFrame_BetweenTicks()
+    {
+        // A measured transfer: 10 kg/s of 36 000 kg, snapshot progress 0.25 at the tick.
+        var c = new MapDisplayClock();
+        var tick = Clock(0);
+        var since = c.Now(tick, 0);
+        double? prev = CargoShuttle.ProgressNow(0.25, 0, 10, 36000);
+        for (int f = 1; f <= 20; f++)
+        {
+            double elapsed = (c.Now(tick, f / 46.0) - since).TotalSeconds;
+            var p = CargoShuttle.ProgressNow(0.25, elapsed, 10, 36000);
+            Assert.That(p, Is.GreaterThan(prev), $"frame {f}");
+            prev = p;
+        }
+        // A top-up with no measured progress goes round by the clock.
+        double l0 = CargoShuttle.Looping(S(c.Now(tick, 20 / 46.0)), CargoShuttle.RoundTripS, 3);
+        double l1 = CargoShuttle.Looping(S(c.Now(tick, 21 / 46.0)), CargoShuttle.RoundTripS, 3);
+        Assert.That(l1, Is.GreaterThan(l0));
+    }
+}

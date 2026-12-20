@@ -285,14 +285,14 @@ namespace Pulsar4X.Client.Rendering
                 var model = outline == null ? null : ShipModelCache.Shared.TryGet(_state.GameClient, partnerId, outline);
                 double? heading = _attitudes.TryGetValue(partnerId, out var attitude) && attitude.Heading is { } drawn
                     ? drawn
-                    : MapHeading.Of(partner, galaxy.Time.GameDateTime);
+                    : MapHeading.Of(partner, MapDisplayClock.Shared.Now(galaxy.Time));
                 return (model, heading);
             };
         }
 
         /// <summary>The entity's nose heading on the map (thrust direction, else velocity), read from the replicated galaxy clock.</summary>
         Func<double?> HeadingSource(EntitySnapshot entity)
-            => () => _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? MapHeading.Of(entity, now) : null;
+            => () => _state.GameClient?.Galaxy.Time is { } time ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time)) : null;
 
         void AddIconable(EntitySnapshot entity)
         {
@@ -381,7 +381,7 @@ namespace Pulsar4X.Client.Rendering
                     entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction
                         : entity.GetView<NewtonSimpleMoveView>() is { Burning: true } simpleBurn ? simpleBurn.ThrottleFraction : 0,
                     shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
-                    () => _state.GameClient?.Galaxy.Time.GameDateTime,
+                    () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
                     _attitudes.GetOrAdd(shipId, _ => new ShipAttitude())));
@@ -414,7 +414,7 @@ namespace Pulsar4X.Client.Rendering
             if (entity.GetView<DebrisCloudView>() is { } cloud && entity.HasView<PositionView>())
             {
                 AddEntityIcon(entity, new DebrisCloudIcon(position,
-                    () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time.GameDateTime ?? cloud.SplitDate), cloud.EarthShare));
+                    () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time is { } ct ? MapDisplayClock.Shared.Now(ct) : cloud.SplitDate), cloud.EarthShare));
             }
 
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())

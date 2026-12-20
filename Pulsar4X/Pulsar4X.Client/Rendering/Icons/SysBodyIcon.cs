@@ -228,9 +228,9 @@ namespace Pulsar4X.Client
         /// (<paramref name="lwx"/>, <paramref name="lwy"/>); 0 with no day length, game time or star.</summary>
         double Spin(double lwx, double lwy)
         {
-            if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time.GameDateTime is not { } now)
+            if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time is not { } clock)
                 return 0;
-            return BodySpin.SpinAt(now, _daySeconds, _axialTiltRad, _poleAzimuthRad, lwx, lwy);
+            return BodySpin.SpinAt(Rendering.MapDisplayClock.Shared.Now(clock), _daySeconds, _axialTiltRad, _poleAzimuthRad, lwx, lwy);
         }
 
         /// <summary>The body's axes in the view for this frame.</summary>

@@ -186,9 +186,9 @@ namespace Pulsar4X.Client
                 DrawGlow(rendererPtr, cx, cy, radius, colour);
 
             double spin = 0;
-            if (_state?.GameClient?.Galaxy.Time.GameDateTime is { } now)
+            if (_state?.GameClient?.Galaxy.Time is { } clock)
             {
-                double turns = (now - Api.Surfaces.BodySpin.Epoch).TotalSeconds / RotationPeriod.TotalSeconds;
+                double turns = (Rendering.MapDisplayClock.Shared.Now(clock) - Api.Surfaces.BodySpin.Epoch).TotalSeconds / RotationPeriod.TotalSeconds;
                 spin = 2 * Math.PI * (turns - Math.Floor(turns));
             }
             var axes = MapFrames.BodyAxesInView(spin, 0, camera.TiltRad, camera.Azimuth);
