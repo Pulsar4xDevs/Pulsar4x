@@ -3499,7 +3499,7 @@ namespace Pulsar4X.Client
                 .OrderBy(e => NameOf(e), StringComparer.Ordinal)
                 .ToList();
             ImGui.TextWrapped("Or a standing shuttle: it carries whoever waits at the first colony for the second, and waits there when nobody does.");
-            bool any = false;
+            var routes = new List<(EntitySnapshot Source, EntitySnapshot Dest, long Waiting)>();
             foreach(var source in colonies)
             {
                 var migration = source.GetView<MigrationView>();
@@ -3507,19 +3507,75 @@ namespace Pulsar4X.Client
                 {
                     if(dest.Id == source.Id || PairBand(source, dest.Id, placed) != selectedBand)
                         continue;
-                    any = true;
                     long waiting = migration?.Routes.Where(r => r.DestinationId == dest.Id).Sum(r => r.Pushed + r.Voluntary) ?? 0;
-                    string id = "passengers-" + source.Id + "-" + dest.Id;
-                    if(!ImGui.Button(NameOf(source) + " to " + NameOf(dest) + " (" + waiting + " waiting)###" + id))
-                        continue;
-                    if(orderShip != null)
-                        SubmitFleetCommand(new PassengersCommand(orderShip.Id, source.Id, dest.Id));
-                    else if(selectedFleet != null)
-                        SubmitFleetCommand(new FleetPassengersCommand(selectedFleet.Id, source.Id, dest.Id));
+                    routes.Add((source, dest, waiting));
                 }
             }
-            if(!any)
+            if(routes.Count == 0)
+            {
                 ImGui.Text("No two colonies in this band.");
+                return;
+            }
+
+            if(!ImGui.BeginTable("passenger-routes-" + selectedBand, 4, Styles.TableFlags | ImGuiTableFlags.Sortable | ImGuiTableFlags.BordersOuter))
+                return;
+            ImGui.TableSetupColumn("Source", ImGuiTableColumnFlags.DefaultSort, 0.40f);
+            ImGui.TableSetupColumn("Destination", ImGuiTableColumnFlags.None, 0.40f);
+            ImGui.TableSetupColumn("Waiting", ImGuiTableColumnFlags.PreferSortDescending, 0.20f);
+            ImGui.TableSetupColumn("", ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.WidthFixed, 60);
+            ImGui.TableHeadersRow();
+            ReadPassengerSort();
+
+            IOrderedEnumerable<(EntitySnapshot Source, EntitySnapshot Dest, long Waiting)> sorted = passengerSortColumn switch
+            {
+                1 => passengerSortDescending
+                    ? routes.OrderByDescending(r => NameOf(r.Dest), StringComparer.Ordinal)
+                    : routes.OrderBy(r => NameOf(r.Dest), StringComparer.Ordinal),
+                2 => passengerSortDescending
+                    ? routes.OrderByDescending(r => r.Waiting)
+                    : routes.OrderBy(r => r.Waiting),
+                _ => passengerSortDescending
+                    ? routes.OrderByDescending(r => NameOf(r.Source), StringComparer.Ordinal)
+                    : routes.OrderBy(r => NameOf(r.Source), StringComparer.Ordinal),
+            };
+            // Ties keep a fixed order: source, then destination.
+            sorted = sorted.ThenBy(r => NameOf(r.Source), StringComparer.Ordinal).ThenBy(r => NameOf(r.Dest), StringComparer.Ordinal);
+
+            foreach(var (source, dest, waiting) in sorted)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(NameOf(source));
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(NameOf(dest));
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(waiting.ToString("N0"));
+                ImGui.TableNextColumn();
+                if(!ImGui.SmallButton("Shuttle###passengers-" + source.Id + "-" + dest.Id))
+                    continue;
+                if(orderShip != null)
+                    SubmitFleetCommand(new PassengersCommand(orderShip.Id, source.Id, dest.Id));
+                else if(selectedFleet != null)
+                    SubmitFleetCommand(new FleetPassengersCommand(selectedFleet.Id, source.Id, dest.Id));
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>Which column the passenger route table is sorted by (0 source, 1 destination, 2 waiting), kept between frames.</summary>
+        int passengerSortColumn;
+        bool passengerSortDescending;
+
+        unsafe void ReadPassengerSort()
+        {
+            var specs = ImGui.TableGetSortSpecs();
+            if(specs.NativePtr == null || !specs.SpecsDirty)
+                return;
+            if(specs.SpecsCount > 0)
+            {
+                passengerSortColumn = specs.Specs.ColumnIndex;
+                passengerSortDescending = specs.Specs.SortDirection == ImGuiSortDirection.Descending;
+            }
+            specs.SpecsDirty = false;
         }
 
         private void DisplayFreightPairs(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> here, bool trade)
