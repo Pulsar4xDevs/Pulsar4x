@@ -544,6 +544,9 @@ namespace Pulsar4X.Engine
             // A save from before a gas id was renamed (the "hyrdogen-" and "kyrpton" typos): its gas lists and atmospheres use the new ids.
             Pulsar4X.Galaxy.GasIdMigration.AfterLoad(loadedGame);
 
+            // A save from before moons took their sun distance from their planet's orbit: their base temperature is recomputed.
+            Pulsar4X.Galaxy.MoonTemperatureFix.AfterLoad(loadedGame);
+
             // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
             Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
@@ -581,6 +584,11 @@ namespace Pulsar4X.Engine
 
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();
+
+            // The passenger ledgers are refreshed from the loaded colonies, wages and temperatures (a save from before the
+            // ledger, or saved between daily passes, shows who wants to move at once). No daily voluntary batch is added.
+            foreach (var system in loadedGame.Systems)
+                Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
 
             // settings.Context = new StreamingContext(StreamingContextStates.All, loadedGame);
             // loadedGame.TimePulse = JsonConvert.DeserializeObject<MasterTimePulse>(JObject.Parse(json)["GameInfo"]["TimePulse"].ToString(), settings);

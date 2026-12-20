@@ -219,13 +219,17 @@ namespace Pulsar4X.Colonies
         public static double ClampWageLevel(double level)
             => double.IsNaN(level) ? 1.0 : Math.Round(Math.Clamp(level, MinWageLevel, MaxWageLevel), 1, MidpointRounding.AwayFromZero);
 
-        /// <summary>Sets the colony's wage level, clamped and rounded (<see cref="ClampWageLevel"/>).</summary>
+        /// <summary>Sets the colony's wage level, clamped and rounded (<see cref="ClampWageLevel"/>), and refreshes the
+        /// system's passenger ledgers (<see cref="Pulsar4X.Logistics.MigrationBook.Refresh"/>, no daily accrual).</summary>
         public static void SetWageLevel(Entity colony, double level)
         {
             var db = Ensure(colony);
             if (db == null)
                 return;
             db.WageLevel = ClampWageLevel(level);
+            // Who wants to move changes with the wage: the ledger is refreshed now, without a daily voluntary batch.
+            if (colony.Manager != null)
+                Pulsar4X.Logistics.MigrationBook.Refresh(colony.Manager, accrueVoluntary: false);
         }
 
         /// <summary>The colony's wage level; 1 (the baseline) for a colony with no workforce record.</summary>

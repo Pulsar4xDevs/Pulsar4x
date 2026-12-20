@@ -168,14 +168,16 @@ namespace Pulsar4X.Colonies
         /// carries the wage level) is higher than the origin's, and that has open jobs (<see cref="OpenJobs"/>) and
         /// room, draws a daily batch of the origin's civilians: <see cref="VoluntaryDailyShare"/> of them times the
         /// pull gain (0.5 for 200 % against 100 %). The batch adds to the people already waiting (read from the
-        /// origin's <see cref="ColonyMigrationDB"/>) and stops at the destination's open jobs and room. With equal
+        /// origin's <see cref="ColonyMigrationDB"/>) and stops at the destination's open jobs and room. With
+        /// <paramref name="accrueVoluntary"/> false (a refresh between days) the batch is added only to a route with
+        /// nobody voluntary waiting yet. With equal
         /// pull nobody signs up, so a comfortable colony does not empty out.
         ///
         /// Same system and trade-eligible factions only. No Logistics Office is needed at either end. The numbers
         /// already account for the room and jobs promised to earlier origins, so two origins cannot both claim the
         /// last bed. Read-only: <see cref="Pulsar4X.Logistics.MigrationBook"/> writes the ledgers.
         /// </summary>
-        public static List<MigrationOffer> Offers(EntityManager manager)
+        public static List<MigrationOffer> Offers(EntityManager manager, bool accrueVoluntary = true)
         {
             var offers = new List<MigrationOffer>();
             var colonies = manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().OrderBy(c => c.Id).ToList();
@@ -242,7 +244,11 @@ namespace Pulsar4X.Colonies
                             continue;
 
                         long batch = Math.Max(MinimumRoom, (long)Math.Floor(pool * VoluntaryDailyShare * Math.Min(1.0, gain)));
-                        long waiting = Math.Min(room, Math.Min(pool, VoluntaryWaiting(origin, candidate.Id, speciesId) + batch));
+                        long already = VoluntaryWaiting(origin, candidate.Id, speciesId);
+                        // Between daily passes only a route with nobody voluntary waiting gets its first batch.
+                        if (!accrueVoluntary && already > 0)
+                            batch = 0;
+                        long waiting = Math.Min(room, Math.Min(pool, already + batch));
                         Promise(promised, candidate.Id, speciesId, waiting);
                         jobsPromised[candidate.Id] = (jobsPromised.TryGetValue(candidate.Id, out var before) ? before : 0) + waiting;
                         Add(offers, origin, candidate, speciesId).Voluntary += waiting;

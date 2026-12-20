@@ -16,19 +16,24 @@ namespace Pulsar4X.Logistics;
 /// how many of each species are waiting for each destination. Ships on the Passengers goal board them from there and
 /// are paid <see cref="SpeciesCargo.FareCreditsPerPerson"/> a head when they land.
 ///
-/// Runs once a day from <see cref="WorkforceProcessor"/>, after the hire ramp. Idempotent for pushed people; the
-/// voluntary queue grows by one daily batch a pass and drops to zero when the wage gap or the open jobs go.
+/// Runs once a day from <see cref="WorkforceProcessor"/>, after the hire ramp, and without the daily batch after a save
+/// loads and when a wage changes. Idempotent for pushed people; the voluntary queue grows by one daily batch a daily
+/// pass and drops to zero when the wage gap or the open jobs go.
 /// </summary>
 public static class MigrationBook
 {
     /// <summary>
     /// Refresh every colony's ledger in the manager. Returns how many people are waiting to move afterwards.
+    /// <paramref name="accrueVoluntary"/> is true for the daily pass only, which adds one daily batch of voluntary
+    /// migrants to each route. A refresh between days (a save loaded, a wage changed) recounts everything else and keeps
+    /// the voluntary people already waiting, capped by room and open jobs; a route with nobody voluntary waiting yet gets
+    /// its first batch, so repeated refreshes never add more than that one.
     /// </summary>
-    public static long Refresh(EntityManager manager)
+    public static long Refresh(EntityManager manager, bool accrueVoluntary = true)
     {
         RegisterSpecies(manager);
 
-        var offers = MigrationPlanner.Offers(manager);
+        var offers = MigrationPlanner.Offers(manager, accrueVoluntary);
         var colonies = manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().OrderBy(c => c.Id).ToList();
         long waitingTotal = 0;
         foreach (var colony in colonies)

@@ -17,6 +17,7 @@ using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
@@ -71,16 +72,18 @@ public class PassengerMigrationGoalTests
         Assert.That(ColonyNeeds.Satisfaction(sol.Earth), Is.EqualTo(82));
         Assert.That(MigrationPlanner.OpenJobs(sol.Luna), Is.EqualTo(Sol.LunaJobs));
 
-        // One game day of the live path: the daily workforce pass refreshes the migration ledgers.
-        sol.Day();
-
+        // Raising the wage refreshes the ledger at once: the route's first batch signs up.
         var row = sol.Earth.GetDataBlob<ColonyMigrationDB>().Waiting.Single();
         Assert.That(row.DestinationId, Is.EqualTo(sol.Luna.Id));
         Assert.That(row.Pushed, Is.EqualTo(0), "nobody is pushed out of Earth");
         long expected = (long)Math.Floor(Sol.EarthPeople * MigrationPlanner.VoluntaryDailyShare * 0.5);
-        Assert.That(row.Voluntary, Is.EqualTo(expected), "a day's batch: 1 % of civilians times the 0.5 pull gain (200 % against 100 %)");
+        Assert.That(row.Voluntary, Is.EqualTo(expected), "a batch: 1 % of civilians times the 0.5 pull gain (200 % against 100 %)");
         Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(expected));
         Assert.That(sol.Earth.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("waiting to leave"));
+
+        // One game day of the live path: the daily workforce pass refreshes the ledgers and adds the day's batch.
+        sol.Day();
+        Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(2 * expected));
 
         // The queue grows a batch a day and stops at Luna's open jobs and room.
         for (int day = 0; day < 6; day++)
@@ -88,6 +91,77 @@ public class PassengerMigrationGoalTests
         long waiting = MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id);
         Assert.That(waiting, Is.EqualTo(Math.Min(Sol.LunaJobs, Sol.LunaRoom)), "capped by the open jobs and the housing room");
         Assert.That(sol.Population(sol.Earth), Is.EqualTo(Sol.EarthPeople), "signing up moves nobody; a ship does");
+    }
+
+    [Test]
+    public void WageChanges_RefreshTheLedger_WithoutAddingABatchEachTime()
+    {
+        var sol = Sol.Build();
+        Assert.That(sol.Earth.HasDataBlob<ColonyMigrationDB>(), Is.False, "no daily pass has run yet");
+
+        sol.FrontierWage(2.0);
+        long first = MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id);
+        Assert.That(first, Is.EqualTo((long)Math.Floor(Sol.EarthPeople * MigrationPlanner.VoluntaryDailyShare * 0.5)), "one batch signs up at once");
+
+        // Dragging the wage slider back and forth adds nobody.
+        for (int i = 0; i < 20; i++)
+            sol.FrontierWage(i % 2 == 0 ? 2.5 : 2.0);
+        Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(first));
+
+        // Cutting the wage to Earth's drops the volunteers, and the status says why.
+        sol.FrontierWage(1.0);
+        Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(0));
+        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("Wages here match other colonies"));
+
+        // The daily pass still adds its batch.
+        sol.FrontierWage(2.0);
+        sol.Day();
+        Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(2 * first));
+    }
+
+    [Test]
+    public void ASaveWithNoLedger_ShowsWaitingPassengersAsSoonAsItLoads()
+    {
+        var sol = Sol.Build();
+        sol.FrontierWage(2.0);
+        foreach (var colony in new[] { sol.Earth, sol.Luna })
+            colony.RemoveDataBlob<ColonyMigrationDB>();
+
+        var loaded = Game.Load(Game.Save(sol.Game));
+        var system = loaded.Systems.Single();
+        var earth = NameLookup.GetFirstEntityWithName(system, "Earth HQ");
+        var luna = NameLookup.GetFirstEntityWithName(system, "Luna");
+
+        Assert.That(earth.HasDataBlob<ColonyMigrationDB>(), Is.True, "the ledger is made on load");
+        long expected = (long)Math.Floor(Sol.EarthPeople * MigrationPlanner.VoluntaryDailyShare * 0.5);
+        Assert.That(MigrationBook.Waiting(earth, luna.Id, sol.Species.Id), Is.EqualTo(expected));
+        Assert.That(luna.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(expected));
+
+        // Loading the same save again does not add a second batch.
+        var again = Game.Load(Game.Save(loaded));
+        var earthAgain = NameLookup.GetFirstEntityWithName(again.Systems.Single(), "Earth HQ");
+        Assert.That(MigrationBook.Waiting(earthAgain, luna.Id, sol.Species.Id), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void LunaAtItsRealTemperature_HasRoom_AndDrawsEarthPassengers()
+    {
+        // The playtest scene (lunaAttemptPax.sav): Luna with 200 support of Prefab Infra, a 250 % wage and 14 open jobs.
+        var sol = Sol.Build();
+        sol.RealOrbits();
+        var moon = sol.Luna.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        // As saved before the fix: the moon's orbit around Earth read as its distance from the sun.
+        moon.GetDataBlob<SystemBodyInfoDB>().BaseTemperature = 5481;
+        Assert.That(MigrationPlanner.Room(sol.Luna, sol.Species.Id), Is.LessThan(5), "thousands of degrees leave almost no room");
+
+        MoonTemperatureFix.AfterLoad(sol.Game);
+        Assert.That(moon.GetDataBlob<SystemBodyInfoDB>().BaseTemperature, Is.InRange(-10f, 10f), "Earth-distance blackbody");
+        Assert.That(MigrationPlanner.Room(sol.Luna, sol.Species.Id), Is.EqualTo(Sol.LunaRoom / 2), "airless: colony cost 2");
+
+        Workforce.SetTarget(sol.Luna, 14);
+        sol.FrontierWage(2.5);
+        Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(14), "capped by Luna's open jobs");
+        Assert.That(sol.Earth.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("waiting to leave"));
     }
 
     [Test]
@@ -388,6 +462,17 @@ public class PassengerMigrationGoalTests
             Workforce.SetTarget(sol.Luna, LunaJobs);
             sol.Ship = sol.Liner("Liner");
             return sol;
+        }
+
+        /// <summary>Earth on a 1 AU orbit round the sun and Luna on its real orbit round Earth, so colony cost reads their temperature.</summary>
+        public void RealOrbits()
+        {
+            var now = Game.TimePulse.GameGlobalDateTime;
+            Star.GetDataBlob<StarInfoDB>().Temperature = 5505; // the Sun's surface, in C
+            Star.SetDataBlob(new OrbitDB());
+            EarthBody.SetDataBlob(OrbitDB.FromMajorPlanetFormat(Star, 1.989e30, 5.972e24, 1.0, 0.0167, 0, 0, 0, 0, now));
+            var moon = Luna.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            moon.SetDataBlob(OrbitDB.FromMajorPlanetFormat(EarthBody, 5.972e24, 7.35e22, 384399e3 / UniversalConstants.Units.MetersPerAu, 0.0549, 0, 0, 0, 0, now));
         }
 
         /// <summary>Mars, a planet of its own: outside a captain's well reach from Earth.</summary>

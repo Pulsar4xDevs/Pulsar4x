@@ -426,3 +426,11 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### MarketListing.Relocation is no longer posted
 
 2026-12-20, job passengers-migration-goal. Colonists now move only through the migration ledger (`ColonyMigrationDB`, `MigrationBook.Refresh`) and the Passengers / Fleet Passengers goals; no market listing with `Relocation = true` is posted any more, and Trade, Haul and the fleet trade pairs skip `SpeciesCargo`. The flag and its checks (market tables, `RunMarketPlan`, listing filters) are left in place and are dead. Removing them is a cleanup across the market code, left for a separate job.
+
+### Unseeded Guid in CommsBriefings fails the determinism scan
+
+2026-12-20, job luna-migration-moon-temp-fix. `Comms/CommsBriefings.cs:129` builds `preview:{Guid.NewGuid():N}`, and `Engine_HasNoUnseededRandomnessOutsideTheKnownSites` fails on it (it came in with 8333ce9bb, the doom alert). Either seed the id or add the site to the test's known list.
+
+### Earth's blocs swap their overcrowded people with each other
+
+2026-12-20, job luna-migration-moon-temp-fix. In lunaAttemptPax.sav, after a migration refresh, Euro Consortium shows 117,177 pushed people waiting for Sino-Pacific Coalition, and Sino-Pacific and Americas Compact show 122,178 each waiting for Euro Consortium. All three are on Earth and over their own species' support (room 0), but each has 500,000 room for the other blocs' species, because `MigrationPlanner.Support` divides support by the sharing species, and an absent species counts as one more sharer. People on the same body trade places, and no ship can carry them that far. A same-body destination, or support counted across a body's colonies, probably needs a rule. That is a design choice, so it is left alone.
