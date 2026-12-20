@@ -422,3 +422,7 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### Spaceport shuttles aim at the planet orthographically under the tilted perspective view
 
 2026-12-20, job fix-spaceport-shuttle-travel. Shuttles are added to the ship's model mesh, which `ShipModelRenderer.Build` draws orthographically round the ship's centre, while the planet is drawn with the tilted perspective (`Camera.ViewCoordinateV2_m`). When both the ship's model and the planet are on screen under a tilt, the shuttles' far end (the planet's surface on the line to it) may not sit on the drawn planet. Zoomed in on the ship (the usual case) the far end is just off screen and this does not show.
+
+### MarketListing.Relocation is no longer posted
+
+2026-12-20, job passengers-migration-goal. Colonists now move only through the migration ledger (`ColonyMigrationDB`, `MigrationBook.Refresh`) and the Passengers / Fleet Passengers goals; no market listing with `Relocation = true` is posted any more, and Trade, Haul and the fleet trade pairs skip `SpeciesCargo`. The flag and its checks (market tables, `RunMarketPlan`, listing filters) are left in place and are dead. Removing them is a cleanup across the market code, left for a separate job.

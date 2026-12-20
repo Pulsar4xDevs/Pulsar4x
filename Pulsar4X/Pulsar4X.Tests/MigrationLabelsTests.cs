@@ -18,8 +18,8 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Migration labels 1220: colonists in a hold and the migration offers in a market book say what they are, in the same
-/// words everywhere (<see cref="MigrationLabels"/>), and the tutorial has a step that explains how colonists move.
+/// Migration labels 1220: colonists in a hold and the people waiting in a colony's passenger ledger say what they are, in the
+/// same words everywhere (<see cref="MigrationLabels"/>), and the tutorial has a step that explains how colonists move.
 /// </summary>
 [TestFixture]
 public class MigrationLabelsTests
@@ -35,13 +35,25 @@ public class MigrationLabelsTests
     }
 
     [Test]
+    public void AWaitingRoute_SaysWhoWaitsWhyAndWhetherAShipIsOnIt()
+    {
+        var route = new PassengerRouteView(5, "Luna", "Humans", Pushed: 40, Voluntary: 80, Ships: 1);
+        Assert.That(MigrationLabels.RouteLine(route),
+            Is.EqualTo("120 Humans [Colonists] waiting for Luna (80 for wages and jobs, 40 crowded out), 1 ship on the route"));
+        Assert.That(MigrationLabels.RouteLine(route with { Pushed = 0, Ships = 0 }),
+            Is.EqualTo("80 Humans [Colonists] waiting for Luna (80 for wages and jobs), no ship on the route yet"));
+    }
+
+    [Test]
     public void TheOfferTooltip_SaysColonistsNotFreight_AndWhatMovesThem()
     {
         string tip = MigrationLabels.ListingTooltip;
         Assert.That(tip, Does.StartWith("Migration offer: colonists, not freight."));
-        Assert.That(tip, Does.Contain("Logistics Office"));
+        Assert.That(tip, Does.Contain("No Logistics Office is needed"));
         Assert.That(tip, Does.Contain("Passenger Quarters"));
-        Assert.That(tip, Does.Contain("Trade order"));
+        Assert.That(tip, Does.Contain("Passengers goal"));
+        Assert.That(tip, Does.Contain("higher wages"));
+        Assert.That(tip, Does.Contain("Trade and Haul never carry colonists"));
         Assert.That(tip, Does.Contain("same system"));
         Assert.That(MigrationLabels.CargoDescription, Does.Contain("not ordinary freight"));
         Assert.That(MigrationLabels.MarketTabNote, Does.Contain("Shipping tab"));
@@ -88,9 +100,10 @@ public class MigrationLabelsTests
         Assert.That(migration.Speaker, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(migration.Focus, Is.EqualTo(TutorialFocus.TutorialShip));
         Assert.That(migration.Trigger, Is.EqualTo(TutorialTrigger.Acknowledge), "it explains, it does not wait on an action");
-        Assert.That(migration.Body, Does.Contain("not freight to load by hand").And.Contain("migration offers"));
-        Assert.That(migration.Body, Does.Contain("Logistics Office").And.Contain("room").And.Contain("same system"));
-        Assert.That(migration.Body, Does.Contain("Passenger Quarters").And.Contain("Trade order").And.Contain("trading partner"));
+        Assert.That(migration.Body, Does.Contain("not freight to load by hand").And.Contain("migration"));
+        Assert.That(migration.Body, Does.Contain("no Logistics Office").And.Contain("room").And.Contain("same system"));
+        Assert.That(migration.Body, Does.Contain("higher wages").And.Contain("open jobs").And.Contain("wage level"));
+        Assert.That(migration.Body, Does.Contain("Passenger Quarters").And.Contain("Passengers goal").And.Contain("trading partner"));
         Assert.That(migration.Body, Does.Contain("Shipping tab").And.Contain(MigrationLabels.Badge));
         Assert.That(migration.Targets, Does.EndWith("colony-tab:Shipping"));
     }

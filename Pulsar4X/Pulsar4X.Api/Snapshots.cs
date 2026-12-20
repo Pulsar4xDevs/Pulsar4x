@@ -1177,6 +1177,26 @@ public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyLi
 public sealed record DropPodLandingsView(DateTime Now, IReadOnlyList<DropPodLandingView> Landings) : IComponentView;
 
 /// <summary>
+/// A colony's passenger ledger (passengers and migration goal, 20 Dec 2026): people waiting here to leave, the colonists it
+/// agreed to take in, its open jobs and migration pull (wages and luxuries), and plain words when nobody is moving. Migration
+/// needs no Logistics Office; ships on the Passengers goal carry the people.
+/// </summary>
+public sealed record MigrationView(
+    long Waiting,
+    long Accepting,
+    long OpenJobs,
+    double Pull,
+    string Status,
+    IReadOnlyList<PassengerRouteView> Routes) : IComponentView;
+
+/// <summary>
+/// People waiting at a colony for one destination. <see cref="Pushed"/> leave because they do not fit (overcrowded, unhappy or
+/// starving); <see cref="Voluntary"/> for better wages and open jobs. <see cref="Ships"/> are ships on the Passengers goal
+/// flying this route now.
+/// </summary>
+public sealed record PassengerRouteView(int DestinationId, string DestinationName, string Species, long Pushed, long Voluntary, int Ships);
+
+/// <summary>
 /// One drop-pod salvo: <paramref name="Units"/> of <paramref name="Name"/> came down in <paramref name="Pods"/> pods at
 /// <paramref name="At"/> (game time), aerobraking and on parachutes when <paramref name="Atmosphere"/>, else on retro-rockets;
 /// <paramref name="Deployed"/> when they set themselves up (installed) for want of warehouse room. <paramref name="Seq"/> is unique per colony.

@@ -407,6 +407,7 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyMigrationDB>(out var migration) ? ToMigrationView(migration, e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() ? ToCrewMarketView(e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyInfoDB>(out var col) ? ToColonyMiningView(col, e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<NavalAcademyDB>(out var na) ? ToNavalAcademyView(na, e) : null,
@@ -1372,6 +1373,33 @@ namespace Pulsar4X.Engine.Api
                 WormOutputLoss = Math.Clamp(game?.Settings?.SpiceWormOutputLoss ?? GameSettings.DefaultSpiceWormOutputLoss, 0, 1),
                 WormHarvestFactorToday = wormsHere && planet != null ? Spice.WormFactor(planet, e.StarSysDateTime) : 1,
             };
+        }
+
+        private static MigrationView ToMigrationView(ColonyMigrationDB db, Entity e, int factionId)
+        {
+            var routes = new List<PassengerRouteView>();
+            foreach (var row in db.Waiting)
+            {
+                string destination = e.Manager.TryGetGlobalEntityById(row.DestinationId, out var dest) ? dest.GetName(factionId) : "?";
+                string species = e.Manager.TryGetGlobalEntityById(row.SpeciesId, out var kind) && kind.TryGetDataBlob<NameDB>(out var name)
+                    ? name.DefaultName : "Colonists";
+                int ships = 0;
+                foreach (var unit in e.Manager.GetAllEntitiesWithDataBlob<GoalsDB>())
+                {
+                    var goal = unit.GetDataBlob<GoalsDB>().ActiveGoal;
+                    if (goal is { Type: GoalType.Passengers } && goal.SourceEntityId == e.Id && goal.DestEntityId == row.DestinationId
+                        && goal.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+                        ships++;
+                }
+                routes.Add(new PassengerRouteView(row.DestinationId, destination, species, row.Pushed, row.Voluntary, ships));
+            }
+            return new MigrationView(
+                db.Waiting.Sum(row => row.Waiting),
+                db.Accepting,
+                db.OpenJobs,
+                ColonyNeeds.MigrationPull(e),
+                db.Status,
+                routes);
         }
 
         private static WorkforceView ToWorkforceView(ColonyWorkforceDB db, Entity e)

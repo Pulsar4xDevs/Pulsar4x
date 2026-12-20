@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using GameEngine.Engine.Orders;
+using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
@@ -14,6 +15,7 @@ namespace Pulsar4X.Logistics;
 /// <summary>
 /// One ship, one good, one buy market and one sell market in a known system.
 /// The route is returned on <see cref="PlanResult"/>; the agent stores it on the goal.
+/// Colonists are never traded: they travel on <see cref="GoalType.Passengers"/>.
 /// </summary>
 public class TradePlan : IGoalPlanner
 {
@@ -58,6 +60,8 @@ public class TradePlan : IGoalPlanner
 
         if (!MarketRun.TryShipGood(ship, goal.CargoId, out var good))
             return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+        if (good is SpeciesCargo)
+            return PlanResult.Fail(PassengerPlan.NotFreight);
 
         return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: false);
     }
@@ -84,6 +88,9 @@ public class TradePlan : IGoalPlanner
                 if (sell.SellQuantity <= 0 || string.IsNullOrEmpty(sell.CargoId))
                     continue;
                 if (!MarketRun.TryShipGood(ship, sell.CargoId, out var cargo))
+                    continue;
+                // Colonists are not trade goods: they travel on the Passengers goal.
+                if (cargo is SpeciesCargo)
                     continue;
 
                 foreach (var to in markets)
@@ -127,7 +134,7 @@ public class TradePlan : IGoalPlanner
     /// A market the ship cannot reach is skipped, even when both ends share that system.
     /// Another system adds the known-jump path between the two markets.
     /// </summary>
-    static bool TryHours(Entity ship, Entity source, Entity dest, out double hours)
+    internal static bool TryHours(Entity ship, Entity source, Entity dest, out double hours)
     {
         if (!JumpRoute.CanReach(ship, source) || !JumpRoute.CanReach(ship, dest))
         {

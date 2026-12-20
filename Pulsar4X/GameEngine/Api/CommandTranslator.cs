@@ -66,6 +66,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(FreighterCommand)] = TranslateFreighter,
                 [typeof(FleetTradeCommand)] = TranslateFleetTrade,
                 [typeof(FleetFreighterCommand)] = TranslateFleetFreighter,
+                [typeof(PassengersCommand)] = TranslatePassengers,
+                [typeof(FleetPassengersCommand)] = TranslateFleetPassengers,
                 [typeof(FleetHaulContractCommand)] = TranslateFleetHaulContract,
                 [typeof(MoveGoodsCommand)] = TranslateMoveGoods,
                 [typeof(MoveGoodsSameBodyCommand)] = TranslateMoveGoodsSameBody,
@@ -465,6 +467,63 @@ namespace Pulsar4X.Engine.Api
             if (goal.Status == GoalStatus.Failed)
                 return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
+        }
+
+        private CommandResult TranslatePassengers(Entity faction, Entity commanded, GameCommand command)
+        {
+            var passengers = (PassengersCommand)command;
+            if (commanded.HasDataBlob<FleetDB>())
+                return CommandResult.Reject("Passengers is one ship.");
+            if (RejectGoalWithoutCaptain(commanded) is { } rejected)
+                return rejected;
+            if (!PassengerPlan.HasBerths(commanded))
+                return CommandResult.Reject(PassengerPlan.NoBerths);
+
+            var goal = new Goal(GoalType.Passengers);
+            if (PassengerRoute(faction, commanded, passengers.SourceId, passengers.DestId, goal) is { } badRoute)
+                return badRoute;
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
+        }
+
+        private CommandResult TranslateFleetPassengers(Entity faction, Entity commanded, GameCommand command)
+        {
+            var passengers = (FleetPassengersCommand)command;
+            if (RejectUnlessFleet(commanded) is { } notFleet)
+                return notFleet;
+
+            var goal = new Goal(GoalType.FleetPassengers);
+            if (PassengerRoute(faction, commanded, passengers.SourceId, passengers.DestId, goal) is { } badRoute)
+                return badRoute;
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
+        }
+
+        /// <summary>
+        /// A passenger order's fixed route, written onto <paramref name="goal"/>. Both ids -1 leaves the goal free-roaming. Null when
+        /// the route is fine, else the refusal: two colonies, both inside the unit's logistics reach, both ones it may trade with.
+        /// </summary>
+        private CommandResult? PassengerRoute(Entity faction, Entity commanded, int sourceId, int destId, Goal goal)
+        {
+            if (sourceId < 0 && destId < 0)
+                return null;
+            if (!TryResolve(sourceId, out var source) || !TryResolve(destId, out var dest)
+                || !LogisticsSpan.ContractReaches(commanded, source, dest))
+                return RejectTradeReach(commanded);
+            if (source.Id == dest.Id || !source.HasDataBlob<ColonyInfoDB>() || !dest.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("A passenger route needs two colonies.");
+            if (!FactionStanceRules.CanTrade(_game, faction.Id, source.FactionOwnerID)
+                || !FactionStanceRules.CanTrade(_game, faction.Id, dest.FactionOwnerID))
+                return CommandResult.Reject("Trade is not mutual.");
+            goal.FixedPassengerRoute = true;
+            goal.SourceEntityId = source.Id;
+            goal.DestEntityId = dest.Id;
+            goal.TargetEntityID = ColonyAnchor(dest);
+            return null;
         }
 
         private CommandResult TranslateFleetTrade(Entity faction, Entity commanded, GameCommand command)

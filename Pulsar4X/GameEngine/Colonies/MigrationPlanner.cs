@@ -28,17 +28,20 @@ namespace Pulsar4X.Colonies
     }
 
     /// <summary>
-    /// One relocation a market should advertise: this many of this species leaving
-    /// <see cref="Origin"/> and the same number accepted by <see cref="Destination"/>.
+    /// One relocation: people of this species waiting at <see cref="Origin"/> to move to <see cref="Destination"/>,
+    /// which has agreed to take them. <see cref="Pulsar4X.Logistics.MigrationBook"/> writes it into the origin's
+    /// <see cref="ColonyMigrationDB"/>, where the Passengers goal finds it.
     /// </summary>
     public sealed class MigrationOffer
     {
         public Entity Origin = null!;
         public Entity Destination = null!;
         public int SpeciesId;
-        /// <summary>People the origin posts as leaving.</summary>
+        /// <summary>People leaving because the origin does not fit them (overcrowded, unhappy or starving).</summary>
         public long Leaving;
-        /// <summary>People the destination will take, already reduced by the room it promised away.</summary>
+        /// <summary>People leaving for the destination's better wages and open jobs, including those already waiting.</summary>
+        public long Voluntary;
+        /// <summary>People the destination will take (<see cref="Leaving"/> plus <see cref="Voluntary"/>), already reduced by the room it promised away.</summary>
         public long Accepted;
     }
 
@@ -65,6 +68,10 @@ namespace Pulsar4X.Colonies
     ///   colony by the transfer escrow and put back by the destination's people on arrival.
     ///
     /// The planner only reads. It builds no actions and changes nobody.
+    ///
+    /// The live path is <see cref="Offers"/>: <see cref="Pulsar4X.Logistics.MigrationBook"/> writes it into each
+    /// colony's passenger ledger once a day, and ships on the Passengers goal carry the people. It also counts
+    /// voluntary migrants drawn by higher wages and open jobs. <see cref="Plan"/> is the older ship-claiming pass.
     /// </summary>
     public static class MigrationPlanner
     {
@@ -152,80 +159,173 @@ namespace Pulsar4X.Colonies
         }
 
         /// <summary>
-        /// The relocation offers a market should carry: for every overcrowded colony, how many of
-        /// each species should be posted as leaving, and for the roomiest colony in the same system
-        /// that can take them, how many it will accept. Same system and trade-eligible factions only, one
-        /// species at a time, and the numbers already account for the room promised to earlier
-        /// origins so two offers cannot both claim the last berth.
+        /// Who wants to move this pass, for every colony in the manager. Two reasons to leave:
         ///
-        /// Read-only, like <see cref="Plan"/>: it decides the numbers and changes nobody. The
-        /// caller posts and retires the listings. No ship is required here, because the offers
-        /// are meant for the ordinary freighter goals to pick up.
+        /// Pushed: people of a species who do not fit their colony (<see cref="Crowded"/>: over support, unhappy or
+        /// starving) all go to one destination, the best satisfaction band and then the most room.
+        ///
+        /// Voluntary (frontier wages): a colony whose migration pull (<see cref="ColonyNeeds.MigrationPull"/>, which
+        /// carries the wage level) is higher than the origin's, and that has open jobs (<see cref="OpenJobs"/>) and
+        /// room, draws a daily batch of the origin's civilians: <see cref="VoluntaryDailyShare"/> of them times the
+        /// pull gain (0.5 for 200 % against 100 %). The batch adds to the people already waiting (read from the
+        /// origin's <see cref="ColonyMigrationDB"/>) and stops at the destination's open jobs and room. With equal
+        /// pull nobody signs up, so a comfortable colony does not empty out.
+        ///
+        /// Same system and trade-eligible factions only. No Logistics Office is needed at either end. The numbers
+        /// already account for the room and jobs promised to earlier origins, so two origins cannot both claim the
+        /// last bed. Read-only: <see cref="Pulsar4X.Logistics.MigrationBook"/> writes the ledgers.
         /// </summary>
         public static List<MigrationOffer> Offers(EntityManager manager)
         {
             var offers = new List<MigrationOffer>();
-            var colonies = manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>();
+            var colonies = manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().OrderBy(c => c.Id).ToList();
             if (colonies.Count < 2)
                 return offers;
 
-            // Room already promised to another origin, per colony and species.
+            // Room already promised to another origin, per colony and species, and jobs promised per colony.
             var promised = new Dictionary<(int Colony, int Species), long>();
+            var jobsPromised = new Dictionary<int, long>();
 
-            foreach (var origin in colonies.OrderBy(c => c.Id))
+            foreach (var origin in colonies)
             {
+                if (!origin.TryGetDataBlob<ColonyInfoDB>(out var originInfo))
+                    continue;
+                long total = NavalAcademyCourse.PopulationOf(originInfo);
+                long civilians = Workforce.Civilians(origin);
+                double originPull = ColonyNeeds.MigrationPull(origin);
+
                 foreach (var (speciesId, crowded) in SpeciesServed(origin).OrderBy(pair => pair.Key))
                 {
-                    if (crowded < MinimumRoom)
-                        continue;
-                    if (!origin.TryGetDataBlob<LogiBaseDB>(out _))
-                        continue;
-
-                    Entity? destination = null;
-                    long bestRoom = MinimumRoom - 1;
-                    int bestBand = int.MinValue;
-                    foreach (var candidate in colonies.OrderBy(c => c.Id))
+                    // Pushed: everyone who does not fit goes to the one best destination.
+                    if (crowded >= MinimumRoom)
                     {
-                        if (candidate.Id == origin.Id)
-                            continue;
-                        if (!CanRelocateBetween(origin, candidate))
-                            continue;
-                        if (candidate.Manager != origin.Manager)
-                            continue;
-                        if (!candidate.HasDataBlob<LogiBaseDB>())
-                            continue;
+                        Entity? destination = null;
+                        long bestRoom = MinimumRoom - 1;
+                        int bestBand = int.MinValue;
+                        foreach (var candidate in colonies)
+                        {
+                            long room = RoomLeft(origin, candidate, speciesId, promised);
+                            if (room < MinimumRoom)
+                                continue;
+                            int band = Band(candidate);
+                            if (destination == null || band > bestBand
+                                || (band == bestBand && room > bestRoom))
+                            {
+                                destination = candidate;
+                                bestRoom = room;
+                                bestBand = band;
+                            }
+                        }
+                        if (destination != null)
+                        {
+                            long leaving = Math.Min(crowded, bestRoom);
+                            Promise(promised, destination.Id, speciesId, leaving);
+                            Add(offers, origin, destination, speciesId).Leaving += leaving;
+                        }
+                        // People who do not fit are not also counted as wanting better wages.
+                        continue;
+                    }
 
-                        long taken = promised.TryGetValue((candidate.Id, speciesId), out var used) ? used : 0;
-                        long room = Math.Max(0, Room(candidate, speciesId) - taken);
+                    // Voluntary: civilians of this species, in proportion to the colony's mix.
+                    originInfo.Population.TryGetValue(speciesId, out var people);
+                    long pool = total > 0 ? (long)Math.Floor((double)civilians * people / total) : 0;
+                    foreach (var candidate in colonies)
+                    {
+                        if (pool < MinimumRoom)
+                            break;
+                        double gain = PullGain(originPull, candidate);
+                        if (gain <= 0)
+                            continue;
+                        long jobs = OpenJobs(candidate) - (jobsPromised.TryGetValue(candidate.Id, out var hired) ? hired : 0);
+                        long room = Math.Min(jobs, RoomLeft(origin, candidate, speciesId, promised));
                         if (room < MinimumRoom)
                             continue;
-                        if (room > bestRoom || (room == bestRoom && destination != null && candidate.Id < destination.Id))
-                        {
-                            destination = candidate;
-                            bestRoom = room;
-                        }
+
+                        long batch = Math.Max(MinimumRoom, (long)Math.Floor(pool * VoluntaryDailyShare * Math.Min(1.0, gain)));
+                        long waiting = Math.Min(room, Math.Min(pool, VoluntaryWaiting(origin, candidate.Id, speciesId) + batch));
+                        Promise(promised, candidate.Id, speciesId, waiting);
+                        jobsPromised[candidate.Id] = (jobsPromised.TryGetValue(candidate.Id, out var before) ? before : 0) + waiting;
+                        Add(offers, origin, candidate, speciesId).Voluntary += waiting;
+                        pool -= waiting;
                     }
-                    if (destination == null)
-                        continue;
-
-                    long leaving = Math.Min(crowded, bestRoom);
-                    if (leaving < MinimumRoom)
-                        continue;
-
-                    var key = (destination.Id, speciesId);
-                    promised[key] = (promised.TryGetValue(key, out var already) ? already : 0) + leaving;
-                    offers.Add(new MigrationOffer
-                    {
-                        Origin = origin,
-                        Destination = destination,
-                        SpeciesId = speciesId,
-                        Leaving = leaving,
-                        Accepted = leaving,
-                    });
                 }
             }
 
+            foreach (var offer in offers)
+                offer.Accepted = offer.Leaving + offer.Voluntary;
             return offers;
+        }
+
+        /// <summary>Share of an origin's civilians a day that sign up for a colony offering one whole level more pull.</summary>
+        public const double VoluntaryDailyShare = 0.01;
+
+        /// <summary>How much more a destination pulls than the origin: its pull over the origin's, less 1; 0 when it pulls no more.</summary>
+        public static double PullGain(double originPull, Entity destination)
+        {
+            if (originPull <= 0)
+                return 0;
+            return Math.Max(0, ColonyNeeds.MigrationPull(destination) / originPull - 1);
+        }
+
+        /// <summary>
+        /// Jobs a colony would fill with newcomers: its wanted staff (<see cref="ColonyWorkforceDB.Target"/>, else
+        /// Required) less contract staff and less everyone already living there, who would be hired first. 0 with no
+        /// workforce record.
+        /// </summary>
+        public static long OpenJobs(Entity colony)
+        {
+            if (!colony.TryGetDataBlob<ColonyWorkforceDB>(out var db))
+                return 0;
+            long wanted = Math.Max(0, db.Target ?? db.Required);
+            return Math.Max(0, wanted - db.CommuterTotal - Workforce.PopulationOf(colony));
+        }
+
+        /// <summary>Voluntary migrants already waiting at <paramref name="origin"/> for this destination and species.</summary>
+        static long VoluntaryWaiting(Entity origin, int destinationId, int speciesId)
+        {
+            if (!origin.TryGetDataBlob<ColonyMigrationDB>(out var ledger))
+                return 0;
+            foreach (var row in ledger.Waiting)
+            {
+                if (row.DestinationId == destinationId && row.SpeciesId == speciesId)
+                    return row.Voluntary;
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// Room a candidate destination still has for this species, after earlier promises. 0 for the origin itself,
+        /// a colony the origin may not send people to, another system, or a colony whose own people of that species
+        /// do not fit there.
+        /// </summary>
+        static long RoomLeft(Entity origin, Entity candidate, int speciesId, Dictionary<(int Colony, int Species), long> promised)
+        {
+            if (candidate.Id == origin.Id || candidate.Manager != origin.Manager)
+                return 0;
+            if (!CanRelocateBetween(origin, candidate))
+                return 0;
+            if (Crowded(candidate, speciesId) > 0)
+                return 0;
+            long taken = promised.TryGetValue((candidate.Id, speciesId), out var used) ? used : 0;
+            return Math.Max(0, Room(candidate, speciesId) - taken);
+        }
+
+        static void Promise(Dictionary<(int Colony, int Species), long> promised, int colonyId, int speciesId, long count)
+        {
+            var key = (colonyId, speciesId);
+            promised[key] = (promised.TryGetValue(key, out var already) ? already : 0) + count;
+        }
+
+        static MigrationOffer Add(List<MigrationOffer> offers, Entity origin, Entity destination, int speciesId)
+        {
+            foreach (var offer in offers)
+            {
+                if (offer.Origin.Id == origin.Id && offer.Destination.Id == destination.Id && offer.SpeciesId == speciesId)
+                    return offer;
+            }
+            var added = new MigrationOffer { Origin = origin, Destination = destination, SpeciesId = speciesId };
+            offers.Add(added);
+            return added;
         }
 
         /// <summary>

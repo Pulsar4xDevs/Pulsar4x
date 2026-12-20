@@ -101,6 +101,19 @@ public sealed record TradeCommand(int TargetEntityId) : GameCommand(TargetEntity
 /// <summary>Tell one cargo ship to haul a posted good between this faction's colonies. Targets the ship.</summary>
 public sealed record FreighterCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Tell one ship with Passenger Quarters to carry waiting colonists for fares. Targets the ship. With <see cref="SourceId"/> and
+/// <see cref="DestId"/> both set it is a standing shuttle between those two colonies; with both -1 the ship picks the best
+/// waiting route inside its reach each trip. Both ends must sit inside its logistics reach.
+/// </summary>
+public sealed record PassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hand passenger runs to a fleet's ships with Passenger Quarters. Targets the fleet. Route as <see cref="PassengersCommand"/>:
+/// both -1 is free-roaming inside the fleet's reach.
+/// </summary>
+public sealed record FleetPassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
+
 /// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
 public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
 

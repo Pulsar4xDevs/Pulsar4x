@@ -13,6 +13,7 @@ namespace Pulsar4X.Logistics;
 /// <summary>
 /// One ship hauls one posted good between owned colonies in systems the faction knows.
 /// The route is returned on <see cref="PlanResult"/>; the agent stores it on the goal.
+/// Colonists are never hauled: they travel on <see cref="GoalType.Passengers"/>.
 /// </summary>
 public class FreighterPlan : IGoalPlanner
 {
@@ -53,6 +54,8 @@ public class FreighterPlan : IGoalPlanner
 
         if (!MarketRun.TryShipGood(ship, goal.CargoId, out var good))
             return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+        if (good is SpeciesCargo)
+            return PlanResult.Fail(PassengerPlan.NotFreight);
 
         return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: true);
     }
@@ -79,6 +82,9 @@ public class FreighterPlan : IGoalPlanner
                 if (sell.SellQuantity <= 0 || string.IsNullOrEmpty(sell.CargoId))
                     continue;
                 if (!MarketRun.TryShipGood(ship, sell.CargoId, out var cargo))
+                    continue;
+                // Colonists are not freight: they travel on the Passengers goal.
+                if (cargo is SpeciesCargo)
                     continue;
 
                 long available = Math.Min(sell.SellQuantity, MarketBook.Sellable(from, sell, cargo));

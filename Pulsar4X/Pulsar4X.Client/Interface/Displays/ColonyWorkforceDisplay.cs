@@ -183,7 +183,8 @@ namespace Pulsar4X.Client
         public static string SatisfactionPartLine(SatisfactionPartView part)
             => part.Label + "  " + FormatSatisfactionDelta(part.Delta);
 
-        public static void Display(int colonyId, WorkforceView view, GlobalUIState uiState, ColonyNeedsView? needs = null, DateTime? now = null)
+        public static void Display(int colonyId, WorkforceView view, GlobalUIState uiState, ColonyNeedsView? needs = null, DateTime? now = null,
+            MigrationView? migration = null)
         {
             if (!_drafts.TryGetValue(colonyId, out var draft) || draft.ColonyId != colonyId)
             {
@@ -237,6 +238,12 @@ namespace Pulsar4X.Client
 
             if (needs != null)
                 DrawConsumption(needs, now);
+
+            if (migration != null)
+            {
+                ImGui.Spacing();
+                MigrationDisplay.Display(migration);
+            }
 
             ImGui.Spacing();
             ImGui.TextUnformatted("Tiers");

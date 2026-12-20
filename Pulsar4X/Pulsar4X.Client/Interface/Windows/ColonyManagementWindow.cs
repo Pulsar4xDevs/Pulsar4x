@@ -259,7 +259,7 @@ namespace Pulsar4X.Client
                     && selectedColony.GetView<WorkforceView>() is { } workforce && ImGui.BeginTabItem("Workforce"))
                 {
                     ColonyWorkforceDisplay.Display(selectedColony.Id, workforce, _uiState,
-                        selectedColony.GetView<ColonyNeedsView>(), selectedSystem.DateTime);
+                        selectedColony.GetView<ColonyNeedsView>(), selectedSystem.DateTime, selectedColony.GetView<MigrationView>());
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Production) && Tab("Production"))

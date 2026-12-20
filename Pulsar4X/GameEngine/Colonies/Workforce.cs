@@ -353,7 +353,8 @@ namespace Pulsar4X.Colonies
         }
     }
 
-    /// <summary>Multi-faction phase 5: the daily workforce pass (hire ramp, contract checks, shares) for every colony.</summary>
+    /// <summary>Multi-faction phase 5: the daily workforce pass (hire ramp, contract checks, shares) for every colony, then the
+    /// migration refresh (<see cref="Pulsar4X.Logistics.MigrationBook"/>).</summary>
     public class WorkforceProcessor : IHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
@@ -371,6 +372,8 @@ namespace Pulsar4X.Colonies
             var colonies = manager.GetAllEntitiesWithDataBlob<ColonyWorkforceDB>();
             foreach (var colony in colonies)
                 Workforce.RunDay(colony, manager.StarSysDateTime);
+            // Who wants to move, now that today's open jobs are known. Needs no Logistics Office.
+            Pulsar4X.Logistics.MigrationBook.Refresh(manager);
             return colonies.Count;
         }
     }

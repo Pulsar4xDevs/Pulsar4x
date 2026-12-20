@@ -26,6 +26,7 @@ namespace Pulsar4X.Client
             Trade,
             Haul,
             HaulContract,
+            Passengers,
             MoveGoods,
             Bootstrap,
             LoadGoods,
@@ -910,6 +911,7 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip(jumpNote);
                 GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Ship, manual);
                 GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Ship, manual);
+                GoalRow("Passengers ...", IssueOrderType.Passengers, OrderBand.Ship, manual);
                 GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Ship, manual);
                 if (BootstrapShip)
                     GoalRow("Bootstrap colony ...", IssueOrderType.Bootstrap, OrderBand.Ship, manual);
@@ -936,6 +938,7 @@ namespace Pulsar4X.Client
                     GoalRow("Grav Survey ...", IssueOrderType.GravSurvey, OrderBand.Well, manual);
                 GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Well, manual);
                 GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Well, manual);
+                GoalRow("Passengers ...", IssueOrderType.Passengers, OrderBand.Well, manual);
                 GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Well, manual);
                 if (BootstrapShip)
                     GoalRow("Bootstrap colony ...", IssueOrderType.Bootstrap, OrderBand.Well, manual);
@@ -951,6 +954,7 @@ namespace Pulsar4X.Client
                     GoalRow("Grav Survey ...", IssueOrderType.GravSurvey, OrderBand.System, manual);
                 GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.System, manual);
                 GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.System, manual);
+                GoalRow("Passengers ...", IssueOrderType.Passengers, OrderBand.System, manual);
                 GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.System, manual);
                 if (BootstrapShip)
                     GoalRow("Bootstrap colony ...", IssueOrderType.Bootstrap, OrderBand.System, manual);
@@ -1272,7 +1276,8 @@ namespace Pulsar4X.Client
                     bool shipBootstrap = selectedIssueOrderType == IssueOrderType.Bootstrap
                         && !plot && BootstrapShip;
                     bool shipRun = !plot && (selectedIssueOrderType == IssueOrderType.Trade
-                        || selectedIssueOrderType == IssueOrderType.Haul);
+                        || selectedIssueOrderType == IssueOrderType.Haul
+                        || selectedIssueOrderType == IssueOrderType.Passengers);
                     bool shipJump = JumpDriveGate.Refusal(orderShip) == null && selectedIssueOrderType == IssueOrderType.Jump;
                     bool shipWait = selectedIssueOrderType == IssueOrderType.Wait;
                     bool shipGoal = selectedIssueOrderType == IssueOrderType.MoveTo
@@ -1445,6 +1450,9 @@ namespace Pulsar4X.Client
                     case IssueOrderType.Haul:
                     case IssueOrderType.HaulContract:
                         DisplayFreightPairs(galaxy, candidates, trade: false);
+                        break;
+                    case IssueOrderType.Passengers:
+                        DisplayPassengers(galaxy, candidates);
                         break;
                     case IssueOrderType.MoveGoods:
                         DisplayMoveGoods(galaxy, candidates, commanded.Value, plot ? null : selectedBand);
@@ -3466,6 +3474,54 @@ namespace Pulsar4X.Client
                 spanLabel: BandSpanLabel(selectedBand));
         }
 
+        /// <summary>
+        /// Passengers: free-roaming (the ship or fleet picks the best waiting route in this band each trip), or a standing shuttle
+        /// between two colonies in this band. Colonists are carried only here, never on Trade or Haul.
+        /// </summary>
+        private void DisplayPassengers(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> here)
+        {
+            ImGui.TextWrapped("Carry colonists waiting to move, for a fare a head. Needs Passenger Quarters; no Logistics Office at either end.");
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+            if(ImGui.Button("Free-roaming: best waiting routes in this band###passengers-free-" + selectedBand))
+            {
+                if(orderShip != null)
+                    SubmitFleetCommand(new PassengersCommand(orderShip.Id));
+                else if(selectedFleet != null)
+                    SubmitFleetCommand(new FleetPassengersCommand(selectedFleet.Id));
+            }
+
+            bool widen = selectedBand == OrderBand.System;
+            var pool = widen ? LogisticsCandidates(galaxy, here) : here;
+            var placed = Place(galaxy, pool, widen);
+            var colonies = pool
+                .Where(e => e.Kind == BodyKind.Colony && e.Relation != OwnerRelation.Hostile)
+                .OrderBy(e => NameOf(e), StringComparer.Ordinal)
+                .ToList();
+            ImGui.TextWrapped("Or a standing shuttle: it carries whoever waits at the first colony for the second, and waits there when nobody does.");
+            bool any = false;
+            foreach(var source in colonies)
+            {
+                var migration = source.GetView<MigrationView>();
+                foreach(var dest in colonies)
+                {
+                    if(dest.Id == source.Id || PairBand(source, dest.Id, placed) != selectedBand)
+                        continue;
+                    any = true;
+                    long waiting = migration?.Routes.Where(r => r.DestinationId == dest.Id).Sum(r => r.Pushed + r.Voluntary) ?? 0;
+                    string id = "passengers-" + source.Id + "-" + dest.Id;
+                    if(!ImGui.Button(NameOf(source) + " to " + NameOf(dest) + " (" + waiting + " waiting)###" + id))
+                        continue;
+                    if(orderShip != null)
+                        SubmitFleetCommand(new PassengersCommand(orderShip.Id, source.Id, dest.Id));
+                    else if(selectedFleet != null)
+                        SubmitFleetCommand(new FleetPassengersCommand(selectedFleet.Id, source.Id, dest.Id));
+                }
+            }
+            if(!any)
+                ImGui.Text("No two colonies in this band.");
+        }
+
         private void DisplayFreightPairs(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> here, bool trade)
         {
             bool widen = selectedBand == OrderBand.System;
@@ -3496,7 +3552,8 @@ namespace Pulsar4X.Client
                     var destBook = dest.GetView<MarketView>();
                     if(sourceBook == null || destBook == null)
                         continue;
-                    foreach(var sell in sourceBook.Goods.Where(good => good.SellQuantity > 0).OrderBy(good => good.Name, StringComparer.Ordinal))
+                    // Colonists are not freight: they are on the Passengers row.
+                    foreach(var sell in sourceBook.Goods.Where(good => good.SellQuantity > 0 && !good.Relocation).OrderBy(good => good.Name, StringComparer.Ordinal))
                     {
                         var buy = destBook.Goods.FirstOrDefault(good => good.CargoId == sell.CargoId && good.BuyQuantity > 0);
                         if(buy == null)
@@ -3504,9 +3561,7 @@ namespace Pulsar4X.Client
                         any = true;
                         long units = Math.Min(sell.SellQuantity, buy.BuyQuantity);
                         string id = "pair-" + source.Id + "-" + dest.Id + "-" + sell.CargoId;
-                        bool clicked = ImGui.Button(NameOf(source) + " to " + NameOf(dest) + ": " + MigrationLabels.ListingName(sell) + " (" + units + ")###" + id);
-                        if(sell.Relocation && ImGui.IsItemHovered())
-                            ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+                        bool clicked = ImGui.Button(NameOf(source) + " to " + NameOf(dest) + ": " + sell.Name + " (" + units + ")###" + id);
                         if(!clicked)
                             continue;
                         if(trade && orderShip != null)

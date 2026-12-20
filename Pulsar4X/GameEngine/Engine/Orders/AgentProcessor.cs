@@ -246,7 +246,7 @@ public class AgentProcessor : IInstanceProcessor
                     // Fleet bootstrap and a fleet shipment are multi-trip: the planner decides when it is done or failed, one ship's
                     // finished or failed trip does not end the order.
                     bool standing = goal.Type is GoalType.SurveyStanding or GoalType.MineStanding or GoalType.FleetBootstrap
-                        or GoalType.FleetDeliverShipment;
+                        or GoalType.FleetDeliverShipment or GoalType.FleetPassengers;
                     var mine = SubGoalsOf(managedEntity, goal);
                     if (!standing && mine.Count > 0 && mine.All(g => g.Status == GoalStatus.Completed))
                         goal.Status = GoalStatus.Completed;
@@ -728,8 +728,12 @@ public class AgentProcessor : IInstanceProcessor
                 GoalType.MineAsteroids => entity.HasOrChildHasAbility<AsteroidMineAbilityDB>(),
                 GoalType.ListeningPost => entity.HasOrChildHasAbility<SensorAbilityDB>(),
                 GoalType.Scout => entity.HasOrChildHasAbility<SensorAbilityDB>(),
+                // A hold of Passenger Quarters only carries no goods: that ship is a liner, on the Passengers goal.
                 GoalType.Trade or GoalType.Freighter => entity.HasDataBlob<ShipInfoDB>()
-                    && entity.HasDataBlob<CargoStorageDB>()
+                    && PassengerPlan.CarriesFreight(entity)
+                    && (entity.HasDataBlob<WarpAbilityDB>() || entity.HasDataBlob<NewtonThrustAbilityDB>()),
+                GoalType.Passengers => entity.HasDataBlob<ShipInfoDB>()
+                    && PassengerPlan.HasBerths(entity)
                     && (entity.HasDataBlob<WarpAbilityDB>() || entity.HasDataBlob<NewtonThrustAbilityDB>()),
                 GoalType.MakeProfit or GoalType.HelpOwn => true,
                 GoalType.ManageWarehouse => entity.HasDataBlob<ColonyInfoDB>(),
@@ -787,7 +791,7 @@ public class AgentProcessor : IInstanceProcessor
         {
             GoalType.StayAlive or GoalType.DontRunOutOfFuel => 1.0f * agent.Caution,
             GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ScanAnomalies => 1.0f * agent.Curiosity,
-            GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter => 1.0f * agent.Greed,
+            GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter or GoalType.Passengers => 1.0f * agent.Greed,
             GoalType.Attack or GoalType.Patrol or GoalType.Scout => 1.0f * agent.Aggression,
             _ => 1.0f
         };

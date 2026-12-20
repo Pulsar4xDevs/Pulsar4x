@@ -286,19 +286,21 @@ public static class TutorialDirector
             TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
             "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",
             "transfer-pack"),
-        // Migration labels 1220: colonists reach a new colony through migration offers, not as freight. Facts from
-        // MigrationPlanner.Offers / MigrationBook (both ends need a LogiBaseDB, same system, room = support - people)
-        // and MarketExchangeAction (any passenger store, cross-faction with mutual Trade grants, fare on delivery).
+        // Migration labels 1220, passengers and migration goal 1220: colonists reach a new colony through migration, not as
+        // freight. Facts from MigrationPlanner.Offers / MigrationBook (no Logistics Office at either end, same system,
+        // room = support - people, voluntary movers follow higher wages to open jobs) and PassengerPlan (any passenger store,
+        // cross-faction with mutual Trade grants, fare on delivery).
         new TutorialStep("migration", CommsSpeakerRole.Captain,
             "Colonists for {moon}",
-            "{moon} will need people, and colonists are not freight to load by hand: they move through migration offers. "
-            + "When a colony's people outgrow what its infrastructure supports, or are unhappy or starving, its Logistics Office "
-            + "posts how many want to leave, and a colony in the same system with room for them posts how many it will take. "
-            + "So {moon} needs a Logistics Office of its own, and infrastructure and life support to give it room. "
-            + "The offers are on each colony's Shipping tab, marked [Colonists]. Any ship with Passenger Quarters can carry them "
-            + "on a Trade order, ours or a trading partner's, and the carrier is paid a fare when they land.",
+            "{moon} will need people, and colonists are not freight to load by hand: they move through migration. "
+            + "When a colony's people outgrow what its infrastructure supports, or are unhappy or starving, they sign up to leave, "
+            + "and a colony in the same system that pays higher wages and has open jobs and room draws volunteers too. "
+            + "{moon} needs no Logistics Office for this, only infrastructure and life support to give it room, and jobs; "
+            + "raise its wage level on the Workforce tab to draw settlers. "
+            + "Who is waiting is on each colony's Shipping tab, marked [Colonists]. Any ship with Passenger Quarters carries them "
+            + "on the Passengers goal, ours or a trading partner's, and the carrier is paid a fare when they land.",
             TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
-            "Press Next. Migration offers are on the Shipping tab of Colony Management.",
+            "Press Next. Migration is on the Shipping tab of Colony Management.",
             OpenColony + " > colony-tab:Shipping"),
         new TutorialStep("done", CommsSpeakerRole.Administrator,
             "You have the helm",
