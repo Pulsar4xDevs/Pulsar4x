@@ -8,6 +8,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
@@ -402,6 +403,126 @@ public class PassengerMigrationGoalTests
         Assert.That(GoalWeighting.PickAutonomousTask(cargoGoals)!.Type, Is.Not.EqualTo(GoalType.Passengers));
     }
 
+
+    // ------------------------------------------------------------------ no 30-minute pause after instant boarding
+
+    [Test]
+    public void FixedShuttle_BoardsAtEarth_AndQueuesTheMoveToLuna_WithoutA30MinutePause()
+    {
+        var sol = Sol.Build();
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        sol.AtEarth();
+        sol.MakeFlyable();
+        var start = sol.Now;
+
+        var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = sol.Luna.Id };
+        AgentProcessor.AssignGoal(sol.Ship, goal);
+
+        AssertBoardedThenMoving(sol, goal, start);
+    }
+
+    [Test]
+    public void FreeRoaming_BoardsAtEarth_AndQueuesTheMoveToLuna_WithoutA30MinutePause()
+    {
+        var sol = Sol.Build();
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        sol.AtEarth();
+        sol.MakeFlyable();
+        var start = sol.Now;
+
+        var goal = new Goal(GoalType.Passengers);
+        AgentProcessor.AssignGoal(sol.Ship, goal);
+
+        AssertBoardedThenMoving(sol, goal, start);
+    }
+
+    [Test]
+    public void FleetHandDown_BoardsAtEarth_AndQueuesTheMoveToLuna_WithoutA30MinutePause()
+    {
+        var sol = Sol.Build();
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        sol.AtEarth();
+        sol.MakeFlyable();
+        var fleet = sol.FleetOf(sol.Ship);
+        var start = sol.Now;
+
+        var parent = new Goal(GoalType.FleetPassengers);
+        AgentProcessor.AssignGoal(fleet, parent);
+        var child = sol.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (child == null || child.ParentGoalId != parent.Id || child.Status == GoalStatus.Planning)
+        {
+            // The hand-down pays the fleet's relay delay (about a second): run the ship's agent once it is handed.
+            AgentProcessor.RunAgentNow(sol.Ship, start + TimeSpan.FromSeconds(2));
+            child = sol.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        }
+        Assert.That(child, Is.Not.Null, "the fleet handed the run down");
+        Assert.That(child!.ParentGoalId, Is.EqualTo(parent.Id));
+
+        AssertBoardedThenMoving(sol, child, start);
+    }
+
+    [Test]
+    public void FixedShuttle_LandsAtLuna_AndPlansItsNextStep_WithoutA30MinutePause()
+    {
+        var sol = Sol.Build();
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = sol.Luna.Id };
+        sol.AtEarth();
+        sol.RunLeg(goal, PassengerSide.Board);
+        Assert.That(sol.Aboard(), Is.GreaterThan(0));
+
+        sol.AtLuna();
+        sol.MakeFlyable();
+        goal.Status = GoalStatus.Planning;
+        var start = sol.Now;
+        AgentProcessor.AssignGoal(sol.Ship, goal);
+
+        Assert.That(sol.Now - start, Is.LessThan(TimeSpan.FromMinutes(1)), "no game time passed");
+        Assert.That(sol.Aboard(), Is.EqualTo(0), "landed at Luna");
+        var queue = sol.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        Assert.That(queue.Any(a => a is PassengerExchangeAction && a.Status == ActionStatus.Succeeded), Is.False,
+            "the finished landing is checked off straight away, not left sitting for 30 minutes");
+        Assert.That(queue.Any(a => a.Status is ActionStatus.Queued or ActionStatus.Running && a is not PassengerExchangeAction), Is.True,
+            "the shuttle plans its next step (back toward Earth, or waiting) straight away: " + goal.Status + " " + goal.Message);
+    }
+
+    [Test]
+    public void InstantActionsThatKeepFinishing_DoNotLoopTheAgentForever()
+    {
+        var sol = Sol.Build();
+        sol.MakeFlyable();
+        sol.FrontierWage(2.0);
+        MigrationBook.Refresh(sol.Manager);
+        // Same colony at both ends: every board and land is instant and in range, so each pass wakes the agent again.
+        var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = sol.Earth.Id };
+        sol.AtEarth();
+        var ledger = sol.Earth.GetDataBlob<ColonyMigrationDB>();
+        ledger.Waiting.Clear();
+        ledger.Waiting.Add(new PassengerQueue { DestinationId = sol.Earth.Id, SpeciesId = sol.Species.Id, Voluntary = 1_000_000 });
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        AgentProcessor.AssignGoal(sol.Ship, goal);
+        sw.Stop();
+        Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(30)), "returns instead of spinning");
+        Assert.That(sol.Ship.IsValid, Is.True);
+    }
+
+    static void AssertBoardedThenMoving(Sol sol, Goal goal, DateTime start)
+    {
+        var queue = sol.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        Assert.That(sol.Now - start, Is.LessThan(TimeSpan.FromMinutes(1)), "no game time passed");
+        Assert.That(sol.Aboard(), Is.GreaterThan(0), "boarded at Earth");
+        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
+        Assert.That(queue.Any(a => a is PassengerExchangeAction && a.Status == ActionStatus.Succeeded), Is.False,
+            "the finished boarding is checked off straight away, not left sitting for 30 minutes");
+        Assert.That(queue.Any(a => a.Status is ActionStatus.Queued or ActionStatus.Running && a is not PassengerExchangeAction), Is.True,
+            "a move toward Luna is queued straight away");
+    }
+
     // ------------------------------------------------------------------ scene
 
     sealed class Sol
@@ -491,6 +612,26 @@ public class PassengerMigrationGoalTests
         public void Population(Entity colony, long people) => colony.GetDataBlob<ColonyInfoDB>().Population[Species.Id] = people;
 
         public long Aboard() => Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(People, false);
+
+
+        /// <summary>Give the liner a warp drive, so it can fly the move to Luna.</summary>
+        public void MakeFlyable()
+        {
+            if (!Ship.HasDataBlob<WarpAbilityDB>())
+                Ship.SetDataBlob(new WarpAbilityDB { MaxSpeed = 1e6 });
+            Ship.GetDataBlob<WarpAbilityDB>().EnergyType = "electricity";
+            if (!Ship.HasDataBlob<EnergyGenAbilityDB>())
+                Ship.SetDataBlob(new EnergyGenAbilityDB(Game.TimePulse.GameGlobalDateTime)
+                {
+                    EnergyType = new TestEnergy(),
+                    EnergyStored = { ["electricity"] = 1e12 },
+                    EnergyStoreMax = { ["electricity"] = 1e12 },
+                });
+            RealOrbits();
+            // Ordinary transfer range, so Luna is not in reach from Earth orbit the way the scene's huge test range makes it.
+            foreach (var holder in new Entity[] { Ship, Earth, Luna })
+                holder.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
+        }
 
         public void AtEarth() => Place(Earth);
         public void AtLuna() => Place(Luna);
@@ -615,5 +756,15 @@ public class PassengerMigrationGoalTests
             design.AttributesByType[typeof(PopulationSupportAtbDB)] = new PopulationSupportAtbDB(capacity);
             return design;
         }
+    }
+
+    sealed class TestEnergy : ICargoable
+    {
+        public int ID => 0;
+        public string UniqueID => "electricity";
+        public string CargoTypeID => "energy";
+        public string Name => "electricity";
+        public long MassPerUnit => 0;
+        public double VolumePerUnit => 0;
     }
 }

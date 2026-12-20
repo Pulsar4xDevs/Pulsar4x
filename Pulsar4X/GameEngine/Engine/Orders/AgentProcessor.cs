@@ -672,6 +672,13 @@ public class AgentProcessor : IInstanceProcessor
     // or two systems on two threads never see each other's entries.
     [ThreadStatic] static HashSet<int>? _agentReentry;
 
+    // Units whose agent was woken while its own RunAgentNow was still on the stack. The outer call runs the
+    // follow-up itself as soon as its pass ends, instead of parking it for RecheckInterval.
+    [ThreadStatic] static HashSet<int>? _agentFollowUp;
+
+    /// <summary>Most agent passes one outer <see cref="RunAgentNow(Entity, DateTime)"/> runs back to back.</summary>
+    internal const int MaxImmediatePasses = 8;
+
     internal static void RunAgentNow(Entity unit, DateTime atDateTime)
     {
         DateTime now = unit.Manager.ManagerSubpulses.NextSafeInterruptTime;
@@ -681,28 +688,68 @@ public class AgentProcessor : IInstanceProcessor
         // HandleOrder → ActionQueueProcessor can wake the agent while SubmitActions
         // is still inside Planning (instant Circularise on an already-circular ship).
         // Re-enter Planning would enqueue another full plan and overflow the stack.
+        // The wake is not dropped, though: an instant action (boarding passengers, a market trade) finishes inside
+        // SubmitActions, and the next step (fly to the destination) used to wait a whole RecheckInterval.
         _agentReentry ??= new HashSet<int>();
         if (!_agentReentry.Add(unit.Id))
         {
-            ScheduleAgent(unit, unit.StarSysDateTime + CommanderSkills.RecheckInterval(unit));
+            _agentFollowUp ??= new HashSet<int>();
+            _agentFollowUp.Add(unit.Id);
             return;
         }
 
         try
         {
             var game = unit.Manager.Game;
-            ProcessEntityStatic(unit, atDateTime);
-            game.Messages.Publish(
-                Message.Create(
-                    MessageTypes.OrdersChanged,
-                    unit.Id,
-                    unit.Manager.ManagerID,
-                    unit.FactionOwnerID));
+            int passes = 0;
+            while (true)
+            {
+                _agentFollowUp?.Remove(unit.Id);
+                ProcessEntityStatic(unit, atDateTime);
+                passes++;
+                game.Messages.Publish(
+                    Message.Create(
+                        MessageTypes.OrdersChanged,
+                        unit.Id,
+                        unit.Manager.ManagerID,
+                        unit.FactionOwnerID));
+
+                if (_agentFollowUp == null || !_agentFollowUp.Contains(unit.Id))
+                    break;
+
+                // Something woke us again during that pass. Run it now while it is safe to; otherwise keep the old
+                // behaviour and look again after RecheckInterval.
+                if (passes >= MaxImmediatePasses || !CanRunFollowUp(unit))
+                {
+                    _agentFollowUp.Remove(unit.Id);
+                    if (unit.IsValid && unit.Manager != null)
+                        ScheduleAgent(unit, unit.StarSysDateTime + CommanderSkills.RecheckInterval(unit));
+                    break;
+                }
+            }
         }
         finally
         {
+            _agentFollowUp?.Remove(unit.Id);
             _agentReentry.Remove(unit.Id);
         }
+    }
+
+    /// <summary>A follow-up pass is worth running only for a live unit that still holds a goal that is not over.</summary>
+    static bool CanRunFollowUp(Entity unit)
+    {
+        if (!unit.IsValid || unit.Manager == null)
+            return false;
+        Entity managed = unit;
+        if (unit.TryGetDataBlob<CommanderDB>(out var commanderDB) && commanderDB.AssignedTo != -1
+            && !unit.Manager.TryGetGlobalEntityById(commanderDB.AssignedTo, out managed))
+            return false;
+        if (!managed.IsValid || !managed.TryGetDataBlob<GoalsDB>(out var goals))
+            return false;
+        var goal = goals.ActiveGoal;
+        if (goal == null)
+            return goals.GivenGoal == null; // idle: may pick an autonomous task
+        return goal.Status is not (GoalStatus.Completed or GoalStatus.Failed) || goals.GivenGoal == null;
     }
 
     // ===================================================================
