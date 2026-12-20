@@ -569,6 +569,39 @@ public class PredictedTrajectoryTests
         Assert.That(PredictedTrajectoryGeometry.Dashes(moderate, 10, 7, 0, h), Is.Empty);
     }
 
+    [Test]
+    public void Dashes_PhaseAHairUnderADashEnd_DoesNotStall()
+    {
+        // Later legs of the selected ship's predicted path (a refuel or move order draws them) are dashed. When the dash phase
+        // landed a hair under a dash end, the next step was shorter than the spacing of doubles at s, and the old stall guard
+        // moved s on without moving the phase, so every later step stalled too: one dash per representable double, billions of
+        // them, on the UI thread, until earlyoom killed the game (8.5 and 9.4 GiB, 20 Dec 2026). Found by random search.
+        var segments = new List<(Vector2 a, Vector2 b)>
+        {
+            (new Vector2(-770.3492858268239, 1423.6301267467857), new Vector2(438.15538033260486, -256.29363312228804)),
+            (new Vector2(438.15538033260486, -256.29363312228804), new Vector2(-98.82515096209966, -150.051890865887)),
+            (new Vector2(-98.82515096209966, -150.051890865887), new Vector2(-1.5879991292175646, 26.951978913115454)),
+            (new Vector2(-1.5879991292175646, 26.951978913115454), new Vector2(875.1175137449238, 938.721659568808)),
+            (new Vector2(875.1175137449238, 938.721659568808), new Vector2(-800.7629553737803, -150.64615330461436)),
+            (new Vector2(-800.7629553737803, -150.64615330461436), new Vector2(-277.4432119749681, -640.2388753719611)),
+        };
+        // A stalled dash loop never returns, so run it on its own thread and fail on a time limit instead of hanging.
+        List<(Vector2 a, Vector2 b)>? dashes = null;
+        long allocated = 0;
+        var work = System.Threading.Tasks.Task.Run(() =>
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            dashes = PredictedTrajectoryGeometry.Dashes(segments, PredictedTrajectoryGeometry.DashPx, PredictedTrajectoryGeometry.GapPx, 1920, 1080);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        });
+        Assert.That(work.Wait(TimeSpan.FromSeconds(10)), Is.True, "dashing stalled");
+        Assert.That(dashes, Is.Not.Null);
+        Assert.That(dashes!.Count, Is.InRange(1, 1000));
+        Assert.That(allocated, Is.LessThan(4L * 1024 * 1024), "dashing allocated too much");
+        foreach (var (a, b) in dashes)
+            Assert.That((b - a).Length(), Is.LessThanOrEqualTo(PredictedTrajectoryGeometry.DashPx + 1e-6));
+    }
+
     // ----- helpers -----
 
     void Plan(Entity ship, Entity target, DateTime now)

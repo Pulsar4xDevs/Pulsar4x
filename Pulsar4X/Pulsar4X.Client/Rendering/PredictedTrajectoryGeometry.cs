@@ -173,10 +173,13 @@ namespace Pulsar4X.Client.Rendering
                         result.Add((a + d * (s / length), a + d * (end / length)));
                         phase += Math.Max(0, end - s);
                         if (!(end > s))
-                            // Floating-point stall: the step is below the spacing of doubles at s (happens when phase
-                            // lands a hair under a dash or gap end). Step to the next representable distance instead of
-                            // spinning forever and piling up dashes until the game runs out of memory.
+                        {
+                            // Floating-point stall: the rest of this dash is shorter than the spacing of doubles at s (phase
+                            // landed a hair under its end). Stepping s alone left phase unchanged, so every later step stalled
+                            // too and piled up dashes until the game ran out of memory. End this dash instead.
                             end = Math.BitIncrement(s);
+                            phase = dash;
+                        }
                         s = end;
                     }
                     else
@@ -184,10 +187,13 @@ namespace Pulsar4X.Client.Rendering
                         double end = Math.Min(endS, s + (period - phase));
                         phase += Math.Max(0, end - s);
                         if (!(end > s))
-                            // Floating-point stall: the step is below the spacing of doubles at s (happens when phase
-                            // lands a hair under a dash or gap end). Step to the next representable distance instead of
-                            // spinning forever and piling up dashes until the game runs out of memory.
+                        {
+                            // Floating-point stall: the rest of this gap is shorter than the spacing of doubles at s (phase
+                            // landed a hair under its end). Stepping s alone left phase unchanged, so every later step stalled
+                            // too and piled up dashes until the game ran out of memory. End this gap instead.
                             end = Math.BitIncrement(s);
+                            phase = period;
+                        }
                         s = end;
                     }
                     if (phase >= period)
