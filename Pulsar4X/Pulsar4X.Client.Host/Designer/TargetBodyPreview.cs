@@ -322,24 +322,36 @@ namespace Pulsar4X.Client
             return rows;
         }
 
-        /// <summary>Whether a part that only works within a gravity or pressure range (infrastructure) works on the body.</summary>
-        public static List<PreviewRow> ToleranceRows(Entity body, int factionId, GravityToleranceAtb? gravity, PressureToleranceAtb? pressure)
+        /// <summary>Whether a part that only works within a gravity, pressure or temperature range (infrastructure) works on the body.</summary>
+        public static List<PreviewRow> ToleranceRows(Entity body, int factionId, GravityToleranceAtb? gravity, PressureToleranceAtb? pressure,
+            TemperatureToleranceAtb? temperature)
         {
             var rows = new List<PreviewRow>();
-            if (gravity == null && pressure == null)
+            if (gravity == null && pressure == null && temperature == null)
                 return rows;
             string name = body.GetName(factionId);
             double g = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) ? info.Gravity : 0;
             double p = body.TryGetDataBlob<AtmosphereDB>(out var air) ? air.Pressure : 0;
+            double t = TemperatureToleranceAtb.BodyTemperature(body);
             bool gravityOk = gravity?.SupportsBodyGravity(g) ?? true;
             bool pressureOk = pressure?.SupportsBodyPressure(p) ?? true;
+            bool temperatureOk = temperature?.SupportsBodyTemperature(t) ?? true;
             var parts = new List<string>();
             if (gravity != null)
                 parts.Add("gravity " + g.ToString("0.00", Inv) + " m/s² (works " + gravity.MinGravity.ToString("0.##", Inv) + " to " + gravity.MaxGravity.ToString("0.##", Inv) + ")");
             if (pressure != null)
                 parts.Add("pressure " + p.ToString("0.00", Inv) + " atm (works " + pressure.MinPressure.ToString("0.##", Inv) + " to " + pressure.MaxPressure.ToString("0.##", Inv) + ")");
-            bool ok = gravityOk && pressureOk;
-            rows.Add(new PreviewRow("Works here", ok ? "yes" : "no, " + (gravityOk ? "pressure" : "gravity") + " out of range",
+            if (temperature != null)
+                parts.Add("temperature " + t.ToString("0", Inv) + " °C (works " + temperature.MinTemperature.ToString("0", Inv) + " to " + temperature.MaxTemperature.ToString("0", Inv) + ")");
+            var outOfRange = new List<string>();
+            if (!gravityOk)
+                outOfRange.Add("gravity");
+            if (!pressureOk)
+                outOfRange.Add("pressure");
+            if (!temperatureOk)
+                outOfRange.Add("temperature");
+            bool ok = outOfRange.Count == 0;
+            rows.Add(new PreviewRow("Works here", ok ? "yes" : "no, " + string.Join(", ", outOfRange) + " out of range",
                 "On " + name + ": " + string.Join(";\n", parts) + ".\nOutside its range the part supports no one there.", Verdict(ok)));
             return rows;
         }
@@ -364,7 +376,8 @@ namespace Pulsar4X.Client
                 rows.AddRange(DropPodRows(body, factionId, pod, designer.MassValue));
             var gravity = Live<GravityToleranceAtb>(designer);
             var pressure = Live<PressureToleranceAtb>(designer);
-            rows.AddRange(ToleranceRows(body, factionId, gravity, pressure));
+            var temperature = Live<TemperatureToleranceAtb>(designer);
+            rows.AddRange(ToleranceRows(body, factionId, gravity, pressure, temperature));
             return rows;
         }
     }

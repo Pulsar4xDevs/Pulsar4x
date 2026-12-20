@@ -757,7 +757,7 @@ namespace Pulsar4X.Engine.Api
         /// <summary>
         /// The infrastructure check of the fleet Bootstrap order (decision 18). It runs only when the list has an
         /// infrastructure line, and reads the source cargo only. The designs in the source cargo that cover the
-        /// destination body's gravity and pressure are the fits, and none is a rejection, whatever the player
+        /// destination body's gravity, pressure and temperature are the fits, and none is a rejection, whatever the player
         /// picked. The player's design is used as picked, and a null pick is the best fit. Every infrastructure
         /// line of the list becomes one line of the chosen design, at the first infrastructure line's place.
         /// </summary>
@@ -771,11 +771,11 @@ namespace Pulsar4X.Engine.Api
             if (first < 0)
                 return null;
 
-            var (gravity, pressure) = InfrastructureSuitability.ClimateOf(dest);
+            var (gravity, pressure, temperature) = InfrastructureSuitability.ClimateOf(dest);
             var candidates = InfrastructureSuitability.InStock(source)
                 .Select(d => (d.UniqueID, InfrastructureSuitability.WindowOf(d)!))
                 .ToList();
-            var best = InfrastructureFit.Best(candidates, gravity, pressure);
+            var best = InfrastructureFit.Best(candidates, gravity, pressure, temperature);
             if (best == null)
             {
                 string planet = dest.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity.IsValid

@@ -3041,7 +3041,7 @@
         {
           "Name": "Support Colonists",
           "Better": "Higher",
-          "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
+          "DescriptionFormula": "'Population supported when the gravity, atmosphere and temperature of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "200"
         },
@@ -3055,7 +3055,7 @@
         {
           "Name": "Support Capacity",
           "Better": "Higher",
-          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
+          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity, pressure and temperature tolerances below.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "400"
         },
@@ -3100,6 +3100,43 @@
           "PropertyFormula": "1.1"
         },
         {
+          "Name": "Min Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Surface temperature range (°C) this infrastructure can operate in. Earth is about 15 °C, Luna about 5 °C. The track runs from -50 to +60 °C until Cryogenic or Heat-Shielded Habitat Engineering opens it further. A window wider than 70 °C, or reaching below -20 °C or above +50 °C, draws power for heating and cooling.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Temperature",
+          "MaxFormula": "Min(600, 60 + TechData('tech-infra-temperature-max-extension'))",
+          "MinFormula": "Max(-270, -50 - TechData('tech-infra-temperature-min-extension'))",
+          "MaxRangeFormula": "TechData('tech-infra-temperature-range')",
+          "StepFormula": "1",
+          "PropertyFormula": "-20"
+        },
+        {
+          "Name": "Max Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Upper bound of the temperature operating range. Configured via the Min Temperature range slider.'",
+          "GuiHint": "None",
+          "MaxFormula": "Min(600, 60 + TechData('tech-infra-temperature-max-extension'))",
+          "MinFormula": "Max(-270, -50 - TechData('tech-infra-temperature-min-extension'))",
+          "StepFormula": "1",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Heating and cooling for the temperature window, life support priority: 0.05 kW for each °C the window is wider than 70 °C, reaches below -20 °C, or reaches above +50 °C. A window inside -20 to +50 °C draws nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.05 * (Max(0, PropertyValue('Max Temperature') - PropertyValue('Min Temperature') - 70) + Max(0, -20 - PropertyValue('Min Temperature')) + Max(0, PropertyValue('Max Temperature') - 50))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "DBargs",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(UniqueID('general-storage'), PropertyValue('Storage Amount'))",
@@ -3130,6 +3167,12 @@
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
         },
         {
+          "Name": "DBargsTemperature",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Temperature'), PropertyValue('Max Temperature'))",
+          "AttributeType": "Pulsar4X.Galaxy.TemperatureToleranceAtb"
+        },
+        {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
@@ -3145,7 +3188,7 @@
       "UniqueID": "infrastructure-site",
       "Name": "Infrastructure",
       "Formulas": {
-        "Description": "Site-built colony support. Assembled in place. The gravity and pressure windows are the same width as the prefab, on a track that runs the full range, so a site can be aimed at any body a prefab can. Cost rises as the window moves away from Earth. It does not store cargo. The prefab crate is what gives an empty colony its first warehouse.",
+        "Description": "Site-built colony support. Assembled in place. The gravity, pressure and temperature windows are the same width as the prefab, on a track that runs the full range, so a site can be aimed at any body a prefab can. Cost rises as the window moves away from Earth gravity and pressure; a cold, hot or wide temperature window draws power. It does not store cargo. The prefab crate is what gives an empty colony its first warehouse.",
         "Mass": "20000",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -3255,14 +3298,14 @@
         {
           "Name": "Support Colonists",
           "Better": "Higher",
-          "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
+          "DescriptionFormula": "'Population supported when the gravity, atmosphere and temperature of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "4000"
         },
         {
           "Name": "Support Capacity",
           "Better": "Higher",
-          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
+          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity, pressure and temperature tolerances below.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "8000"
         },
@@ -3307,6 +3350,43 @@
           "PropertyFormula": "1.1"
         },
         {
+          "Name": "Min Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Surface temperature range (°C). The track runs from -270 to +600 °C. The window is the same width as the prefab. A window wider than 70 °C, or reaching below -20 °C or above +50 °C, draws power for heating and cooling.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Temperature",
+          "MaxFormula": "600",
+          "MinFormula": "-270",
+          "MaxRangeFormula": "TechData('tech-infra-temperature-range')",
+          "StepFormula": "1",
+          "PropertyFormula": "-20"
+        },
+        {
+          "Name": "Max Temperature",
+          "Units": "°C",
+          "DescriptionFormula": "'Upper bound of the temperature operating range.'",
+          "GuiHint": "None",
+          "MaxFormula": "600",
+          "MinFormula": "-270",
+          "StepFormula": "1",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Heating and cooling for the temperature window, life support priority: 1 kW for each °C the window is wider than 70 °C, reaches below -20 °C, or reaches above +50 °C. A window inside -20 to +50 °C draws nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 * (Max(0, PropertyValue('Max Temperature') - PropertyValue('Min Temperature') - 70) + Max(0, -20 - PropertyValue('Min Temperature')) + Max(0, PropertyValue('Max Temperature') - 50))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Hostility",
           "DescriptionFormula": "'Cost multiplier. Earth-centered is about 1. A window far from 9.81 m/s² and 1 atm costs more.'",
           "GuiHint": "GuiTextDisplay",
@@ -3335,6 +3415,12 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Pressure'), PropertyValue('Max Pressure'))",
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
+        },
+        {
+          "Name": "DBargsTemperature",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Temperature'), PropertyValue('Max Temperature'))",
+          "AttributeType": "Pulsar4X.Galaxy.TemperatureToleranceAtb"
         },
         {
           "Name": "Ground Area",

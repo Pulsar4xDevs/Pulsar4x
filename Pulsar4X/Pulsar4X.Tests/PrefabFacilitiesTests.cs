@@ -90,6 +90,19 @@ public class PrefabFacilitiesTests
         var ceres = Design(faction, data, store, "default-design-infrastructure-ceres");
         Assert.That(ceres.GetAttribute<GravityToleranceAtb>().SupportsBodyGravity(ceresGravity), Is.True, $"Ceres gravity {ceresGravity}");
         Assert.That(ceres.GetAttribute<PressureToleranceAtb>().SupportsBodyPressure(0), Is.True);
+
+        // Each stock window covers its planet's real temperature, and the Earth ones do not reach Mars or Ceres.
+        double Temperature(string body) => TemperatureToleranceAtb.BodyTemperature(NameLookup.GetFirstEntityWithName(sol, body));
+        var earth = Design(faction, data, store, "default-design-infrastructure");
+        var site = Design(faction, data, store, "default-design-infrastructure-site");
+        foreach (var (design, body) in new[] { (earth, "Earth"), (site, "Earth"), (luna, "Luna"), (mars, "Mars"), (ceres, "Ceres") })
+        {
+            var window = design.GetAttribute<TemperatureToleranceAtb>();
+            Assert.That(window.SupportsBodyTemperature(Temperature(body)), Is.True,
+                $"{design.UniqueID} {window.MinTemperature}..{window.MaxTemperature} °C on {body} at {Temperature(body):0.0} °C");
+        }
+        Assert.That(earth.GetAttribute<TemperatureToleranceAtb>().SupportsBodyTemperature(Temperature("Mars")), Is.False);
+        Assert.That(earth.GetAttribute<TemperatureToleranceAtb>().SupportsBodyTemperature(Temperature("Ceres")), Is.False);
     }
 
     [Test]

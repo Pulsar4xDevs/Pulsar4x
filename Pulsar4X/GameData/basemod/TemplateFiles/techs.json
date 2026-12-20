@@ -57,7 +57,7 @@
     "Payload": {
       "UniqueID": "tech-life-sciences",
       "Name": "Life Sciences",
-      "Description": "Biology, medicine and habitat engineering. Opens the closed-loop life support and the six habitat range and extension techs.",
+      "Description": "Biology, medicine and habitat engineering. Opens the closed-loop life support and the nine habitat range and extension techs.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -69,7 +69,10 @@
           "tech-infra-gravity-min-extension",
           "tech-infra-gravity-max-extension",
           "tech-infra-pressure-range",
-          "tech-infra-pressure-max-extension"
+          "tech-infra-pressure-max-extension",
+          "tech-infra-temperature-range",
+          "tech-infra-temperature-min-extension",
+          "tech-infra-temperature-max-extension"
         ]
       }
     }
@@ -203,6 +206,42 @@
       "MaxLevel": 5,
       "DataFormula": "[Level] * [Level] * 0.4",
       "CostFormula": "1000 + [Level] * 1000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-infra-temperature-range",
+      "Name": "Habitat Thermal Tolerance",
+      "Description": "Widens the temperature window on the prefab and the site. It does not move the prefab track. Level 0 is 70 °C wide, enough to cover Luna through Earth. Level 5 is 270 °C wide. Each degree of window beyond 70 °C draws more power for heating and cooling. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 5,
+      "DataFormula": "70 + [Level] * 40",
+      "CostFormula": "1500 + [Level] * 1500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-infra-temperature-min-extension",
+      "Name": "Cryogenic Habitat Engineering",
+      "Description": "Lowers the floor of the prefab temperature track below -50 °C, 40 °C a level, so the window can slide toward cold worlds: Mars at level 1, Ceres at level 2, the outer moons by level 5 (-250 °C). It does not widen the window. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 5,
+      "DataFormula": "[Level] * 40",
+      "CostFormula": "1000 + [Level] * 1000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-infra-temperature-max-extension",
+      "Name": "Heat-Shielded Habitat Engineering",
+      "Description": "Raises the ceiling of the prefab temperature track above +60 °C so the window can slide toward hot worlds. It does not widen the window. The five levels reach about +560 °C, past Venus. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 5,
+      "DataFormula": "[Level] * [Level] * 20",
+      "CostFormula": "2000 + [Level] * [Level] * 1500"
     }
   },
   {

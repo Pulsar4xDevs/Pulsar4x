@@ -651,7 +651,9 @@
         { "Key": "Min Gravity", "Value": 8.829 },
         { "Key": "Max Gravity", "Value": 10.791 },
         { "Key": "Min Pressure", "Value": 0.9 },
-        { "Key": "Max Pressure", "Value": 1.1 }
+        { "Key": "Max Pressure", "Value": 1.1 },
+        { "Key": "Min Temperature", "Value": -20 },
+        { "Key": "Max Temperature", "Value": 50 }
       ]
     }
   },
@@ -665,7 +667,9 @@
         { "Key": "Min Gravity", "Value": 3.0 },
         { "Key": "Max Gravity", "Value": 4.9 },
         { "Key": "Min Pressure", "Value": 0.85 },
-        { "Key": "Max Pressure", "Value": 1.05 }
+        { "Key": "Max Pressure", "Value": 1.05 },
+        { "Key": "Min Temperature", "Value": -90 },
+        { "Key": "Max Temperature", "Value": -20 }
       ]
     }
   },
@@ -679,7 +683,9 @@
         { "Key": "Min Gravity", "Value": 1.4 },
         { "Key": "Max Gravity", "Value": 1.8 },
         { "Key": "Min Pressure", "Value": 0 },
-        { "Key": "Max Pressure", "Value": 0.2 }
+        { "Key": "Max Pressure", "Value": 0.2 },
+        { "Key": "Min Temperature", "Value": -20 },
+        { "Key": "Max Temperature", "Value": 50 }
       ]
     }
   },
@@ -693,7 +699,9 @@
         { "Key": "Min Gravity", "Value": 0.1 },
         { "Key": "Max Gravity", "Value": 0.5 },
         { "Key": "Min Pressure", "Value": 0 },
-        { "Key": "Max Pressure", "Value": 0.2 }
+        { "Key": "Max Pressure", "Value": 0.2 },
+        { "Key": "Min Temperature", "Value": -140 },
+        { "Key": "Max Temperature", "Value": -70 }
       ]
     }
   },
@@ -707,7 +715,9 @@
         { "Key": "Min Gravity", "Value": 9.6 },
         { "Key": "Max Gravity", "Value": 10.0 },
         { "Key": "Min Pressure", "Value": 0.9 },
-        { "Key": "Max Pressure", "Value": 1.1 }
+        { "Key": "Max Pressure", "Value": 1.1 },
+        { "Key": "Min Temperature", "Value": -20 },
+        { "Key": "Max Temperature", "Value": 50 }
       ]
     }
   },
