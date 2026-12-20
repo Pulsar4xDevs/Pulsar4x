@@ -101,4 +101,54 @@ public class MapDisplayClockTests
         double l1 = CargoShuttle.Looping(S(c.Now(tick, 21 / 46.0)), CargoShuttle.RoundTripS, 3);
         Assert.That(l1, Is.GreaterThan(l0));
     }
+
+    [Test]
+    public void SliderRaisedPastOneHour_DoesNotJumpRetroactively()
+    {
+        var c = new MapDisplayClock();
+        // Run 0.5 s at 1 min/s -> drawn is at +30 s.
+        c.Now(Clock(0, tickS: 60), 0);
+        Assert.That(S(c.Now(Clock(0, tickS: 60), 0.5)), Is.EqualTo(30).Within(1e-6));
+
+        // Dragging the time-step slider up to 2 hours at wallS = 0.5 must NOT retroactively multiply
+        // the past 0.5 s by 7200 s/s (which used to jump +3600 s in one frame).
+        Assert.That(S(c.Now(Clock(0, tickS: 7200), 0.5)), Is.EqualTo(30).Within(1e-6));
+        // Over the next 0.1 s wall time, it advances at the new 7200 s/s rate: +720 s -> 750 s.
+        Assert.That(S(c.Now(Clock(0, tickS: 7200), 0.6)), Is.EqualTo(750).Within(1e-6));
+    }
+
+    [Test]
+    public void SliderLoweredFromOverOneHour_ClampsWithinNewTickWindow_AndNeverSnapsBackOnNextTick()
+    {
+        var c = new MapDisplayClock();
+        // Run at 2 hours/s until drawn is 1.5 hours ahead of T0.
+        c.Now(Clock(0, tickS: 7200), 0);
+        Assert.That(S(c.Now(Clock(0, tickS: 7200), 0.75)), Is.EqualTo(5400).Within(1e-6));
+
+        // Lower slider back down to 1 hour: drawn clamps to T0 + 3600 s (the new 1-tick ceiling)
+        // instead of staying stuck at T0 + 5400 s and snapping backwards when the next 1 h tick arrives.
+        Assert.That(S(c.Now(Clock(0, tickS: 3600), 0.75)), Is.EqualTo(3600).Within(1e-6));
+        // Next 1 h tick arrives at T0 + 3600 s: continuous, no jump backwards.
+        Assert.That(S(c.Now(Clock(3600, tickS: 3600), 1.0)), Is.EqualTo(3600).Within(1e-6));
+
+        // Lowering while paused also clamps the held offset.
+        Assert.That(S(c.Now(Clock(3600, tickS: 3600), 1.5)), Is.EqualTo(5400).Within(1e-6));
+        Assert.That(S(c.Now(Clock(3600, running: false, tickS: 3600), 1.5)), Is.EqualTo(5400).Within(1e-6));
+        Assert.That(S(c.Now(Clock(3600, running: false, tickS: 60), 1.5)), Is.EqualTo(3660).Within(1e-6));
+    }
+
+    [Test]
+    public void Reset_ClearsCarriedOffset_WhenReloadingSameTimestampPaused()
+    {
+        var c = new MapDisplayClock();
+        c.Now(Clock(0, tickS: 3600), 0);
+        Assert.That(S(c.Now(Clock(0, tickS: 3600), 0.5)), Is.EqualTo(1800).Within(1e-6));
+        // Pause while drawn is 30 min ahead of pushed T0.
+        Assert.That(S(c.Now(Clock(0, running: false, tickS: 3600), 0.5)), Is.EqualTo(1800).Within(1e-6));
+
+        // Simulate saving at T0 and loading that same save (paused, same GameDateTime T0).
+        c.Reset();
+        Assert.That(S(c.Now(Clock(0, running: false, tickS: 3600), 2.0)), Is.EqualTo(0).Within(1e-6),
+            "reloading a save at the same timestamp must not carry over the old interpolation offset");
+    }
 }

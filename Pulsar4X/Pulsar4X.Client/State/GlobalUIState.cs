@@ -88,6 +88,7 @@ namespace Pulsar4X.Client
         /// default windows.</summary>
         internal void ActivateGameUI(GameActivation activation)
         {
+            Rendering.MapDisplayClock.Shared.Reset();
             SetActiveSystem(activation.SystemId);
             if (activation.CameraPositionM is { } cameraPos)
                 Camera.CenterOnPosition(cameraPos.X, cameraPos.Y, cameraPos.Z);

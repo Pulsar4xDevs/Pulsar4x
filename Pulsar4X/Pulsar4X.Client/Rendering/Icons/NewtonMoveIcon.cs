@@ -20,6 +20,9 @@ namespace Pulsar4X.Client
         Vector3 _currentVector_ms;
         //_taIndex is the point closest to the orbiting object, it's used to
         int _taIndex;
+        Orbital.Vector2 _lastTaRelPos;
+        bool _hasTaRelPos;
+        internal int SyncedTaIndex => _taIndex;
         //_numberOfEllipsePoints is the total number of points around the ellipse, unadjusted for the percentage of the ellipse actualy drawn.
         private int _numberOfEllipsePoints;
         //_numberOfPoints is the number of points drawn in the ellipse. (UserOrbitSettings)
@@ -132,18 +135,27 @@ namespace Pulsar4X.Client
             if(_points.Length == 0)
                 return;
 
+            var rel = _myPosDB.RelativePosition;
+            if (_hasTaRelPos && rel.X == _lastTaRelPos.X && rel.Y == _lastTaRelPos.Y)
+                return;
+            _hasTaRelPos = true;
+            _lastTaRelPos = new Vector2(rel.X, rel.Y);
+
             // the point array is rebuilt with a new length when the trajectory changes between ellipse and hyperbola
             _taIndex = Math.Clamp(_taIndex, 0, _points.Length - 1);
 
-            Orbital.Vector2 pos = new Vector2(_myPosDB.RelativePosition.X, _myPosDB.RelativePosition.Y);
-            double minDist = (pos - _points[_taIndex]).Length();
+            double dx = rel.X - _points[_taIndex].X;
+            double dy = rel.Y - _points[_taIndex].Y;
+            double minDistSq = dx * dx + dy * dy;
 
-            for (int i =0; i < _points.Length; i++)
+            for (int i = 0; i < _points.Length; i++)
             {
-                double dist = (pos - _points[i]).Length();
-                if (dist < minDist)
+                dx = rel.X - _points[i].X;
+                dy = rel.Y - _points[i].Y;
+                double distSq = dx * dx + dy * dy;
+                if (distSq < minDistSq)
                 {
-                    minDist = dist;
+                    minDistSq = distSq;
                     _taIndex = i;
                 }
             }
@@ -194,6 +206,7 @@ namespace Pulsar4X.Client
 
         internal void CreatePointArray()
         {
+            _hasTaRelPos = false;
             _isHyperbolic = _ke.Eccentricity >= 1;
             if (!_isHyperbolic)
             {
@@ -325,6 +338,7 @@ namespace Pulsar4X.Client
             if(_myPosDB == null)
                 throw new NullReferenceException();
 
+            SetTrueAnomalyIndex();
             if (_isHyperbolic)
                 FrameUpdateHyperbola(matrix, camera);
             else

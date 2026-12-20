@@ -54,7 +54,7 @@ namespace Pulsar4X.Client.Rendering
             var ship = system?.GetEntity(primary.Id);
             if (galaxy == null || system == null || ship?.GetView<PredictedTrajectoryView>() is not { } view)
                 return null;
-            return (view, system, galaxy.Time.GameDateTime);
+            return (view, system, MapDisplayClock.Shared.Now(galaxy.Time));
         }
 
         void Rebuild(PredictedTrajectoryView view, int shipId, DateTime now)

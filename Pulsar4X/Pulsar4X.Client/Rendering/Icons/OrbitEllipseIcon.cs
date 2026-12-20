@@ -29,6 +29,9 @@ namespace Pulsar4X.Client
         Matrix _screen = new Matrix();
         Vector2 _bodyScreen;
         bool _hasScreen;
+        bool _hasSyncedPosition;
+        internal Vector2 SyncedBodyAbsolutePos_m => _bodyAbsolutePos;
+        internal int SyncedBodyIndex => _index;
 
         internal OrbitEllipseIcon(Pulsar4X.Api.OrbitView orbit, IPosition bodyPosition, IPosition parentPosition,
             UserOrbitSettings.OrbitBodyType bodyType, List<List<UserOrbitSettings>> settings)
@@ -43,6 +46,7 @@ namespace Pulsar4X.Client
 
         protected override void CreatePointArray()
         {
+            _hasSyncedPosition = false;
             _points = new Vector2[_numberOfArcSegments + 1];
 
             // Use the same position formula as OrbitalMath.GetPosition() so the rendered
@@ -114,25 +118,45 @@ namespace Pulsar4X.Client
         }
 */
 
-        public override void OnPhysicsUpdate()
+        void SyncBodyPosition()
         {
+            if (_points == null || _points.Length == 0)
+                return;
+
             Vector3 pos = BodyPositionDB.RelativePosition;
-            _bodyrelativePos = new Vector2() { X = pos.X, Y = pos.Y };
             var apos = BodyPositionDB.AbsolutePosition;
+            if (_hasSyncedPosition
+                && pos.X == _bodyrelativePos.X && pos.Y == _bodyrelativePos.Y
+                && apos.X == _bodyAbsolutePos.X && apos.Y == _bodyAbsolutePos.Y)
+                return;
+
+            _hasSyncedPosition = true;
+            _bodyrelativePos = new Vector2() { X = pos.X, Y = pos.Y };
             _bodyAbsolutePos = new Vector2(apos.X, apos.Y);
 
-            //we find the point in the ellipse which is closest to the body so we can start drawing from the body.
-            double minDist = (_bodyrelativePos - _points[_index]).Length();
+            // Find the point on the ellipse closest to the body so the trail starts at the body.
+            int count = _points.Length;
+            _index = Math.Clamp(_index, 0, count - 1);
+            double dx = pos.X - _points[_index].X;
+            double dy = pos.Y - _points[_index].Y;
+            double minDistSq = dx * dx + dy * dy;
 
-            for (int i =0; i < _points.Count(); i++)
+            for (int i = 0; i < count; i++)
             {
-                double dist = (_bodyrelativePos - _points[i]).Length();
-                if (dist < minDist)
+                dx = pos.X - _points[i].X;
+                dy = pos.Y - _points[i].Y;
+                double distSq = dx * dx + dy * dy;
+                if (distSq < minDistSq)
                 {
-                    minDist = dist;
+                    minDistSq = distSq;
                     _index = i;
                 }
             }
+        }
+
+        public override void OnPhysicsUpdate()
+        {
+            SyncBodyPosition();
         }
 
         // Screen-space extent of the orbit this frame, for culling and level of detail.
@@ -142,6 +166,7 @@ namespace Pulsar4X.Client
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
+            SyncBodyPosition();
             //resize for zoom
             //translate to position
 

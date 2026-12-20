@@ -30,7 +30,26 @@ namespace Pulsar4X.Client.Rendering
         double _wallAtPush;
         double _aheadS;       // seconds of game time the drawn time was past _pushed when it was pushed (or paused)
         double _wallAtAhead;  // wall time _aheadS was taken
+        double _lastRate;
+        double _lastTickS;
         DateTime _drawn;
+
+        /// <summary>Clears carried-over interpolation state (e.g. when loading a save or starting a new game).</summary>
+        public void Reset()
+        {
+            lock (_lock)
+            {
+                _seen = false;
+                _pushed = default;
+                _wasRunning = false;
+                _wallAtPush = 0;
+                _aheadS = 0;
+                _wallAtAhead = 0;
+                _lastRate = 0;
+                _lastTickS = 0;
+                _drawn = default;
+            }
+        }
 
         /// <summary>The drawn game time for the clock <paramref name="time"/> now.</summary>
         public DateTime Now(TimeState time) => Now(time, Wall.Elapsed.TotalSeconds);
@@ -45,6 +64,7 @@ namespace Pulsar4X.Client.Rendering
                 double freqS = time.TickFrequency.TotalSeconds;
                 double rate = tickS > 0 && freqS > 0 ? tickS / freqS : 0;
 
+                double maxAhead = Math.Max(tickS, 0);
                 if (!_seen)
                 {
                     _seen = true;
@@ -52,6 +72,8 @@ namespace Pulsar4X.Client.Rendering
                     _wasRunning = time.IsRunning;
                     _wallAtPush = _wallAtAhead = wallS;
                     _aheadS = 0;
+                    _lastRate = rate;
+                    _lastTickS = tickS;
                     return _drawn = pushed;
                 }
 
@@ -61,7 +83,7 @@ namespace Pulsar4X.Client.Rendering
                     // A new pushed time. Running on, the drawn time carries on from where it is if it is ahead of the new time
                     // (the tick came late) and never goes back; behind it (the tick came early), it moves on to the new time.
                     // Paused, or a jump back (a load), it shows the pushed time.
-                    bool carry = time.IsRunning && pushed > _pushed && drawnAheadOfPush > 0 && drawnAheadOfPush <= Math.Max(tickS, 0);
+                    bool carry = time.IsRunning && pushed > _pushed && drawnAheadOfPush > 0 && drawnAheadOfPush <= maxAhead;
                     _aheadS = carry ? drawnAheadOfPush : 0;
                     _wallAtAhead = wallS;
                     _pushed = pushed;
@@ -72,17 +94,28 @@ namespace Pulsar4X.Client.Rendering
                 else if (!time.IsRunning && _wasRunning)
                 {
                     // Just paused: hold where the drawn time is, at most one tick past the paused time.
-                    _aheadS = Math.Clamp(drawnAheadOfPush, 0, Math.Max(tickS, 0));
+                    _aheadS = Math.Clamp(drawnAheadOfPush, 0, maxAhead);
                     _wallAtAhead = wallS;
                 }
                 else if (time.IsRunning && !_wasRunning)
                 {
                     // Just started again: carry on from the held time.
-                    _aheadS = Math.Clamp(drawnAheadOfPush, 0, Math.Max(tickS, 0));
+                    _aheadS = Math.Clamp(drawnAheadOfPush, 0, maxAhead);
                     _wallAtAhead = wallS;
                     _wallAtPush = wallS;
                 }
+                else if (rate != _lastRate || tickS != _lastTickS)
+                {
+                    // Tick length or frequency changed (e.g. time-step slider moved). Rebase from the current drawn time
+                    // so raising the slider does not retroactively apply the new rate to past wall time, and lowering it
+                    // clamps the drawn time within the new single-tick window instead of leaving it stuck hours ahead.
+                    _aheadS = Math.Clamp(drawnAheadOfPush, 0, maxAhead);
+                    _wallAtAhead = wallS;
+                    _drawn = pushed + TimeSpan.FromSeconds(_aheadS);
+                }
                 _wasRunning = time.IsRunning;
+                _lastRate = rate;
+                _lastTickS = tickS;
 
                 if (!time.IsRunning)
                     return _drawn = pushed + TimeSpan.FromSeconds(_aheadS);

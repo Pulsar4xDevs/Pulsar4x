@@ -8,6 +8,9 @@ namespace Pulsar4X.Client;
 public class OrbitHyperbolicIcon2 : OrbitIconBase
 {
     private readonly double _parentSoiRadiusM;
+    private bool _hasSyncedPosition;
+    internal Vector2 SyncedBodyAbsolutePos_m => _bodyAbsolutePos;
+    internal int SyncedBodyIndex => _index;
 
     internal OrbitHyperbolicIcon2(Pulsar4X.Api.OrbitView orbit, IPosition bodyPosition,
         IPosition parentPosition, UserOrbitSettings.OrbitBodyType bodyType,
@@ -24,36 +27,58 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
 
     protected override void CreatePointArray()
     {
+        _hasSyncedPosition = false;
         double p = EllipseMath.SemiLatusRectum(SemiMaj, _eccentricity);
         double angleToSOIPoint = EllipseMath.TrueAnomalyAtRadus(_parentSoiRadiusM, p, _eccentricity);
 
         _points = CreatePrimitiveShapes.HyperbolicPoints(SemiMaj, _eccentricity, _loP_radians, angleToSOIPoint, _numberOfArcSegments + 1);
     }
 
-    public override void OnPhysicsUpdate()
+    void SyncBodyPosition()
     {
+        if (_points == null || _points.Length == 0)
+            return;
+
         Vector3 pos = BodyPositionDB.RelativePosition;
-        _bodyrelativePos = new Vector2() { X = pos.X, Y = pos.Y };
         var apos = BodyPositionDB.AbsolutePosition;
+        if (_hasSyncedPosition
+            && pos.X == _bodyrelativePos.X && pos.Y == _bodyrelativePos.Y
+            && apos.X == _bodyAbsolutePos.X && apos.Y == _bodyAbsolutePos.Y)
+            return;
+
+        _hasSyncedPosition = true;
+        _bodyrelativePos = new Vector2() { X = pos.X, Y = pos.Y };
         _bodyAbsolutePos = new Vector2(apos.X, apos.Y);
 
-        //we find the point in the ellipse which is closest to the body so we can start drawing from the body.
-        double minDist = (_bodyrelativePos - _points[0]).Length();
+        // Find the point on the hyperbola closest to the body so the trail starts at the body.
+        int bestIndex = 0;
+        double dx = pos.X - _points[0].X;
+        double dy = pos.Y - _points[0].Y;
+        double minDistSq = dx * dx + dy * dy;
 
-        for (int i =0; i < _points.Length; i++)
+        for (int i = 1; i < _points.Length; i++)
         {
-            double dist = (_bodyrelativePos - _points[i]).Length();
-            if (dist < minDist)
+            dx = pos.X - _points[i].X;
+            dy = pos.Y - _points[i].Y;
+            double distSq = dx * dx + dy * dy;
+            if (distSq < minDistSq)
             {
-                minDist = dist;
-                _index = i;
+                minDistSq = distSq;
+                bestIndex = i;
             }
         }
+        _index = bestIndex;
+    }
+
+    public override void OnPhysicsUpdate()
+    {
+        SyncBodyPosition();
         UpdateUserSettings();
     }
 
     public override void OnFrameUpdate(Matrix matrix, Camera camera)
     {
+        SyncBodyPosition();
 
         //resize for zoom
         //translate to position
@@ -66,7 +91,11 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
 
         int remaining = RemainingPointCount();
         if (_drawPoints.Length != remaining + 1)
+        {
             _drawPoints = new SDL.Point[remaining + 1];
+            _numberOfDrawSegments = Math.Max(1, _drawPoints.Length - 1);
+            _alphaChangeAmount = ((float)_userSettings.MaxAlpha - _userSettings.MinAlpha) / _numberOfDrawSegments;
+        }
 
         _drawPoints[0] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y};
 
