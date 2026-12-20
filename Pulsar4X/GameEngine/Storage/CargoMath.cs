@@ -393,8 +393,16 @@ namespace Pulsar4X.Storage
             long units = db.GetUnitsStored(cargoItem, includeEscro);
             if (cargoItem is not ComponentDesign design)
                 return units;
-            foreach (var (instance, count) in InstancesOf(db, design))
-                units += count;
+            // A sum does not need InstancesOf's id order, and that sorted copy was made on every stock read.
+            if (!db.TypeStores.TryGetValue(design.CargoTypeID, out var store))
+                return units;
+            foreach (var (id, cargoable) in store.Cargoables)
+            {
+                if (cargoable is ComponentInstance instance && instance.Design != null
+                    && (ReferenceEquals(instance.Design, design) || instance.Design.UniqueID == design.UniqueID)
+                    && store.CurrentStoreInUnits.TryGetValue(id, out var count) && count > 0)
+                    units += count;
+            }
             return units;
         }
 

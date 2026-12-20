@@ -19,6 +19,7 @@ public class RunMarketPlan : IGoalPlanner
 
     public PlanResult Plan(Entity managedEntity, Goal goal, DateTime atDateTime)
     {
+        using var roleScope = Pulsar4X.Modding.CoreRoles.BeginLookupScope();
         // Quality is 1.0 in this plan, including with no administrator. Listings use the policy numbers.
         _ = ColonyAdministrator.Quality(managedEntity);
 
@@ -308,8 +309,7 @@ public class RunMarketPlan : IGoalPlanner
         {
             foreach (var job in line.Jobs)
             {
-                if (IndustryTools.RemainingResourceDemand(job).TryGetValue(cargoId, out var amount))
-                    sum += amount;
+                sum += IndustryTools.RemainingResourceDemand(job, cargoId);
             }
         }
         return sum;

@@ -449,6 +449,37 @@ namespace Pulsar4X.Industry
         /// inputs plus a full recipe for each item not yet started). Used by <see cref="AutoAddSubJobs"/>
         /// so feeder jobs are sized for the whole parent order, not one unit.
         /// </summary>
+        /// <summary>
+        /// <see cref="RemainingResourceDemand(IndustryJob)"/> for one resource only, without building the dictionary
+        /// (the market pass asks per policy row).
+        /// </summary>
+        internal static long RemainingResourceDemand(IndustryJob job, string cargoId)
+        {
+            if (job.ResourcesCosts == null || job.ResourcesCosts.Count == 0)
+                return 0;
+            if (!job.ResourcesCosts.TryGetValue(cargoId, out long cost))
+                return 0;
+            long leftover = Math.Max(0, job.NumberOrdered - job.NumberCompleted);
+            if (leftover <= 0)
+                return 0;
+            long costSum = 0;
+            foreach (var v in job.ResourcesCosts.Values)
+                costSum += v;
+            long remainingSum = 0;
+            foreach (var v in job.ResourcesRequiredRemaining.Values)
+                remainingSum += v;
+            bool currentStarted = leftover > 0
+                && (job.ProductionPointsLeft < job.ProductionPointsCost || remainingSum < costSum);
+            long fullAfterCurrent = currentStarted ? leftover - 1 : leftover;
+            long n = cost * fullAfterCurrent;
+            if (currentStarted)
+            {
+                job.ResourcesRequiredRemaining.TryGetValue(cargoId, out long rem);
+                n += rem;
+            }
+            return n > 0 ? n : 0;
+        }
+
         internal static Dictionary<string, long> RemainingResourceDemand(IndustryJob job)
         {
             var demand = new Dictionary<string, long>();
