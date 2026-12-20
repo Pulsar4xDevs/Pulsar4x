@@ -110,10 +110,10 @@ public class PredictedTrajectoryTests
         Assert.That(exitPos.Length(), Is.EqualTo(soi).Within(soi * 1e-3));
         Assert.That((exitPos - PredictedTrajectoryGeometry.ToVector3(crossing.AnchorOffsetM)).Length(), Is.LessThan(soi * 1e-3));
 
-        // The next leg is about Earth, drawn around Earth, starts where Luna plus the exit point is, and comes down to low orbit.
+        // The next leg is about Earth, drawn around Luna (the leg before it) so it starts at the marker, and comes down to low orbit.
         var earthLeg = view.Legs[1];
         Assert.That(earthLeg.Conic.ParentId, Is.EqualTo(_earth.Id));
-        Assert.That(earthLeg.AnchorId, Is.EqualTo(_earth.Id));
+        Assert.That(earthLeg.AnchorId, Is.EqualTo(_luna.Id));
         Assert.That(earthLeg.From, Is.EqualTo(crossing.At));
         var moonAtExit = MoonState(_luna, crossing.At).pos;
         var startPos = OrbitalMath.GetPosition(earthLeg.Conic.ToKeplerElements(), earthLeg.From);
@@ -187,7 +187,7 @@ public class PredictedTrajectoryTests
         Assert.That(view.Crossings[0].Exit, Is.True);
         var sun = _earth.GetSOIParentEntity();
         Assert.That(view.Legs[1].Conic.ParentId, Is.EqualTo(sun.Id));
-        Assert.That(view.Legs[1].AnchorId, Is.EqualTo(sun.Id));
+        Assert.That(view.Legs[1].AnchorId, Is.EqualTo(_earth.Id), "the cruise leg keeps Earth's anchor so it starts at the exit marker");
         Assert.That(view.Crossings[1].Exit, Is.False);
         Assert.That(view.Crossings[1].ToBodyId, Is.EqualTo(mars.Id));
         Assert.That(view.Legs[2].Conic.ParentId, Is.EqualTo(mars.Id));
@@ -297,6 +297,145 @@ public class PredictedTrajectoryTests
         Assert.That(escaping.SemiMajorAxis * (1 + escaping.Eccentricity), Is.GreaterThan(9.2e8));
         Assert.That(PredictedTrajectory.TryRadiusCrossing(escaping, 9.2e8, t0, out var outAt), Is.True);
         Assert.That(OrbitalMath.GetPosition(escaping, outAt).Length(), Is.EqualTo(9.2e8).Within(9.2e8 * 1e-4));
+    }
+
+    // ----- legs meet at the crossing, and the arrival leg stops at periapsis -----
+
+    [Test]
+    public void LunaToEarth_EscapeEnd_CrossingMarker_AndEarthLegStart_MeetAtDrawnNow()
+    {
+        var ship = FuelledShip("Meet", _luna);
+        PlaceCircular(ship, _luna, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
+        Plan(ship, _earth, ship.StarSysDateTime);
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.Legs.Count, Is.EqualTo(2), Describe(view));
+        AssertMeetsAtCrossings(view, ship.StarSysDateTime, "at the snapshot time");
+        // The map clock runs on between pushes: the same view drawn later must still meet.
+        AssertMeetsAtCrossings(view, ship.StarSysDateTime.AddHours(6), "6 h after the snapshot");
+        AssertMeetsAtCrossings(view, view.Crossings[0].At.AddHours(-1), "1 h before the crossing");
+    }
+
+    [Test]
+    public void UnscriptedEscapeFromLuna_EscapeEnd_CrossingMarker_AndEarthLegStart_Meet()
+    {
+        var ship = EscapingFromLuna("MeetRunaway");
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        AssertMeetsAtCrossings(view!, ship.StarSysDateTime, "at the snapshot time");
+        AssertMeetsAtCrossings(view!, ship.StarSysDateTime.AddHours(3), "3 h after the snapshot");
+    }
+
+    [Test]
+    public void EarthToLuna_And_EarthToMars_LegsMeetAtEveryCrossing()
+    {
+        var down = FuelledShip("MeetDown", _earth);
+        PlaceCircular(down, _earth, LunaNormal(down), MoonState(_luna, down.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        SnapToWindow(down);
+        Plan(down, _luna, down.StarSysDateTime);
+        var downView = GameProjector.ToPredictedTrajectoryView(down);
+        Assert.That(downView, Is.Not.Null);
+        AssertMeetsAtCrossings(downView!, down.StarSysDateTime.AddHours(2), "Earth to Luna");
+
+        var mars = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<OrbitDB>())
+            .First(body => body.GetName(_faction.Id) == "Mars");
+        var cruiser = FuelledShip("MeetCruiser", _earth);
+        PlaceCircular(cruiser, _earth, new Vector3(0, 0, 1), new Vector3(1, 0, 0), OrbitMath.LowOrbitRadius(_earth));
+        Plan(cruiser, mars, cruiser.StarSysDateTime);
+        var marsView = GameProjector.ToPredictedTrajectoryView(cruiser);
+        Assert.That(marsView, Is.Not.Null);
+        AssertMeetsAtCrossings(marsView!, cruiser.StarSysDateTime.AddDays(1), "Earth to Mars");
+    }
+
+    [Test]
+    public void LunaToEarth_EarthLeg_StopsAtPeriapsis_NotAFullClosedOrbit()
+    {
+        var ship = FuelledShip("Peri", _luna);
+        PlaceCircular(ship, _luna, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
+        Plan(ship, _earth, ship.StarSysDateTime);
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        var leg = view!.Legs[1];
+        var ke = leg.Conic.ToKeplerElements();
+        Assert.That(leg.Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(ke.Eccentricity, Is.LessThan(1), Describe(view));
+
+        double peri = ke.SemiMajorAxis * (1 - ke.Eccentricity);
+        double rEnd = OrbitalMath.GetPosition(ke, leg.Until).Length();
+        Assert.That(rEnd, Is.EqualTo(peri).Within(peri * 0.01), "the Earth leg ends at periapsis: " + Describe(view));
+        Assert.That(leg.Until, Is.GreaterThan(leg.From));
+        double period = 2 * Math.PI * Math.Sqrt(Math.Pow(ke.SemiMajorAxis, 3) / ke.StandardGravParameter);
+        Assert.That((leg.Until - leg.From).TotalSeconds, Is.LessThan(period * 0.5), "less than half an orbit, not a closed ellipse");
+
+        // Radius only falls along the drawn arc, and the drawn arc does not come back to its start.
+        var points = PredictedTrajectoryGeometry.LegWorldPoints(leg, Vector3.Zero, leg.From);
+        Assert.That(points.Count, Is.GreaterThan(10));
+        var offset = PredictedTrajectoryGeometry.ToVector3(leg.AnchorOffsetM);
+        for (int i = 1; i < points.Count; i++)
+            Assert.That((points[i] - offset).Length(), Is.LessThanOrEqualTo((points[i - 1] - offset).Length() + 1), $"radius rises at point {i}");
+        Assert.That((points[^1] - points[0]).Length(), Is.GreaterThan(peri), "arc is open");
+        Assert.That((points[^1] - offset).Length(), Is.EqualTo(peri).Within(peri * 0.01), "drawn arc ends at periapsis");
+    }
+
+    [Test]
+    public void PeriapsisAhead_OnlyWhileInboundOnAnEllipse()
+    {
+        double mu = 3.986e14;
+        var t0 = new DateTime(2050, 1, 1);
+        // Apoapsis start: inbound from here to periapsis, half a period later.
+        var ke = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(4.0e8, 0, 0), new Vector3(0, 300, 0), t0);
+        Assert.That(ke.Eccentricity, Is.LessThan(1));
+        double period = 2 * Math.PI * Math.Sqrt(Math.Pow(ke.SemiMajorAxis, 3) / mu);
+        double apo = ke.SemiMajorAxis * (1 + ke.Eccentricity);
+        Assume.That(OrbitalMath.GetPosition(ke, t0).Length(), Is.EqualTo(apo).Within(apo * 1e-3), "starts at apoapsis");
+        Assert.That(PredictedTrajectory.TryPeriapsisAhead(ke, t0, out var periAt), Is.True);
+        Assert.That((periAt - t0).TotalSeconds, Is.EqualTo(period / 2).Within(period * 1e-3));
+        double peri = ke.SemiMajorAxis * (1 - ke.Eccentricity);
+        Assert.That(OrbitalMath.GetPosition(ke, periAt).Length(), Is.EqualTo(peri).Within(peri * 1e-3));
+        // Just past periapsis the ship is outbound: no periapsis ahead to stop at.
+        Assert.That(PredictedTrajectory.TryPeriapsisAhead(ke, periAt.AddMinutes(10), out _), Is.False);
+        // Still climbing out to apoapsis: the next periapsis is the one after apoapsis.
+        var climb = periAt.AddSeconds(period * 0.75);
+        Assert.That(PredictedTrajectory.TryPeriapsisAhead(ke, climb, out var nextPeri), Is.True);
+        Assert.That((nextPeri - periAt).TotalSeconds, Is.EqualTo(period).Within(period * 1e-3));
+
+        var hyper = OrbitalMath.KeplerFromPositionAndVelocity(mu, new Vector3(7e6, 0, 0), new Vector3(0, 12_000, 0), t0);
+        Assert.That(PredictedTrajectory.TryPeriapsisAhead(hyper, t0, out _), Is.False);
+    }
+
+    /// <summary>
+    /// As the overlay draws it at <paramref name="drawnNow"/>: each leg's anchor is placed at its position then, and for
+    /// every crossing the end of the leg before, the marker, and the start of the leg after must be the same world point.
+    /// </summary>
+    void AssertMeetsAtCrossings(PredictedTrajectoryView view, DateTime drawnNow, string when)
+    {
+        Vector3 AnchorAt(int id)
+        {
+            var body = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<OrbitDB>()).FirstOrDefault(e => e.Id == id);
+            Assert.That(body, Is.Not.Null, $"anchor {id} is a body");
+            return OrbitMath.GetAbsolutePosition(body!.GetDataBlob<OrbitDB>(), drawnNow);
+        }
+
+        Assert.That(view.Crossings.Count, Is.GreaterThanOrEqualTo(1), Describe(view));
+        for (int i = 0; i < view.Crossings.Count; i++)
+        {
+            var crossing = view.Crossings[i];
+            Assert.That(crossing.At, Is.GreaterThan(drawnNow), $"{when}: crossing {i} still ahead");
+            var marker = PredictedTrajectoryGeometry.CrossingWorldPoint(crossing, AnchorAt(crossing.AnchorId));
+
+            var before = view.Legs[i];
+            var beforePts = PredictedTrajectoryGeometry.LegWorldPoints(before, AnchorAt(before.AnchorId), i == 0 ? drawnNow : before.From);
+            Assert.That(beforePts, Is.Not.Empty, $"{when}: leg {i} drawn");
+            Assert.That((beforePts[^1] - marker).Length(), Is.LessThan(1000), $"{when}: end of leg {i} is at crossing {i}");
+
+            if (i + 1 < view.Legs.Count)
+            {
+                var after = view.Legs[i + 1];
+                var afterPts = PredictedTrajectoryGeometry.LegWorldPoints(after, AnchorAt(after.AnchorId), after.From);
+                Assert.That(afterPts, Is.Not.Empty, $"{when}: leg {i + 1} drawn");
+                Assert.That((afterPts[0] - marker).Length(), Is.LessThan(1000), $"{when}: start of leg {i + 1} is at crossing {i}");
+            }
+        }
     }
 
     // ----- pure client geometry -----

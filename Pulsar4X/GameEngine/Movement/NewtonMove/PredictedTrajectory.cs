@@ -15,9 +15,10 @@ namespace Pulsar4X.Movement;
 /// A running <see cref="SoiTransferAction"/> names the target, so the path goes up out of a
 /// moon, across, and down into the target. Without one, a ship whose conic leaves its parent's
 /// sphere is followed up into the parent's parent.
-/// Each leg is drawn around an anchor body as it is now, moved by an offset: a leg entered by
-/// leaving a sphere is drawn around its own parent, and a leg entered by falling into a body's
-/// sphere is drawn around where that body will be at the crossing, so the marker sits on both lines.
+/// Each leg is drawn around an anchor body as it is now, moved by an offset. Every leg after the
+/// first keeps the anchor of the leg before it: a leg entered by falling into a body's sphere is
+/// offset to where that body will be at the crossing, and a leg entered by leaving a sphere is
+/// offset back by where the body left was at the crossing, so each marker sits on both lines.
 /// View data only: nothing here changes the ship.
 /// </summary>
 internal static class PredictedTrajectory
@@ -40,7 +41,7 @@ internal static class PredictedTrajectory
         public Entity Parent;
         public DateTime From;
         public DateTime Until;
-        /// <summary>Body whose position now the leg is drawn around.</summary>
+        /// <summary>Body whose position now the leg is drawn around (the first leg's parent, kept by later legs).</summary>
         public Entity Anchor;
         /// <summary>Added to the anchor's position now before the conic's parent-relative point.</summary>
         public Vector3 AnchorOffset;
@@ -190,11 +191,26 @@ internal static class PredictedTrajectory
                     OrbitMath.SGP(up, ship), exit.pos + parentState.pos, exit.vel + parentState.vel, exitAt);
                 if (!IsUsable(nextConic))
                     break;
-                leg = new Leg { Conic = nextConic, Parent = up, From = exitAt, Anchor = up, AnchorOffset = Vector3.Zero };
+                // Drawn in the frame of the leg it follows (the same anchor), shifted so its start lands on the
+                // crossing as drawn now. Anchoring it to the parent's position now put its start where the moon
+                // was at the crossing, away from the crossing marker, which is drawn around the moon now.
+                leg = new Leg
+                {
+                    Conic = nextConic,
+                    Parent = up,
+                    From = exitAt,
+                    Anchor = leg.Anchor,
+                    AnchorOffset = leg.AnchorOffset - parentState.pos,
+                };
                 continue;
             }
 
             leg.Until = FreeEnd(leg.Conic, leg.Parent, leg.From, horizon);
+            // A later leg on a bound ellipse that stays in its sphere (an unscripted escape's next leg) also
+            // stops at periapsis instead of looping the whole orbit.
+            if (i > 0 && leg.Conic.Eccentricity < 1 && TryPeriapsisAhead(leg.Conic, leg.From, out var periapsisAt)
+                && periapsisAt < leg.Until)
+                leg.Until = periapsisAt;
             path.Legs.Add(leg);
             break;
         }
@@ -405,15 +421,20 @@ internal static class PredictedTrajectory
     }
 
     /// <summary>
-    /// End of the arrival leg: periapsis when the ship would pass through and out (the capture burn
-    /// is there), else one full orbit.
+    /// End of the arrival leg: periapsis, the capture point, for an orbit that comes in and would
+    /// leave again and for a bound ellipse (which otherwise drew a full closed orbit back up to the
+    /// entry). A bound ellipse entered at or just past periapsis, or a near-circle, keeps one full orbit.
     /// </summary>
     static DateTime ArrivalEnd(KeplerElements ke, Entity parent, DateTime from)
     {
         double soi = parent.GetSOI_m();
         bool escapes = ke.Eccentricity >= 1 || (double.IsFinite(soi) && ke.SemiMajorAxis * (1 + ke.Eccentricity) > soi);
         if (!escapes)
+        {
+            if (TryPeriapsisAhead(ke, from, out var periAt))
+                return periAt;
             return After(from, Math.Min(Period(ke), MaxSpanSeconds));
+        }
         double rLimit = double.IsFinite(soi) && soi > 0 ? soi : 4 * Radius(ke, from);
         if (!TryRadiusCrossing(ke, rLimit * 1.0001, from, out var outAt) || outAt <= from)
             return FreeEnd(ke, parent, from, default);
@@ -434,6 +455,43 @@ internal static class PredictedTrajectory
         if (TryRadiusCrossing(ke, 4 * Radius(ke, from), from, out var farAt) && farAt > from)
             return farAt;
         return horizon > from ? horizon : After(from, 86400.0 * 365.25);
+    }
+
+    /// <summary>Smallest eccentricity treated as an ellipse with a meaningful periapsis.</summary>
+    const double MinEllipseEccentricity = 1e-3;
+
+    /// <summary>Mean anomaly (radians) up to which a ship just past periapsis counts as leaving it.</summary>
+    const double PastPeriapsisMeanAnomaly = 5 * Math.PI / 180;
+
+    /// <summary>
+    /// First periapsis after <paramref name="from"/> on a bound ellipse: the next one when the ship is on its way
+    /// in to it (after apoapsis), or the one after apoapsis when it is still climbing out to apoapsis. False for a
+    /// hyperbola, a near-circle, or a ship at or just past periapsis (where it would be nearly a full orbit away).
+    /// </summary>
+    internal static bool TryPeriapsisAhead(KeplerElements ke, DateTime from, out DateTime at)
+    {
+        at = from;
+        if (!IsUsable(ke) || ke.Eccentricity >= 1 || ke.Eccentricity < MinEllipseEccentricity)
+            return false;
+        double period = Period(ke);
+        double n = 2 * Math.PI / period;
+        if (!double.IsFinite(n) || !(n > 0))
+            return false;
+        double m = OrbitalMath.GetMeanAnomalyFromTime(ke.MeanAnomalyAtEpoch, n, (from - ke.Epoch).TotalSeconds);
+        if (!double.IsFinite(m))
+            return false;
+        m %= 2 * Math.PI;
+        if (m < 0)
+            m += 2 * Math.PI;
+        // Mean anomaly runs from 0 at periapsis through pi at apoapsis. At or just past periapsis the next one is
+        // nearly a full orbit away, so there is nothing useful to stop at.
+        if (m <= PastPeriapsisMeanAnomaly || m >= 2 * Math.PI - 1e-6)
+            return false;
+        double seconds = (2 * Math.PI - m) / n;
+        if (!(seconds > 1) || seconds >= period)
+            return false;
+        at = After(from, seconds);
+        return at > from;
     }
 
     /// <summary>Time of least radius between two times; the radius must fall then rise between them.</summary>
