@@ -212,6 +212,22 @@ public class SoiTransferAction : EntityAction
         return _planned && !_isFinished && Status != ActionStatus.Failed && _phase != Phase.Capture;
     }
 
+    /// <summary>The planned departure burn for the map's predicted path: its Δv (3D) and when it lights. False once it has lit.</summary>
+    internal bool TryGetPlannedDeparture(out Vector3 deltaV, out DateTime at)
+    {
+        deltaV = Vector3.Zero;
+        at = _departAt;
+        if (!_planned || _isFinished || _phase != Phase.Depart || _db != null || _departEnd.Epoch == default)
+            return false;
+        deltaV = NewtonSimpleProcessor.StateVectors3D(_departEnd, _departAt).vel
+            - NewtonSimpleProcessor.StateVectors3D(_departStart, _departAt).vel;
+        return double.IsFinite(deltaV.X) && double.IsFinite(deltaV.Y) && double.IsFinite(deltaV.Z);
+    }
+
+    /// <summary>When the interplanetary mid-course correction is due, for the map's predicted path; default when there is none ahead.</summary>
+    internal DateTime PlannedCorrectionAt
+        => _interplanetary && !_isFinished && _phase is Phase.Depart or Phase.Escape or Phase.Cruise ? _correctAt : default;
+
     /// <summary>Mid-course Δv actually burned, in m/s. Zero when it was skipped.</summary>
     internal double CorrectionDeltaV => _correctionDv;
 

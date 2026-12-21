@@ -168,6 +168,63 @@ public class PredictedTrajectoryTests
         Assert.That(peri, Is.LessThan(soi * 0.8));
     }
 
+    /// <summary>ADA-349: the departure and the capture are on the path, where and which way the engines fire.</summary>
+    [Test]
+    public void DropDown_EarthToLuna_DepartureAndCaptureBurnsSitOnThePath()
+    {
+        var ship = FuelledShip("Burns", _earth);
+        PlaceCircular(ship, _earth, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        SnapToWindow(ship);
+        var now = ship.StarSysDateTime;
+        Plan(ship, _luna, now);
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        // The window is now, so the departure burn lit as the order started: it shows as the burn running now.
+        Assert.That(view!.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Burning", "Capture" }), Describe(view));
+
+        var departure = view.Burns[0];
+        var transferLeg = view.Legs[0];
+        Assert.That(departure.LegIndex, Is.EqualTo(0));
+        Assert.That(departure.At, Is.EqualTo(transferLeg.From));
+        Assert.That(departure.DeltaVMps, Is.InRange(2800, 3300));
+        Assert.That(departure.Until, Is.GreaterThan(departure.At), "the engines fire for a while");
+        var departVel = PredictedTrajectory.StateOn(transferLeg.Conic.ToKeplerElements(), departure.At).vel;
+        Assert.That(Vector3.Dot(PredictedTrajectoryGeometry.ToVector3(departure.Direction), Vector3.Normalise(departVel)), Is.GreaterThan(0.9),
+            "prograde");
+
+        var capture = view.Burns[1];
+        var arrival = view.Legs[1];
+        Assert.That(capture.LegIndex, Is.EqualTo(1));
+        Assert.That(capture.At, Is.EqualTo(arrival.Until).Within(TimeSpan.FromSeconds(5)), "at periapsis, the parking altitude");
+        Assert.That(capture.DeltaVMps, Is.InRange(500, 1200));
+        var arriveVel = PredictedTrajectory.StateOn(arrival.Conic.ToKeplerElements(), capture.At).vel;
+        Assert.That(Vector3.Dot(PredictedTrajectoryGeometry.ToVector3(capture.Direction), Vector3.Normalise(arriveVel)), Is.LessThan(-0.9),
+            "retrograde");
+
+        // The client's arc starts at the marker and follows the leg while the engines fire.
+        var arc = PredictedTrajectoryGeometry.BurnArcPoints(transferLeg, departure, now);
+        Assert.That(arc.Count, Is.GreaterThan(1));
+        var marker = PredictedTrajectoryGeometry.BurnPoint(transferLeg, departure, now);
+        Assert.That((arc[0] - marker).Length(), Is.LessThan(1));
+        var end = PredictedTrajectoryGeometry.ToVector3(transferLeg.AnchorOffsetM)
+            + OrbitalMath.GetPosition(transferLeg.Conic.ToKeplerElements(), departure.Until);
+        Assert.That((arc[^1] - end).Length(), Is.LessThan(1));
+    }
+
+    [Test]
+    public void BurnArrowhead_PointsAlongTheThrust()
+    {
+        var head = PredictedTrajectoryGeometry.Arrowhead(new Vector2(100, 100), new Vector2(0, -3), 10, 5);
+        Assert.That(head, Is.Not.Null);
+        Assert.That(head!.Value.tip.X, Is.EqualTo(100).Within(1e-9));
+        Assert.That(head.Value.tip.Y, Is.EqualTo(90).Within(1e-9));
+        Assert.That(head.Value.left.Y, Is.EqualTo(105).Within(1e-9));
+        Assert.That(head.Value.right.Y, Is.EqualTo(105).Within(1e-9));
+        Assert.That(Math.Abs(head.Value.left.X - head.Value.right.X), Is.EqualTo(10).Within(1e-9));
+        Assert.That(PredictedTrajectoryGeometry.Arrowhead(new Vector2(0, 0), new Vector2(0, 0), 10, 5), Is.Null);
+    }
+
     [Test]
     public void Interplanetary_EarthToMars_ChainsEscapeCruiseAndArrival()
     {
@@ -194,6 +251,11 @@ public class PredictedTrajectoryTests
         Assert.That(view.Legs[2].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
         for (int i = 1; i < view.Legs.Count; i++)
             Assert.That(view.Legs[i].From, Is.EqualTo(view.Crossings[i - 1].At));
+
+        // ADA-349: the departure, the mid-course correction on the cruise (its Δv is worked out when due), the capture at Mars.
+        Assert.That(view.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Departure", "Mid-course correction", "Capture" }));
+        Assert.That(view.Burns.Select(b => b.LegIndex), Is.EqualTo(new[] { 0, 1, 2 }));
+        Assert.That(view.Burns[1].DeltaVMps, Is.EqualTo(0));
     }
 
     [Test]

@@ -893,7 +893,10 @@ namespace Pulsar4X.Engine.Api
             var crossings = path.Crossings
                 .Select(c => new SoiCrossingView(c.At, c.FromBody.Id, c.ToBody.Id, c.Exit, c.Anchor.Id, ToVec3(c.AnchorOffset)))
                 .ToList();
-            return new PredictedTrajectoryView(legs, crossings, path.Target?.Id);
+            var burns = path.Burns
+                .Select(b => new PredictedBurnView(b.Label, b.At, b.Until, b.DeltaV, ToVec3(b.Direction), b.LegIndex))
+                .ToList();
+            return new PredictedTrajectoryView(legs, crossings, path.Target?.Id) { Burns = burns };
         }
 
         private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n, Entity entity)
