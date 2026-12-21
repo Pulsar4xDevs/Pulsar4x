@@ -684,7 +684,8 @@ namespace Pulsar4X.Client
                         ImGui.TableNextColumn();
                         ImGui.Text((i + 1).ToString());
                         ImGui.TableNextColumn();
-                        ImGui.Text(orders[i].Name);
+                        OrderRowProgress.DrawBehindLabel(orders[i].Progress, OrderRowProgress.LabelLines(orders[i]));
+                        ImGui.TextUnformatted(WaitOrderUi.OrderLabel(orders[i]));
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
@@ -692,6 +693,8 @@ namespace Pulsar4X.Client
                             ImGui.Text("IsFinished: " + orders[i].IsFinished);
                             ImGui.EndTooltip();
                         }
+                        if (!string.IsNullOrEmpty(orders[i].PhaseText))
+                            OrderRowProgress.PhaseLine(orders[i].PhaseText, orders[i].PhaseProgress);
                         ImGui.TableNextColumn();
                         ImGui.Text(orders[i].Details);
                     }
@@ -957,15 +960,18 @@ namespace Pulsar4X.Client
                 string line = "Idle";
                 string detail = "";
                 string message = "";
-                if (ordersView.goal.Name.Length > 0)
+                // The action running now (else the next in the queue), labelled and stepped as the Orders window shows it.
+                var current = ordersView.Orders.FirstOrDefault(o => o.IsRunning) ?? ordersView.Orders.FirstOrDefault();
+                bool goal = ordersView.goal.Name.Length > 0;
+                if (goal)
                 {
                     line = ordersView.goal.Name;
                     detail = ordersView.goal.Status;
                     message = ordersView.goal.Message;
                 }
-                else if (ordersView.Orders.Count > 0)
+                else if (current != null)
                 {
-                    line = ordersView.Orders[0].Name;
+                    line = WaitOrderUi.OrderLabel(current);
                     if (ordersView.Orders.Count > 1)
                         detail = "+" + (ordersView.Orders.Count - 1);
                 }
@@ -974,6 +980,8 @@ namespace Pulsar4X.Client
                 ImGui.TextUnformatted("Now");
                 ImGui.PopStyleColor();
                 ImGui.SameLine();
+                if (!goal && current != null)
+                    OrderRowProgress.DrawBehindLabel(current.Progress, 1);
                 ImGui.TextUnformatted(line);
                 bool hoverLine = ImGui.IsItemHovered();
                 if (detail.Length > 0)
@@ -985,6 +993,32 @@ namespace Pulsar4X.Client
                 }
                 if (hoverLine && message.Length > 0)
                     ImGui.SetTooltip(message);
+
+                if (current != null)
+                {
+                    if (goal)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                        ImGui.TextUnformatted("Action");
+                        ImGui.PopStyleColor();
+                        ImGui.SameLine();
+                        OrderRowProgress.DrawBehindLabel(current.Progress, 1);
+                        ImGui.TextUnformatted(WaitOrderUi.OrderLabel(current));
+                        if (ordersView.Orders.Count > 1)
+                        {
+                            ImGui.SameLine();
+                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                            ImGui.TextUnformatted("+" + (ordersView.Orders.Count - 1));
+                            ImGui.PopStyleColor();
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(current.PhaseText))
+                    {
+                        ImGui.Indent();
+                        OrderRowProgress.PhaseLine(current.PhaseText, current.PhaseProgress);
+                        ImGui.Unindent();
+                    }
+                }
             }
 
             var parent = GetParent();
