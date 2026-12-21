@@ -350,10 +350,39 @@ public static class SpineMounts
                 angleOf[members[k].SlotId] = angles[k];
         }
 
+        // ADA-340: a ring stays one ring. When any panel of it was kept where the player put it (pinned or held), the whole ring
+        // stands at that spot along the ship, every panel at its even angle for the ring's count now: copies added or taken away
+        // join or leave the ring there, rather than a second ring standing elsewhere beside a ring with a gap in it. A ring whose
+        // panels were all kept stands right there; one with a new copy looks for a clear spot from there, as a free ring does.
+        var ringX = new Dictionary<(string, bool), double>();
+        var anchored = new Dictionary<(string, bool), List<(LayoutSlotInput Input, double Deg)>>();
+        foreach (var input in spine.Where(i => IsFin(i.Category) && (i.Pinned || i.Held)).OrderBy(i => i.SlotId, StringComparer.Ordinal))
+        {
+            var before = previous?.Find(input.SlotId);
+            double? x = input.PinnedPlacement?.RectM.Centre.X ?? before?.RectM.Centre.X;
+            if (x != null)
+                ringX.TryAdd((input.ComponentDesignId, input.SideMount), x.Value);
+        }
+
         var free = new List<LayoutSlotInput>();
         foreach (var input in spine.OrderBy(i => i.SlotId, StringComparer.Ordinal))
         {
             var before = previous?.Find(input.SlotId);
+            var ringKey = (input.ComponentDesignId, input.SideMount);
+            if (IsFin(input.Category) && ringX.TryGetValue(ringKey, out double atX))
+            {
+                bool allKept = spine.Where(i => IsFin(i.Category) && (i.ComponentDesignId, i.SideMount) == ringKey)
+                    .All(i => (i.Pinned || i.Held) && previous?.Find(i.SlotId) != null);
+                if (allKept)
+                    placed.Add(Placement(input, atX, angleOf[input.SlotId], true));
+                else
+                {
+                    if (!anchored.TryGetValue(ringKey, out var ring))
+                        anchored[ringKey] = ring = new List<(LayoutSlotInput Input, double Deg)>();
+                    ring.Add((input, angleOf[input.SlotId]));
+                }
+                continue;
+            }
             if ((input.Pinned || input.Held) && before is { OnSpine: true })
             {
                 // It keeps its side or its angle in its ring, when it is still of the same mount.
@@ -402,6 +431,8 @@ public static class SpineMounts
         // The solar panels' row centred on the fuel tanks, then the scanners' row forward of amidships.
         Row(units.Where(u => IsFin(Lead(u).Category)).ToList(), TargetX(layout, inputs));
         Row(units.Where(u => !IsFin(Lead(u).Category)).ToList(), ScannerX(layout));
+        foreach (var (key, ring) in anchored)
+            Row(new List<List<(LayoutSlotInput Input, double Deg)>> { ring }, ringX[key]);
 
         void Row(List<List<(LayoutSlotInput Input, double Deg)>> row, double target)
         {

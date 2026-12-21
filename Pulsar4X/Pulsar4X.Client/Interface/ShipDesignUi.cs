@@ -90,6 +90,33 @@ public static class ShipDesignUi
         list.Add((design, count));
     }
 
+    /// <summary>
+    /// ADA-340: lowers row <paramref name="index"/>'s count by <paramref name="by"/>; a row brought to 0 is taken out of the list, so
+    /// the list never shows a ghost row of 0 beside the part's other rows. True when the row was removed.
+    /// </summary>
+    public static bool LowerCount<T>(IList<(T design, int count)> list, int index, int by)
+    {
+        if (list == null) throw new ArgumentNullException(nameof(list));
+        if (index < 0 || index >= list.Count)
+            return false;
+        var (design, count) = list[index];
+        int left = Math.Max(0, count - Math.Max(0, by));
+        if (left > 0)
+        {
+            list[index] = (design, left);
+            return false;
+        }
+        list.RemoveAt(index);
+        return true;
+    }
+
+    /// <summary>ADA-340: takes every row with a count of 0 or less out of the list (a design saved with one). True when any was.</summary>
+    public static bool RemoveEmptyRows<T>(List<(T design, int count)> list)
+    {
+        if (list == null) throw new ArgumentNullException(nameof(list));
+        return list.RemoveAll(r => r.count <= 0) > 0;
+    }
+
     public static bool NameMatches(string? name, string? search)
     {
         if (string.IsNullOrWhiteSpace(search))

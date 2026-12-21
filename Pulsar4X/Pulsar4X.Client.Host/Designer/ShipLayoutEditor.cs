@@ -703,7 +703,8 @@ namespace Pulsar4X.Client
             }
             DesignerUiHooks.Item("snap-out");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.\n" +
+                                 "An engine of a ring (Radial) widens the whole ring instead, and In tightens it: it stays even round its axis.");
             // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
             // button sets this design's layout rule and lays it out again.
             var component = design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design;

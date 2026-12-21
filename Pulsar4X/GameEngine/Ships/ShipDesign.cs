@@ -301,11 +301,11 @@ namespace Pulsar4X.Ships
         /// (+X fore, +Y port), turns it to <paramref name="rotationDeg"/> (0, 90, 180 or 270) and pins it. Nothing else moves until the
         /// next <see cref="Relayout"/>, which keeps it there. False when the design has no layout or the layout no such slot.
         /// </summary>
-        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null)
+        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null, double? zM = null)
         {
             if (Layout == null)
                 return false;
-            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg);
+            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg, zM);
             if (pinned == null)
                 return false;
             Layout = pinned;
@@ -317,9 +317,9 @@ namespace Pulsar4X.Ships
         /// (and <paramref name="tiltDeg"/>): as <see cref="PinSlot"/>, but held, not pinned (<see cref="SlotPlacement.Held"/>; a saved
         /// design's held slots come back this way). False when the design has no layout or no such slot.
         /// </summary>
-        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0)
+        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0, double? zM = null)
         {
-            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg))
+            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg, zM))
                 return false;
             Layout = Layout! with { Slots = Layout.Slots.Select(s => s.SlotId == slotId ? s with { Pinned = false, Held = true } : s).ToList() };
             return true;

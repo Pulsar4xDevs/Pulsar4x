@@ -263,6 +263,8 @@ namespace Pulsar4X.Client
             _autoName.KeepName();
             SelectedDesignName = Utils.BytesFromString(_workingDesign.Name, ShipDesignUi.NameBufferSize);
             SelectedComponents = _workingDesign.Components;
+            // ADA-340: a design saved with a row of 0 shows without it (slot ids do not change: a row of 0 has no slots).
+            ShipDesignUi.RemoveEmptyRows(SelectedComponents);
             SelectedDesignObsolete = _workingDesign.IsObsolete;
             SelectedDesignTanker = _workingDesign.Tanker;
             _armor = _workingDesign.Armor.type;
@@ -596,7 +598,7 @@ namespace Pulsar4X.Client
                     // Held slots (left where they were while others moved) go too, so the saved layout is the one on screen.
                     var pins = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
                         .Where(s => s.Pinned || s.Held)
-                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held))
+                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held, s.ZM))
                         .ToList();
                     // Job solar-mounts-layout-1219: the solar panels mounted on the sides (always sent: empty puts every panel on the spine).
                     var solarDesigns = (_workingDesign?.Components ?? new List<(ComponentDesign design, int count)>())
@@ -1025,7 +1027,8 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if (ImGui.SmallButton("-##" + i) && number > 0) //todo: imagebutton
                     {
-                        SelectedComponents[i] = (design, Math.Max(0, number - delta));
+                        // ADA-340: down to 0 takes the row out, as x does, rather than leaving a ghost row of 0.
+                        ShipDesignUi.LowerCount(SelectedComponents, i, delta);
                         MarkEdited();
                     }
                     DesignerUiHooks.Item("row-minus:" + i);

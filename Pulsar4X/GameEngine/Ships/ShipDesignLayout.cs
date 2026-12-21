@@ -315,13 +315,18 @@ namespace Pulsar4X.Ships
             // Job dorsal-ventral-sensors-1219: a scanner keeps the side of the hull it was mounted on (only while the slot holds
             // the same part).
             SpineMount SpineOf(LayoutSlotInput s, SlotPlacement p) => p.ComponentDesignId == s.ComponentDesignId ? p.Spine : SpineMount.None;
+            // ADA-340: a solar panel new to the layout (its design's count went up) takes the mount of its design's other panels, so
+            // the copies stay one group (one ring, or one pair on the sides) instead of the new ones standing on the spine.
+            bool SideLikeItsDesign(LayoutSlotInput s)
+                => LayoutRules.CanMountOnSpine(s) && LayoutRules.SpineByDefault(s)
+                   && previous?.Slots.FirstOrDefault(p => p.ComponentDesignId == s.ComponentDesignId) is { SpineMounted: false };
             var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
             {
                 { Pinned: true } p => s with { Pinned = true, SideMount = !p.SpineMounted, Spine = SpineOf(s, p) },
                 { Held: true } p => s with { Held = true, SideMount = !p.SpineMounted, Spine = SpineOf(s, p) },
                 { SpineMounted: false } => s with { SideMount = true },
                 { } p => s with { Spine = SpineOf(s, p) },
-                _ => s,
+                _ => SideLikeItsDesign(s) ? s with { SideMount = true } : s,
             }).ToList();
             var hull = HullFor(design, style);
             var layout = new AutoLayoutSolver().Solve(inputs, hull, style, previous);
@@ -575,7 +580,7 @@ namespace Pulsar4X.Ships
         /// turned to <paramref name="rotationDeg"/> and pinned. A quarter turn from the current rotation swaps the footprint's length and width.
         /// Nothing else moves. Null when the layout has no such slot.
         /// </summary>
-        public static ShipLayout? WithPinned(ShipLayout layout, string slotId, double x, double y, int rotationDeg, double? tiltDeg = null)
+        public static ShipLayout? WithPinned(ShipLayout layout, string slotId, double x, double y, int rotationDeg, double? tiltDeg = null, double? zM = null)
         {
             if (!LayoutRules.IsValidRotation(rotationDeg))
                 throw new ArgumentOutOfRangeException(nameof(rotationDeg), rotationDeg, "Rotation must be 0, 90, 180 or 270.");
@@ -593,6 +598,7 @@ namespace Pulsar4X.Ships
                 RectM = rect,
                 RotationDeg = rotationDeg,
                 TiltDeg = tiltDeg ?? slot.TiltDeg,
+                ZM = zM ?? slot.ZM,
                 Side = slot.OnSpine ? SlotSide.Outside : LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
                 Pinned = true,
                 Held = false,
@@ -1056,6 +1062,15 @@ namespace Pulsar4X.Ships
             message = "";
             if (slot == null)
                 return false;
+            // ADA-340: an engine of a ring widens or tightens the whole ring, which stays even and symmetric about its axis.
+            if (mirror && EngineRingOf(design, layout!, slotId) is { Count: > 0 } ring)
+                return ScaleRing(design, ring, outward, data, out message);
+            // A panel of a ring on the hull's skin stands out from the hull as far as its span: In and Out do not move it.
+            if (slot.OnSpine && layout!.Slots.Count(o => InRingWith(o, slot)) > 1)
+            {
+                message = "A ring of panels stands on the hull's skin: In and Out do not move it. Fore and Aft slide it along the hull.";
+                return false;
+            }
             double y = Math.Abs(slot.RectM.Centre.Y);
             double side = slot.RectM.Centre.Y < -MirrorToleranceM ? -1 : 1;
             string? twin = mirror ? MirrorTwinOf(layout!, slotId) : null;
@@ -1075,6 +1090,74 @@ namespace Pulsar4X.Ships
             Settle(design, layout!, new[] { slotId }, data);
             return true;
         }
+
+        /// <summary>
+        /// ADA-340: the engines of the ring slot <paramref name="slotId"/> stands in (designer-fixes item 2: three or more of one engine
+        /// design round the stern at one spot along the ship), in slot order; empty when it is not an engine of a ring. The ring's
+        /// engines are of one design and one size, at one spot along the ship, and spread both across the ship and up and down
+        /// (copies stacked in decks at one spot of the plan are no ring).
+        /// </summary>
+        public static List<string> EngineRingOf(ShipDesign design, ShipLayout layout, string slotId)
+        {
+            var slot = layout.Find(slotId);
+            var component = slot != null ? design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design : null;
+            if (slot == null || slot.OnSpine || component == null || CategoryOf(component) != CoreCategory.Engines)
+                return new List<string>();
+            var ring = layout.Slots.Where(o => !o.OnSpine && o.ComponentDesignId == slot.ComponentDesignId
+                                               && Math.Abs(o.RectM.Centre.X - slot.RectM.Centre.X) <= MirrorToleranceM
+                                               && Math.Abs(o.RectM.Length - slot.RectM.Length) <= MirrorToleranceM
+                                               && Math.Abs(o.RectM.Width - slot.RectM.Width) <= MirrorToleranceM).ToList();
+            bool spreadAcross = ring.Any(o => Math.Abs(o.RectM.Centre.Y - slot.RectM.Centre.Y) > MirrorToleranceM);
+            bool spreadUp = ring.Any(o => Math.Abs(o.ZM - slot.ZM) > MirrorToleranceM);
+            if (ring.Count < 3 || !spreadAcross || !spreadUp)
+                return new List<string>();
+            return ring.Select(o => o.SlotId).OrderBy(id => id, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>
+        /// ADA-340: the designer's In and Out on an engine of a ring (<see cref="EngineRingOf"/>): every engine of the ring moves
+        /// straight in or out from the ring's axis by <see cref="RingStep"/>, keeping its angle, so the ring stays even and
+        /// symmetric. Tightening stops where two engines would overlap. Each is pinned at its new spot and height and the rest settle
+        /// round them (<see cref="Settle"/>). False when the ring cannot tighten further.
+        /// </summary>
+        public static bool ScaleRing(ShipDesign design, IReadOnlyList<string> ring, bool outward, ModDataStore? data, out string message)
+        {
+            var before = design.Layout!;
+            var members = ring.Select(before.Find).OfType<SlotPlacement>().ToList();
+            double cy = members.Average(m => m.RectM.Centre.Y), cz = members.Average(m => m.ZM);
+            double radius = members.Average(m => Math.Sqrt(Math.Pow(m.RectM.Centre.Y - cy, 2) + Math.Pow(m.ZM - cz, 2)));
+            double step = RingStep(members[0]);
+            double next = outward ? radius + step : radius - step;
+            var angles = members.Select(m => Math.Atan2(m.ZM - cz, m.RectM.Centre.Y - cy)).ToList();
+            bool Clear(double r)
+            {
+                for (int a = 0; a < members.Count; a++)
+                    for (int b = a + 1; b < members.Count; b++)
+                    {
+                        double dy = Math.Abs(r * (Math.Cos(angles[a]) - Math.Cos(angles[b])));
+                        double dz = Math.Abs(r * (Math.Sin(angles[a]) - Math.Sin(angles[b])));
+                        if (dy < members[a].RectM.Width - LayoutSettings.Default.DistanceToleranceM
+                            && dz < members[a].HeightM - LayoutSettings.Default.DistanceToleranceM)
+                            return false;
+                    }
+                return true;
+            }
+            if (!outward && (next <= 0 || !Clear(next)))
+            {
+                message = "The ring is as tight as it goes: its engines would overlap.";
+                return false;
+            }
+            for (int k = 0; k < members.Count; k++)
+                design.PinSlot(members[k].SlotId, members[k].RectM.Centre.X, cy + next * Math.Cos(angles[k]), members[k].RotationDeg,
+                    zM: cz + next * Math.Sin(angles[k]));
+            Settle(design, before, ring, data);
+            message = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "The ring of {0} moved {1} {2:0.##} m, to {3:0.##} m from its axis; it stays even.", members.Count, outward ? "out" : "in", step, next);
+            return true;
+        }
+
+        /// <summary>ADA-340: how far one In or Out moves a ring's engines from its axis: half the engine's larger size across, metres.</summary>
+        public static double RingStep(SlotPlacement engine) => Math.Max(engine.RectM.Width, engine.HeightM) / 2;
 
         /// <summary>
         /// <see cref="DropSlot(ShipDesign, string, ModDataStore, bool, string)"/>, then (designer overhaul Q6), when snapping, an outer
@@ -1268,8 +1351,11 @@ namespace Pulsar4X.Ships
                     group.Add(o.SlotId);
                 return group.ToList();
             }
+            // ADA-340: a part on the hull's skin (a spine panel, a panel of a ring) and a part in or on the hull never push each other:
+            // the panel stands outside the armour, and sliding it along the ship leaves the internal stack (and the engines) where
+            // they are. The validator still reports a real clash.
             bool Overlap(SlotPlacement a, SlotPlacement b)
-                => a.RectM.OverlapArea(b.RectM) > settings.AreaToleranceM2 && a.SharesHeightWith(b)
+                => a.OnSpine == b.OnSpine && a.RectM.OverlapArea(b.RectM) > settings.AreaToleranceM2 && a.SharesHeightWith(b)
                    && a.MountedOnSlotId != b.SlotId && b.MountedOnSlotId != a.SlotId;
 
             var pushers = new List<string>(moved.OrderBy(id => id, StringComparer.Ordinal));

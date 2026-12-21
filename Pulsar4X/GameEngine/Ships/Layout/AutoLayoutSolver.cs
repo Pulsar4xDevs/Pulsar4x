@@ -78,7 +78,12 @@ public sealed class AutoLayoutSolver
             .Select(s => s.ComponentDesignId).Where(flat.Add).ToList();
         if (homeless.Count == 0 && unrooted.Count == 0)
             return layout;
-        return Solve(slots.Select(s => spine.Contains(s) && homeless.Contains(s.ComponentDesignId) ? s with { SideMount = true } : s).ToList(), hull, style, previous, flat);
+        // ADA-340: a side ring laid flat lets go of its panels' pins: they were kept at their places in the ring, which a panel on
+        // the plan's side cannot stand in (it would be drawn flat at its ring box, off its side).
+        return Solve(slots.Select(s => !spine.Contains(s) ? s
+            : homeless.Contains(s.ComponentDesignId) ? s with { SideMount = true }
+            : s.SideMount && flat.Contains(s.ComponentDesignId) && LayoutRules.SpineByDefault(s) ? s with { Pinned = false, Held = false, PinnedPlacement = null }
+            : s).ToList(), hull, style, previous, flat);
     }
 
     private sealed class Item
