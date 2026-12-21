@@ -3325,56 +3325,59 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// Move goods cargo picker 1220: the queued cargo's mass and volume against the hull's free hold space, per store type, with
-        /// a red line for each store it overfills. <paramref name="hullWord"/> names the hull ("ship" or "flagship").
+        /// Move goods cargo picker 1220: compact summary lines, one "Volume (type) used/max" per hold (the general hold always, other
+        /// holds only when the cargo goes there; red when over), then the cargo's mass. <paramref name="hullWord"/> names the hull
+        /// ("ship" or "flagship").
         /// </summary>
         static void DrawCargoTotals(CargoTotals totals, EntitySnapshot? hull, string hullWord)
         {
             if(totals.ByStore.Count == 0)
                 return;
-            string shells = totals.ShellKg > 0 ? $" (incl. {Stringify.Mass(totals.ShellKg)} of drop-pod shells)" : "";
-            ImGui.TextWrapped($"Queued: {Stringify.Mass(totals.MassKg)}{shells}, {Stringify.Volume(totals.VolumeM3)}.");
             var storage = hull?.GetView<CargoStorageView>();
             if(storage == null)
-            {
                 ImGui.TextDisabled($"The {hullWord}'s hold is not known here.");
-                return;
-            }
-            foreach(var fit in MoveGoodsCargoUi.Fits(totals, storage))
+            else
             {
-                string line = fit.MaxVolume <= 0
-                    ? $"{fit.TypeName}: the {hullWord} has no {fit.TypeName} hold for {Stringify.Volume(fit.AddedVolume)}."
-                    : $"{fit.TypeName} hold: +{Stringify.Volume(fit.AddedVolume)}, {Stringify.Volume(Math.Max(0, fit.RemainingVolume))} left of "
-                      + $"{Stringify.Volume(fit.FreeVolume)} free ({Stringify.Volume(fit.MaxVolume)} total).";
-                if(fit.Over)
+                foreach(var fit in MoveGoodsCargoUi.VolumeLines(totals, storage))
                 {
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-                    ImGui.TextWrapped(line + (fit.MaxVolume > 0 ? $" Over by {Stringify.Volume(-fit.RemainingVolume)}: the rest stays behind." : ""));
-                    ImGui.PopStyleColor();
+                    if(fit.Over)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                    ImGui.TextUnformatted(MoveGoodsCargoUi.VolumeText(fit));
+                    if(fit.Over)
+                        ImGui.PopStyleColor();
+                    if(fit.Over && ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Over: the rest stays behind.");
                 }
-                else
-                    ImGui.TextWrapped(line);
             }
+            ImGui.TextUnformatted("Mass " + Stringify.Mass(totals.MassKg));
+            if(totals.ShellKg > 0 && ImGui.IsItemHovered())
+                ImGui.SetTooltip($"Includes {Stringify.Mass(totals.ShellKg)} of drop-pod shells.");
         }
 
-        /// <summary>Move goods cargo picker 1220: the hull's Δv now and with <paramref name="addedKg"/> aboard; n/a without a reaction drive.</summary>
+        /// <summary>
+        /// Move goods cargo picker 1220: "DeltaV now / with cargo": the hull's Δv with no cargo and its current fuel, then with
+        /// <paramref name="addedKg"/> aboard; n/a without a reaction drive.
+        /// </summary>
         static bool DrawDeltaVWithCargo(double addedKg, EntitySnapshot? hull)
         {
             var thrust = hull?.GetView<ThrustView>();
             double mass = hull?.GetView<MassVolumeView>()?.MassKg ?? 0;
             if(thrust == null || !(thrust.ExhaustVelocityMps > 0) || !(mass > 0))
             {
-                ImGui.TextDisabled(hull?.HasView<WarpAbilityView>() == true ? "Δv: n/a (warp drive only)" : "Δv: n/a (no reaction drive)");
+                ImGui.TextDisabled(hull?.HasView<WarpAbilityView>() == true ? "DeltaV n/a (warp drive only)" : "DeltaV n/a (no reaction drive)");
                 return false;
             }
             double with = MoveGoodsCargoUi.DeltaVWithCargo(thrust.DeltaVMps, thrust.ExhaustVelocityMps, mass, thrust.TotalFuelKg, addedKg);
-            ImGui.Text($"Δv {Stringify.Velocity(thrust.DeltaVMps)} now, {Stringify.Velocity(with)} with this cargo aboard".Replace("%", "%%"));
+            ImGui.TextUnformatted($"DeltaV {Stringify.Velocity(thrust.DeltaVMps)} / {Stringify.Velocity(with)}");
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip("No cargo with the fuel aboard now / with this cargo aboard.");
             return true;
         }
 
         /// <summary>
-        /// Move goods cargo picker 1220: Δv now and with the cargo, and the trip cost from the hull's move previews (to the source,
-        /// then to the destination), priced once per hull and pair. Red when the cargo leaves less Δv than the loaded leg needs.
+        /// Move goods cargo picker 1220: the DeltaV line, then a compact "Dv to destination" line priced from the hull's move previews
+        /// (to the source, then to the destination), priced once per hull and pair. Red when the cargo leaves less Δv than the loaded
+        /// leg needs.
         /// </summary>
         void DrawGoodsDeltaV(IClientGalaxy galaxy, CargoTotals totals, EntitySnapshot? hull, EntitySnapshot source, EntitySnapshot dest)
         {
@@ -3387,7 +3390,7 @@ namespace Pulsar4X.Client
             double mass = hull.GetView<MassVolumeView>()!.MassKg;
 
             var key = (hull.Id, source.Id, dest.Id);
-            bool reprice = ImGui.SmallButton("Re-price trip##goods-reprice");
+            bool reprice = ImGui.SmallButton("Re-price##goods-reprice");
             if(ImGui.IsItemHovered())
                 ImGui.SetTooltip("The trip is priced once for this ship and pair of colonies. Price it again from where the ship is now.");
             if(reprice || goodsTripKey != key)
@@ -3398,45 +3401,51 @@ namespace Pulsar4X.Client
                 goodsTripToSource = atSource ? null : client.PreviewMove(hull.Id, BodyOf(source));
                 goodsTripToDest = client.PreviewMove(hull.Id, BodyOf(dest));
             }
+            ImGui.SameLine();
 
             double leg1 = 0;
-            string sourceLine;
+            string sourceTip;
             if(goodsTripToSource == null)
-                sourceLine = $"already at {NameOf(source)}";
+                sourceTip = $"Already at {NameOf(source)}.";
             else if(goodsTripToSource.Feasible)
             {
                 leg1 = goodsTripToSource.DeltaV;
-                sourceLine = $"{Stringify.Velocity(leg1)} to {NameOf(source)} ({goodsTripToSource.Mode})";
+                sourceTip = $"Empty leg to {NameOf(source)}: {Stringify.Velocity(leg1)} ({goodsTripToSource.Mode}).";
             }
             else
-                sourceLine = $"to {NameOf(source)}: not priced ({goodsTripToSource.Reason})";
+                sourceTip = $"Empty leg to {NameOf(source)}: not priced ({goodsTripToSource.Reason}).";
 
-            ImGui.SameLine();
-            ImGui.TextWrapped(("Trip: " + sourceLine).Replace("%", "%%"));
             var toDest = goodsTripToDest;
+            string text;
+            string tip = sourceTip;
+            bool tooShort = false;
             if(toDest == null || !toDest.Feasible || toDest.DeltaV <= 0 && toDest.Mode != "Warp")
             {
-                ImGui.TextDisabled(("Loaded leg to " + NameOf(dest) + ": not priced" + (toDest == null || toDest.Feasible ? "." : " (" + toDest.Reason + ")."))
-                    .Replace("%", "%%"));
-                return;
+                text = "Dv to destination: not priced";
+                if(toDest != null && !toDest.Feasible)
+                    tip += $"\nLoaded leg to {NameOf(dest)}: {toDest.Reason}.";
             }
-            if(toDest.Mode == "Warp")
-            {
-                ImGui.TextWrapped($"Loaded leg to {NameOf(dest)} by warp: no Δv needed.");
-                return;
-            }
-            double leg2 = toDest.DeltaV;
-            double left = MoveGoodsCargoUi.DeltaVWithCargoAfterLeg(thrust.DeltaVMps, thrust.ExhaustVelocityMps, mass, thrust.TotalFuelKg, leg1, totals.MassKg);
-            string estimate = goodsTripToSource == null ? "" : " (estimate: priced from where the ship is now)";
-            string text = $"Loaded leg to {NameOf(dest)}: {Stringify.Velocity(leg2)}{estimate}; Δv left at {NameOf(source)} with the cargo: {Stringify.Velocity(left)}.";
-            if(left < leg2 || thrust.DeltaVMps < leg1)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
-                ImGui.TextWrapped((text + " Not enough Δv for this trip with this cargo: take less, or refuel first.").Replace("%", "%%"));
-                ImGui.PopStyleColor();
-            }
+            else if(toDest.Mode == "Warp")
+                text = "Dv to destination: 0 (warp)";
             else
-                ImGui.TextWrapped(text.Replace("%", "%%"));
+            {
+                double leg2 = toDest.DeltaV;
+                double left = MoveGoodsCargoUi.DeltaVWithCargoAfterLeg(thrust.DeltaVMps, thrust.ExhaustVelocityMps, mass, thrust.TotalFuelKg, leg1, totals.MassKg);
+                text = $"Dv to destination: {Stringify.Velocity(leg2)} / {Stringify.Velocity(left)} loaded";
+                tip += $"\nLoaded leg to {NameOf(dest)}: {Stringify.Velocity(leg2)}; Δv left at {NameOf(source)} with the cargo: {Stringify.Velocity(left)}.";
+                if(goodsTripToSource != null)
+                    tip += "\nEstimate: priced from where the ship is now.";
+                tooShort = left < leg2 || thrust.DeltaVMps < leg1;
+                if(tooShort)
+                    tip += "\nNot enough Δv for this trip with this cargo: take less, or refuel first.";
+            }
+            if(tooShort)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+            ImGui.TextUnformatted(text);
+            if(tooShort)
+                ImGui.PopStyleColor();
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip.Replace("%", "%%"));
         }
 
         /// <summary>The body a colony sits on (its planet), the target a move preview prices; the colony itself when unknown.</summary>

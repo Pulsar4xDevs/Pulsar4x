@@ -226,6 +226,38 @@ public static class MoveGoodsCargoUi
     }
 
     /// <summary>
+    /// The summary's volume lines: the general hold first, always shown when the ship has one (even with nothing queued for it),
+    /// then each other store type only when the queued cargo goes into it (<see cref="Fits"/>).
+    /// </summary>
+    public static List<StoreFit> VolumeLines(CargoTotals totals, CargoStorageView? ship)
+    {
+        var fits = Fits(totals, ship);
+        int general = fits.FindIndex(f => f.TypeId == CoreIds.GeneralStorage);
+        if (general > 0)
+        {
+            var fit = fits[general];
+            fits.RemoveAt(general);
+            fits.Insert(0, fit);
+        }
+        else if (general < 0 && ship?.Stores.FirstOrDefault(s => s.TypeId == CoreIds.GeneralStorage) is { } store)
+        {
+            fits.Insert(0, new StoreFit(store.TypeId, store.TypeName, 0, 0, store.FreeVolume, store.MaxVolume));
+        }
+        return fits;
+    }
+
+    /// <summary>"Volume (General) 7 m³/10 m³": the hold's fill once the cargo is aboard, over its size; "no hold" when the ship lacks it.</summary>
+    public static string VolumeText(StoreFit fit)
+    {
+        string head = "Volume (" + fit.TypeName + ") ";
+        if (fit.MaxVolume <= 0)
+            return head + "no hold for " + Stringify.Volume(fit.AddedVolume);
+        double used = fit.MaxVolume - fit.FreeVolume + fit.AddedVolume;
+        string text = head + Stringify.Volume(used) + "/" + Stringify.Volume(fit.MaxVolume);
+        return fit.Over ? text + " (over by " + Stringify.Volume(-fit.RemainingVolume) + ")" : text;
+    }
+
+    /// <summary>
     /// Δv (m/s) with <paramref name="addedKg"/> more aboard, by the rocket equation: ve ln((m + added) / (m - fuel + added)), m the
     /// ship's current total mass. 0 with no exhaust velocity, no fuel, or a mass that makes no sense.
     /// </summary>
