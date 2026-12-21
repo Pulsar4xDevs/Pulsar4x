@@ -70,6 +70,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
         => Inner.PreviewTransferWindows(systemId, originBodyId);
 
+    public DeltaVMapView PreviewDeltaVMap(string systemId)
+        => Inner.PreviewDeltaVMap(systemId);
+
     public ShipMapModel? GetShipModel(int shipId)
         => Inner.GetShipModel(shipId);
 

@@ -693,6 +693,7 @@ public class FeedbackServiceTests
         public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
         public ProfitHintsView GetProfitHints(int colonyId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
+        public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
         public ShipMapModel? GetShipModel(int shipId) => null;
         public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Update() { }
