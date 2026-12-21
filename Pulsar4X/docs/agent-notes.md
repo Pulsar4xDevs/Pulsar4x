@@ -438,3 +438,7 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### Luna Concord and Ceres Depot go broke on the NPC economy
 
 2026-12-19, job ai-faction-goals-1219. With `NpcEconomy` on (AI faction goals Q5), the two colonies' staff wages cost far more than their tax brings in: Luna has about 1,320 Essential staff (power, infrastructure, life support) at `StaffWagePerDay` 2, about 79k a month, against about 24k tax (`BlocTaxPerPersonPerMonth` 2 on 12k people), plus the freighter crew at 100 a day each. The brain stops the labs, lets lab staff go (`SetStaffTargetCommand`) and runs the freighter, but once funds go negative `BlocDemand.Affordable` posts no bids, so freight runs fail "listing gone" and both colonies starve (`FactionAiYearTests` prints the numbers). Stabilising them needs a balance choice: wages, tax, an export trade, or a subsidy. Ask Jon or Tweaker; do not change the numbers unasked.
+
+### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails "no action" after arriving
+
+Seen 2026-12-22 (job orbits-orders-1222, ADA-346); fails the same on DevBranch a800b8942 without that job's changes. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` (Slow) reaches Mars on day 681 (circular, periapsis 3,738 km, log ends "Arrived at Mars."), but the day loop asserts the `SoiTransferAction` is still in the queue and fails at line 115 once it has been removed. Likely the test needs to accept a finished, removed action; not looked into.

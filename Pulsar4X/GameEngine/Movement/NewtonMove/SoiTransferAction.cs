@@ -8,6 +8,8 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
 using Pulsar4X.Orbits;
+using Pulsar4X.Factions;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Movement;
 
@@ -867,24 +869,46 @@ public class SoiTransferAction : EntityAction
             rHere = pos.Length();
         }
 
+        double budget = _entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)
+            ? thrust.DeltaV
+            : 0;
+
         if (rHere < parking && parking > 1 && rHere > 1)
         {
             // A time step landed us below parking (a lithobrake periapsis). Snap
-            // to a circular parking orbit rather than burning between two radii.
+            // to a circular parking orbit rather than burning between two radii,
+            // and pay the capture from the tank: the change from the arrival
+            // velocity to circular at parking.
             pos = Vector3.Normalise(pos) * parking;
             double sgpLift = OrbitMath.SGP(parent, _entityCommanding);
-            double myMass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassDry;
-            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
             Vector3 circ = ProgradeCircular(pos, vel, sgpLift);
-            _entityCommanding.SetDataBlob(OrbitDB.FromVector(parent, myMass, parentMass, pos, circ, at));
+            double captureDv = (vel - circ).Length();
+            if (captureDv > budget)
+            {
+                Fail($"needs {captureDv:N0} m/s Δv, have {budget:N0} m/s");
+                _isFinished = true;
+                return;
+            }
+            var massDb = _entityCommanding.GetDataBlob<MassVolumeDB>();
+            if (thrust != null && thrust.ExhaustVelocity > 0)
+            {
+                var fuelType = _entityCommanding.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
+                double fuel = OrbitMath.TsiolkovskyFuelUse(massDb.MassTotal, thrust.ExhaustVelocity, captureDv);
+                CargoTransferProcessor.AddRemoveCargoMass(_entityCommanding, fuelType, -fuel);
+            }
+            NoteBurn(at, "Capture burn", captureDv);
+            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            var parked = OrbitDB.FromVector(parent, massDb.MassDry, parentMass, pos, circ, at);
+            _entityCommanding.SetDataBlob(parked);
+            // The position only follows the orbit every few minutes; a range check before then
+            // would still see the old, deeper point.
+            MoveStateProcessor.ProcessForType(parked, at);
+            _entityCommanding.GetDataBlob<PositionDB>().RelativePosition = pos;
             _isFinished = true;
             _details = "Arrived at " + parent.GetName(_entityCommanding.FactionOwnerID) + ".";
             return;
         }
 
-        double budget = _entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)
-            ? thrust.DeltaV
-            : 0;
         if (!MovePlanner.TryArrivalBurn(
                 _entityCommanding, parent, pos, vel, budget, at,
                 out bool circular, out bool hold, out Vector3 slowed, out double shortfall))
@@ -951,7 +975,9 @@ public class SoiTransferAction : EntityAction
 
         _entityCommanding.SetDataBlob(_db);
         NewtonSimpleProcessor.ProcessEntity(_entityCommanding, at);
-        double dv = (vel - (Vector3)OrbitalMath.GetStateVectors(targetKE, at).velocity).Length();
+        // The same flat difference the burn charges. The arrival velocity against the
+        // flat target velocity read a retrograde capture as several km/s.
+        double dv = DvBetween(startKE, targetKE, at);
         if (_db.IsFailed)
         {
             Fail("not enough ΔV");

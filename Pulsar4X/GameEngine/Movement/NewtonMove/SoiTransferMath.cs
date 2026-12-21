@@ -121,6 +121,30 @@ internal static class SoiTransferMath
             }
         }
 
+        // The radial offset is a closed-form guess: it leaves out the parent's pull inside the
+        // sphere and the moon's turn during the approach, so the real hyperbola can dip under the
+        // surface. Coast the planned ellipse to the sphere edge and move the offset until the
+        // moon-frame periapsis is the arrival periapsis.
+        double peri = ArrivalPeriapsisOf(window, tgtKE, mu, muTarget, sphere);
+        double bPrev = double.NaN, periPrev = double.NaN;
+        for (int i = 0; i < 8 && double.IsFinite(peri) && Math.Abs(peri - rp) > 0.002 * rp; i++)
+        {
+            double bNext = double.IsFinite(bPrev) && Math.Abs(peri - periPrev) > 1
+                ? b + (rp - peri) * (b - bPrev) / (peri - periPrev)
+                : b * Math.Sqrt(rp / Math.Max(peri, 1));
+            if (!double.IsFinite(bNext) || bNext <= 0
+                || !TryWindow(shipKE, tgtKE, mu, rPark, bNext, now, out var next))
+                break;
+            double periNext = ArrivalPeriapsisOf(next, tgtKE, mu, muTarget, sphere);
+            if (!double.IsFinite(periNext))
+                break;
+            bPrev = b;
+            periPrev = peri;
+            b = bNext;
+            peri = periNext;
+            window = next;
+        }
+
         double soi = sphere;
         if (soi <= 0 || window.Miss > soi * SphereAimFraction)
             return Refuse("no launch window into the target sphere");
@@ -702,6 +726,50 @@ internal static class SoiTransferMath
             Miss = (apoPos - tgt.pos).Length(),
         };
         return double.IsFinite(window.VInf) && double.IsFinite(window.Miss);
+    }
+
+    /// <summary>
+    /// Periapsis about the moon of the window's transfer ellipse: coast it in the parent's frame
+    /// until it enters the moon's sphere, then read the moon-frame conic there. NaN when the
+    /// ellipse does not enter the sphere within one and a half transfer times.
+    /// </summary>
+    static double ArrivalPeriapsisOf(Window window, KeplerElements tgtKE, double mu, double muTarget, double soi)
+    {
+        var transfer = OrbitalMath.KeplerFromPositionAndVelocity(mu, window.ShipPos, window.DepartVel, window.DepartAt);
+        if (!double.IsFinite(transfer.SemiMajorAxis) || !(window.TTrans > 0))
+            return double.NaN;
+
+        double Gap(double t) => (At3(transfer, window.DepartAt.AddSeconds(t)).pos
+            - At3(tgtKE, window.DepartAt.AddSeconds(t)).pos).Length();
+
+        double step = Math.Max(60, window.TTrans / 2000);
+        double lo = 0, hi = double.NaN;
+        for (double t = step; t <= window.TTrans * 1.5; t += step)
+        {
+            if (Gap(t) < soi)
+            {
+                hi = t;
+                break;
+            }
+            lo = t;
+        }
+        if (double.IsNaN(hi))
+            return double.NaN;
+        for (int i = 0; i < 40; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Gap(mid) < soi)
+                hi = mid;
+            else
+                lo = mid;
+        }
+
+        var at = window.DepartAt.AddSeconds(hi);
+        var ship = At3(transfer, at);
+        var moon = At3(tgtKE, at);
+        var rel = OrbitalMath.KeplerFromPositionAndVelocity(muTarget, ship.pos - moon.pos, ship.vel - moon.vel, at);
+        double peri = rel.SemiMajorAxis * (1.0 - rel.Eccentricity);
+        return double.IsFinite(peri) && peri > 0 ? peri : double.NaN;
     }
 
     static double AimingOffset(double muParent, double muTarget, double rPark, double rMoon, double rp)
