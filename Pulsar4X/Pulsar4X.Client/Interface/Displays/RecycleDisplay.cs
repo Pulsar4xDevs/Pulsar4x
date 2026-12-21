@@ -28,9 +28,12 @@ public static class RecycleDisplay
     {
         TakePendingRefusal(ref refusal);
 
+        // TextWrapped runs printf formatting, so the "50%" would come out as garbage; wrap unformatted text instead.
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-        ImGui.TextWrapped("Ships go to a shipyard, warehouse items to a factory. Returns are "
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextUnformatted("Ships go to a shipyard, warehouse items to a factory. Returns are "
             + RecycleUi.ReturnFractionText() + " of the build resources.");
+        ImGui.PopTextWrapPos();
         ImGui.PopStyleColor();
 
         var ships = RecycleUi.ShipsFor(industry, line);
@@ -41,30 +44,56 @@ public static class RecycleDisplay
         if (ships.Count > 0)
         {
             ImGui.TextUnformatted("Ships");
-            foreach (var ship in ships)
-                DrawShipRow(colonyId, ship, uiState, ref refusal);
+            if (BeginRowTable("recycle-ships", false))
+            {
+                foreach (var ship in ships)
+                    DrawShipRow(colonyId, ship, uiState, ref refusal);
+                ImGui.EndTable();
+            }
         }
 
         if (items.Count > 0)
         {
             ImGui.TextUnformatted("Warehouse items");
-            foreach (var item in items)
-                DrawItemRow(colonyId, item, uiState, ref refusal);
+            if (BeginRowTable("recycle-items", true))
+            {
+                foreach (var item in items)
+                    DrawItemRow(colonyId, item, uiState, ref refusal);
+                ImGui.EndTable();
+            }
         }
 
         DrawRefusal(refusal);
     }
 
+    /// <summary>
+    /// Recycle button (and quantity) in fixed columns on the left, details in a stretch column that wraps,
+    /// so a long returns list never pushes the button off the pane.
+    /// </summary>
+    static bool BeginRowTable(string id, bool withQuantity)
+    {
+        if (!ImGui.BeginTable(id, withQuantity ? 3 : 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
+            return false;
+        ImGui.TableSetupColumn("button", ImGuiTableColumnFlags.WidthFixed);
+        if (withQuantity)
+            ImGui.TableSetupColumn("qty", ImGuiTableColumnFlags.WidthFixed, 80f);
+        ImGui.TableSetupColumn("details", ImGuiTableColumnFlags.WidthStretch);
+        return true;
+    }
+
     static void DrawShipRow(int colonyId, RecycleCandidateView ship, GlobalUIState uiState, ref string? refusal)
     {
         ImGui.PushID("recycle-ship-" + ship.ShipEntityId);
-        ImGui.TextUnformatted(ship.Name);
-        ImGui.SameLine();
-        ImGui.TextUnformatted(RecycleUi.ReturnsText(ship.Returns));
-        ImGui.SameLine();
-        ImGui.TextUnformatted(RecycleUi.PointCostText(ship.PointCost));
-        ImGui.SameLine();
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
         RecycleButton(colonyId, ship, 1, uiState, ref refusal);
+        ImGui.TableNextColumn();
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextUnformatted(ship.Name + "  (" + RecycleUi.PointCostText(ship.PointCost) + ")");
+        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+        ImGui.TextUnformatted(RecycleUi.ReturnsText(ship.Returns));
+        ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
         ImGui.PopID();
     }
 
@@ -75,20 +104,22 @@ public static class RecycleDisplay
             quantity = 1;
         quantity = RecycleUi.ClampQuantity(quantity, item.Available);
 
-        ImGui.TextUnformatted(item.Name);
-        ImGui.SameLine();
-        ImGui.TextUnformatted(item.Available.ToString("N0") + " available");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(80f);
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        RecycleButton(colonyId, item, quantity, uiState, ref refusal);
+        ImGui.TableNextColumn();
+        ImGui.SetNextItemWidth(-1f);
         if (ImGui.InputInt("##qty", ref quantity))
             quantity = RecycleUi.ClampQuantity(quantity, item.Available);
         Quantities[item.DesignId] = quantity;
-        ImGui.SameLine();
+        ImGui.TableNextColumn();
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextUnformatted(item.Name + "  (" + item.Available.ToString("N0") + " available, "
+            + RecycleUi.PointCostText(item.PointCost, quantity) + ")");
+        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
         ImGui.TextUnformatted(RecycleUi.ReturnsText(RecycleUi.ReturnsForQuantity(item.Returns, quantity)));
-        ImGui.SameLine();
-        ImGui.TextUnformatted(RecycleUi.PointCostText(item.PointCost, quantity));
-        ImGui.SameLine();
-        RecycleButton(colonyId, item, quantity, uiState, ref refusal);
+        ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
         ImGui.PopID();
     }
 
