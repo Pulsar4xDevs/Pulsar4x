@@ -115,7 +115,7 @@ public static class SalvageDisplay
         if (parts != null && ImGui.CollapsingHeader("Foreign parts"))
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.TextWrapped("Install one in a refit, or study it: studying destroys the part and gives a quarter of its technology, once per design.");
+            ImGui.TextWrapped("Install one in a refit, or study it: studying destroys the part and teaches your industry to build that design (that one part only, no technology), once per design.");
             ImGui.PopStyleColor();
             foreach (var part in parts.Parts)
             {

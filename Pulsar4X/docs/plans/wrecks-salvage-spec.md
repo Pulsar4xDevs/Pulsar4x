@@ -21,8 +21,9 @@ Paths are relative to `Pulsar4X/`.
    module strips a wreck in this order: intact parts (50 % health or more) come out as components; then damaged (under 50 %) and
    destroyed parts come out as 15 % of their raw materials; then the hull's materials. A hull that is 60 % or more intact can be
    claimed with a prize crew. Only a shipyard refit repairs it.
-6. **Reverse engineering.** A foreign part is either installed in a refit, or researched. Researching destroys the part and gives a
-   quarter of its tech's cost, once per foreign design. It never completes a tech. Thrumbrood organs give materials only.
+6. **Reverse engineering.** A foreign part is either installed in a refit, or researched. Researching destroys the part and lets the
+   faction build that one design (ADA-350, 2026-12-22; it used to give a quarter of its tech's cost). No tech gains anything. Once per
+   foreign design. Thrumbrood organs give materials only.
 7. **Decay.** No wreck decays while its system has 40 or fewer. Above 40, the excess decays (lightest first, then oldest, then lowest
    id) until 40 are left.
 
@@ -86,9 +87,10 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
   reference; the design is not added to the claimer's lists. It keeps only the surviving parts, at their health, plus its plates,
   cargo and the prize crew. Crew found aboard become prisoners. `LocalConstructionProcessor.TryApplyRefit` now restores all armour
   plates, so a refit is the repair, and it can mount a foreign part from the warehouse.
-- **Reverse engineering** (`ReverseEngineering.Study`). A foreign part in a hold or warehouse is destroyed, and gives 25 % of the
-  cost of the tech that unlocks its template. This happens once per foreign design (`SalvageFactionDB.StudiedDesigns`), and never
-  past cost − 1. An own part, an organ (`ComponentType` "Thrumbrood Organ"), a design already studied, or a tech already known is
+- **Reverse engineering** (`ReverseEngineering.Study`). A foreign part in a hold or warehouse is destroyed, and the faction can build
+  that design from then on (`ReverseEngineering.Learn`: its component designs, industry designs and cargo list); other designs on
+  the same template and every tech stay as they were (ADA-350). This happens once per foreign design
+  (`SalvageFactionDB.StudiedDesigns`). An own part, an organ (`ComponentType` "Thrumbrood Organ") or a design already studied is
   refused, with the reason.
 - **Decay** (`WreckProcessor`, daily). It cools every wreck. Above 40 wrecks in a system, the excess (lightest, then oldest, then
   lowest id) each lose 5 % of their first mass a day: scrap first, then parts (lightest first), then hull, then cargo. A wreck is
@@ -113,8 +115,6 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
 - Life support = any working power supply part. A wreck with crew aboard is "active".
 - Crew in destroyed quarters die in proportion to the berths lost. The captain is not counted.
 - Rescued crew above the free bunks, and prisoners, are counted on `SalvageFactionDB` only. Nothing uses them yet.
-- A part's tech for reverse engineering is the first (by id) whose next unresearched level unlocks the part's template. A part
-  whose template no tech unlocks gives nothing.
 - A crate's lifetime counts from when it was thrown clear, not from its last touch.
 
 ## Caveats
