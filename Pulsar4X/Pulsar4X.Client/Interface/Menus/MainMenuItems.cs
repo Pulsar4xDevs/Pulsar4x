@@ -1,183 +1,565 @@
 ﻿using System;
-using ImGuiNET;
-using System.IO;
-using Pulsar4X.Client.Interface.Menus;
-using System.Numerics;
-using Pulsar4X.Client.Interface.Widgets;
-using Pulsar4X.Client.Feedback;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Client.Feedback;
+using Pulsar4X.Client.Interface.Menus;
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
+    /// <summary>
+    /// The main menu, in two forms. With no game loaded it is the title screen: a starfield with a pulsar turning on the
+    /// right, the name, and a column of choices led by Continue (the latest save, named, with how long ago it was saved).
+    /// In a game (Esc, or the strip's menu button) it is a card over the dimmed game, led by Resume, with when the game was
+    /// last saved beside Save, and Exit asking a second click. See docs/design/ui-main-menu.md.
+    /// </summary>
     public class MainMenuItems : UniquePulsarGuiWindow<MainMenuItems>
     {
-
-        bool _saveGame = false;
         string _quickstartError = "";
-        System.Numerics.Vector2 _buttonSize = new System.Numerics.Vector2(400, 24);
-        new ImGuiWindowFlags _flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar;
-        private MainMenuItems(){}
+
+        /// <summary>The newest save, read at most every two seconds rather than every frame.</summary>
+        (string Name, DateTime Written)? _latest;
+        double _latestReadAt = -10;
+
+        /// <summary>Frame of the first Exit click in a game; a second click within a few seconds quits.</summary>
+        double _exitArmedAt = -10;
+
+        const float ColumnWidth = 460f;
+
+        private MainMenuItems()
+        {
+            _flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
+                | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollWithMouse;
+        }
+
         internal static MainMenuItems GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<MainMenuItems>(out var window))
-            {
+            if (_uiState.TryGetUniqueWindow<MainMenuItems>(out var window))
                 return window;
-            }
-
             return _uiState.AddUniqueWindow(new MainMenuItems());
         }
 
-
         internal override void Display()
         {
-            if(!IsActive) return;
-
-            System.Numerics.Vector2 size = new System.Numerics.Vector2(412, 300);
-            System.Numerics.Vector2 pos = new System.Numerics.Vector2(
-                    _uiState.ViewPort.Size.Width / 2 - size.X / 2,
-                    _uiState.ViewPort.Size.Height / 2 - size.Y / 2);
-
-            ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
-            ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(10, 10));
-            using (var w = Window.Scope("Pulsar4X Main Menu", ref IsActive, _flags))
+            if (!IsActive)
             {
-                if (w.Visible)
-                {
-                    ImGui.Image(_uiState.Img_MainMenuLogo().ToTextureRef(), new System.Numerics.Vector2(400, 200));
-
-                    if (ImGui.Button("New Game...", _buttonSize) || _uiState.debugnewgame)
-                    {
-                        _quickstartError = "";
-                        //_uiState.NewGameOptions.IsActive = true;
-                        var newgameoptions = NewGameMenu.GetInstance();
-                        newgameoptions.SetActive(true);
-                        this.IsActive = false;
-                    }
-                    if (ImGui.Button("Quickstart", _buttonSize))
-                    {
-                        _quickstartError = "";
-                        var error = NewGameMenu.QuickstartGame();
-                        if (error == null)
-                            this.IsActive = false;
-                        else
-                            _quickstartError = error;
-                    }
-                    if (_uiState.IsGameLoaded)
-                    {
-                        if (ImGui.Button("Save Game...", _buttonSize))
-                        {
-                            _saveGame = !_saveGame;
-
-                            // Set the save name equal to the corporation name by default (player can change it in the dialog)
-                            string corpName = _uiState.GameClient?.Galaxy.Faction?.Name ?? "Unknown";
-                            string dateTime = _uiState.SelectedSystemTime.ToString("yyyy-MM-dd_HH-mm-ss");
-                            string unsanitizedName = $"{corpName} - {dateTime}";
-
-                            // Remove any invalid filename characters
-                            char[] invalidChars = Path.GetInvalidFileNameChars();
-                            string saveName = string.Join("_", unsanitizedName.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries));
-
-                            SaveGame.GetInstance().UpdateSaveName(saveName);
-                            SaveGame.GetInstance().ToggleActive();
-                            SetActive(false);
-                        }
-
-                        if (ImGui.Button("Settings", _buttonSize))
-                        {
-                            SettingsWindow.GetInstance().ToggleActive();
-                            this.SetActive(false);
-                        }
-
-                        // Host-registered dev tools that asked for a main-menu button (e.g. SM Mode).
-                        foreach (var tool in _uiState.DevTools)
-                        {
-                            if (tool.Placement != DevToolPlacement.MainMenu)
-                                continue;
-                            if (ImGui.Button(tool.Label, _buttonSize))
-                            {
-                                tool.Toggle();
-                                this.IsActive = false;
-                            }
-                        }
-                    }
-
-                    var disabled = !DoAnySavesExist();
-                    if(disabled)
-                        ImGui.BeginDisabled();
-                    if (ImGui.Button("Resume Last Save", _buttonSize))
-                    {
-                        var load = LoadGame.GetInstance();
-                        if (load.LoadLatest())
-                            SetActive(false);
-                        else
-                            load.SetActive(true);
-                    }
-                    if(disabled)
-                        ImGui.EndDisabled();
-                    if (ImGui.Button("Load Game...", _buttonSize))
-                    {
-                        LoadGame.GetInstance().ToggleActive();
-                        SetActive(false);
-                    }
-                
-
-                    if(ImageButton.Begin(_uiState.Img_Discord(), "Discord", new Vector2(16, 12), _buttonSize))
-                    {
-                        try
-                        {
-                            ProcessStartInfo psi = new ProcessStartInfo
-                            {
-                                FileName = "https://discord.gg/3uwCQSn",
-                                UseShellExecute = true
-                            };
-                            Process.Start(psi);
-                        }
-                        catch (Exception ex)
-                        {
-                            // Handle any errors
-                            Console.WriteLine($"Error opening URL: {ex.Message}");
-                        }
-                    }
-
-                    if (ImGui.Button("Send Feedback... (F8)", _buttonSize))
-                    {
-                        FeedbackWindow.GetInstance().RequestOpenInGame();
-                        SetActive(false);
-                    }
-
-                    if(ImGui.Button("Exit to Desktop", _buttonSize))
-                    {
-                        SetActive(false);
-                        if (!FeedbackWindow.TryHoldQuit())
-                            _uiState.ViewPort.IsAlive = false;
-                    }
-
-                    if (!string.IsNullOrEmpty(_quickstartError))
-                    {
-                        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
-                        ImGui.TextWrapped(_quickstartError);
-                        ImGui.PopStyleColor();
-                    }
-            
-                }
+                _exitArmedAt = -10;
+                return;
             }
-            ImGui.PopStyleVar();
+
+            // A dialog opened from here (a failed load reopens both) is drawn alone; the menu shows again once it closes.
+            if (LoadGame.GetInstance().GetActive())
+                return;
+
+            ReadLatestSave();
+            var work = ImGui.GetMainViewport();
+            ImGui.SetNextWindowPos(work.Pos);
+            ImGui.SetNextWindowSize(work.Size);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+            using (var w = Window.Scope("###main-menu", ref IsActive, _flags))
+            {
+                ImGui.PopStyleVar(2);
+                if (!w.Visible) return;
+                if (ImGui.IsWindowAppearing())
+                    ImGui.SetWindowFocus();
+                Kit.PushBody();
+                if (_uiState.IsGameLoaded)
+                    InGame(work.Pos, work.Size);
+                else
+                    TitleScreen(work.Pos, work.Size);
+                Kit.PopFont();
+            }
         }
 
-        private bool DoAnySavesExist()
-        {
-            var appDataDirectory = PulsarMainWindow.GetAppDataPath();
+        // ---- Title screen -----------------------------------------------------------------------------------------------
 
-            if(string.IsNullOrEmpty(appDataDirectory))
+        private void TitleScreen(Vector2 origin, Vector2 size)
+        {
+            var dl = ImGui.GetWindowDrawList();
+            float t = (float)ImGui.GetTime();
+            Backdrop(dl, origin, size, t);
+
+            // The pulsar, right of centre, behind nothing.
+            Pulsar(dl, origin + new Vector2(size.X * 0.68f, size.Y * 0.46f), MathF.Min(size.X, size.Y) * 0.42f, t);
+
+            // The column of choices, left, centred top to bottom.
+            float x = origin.X + MathF.Max(64, size.X * 0.09f);
+            float columnHeight = 560;
+            float y = origin.Y + MathF.Max(48, (size.Y - columnHeight) * 0.5f);
+
+            Wordmark(dl, new Vector2(x, y), 72f);
+            y += 86;
+            Kit.TextAt(new Vector2(x + 4, y), "Build a company, then an empire, across real orbits.", Kit.Muted, Kit.TitlePx);
+            y += 48;
+
+            // Continue: the one most players want, as a large card naming the save.
+            if (_latest is { } latest)
             {
-                return false;
+                if (HeroRow("menu-continue", new Vector2(x, y), Kit.Glyph.Play, "Continue", $"{latest.Name}  ·  saved {Ago(latest.Written)}"))
+                {
+                    var load = LoadGame.GetInstance();
+                    if (load.LoadLatest())
+                        SetActive(false);
+                    else
+                        load.SetActive(true);
+                }
+                y += 84 + 14;
             }
 
-            var path = Path.Combine(appDataDirectory, PulsarMainWindow.SavesPath);
-            var saveFiles = Directory.GetFiles(path, "*.sav");
+            if (Row("menu-new", new Vector2(x, y), Kit.Glyph.Plus, "New game", "Choose the scenario, your company and the galaxy", _latest == null)
+                || _uiState.debugnewgame)
+            {
+                _quickstartError = "";
+                NewGameMenu.GetInstance().SetActive(true);
+                IsActive = false;
+            }
+            y += RowHeight + 6;
+            if (Row("menu-quickstart", new Vector2(x, y), Kit.Glyph.Rocket, "Quickstart", "Start a game now with the default settings"))
+                Quickstart();
+            y += RowHeight + 6;
+            if (Row("menu-load", new Vector2(x, y), Kit.Glyph.Box, "Load game", _latest == null ? "No saves yet" : "Pick any save", enabled: _latest != null))
+            {
+                LoadGame.GetInstance().ToggleActive();
+                SetActive(false);
+            }
+            y += RowHeight + 22;
 
-            return saveFiles.Length > 0;
+            if (_quickstartError.Length > 0)
+            {
+                Kit.TextFit(new Vector2(x, y - 14), _quickstartError, ColumnWidth, Kit.Danger, Kit.SmallPx);
+                y += 10;
+            }
+
+            // The quiet links: feedback, the community, quit.
+            float lx = x;
+            if (Link("menu-feedback", new Vector2(lx, y), Kit.Glyph.Chat, "Send feedback", "F8", out float w1))
+            {
+                FeedbackWindow.GetInstance().RequestOpenInGame();
+                SetActive(false);
+            }
+            lx += w1 + 8;
+            if (Link("menu-discord", new Vector2(lx, y), Kit.Glyph.Person, "Discord", "", out float w2))
+                OpenDiscord();
+            lx += w2 + 8;
+            if (Link("menu-exit", new Vector2(lx, y), Kit.Glyph.Cross, "Exit", "", out _))
+                Exit();
+
+            string version = "Version " + AssemblyInfo.GetDisplayVersion();
+            Kit.TextAt(origin + new Vector2(size.X - Kit.Measure(version, Kit.SmallPx).X - 24, size.Y - 30), version, Kit.Faint, Kit.SmallPx);
+        }
+
+        /// <summary>A deep-space gradient and a field of stars that twinkle slowly. The same stars every frame.</summary>
+        private static void Backdrop(ImDrawListPtr dl, Vector2 origin, Vector2 size, float t)
+        {
+            var top = new Vector4(0.035f, 0.045f, 0.075f, 1f);
+            var bottom = new Vector4(0.015f, 0.018f, 0.030f, 1f);
+            dl.AddRectFilledMultiColor(origin, origin + size, Kit.U32(top), Kit.U32(top), Kit.U32(bottom), Kit.U32(bottom));
+
+            uint seed = 2166136261;
+            for (int i = 0; i < 420; i++)
+            {
+                float fx = Rand(ref seed), fy = Rand(ref seed), fs = Rand(ref seed), fp = Rand(ref seed);
+                var p = origin + new Vector2(fx * size.X, fy * size.Y);
+                float bright = 0.25f + 0.55f * fs * fs;
+                bright *= 0.75f + 0.25f * MathF.Sin(t * (0.6f + fp * 1.4f) + fp * 40f);
+                var tint = fp < 0.15f ? new Vector4(0.75f, 0.85f, 1f, bright) : fp > 0.92f ? new Vector4(1f, 0.85f, 0.7f, bright) : new Vector4(1f, 1f, 1f, bright);
+                float r = fs > 0.93f ? 1.6f : fs > 0.7f ? 1.1f : 0.7f;
+                dl.AddCircleFilled(p, r, Kit.U32(tint), 6);
+            }
+
+            static float Rand(ref uint s)
+            {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                return (s & 0xFFFFFF) / (float)0x1000000;
+            }
+        }
+
+        /// <summary>
+        /// A neutron star: a soft halo, faint orbit rings, a bright core and two beams sweeping round like a lighthouse.
+        /// </summary>
+        private static void Pulsar(ImDrawListPtr dl, Vector2 c, float radius, float t)
+        {
+            // Halo: layered discs, each fainter and wider.
+            for (int i = 12; i >= 1; i--)
+            {
+                float f = i / 12f;
+                dl.AddCircleFilled(c, radius * 0.55f * f, Kit.U32(Kit.Alpha(Kit.Accent, 0.022f * (1.2f - f))), 64);
+            }
+
+            // Orbit rings, tilted ellipses, one with a small body on it.
+            for (int i = 0; i < 3; i++)
+            {
+                float r = radius * (0.42f + i * 0.2f);
+                dl.AddEllipse(c, new Vector2(r, r * 0.34f), Kit.U32(Kit.Alpha(Kit.Line, 0.9f - i * 0.2f)), -0.22f, 96, 1f);
+            }
+            {
+                float r = radius * 0.62f;
+                float a = t * 0.12f;
+                var local = new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r * 0.34f);
+                float rot = -0.22f;
+                var body = c + new Vector2(local.X * MathF.Cos(rot) - local.Y * MathF.Sin(rot), local.X * MathF.Sin(rot) + local.Y * MathF.Cos(rot));
+                dl.AddCircleFilled(body, 5f, Kit.U32(Kit.Alpha(Kit.Teal, 0.9f)), 16);
+                dl.AddCircleFilled(body, 9f, Kit.U32(Kit.Alpha(Kit.Teal, 0.15f)), 16);
+            }
+
+            // Two opposite beams, sweeping: each a cone cut into short pieces, widening and fading outwards.
+            float sweep = t * 0.35f;
+            float pulse = 0.75f + 0.25f * MathF.Sin(t * 5.2f);
+            const int pieces = 40;
+            for (int side = 0; side < 2; side++)
+            {
+                float a = sweep + side * MathF.PI;
+                var dir = new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.55f);
+                var across = Vector2.Normalize(new Vector2(-dir.Y, dir.X));
+                float len = radius * 1.3f;
+                for (int layer = 0; layer < 2; layer++)
+                {
+                    float spread = layer == 0 ? 0.11f : 0.035f;
+                    float strength = layer == 0 ? 0.10f : 0.22f;
+                    for (int j = 0; j < pieces; j++)
+                    {
+                        float f0 = j / (float)pieces, f1 = (j + 1) / (float)pieces;
+                        float alpha = strength * pulse * MathF.Pow(1 - f0, 1.6f);
+                        var p0 = c + dir * len * f0;
+                        var p1 = c + dir * len * f1;
+                        float w0 = 2f + len * f0 * spread, w1 = 2f + len * f1 * spread;
+                        dl.AddQuadFilled(p0 - across * w0, p1 - across * w1, p1 + across * w1, p0 + across * w0,
+                            Kit.U32(new Vector4(0.62f, 0.78f, 1f, alpha)));
+                    }
+                }
+            }
+
+            // The core: a white point inside blue glow.
+            dl.AddCircleFilled(c, 22f, Kit.U32(Kit.Alpha(Kit.Accent, 0.18f * pulse)), 32);
+            dl.AddCircleFilled(c, 11f, Kit.U32(new Vector4(0.7f, 0.82f, 1f, 0.55f)), 24);
+            dl.AddCircleFilled(c, 5f, Kit.U32(new Vector4(1f, 1f, 1f, 1f)), 16);
+        }
+
+        /// <summary>"PULSAR 4X" in wide-tracked capitals with a soft blue glow behind them.</summary>
+        private static void Wordmark(ImDrawListPtr dl, Vector2 pos, float px)
+        {
+            const string word = "PULSAR";
+            float tracking = px * 0.08f;
+            void Draw(Vector2 at, Vector4 colour)
+            {
+                float x = at.X;
+                foreach (char ch in word)
+                {
+                    string s = ch.ToString();
+                    dl.AddText(Styles.MediumFont, px, new Vector2(x, at.Y), Kit.U32(colour), s);
+                    x += Kit.Measure(s, px).X + tracking;
+                }
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * MathF.PI / 3;
+                Draw(pos + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 3f, Kit.Alpha(Kit.Accent, 0.12f));
+            }
+            Draw(pos, Kit.Text);
+            float width = word.Sum(ch => Kit.Measure(ch.ToString(), px).X + tracking);
+            // "4X" set apart in the accent, on the same baseline.
+            dl.AddText(Styles.MediumFont, px, pos + new Vector2(width + px * 0.18f, 0), Kit.U32(Kit.Accent), "4X");
+        }
+
+        // ---- In a game ----------------------------------------------------------------------------------------------------
+
+        private void InGame(Vector2 origin, Vector2 size)
+        {
+            var dl = ImGui.GetWindowDrawList();
+            // The game stays visible, dimmed; a click outside the card is Resume.
+            dl.AddRectFilled(origin, origin + size, Kit.U32(new Vector4(0.01f, 0.012f, 0.02f, 0.72f)));
+
+            var galaxy = _uiState.GameClient?.Galaxy;
+            var devTools = _uiState.DevTools.Where(d => d.Placement == DevToolPlacement.MainMenu).ToList();
+            float cardW = ColumnWidth + 48;
+            float cardH = 24 + 74 + (RowHeight + 6) * 3 + RowHeight + 16 + devTools.Count * (SmallRowHeight + 4) + 16 + 16 + SmallRowHeight * 3 + 18
+                + (_quickstartError.Length > 0 ? 22 : 0);
+            var cardPos = origin + (size - new Vector2(cardW, cardH)) * 0.5f;
+            var cardMax = cardPos + new Vector2(cardW, cardH);
+
+            ImGui.SetCursorScreenPos(origin);
+            ImGui.SetNextItemAllowOverlap();
+            if (ImGui.InvisibleButton("menu-backdrop", size) && !ImGui.IsMouseHoveringRect(cardPos, cardMax))
+                SetActive(false);
+
+            dl.AddRectFilled(cardPos + new Vector2(0, 10), cardMax + new Vector2(0, 16), Kit.U32(new Vector4(0, 0, 0, 0.35f)), 18f);
+            dl.AddRectFilled(cardPos, cardMax, Kit.U32(Kit.Surface), 16f);
+            dl.AddRect(cardPos, cardMax, Kit.U32(Kit.Line), 16f, ImDrawFlags.None, 1f);
+            // A thin accent line along the top edge, the only colour on the card at rest.
+            dl.AddRectFilled(cardPos + new Vector2(24, 0), new Vector2(cardMax.X - 24, cardPos.Y + 2), Kit.U32(Kit.Alpha(Kit.Accent, 0.7f)), 1f);
+
+            float x = cardPos.X + 24;
+            float y = cardPos.Y + 24;
+
+            // Header: the company, the date and where the map is.
+            Kit.TextAt(new Vector2(x, y), "GAME MENU", Kit.Faint, Kit.SmallPx);
+            string company = galaxy?.Faction?.Name ?? "Your company";
+            Kit.TextFit(new Vector2(x, y + 18), company, ColumnWidth - 40, Kit.Text, Kit.HeroPx);
+            string date = galaxy?.Time is { } time ? DateDisplay.FormatDate(time.GameDateTime) : "";
+            string system = galaxy?.KnownSystems.FirstOrDefault(s => s.SystemId == _uiState.SelectedStarSystemId)?.Name ?? "";
+            string where = string.Join("  ·  ", new[] { date, system }.Where(s => s.Length > 0));
+            Kit.TextAt(new Vector2(x, y + 50), where, Kit.Muted, Kit.SmallPx);
+            ImGui.SetCursorScreenPos(new Vector2(cardMax.X - 24 - 28, y));
+            if (Kit.IconButton("menu-close", Kit.Glyph.Cross, "Back to the game (Esc)", size: 28))
+                SetActive(false);
+            y += 74;
+
+            if (Row("menu-resume", new Vector2(x, y), Kit.Glyph.Play, "Resume", "Back to the game", primary: true, key: "Esc"))
+                SetActive(false);
+            y += RowHeight + 6;
+            string saved = _latest is { } latest ? $"Last saved {Ago(latest.Written)}" : "Not saved yet";
+            if (Row("menu-save", new Vector2(x, y), Kit.Glyph.Check, "Save game", saved))
+                Save();
+            y += RowHeight + 6;
+            if (Row("menu-load", new Vector2(x, y), Kit.Glyph.Box, "Load game", "Pick a save; this game's unsaved progress is lost", enabled: _latest != null))
+            {
+                LoadGame.GetInstance().ToggleActive();
+                SetActive(false);
+            }
+            y += RowHeight + 6;
+            if (Row("menu-settings", new Vector2(x, y), Kit.Glyph.Gear, "Settings", "Display, interface, map and game options"))
+            {
+                SettingsWindow.GetInstance().ToggleActive();
+                SetActive(false);
+            }
+            y += RowHeight + 16;
+
+            foreach (var tool in devTools)
+            {
+                if (SmallRow("menu-dev-" + tool.Label, new Vector2(x, y), Kit.Glyph.Wrench, tool.Label, "Developer tool"))
+                {
+                    tool.Toggle();
+                    IsActive = false;
+                }
+                y += SmallRowHeight + 4;
+            }
+            y += 16;
+            dl.AddLine(new Vector2(x, y), new Vector2(x + ColumnWidth, y), Kit.U32(Kit.Line), 1f);
+            y += 16;
+
+            if (SmallRow("menu-new", new Vector2(x, y), Kit.Glyph.Plus, "New game", "Leaves this game"))
+            {
+                _quickstartError = "";
+                NewGameMenu.GetInstance().SetActive(true);
+                IsActive = false;
+            }
+            y += SmallRowHeight;
+            if (SmallRow("menu-feedback", new Vector2(x, y), Kit.Glyph.Chat, "Send feedback", "F8"))
+            {
+                FeedbackWindow.GetInstance().RequestOpenInGame();
+                SetActive(false);
+            }
+            y += SmallRowHeight;
+            bool armed = ImGui.GetTime() - _exitArmedAt < 4;
+            string exitHint = armed
+                ? (_latest is { } l ? $"Click again to quit. Last saved {Ago(l.Written)}" : "Click again to quit. Not saved yet")
+                : "Quit the game";
+            if (SmallRow("menu-exit", new Vector2(x, y), Kit.Glyph.Cross, armed ? "Exit to desktop?" : "Exit to desktop", exitHint, danger: true))
+            {
+                if (armed)
+                    Exit();
+                else
+                    _exitArmedAt = ImGui.GetTime();
+            }
+
+            if (_quickstartError.Length > 0)
+                Kit.TextFit(new Vector2(x, cardMax.Y - 20), _quickstartError, ColumnWidth, Kit.Danger, Kit.SmallPx);
+        }
+
+        // ---- Rows ---------------------------------------------------------------------------------------------------------
+
+        const float RowHeight = 56f;
+        const float SmallRowHeight = 36f;
+
+        /// <summary>The large Continue card: a glyph tile, the word, the save it continues.</summary>
+        private static bool HeroRow(string id, Vector2 pos, Kit.Glyph glyph, string label, string detail)
+        {
+            var size = new Vector2(ColumnWidth, 84);
+            ImGui.SetCursorScreenPos(pos);
+            bool clicked = ImGui.InvisibleButton(id, size);
+            bool hover = ImGui.IsItemHovered();
+            var dl = ImGui.GetWindowDrawList();
+            var fill = hover ? Vector4.Lerp(Kit.Accent, Vector4.One, 0.12f) : Kit.Accent;
+            dl.AddRectFilled(pos, pos + size, Kit.U32(fill), 14f);
+            var ink = new Vector4(0.03f, 0.06f, 0.14f, 1f);
+            var tile = pos + new Vector2(18, 18);
+            dl.AddRectFilled(tile, tile + new Vector2(48), Kit.U32(Kit.Alpha(ink, 0.14f)), 12f);
+            Kit.DrawGlyph(dl, glyph, tile + new Vector2(25, 24), 22, Kit.U32(ink));
+            Kit.TextAt(pos + new Vector2(84, 16), label, ink, Kit.HeroPx);
+            Kit.TextFit(pos + new Vector2(84, 48), detail, size.X - 84 - 44, Kit.Alpha(ink, 0.75f), Kit.BodyPx);
+            Kit.DrawGlyph(dl, Kit.Glyph.ChevronRight, pos + new Vector2(size.X - 26, size.Y * 0.5f), 16, Kit.U32(ink));
+            return clicked;
+        }
+
+        /// <summary>A choice: a glyph tile, the label, a line saying what it does, and an optional key cap.</summary>
+        private static bool Row(string id, Vector2 pos, Kit.Glyph glyph, string label, string detail, bool primary = false, bool enabled = true, string? key = null)
+        {
+            var size = new Vector2(ColumnWidth, RowHeight);
+            ImGui.SetCursorScreenPos(pos);
+            bool clicked = ImGui.InvisibleButton(id, size) && enabled;
+            bool hover = ImGui.IsItemHovered() && enabled;
+            var dl = ImGui.GetWindowDrawList();
+            var tone = primary ? Kit.Accent : Kit.Muted;
+            if (primary)
+            {
+                dl.AddRectFilled(pos, pos + size, Kit.U32(Kit.Alpha(Kit.Accent, hover ? 0.24f : 0.14f)), 12f);
+                dl.AddRect(pos, pos + size, Kit.U32(Kit.Alpha(Kit.Accent, 0.5f)), 12f, ImDrawFlags.None, 1f);
+            }
+            else
+            {
+                dl.AddRectFilled(pos, pos + size, Kit.U32(hover ? Kit.SurfaceHover : Kit.Alpha(Kit.Surface, 0.85f)), 12f);
+                dl.AddRect(pos, pos + size, Kit.U32(hover ? Vector4.Lerp(Kit.Line, Kit.Muted, 0.35f) : Kit.Line), 12f, ImDrawFlags.None, 1f);
+            }
+            float a = enabled ? 1f : 0.4f;
+            var tile = pos + new Vector2(12, 12);
+            dl.AddRectFilled(tile, tile + new Vector2(32), Kit.U32(Kit.Alpha(primary ? Kit.Accent : Kit.Line, (primary ? 0.22f : 0.7f) * a)), 9f);
+            Kit.DrawGlyph(dl, glyph, tile + new Vector2(16), 15, Kit.U32(Kit.Alpha(primary || hover ? (primary ? Kit.Accent : Kit.Text) : tone, a)));
+            Kit.TextAt(pos + new Vector2(58, 9), label, Kit.Alpha(Kit.Text, a), Kit.BodyPx + 2);
+            Kit.TextFit(pos + new Vector2(58, 31), detail, size.X - 58 - 60, Kit.Alpha(Kit.Muted, a), Kit.SmallPx);
+            if (key != null)
+                KeyCap(dl, new Vector2(pos.X + size.X - 16, pos.Y + size.Y * 0.5f), key);
+            else if (enabled)
+                Kit.DrawGlyph(dl, Kit.Glyph.ChevronRight, pos + new Vector2(size.X - 22, size.Y * 0.5f), 12, Kit.U32(hover ? Kit.Text : Kit.Faint));
+            return clicked;
+        }
+
+        /// <summary>A quieter choice for the card's foot: glyph, label, and a hint at the right.</summary>
+        private static bool SmallRow(string id, Vector2 pos, Kit.Glyph glyph, string label, string hint, bool danger = false)
+        {
+            var size = new Vector2(ColumnWidth, SmallRowHeight - 2);
+            ImGui.SetCursorScreenPos(pos);
+            bool clicked = ImGui.InvisibleButton(id, size);
+            bool hover = ImGui.IsItemHovered();
+            var dl = ImGui.GetWindowDrawList();
+            if (hover)
+                dl.AddRectFilled(pos, pos + size, Kit.U32(danger ? Kit.Alpha(Kit.Danger, 0.12f) : Kit.SurfaceHover), 8f);
+            var ink = danger && hover ? Kit.Danger : hover ? Kit.Text : Kit.Muted;
+            Kit.DrawGlyph(dl, glyph, pos + new Vector2(18, size.Y * 0.5f), 13, Kit.U32(ink));
+            float ly = pos.Y + (size.Y - Kit.Measure(label, Kit.BodyPx).Y) * 0.5f;
+            Kit.TextAt(new Vector2(pos.X + 40, ly), label, danger && hover ? Kit.Danger : Kit.Text);
+            float hw = Kit.Measure(hint, Kit.SmallPx).X;
+            float room = size.X - 40 - Kit.Measure(label, Kit.BodyPx).X - 40;
+            Kit.TextFit(new Vector2(pos.X + size.X - 12 - MathF.Min(hw, room), pos.Y + (size.Y - Kit.Measure(hint, Kit.SmallPx).Y) * 0.5f), hint, room,
+                danger && hover ? Kit.Alpha(Kit.Danger, 0.85f) : Kit.Faint, Kit.SmallPx);
+            return clicked;
+        }
+
+        /// <summary>A link on the title screen: glyph and words, underlined on hover.</summary>
+        private static bool Link(string id, Vector2 pos, Kit.Glyph glyph, string label, string key, out float width)
+        {
+            var ts = Kit.Measure(label, Kit.BodyPx);
+            width = 12 + 14 + 8 + ts.X + (key.Length > 0 ? Kit.Measure(key, 10.5f).X + 18 : 0) + 12;
+            var size = new Vector2(width, 34);
+            ImGui.SetCursorScreenPos(pos);
+            bool clicked = ImGui.InvisibleButton(id, size);
+            bool hover = ImGui.IsItemHovered();
+            var dl = ImGui.GetWindowDrawList();
+            if (hover)
+                dl.AddRectFilled(pos, pos + size, Kit.U32(Kit.Alpha(Kit.SurfaceHover, 0.8f)), 8f);
+            var ink = hover ? Kit.Text : Kit.Muted;
+            Kit.DrawGlyph(dl, glyph, pos + new Vector2(19, 17), 13, Kit.U32(ink));
+            Kit.TextAt(pos + new Vector2(34, (34 - ts.Y) * 0.5f), label, ink);
+            if (key.Length > 0)
+                KeyCap(dl, new Vector2(pos.X + width - 12, pos.Y + 17), key);
+            return clicked;
+        }
+
+        /// <summary>A keyboard key, its right edge at <paramref name="rightCentre"/>.</summary>
+        private static void KeyCap(ImDrawListPtr dl, Vector2 rightCentre, string key)
+        {
+            var ks = Kit.Measure(key, 10.5f);
+            var min = new Vector2(rightCentre.X - ks.X - 10, rightCentre.Y - 9);
+            dl.AddRectFilled(min, min + new Vector2(ks.X + 10, 18), Kit.U32(Kit.Sunken), 4f);
+            dl.AddRect(min, min + new Vector2(ks.X + 10, 18), Kit.U32(Kit.Line), 4f);
+            Kit.TextAt(min + new Vector2(5, (18 - ks.Y) * 0.5f), key, Kit.Muted, 10.5f);
+        }
+
+        // ---- Actions ------------------------------------------------------------------------------------------------------
+
+        private void Quickstart()
+        {
+            _quickstartError = "";
+            var error = NewGameMenu.QuickstartGame();
+            if (error == null)
+                IsActive = false;
+            else
+                _quickstartError = error;
+        }
+
+        private void Save()
+        {
+            // The save is named for the company and the game date by default; the player can change it in the dialog.
+            string corpName = _uiState.GameClient?.Galaxy.Faction?.Name ?? "Unknown";
+            string dateTime = _uiState.SelectedSystemTime.ToString("yyyy-MM-dd_HH-mm-ss");
+            string unsanitizedName = $"{corpName} - {dateTime}";
+            char[] invalidChars = Path.GetInvalidFileNameChars();
+            string saveName = string.Join("_", unsanitizedName.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries));
+
+            SaveGame.GetInstance().UpdateSaveName(saveName);
+            SaveGame.GetInstance().ToggleActive();
+            SetActive(false);
+            _latestReadAt = -10;
+        }
+
+        private void Exit()
+        {
+            SetActive(false);
+            if (!FeedbackWindow.TryHoldQuit())
+                _uiState.ViewPort.IsAlive = false;
+        }
+
+        private static void OpenDiscord()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = "https://discord.gg/3uwCQSn", UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error opening URL: {ex.Message}");
+            }
+        }
+
+        // ---- Saves ----------------------------------------------------------------------------------------------------------
+
+        private void ReadLatestSave()
+        {
+            double now = ImGui.GetTime();
+            if (now - _latestReadAt < 2 && !ImGui.IsWindowAppearing())
+                return;
+            _latestReadAt = now;
+            _latest = null;
+            try
+            {
+                var appData = PulsarMainWindow.GetAppDataPath();
+                if (string.IsNullOrEmpty(appData)) return;
+                var dir = new DirectoryInfo(Path.Combine(appData, PulsarMainWindow.SavesPath));
+                if (!dir.Exists) return;
+                var file = dir.EnumerateFiles("*" + FileDialogLocations.SaveExtension)
+                    .OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
+                if (file != null)
+                    _latest = (Path.GetFileNameWithoutExtension(file.Name), file.LastWriteTime);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>"just now", "12 minutes ago", "3 hours ago", "yesterday", "5 days ago", else the date.</summary>
+        internal static string Ago(DateTime written, DateTime? now = null)
+        {
+            var span = (now ?? DateTime.Now) - written;
+            if (span.TotalMinutes < 1) return "just now";
+            if (span.TotalMinutes < 60) return span.TotalMinutes < 2 ? "1 minute ago" : $"{(int)span.TotalMinutes} minutes ago";
+            if (span.TotalHours < 24) return span.TotalHours < 2 ? "1 hour ago" : $"{(int)span.TotalHours} hours ago";
+            if (span.TotalDays < 2) return "yesterday";
+            if (span.TotalDays < 14) return $"{(int)span.TotalDays} days ago";
+            return "on " + written.ToString("d MMM yyyy");
         }
     }
 }

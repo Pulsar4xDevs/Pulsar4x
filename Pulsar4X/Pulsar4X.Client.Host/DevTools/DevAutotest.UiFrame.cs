@@ -21,6 +21,11 @@ namespace Pulsar4X.Client
         {
             _window.Maximize();
             yield return 30;
+            // The title screen, before any game.
+            MainMenuItems.GetInstance().SetActive(true);
+            yield return 30;
+            Shot("00-menu-title");
+            yield return 3;
             var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
             // The settings file can be written during the run, so the player's choice is put back at the end.
             bool showTutorial = _state.GameSettings.ShowTutorial;
@@ -73,6 +78,13 @@ namespace Pulsar4X.Client
                 yield return 3;
                 TimeControl.GetInstance().PausePlayPressed();
                 yield return 30;
+                // The game menu over the game.
+                MainMenuItems.GetInstance().SetActive(true);
+                yield return 20;
+                Shot("00e-menu-ingame");
+                yield return 3;
+                MainMenuItems.GetInstance().SetActive(false);
+                yield return 10;
             }
 
             ProductionPanel.GetInstance().Open(null, null);
