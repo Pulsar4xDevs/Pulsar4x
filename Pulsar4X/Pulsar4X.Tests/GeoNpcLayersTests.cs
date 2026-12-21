@@ -42,6 +42,8 @@ public class GeoNpcLayersTests
         Assert.That(result, Is.Not.Null);
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
+        // These pin NpcGeoPlan, the fallback a faction without a brain runs; FactionAi*Tests cover the brain.
+        _game.Settings.FactionAiEnabled = false;
     }
 
     const string CrustSurvey = "tech-crust-survey";

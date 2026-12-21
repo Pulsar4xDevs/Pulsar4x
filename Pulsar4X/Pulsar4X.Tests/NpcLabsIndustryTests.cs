@@ -46,6 +46,8 @@ public class NpcLabsIndustryTests
         Assert.That(result, Is.Not.Null);
         _game = result!.Value.game;
         _game.Settings.EnforceSingleThread = true;
+        // These pin NpcGeoPlan, the fallback a faction without a brain runs; FactionAi*Tests cover the brain.
+        _game.Settings.FactionAiEnabled = false;
         _amc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
         _sol = (StarSystem)_amc.Manager!;

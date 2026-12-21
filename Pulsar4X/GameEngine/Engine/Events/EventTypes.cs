@@ -180,5 +180,12 @@ namespace Pulsar4X.Events
         /// <summary>A faction's passive sensors resolved a body well enough to found a colony on it (<see cref="Pulsar4X.Sensors.PlanetScan"/>).</summary>
         SensorScanCompleted,
         #endregion
+
+        #region Faction AI (appended so saved ordinals stay put)
+        /// <summary>A computer faction's brain pass and its decisions (<see cref="Pulsar4X.Factions.Ai.FactionAi"/>). Carries the AI faction's id only: the SM log shows it, the player's does not.</summary>
+        FactionAiDecision,
+        /// <summary>A pirate faction appeared (<see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>).</summary>
+        PirateSighted,
+        #endregion
     }
 }

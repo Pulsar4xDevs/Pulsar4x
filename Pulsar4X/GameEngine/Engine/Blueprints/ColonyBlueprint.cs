@@ -58,6 +58,11 @@ public class ColonyBlueprint : Blueprint
     public bool UnlockAllTech { get; set; }
     /// <summary>Multi-faction phase 6: the owning NPC faction runs its own economy (pays wages, collects tax).</summary>
     public bool NpcEconomy { get; set; }
+    /// <summary>
+    /// The owner faction's brain profile (<see cref="Pulsar4X.Factions.Ai.FactionAiProfileKind"/> name, e.g. "BureaucraticBloc").
+    /// Null: <see cref="Pulsar4X.Factions.Ai.FactionAi.DefaultProfile"/> picks one when the brain first runs.
+    /// </summary>
+    public string? AiProfile { get; set; }
 
     public List<StartingItemBlueprint>? Installations { get; set; }
     public List<StartingItemBlueprint>? Cargo { get; set; }

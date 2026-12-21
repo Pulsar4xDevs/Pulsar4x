@@ -443,6 +443,9 @@ namespace Pulsar4X.Engine
 
                 EntityManager.ThrowIfDuplicateIds(_game);
 
+                // The faction brain: on this thread, after every system has run, in faction id order (deterministic in both modes).
+                Pulsar4X.Factions.Ai.FactionAi.Tick(_game, nextInterupt);
+
                 GameGlobalDateTime = nextInterupt;
                 return true;
             }

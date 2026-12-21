@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Industry;
+using Pulsar4X.Logistics;
+
+namespace Pulsar4X.Factions.Ai
+{
+    /// <summary>
+    /// Economy (proposal 5.5): keep Concrete made where there is a refinery, and put up one building at a time on each colony
+    /// from a role list (infrastructure when the colony is near its cap, a farm for a colony that eats from stock, a lab while
+    /// the money allows, then <see cref="NpcGeoPlan"/>'s survey stations and layer mines). Q13: a building is queued only with
+    /// every material in the warehouse; until then the brain raises a Make target for what the colony can make and a market
+    /// buy for the rest, and waits. A wait longer than the profile's <see cref="FactionAiProfile.BuildAbandonDays"/> is given up.
+    /// </summary>
+    internal sealed class EconomyPlanner : IFactionGoalPlanner
+    {
+        public FactionGoalType Goal => FactionGoalType.Economy;
+
+        internal const string ConcreteId = "space-crete";
+
+        public double Urgency(FactionAiContext ctx)
+        {
+            // An idle construction site or a waiting building is the reason to plan; a busy site is half as urgent.
+            bool idle = ctx.Situation.Colonies.Any(c => c.Colony.TryGetDataBlob<LocalConstructionDB>(out var site)
+                                                         && site.PointsPerDay > 0 && site.BuildQueue.Count == 0);
+            return idle || ctx.Db.Builds.Count > 0 ? 1 : 0.5;
+        }
+
+        public void Plan(FactionAiContext ctx)
+        {
+            if (ctx.SurviveActive)
+            {
+                ctx.Note("wait", "survive first: no building this pass");
+                return;
+            }
+            if (ctx.Situation.RunwayWithoutLabs < ctx.Profile.BuildRunwayMonths)
+            {
+                ctx.Note("wait", $"runway {ctx.Situation.RunwayWithoutLabs:0.#} months, building needs {ctx.Profile.BuildRunwayMonths:0.#}");
+                return;
+            }
+
+            foreach (var intent in ctx.Db.Builds.OrderBy(b => b.ColonyId).ToList())
+                Continue(ctx, intent);
+
+            foreach (var cs in ctx.Situation.Colonies)
+                KeepConcrete(ctx, cs.Colony);
+
+            int started = 0;
+            foreach (var cs in ctx.Situation.Colonies)
+            {
+                if (started >= ctx.Profile.BuildsPerPass || ctx.CommandsLeft <= 0)
+                    break;
+                if (ctx.Db.Builds.Any(b => b.ColonyId == cs.Colony.Id))
+                    continue;
+                if (!cs.Colony.TryGetDataBlob<LocalConstructionDB>(out var site) || site.PointsPerDay <= 0 || site.BuildQueue.Count > 0)
+                    continue;
+                var choice = Choose(ctx, cs);
+                if (choice == null)
+                    continue;
+                var (design, why) = choice.Value;
+                if (Start(ctx, cs.Colony, design, why))
+                    started++;
+            }
+        }
+
+        // ------------------------------------------------------------------ choosing
+
+        (ComponentDesign Design, string Why)? Choose(FactionAiContext ctx, ColonySituation cs)
+        {
+            var info = ctx.Info;
+            var colony = cs.Colony;
+            var options = new List<(ComponentDesign Design, string Why)>();
+
+            if (cs.MaxPopulation > 0 && cs.People >= FactionAiSettings.InfrastructureFullShare * cs.MaxPopulation
+                && Infrastructure(info) is { } infra)
+                options.Add((infra, $"population {cs.People:N0} of {cs.MaxPopulation:N0}: more infrastructure"));
+
+            if (!cs.SelfSupplied && cs.FoodDays < ctx.Profile.FoodWaterDays && cs.WaterDays >= ctx.Profile.FoodWaterDays
+                && FactionAiTools.DesignOfTemplate(info, "farm-site") is { } farm)
+                options.Add((farm, $"{cs.FoodDays:0} days of food: another farm"));
+
+            if (ctx.Profile.Has(FactionGoalType.Research) && ctx.Situation.Labs.Count < ctx.Profile.MaxLabs
+                && ctx.Situation.RunwayWithLabs >= ctx.Profile.LabRunwayMonths * 2
+                && FactionAiTools.DesignOfTemplate(info, "research-lab") is { } lab)
+                options.Add((lab, $"{ctx.Situation.Labs.Count} of {ctx.Profile.MaxLabs} labs and the money for another"));
+
+            foreach (var station in NpcGeoPlan.StationCandidates(ctx.Game, ctx.Faction.Id, info, colony))
+                options.Add((station, "a survey station for a layer not yet surveyed"));
+            if (colony.Manager is StarSystem system)
+            {
+                foreach (var mine in NpcGeoPlan.MineCandidates(system, info, colony))
+                    options.Add((mine, "a layer mine for a good the system is short of"));
+            }
+
+            foreach (var (design, why) in options)
+            {
+                if (ctx.Db.CoolingDown(Key(colony, design), ctx.Now))
+                    continue;
+                if (FactionAiTools.BuildRefusal(design, colony) is { } refusal)
+                {
+                    ctx.Note("skip", $"{design.Name}: {refusal}", colony.Id);
+                    continue;
+                }
+                if (!LocalConstructionJob.IsSiteOnly(design) && FactionAiTools.LineFor(colony, design) == null)
+                    continue;
+                return (design, why);
+            }
+            return null;
+        }
+
+        static ComponentDesign? Infrastructure(FactionInfoDB info)
+            => FactionAiTools.DesignOfTemplate(info, "infrastructure-site") ?? FactionAiTools.DesignOfTemplate(info, "infrastructure");
+
+        static string Key(Entity colony, ComponentDesign design) => "build:" + colony.Id + ":" + design.UniqueID;
+
+        // ------------------------------------------------------------------ building
+
+        /// <summary>Queue the building now if every material is in, otherwise record the wait and raise the buys and Make targets.</summary>
+        bool Start(FactionAiContext ctx, Entity colony, ComponentDesign design, string why)
+        {
+            var shortfall = Shortfall(ctx, colony, design);
+            if (shortfall.Count == 0)
+                return Queue(ctx, colony, design, why);
+
+            var intent = new FactionAiBuildIntent { ColonyId = colony.Id, DesignId = design.UniqueID, Since = ctx.Now };
+            ctx.Db.Builds.Add(intent);
+            ctx.Note("wait for materials", $"{design.Name} ({why}): short {Describe(shortfall)}", colony.Id);
+            RaiseSupply(ctx, colony, intent, design);
+            return true;
+        }
+
+        void Continue(FactionAiContext ctx, FactionAiBuildIntent intent)
+        {
+            var colony = ctx.Situation.Colonies.Select(c => c.Colony).FirstOrDefault(c => c.Id == intent.ColonyId);
+            if (colony == null || !ctx.Info.ComponentDesigns.TryGetValue(intent.DesignId, out var design))
+            {
+                ctx.Db.Builds.Remove(intent);
+                return;
+            }
+            var shortfall = Shortfall(ctx, colony, design);
+            if (shortfall.Count == 0)
+            {
+                if (Queue(ctx, colony, design, "materials are in"))
+                    Release(ctx, colony, intent);
+                return;
+            }
+            if ((ctx.Now - intent.Since).TotalDays > ctx.Profile.BuildAbandonDays)
+            {
+                ctx.Note("give up", $"{design.Name}: still short {Describe(shortfall)} after {(ctx.Now - intent.Since).TotalDays:0} days", colony.Id);
+                ctx.Db.CoolDown(Key(colony, design), ctx.Now, ctx.Profile.BuildAbandonDays);
+                Release(ctx, colony, intent);
+                return;
+            }
+            RaiseSupply(ctx, colony, intent, design);
+        }
+
+        bool Queue(FactionAiContext ctx, Entity colony, ComponentDesign design, string why)
+        {
+            CommandResult? result;
+            if (LocalConstructionJob.IsSiteOnly(design))
+                result = ctx.Issue(colony, new AddToConstructionQueueCommand(colony.Id, design.UniqueID), $"build {design.Name}: {why}",
+                    key: Key(colony, design));
+            else if (FactionAiTools.LineFor(colony, design) is { } line)
+                result = ctx.Issue(colony, new QueueIndustryJobCommand(colony.Id, line, design.UniqueID, 1, false, AutoInstall: true),
+                    $"make and install {design.Name}: {why}", key: Key(colony, design));
+            else
+                return false;
+            return result?.Accepted == true;
+        }
+
+        /// <summary>Resource → units still missing for one more <paramref name="design"/>, after what queued site jobs need.</summary>
+        static Dictionary<string, long> Shortfall(FactionAiContext ctx, Entity colony, ComponentDesign design)
+        {
+            var queued = FactionAiTools.SiteNeeds(colony);
+            var shortfall = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var (id, amount) in (design.ResourceCosts ?? new Dictionary<string, long>()).OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if (amount <= 0)
+                    continue;
+                long have = FactionAiTools.Stock(ctx.Info, colony, id) - queued.GetValueOrDefault(id);
+                if (have < amount)
+                    shortfall[id] = amount - Math.Max(0, have);
+            }
+            return shortfall;
+        }
+
+        /// <summary>
+        /// For each missing material: a Make target when the colony can make it (Concrete at a refinery), otherwise a market buy
+        /// (the warehouse market minimum and the player's opening bid). Each raise is one player command; the old value is kept
+        /// on the intent to put back.
+        /// </summary>
+        static void RaiseSupply(FactionAiContext ctx, Entity colony, FactionAiBuildIntent intent, ComponentDesign design)
+        {
+            if (!design.ResourceCosts?.Any() ?? true)
+                return;
+            var queued = FactionAiTools.SiteNeeds(colony);
+            foreach (var (id, amount) in design.ResourceCosts!.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if (ctx.CommandsLeft <= 0)
+                    return;
+                long need = amount + queued.GetValueOrDefault(id);
+                if (FactionAiTools.Stock(ctx.Info, colony, id) >= need)
+                    continue;
+                var rule = StockRules.Get(colony, id);
+                if (FactionAiTools.CanMake(ctx.Info, colony, id))
+                {
+                    if ((rule?.Min ?? 0) >= need)
+                        continue;
+                    if (!intent.RaisedMake.ContainsKey(id))
+                        intent.RaisedMake[id] = rule?.Min;
+                    ctx.Issue(colony, new SetStockRangeCommand(colony.Id, id, rule?.MarketMin, need, MaxOrNull(rule?.IndustryMax, need), rule?.Max),
+                        $"make {need:N0} {id} for {design.Name}", key: "make:" + colony.Id + ":" + id + ":" + need);
+                }
+                else
+                {
+                    if ((rule?.MarketMin ?? 0) >= need)
+                        continue;
+                    if (!intent.RaisedMarketMin.ContainsKey(id))
+                        intent.RaisedMarketMin[id] = rule?.MarketMin;
+                    var accepted = ctx.Issue(colony, new SetStockRangeCommand(colony.Id, id, need, rule?.Min, rule?.IndustryMax, MaxOrNull(rule?.Max, need)),
+                        $"buy {need:N0} {id} for {design.Name}", key: "buy:" + colony.Id + ":" + id + ":" + need);
+                    if (accepted?.Accepted == true)
+                        Bid(ctx, colony, id, need);
+                }
+            }
+        }
+
+        /// <summary>Upper bounds may not sit under the new lower bound; null stays null.</summary>
+        static long? MaxOrNull(long? current, long floor) => current is long c && c < floor ? floor : current;
+
+        /// <summary>The bid the player's market UI opens with (<see cref="StockRules.OpeningBid"/>), on the market policy row.</summary>
+        static void Bid(FactionAiContext ctx, Entity colony, string cargoId, long units)
+        {
+            decimal bid = StockRules.OpeningBid(ctx.Game, colony, ctx.Info, cargoId);
+            decimal ask = EnergyPricing.SeedAsk(ctx.Game, ctx.Info, cargoId);
+            long min = units, max = units;
+            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row))
+            {
+                min = Math.Max(row.Min, units);
+                max = Math.Max(row.Max, min);
+                if (row.Ask > 0)
+                    ask = row.Ask;
+                if (row.Bid >= bid)
+                    return;
+            }
+            if (bid <= 0)
+                return;
+            ctx.Issue(colony, new SetMarketPolicyCommand(colony.Id, cargoId, min, max, AutoProduce: false, Ask: ask, Bid: bid),
+                $"bid {bid:0.##} for {units:N0} {cargoId}", key: "bid:" + colony.Id + ":" + cargoId + ":" + units);
+        }
+
+        /// <summary>Put back the market minimums the brain raised for this building (a raised Concrete Make stays: Concrete is always wanted).</summary>
+        static void Release(FactionAiContext ctx, Entity colony, FactionAiBuildIntent intent)
+        {
+            foreach (var (id, previous) in intent.RaisedMarketMin.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList())
+            {
+                var rule = StockRules.Get(colony, id);
+                if (rule == null)
+                    continue;
+                ctx.Issue(colony, new SetStockRangeCommand(colony.Id, id, previous, rule.Min, rule.IndustryMax, rule.Max),
+                    $"release the buy of {id}", key: "release:" + colony.Id + ":" + id + ":" + ctx.Now.Ticks);
+            }
+            ctx.Db.Builds.Remove(intent);
+        }
+
+        /// <summary>A colony with a refinery and an industry head keeps a Concrete Make target, so the refinery makes it from regolith and water.</summary>
+        static void KeepConcrete(FactionAiContext ctx, Entity colony)
+        {
+            if (!FactionAiTools.CanMake(ctx.Info, colony, ConcreteId))
+                return;
+            var rule = StockRules.Get(colony, ConcreteId);
+            if ((rule?.Min ?? 0) >= FactionAiSettings.ConcreteMake)
+                return;
+            ctx.Issue(colony, new SetStockRangeCommand(colony.Id, ConcreteId, rule?.MarketMin, FactionAiSettings.ConcreteMake,
+                    MaxOrNull(rule?.IndustryMax, FactionAiSettings.ConcreteMake), rule?.Max),
+                $"keep {FactionAiSettings.ConcreteMake:N0} Concrete made at the refinery", key: "concrete:" + colony.Id);
+        }
+
+        static string Describe(Dictionary<string, long> shortfall)
+            => string.Join(", ", shortfall.Select(kv => $"{kv.Key} {kv.Value:N0}"));
+    }
+}
