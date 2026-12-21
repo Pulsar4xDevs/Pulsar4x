@@ -53,6 +53,10 @@ namespace Pulsar4X.Client
         // The top-down ShipLayout editor: the view in the middle of the window, its rules and check in the right-hand tabs.
         private readonly ShipLayoutEditor _layoutEditor = new();
 
+        // ADA-339: the part the Inspect tab shows: the last one clicked in the parts list, the design list or on the plan.
+        private ComponentDesign? _inspectDesign;
+        private string? _inspectSlotSeen;
+
         //TODO: armor, temporary, maybe density should be an "equvelent" and have a different mass? (damage calcs use density for penetration)
         List<ArmorBlueprint> _armorSelection = new List<ArmorBlueprint>();
         private string[]? _armorNames;
@@ -397,6 +401,7 @@ namespace Pulsar4X.Client
         /// <summary>The parts on offer and the existing designs, as two tabs.</summary>
         void LeftTabs()
         {
+            FollowPlanSelection();
             if (!ImGui.BeginTabBar("##designer-left-tabs"))
                 return;
             bool parts = ImGui.BeginTabItem("Parts##tab-parts");
@@ -404,6 +409,13 @@ namespace Pulsar4X.Client
             if (parts)
             {
                 DisplayComponentSelection(slim: true);
+                ImGui.EndTabItem();
+            }
+            bool inspect = ImGui.BeginTabItem("Inspect##tab-inspect");
+            DesignerUiHooks.Item("tab-inspect");
+            if (inspect)
+            {
+                DisplayInspector();
                 ImGui.EndTabItem();
             }
             bool designs = ImGui.BeginTabItem("Designs##tab-designs");
@@ -414,6 +426,43 @@ namespace Pulsar4X.Client
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
+        }
+
+        /// <summary>
+        /// ADA-339: every stat of one part. It shows the part last clicked in the parts list or the design's list, or selected on the
+        /// plan; the combo picks any part on offer.
+        /// </summary>
+        void DisplayInspector()
+        {
+            var parts = AllShipComponents.Where(c => c.ComponentMountType.HasFlag(ComponentMountType.ShipComponent)).ToList();
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            if (ImGui.BeginCombo("##inspect-part", _inspectDesign?.Name ?? "Pick a part"))
+            {
+                foreach (var part in parts)
+                    if (ImGui.Selectable(part.Name + "##inspect-" + part.UniqueID, part == _inspectDesign))
+                        _inspectDesign = part;
+                ImGui.EndCombo();
+            }
+            if (_inspectDesign == null)
+            {
+                ImGui.TextWrapped("Click a part in the Parts list or the design's list, or select one on the plan, to see all its stats here.");
+                return;
+            }
+            if (ImGui.BeginChild("inspect-stats", Vector2.Zero))
+                PartInspector.Display(_inspectDesign, _factionInfoDB);
+            ImGui.EndChild();
+        }
+
+        /// <summary>ADA-339: a newly selected part on the plan becomes the inspected part.</summary>
+        void FollowPlanSelection()
+        {
+            string? slot = _layoutEditor.SelectedSlotId;
+            if (slot == _inspectSlotSeen)
+                return;
+            _inspectSlotSeen = slot;
+            string? designId = _workingDesign?.Layout?.Slots.FirstOrDefault(s => s.SlotId == slot)?.ComponentDesignId;
+            if (designId != null && _factionInfoDB.ComponentDesigns.TryGetValue(designId, out var picked))
+                _inspectDesign = picked;
         }
 
         /// <summary>The design's list and details, its statistics, the layout rules and the layout check, as tabs.</summary>
@@ -914,8 +963,12 @@ namespace Pulsar4X.Client
                     // A selectable (not plain text) so the name has an id to drag from and drop onto.
                     if (prototype)
                         ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
-                    if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow) && number > 0)
-                        _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
+                    if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow))
+                    {
+                        _inspectDesign = design;
+                        if (number > 0)
+                            _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
+                    }
                     DesignerUiHooks.Item("row-name:" + i);
                     if (prototype)
                         ImGui.PopStyleColor();
@@ -1097,6 +1150,8 @@ namespace Pulsar4X.Client
                         ImGui.TextColored(Styles.DescriptiveColor, name);
                     else
                         ImGui.Text(name);
+                    if (ImGui.IsItemClicked())
+                        _inspectDesign = design;
                     if(ImGui.IsItemHovered())
                     {
                         void TooltipExtension()
@@ -1118,6 +1173,7 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Officer slots: " + slotsPerCopy);
                             if (ShipCrew.IsBridge(AvailableShipComponents[i]))
                                 ImGui.Text("Bridge");
+                            ImGui.TextDisabled("Click to see all its stats in the Inspect tab.");
                         }
 
                         DisplayHelpers.DescriptiveTooltip(AvailableShipComponents[i].Name, AvailableShipComponents[i].TemplateName, AvailableShipComponents[i].Description, TooltipExtension);
