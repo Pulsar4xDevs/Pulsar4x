@@ -78,6 +78,8 @@ namespace Pulsar4X.Client
         private int _lifeSupportCapacity;
         private double _lifeSupportPerCrew;
         private double _lifeSupportFactor;
+        // ADA-337: life support with every crew bunk and passenger berth full.
+        private FullLifeSupport _fullLifeSupport;
         private double _auxPower;
         private List<string> _auxPowerLines = new();
 
@@ -359,7 +361,7 @@ namespace Pulsar4X.Client
 
                     UpdateShipStats();
                     var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
-                        ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
+                        ShipDesignUi.HasPowerStats(_egen, _estor, _fullLifeSupport.Draw_kW, _auxPower, _solarArea), _cargoByType.Count,
                         _jumpRows.Count > 0);
 
                     DisplayViewFirst(statSections);
@@ -1343,6 +1345,8 @@ namespace Pulsar4X.Client
                 + "\n  " + Stringify.Power(_lifeSupportPerCrew) + " per person × "
                 + _lifeSupportFactor.ToString(Styles.DecimalFormat) + " life-support factor."
                 + "\nComponent loads: " + Stringify.Power(_auxPower);
+            if (_fullLifeSupport.Passengers > 0)
+                drawTip += "\nPassengers are not counted here; see Life support (full).";
             foreach (var line in _auxPowerLines)
                 drawTip += "\n  " + line;
             drawTip += "\nWarp bubble costs are under Warp.";
@@ -1362,6 +1366,29 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(drawTip);
+
+            // ADA-337: the most life support can draw, with every crew bunk and passenger berth full.
+            double fullDraw = _fullLifeSupport.Draw_kW + _auxPower;
+            bool fullDeficit = fullDraw > power.Output && !power.SolarUnknown;
+            string fullTip = "Life support with the ship full: " + Stringify.Power(_fullLifeSupport.Draw_kW)
+                + "\n  " + _fullLifeSupport.Crew.ToString(Styles.IntFormat) + " crew (bunks full, plus the captain)"
+                + "\n  " + _fullLifeSupport.Passengers.ToString(Styles.IntFormat) + " passengers (every passenger berth full)"
+                + "\n  " + Stringify.Power(_lifeSupportPerCrew * _lifeSupportFactor) + " per person."
+                + "\nWith the component loads: " + Stringify.Power(fullDraw) + " of " + Stringify.Power(power.Output) + " output.";
+            if (fullDeficit)
+                fullTip += "\nDeficit " + Stringify.Power(fullDraw - power.Output) + " when full.";
+            ImGui.TableNextColumn();
+            ImGui.Text("Life support (full)");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(fullTip);
+            ImGui.TableNextColumn();
+            if (fullDeficit)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+            ImGui.Text(Stringify.Power(_fullLifeSupport.Draw_kW) + " (" + _fullLifeSupport.People.ToString(Styles.IntFormat) + " people)");
+            if (fullDeficit)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(fullTip);
 
             ImGui.TableNextColumn();
             ImGui.Text("Storage");
@@ -1674,6 +1701,9 @@ namespace Pulsar4X.Client
             _lifeSupportFactor = CrewTech.LifeSupportFactor(_factionInfoDB.Data);
             _lifeSupportCapacity = crewTotals.PeopleCapacity;
             _lifeSupportPower = _lifeSupportCapacity * _lifeSupportPerCrew * _lifeSupportFactor;
+            _fullLifeSupport = ShipDesignUi.FullLifeSupportLoad(_lifeSupportCapacity,
+                cstore.TryGetValue(Pulsar4X.Colonies.SpeciesCargo.CargoType, out var passengerVolume) ? passengerVolume : 0,
+                Pulsar4X.Colonies.SpeciesCargo.VolumePerPerson, _lifeSupportPerCrew * _lifeSupportFactor);
             // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the row
             // above, and warns when a Newtonian engine has no tank for its fuel.
             _warpWarnings = WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew,

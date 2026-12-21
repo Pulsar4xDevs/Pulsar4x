@@ -11,6 +11,12 @@ public readonly record struct StatSectionRows(StatSection Section, int Rows);
 
 public readonly record struct PowerSummary(double Output, double Draw, bool Deficit, bool SolarUnknown);
 
+/// <summary>Life support with every crew bunk and passenger berth full: the people and their draw, kW.</summary>
+public readonly record struct FullLifeSupport(int Crew, long Passengers, double Draw_kW)
+{
+    public long People => Crew + Passengers;
+}
+
 /// <summary>
 /// Pure helpers for the ship designer: adding a component as a new row, available-component name search,
 /// cargo-capacity grouping, installed-row reordering, and which stats-panel sections are worth showing.
@@ -165,7 +171,7 @@ public static class ShipDesignUi
         if (hasJump)
             sections.Add(new(StatSection.Jump, 3));  // Max hull mass, Jump energy per tonne, Energy per jump
         if (ShowPower(hasPower))
-            sections.Add(new(StatSection.Power, 3)); // Output, Draw, Storage
+            sections.Add(new(StatSection.Power, 4)); // Output, Draw, Life support at full load, Storage
         if (ShowCargo(cargoTypeRows > 0))
             sections.Add(new(StatSection.Cargo, cargoTypeRows + 1)); // one per type, Transfer Rate
         return sections;
@@ -241,6 +247,18 @@ public static class ShipDesignUi
         double draw = lifeSupportDraw + componentDraw;
         bool deficit = draw > output && (!solarFitted || solarKnown);
         return new PowerSummary(output, draw, deficit, solarFitted && !solarKnown);
+    }
+
+    /// <summary>
+    /// The life-support load when the ship is full: <paramref name="crewCapacity"/> people (the crew the bunks hold and the
+    /// captain) plus a passenger in every berth of <paramref name="passengerVolume"/> m³ of passenger quarters, at
+    /// <paramref name="kWPerPerson"/> each. A ship books life support for crew and passengers alike (ShipCrew.RefreshLifeSupport).
+    /// </summary>
+    public static FullLifeSupport FullLifeSupportLoad(int crewCapacity, double passengerVolume, double volumePerPerson, double kWPerPerson)
+    {
+        long passengers = passengerVolume > 0 && volumePerPerson > 0 ? (long)(passengerVolume / volumePerPerson) : 0;
+        int crew = Math.Max(0, crewCapacity);
+        return new FullLifeSupport(crew, passengers, (crew + passengers) * kWPerPerson);
     }
 
     /// <summary>
