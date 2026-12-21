@@ -55,6 +55,24 @@ public static class MarketSeatDisplay
     /// <summary>Opens the shared assignment chooser for the colony's market seat (drawn by <see cref="DrawChooser"/>).</summary>
     public static void OpenChooser(int colonyId) => _chooserColonyId = colonyId;
 
+    /// <summary>True when a free civilian could take a market seat.</summary>
+    public static bool AnyCandidate(IClientGalaxy galaxy)
+        => MarketSeatUi.Candidates(galaxy.Commanders, MarketSeatUi.BlockedIds(IndustrySeatUi.ColonyViews(galaxy))).Count > 0;
+
+    /// <summary>Empties the colony's market seat; a refusal arrives through <paramref name="refusal"/>.</summary>
+    public static void Unseat(int colonyId, GlobalUIState uiState, ref string? refusal)
+    {
+        Submit(uiState, new UnseatMarketHeadCommand(colonyId));
+        TakePendingRefusal(ref refusal);
+    }
+
+    /// <summary>A refusal from the last seat command, in red, when there is one.</summary>
+    public static void DrawRefusalLine(ref string? refusal)
+    {
+        TakePendingRefusal(ref refusal);
+        DrawRefusal(refusal);
+    }
+
     public static void DrawChooser(
         IClientGalaxy galaxy,
         GlobalUIState uiState,

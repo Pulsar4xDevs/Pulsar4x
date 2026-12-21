@@ -319,15 +319,58 @@ namespace Pulsar4X.Client
                 _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.ClearStockRuleCommand(colony.Id, "water"));
             }
             StockPanel.GetInstance().Open(colony?.Id);
+            // A listing of iron at the home office, so the table and the editor have one to show (removed after).
+            if (colony != null)
+                _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.SetMarketListingCommand(colony.Id, "iron", 20_000, 2.5m, 5_000, 1.8m, 100_000));
             MarketPanel.GetInstance().Open(colony?.Id);
-            yield return 30;
+            yield return 60;
             Shot("14-market");
             yield return 3;
+            if (colony != null)
+            {
+                MarketPanel.GetInstance().Open(colony.Id, "iron");
+                yield return 30;
+                Shot("14b-market-good");
+                yield return 3;
+                MarketPanel.GetInstance().Open(colony.Id, "water");
+                yield return 30;
+                Shot("14c-market-unlisted");
+                yield return 3;
+            }
+            // Another faction's office, on its first good for sale.
+            var foreignOffice = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null).SelectMany(x => x!.Entities)
+                .FirstOrDefault(e => e.Relation != Pulsar4X.Api.OwnerRelation.Owned && e.Kind == Pulsar4X.Api.BodyKind.Colony
+                    && e.GetView<Pulsar4X.Api.MarketView>() is { Goods.Count: > 0 });
+            if (foreignOffice != null)
+            {
+                MarketPanel.GetInstance().Open(foreignOffice.Id);
+                yield return 30;
+                Shot("14d-market-foreign");
+                yield return 3;
+                var forSale = foreignOffice.GetView<Pulsar4X.Api.MarketView>()!.Goods.FirstOrDefault(g => g.SellQuantity > 0 && !g.Relocation)
+                    ?? foreignOffice.GetView<Pulsar4X.Api.MarketView>()!.Goods[0];
+                MarketPanel.GetInstance().Open(foreignOffice.Id, forSale.CargoId);
+                yield return 30;
+                Shot("14e-market-foreign-good");
+                yield return 3;
+            }
+            MarketPanel.GetInstance().ShowPage("By good");
+            yield return 30;
+            Shot("14f-market-bygood");
+            yield return 3;
+            MarketPanel.GetInstance().Open(colony?.Id);
+            MarketPanel.GetInstance().ShowPage("Intel");
+            yield return 30;
+            Shot("14g-market-intel");
+            yield return 3;
+            MarketPanel.GetInstance().ShowPage("Offices");
             DockLayout.Wide = true;
             yield return 30;
             Shot("15-market-wide");
             yield return 3;
             DockLayout.Wide = false;
+            if (colony != null)
+                _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.ClearMarketListingCommand(colony.Id, "iron"));
             MarketPanel.GetInstance().SetActive(false);
 
             PeoplePanel.GetInstance().Open();

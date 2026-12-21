@@ -22,7 +22,8 @@ namespace Pulsar4X.Client
         static readonly Dictionary<int, int> AddIndex = new();
         static readonly Dictionary<int, double> AddAsk = new();
 
-        public static void Display(EntitySnapshot colony, IntelBookView? book, string officeSystemId, GlobalUIState uiState)
+        /// <param name="header">False to draw the book open, without its collapsing header (the Market panel's Intel page).</param>
+        public static void Display(EntitySnapshot colony, IntelBookView? book, string officeSystemId, GlobalUIState uiState, bool header = true)
         {
             if (book == null)
                 return;
@@ -33,7 +34,7 @@ namespace Pulsar4X.Client
                 if (row.Kind != IntelKind.Haul)
                     listedCount++;
             }
-            if (!ImGui.CollapsingHeader("Intel · " + listedCount.ToString(CultureInfo.InvariantCulture) + " listed###intel-" + colony.Id))
+            if (header && !ImGui.CollapsingHeader("Intel · " + listedCount.ToString(CultureInfo.InvariantCulture) + " listed###intel-" + colony.Id))
                 return;
 
             bool all = ShowAll.TryGetValue(colony.Id, out bool show) && show;
