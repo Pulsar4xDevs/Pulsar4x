@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
@@ -9,30 +10,41 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The Stock &amp; Logistics function: what every colony and ship of the faction holds, in one table grouped by system and
-    /// location, with each good's stock rule as numbers; the selected location's warehouse rules, installations and cargo
-    /// (or one good's rule) beside it. Hauls: the relocations and hauls of every market office the faction can see.
+    /// The Stock &amp; Logistics function (docs/design/ui-stock-window.md): what each colony and ship holds, how full its stores
+    /// are, and what its stock rules are doing in words (making, buying, selling, short with no head to act); a page per good
+    /// with its rule slider and what each handle does; and the relocations and hauls under way. Drawn with <see cref="Kit"/>.
     /// </summary>
-    public class StockPanel : UniquePulsarGuiWindow<StockPanel>
+    public partial class StockPanel : UniquePulsarGuiWindow<StockPanel>
     {
         internal const string Title = "Stock & Logistics";
 
-        sealed record Location(string SystemId, string SystemName, EntitySnapshot Entity, CargoStorageView Cargo)
+        enum Page { Stock, Good, Hauls }
+
+        /// <summary>A colony or ship of yours with cargo stores.</summary>
+        sealed record Place(string SystemId, string SystemName, EntitySnapshot Entity, CargoStorageView Cargo)
         {
             public string Name => Entity.GetView<NameView>()?.Name ?? "?";
             public bool IsColony => Entity.Kind == BodyKind.Colony;
         }
 
-        /// <summary>One good at one location: what is held (summed over stores) and its rule, either of which may be missing.</summary>
-        sealed record Row(string CargoId, string Name, long Units, double MassKg, double Volume, CargoItemView? Item, StockRuleView? Rule);
+        /// <summary>
+        /// One good at one place: what is held (summed over stores and instances) and, at a colony, its warehouse row (the
+        /// rule, queued, listing). A ruled good with none held has no item.
+        /// </summary>
+        sealed record Good(string CargoId, string Name, string Kind, long Units, long Escrow, double MassKg, double Volume,
+            CargoItemView? Item, WarehouseStockRow Row)
+        {
+            public bool HasRule => Row.HasRule;
 
-        int? _entityId;
+            /// <summary>A good the colony's market could trade, neither held nor ruled: hidden until searched for.</summary>
+            public bool Tradable => Item == null && !HasRule && Units == 0;
+        }
+
+        Page _page = Page.Stock;
+        int? _placeId;
         string? _cargoId;
-        string _filter = "";
-        bool _rulesOnly;
-        bool _belowOnly;
         string? _warehouseRefusal;
-        bool _hauls;
+        readonly CommandRefusalNotice _notice = new();
 
         private StockPanel() { }
 
@@ -46,18 +58,25 @@ namespace Pulsar4X.Client
         /// <summary>Open on the Hauls view.</summary>
         internal void OpenHauls()
         {
-            _hauls = true;
+            _page = Page.Hauls;
             SetActive(true);
         }
 
+        /// <summary>Open on a colony's or ship's stock (or the last one shown).</summary>
         internal void Open(int? entityId)
         {
-            _hauls = false;
+            _page = Page.Stock;
             if (entityId is { } id)
-            {
-                _entityId = id;
-                _cargoId = null;
-            }
+                _placeId = id;
+            SetActive(true);
+        }
+
+        /// <summary>Open on one good's page at a colony or ship.</summary>
+        internal void OpenGood(int placeId, string cargoId)
+        {
+            _placeId = placeId;
+            _cargoId = cargoId;
+            _page = Page.Good;
             SetActive(true);
         }
 
@@ -67,64 +86,226 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             if (galaxy == null) return;
 
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
             using (var w = Window.Scope(Title, ref IsActive))
             {
+                ImGui.PopStyleColor();
                 if (!w.Visible) return;
 
-                var offices = HaulOffices(galaxy);
-                int haulCount = offices.Sum(o => o.Count);
-                SectionButton(false, "Goods");
-                ImGui.SameLine();
-                SectionButton(true, $"Relocations and hauls ({haulCount})");
-                if (_hauls)
+                Kit.PushBody();
+                ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 10));
+                ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
+                Content(galaxy);
+                ImGui.PopStyleVar(2);
+                Kit.PopFont();
+            }
+            IndustrySeatDisplay.DrawChooser(galaxy, _uiState, ref _seatRefusal);
+            MarketSeatDisplay.DrawChooser(galaxy, _uiState, ref _seatRefusal);
+        }
+
+        string? _seatRefusal;
+
+        private void Content(IClientGalaxy galaxy)
+        {
+            var places = Places(galaxy);
+            var offices = HaulOffices(galaxy);
+            var place = places.FirstOrDefault(p => p.Entity.Id == _placeId) ?? places.FirstOrDefault();
+            _placeId = place?.Entity.Id;
+            Good? good = null;
+            if (_page == Page.Good)
+            {
+                good = place == null ? null : Goods(place).FirstOrDefault(g => g.CargoId == _cargoId);
+                if (good == null)
+                    _page = Page.Stock;
+            }
+
+            Header(offices.Sum(o => o.Count));
+            if (_page == Page.Good)
+                Crumbs(place!, good!);
+            else
+                Headlines(places, offices);
+            _notice.Draw(0);
+
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            if (ImGui.BeginChild("##stock-body", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.None))
+            {
+                switch (_page)
                 {
-                    DisplayHauls(offices);
-                    return;
+                    case Page.Stock: StockPage(places, place, galaxy); break;
+                    case Page.Good: GoodPage(place!, good!, galaxy); break;
+                    case Page.Hauls: HaulsPage(offices, galaxy); break;
                 }
+                ImGui.Dummy(new Vector2(0, 8));
+            }
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
+        }
 
-                var locations = Locations(galaxy);
-                if (locations.Count == 0)
-                {
-                    ImGui.TextWrapped("Nothing of yours holds cargo.");
-                    return;
-                }
-                var selected = locations.FirstOrDefault(l => l.Entity.Id == _entityId) ?? locations[0];
-                _entityId = selected.Entity.Id;
+        // ---- Header ------------------------------------------------------------------------------------------------
 
-                ImGui.SetNextItemWidth(Math.Min(240f, ImGui.GetContentRegionAvail().X * 0.4f));
-                ImGui.InputTextWithHint("##stock-filter", "Filter goods or places", ref _filter, 64);
-                ImGui.SameLine();
-                ImGui.Checkbox("With a rule", ref _rulesOnly);
-                ImGui.SameLine();
-                ImGui.Checkbox("Below make or buy", ref _belowOnly);
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Goods held under their Make or Buy level");
-
-                var avail = ImGui.GetContentRegionAvail();
-                bool sideBySide = avail.X >= 1000f;
-                var tableSize = sideBySide ? new Vector2(avail.X * 0.55f, avail.Y) : new Vector2(avail.X, avail.Y * 0.5f);
-                if (ImGui.BeginChild("##stock-table", tableSize))
-                    DisplayTable(locations);
-                ImGui.EndChild();
-                if (sideBySide)
-                    ImGui.SameLine();
-                if (ImGui.BeginChild("##stock-detail", new Vector2(0, 0), ImGuiChildFlags.Borders))
-                    DisplayDetail(selected, galaxy);
-                ImGui.EndChild();
+        private void Header(int hauls)
+        {
+            Kit.Title(Title, Kit.HeroPx);
+            if (_page == Page.Good)
+                return;
+            var labels = new[] { "Stock", hauls > 0 ? $"Hauls · {hauls}" : "Hauls" };
+            var glyphs = new[] { Kit.Glyph.Box, Kit.Glyph.Rocket };
+            float width = 6 + labels.Sum(l => Kit.Measure(l, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
+            Kit.RightAlign(width);
+            int view = _page == Page.Hauls ? 1 : 0;
+            // Kit.Segmented reports "stock-view:<label>"; the tutorial's ids for these two are reported below as well.
+            var before = ImGui.GetCursorScreenPos();
+            if (Kit.Segmented("stock-view", ref view, labels, glyphs))
+                _page = view == 1 ? Page.Hauls : Page.Stock;
+            if (TutorialHighlight.On)
+            {
+                float first = Kit.Measure(labels[0], Kit.BodyPx).X + 28 + Kit.BodyPx + 6;
+                ImGui.SetCursorScreenPos(before + new Vector2(3, 3));
+                ImGui.Dummy(new Vector2(first, 24));
+                TutorialHighlight.Item("stock-section:goods");
+                ImGui.SetCursorScreenPos(before + new Vector2(3 + first, 3));
+                ImGui.Dummy(new Vector2(width - first - 6, 24));
+                TutorialHighlight.Item("stock-section:hauls");
+                ImGui.SetCursorScreenPos(before);
+                ImGui.Dummy(new Vector2(width, 30));
             }
         }
 
-        private void SectionButton(bool hauls, string label)
+        private void Crumbs(Place place, Good good)
         {
-            bool on = _hauls == hauls;
-            if (on)
-                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
-            if (ImGui.Button(label + "##stock-section"))
-                _hauls = hauls;
-            if (TutorialHighlight.On)
-                TutorialHighlight.Item(hauls ? "stock-section:hauls" : "stock-section:goods");
-            if (on)
-                ImGui.PopStyleColor();
+            if (Kit.Button("Back##stock-crumb", Kit.Tone.Ghost, Kit.Glyph.ChevronLeft))
+                _page = Page.Stock;
+            Kit.Tip($"Back to {place.Name}'s stock.");
+            ImGui.SameLine(0, 4);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 7);
+            Kit.Small($"/  Stock  /  {place.Name}  /  {good.Name}", Kit.Faint);
+            Kit.Rule(4);
+        }
+
+        private void Headlines(List<Place> places, List<(string SystemId, EntitySnapshot Office, int Count)> offices)
+        {
+            float avail = ImGui.GetContentRegionAvail().X;
+            int columns = avail >= 700 ? 4 : 2;
+            float width = (avail - (columns - 1) * 10) / columns;
+
+            // The fullest colony warehouse store (a ship's full fuel tank is not a problem).
+            var fullest = places.Where(p => p.IsColony).SelectMany(p => p.Cargo.Stores.Where(s => s.MaxVolume > 0).Select(s => (Place: p, Store: s)))
+                .OrderByDescending(x => Fill(x.Store)).FirstOrDefault();
+            if (fullest.Store != null)
+            {
+                double fill = Fill(fullest.Store);
+                if (Kit.StatTile("kpi-store", "Fullest store", $"{fullest.Store.TypeName} {Percent(fill)}",
+                        $"at {fullest.Place.Name} · {Volume(fullest.Store.MaxVolume - fullest.Store.FreeVolume)} of {Volume(fullest.Store.MaxVolume)}",
+                        fill >= 0.95 ? Kit.Danger : fill >= 0.8 ? Kit.Warning : Kit.Success, Kit.Glyph.Box, width, clickable: true))
+                {
+                    _placeId = fullest.Place.Entity.Id;
+                    _page = Page.Stock;
+                }
+                Kit.Tip("The fullest warehouse store of all your colonies. A full store takes nothing more: mines stop, deliveries wait. Click to see it.");
+            }
+            else
+                Kit.StatTile("kpi-store", "Fullest store", "no stores", "no colony of yours has a warehouse", Kit.Faint, Kit.Glyph.Box, width);
+            ImGui.SameLine(0, 10);
+
+            // Goods under a Make or Buy level.
+            var shortGoods = places.Where(p => p.IsColony).SelectMany(p => Goods(p).Where(Below).Select(g => (Place: p, Good: g))).ToList();
+            var firstShort = shortGoods.FirstOrDefault();
+            bool anyTarget = places.Any(p => p.IsColony && p.Cargo.StockRules.Any(r => r.Min != null || r.MarketMin != null));
+            if (Kit.StatTile("kpi-short", "Below target", shortGoods.Count == 0 ? "nothing" : shortGoods.Count == 1 ? "1 good" : $"{shortGoods.Count} goods",
+                    firstShort.Good != null ? $"{firstShort.Good.Name} at {firstShort.Place.Name}: {Units(firstShort.Good.Units)} of {Units(Target(firstShort.Good.Row))}"
+                        : anyTarget ? "every rule's Make and Buy are met" : "no Make or Buy rules yet",
+                    shortGoods.Count > 0 ? Kit.Warning : anyTarget ? Kit.Success : Kit.Faint, Kit.Glyph.Down, width, clickable: shortGoods.Count > 0))
+            {
+                _placeId = firstShort.Place.Entity.Id;
+                _page = Page.Stock;
+                _show = Show.Short;
+            }
+            Kit.Tip("Goods held under their Make or Buy level. Click to see them.");
+            if (columns == 4) ImGui.SameLine(0, 10);
+
+            // Rules that nobody acts on.
+            var colonies = places.Where(p => p.IsColony).ToList();
+            int rules = colonies.Sum(p => p.Cargo.StockRules.Count(r => WarehouseStockUi.HasRule(r.MarketMin, r.IndustryMin, r.IndustryMax, r.MarketMax)));
+            var idle = colonies.Select(p => (Place: p, Why: IdleWhy(p))).FirstOrDefault(x => x.Why != null);
+            if (Kit.StatTile("kpi-rules", "Stock rules", rules == 0 ? "none" : rules == 1 ? "1 rule" : $"{rules} rules",
+                    idle.Why != null ? $"{idle.Place.Name}: {idle.Why}" : rules == 0 ? "click a good to set one" : "every rule has its head",
+                    idle.Why != null ? Kit.Warning : rules > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Gear, width, clickable: idle.Why != null))
+            {
+                _placeId = idle.Place.Entity.Id;
+                _page = Page.Stock;
+            }
+            Kit.Tip("A rule's Make and Recycle are orders to the industry head; Buy and Sell to the market head. Without the head, they do nothing.");
+            ImGui.SameLine(0, 10);
+
+            int relocations = offices.Sum(o => o.Office.GetView<MarketView>()?.Goods.Count(g => g.Relocation) ?? 0);
+            int hauls = offices.Sum(o => o.Count) - relocations;
+            if (Kit.StatTile("kpi-hauls", "Under way", hauls + relocations == 0 ? "nothing" : $"{hauls} {(hauls == 1 ? "haul" : "hauls")}",
+                    relocations > 0 ? $"and {relocations} {(relocations == 1 ? "relocation" : "relocations")} of people" : "no relocations",
+                    hauls + relocations > 0 ? Kit.Teal : Kit.Faint, Kit.Glyph.Rocket, width, clickable: true))
+                _page = Page.Hauls;
+            Kit.Tip("Shipments sealed at market offices you can see, and people moving between colonies. Click for the list.");
+        }
+
+        /// <summary>Why a colony's rules sit idle, in a few words, or null when every bound has its head.</summary>
+        static string? IdleWhy(Place place)
+        {
+            var rules = place.Cargo.StockRules;
+            bool industryRules = rules.Any(r => r.IndustryMin != null || r.IndustryMax != null);
+            bool marketRules = rules.Any(r => r.MarketMin != null || r.MarketMax != null);
+            if (industryRules && !place.Cargo.IndustrySeatFilled && marketRules && !place.Cargo.MarketSeatFilled)
+                return "no industry or market head";
+            if (industryRules && !place.Cargo.IndustrySeatFilled)
+                return "Make rules idle, no industry head";
+            if (marketRules && !place.Cargo.MarketSeatFilled)
+                return "Buy and Sell idle, no market head";
+            return null;
+        }
+
+        // ---- Data ----------------------------------------------------------------------------------------------------
+
+        private static List<Place> Places(IClientGalaxy galaxy)
+        {
+            var list = new List<Place>();
+            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            {
+                var system = galaxy.GetSystem(summary.SystemId);
+                if (system == null) continue;
+                foreach (var e in system.Entities)
+                {
+                    if (e.Relation != OwnerRelation.Owned) continue;
+                    if (e.Kind != BodyKind.Colony && e.Kind != BodyKind.Ship) continue;
+                    if (e.GetView<CargoStorageView>() is not { Stores.Count: > 0 } cargo) continue;
+                    list.Add(new Place(summary.SystemId, summary.Name, e, cargo));
+                }
+            }
+            // Colonies first, then ships; by system, then name.
+            return list.OrderBy(p => !p.IsColony).ThenBy(p => p.SystemName, StringComparer.CurrentCulture)
+                .ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
+        }
+
+        /// <summary>Every good held or ruled at a place, by name.</summary>
+        private static List<Good> Goods(Place place)
+        {
+            var held = new Dictionary<string, (long Units, long Escrow, double Mass, double Volume, CargoItemView Item)>();
+            foreach (var store in place.Cargo.Stores)
+                foreach (var item in store.Items)
+                {
+                    string id = item.CargoId.Length > 0 ? item.CargoId : item.Name;
+                    held[id] = held.TryGetValue(id, out var h)
+                        ? (h.Units + item.Units, h.Escrow + item.UnitsInEscrow, h.Mass + item.MassStoredKg, h.Volume + item.VolumeStored, h.Item)
+                        : (item.Units, item.UnitsInEscrow, item.MassStoredKg, item.VolumeStored, item);
+                }
+            var list = new List<Good>();
+            // At a colony, also every good its market could trade, so a rule can be set on a good not held yet.
+            var tradable = place.IsColony ? place.Entity.GetView<MarketView>()?.Addable : null;
+            foreach (var row in WarehouseStockUi.Rows(place.Cargo, tradable))
+            {
+                if (held.TryGetValue(row.CargoId, out var h))
+                    list.Add(new Good(row.CargoId, row.Name, h.Item.ItemKind ?? "", h.Units, h.Escrow, h.Mass, h.Volume, h.Item, row));
+                else
+                    list.Add(new Good(row.CargoId, row.Name, row.ItemKind, row.Stock, 0, row.Stock * (double)row.MassPerUnitKg, 0, null, row));
+            }
+            return list;
         }
 
         /// <summary>Every market office with relocations or hauls the faction can see: yours first, then other factions' that grant you trade.</summary>
@@ -147,380 +328,87 @@ namespace Pulsar4X.Client
             return list.OrderBy(o => o.Item2.Relation != OwnerRelation.Owned).ToList();
         }
 
-        private void DisplayHauls(List<(string SystemId, EntitySnapshot Office, int Count)> offices)
-        {
-            if (offices.Count == 0)
-            {
-                ImGui.TextDisabled("No relocations or hauls at any office you can see.");
-                return;
-            }
-            if (!ImGui.BeginChild("##hauls", new Vector2(0, 0)))
-            {
-                ImGui.EndChild();
-                return;
-            }
-            foreach (var (systemId, office, count) in offices)
-            {
-                string name = office.GetView<NameView>()?.Name ?? "?";
-                string owner = office.Relation == OwnerRelation.Owned ? "" : " (another faction's office)";
-                if (!ImGui.CollapsingHeader($"{name}{owner}  ({count})###hauls-{office.Id}", ImGuiTreeNodeFlags.DefaultOpen))
-                    continue;
-                ImGui.PushID(office.Id);
-                ShippingDisplay.Display(office, office.GetView<MarketView>(), office.GetView<IntelBookView>(),
-                    _uiState.GameClient?.Galaxy?.GetSystem(systemId), _uiState);
-                ImGui.PopID();
-            }
-            ImGui.EndChild();
-        }
+        // ---- Words and numbers ---------------------------------------------------------------------------------------
 
-        private static List<Location> Locations(IClientGalaxy galaxy)
+        static double Fill(CargoTypeStoreView store) => store.MaxVolume <= 0 ? 0 : Math.Clamp((store.MaxVolume - store.FreeVolume) / store.MaxVolume, 0, 1);
+
+        static string Percent(double fraction) => (fraction * 100).ToString(fraction > 0 && fraction < 0.01 ? "0.#" : "0", CultureInfo.InvariantCulture) + "%";
+
+        static string Units(long units) => units.ToString("N0", CultureInfo.CurrentCulture);
+
+        static string Mass(double kg) => kg <= 0 ? "0 kg" : Stringify.Mass(kg, "0.#");
+
+        static string Volume(double m3) => Stringify.VolumeLtr(m3, "0.#");
+
+        /// <summary>The higher of Make and Buy: what the colony means to hold at least.</summary>
+        static long Target(WarehouseStockRow row) => Math.Max(row.Min ?? 0, row.MarketMin ?? 0);
+
+        static bool Below(Good good) => (good.Row.Min is { } make && good.Units < make) || (good.Row.MarketMin is { } buy && good.Units < buy);
+
+        /// <summary>
+        /// What a colony's rule is doing about a good now, in a word or two, its colour, and the sentence behind it. Grey
+        /// when nothing needs doing; a colour only with words that say what is off.
+        /// </summary>
+        static (string Word, Vector4 Colour, string Why) State(Place place, Good good)
         {
-            var list = new List<Location>();
-            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            var row = good.Row;
+            if (!place.IsColony || !row.HasRule)
+                return ("", Kit.Faint, "");
+            bool industry = place.Cargo.IndustrySeatFilled, market = place.Cargo.MarketSeatFilled;
+            long units = good.Units;
+
+            if (row.Min is { } make && units < make)
             {
-                var system = galaxy.GetSystem(summary.SystemId);
-                if (system == null) continue;
-                foreach (var e in system.Entities)
+                long gap = make - units;
+                if (!industry)
+                    return ("Short · no industry head", Kit.Warning, $"{Units(gap)} under Make. Nobody runs industry here, so nothing is queued.");
+                if (row.Queued > 0)
+                    return ("Making", Kit.Accent, $"{Units(gap)} under Make; {Units(row.Queued)} queued in Production.");
+                return ("Short", Kit.Warning, $"{Units(gap)} under Make and nothing queued yet: the industry head queues it at the next pass, if a line here makes it.");
+            }
+            if (row.MarketMin is { } buy && units < buy)
+            {
+                long gap = buy - units;
+                return row.ListingState switch
                 {
-                    if (e.Relation != OwnerRelation.Owned) continue;
-                    if (e.Kind != BodyKind.Colony && e.Kind != BodyKind.Ship) continue;
-                    if (e.GetView<CargoStorageView>() is not { Stores.Count: > 0 } cargo) continue;
-                    list.Add(new Location(summary.SystemId, summary.Name, e, cargo));
-                }
+                    StockListingState.Listed => ("Buying", Kit.Accent, $"{Units(gap)} under Buy; the market head bids for it."),
+                    StockListingState.NoSlot => ("Short · no market slot", Kit.Warning, $"{Units(gap)} under Buy, but every market slot is taken by goods ranked higher."),
+                    _ when !market => ("Short · no market head", Kit.Warning, $"{Units(gap)} under Buy. Nobody runs the market here, so nothing is bought."),
+                    _ => ("Short", Kit.Warning, $"{Units(gap)} under Buy; the market lists it at its next pass."),
+                };
             }
-            list.Sort((a, b) =>
+            if (row.Max is { } sell && units > sell)
             {
-                int bySystem = string.Compare(a.SystemName, b.SystemName, StringComparison.CurrentCulture);
-                if (bySystem != 0) return bySystem;
-                int byKind = (!a.IsColony).CompareTo(!b.IsColony);
-                return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture);
-            });
-            return list;
-        }
-
-        private static List<Row> Rows(Location location)
-        {
-            var byId = new Dictionary<string, Row>();
-            foreach (var store in location.Cargo.Stores)
-            {
-                foreach (var item in store.Items)
+                long over = units - sell;
+                return row.ListingState switch
                 {
-                    string id = item.DesignId.Length > 0 ? item.DesignId : item.Name;
-                    byId[id] = byId.TryGetValue(id, out var row)
-                        ? row with { Units = row.Units + item.Units, MassKg = row.MassKg + item.MassStoredKg, Volume = row.Volume + item.VolumeStored }
-                        : new Row(id, item.Name, item.Units, item.MassStoredKg, item.VolumeStored, item, null);
-                }
+                    StockListingState.Listed => ("Selling", Kit.Success, $"{Units(over)} over Sell; listed on the market."),
+                    StockListingState.NoSlot => ("Over · no market slot", Kit.Warning, $"{Units(over)} over Sell, but every market slot is taken by goods ranked higher."),
+                    _ when !market => ("Over · no market head", Kit.Warning, $"{Units(over)} over Sell. Nobody runs the market here, so nothing is sold."),
+                    _ => ("Over", Kit.Muted, $"{Units(over)} over Sell; the market lists it at its next pass."),
+                };
             }
-            foreach (var rule in location.Cargo.StockRules)
-            {
-                var match = byId.Values.FirstOrDefault(r => r.CargoId == rule.CargoId || r.Name == rule.Name);
-                if (match != null)
-                    byId[match.CargoId] = match with { Rule = rule };
-                else
-                    byId[rule.CargoId] = new Row(rule.CargoId, rule.Name, rule.Stock, rule.Stock * rule.MassPerUnitKg, rule.Stock * rule.VolumePerUnit, null, rule);
-            }
-            return byId.Values.OrderBy(r => r.Name, StringComparer.CurrentCulture).ToList();
-        }
-
-        private bool Shows(Location location, Row row, string filter)
-        {
-            if (_rulesOnly && row.Rule == null) return false;
-            if (_belowOnly && !Below(row)) return false;
-            return filter.Length == 0 || Matches(row.Name, filter) || Matches(location.Name, filter);
-        }
-
-        private static bool Below(Row row)
-            => row.Rule is { } rule && ((rule.Min is { } make && row.Units < make) || (rule.MarketMin is { } buy && row.Units < buy));
-
-        private static bool Matches(string text, string filter) => text.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
-
-        // ---- Table -----------------------------------------------------------------------------------
-
-        private void DisplayTable(List<Location> locations)
-        {
-            bool wide = ImGui.GetContentRegionAvail().X >= 700f;
-            int columns = wide ? 6 : 4;
-            var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY
-                | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
-            if (!ImGui.BeginTable("##stock", columns, flags))
-                return;
-            ImGui.TableSetupScrollFreeze(0, 1);
-            ImGui.TableSetupColumn("Good", ImGuiTableColumnFlags.NoHide, 0.3f);
-            ImGui.TableSetupColumn("Held", ImGuiTableColumnFlags.None, 0.12f);
-            ImGui.TableSetupColumn("Rule", ImGuiTableColumnFlags.None, 0.34f);
-            if (wide)
-            {
-                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.1f);
-                ImGui.TableSetupColumn("Volume", ImGuiTableColumnFlags.None, 0.1f);
-            }
-            ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 58f);
-            ImGui.TableHeadersRow();
-
-            string filter = _filter.Trim();
-            bool narrowed = filter.Length > 0 || _rulesOnly || _belowOnly;
-            bool manySystems = locations.Select(l => l.SystemId).Distinct().Count() > 1;
-            bool group = locations.Count > 1;
-            string? openSystem = null;
-            bool systemOpen = true;
-
-            foreach (var location in locations)
-            {
-                var rows = Rows(location).Where(r => Shows(location, r, filter)).ToList();
-                if (rows.Count == 0 && narrowed)
-                    continue;
-
-                if (manySystems && location.SystemId != openSystem)
-                {
-                    if (openSystem != null && systemOpen)
-                        ImGui.TreePop();
-                    openSystem = location.SystemId;
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.SetNextItemOpen(true, ImGuiCond.Once);
-                    systemOpen = ImGui.TreeNodeEx($"{location.SystemName}###stock-sys-{location.SystemId}", ImGuiTreeNodeFlags.SpanAllColumns);
-                }
-                if (!systemOpen)
-                    continue;
-
-                bool open = true;
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                var nodeFlags = ImGuiTreeNodeFlags.SpanAllColumns | ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick;
-                if (_entityId == location.Entity.Id && _cargoId == null)
-                    nodeFlags |= ImGuiTreeNodeFlags.Selected;
-                if (narrowed)
-                    ImGui.SetNextItemOpen(true);
-                else
-                    ImGui.SetNextItemOpen(!group || locations.Count <= 6 ? location.IsColony : false, ImGuiCond.Once);
-                open = ImGui.TreeNodeEx($"{location.Name}###stock-loc-{location.Entity.Id}", nodeFlags);
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("stock-location", location.Entity.Id);
-                if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
-                {
-                    _entityId = location.Entity.Id;
-                    _cargoId = null;
-                    WarehouseTabDisplay.Search("");
-                }
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
-                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], StoreFill(location.Cargo));
-                if (wide)
-                {
-                    ImGui.TableNextColumn();
-                    ImGui.TableNextColumn();
-                }
-                ImGui.TableNextColumn();
-
-                if (!open)
-                    continue;
-                foreach (var row in rows)
-                    ItemRow(location, row, wide);
-                ImGui.TreePop();
-            }
-            if (manySystems && openSystem != null && systemOpen)
-                ImGui.TreePop();
-            ImGui.EndTable();
-        }
-
-        private static string StoreFill(CargoStorageView cargo)
-            => string.Join(" · ", cargo.Stores.Where(s => s.MaxVolume > 0)
-                .Select(s => $"{s.TypeName} {(s.MaxVolume - s.FreeVolume) / s.MaxVolume * 100:0}%"));
-
-        private void ItemRow(Location location, Row row, bool wide)
-        {
-            int entityId = location.Entity.Id;
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.SpanAvailWidth;
-            if (_entityId == entityId && _cargoId == row.CargoId)
-                flags |= ImGuiTreeNodeFlags.Selected;
-            ImGui.TreeNodeEx($"{row.Name}###stock-{entityId}-{row.CargoId}", flags);
-            if (ImGui.IsItemClicked())
-            {
-                _entityId = entityId;
-                _cargoId = row.CargoId;
-                WarehouseTabDisplay.Search(row.Name);
-            }
-            if (ImGui.IsItemHovered() && row.Item is { Description.Length: > 0 } described)
-                ImGui.SetTooltip(described.Description);
-
-            ImGui.TableNextColumn();
-            string held = Stringify.Quantity(row.Units);
-            if (Below(row))
-                Finances.ColouredText(Styles.BadColor, held);
-            else
-                ImGui.TextUnformatted(held);
-            if (row.Item is { UnitsInEscrow: > 0 } escrow && ImGui.IsItemHovered())
-                ImGui.SetTooltip($"{escrow.UnitsInEscrow:N0} in escrow");
-
-            ImGui.TableNextColumn();
-            if (location.IsColony)
-                RuleCell(entityId, row);
-            else if (row.Rule is { } rule)
-                Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], RuleText(rule));
-
-            if (wide)
-            {
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(Stringify.Mass(row.MassKg));
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(row.Volume.ToString("N1"));
-            }
-
-            ImGui.TableNextColumn();
-            if (location.IsColony && row.Item is { ShowInstall: true } item)
-            {
-                if (!item.CanInstall)
-                    ImGui.BeginDisabled();
-                if (ImGui.SmallButton($"Install##{entityId}-{item.Id}"))
-                    _uiState.GameClient?.SubmitCommandAsync(new InstallComponentCommand(entityId, item.Id));
-                if (!item.CanInstall)
-                    ImGui.EndDisabled();
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(item.CanInstall
-                        ? $"Queue a mount ({item.MountCost:N0} installation points)."
-                        : "No colony in transfer range.");
-            }
+            if (row.IndustryMax is { } recycle && units > recycle)
+                return industry
+                    ? ("Recycling", Kit.Teal, $"{Units(units - recycle)} over Recycle; the industry head breaks it down.")
+                    : ("Over · no industry head", Kit.Warning, $"{Units(units - recycle)} over Recycle. Nobody runs industry here, so nothing is recycled.");
+            return ("On target", Kit.Faint, "Held between the rule's bounds: nothing to do.");
         }
 
         /// <summary>"make 50 · buy 20 · sell above 100 · recycle above 5", leaving out what is unset.</summary>
-        // The rule being edited in the cell's popup: make, buy below, sell above, recycle above, as typed (empty is unset).
-        readonly string[] _ruleEdit = { "", "", "", "" };
-        string? _ruleRefusal;
-
-        /// <summary>The Rule cell of a colony's good: the rule as numbers, a click opens an editor for its four bounds.</summary>
-        private void RuleCell(int colonyId, Row row)
-        {
-            string text = row.Rule is { } rule ? RuleText(rule) : "";
-            string shown = text.Length > 0 ? text : "set...";
-            ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
-            bool clicked = ImGui.Selectable($"{shown}##rule-{colonyId}-{row.CargoId}");
-            ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Click to edit the stock rule. The sliders beside the table edit the same rule.");
-            string popup = $"##rule-edit-{colonyId}-{row.CargoId}";
-            if (clicked)
-            {
-                _ruleEdit[0] = row.Rule?.IndustryMin?.ToString() ?? "";
-                _ruleEdit[1] = row.Rule?.MarketMin?.ToString() ?? "";
-                _ruleEdit[2] = row.Rule?.MarketMax?.ToString() ?? "";
-                _ruleEdit[3] = row.Rule?.IndustryMax?.ToString() ?? "";
-                _ruleRefusal = null;
-                ImGui.OpenPopup(popup);
-            }
-            if (!ImGui.BeginPopup(popup))
-                return;
-
-            bool recyclable = row.Rule?.IsRecyclable ?? row.Item is { DesignId.Length: > 0 };
-            ImGui.TextUnformatted(row.Name + ": stock rule");
-            ImGui.TextDisabled("Leave a box empty for no bound.");
-            RuleField("Make up to", 0, "Industry produces toward this (needs an industry head)");
-            RuleField("Buy below", 1, "The market buys while stock is under this (needs a market head)");
-            RuleField("Sell above", 2, "The market sells what is over this (needs a market head)");
-            if (recyclable)
-                RuleField("Recycle above", 3, "Industry recycles what is over this (needs an industry head)");
-
-            if (ImGui.Button("Save"))
-            {
-                long?[] values = new long?[4];
-                _ruleRefusal = null;
-                for (int i = 0; i < 4; i++)
-                {
-                    string typed = _ruleEdit[i].Trim();
-                    if (typed.Length == 0) continue;
-                    if (!long.TryParse(typed, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands,
-                            System.Globalization.CultureInfo.CurrentCulture, out long value) || value < 0)
-                    {
-                        _ruleRefusal = $"\"{typed}\" is not a whole number of units.";
-                        break;
-                    }
-                    values[i] = value;
-                }
-                if (_ruleRefusal == null && values[1] > values[2])
-                    _ruleRefusal = "Buy below cannot be over Sell above.";
-                if (_ruleRefusal == null && recyclable && values[0] > values[3])
-                    _ruleRefusal = "Make up to cannot be over Recycle above.";
-                if (_ruleRefusal == null)
-                {
-                    var bounds = new WarehouseBounds(MarketMin: values[1], IndustryMin: values[0], IndustryMax: recyclable ? values[3] : null, MarketMax: values[2]);
-                    _uiState.GameClient?.SubmitCommandAsync(WarehouseRangeUi.Command(colonyId, row.CargoId, bounds));
-                    ImGui.CloseCurrentPopup();
-                }
-            }
-            ImGui.SameLine();
-            if (row.Rule != null && ImGui.Button("Clear"))
-            {
-                _uiState.GameClient?.SubmitCommandAsync(new ClearStockRuleCommand(colonyId, row.CargoId));
-                ImGui.CloseCurrentPopup();
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("Cancel"))
-                ImGui.CloseCurrentPopup();
-            if (_ruleRefusal != null)
-                Finances.ColouredText(Styles.BadColor, _ruleRefusal);
-            ImGui.EndPopup();
-        }
-
-        private void RuleField(string label, int index, string tip)
-        {
-            ImGui.SetNextItemWidth(120f);
-            ImGui.InputText(label + "##rule-field-" + index, ref _ruleEdit[index], 20, ImGuiInputTextFlags.CharsDecimal);
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
-        }
-
         internal static string RuleText(StockRuleView rule)
+            => RuleText(rule.Min, rule.MarketMin, rule.Max, rule.IndustryMax);
+
+        static string RuleText(WarehouseStockRow row) => RuleText(row.Min, row.MarketMin, row.Max, row.IndustryMax);
+
+        static string RuleText(long? make, long? buy, long? sell, long? recycle)
         {
             var parts = new List<string>();
-            if (rule.Min is { } make) parts.Add($"make {make:N0}");
-            if (rule.MarketMin is { } buy) parts.Add($"buy {buy:N0}");
-            if (rule.Max is { } sell) parts.Add($"sell above {sell:N0}");
-            if (rule.IndustryMax is { } recycle) parts.Add($"recycle above {recycle:N0}");
+            if (make is { } m) parts.Add($"make {m:N0}");
+            if (buy is { } b) parts.Add($"buy {b:N0}");
+            if (sell is { } s) parts.Add($"sell above {s:N0}");
+            if (recycle is { } r) parts.Add($"recycle above {r:N0}");
             return string.Join(" · ", parts);
-        }
-
-        // ---- Detail ----------------------------------------------------------------------------------
-
-        private void DisplayDetail(Location location, IClientGalaxy galaxy)
-        {
-            int entityId = location.Entity.Id;
-            DisplayHelpers.Header(_cargoId != null ? $"{location.Name}: {Rows(location).FirstOrDefault(r => r.CargoId == _cargoId)?.Name}" : location.Name);
-
-            if (location.IsColony && location.Entity.GetView<MarketView>() is { } && _cargoId != null)
-            {
-                if (ImGui.SmallButton("Market listing for this good"))
-                    MarketPanel.GetInstance().Open(entityId, _cargoId);
-                ImGui.Spacing();
-            }
-
-            if (location.IsColony && _cargoId == null)
-            {
-                if (ImGui.SmallButton("Transfer cargo..."))
-                {
-                    CreateTransferWindow.GetInstance().SetLeft(entityId, location.SystemId);
-                    CreateTransferWindow.GetInstance().SetActive(true);
-                }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Move goods between this colony and a ship or colony in the same system");
-                ImGui.Spacing();
-            }
-
-            if (location.IsColony)
-            {
-                var industries = new List<IndustryView?>();
-                foreach (var summary in galaxy.KnownSystems)
-                    foreach (var entity in galaxy.GetSystem(summary.SystemId)?.Entities ?? Enumerable.Empty<EntitySnapshot>())
-                        industries.Add(entity.GetView<IndustryView>());
-                WarehouseTabDisplay.Display(entityId, location.Cargo, location.Entity.GetView<MarketView>()?.Addable, industries, _uiState, ref _warehouseRefusal);
-                if (_cargoId == null && location.Entity.GetView<InstallationsView>() is { } installations
-                    && ImGui.CollapsingHeader("Installations"))
-                    installations.Display(entityId, _uiState);
-            }
-            else
-            {
-                ImGui.TextDisabled("A ship's hold. Load and unload it with the fleet window's orders.");
-                location.Cargo.Display(entityId, _uiState, readOnly: true);
-            }
         }
     }
 }

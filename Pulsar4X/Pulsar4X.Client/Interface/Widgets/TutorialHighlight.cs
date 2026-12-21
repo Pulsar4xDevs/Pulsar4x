@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -78,6 +79,9 @@ public static class TutorialHighlight
 
     /// <summary>True when the running step has targets; buttons skip building their ids otherwise.</summary>
     public static bool On => _levels.Count > 0;
+
+    /// <summary>True when <paramref name="id"/> is on the running step's path: a list that hides rows can show this one.</summary>
+    public static bool Targets(string id) => _levels.Any(level => Array.IndexOf(level, id) >= 0);
 
     /// <summary>A final target was clicked since this step's targets were set.</summary>
     public static bool FinalClicked { get; private set; }

@@ -52,6 +52,9 @@ public static class MarketSeatDisplay
         DrawSeatButtons(colonyId, view.MarketHeadId, galaxy, uiState, ref refusal);
     }
 
+    /// <summary>Opens the shared assignment chooser for the colony's market seat (drawn by <see cref="DrawChooser"/>).</summary>
+    public static void OpenChooser(int colonyId) => _chooserColonyId = colonyId;
+
     public static void DrawChooser(
         IClientGalaxy galaxy,
         GlobalUIState uiState,

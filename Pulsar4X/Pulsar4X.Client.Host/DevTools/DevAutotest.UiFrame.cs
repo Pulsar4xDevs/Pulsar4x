@@ -244,10 +244,81 @@ namespace Pulsar4X.Client
             }
 
             FleetWindow.GetInstance().SetActive(false);
+            // Two rules so the table has states to show: iron to make past what is held, water to buy and sell.
+            if (colony != null)
+            {
+                _state.GameClient!.SubmitCommandAsync(WarehouseRangeUi.Command(colony.Id, "iron", new WarehouseBounds(null, 600_000, null, null)));
+                _state.GameClient!.SubmitCommandAsync(WarehouseRangeUi.Command(colony.Id, "water", new WarehouseBounds(30_000, null, null, 50_000)));
+            }
             StockPanel.GetInstance().Open(colony?.Id);
-            yield return 30;
+            yield return 60;
             Shot("13-stock");
             yield return 3;
+            DockLayout.Wide = true;
+            yield return 30;
+            Shot("13b-stock-wide");
+            yield return 3;
+            DockLayout.Wide = false;
+            if (colony?.GetView<Pulsar4X.Api.CargoStorageView>() is { } colonyCargo)
+            {
+                // One good's page: iron when it is held, else the first good with a rule, else the first held.
+                var items = colonyCargo.Stores.SelectMany(st => st.Items).ToList();
+                string? cargoId = items.FirstOrDefault(i => i.CargoId == "iron")?.CargoId
+                    ?? colonyCargo.StockRules.FirstOrDefault()?.CargoId ?? items.FirstOrDefault()?.CargoId;
+                if (cargoId != null)
+                {
+                    StockPanel.GetInstance().OpenGood(colony.Id, cargoId);
+                    yield return 30;
+                    Shot("13c-stock-good");
+                    yield return 3;
+                    // Drag the Make tag left (no heads are seated in Early Tech) and check the rule changed.
+                    string RuleNow() => colony.Id is var cid && galaxy!.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)?.GetEntity(cid))
+                        .FirstOrDefault(e => e != null)?.GetView<Pulsar4X.Api.CargoStorageView>()?.StockRules
+                        .FirstOrDefault(r => r.CargoId == cargoId) is { } rule ? StockPanel.RuleText(rule) : "no rule";
+                    Log($"Slider drag: {cargoId} rule before: {RuleNow()}");
+                    yield return 5;
+                    if (Interface.Widgets.WarehouseRangeSlider.MakeTagCentres.TryGetValue(cargoId, out var at))
+                    {
+                        var io = ImGuiNET.ImGui.GetIO();
+                        io.AddMousePosEvent(at.X, at.Y);
+                        yield return 2;
+                        io.AddMouseButtonEvent(0, true);
+                        yield return 2;
+                        for (int step = 1; step <= 10; step++)
+                        {
+                            io.AddMousePosEvent(at.X - step * 20, at.Y);
+                            yield return 1;
+                        }
+                        io.AddMouseButtonEvent(0, false);
+                        yield return 40;
+                        Log($"Slider drag: {cargoId} rule after: {RuleNow()}");
+                        Shot("13f-stock-good-dragged");
+                        yield return 3;
+                    }
+                    else
+                        Log("Slider drag: no Make tag drawn");
+                }
+            }
+            StockPanel.GetInstance().OpenHauls();
+            yield return 30;
+            Shot("13d-stock-hauls");
+            yield return 3;
+            var cargoShip = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null).SelectMany(x => x!.Entities)
+                .FirstOrDefault(e => e.Relation == Pulsar4X.Api.OwnerRelation.Owned && e.Kind == Pulsar4X.Api.BodyKind.Ship
+                    && e.GetView<Pulsar4X.Api.CargoStorageView>() is { Stores.Count: > 0 });
+            if (cargoShip != null)
+            {
+                StockPanel.GetInstance().Open(cargoShip.Id);
+                yield return 30;
+                Shot("13e-stock-ship");
+                yield return 3;
+            }
+            if (colony != null)
+            {
+                _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.ClearStockRuleCommand(colony.Id, "iron"));
+                _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.ClearStockRuleCommand(colony.Id, "water"));
+            }
+            StockPanel.GetInstance().Open(colony?.Id);
             MarketPanel.GetInstance().Open(colony?.Id);
             yield return 30;
             Shot("14-market");

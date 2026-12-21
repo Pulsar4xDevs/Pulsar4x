@@ -145,6 +145,29 @@ public static class WarehouseTabDisplay
         DrawRefusal(refusal);
     }
 
+    /// <summary>
+    /// One good's slider and its Clear buttons, without the name line: for the Stock panel's page on one good, which says
+    /// the name, stock and listing itself. All four handles are live whether or not their heads are seated.
+    /// </summary>
+    internal static void DrawOne(int colonyId, CargoStorageView storage, WarehouseStockRow row, GlobalUIState uiState, ref string? refusal)
+    {
+        TakePendingRefusal(ref refusal);
+        if (_badgeColonyId != colonyId)
+        {
+            _playerEdited.Clear();
+            _axes.Clear();
+            _edits.Clear();
+            _badgeColonyId = colonyId;
+        }
+        // Every handle drags here, seated head or not: the engine keeps a bound without its head, and the page says in
+        // words which bounds sit idle until one is seated. (The old tab hid them, which read as a slider that did nothing.)
+        DrawRow(colonyId, row, showMin: true, showMax: true, storage.IndustrySeatFilled, uiState, ref refusal, header: false);
+        DrawRefusal(refusal);
+    }
+
+    /// <summary>The rule was set by the administrator and the player has not edited it this session.</summary>
+    internal static bool AdminBadge(WarehouseStockRow row) => WarehouseStockUi.ShowAdminBadge(row.AdminSet, _playerEdited.Contains(row.CargoId));
+
     static void DrawRow(
         int colonyId,
         WarehouseStockRow row,
@@ -152,9 +175,22 @@ public static class WarehouseTabDisplay
         bool showMax,
         bool industrySeatFilled,
         GlobalUIState uiState,
-        ref string? refusal)
+        ref string? refusal,
+        bool header = true)
     {
         ImGui.PushID(row.CargoId);
+        if (header)
+            DrawRowHeader(row, industrySeatFilled);
+        else if (!row.AdminSet)
+            _playerEdited.Remove(row.CargoId);
+        DrawRowSlider(colonyId, row, showMin, showMax, uiState, ref refusal);
+        ImGui.PopID();
+        if (header)
+            ImGui.Separator();
+    }
+
+    static void DrawRowHeader(WarehouseStockRow row, bool industrySeatFilled)
+    {
         ImGui.TextUnformatted(row.Name);
         ImGui.SameLine();
         ImGui.TextUnformatted(WarehouseStockUi.StockQueuedText(row.Stock, row.Queued));
@@ -180,7 +216,10 @@ public static class WarehouseTabDisplay
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("This stock rule was set by the administrator. Editing it makes it a player rule.");
         }
+    }
 
+    static void DrawRowSlider(int colonyId, WarehouseStockRow row, bool showMin, bool showMax, GlobalUIState uiState, ref string? refusal)
+    {
         var state = WarehouseRangeUi.Layout(
             row.MarketMin, row.Min, row.IndustryMax, row.Max,
             row.Stock, row.Queued, showMin, showMax,
@@ -258,9 +297,6 @@ public static class WarehouseTabDisplay
             Submit(uiState, WarehouseRangeUi.Command(colonyId, row.CargoId, bounds));
             TakePendingRefusal(ref refusal);
         }
-
-        ImGui.PopID();
-        ImGui.Separator();
     }
 
     static void DrawFill(CargoStorageView storage, IReadOnlyList<WarehouseStockRow> rows)
