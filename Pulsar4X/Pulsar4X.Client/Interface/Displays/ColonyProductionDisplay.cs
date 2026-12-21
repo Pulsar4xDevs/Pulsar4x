@@ -275,8 +275,37 @@ namespace Pulsar4X.Client
                 }
 
                 LaunchPads(industry.Pads);
+                SpaceportFuel(entityId, industry.SpaceportFuel, uiState);
             }
             ImGui.EndChild();
+        }
+
+        /// <summary>
+        /// ADA-352: the Spaceport's launch fuel picker, and what it burns per tonne of cargo to and from low orbit.
+        /// </summary>
+        private static void SpaceportFuel(int colonyId, SpaceportFuelView? fuel, GlobalUIState uiState)
+        {
+            if (fuel == null || !ImGui.CollapsingHeader("Spaceport launch fuel", ImGuiTreeNodeFlags.DefaultOpen))
+                return;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.BeginCombo("Launch fuel##spaceportFuel", fuel.FuelName))
+            {
+                foreach (var option in fuel.Options)
+                {
+                    string label = option.Name + "  (" + option.ExhaustVelocity_mps.ToString("N0") + " m/s, "
+                                   + (option.UpKgPerKg * 1000).ToString("N0") + " kg/t up)";
+                    if (ImGui.Selectable(label, option.FuelId == fuel.FuelId) && option.FuelId != fuel.FuelId)
+                        uiState.GameClient?.SubmitCommandAsync(new SetSpaceportFuelCommand(colonyId, option.FuelId));
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The propellant the Spaceport burns to lift cargo and ships to orbit, and to land cargo. "
+                                 + "A higher exhaust velocity burns less per tonne (the rocket equation).");
+            ImGui.Text("Up to low orbit: " + fuel.UpDv_mps.ToString("N0") + " m/s, " + (fuel.UpKgPerKg * 1000).ToString("N0") + " kg " + fuel.FuelName + " per t of cargo");
+            ImGui.Text("Down from low orbit: " + fuel.DownDv_mps.ToString("N0") + " m/s, " + (fuel.DownKgPerKg * 1000).ToString("N0") + " kg per t"
+                       + (fuel.Aerobraking ? " (aerobraking)" : " (powered landing)"));
+            ImGui.Text("On hand: " + (fuel.Available_kg / 1000).ToString("N0") + " t " + fuel.FuelName);
         }
 
         /// <summary>

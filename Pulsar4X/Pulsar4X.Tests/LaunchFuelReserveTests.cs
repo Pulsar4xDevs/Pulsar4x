@@ -103,11 +103,11 @@ public class LaunchFuelReserveTests
         return (game, player, sol, planet, earth);
     }
 
-    static double HermesCost(Entity player, Entity planet, Entity earth)
+    static double HermesCost(Entity player, Entity planet, Entity earth, string fuelId)
     {
         var hermes = earth.GetDataBlob<LaunchComplexDB>().LaunchQueue.Single(e => e.ShipName == "ISS Hermes");
         var design = player.GetDataBlob<FactionInfoDB>().ShipDesigns[hermes.DesignId];
-        return OrbitMath.FuelCostToOrbit(planet, design.MassPerUnit, OrbitMath.LowOrbitRadius(planet));
+        return SpaceportFuel.ShipLaunchFuel_kg(earth, planet, design.MassPerUnit, 0, fuelId);
     }
 
     static void SetStock(Entity colony, ICargoable item, double kg)
@@ -147,7 +147,7 @@ public class LaunchFuelReserveTests
             each.LaunchFuelId = "methalox";
         var pad = pads[0];
         Assert.That(pad.LaunchFuel, Is.EqualTo("methalox"));
-        double cost = HermesCost(player, planet, earth);
+        double cost = HermesCost(player, planet, earth, "methalox");
         Assert.That(cost, Is.GreaterThan(2000));
 
         // The runway plus 1000 kg: plenty of methalox in the store, but only 1000 kg a launch may take.
@@ -185,7 +185,7 @@ public class LaunchFuelReserveTests
         // No RP-1. Fissile: the runway plus more than the whole launch cost, so a launch that fell
         // back to any fuel in the store could go.
         long reserve = ColonyPowerProcessor.FuelReserveUnits(earth, Fissile);
-        double cost = HermesCost(player, planet, earth);
+        double cost = HermesCost(player, planet, earth, "rp-1");
         SetStock(earth, rp1, 0);
         SetStock(earth, fissile, reserve + Math.Ceiling(cost) + 1000);
         long fissileBefore = Stock(earth, fissile);

@@ -3227,11 +3227,40 @@ namespace Pulsar4X.Engine.Api
                 RecycleItems = owner ? RecycleItemCandidates(entity, factionInfo) : Array.Empty<RecycleCandidateView>(),
                 QueuedOutput = owner ? IndustryTools.QueuedSupply(entity, factionInfo) : new Dictionary<string, long>(),
                 Pads = pads,
+                SpaceportFuel = owner ? SpaceportFuelOf(entity) : null,
                 IndustryHeadId = headId,
                 IndustryHeadName = headName,
                 IndustryHeadPortraitSeed = headPortrait.seed,
                 IndustryHeadPortraitRole = headPortrait.role,
                 IndustryHeadPortraitSpecies = headPortrait.species,
+            };
+        }
+
+        /// <summary>ADA-352: the colony Spaceport's launch fuel and what it burns to and from low orbit; null with no Spaceport on the ground.</summary>
+        static SpaceportFuelView? SpaceportFuelOf(Entity colony)
+        {
+            if (Pulsar4X.Storage.SurfaceLaunch.SurfaceBodyOf(colony) is not { } body
+                || !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null)
+                return null;
+            var (up, down) = Pulsar4X.Storage.SpaceportFuel.LowOrbitDv_mps(body);
+            var options = new List<SpaceportFuelOption>();
+            foreach (var id in LaunchComplexAtb.AllowedLaunchFuels)
+            {
+                double optionVe = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, id);
+                options.Add(new SpaceportFuelOption(id, LaunchComplexProcessor.FuelName(colony, id), optionVe,
+                    Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, optionVe)));
+            }
+            string fuel = Pulsar4X.Storage.SpaceportFuel.FuelIdOf(colony);
+            double ve = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, fuel);
+            return new SpaceportFuelView(fuel, LaunchComplexProcessor.FuelName(colony, fuel), options)
+            {
+                ExhaustVelocity_mps = ve,
+                UpDv_mps = up,
+                DownDv_mps = down,
+                UpKgPerKg = Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, ve),
+                DownKgPerKg = Pulsar4X.Storage.SpaceportFuel.FuelPerKg(down, ve),
+                Aerobraking = Pulsar4X.Storage.SurfaceLaunch.HasAtmosphere(body),
+                Available_kg = Pulsar4X.Storage.SpaceportFuel.Available_kg(colony, fuel),
             };
         }
 

@@ -178,7 +178,8 @@ namespace Pulsar4X.Ships
                 ? pad.TargetOrbitRadius
                 : OrbitMath.LowOrbitRadius(planet);
 
-            double fuelCost = OrbitMath.FuelCostToOrbit(planet, shipDesign.MassPerUnit, targetRadius);
+            // ADA-352: the climb and the Hohmann up, at the pad's launch fuel's exhaust velocity (SpaceportFuel).
+            double fuelCost = SpaceportFuel.ShipLaunchFuel_kg(colonyEntity, planet, shipDesign.MassPerUnit, targetRadius, pad.LaunchFuel);
 
             if (!TryDeductFuel(colonyEntity, pad.LaunchFuel, fuelCost))
                 return false;
@@ -229,7 +230,7 @@ namespace Pulsar4X.Ships
         /// The launch fuel in the colony's fuel store and the mass a launch may burn: all of it for a
         /// plain propellant, only what is above the runway reserve for a power plant fuel.
         /// </summary>
-        static (ICargoable? Fuel, double Mass) LaunchFuelAvailable(Entity colony, CargoStorageDB storage, string fuelId)
+        internal static (ICargoable? Fuel, double Mass) LaunchFuelAvailable(Entity colony, CargoStorageDB storage, string fuelId)
         {
             if (!storage.TypeStores.TryGetValue(CoreIds.FuelStorage, out var fuelStore))
                 return (null, 0);
@@ -295,7 +296,7 @@ namespace Pulsar4X.Ships
                 return false;
             if (!factionInfo.IndustryDesigns.TryGetValue(hull.DesignId, out var designInfo) || designInfo is not ShipDesign shipDesign)
                 return false;
-            if (!TryFuelCost(colony, hull.Mass, 0, out double fuelCost))
+            if (!TryFuelCost(colony, hull.Mass, 0, pad.LaunchFuel, out double fuelCost))
                 return false;
             if (!TryDeductFuel(colony, pad.LaunchFuel, fuelCost))
                 return false;
@@ -312,7 +313,7 @@ namespace Pulsar4X.Ships
 
         static bool HasFuel(Entity colony, long mass, LaunchPad pad, double targetRadius = 0)
         {
-            if (!TryFuelCost(colony, mass, targetRadius, out double cost))
+            if (!TryFuelCost(colony, mass, targetRadius, pad.LaunchFuel, out double cost))
                 return false;
             if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return false;
@@ -320,16 +321,15 @@ namespace Pulsar4X.Ships
             return fuel != null && available + 1e-9 >= cost;
         }
 
-        /// <summary>Fuel to lift this mass to the target radius, low orbit when 0.</summary>
-        static bool TryFuelCost(Entity colony, long mass, double targetRadius, out double cost)
+        /// <summary>Fuel (<paramref name="fuelId"/>) to lift this mass to the target radius, low orbit when 0 (<see cref="SpaceportFuel.ShipLaunchFuel_kg"/>).</summary>
+        static bool TryFuelCost(Entity colony, long mass, double targetRadius, string fuelId, out double cost)
         {
             cost = 0;
             if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null)
                 return false;
             if (!info.PlanetEntity.TryGetDataBlob<MassVolumeDB>(out _))
                 return false;
-            double radius = targetRadius > 0 ? targetRadius : OrbitMath.LowOrbitRadius(info.PlanetEntity);
-            cost = OrbitMath.FuelCostToOrbit(info.PlanetEntity, mass, radius);
+            cost = SpaceportFuel.ShipLaunchFuel_kg(colony, info.PlanetEntity, mass, targetRadius, fuelId);
             return true;
         }
     }

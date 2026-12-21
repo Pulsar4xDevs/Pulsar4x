@@ -92,7 +92,10 @@ namespace Pulsar4X.Ships
                 db.Pads[PadKey(componentInstance.UniqueID, i)] = new LaunchPad
                 {
                     MaxTonnage = (long)MaxTonnage,
-                    LaunchFuelId = LaunchFuel,
+                    // ADA-352: a fuel picked for the colony's Spaceport in the Production tab wins over the design's.
+                    LaunchFuelId = parentEntity.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colony) && !string.IsNullOrWhiteSpace(colony.SpaceportFuelId)
+                        ? NormalizeLaunchFuel(colony.SpaceportFuelId)
+                        : LaunchFuel,
                 };
             }
         }

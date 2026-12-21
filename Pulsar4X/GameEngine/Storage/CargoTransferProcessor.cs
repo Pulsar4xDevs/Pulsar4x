@@ -72,6 +72,33 @@ namespace Pulsar4X.Storage
             double crew = self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1;
             double toSecondary = SurfaceLaunch.EndRate(self!, store, primary, secondary, leg) * crew;
             double toPrimary = leg.Surface == null ? toSecondary : SurfaceLaunch.EndRate(self!, store, secondary, primary, leg) * crew;
+            // ADA-352: a colony's own Spaceport burns its launch fuel for what it moves, per kg (SpaceportFuel); what the fuel left
+            // cannot pay for waits. The way up is paid first.
+            string? launchFuel = null;
+            double fuelPerKgToSecondary = 0, fuelPerKgToPrimary = 0, fuelLeft = 0;
+            if (SpaceportFuel.Burns(self, store, leg))
+            {
+                launchFuel = SpaceportFuel.FuelIdOf(self!);
+                double ve = SpaceportFuel.ExhaustVelocity_mps(self!, launchFuel);
+                double up = SpaceportFuel.FuelPerKg(SpaceportFuel.UpDv_mps(leg), ve);
+                double down = SpaceportFuel.FuelPerKg(SpaceportFuel.DownDv_mps(leg), ve);
+                bool upIsToSecondary = primary == self;
+                fuelPerKgToSecondary = upIsToSecondary ? up : down;
+                fuelPerKgToPrimary = upIsToSecondary ? down : up;
+                fuelLeft = SpaceportFuel.Available_kg(self!, launchFuel);
+                double seconds = Math.Max(1, deltaSeconds);
+                double upRate = upIsToSecondary ? toSecondary : toPrimary;
+                if (up > 0)
+                    upRate = Math.Min(upRate, fuelLeft / up / seconds);
+                double afterUp = Math.Max(0, fuelLeft - upRate * seconds * up);
+                double downRate = upIsToSecondary ? toPrimary : toSecondary;
+                if (down > 0)
+                    downRate = Math.Min(downRate, afterUp / down / seconds);
+                toSecondary = upIsToSecondary ? upRate : downRate;
+                toPrimary = upIsToSecondary ? downRate : upRate;
+            }
+            double escrowToSecondary = launchFuel != null ? EscrowMass(transferData.EscroHeldInPrimary) : 0;
+            double escrowToPrimary = launchFuel != null ? EscrowMass(transferData.EscroHeldInSecondary) : 0;
             // Prefab drop pods 1219: drop pods going down from orbit also have their own way (DropPods), and take the better one.
             double podsToSecondary = leg.Surface == null ? 0 : DropPods.EndRate(self!, store, primary, secondary, leg) * crew;
             double podsToPrimary = leg.Surface == null ? 0 : DropPods.EndRate(self!, store, secondary, primary, leg) * crew;
@@ -129,6 +156,14 @@ namespace Pulsar4X.Storage
             // Carry only what could still be part-way into one unit of what is left in escrow.
             transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(leftover, 0, heaviestPending) : 0;
 
+            if (launchFuel != null)
+            {
+                double movedToSecondary = Math.Max(0, escrowToSecondary - EscrowMass(transferData.EscroHeldInPrimary));
+                double movedToPrimary = Math.Max(0, escrowToPrimary - EscrowMass(transferData.EscroHeldInSecondary));
+                double burn = movedToSecondary * fuelPerKgToSecondary + movedToPrimary * fuelPerKgToPrimary;
+                SpaceportFuel.Burn(self!, launchFuel, Math.Min(burn, fuelLeft));
+            }
+
             // Prefab drop pods exit 1219: a pass of a drop, noted on the end that drops for the map's drop pods (visual only).
             if (podsToSecondary > 0 && self == primary)
                 DropPodExits.Note(primary, secondary, transferDB, leg, podsToSecondary);
@@ -140,6 +175,15 @@ namespace Pulsar4X.Storage
             // Passengers the colony could not take were put back in the hold (PutUnitsBack): rebook their life support.
             Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(primary);
             Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(secondary);
+        }
+
+        /// <summary>ADA-352: the mass (kg) still waiting in <paramref name="escroList"/>.</summary>
+        private static double EscrowMass(SafeList<(ICargoable item, long count, double mass)> escroList)
+        {
+            double mass = 0;
+            for (int index = 0; index < escroList.Count; index++)
+                mass += escroList[index].mass;
+            return mass;
         }
 
         /// <summary>

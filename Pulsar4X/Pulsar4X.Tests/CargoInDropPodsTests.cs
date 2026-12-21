@@ -212,6 +212,9 @@ public class CargoInDropPodsTests
         ground.AddCargoByUnit(Iron, 1005);
         ground.TypeStores.Add("fuel-storage", new TypeStore(1e6));
         ground.AddCargoByUnit(Fuel, 300);
+        // ADA-352: the Spaceport burns RP-1 to lift the packs.
+        var rp1 = (Data.CargoGoods.GetAny("rp-1") ?? Data.LockedCargoGoods.GetAny("rp-1"))!;
+        CargoTransferProcessor.AddRemoveCargoMass(earth, rp1, 100_000);
 
         var result = Transfer(earth, ship, Iron, 1005, pack: true);
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
@@ -232,7 +235,7 @@ public class CargoInDropPodsTests
         Assert.That(hold.TotalStoredMass, Is.EqualTo(1100 + 330).Within(1e-6), "the goods and a tenth more for the shells");
         Assert.That(hold.TypeStores.ContainsKey("fuel-storage"), Is.False, "packed fuel rides in the general hold");
         Assert.That(hold.TypeStores[CoreIds.GeneralStorage].FreeVolume, Is.EqualTo(1e6 - 1.1 * (1000 * 0.001 + 300 * 0.0012)).Within(1e-6));
-        Assert.That(ground.TotalStoredMass, Is.EqualTo(5).Within(1e-6), "the warehouse lost the goods' own mass");
+        Assert.That(ground.TotalStoredMass - ground.GetMassStored(rp1, false), Is.EqualTo(5).Within(1e-6), "the warehouse lost the goods' own mass");
 
         // Packing again adds to the same packs.
         ground.AddCargoByUnit(Iron, 95);

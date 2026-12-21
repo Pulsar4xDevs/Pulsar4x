@@ -178,6 +178,12 @@ public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : G
 /// </summary>
 public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLevel) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// ADA-352: the launch fuel the colony's Spaceport burns to move cargo and ships between the ground and orbit (and every pad's).
+/// One of rp-1, methalox, hydrolox.
+/// </summary>
+public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
+
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
 
