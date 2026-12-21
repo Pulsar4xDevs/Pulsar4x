@@ -747,6 +747,8 @@ namespace Pulsar4X.Client
                 uint col;
                 if (part == Pulsar4X.Client.Rendering.CargoShuttle.Glow)
                     col = Rgba(0.75f, 0.9f, 1f, 0.8f);
+                else if (part == ShuttleClearance.ZonePart)
+                    col = Rgba(0.3f, 0.85f, 1f, 0.16f);
                 else
                 {
                     var (r, g, bl) = Pulsar4X.Client.Rendering.CargoShuttle.Colour(part);
