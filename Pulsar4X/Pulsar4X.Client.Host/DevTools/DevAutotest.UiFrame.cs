@@ -465,6 +465,14 @@ namespace Pulsar4X.Client
             MiningPanel.GetInstance().SetActive(false);
             PowerPanel.GetInstance().Open(colony?.Id);
             yield return 30;
+            foreach (var kind in new[] { Pulsar4X.Api.CommsPreviewKind.AdministratorBriefing, Pulsar4X.Api.CommsPreviewKind.CaptainTransmission, Pulsar4X.Api.CommsPreviewKind.AsteroidAlert })
+                _state.GameClient!.SubmitCommandAsync(new Pulsar4X.Api.PostCommsPreviewCommand(_state.FactionId, kind));
+            yield return 20;
+            OfficerCommsWindow.GetInstance().OpenInbox();
+            yield return 30;
+            Shot("17b-comms-inbox");
+            yield return 3;
+            OfficerCommsWindow.GetInstance().SetActive(false);
             Shot("18-power");
             yield return 3;
             DockLayout.Wide = true;
