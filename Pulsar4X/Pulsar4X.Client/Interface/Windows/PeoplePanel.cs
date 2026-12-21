@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
@@ -9,31 +10,34 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The People function. Posts: every seat the faction has (administrators, industry and market heads, captains, lab
-    /// scientists), empty ones first, each with a link to where it is filled. Roster: everyone in service. Workforce: each
-    /// colony's staffing and its food and water. Crew &amp; training: each colony's crew pool, academy, recruitment and crew
-    /// market.
+    /// The People function (docs/design/ui-people-window.md). Posts: every seat the faction has (administrators, industry
+    /// and market heads, captains, lab scientists), empty ones first, each filled from here with the chooser. Roster:
+    /// everyone in service with the chosen person's card. Workforce: each colony's staffing, food, water and satisfaction.
+    /// Crew &amp; training: each colony's crew pool, academy, recruitment and crew market. Drawn with <see cref="Kit"/>.
     /// </summary>
-    public class PeoplePanel : UniquePulsarGuiWindow<PeoplePanel>
+    public partial class PeoplePanel : UniquePulsarGuiWindow<PeoplePanel>
     {
         internal const string Title = "People";
 
         enum Section { Posts, Roster, Workforce, Crew }
 
-        /// <summary>One seat: what it is, where, who holds it (null when empty), and what Fill or Change does.</summary>
-        sealed record Post(string Kind, string Place, string? Holder, Action Open, string Tip);
+        enum PostKind { Administrator, IndustryHead, MarketHead, Captain, Scientist }
 
-        const string Industry = "Industry head";
-        const string MarketHead = "Market head";
+        /// <summary>One seat: what it is, where, who holds it (null when empty), its portrait, and the id it is filled on.</summary>
+        sealed record Post(PostKind Kind, string Place, string SystemId, int TargetId, string? Holder, int HolderId, PortraitRef Portrait, string? Refusal)
+        {
+            public bool Empty => Holder == null;
+        }
 
         Section _section = Section.Posts;
         int? _workforceColonyId;
         int? _crewColonyId;
-        // The industry or market head post shown under the table: its kind and colony.
-        (string Kind, int ColonyId, string SystemId)? _seat;
         string? _industrySeatRefusal;
         string? _marketSeatRefusal;
+        /// <summary>The captain or scientist post whose chooser is open: presented again each frame until it closes.</summary>
+        (PostKind Kind, int TargetId)? _chooser;
         ColonyStaffingDisplay? _staffing;
+        readonly CommandRefusalNotice _notice = new();
 
         private PeoplePanel() { }
 
@@ -64,65 +68,157 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>Open on the Roster (for the dev autotest).</summary>
+        internal void OpenRoster()
+        {
+            _section = Section.Roster;
+            SetActive(true);
+        }
+
         internal override void Display()
         {
             if (!IsActive) return;
             var galaxy = _uiState.GameClient?.Galaxy;
             if (galaxy == null) return;
 
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
             using (var w = Window.Scope(Title, ref IsActive))
             {
+                ImGui.PopStyleColor();
                 if (!w.Visible) return;
 
-                var posts = Posts(galaxy);
-                int empty = posts.Count(p => p.Holder == null);
-                SectionButton(Section.Posts, empty > 0 ? $"Posts ({empty} empty)" : "Posts");
-                ImGui.SameLine();
-                SectionButton(Section.Roster, $"Roster ({galaxy.Commanders.Count})");
-                ImGui.SameLine();
-                SectionButton(Section.Workforce, "Workforce & welfare");
-                ImGui.SameLine();
-                SectionButton(Section.Crew, "Crew & training");
-                ImGui.Spacing();
+                Kit.PushBody();
+                ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 10));
+                ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
+                Content(galaxy);
+                ImGui.PopStyleVar(2);
+                Kit.PopFont();
+            }
+            AdministratorChooser.Draw(galaxy, _uiState);
+            IndustrySeatDisplay.DrawChooser(galaxy, _uiState, ref _industrySeatRefusal);
+            MarketSeatDisplay.DrawChooser(galaxy, _uiState, ref _marketSeatRefusal);
+            PresentChooser(galaxy);
+        }
 
+        private void Content(IClientGalaxy galaxy)
+        {
+            var posts = Posts(galaxy);
+            Header(posts.Count(p => p.Empty), galaxy.Commanders.Count);
+            Headlines(galaxy, posts);
+            _notice.Draw(0);
+
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            if (ImGui.BeginChild("##people-body", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.None))
+            {
                 switch (_section)
                 {
-                    case Section.Posts: DisplayPosts(galaxy, posts); break;
-                    case Section.Roster: CommanderWindow.GetInstance().DrawContent(galaxy); break;
-                    case Section.Workforce: DisplayWorkforce(galaxy); break;
-                    case Section.Crew: DisplayCrew(galaxy); break;
+                    case Section.Posts: PostsPage(posts); break;
+                    case Section.Roster: RosterPage(galaxy); break;
+                    case Section.Workforce: WorkforcePage(galaxy); break;
+                    case Section.Crew: CrewPage(galaxy); break;
                 }
-
-                AdministratorChooser.Draw(galaxy, _uiState);
-                IndustrySeatDisplay.DrawChooser(galaxy, _uiState, ref _industrySeatRefusal);
-                MarketSeatDisplay.DrawChooser(galaxy, _uiState, ref _marketSeatRefusal);
+                ImGui.Dummy(new Vector2(0, 8));
             }
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
         }
 
-        private void SectionButton(Section section, string label)
+        // ---- Header and headlines ------------------------------------------------------------------------------------
+
+        private void Header(int empty, int people)
         {
-            bool on = _section == section;
-            if (on)
-                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
-            if (ImGui.Button(label + "##people-section"))
-                _section = section;
-            if (on)
-                ImGui.PopStyleColor();
+            Kit.Title(Title, Kit.HeroPx);
+            var labels = new[] { empty > 0 ? $"Posts · {empty} empty" : "Posts", $"Roster · {people}", "Workforce", "Crew & training" };
+            var glyphs = new[] { Kit.Glyph.Person, Kit.Glyph.List, Kit.Glyph.Layers, Kit.Glyph.Rocket };
+            float width = 6 + labels.Sum(l => Kit.Measure(l, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
+            Kit.RightAlign(width);
+            int view = (int)_section;
+            if (Kit.Segmented("people-view", ref view, labels, glyphs))
+                _section = (Section)view;
         }
 
-        private static IEnumerable<(string SystemId, EntitySnapshot Entity)> Owned(IClientGalaxy galaxy, Func<EntitySnapshot, bool> pick)
+        private void Headlines(IClientGalaxy galaxy, List<Post> posts)
         {
-            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            float avail = ImGui.GetContentRegionAvail().X;
+            int columns = avail >= 700 ? 4 : 2;
+            float width = (avail - (columns - 1) * 10) / columns;
+
+            // Empty posts.
+            var empty = posts.Where(p => p.Empty).OrderBy(p => p.Kind).ToList();
+            if (Kit.StatTile("kpi-posts", "Empty posts", posts.Count == 0 ? "none" : $"{empty.Count} of {posts.Count}",
+                    empty.Count == 0 ? (posts.Count == 0 ? "no seats yet" : "every seat is filled")
+                        : $"{PostName(empty[0])}" + (empty.Count > 1 ? $" and {empty.Count - 1} more" : ""),
+                    empty.Count > 0 ? Kit.Warning : posts.Count > 0 ? Kit.Success : Kit.Faint, Kit.Glyph.Person, width, clickable: true))
+                _section = Section.Posts;
+            Kit.Tip("Seats with nobody in them. An empty seat's work is not done: a ship without a captain, a lab without a scientist, a colony's industry or market left to you.");
+            ImGui.SameLine(0, 10);
+
+            // People in service, and how many are free to seat.
+            var people = galaxy.Commanders;
+            int free = people.Count(p => !p.IsAssigned);
+            if (Kit.StatTile("kpi-roster", "In service", people.Count == 1 ? "1 person" : $"{people.Count} people",
+                    free == 0 ? (people.Count == 0 ? "hire from a colony's candidates" : "everyone has a post") : $"{free} free to seat",
+                    free > 0 && empty.Count > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.List, width, clickable: true))
+                _section = Section.Roster;
+            Kit.Tip("Officers, scientists and civilians in your service. Someone free can fill an empty post.");
+            if (columns == 4) ImGui.SameLine(0, 10);
+
+            // Staffing across the colonies.
+            var colonies = Owned(galaxy, e => e.Kind == BodyKind.Colony && e.GetView<WorkforceView>() != null).ToList();
+            long required = colonies.Sum(c => c.Entity.GetView<WorkforceView>()!.Required);
+            long working = colonies.Sum(c => c.Entity.GetView<WorkforceView>()!.Employed + c.Entity.GetView<WorkforceView>()!.Commuters);
+            long civilians = colonies.Sum(c => c.Entity.GetView<WorkforceView>()!.Civilians);
+            var under = colonies.Select(c => (c.Entity, Work: c.Entity.GetView<WorkforceView>()!))
+                .Where(x => x.Work.Required > x.Work.Employed + x.Work.Commuters)
+                .OrderByDescending(x => x.Work.Required - x.Work.Employed - x.Work.Commuters).FirstOrDefault();
+            double staffed = required > 0 ? Math.Min(1, (double)working / required) : 1;
+            if (Kit.StatTile("kpi-staffed", "Workforce", required > 0 ? $"{staffed * 100:0}% staffed" : "no jobs",
+                    under.Entity != null ? $"{NameOf(under.Entity)} is {Num(under.Work.Required - under.Work.Employed - under.Work.Commuters)} short"
+                        : $"{Num(civilians)} civilians",
+                    under.Entity != null ? Kit.Warning : required > 0 ? Kit.Success : Kit.Faint, Kit.Glyph.Layers, width, clickable: true))
             {
-                var system = galaxy.GetSystem(summary.SystemId);
-                if (system == null) continue;
-                foreach (var e in system.Entities)
-                    if (e.Relation == OwnerRelation.Owned && pick(e))
-                        yield return (summary.SystemId, e);
+                _section = Section.Workforce;
+                if (under.Entity != null) _workforceColonyId = under.Entity.Id;
             }
+            Kit.Tip("Jobs filled across your colonies. A colony short of staff runs its facilities slower.");
+            ImGui.SameLine(0, 10);
+
+            // Food and water: the shortest supply anywhere.
+            var needs = colonies.Select(c => (c.Entity, Needs: c.Entity.GetView<ColonyNeedsView>())).Where(x => x.Needs != null).ToList();
+            var shortNow = needs.FirstOrDefault(x => x.Needs!.FoodShort || x.Needs.WaterShort);
+            var lowest = needs.Select(x => (x.Entity, Days: Math.Min(x.Needs!.FoodDaysOfStock ?? double.MaxValue, x.Needs.WaterDaysOfStock ?? double.MaxValue),
+                    What: (x.Needs.FoodDaysOfStock ?? double.MaxValue) <= (x.Needs.WaterDaysOfStock ?? double.MaxValue) ? "food" : "water"))
+                .OrderBy(x => x.Days).FirstOrDefault();
+            string value, note;
+            Vector4 colour;
+            if (shortNow.Entity != null)
+            {
+                value = "Short";
+                note = $"{(shortNow.Needs!.FoodShort ? "food" : "water")} at {NameOf(shortNow.Entity)}: {shortNow.Needs.ShortageState.ToLowerInvariant()}";
+                colour = Kit.Danger;
+            }
+            else if (lowest.Entity != null && lowest.Days < 9999)
+            {
+                value = $"{lowest.Days:0} days";
+                note = $"of {lowest.What} at {NameOf(lowest.Entity)}, the least anywhere";
+                colour = lowest.Days < 30 ? Kit.Warning : Kit.Success;
+            }
+            else
+            {
+                value = needs.Count == 0 ? "—" : "Plenty";
+                note = needs.Count == 0 ? "no colony eats yet" : "every colony is supplied";
+                colour = needs.Count == 0 ? Kit.Faint : Kit.Success;
+            }
+            if (Kit.StatTile("kpi-food", "Food and water", value, note, colour, Kit.Glyph.Clock, width, clickable: needs.Count > 0))
+            {
+                _section = Section.Workforce;
+                var at = shortNow.Entity ?? lowest.Entity;
+                if (at != null) _workforceColonyId = at.Id;
+            }
+            Kit.Tip("Days of food and water in store at the colony with the least. A colony short of either stops growing, then loses people.");
         }
 
-        private static string NameOf(EntitySnapshot e) => e.GetView<NameView>()?.Name ?? "?";
+        // ---- Posts ---------------------------------------------------------------------------------------------------
 
         private List<Post> Posts(IClientGalaxy galaxy)
         {
@@ -134,24 +230,24 @@ namespace Pulsar4X.Client
                 int id = colony.Id;
                 string place = NameOf(colony);
                 if (view.HasAdministrativePost)
-                    posts.Add(new Post("Administrator", place, view.AdministratorId >= 0 ? view.AdministratorName : null,
-                        () => AdministratorChooser.Present(id, systemId), "Choose a civilian, or hire a candidate"));
+                    posts.Add(new Post(PostKind.Administrator, place, systemId, id, view.AdministratorId >= 0 ? view.AdministratorName : null,
+                        view.AdministratorId, PortraitIdentity.Administrator(view), null));
                 if (colony.GetView<IndustryView>() is { } industry)
-                    posts.Add(new Post(Industry, place, industry.IndustryHeadId >= 0 ? industry.IndustryHeadName : null,
-                        () => _seat = (Industry, id, systemId), "Show the seat below the table"));
+                    posts.Add(new Post(PostKind.IndustryHead, place, systemId, id, industry.IndustryHeadId >= 0 ? industry.IndustryHeadName : null,
+                        industry.IndustryHeadId, PortraitIdentity.IndustryHead(industry), null));
                 if (colony.GetView<MarketView>() != null)
-                    posts.Add(new Post(MarketHead, place, view.MarketHeadId >= 0 ? view.MarketHeadName : null,
-                        () => _seat = (MarketHead, id, systemId), "Show the seat below the table"));
+                    posts.Add(new Post(PostKind.MarketHead, place, systemId, id, view.MarketHeadId >= 0 ? view.MarketHeadName : null,
+                        view.MarketHeadId, PortraitIdentity.MarketHead(view), null));
             }
             foreach (var fleet in galaxy.Fleets)
                 AddCaptains(posts, fleet);
             foreach (var ship in galaxy.UnattachedShips)
                 AddCaptain(posts, ship);
-            foreach (var (_, lab) in Owned(galaxy, e => e.HasView<ResearcherView>()))
+            foreach (var (systemId, lab) in Owned(galaxy, e => e.HasView<ResearcherView>()))
             {
                 var researcher = lab.GetView<ResearcherView>()!;
-                posts.Add(new Post("Scientist", $"{researcher.DesignName} at {researcher.LocationName}", researcher.ScientistName,
-                    () => ResearchWindow.GetInstance().SetActive(true), "Open Research, where labs are staffed"));
+                posts.Add(new Post(PostKind.Scientist, $"{researcher.DesignName} at {researcher.LocationName}", systemId, lab.Id,
+                    researcher.ScientistName, researcher.ScientistId ?? -1, PortraitIdentity.Scientist(researcher), null));
             }
             return posts;
         }
@@ -167,200 +263,224 @@ namespace Pulsar4X.Client
         private static void AddCaptain(List<Post> posts, ShipSnapshot ship)
         {
             if (ship.Automated) return;
-            int id = ship.Id;
-            posts.Add(new Post("Captain", ship.Name, ship.NoCaptain ? null : ship.CommanderName,
-                () => FleetWindow.GetInstance().OrderShip(id), "Open the ship in Fleets & Orders, where its captain is chosen"));
+            posts.Add(new Post(PostKind.Captain, ship.Name, "", ship.Id, ship.NoCaptain ? null : ship.CommanderName,
+                ship.CommanderId ?? -1, PortraitIdentity.Commander(ship), CrewRules.AssignCaptainRefusal(ship)));
         }
 
-        private void DisplayPosts(IClientGalaxy galaxy, List<Post> posts)
+        static string KindName(PostKind kind) => kind switch
+        {
+            PostKind.Administrator => "Administrator",
+            PostKind.IndustryHead => "Industry head",
+            PostKind.MarketHead => "Market head",
+            PostKind.Captain => "Captain",
+            _ => "Scientist",
+        };
+
+        static string PostName(Post post) => post.Kind switch
+        {
+            PostKind.Captain => $"Captain of {post.Place}",
+            PostKind.Scientist => $"Scientist, {post.Place}",
+            _ => $"{KindName(post.Kind)} of {post.Place}",
+        };
+
+        /// <summary>What an empty seat leaves undone, in a few words.</summary>
+        static string Undone(PostKind kind) => kind switch
+        {
+            PostKind.Administrator => "The colony runs without an administrator's skills.",
+            PostKind.IndustryHead => "Nobody queues short inputs or works the Make rules.",
+            PostKind.MarketHead => "Listings keep typed prices; Buy and Sell rules do nothing.",
+            PostKind.Captain => "The ship sails without an officer's skills.",
+            _ => "The lab researches without a scientist's bonus.",
+        };
+
+        static Kit.Glyph KindGlyph(PostKind kind) => kind switch
+        {
+            PostKind.Administrator => Kit.Glyph.Flag,
+            PostKind.IndustryHead => Kit.Glyph.Gear,
+            PostKind.MarketHead => Kit.Glyph.Coins,
+            PostKind.Captain => Kit.Glyph.Rocket,
+            _ => Kit.Glyph.Flask,
+        };
+
+        private void PostsPage(List<Post> posts)
         {
             if (posts.Count == 0)
             {
-                ImGui.TextDisabled("No posts yet.");
+                Kit.Empty("posts-none", Kit.Glyph.Person, "No posts yet",
+                    "A colony's administrator, an industry or market head, a crewed ship's captain and a lab's scientist each show here.");
                 return;
             }
-            var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp;
-            float seatHeight = _seat == null ? 0 : ImGui.GetContentRegionAvail().Y * 0.4f;
-            if (!ImGui.BeginTable("##posts", 4, flags, new Vector2(0, ImGui.GetContentRegionAvail().Y - seatHeight)))
-                return;
-            ImGui.TableSetupScrollFreeze(0, 1);
-            ImGui.TableSetupColumn("Post", ImGuiTableColumnFlags.None, 0.22f);
-            ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.None, 0.33f);
-            ImGui.TableSetupColumn("Held by", ImGuiTableColumnFlags.None, 0.33f);
-            ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 64f);
-            ImGui.TableHeadersRow();
-            int row = 0;
-            foreach (var post in posts.OrderBy(p => p.Holder != null).ThenBy(p => p.Kind).ThenBy(p => p.Place))
-            {
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(post.Kind);
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(post.Place);
-                ImGui.TableNextColumn();
-                if (post.Holder == null)
-                    Finances.ColouredText(Styles.BadColor, "empty");
-                else
-                    ImGui.TextUnformatted(post.Holder);
-                ImGui.TableNextColumn();
-                if (ImGui.SmallButton((post.Holder == null ? "Fill" : "Change") + "##post-" + row++))
-                    post.Open();
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(post.Tip);
-            }
-            ImGui.EndTable();
-
-            if (_seat is not { } seat)
-                return;
-            var colony = galaxy.GetSystem(seat.SystemId)?.GetEntity(seat.ColonyId);
-            if (colony?.GetView<ColonyView>() is not { } colonyView)
-            {
-                _seat = null;
-                return;
-            }
-            ImGui.SeparatorText($"{seat.Kind}, {NameOf(colony)}");
-            ImGui.SameLine();
-            if (ImGui.SmallButton("x##seat-close"))
-                _seat = null;
-            if (ImGui.BeginChild("##seat", new Vector2(0, 0)))
-            {
-                if (seat.Kind == Industry)
-                    IndustrySeatDisplay.DrawStaffing(seat.ColonyId, colonyView, galaxy, _uiState, ref _industrySeatRefusal);
-                else
-                    MarketSeatDisplay.DrawStaffing(seat.ColonyId, colonyView, galaxy, _uiState, ref _marketSeatRefusal);
-            }
-            ImGui.EndChild();
+            var empty = posts.Where(p => p.Empty).OrderBy(p => p.Kind).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
+            var filled = posts.Where(p => !p.Empty).OrderBy(p => p.Kind).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
+            if (empty.Count > 0)
+                PostGroup("posts-empty", $"Empty · {empty.Count}", "nobody in the seat, so its work is not done", empty, Kit.Warning);
+            if (filled.Count > 0)
+                PostGroup("posts-filled", $"Filled · {filled.Count}", "click a portrait for the person's card", filled, null);
         }
 
-        private void DisplayWorkforce(IClientGalaxy galaxy)
+        private void PostGroup(string id, string title, string note, List<Post> posts, Vector4? accent)
         {
-            var colonies = Owned(galaxy, e => e.Kind == BodyKind.Colony && e.GetView<WorkforceView>() != null).ToList();
-            if (colonies.Count == 0)
+            if (!Kit.BeginCard(id, accent, padding: 14))
             {
-                ImGui.TextDisabled("No colony has a workforce yet.");
+                Kit.EndCard();
                 return;
             }
-            var chosen = colonies.FirstOrDefault(c => c.Entity.Id == _workforceColonyId);
-            if (chosen.Entity == null)
-                chosen = colonies[0];
-            _workforceColonyId = chosen.Entity.Id;
-
-            float tableHeight = Math.Min((colonies.Count + 2) * ImGui.GetFrameHeightWithSpacing(), ImGui.GetContentRegionAvail().Y * 0.35f);
-            var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp;
-            if (ImGui.BeginTable("##workforce", 6, flags, new Vector2(0, tableHeight)))
+            Kit.Label(title, accent ?? Kit.Text, Kit.BodyPx + 1);
+            ImGui.SameLine(0, 10);
+            Kit.Small(note, Kit.Faint);
+            for (int i = 0; i < posts.Count; i++)
             {
-                ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.28f);
-                ImGui.TableSetupColumn("Staffed", ImGuiTableColumnFlags.None, 0.16f);
-                ImGui.TableSetupColumn("Civilians", ImGuiTableColumnFlags.None, 0.14f);
-                ImGui.TableSetupColumn("Food", ImGuiTableColumnFlags.None, 0.14f);
-                ImGui.TableSetupColumn("Water", ImGuiTableColumnFlags.None, 0.14f);
-                ImGui.TableSetupColumn("Supply", ImGuiTableColumnFlags.None, 0.14f);
-                ImGui.TableHeadersRow();
-                foreach (var (_, colony) in colonies)
-                {
-                    var work = colony.GetView<WorkforceView>()!;
-                    var needs = colony.GetView<ColonyNeedsView>();
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    if (ImGui.Selectable($"{NameOf(colony)}##wf-{colony.Id}", colony.Id == _workforceColonyId, ImGuiSelectableFlags.SpanAllColumns))
-                        _workforceColonyId = colony.Id;
-                    ImGui.TableNextColumn();
-                    long staffed = work.Employed + work.Commuters;
-                    string staffedText = work.Required > 0 ? $"{(double)staffed / work.Required * 100:0}%" : "-";
-                    if (work.Required > 0 && staffed < work.Required)
-                        Finances.ColouredText(Styles.BadColor, staffedText);
-                    else
-                        ImGui.TextUnformatted(staffedText);
-                    if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip($"{staffed:N0} at work of {work.Required:N0} required");
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(work.Civilians.ToString("N0"));
-                    ImGui.TableNextColumn();
-                    Days(needs?.FoodDaysOfStock, needs?.FoodShort == true);
-                    ImGui.TableNextColumn();
-                    Days(needs?.WaterDaysOfStock, needs?.WaterShort == true);
-                    ImGui.TableNextColumn();
-                    string state = needs?.ShortageState ?? "";
-                    if (needs is { FoodShort: true } or { WaterShort: true })
-                        Finances.ColouredText(Styles.BadColor, state);
-                    else
-                        Finances.ColouredText(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], state);
-                }
-                ImGui.EndTable();
+                if (i > 0)
+                    Kit.Rule(2);
+                PostRow(posts[i]);
             }
-
-            ImGui.SeparatorText(NameOf(chosen.Entity));
-            if (ImGui.BeginChild("##workforce-detail", new Vector2(0, 0)))
-            {
-                var system = galaxy.GetSystem(chosen.SystemId);
-                ColonyWorkforceDisplay.Display(chosen.Entity.Id, chosen.Entity.GetView<WorkforceView>()!, _uiState,
-                    chosen.Entity.GetView<ColonyNeedsView>(), system?.DateTime, chosen.Entity.GetView<MigrationView>());
-            }
-            ImGui.EndChild();
+            Kit.EndCard();
         }
 
-        private static void Days(double? days, bool shortNow)
+        /// <summary>One seat: portrait or an empty seat, the holder (or "Nobody") over the post and place, and Fill / Change.</summary>
+        private void PostRow(Post post)
         {
-            string text = days is { } d ? (d >= 9999 ? "plenty" : $"{d:0} days") : "-";
-            if (shortNow)
-                Finances.ColouredText(Styles.BadColor, text);
+            ImGui.PushID($"post-{post.Kind}-{post.TargetId}");
+            float rowStart = ImGui.GetCursorPosY();
+            if (!post.Empty && !post.Portrait.IsEmpty)
+            {
+                PortraitRenderer.For(_uiState).Draw(post.Portrait, 44f);
+                if (post.Kind is PostKind.Administrator or PostKind.IndustryHead or PostKind.MarketHead)
+                    HeadCardWindow.PortraitClick(post.TargetId, post.HolderId, post.Kind switch
+                    {
+                        PostKind.Administrator => HeadSeat.Administrator,
+                        PostKind.IndustryHead => HeadSeat.IndustryHead,
+                        _ => HeadSeat.MarketHead,
+                    });
+            }
             else
-                ImGui.TextUnformatted(text);
+                Kit.Avatar("", post.Empty ? Kit.Warning : Kit.Faint, 44, empty: true);
+            ImGui.SameLine(0, 14);
+            ImGui.BeginGroup();
+            ImGui.SetCursorPosY(rowStart + 2);
+            // An empty seat leads with the post, so it reads as the job to fill; a filled one leads with the person.
+            Kit.Label(post.Empty ? KindName(post.Kind) : post.Holder!, post.Empty ? Kit.Warning : Kit.Text, Kit.BodyPx + 1);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
+            Kit.Icon(KindGlyph(post.Kind), Kit.Muted, 12);
+            ImGui.SameLine(0, 6);
+            Kit.Small(post.Empty ? $"{post.Place} · empty · {Undone(post.Kind)}" : PostName(post), Kit.Muted);
+            ImGui.EndGroup();
+
+            // Actions, right: Fill or Change, then go to where the post's work is.
+            string verb = post.Empty ? "Fill" : "Change";
+            float bw = Kit.Measure(verb, Kit.BodyPx).X + Kit.BodyPx + 32 + 8 + 28;
+            ImGui.SameLine();
+            Kit.RightAlign(bw);
+            ImGui.SetCursorPosY(rowStart + 8);
+            bool enabled = post.Refusal == null;
+            if (Kit.Button(verb, post.Empty ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person, enabled: enabled))
+                Fill(post);
+            Kit.Tip(post.Refusal ?? (post.Empty ? $"Choose who takes the seat: {PostName(post)}." : $"Put someone else in the seat, or empty it."));
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(rowStart + 11);
+            if (Kit.IconButton("go", Kit.Glyph.ChevronRight, WhereTip(post.Kind)))
+                GoTo(post);
+            // Every row the same height: pad with an item, not a bare cursor move.
+            float pad = rowStart + 50 - ImGui.GetCursorPosY();
+            if (pad > 0)
+                ImGui.Dummy(new Vector2(1, pad));
+            ImGui.PopID();
         }
 
-        private void DisplayCrew(IClientGalaxy galaxy)
+        static string WhereTip(PostKind kind) => kind switch
         {
-            var colonies = Owned(galaxy, e => e.Kind == BodyKind.Colony).ToList();
-            if (colonies.Count == 0)
-            {
-                ImGui.TextDisabled("No colonies yet.");
-                return;
-            }
-            var chosen = colonies.FirstOrDefault(c => c.Entity.Id == _crewColonyId);
-            if (chosen.Entity == null)
-                chosen = colonies[0];
-            _crewColonyId = chosen.Entity.Id;
+            PostKind.Captain => "Open the ship in Fleets & Orders.",
+            PostKind.Scientist => "Open Research.",
+            PostKind.MarketHead => "Open the colony's market.",
+            _ => "Open the colony's production.",
+        };
 
-            var avail = ImGui.GetContentRegionAvail();
-            bool sideBySide = avail.X >= 900f;
-            float rowsHeight = (colonies.Count + 2) * ImGui.GetFrameHeightWithSpacing();
-            var tableSize = sideBySide
-                ? new Vector2(avail.X * 0.35f, avail.Y)
-                : new Vector2(avail.X, Math.Clamp(rowsHeight, avail.Y * 0.15f, avail.Y * 0.35f));
-            var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp;
-            if (ImGui.BeginTable("##crew", 4, flags, tableSize))
+        private void GoTo(Post post)
+        {
+            switch (post.Kind)
             {
-                ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.4f);
-                ImGui.TableSetupColumn("Crew pool", ImGuiTableColumnFlags.None, 0.2f);
-                ImGui.TableSetupColumn("Academies", ImGuiTableColumnFlags.None, 0.2f);
-                ImGui.TableSetupColumn("To recruit", ImGuiTableColumnFlags.None, 0.2f);
-                ImGui.TableHeadersRow();
-                foreach (var (_, colony) in colonies)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    if (ImGui.Selectable($"{NameOf(colony)}##crew-{colony.Id}", colony.Id == _crewColonyId, ImGuiSelectableFlags.SpanAllColumns))
-                        _crewColonyId = colony.Id;
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted((colony.GetView<ColonyView>()?.CrewPool ?? 0).ToString("N0"));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted((colony.GetView<NavalAcademyView>()?.Academies.Count ?? 0).ToString());
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted((colony.GetView<RecruitmentView>()?.Candidates.Count ?? 0).ToString());
-                }
-                ImGui.EndTable();
+                case PostKind.Captain: FleetWindow.GetInstance().OrderShip(post.TargetId); break;
+                case PostKind.Scientist: ResearchWindow.GetInstance().SetActive(true); break;
+                case PostKind.MarketHead: MarketPanel.GetInstance().Open(post.TargetId); break;
+                default: ProductionPanel.GetInstance().Open(post.TargetId, post.SystemId); break;
             }
-            if (sideBySide)
-                ImGui.SameLine();
-            if (ImGui.BeginChild("##crew-detail", new Vector2(0, 0), ImGuiChildFlags.Borders))
-            {
-                DisplayHelpers.Header(NameOf(chosen.Entity));
-                _staffing ??= new ColonyStaffingDisplay(_uiState);
-                _staffing.Display(chosen.Entity);
-            }
-            ImGui.EndChild();
         }
+
+        private void Fill(Post post)
+        {
+            switch (post.Kind)
+            {
+                case PostKind.Administrator: AdministratorChooser.Present(post.TargetId, post.SystemId); break;
+                case PostKind.IndustryHead: IndustrySeatDisplay.OpenChooser(post.TargetId); break;
+                case PostKind.MarketHead: MarketSeatDisplay.OpenChooser(post.TargetId); break;
+                default: _chooser = (post.Kind, post.TargetId); break;
+            }
+        }
+
+        /// <summary>The captain or scientist chooser, presented each frame while it is open (as the fleet window and Research do).</summary>
+        private void PresentChooser(IClientGalaxy galaxy)
+        {
+            if (_chooser is not { } chooser)
+                return;
+            var client = _uiState.GameClient;
+            if (chooser.Kind == PostKind.Captain)
+            {
+                var ship = FindShip(galaxy, chooser.TargetId);
+                if (ship == null || CrewRules.AssignCaptainRefusal(ship) != null || client == null)
+                {
+                    _chooser = null;
+                    return;
+                }
+                int shipId = ship.Id;
+                var navy = galaxy.Commanders.Where(c => c.Kind == CommanderKind.Navy).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+                PersonAssignmentWindow.GetInstance().Present("Assign Captain", "Captain of " + ship.Name, () => navy, ship.CommanderId ?? -1,
+                    selected => _notice.Watch(0, client.SubmitCommandAsync(new AssignCaptainCommand(shipId, selected))),
+                    () => _notice.Watch(0, client.SubmitCommandAsync(new AssignCaptainCommand(shipId, -1))),
+                    () => _chooser = null);
+            }
+            else
+            {
+                var lab = Owned(galaxy, e => e.Id == chooser.TargetId && e.HasView<ResearcherView>()).FirstOrDefault().Entity;
+                var researcher = lab?.GetView<ResearcherView>();
+                if (lab == null || researcher == null || client == null)
+                {
+                    _chooser = null;
+                    return;
+                }
+                int labId = lab.Id;
+                int current = researcher.ScientistId ?? -1;
+                var scientists = galaxy.Research?.Scientists ?? Array.Empty<CommanderSnapshot>();
+                PersonAssignmentWindow.GetInstance().Present("Assign Scientist",
+                    string.IsNullOrEmpty(researcher.DesignName) ? "Research lab" : researcher.DesignName, () => scientists, current,
+                    selected => _notice.Watch(0, client.SubmitCommandAsync(new AssignScientistCommand(labId, selected))),
+                    current >= 0 ? () => _notice.Watch(0, client.SubmitCommandAsync(new UnassignScientistCommand(labId, current))) : null,
+                    () => _chooser = null);
+            }
+        }
+
+        static ShipSnapshot? FindShip(IClientGalaxy galaxy, int shipId)
+        {
+            ShipSnapshot? Find(FleetSnapshot fleet)
+                => fleet.Ships.FirstOrDefault(s => s.Id == shipId) ?? fleet.SubFleets.Select(Find).FirstOrDefault(s => s != null);
+            return galaxy.UnattachedShips.FirstOrDefault(s => s.Id == shipId) ?? galaxy.Fleets.Select(Find).FirstOrDefault(s => s != null);
+        }
+
+        // ---- Data and formatting ---------------------------------------------------------------------------------
+
+        private static IEnumerable<(string SystemId, EntitySnapshot Entity)> Owned(IClientGalaxy galaxy, Func<EntitySnapshot, bool> pick)
+        {
+            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            {
+                var system = galaxy.GetSystem(summary.SystemId);
+                if (system == null) continue;
+                foreach (var e in system.Entities)
+                    if (e.Relation == OwnerRelation.Owned && pick(e))
+                        yield return (summary.SystemId, e);
+            }
+        }
+
+        private static string NameOf(EntitySnapshot e) => e.GetView<NameView>()?.Name ?? "?";
+
+        static string Num(long n) => n.ToString("N0", CultureInfo.CurrentCulture);
     }
 }

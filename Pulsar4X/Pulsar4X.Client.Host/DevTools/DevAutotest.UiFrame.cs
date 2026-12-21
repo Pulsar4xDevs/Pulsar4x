@@ -377,6 +377,14 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("16-people-posts");
             yield return 3;
+            PeoplePanel.GetInstance().OpenRoster();
+            yield return 30;
+            Shot("16b-people-roster");
+            yield return 3;
+            PeoplePanel.GetInstance().Open(workforce: true);
+            yield return 30;
+            Shot("16c-people-workforce");
+            yield return 3;
             if (colony != null)
             {
                 PeoplePanel.GetInstance().OpenCrew(colony.Id);
