@@ -77,6 +77,32 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>
+        /// Open Add a job on the first line at a place that makes <paramref name="designId"/>, with that design picked.
+        /// False (and the panel left as it was) when no line there makes it.
+        /// </summary>
+        internal bool OpenAddJob(int entityId, string systemId, string designId)
+        {
+            var galaxy = _uiState.GameClient?.Galaxy;
+            var line = galaxy?.GetSystem(systemId)?.GetEntity(entityId)?.GetView<IndustryView>()?.ProductionLines
+                .FirstOrDefault(l => l.Constructibles.Any(d => d.DesignId == designId));
+            if (line == null)
+                return false;
+            _entityId = entityId;
+            _systemId = systemId;
+            ResetForms();
+            _lineId = line.Id;
+            _designId = designId;
+            _scrollToDesign = true;
+            _page = Page.Catalog;
+            SetActive(true);
+            return true;
+        }
+
+        /// <summary>The name of the first line at a place that makes <paramref name="designId"/>, or null.</summary>
+        internal static string? LineThatMakes(EntitySnapshot? place, string designId)
+            => place?.GetView<IndustryView>()?.ProductionLines.FirstOrDefault(l => l.Constructibles.Any(d => d.DesignId == designId))?.Name;
+
         /// <summary>Open the panel on a place's installation queue.</summary>
         internal void OpenInstallations(int entityId, string systemId)
         {

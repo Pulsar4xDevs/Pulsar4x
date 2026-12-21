@@ -109,7 +109,7 @@ public static class Kit
 
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
-    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline }
+    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell }
 
     /// <summary>A vector glyph centred on <paramref name="c"/>, <paramref name="s"/> pixels across.</summary>
     public static void DrawGlyph(ImDrawListPtr dl, Glyph glyph, Vector2 c, float s, uint col)
@@ -245,6 +245,125 @@ public static class Kit
                     var o = c + new Vector2(i == 0 ? -h * 0.8f : h * 0.1f, j == 0 ? -h * 0.8f : h * 0.1f);
                     dl.AddRectFilled(o, o + new Vector2(h * 0.7f, h * 0.7f), col, 1.5f);
                 }
+                break;
+            case Glyph.Pick:
+                // A pickaxe: a curved head across the top of a diagonal handle.
+            {
+                var top = c + new Vector2(h * 0.3f, -h * 0.3f);
+                var along = Vector2.Normalize(new Vector2(1, -1));
+                var across = new Vector2(-along.Y, along.X);
+                dl.AddLine(c + new Vector2(-h * 0.75f, h * 0.75f), top, col, t * 1.3f);
+                dl.AddBezierQuadratic(top - across * h * 0.85f, top + along * h * 0.45f, top + across * h * 0.85f, col, t * 1.5f, 12);
+                break;
+            }
+            case Glyph.Scan:
+                // A survey sweep: two arcs and a beam from the corner.
+                dl.AddCircleFilled(c + new Vector2(-h * 0.6f, h * 0.6f), t * 1.1f, col);
+                for (int i = 1; i <= 2; i++)
+                {
+                    dl.PathArcTo(c + new Vector2(-h * 0.6f, h * 0.6f), h * 0.7f * i, -MathF.PI * 0.5f, 0, 12);
+                    dl.PathStroke(col, ImDrawFlags.None, t);
+                }
+                dl.AddLine(c + new Vector2(-h * 0.6f, h * 0.6f), c + new Vector2(h * 0.45f, -h * 0.45f), col, t);
+                break;
+            case Glyph.Globe:
+                dl.AddCircle(c, h * 0.85f, col, 24, t);
+                dl.AddEllipse(c, new Vector2(h * 0.38f, h * 0.85f), col, 0f, 20, t);
+                dl.AddLine(c - new Vector2(h * 0.85f, 0), c + new Vector2(h * 0.85f, 0), col, t);
+                break;
+            case Glyph.Menu:
+                for (int i = -1; i <= 1; i++)
+                    dl.AddLine(c + new Vector2(-h * 0.75f, i * h * 0.5f), c + new Vector2(h * 0.75f, i * h * 0.5f), col, t);
+                break;
+            case Glyph.Step:
+                dl.AddTriangleFilled(c + new Vector2(-h * 0.7f, -h * 0.65f), c + new Vector2(h * 0.3f, 0), c + new Vector2(-h * 0.7f, h * 0.65f), col);
+                dl.AddRectFilled(c + new Vector2(h * 0.4f, -h * 0.65f), c + new Vector2(h * 0.72f, h * 0.65f), col, 1f);
+                break;
+            case Glyph.Search:
+                dl.AddCircle(c + new Vector2(-h * 0.15f, -h * 0.15f), h * 0.5f, col, 16, t);
+                dl.AddLine(c + new Vector2(h * 0.22f, h * 0.22f), c + new Vector2(h * 0.75f, h * 0.75f), col, t * 1.3f);
+                break;
+            case Glyph.Chat:
+                dl.AddRect(c + new Vector2(-h * 0.8f, -h * 0.7f), c + new Vector2(h * 0.8f, h * 0.35f), col, h * 0.25f, ImDrawFlags.None, t);
+                dl.AddTriangleFilled(c + new Vector2(-h * 0.45f, h * 0.3f), c + new Vector2(-h * 0.05f, h * 0.3f), c + new Vector2(-h * 0.5f, h * 0.8f), col);
+                break;
+            case Glyph.Flask:
+                dl.PathLineTo(c + new Vector2(-h * 0.22f, -h * 0.8f));
+                dl.PathLineTo(c + new Vector2(-h * 0.22f, -h * 0.2f));
+                dl.PathLineTo(c + new Vector2(-h * 0.75f, h * 0.75f));
+                dl.PathLineTo(c + new Vector2(h * 0.75f, h * 0.75f));
+                dl.PathLineTo(c + new Vector2(h * 0.22f, -h * 0.2f));
+                dl.PathLineTo(c + new Vector2(h * 0.22f, -h * 0.8f));
+                dl.PathStroke(col, ImDrawFlags.None, t);
+                dl.AddLine(c + new Vector2(-h * 0.38f, -h * 0.8f), c + new Vector2(h * 0.38f, -h * 0.8f), col, t);
+                dl.AddTriangleFilled(c + new Vector2(-h * 0.45f, h * 0.25f), c + new Vector2(h * 0.45f, h * 0.25f), c + new Vector2(h * 0.62f, h * 0.62f), col);
+                dl.AddTriangleFilled(c + new Vector2(-h * 0.45f, h * 0.25f), c + new Vector2(h * 0.62f, h * 0.62f), c + new Vector2(-h * 0.62f, h * 0.62f), col);
+                break;
+            case Glyph.Ruler:
+            {
+                var a = Vector2.Normalize(new Vector2(1, -1));
+                var n = new Vector2(-a.Y, a.X);
+                var p0 = c - a * h * 0.95f - n * h * 0.32f;
+                var p1 = c + a * h * 0.95f - n * h * 0.32f;
+                var p2 = c + a * h * 0.95f + n * h * 0.32f;
+                var p3 = c - a * h * 0.95f + n * h * 0.32f;
+                dl.AddQuad(p0, p1, p2, p3, col, t);
+                for (int i = 1; i < 5; i++)
+                {
+                    var b = p0 + (p1 - p0) * (i / 5f);
+                    dl.AddLine(b, b + n * h * (i % 2 == 0 ? 0.35f : 0.22f), col, t * 0.8f);
+                }
+                break;
+            }
+            case Glyph.Sun:
+                dl.AddCircleFilled(c, h * 0.38f, col, 16);
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * MathF.PI / 4;
+                    var dir = new Vector2(MathF.Cos(a), MathF.Sin(a));
+                    dl.AddLine(c + dir * h * 0.6f, c + dir * h * 0.92f, col, t);
+                }
+                break;
+            case Glyph.Galaxy:
+                for (int arm = 0; arm < 2; arm++)
+                {
+                    float a0 = arm * MathF.PI;
+                    for (int i = 0; i <= 14; i++)
+                    {
+                        float f = i / 14f;
+                        float a = a0 + f * MathF.PI * 1.25f;
+                        dl.PathLineTo(c + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.8f) * h * (0.18f + f * 0.75f));
+                    }
+                    dl.PathStroke(col, ImDrawFlags.None, t);
+                }
+                dl.AddCircleFilled(c, t * 1.3f, col);
+                break;
+            case Glyph.Flag:
+                dl.AddLine(c + new Vector2(-h * 0.6f, -h * 0.85f), c + new Vector2(-h * 0.6f, h * 0.9f), col, t);
+                dl.AddQuadFilled(c + new Vector2(-h * 0.6f, -h * 0.8f), c + new Vector2(h * 0.75f, -h * 0.55f), c + new Vector2(h * 0.75f, h * 0.15f), c + new Vector2(-h * 0.6f, -h * 0.05f), col);
+                break;
+            case Glyph.List:
+                for (int i = -1; i <= 1; i++)
+                {
+                    dl.AddCircleFilled(c + new Vector2(-h * 0.7f, i * h * 0.55f), t * 0.8f, col);
+                    dl.AddLine(c + new Vector2(-h * 0.35f, i * h * 0.55f), c + new Vector2(h * 0.8f, i * h * 0.55f), col, t);
+                }
+                break;
+            case Glyph.Coins:
+                // Two coins, the front one filled with a rim.
+                dl.AddCircle(c + new Vector2(-h * 0.28f, -h * 0.28f), h * 0.55f, col, 18, t);
+                dl.AddCircleFilled(c + new Vector2(h * 0.2f, h * 0.2f), h * 0.62f, col, 18);
+                dl.AddCircle(c + new Vector2(h * 0.2f, h * 0.2f), h * 0.36f, U32(Canvas), 16, t * 0.8f);
+                break;
+            case Glyph.Bell:
+                dl.PathArcTo(c + new Vector2(0, -h * 0.15f), h * 0.5f, MathF.PI, MathF.PI * 2, 12);
+                dl.PathLineTo(c + new Vector2(h * 0.5f, h * 0.35f));
+                dl.PathLineTo(c + new Vector2(h * 0.78f, h * 0.55f));
+                dl.PathLineTo(c + new Vector2(-h * 0.78f, h * 0.55f));
+                dl.PathLineTo(c + new Vector2(-h * 0.5f, h * 0.35f));
+                dl.PathFillConcave(col);
+                dl.AddCircleFilled(c + new Vector2(0, h * 0.78f), t * 1.1f, col);
+                dl.AddCircleFilled(c + new Vector2(0, -h * 0.7f), t * 0.7f, col);
                 break;
             case Glyph.Timeline:
                 dl.AddRectFilled(c + new Vector2(-h * 0.8f, -h * 0.7f), c + new Vector2(h * 0.2f, -h * 0.3f), col, 1.5f);

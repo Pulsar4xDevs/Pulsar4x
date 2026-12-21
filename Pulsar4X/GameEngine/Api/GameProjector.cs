@@ -2857,6 +2857,9 @@ namespace Pulsar4X.Engine.Api
 
                     long? available = deposit.Amount.For(factionMask);
                     long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId, layer);
+                    long? room = storage != null && storage.TypeStores.ContainsKey(mineral.CargoTypeID)
+                        ? storage.GetFreeUnitSpace(mineral)
+                        : null;
                     rows.Add(new MineralMiningRow(
                         mineralId,
                         mineral.Name,
@@ -2870,14 +2873,53 @@ namespace Pulsar4X.Engine.Api
                     {
                         BodyAnnualProduction = bodyAnnual,
                         YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
+                        StoreRoom = room,
                     });
                 }
             }
 
+            // The mines here by design, and every mine design the faction could build.
+            var mineralNames = game.StartingGameData.Minerals.ToDictionary(m => m.Key, m => m.Value.Name);
+            var installed = new Dictionary<string, (ComponentDesign Design, int Count)>();
+            if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)
+                && instancesDB.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mineInstances))
+            {
+                foreach (var instance in mineInstances)
+                {
+                    var design = instance.Design;
+                    installed[design.UniqueID] = (design, installed.TryGetValue(design.UniqueID, out var seen) ? seen.Count + 1 : 1);
+                }
+            }
+            var mines = installed.Values.Select(m => ToMineDesignView(m.Design, m.Count, mineralNames)).OrderBy(m => m.Layer).ThenBy(m => m.Name).ToList();
+            var mineDesigns = factionInfo.ComponentDesigns.Values
+                .Where(d => d.IsValid && !d.IsObsolete && d.HasAttribute<MineResourcesAtbDB>())
+                .Select(d => ToMineDesignView(d, 0, mineralNames))
+                .OrderBy(m => m.Layer).ThenBy(m => m.Name).ToList();
+
             return new ColonyMiningView(mining?.NumberOfMines ?? 0)
             {
                 Minerals = rows.OrderBy(r => r.Name).ThenBy(r => r.Layer).ToList(),
+                Mines = mines,
+                MineDesigns = mineDesigns,
+                Infrastructure = InfrastructureProcessor.GetEfficiency(colony),
+                Power = Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.Mining),
+                Staff = Workforce.Share(colony, StaffTier.Mining),
+                Needs = ColonyNeeds.OutputFactor(colony),
             };
+        }
+
+        /// <summary>A mine design's layer and products: those at its top rate are main products, the rest by-products.</summary>
+        private static MineDesignView ToMineDesignView(ComponentDesign design, int count, IReadOnlyDictionary<string, string> mineralNames)
+        {
+            var atb = design.GetAttribute<MineResourcesAtbDB>();
+            var layer = GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) ? parsed : DepositLayer.Crust;
+            var rates = atb.ResourcesPerEconTick ?? new Dictionary<string, long>();
+            long top = rates.Count > 0 ? rates.Values.Max() : 0;
+            string Name(string id) => mineralNames.TryGetValue(id, out var name) ? name : id;
+            var main = rates.Where(r => r.Value >= top).Select(r => Name(r.Key)).OrderBy(n => n).ToList();
+            var by = rates.Where(r => r.Value < top).Select(r => Name(r.Key)).OrderBy(n => n).ToList();
+            // A mine digs once a day (MineResourcesProcessor.RunFrequency).
+            return new MineDesignView(design.UniqueID, design.Name, layer, count, main, by, top * 365);
         }
 
         private static RecruitmentView? ToRecruitmentView(Entity colony, int factionId)

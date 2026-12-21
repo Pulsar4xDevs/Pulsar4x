@@ -2187,7 +2187,38 @@ public sealed record ColonyMiningView(int NumberOfMines)
     : IComponentView
 {
     public IReadOnlyList<MineralMiningRow> Minerals { get; init; } = Array.Empty<MineralMiningRow>();
+
+    /// <summary>The mines installed here, one row per design, with how many of it.</summary>
+    public IReadOnlyList<MineDesignView> Mines { get; init; } = Array.Empty<MineDesignView>();
+
+    /// <summary>Every mine design the faction has and has not marked obsolete (Count 0), for "build mines here".</summary>
+    public IReadOnlyList<MineDesignView> MineDesigns { get; init; } = Array.Empty<MineDesignView>();
+
+    /// <summary>
+    /// What scales the mines' rate when they dig, each 0..1 (1 is no loss): infrastructure capacity, the mining power
+    /// tier's share of demand, the mining staffing share, and food and water. <see cref="MineralMiningRow.AnnualProduction"/>
+    /// is before these; multiply by <see cref="OutputFactor"/> for what the mines dig at today's factors.
+    /// </summary>
+    public double Infrastructure { get; init; } = 1;
+    public double Power { get; init; } = 1;
+    public double Staff { get; init; } = 1;
+    public double Needs { get; init; } = 1;
+    public double OutputFactor => Infrastructure * Power * Staff * Needs;
 }
+
+/// <summary>
+/// A mine design: its layer, what it digs as main products (at its top rate) and as by-products, and its rate for one
+/// mine before accessibility and the colony's factors, kg a year. <see cref="Count"/> is how many are installed (0 for a
+/// design in <see cref="ColonyMiningView.MineDesigns"/>).
+/// </summary>
+public sealed record MineDesignView(
+    string DesignId,
+    string Name,
+    DepositLayer Layer,
+    int Count,
+    IReadOnlyList<string> MainMinerals,
+    IReadOnlyList<string> ByProducts,
+    long KgPerYear);
 
 public sealed record MineralMiningRow(
     int MineralId,
@@ -2207,6 +2238,10 @@ public sealed record MineralMiningRow(
     /// <summary>Years until <see cref="AvailableToMine"/> runs out at <see cref="BodyAnnualProduction"/>.
     /// Null when nothing on the body mines it or the amount is not surveyed.</summary>
     public double? YearsToDepletion { get; init; }
+
+    /// <summary>Units the colony's stores can still take of this mineral; null when it has no store for its cargo type.
+    /// A main product stops when this is 0; a by-product is thrown away.</summary>
+    public long? StoreRoom { get; init; }
 }
 
 /// <summary>A cohort's kind. A cohort is never idle. Idle remains so an old snapshot still reads.</summary>

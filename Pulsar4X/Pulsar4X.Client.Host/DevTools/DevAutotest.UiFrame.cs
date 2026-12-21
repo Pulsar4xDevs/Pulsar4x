@@ -33,6 +33,48 @@ namespace Pulsar4X.Client
             if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
 
+            // The status strip: across the whole top, with a colony selected so the breadcrumb has a path.
+            {
+                var g0 = _state.GameClient?.Galaxy;
+                var hq = g0?.KnownSystems.Select(k => (k.SystemId, System: g0.GetSystem(k.SystemId))).Where(x => x.System != null)
+                    .SelectMany(x => x.System!.Entities.Select(e => (x.SystemId, Entity: e)))
+                    .FirstOrDefault(x => x.Entity.Relation == Pulsar4X.Api.OwnerRelation.Owned && x.Entity.Kind == Pulsar4X.Api.BodyKind.Colony);
+                if (hq?.Entity != null)
+                    Navigation.Focus(hq.Value.Entity.Id, hq.Value.SystemId);
+                yield return 30;
+                Shot("00-strip");
+                yield return 3;
+                TutorialHighlight.SetTargets("ui-frame", "strip-alerts");
+                foreach (int wait in Fixes1217Click("strip-alerts"))
+                    yield return wait;
+                TutorialHighlight.SetTargets(null, null);
+                yield return 20;
+                Shot("00b-strip-alerts");
+                yield return 3;
+                // The first click outside closes the alerts list, the second opens the step settings.
+                for (int i = 0; i < 2; i++)
+                {
+                    TutorialHighlight.SetTargets("ui-frame", "strip-steps");
+                    foreach (int wait in Fixes1217Click("strip-steps"))
+                        yield return wait;
+                }
+                TutorialHighlight.SetTargets(null, null);
+                yield return 20;
+                Shot("00c-strip-steps");
+                yield return 3;
+                ImGuiNET.ImGui.GetIO().AddKeyEvent(ImGuiNET.ImGuiKey.Escape, true);
+                yield return 2;
+                ImGuiNET.ImGui.GetIO().AddKeyEvent(ImGuiNET.ImGuiKey.Escape, false);
+                yield return 10;
+                MainMenuItems.GetInstance().SetActive(false);
+                TimeControl.GetInstance().PausePlayPressed();
+                yield return 90;
+                Shot("00d-strip-running");
+                yield return 3;
+                TimeControl.GetInstance().PausePlayPressed();
+                yield return 30;
+            }
+
             ProductionPanel.GetInstance().Open(null, null);
             yield return 30;
             Shot("01-production");
@@ -227,10 +269,66 @@ namespace Pulsar4X.Client
                 ColonyLayoutWindow.GetInstance().SetActive(false);
             }
 
-            MiningPanel.GetInstance().Open(colony?.Id);
+            // Mining & Survey: the mines, a colony's body, every body by survey, and a body with no colony.
+            MiningPanel.GetInstance().Open(null);
             yield return 30;
             Shot("17-mining");
             yield return 3;
+            if (colony != null)
+            {
+                // Build mines: Production's Add a job with the mine picked (or the menu of mine designs).
+                TutorialHighlight.SetTargets("ui-frame", $"mining-build:{colony.Id}");
+                foreach (int wait in Fixes1217Click("mining-build"))
+                    yield return wait;
+                TutorialHighlight.SetTargets(null, null);
+                yield return 30;
+                Shot("17g-mining-build");
+                yield return 3;
+                // What picking one does: Production's Add a job with that mine picked.
+                string mineSystem = galaxy!.KnownSystems.First(k => galaxy.GetSystem(k.SystemId)?.GetEntity(colony.Id) != null).SystemId;
+                var mineDesign = colony.GetView<Pulsar4X.Api.ColonyMiningView>()?.MineDesigns
+                    .FirstOrDefault(d => ProductionPanel.LineThatMakes(colony, d.DesignId) != null);
+                if (mineDesign != null && ProductionPanel.GetInstance().OpenAddJob(colony.Id, mineSystem, mineDesign.DesignId))
+                {
+                    yield return 40;
+                    Shot("17h-mining-build-production");
+                    yield return 3;
+                }
+                else
+                    Log("no line at the colony makes a mine design");
+                ProductionPanel.GetInstance().SetActive(false);
+                yield return 5;
+                MiningPanel.GetInstance().Open(colony.Id);
+                yield return 30;
+                Shot("17b-mining-body");
+                yield return 3;
+            }
+            MiningPanel.GetInstance().OpenSurvey();
+            yield return 30;
+            Shot("17c-mining-bodies");
+            yield return 3;
+            DockLayout.Wide = true;
+            yield return 30;
+            Shot("17e-mining-bodies-wide");
+            yield return 3;
+            TutorialHighlight.SetTargets("ui-frame", "mining-small-all");
+            foreach (int wait in Fixes1217Click("mining-small-all"))
+                yield return wait;
+            TutorialHighlight.SetTargets(null, null);
+            yield return 20;
+            Shot("17f-mining-small-bodies");
+            yield return 3;
+            DockLayout.Wide = false;
+            var prospect = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null).SelectMany(x => x!.Entities)
+                .FirstOrDefault(e => e.Kind == Pulsar4X.Api.BodyKind.Planet && e.GetView<Pulsar4X.Api.NameView>()?.Name == "Mars");
+            if (prospect != null)
+            {
+                MiningPanel.GetInstance().Open(prospect.Id);
+                yield return 30;
+                Shot("17d-mining-prospect");
+                yield return 3;
+            }
+            MiningPanel.GetInstance().SetActive(false);
             PowerPanel.GetInstance().Open(colony?.Id);
             yield return 30;
             Shot("18-power");

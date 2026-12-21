@@ -9,7 +9,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The list at the right edge of the screen: every known system as a tree of its bodies, with colonies and ships
+    /// The list at the right edge of the screen, under the status strip: every known system as a tree of its bodies, with colonies and ships
     /// under the body they are at. Search and filter chips narrow it; a click selects, a right-click gives the map's
     /// entity menu.
     /// </summary>
@@ -59,11 +59,13 @@ namespace Pulsar4X.Client
             var work = ImGui.GetMainViewport();
             // Stops at the log's top when the centred log reaches under it.
             bool logUnder = GameLogWindow.GetInstance().GetActive() && (work.WorkSize.X + DockLayout.LogWidth) / 2 > work.WorkSize.X - Width;
-            float maxHeight = Math.Max(120f, (logUnder ? DockLayout.Bottom : work.WorkPos.Y + work.WorkSize.Y) - work.WorkPos.Y);
+            // Under the status strip, which spans the whole width.
+            float top = Math.Max(work.WorkPos.Y, StatusStrip.Bottom);
+            float maxHeight = Math.Max(120f, (logUnder ? DockLayout.Bottom : work.WorkPos.Y + work.WorkSize.Y) - top);
 
             ImGui.SetNextWindowSize(new Vector2(Width, 0));
             ImGui.SetNextWindowSizeConstraints(new Vector2(Width, 0), new Vector2(Width, maxHeight));
-            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X + work.WorkSize.X - Width, work.WorkPos.Y));
+            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X + work.WorkSize.X - Width, top));
             ImGui.SetNextWindowBgAlpha(0);
             using (var w = Window.Scope("###navigator", _flags))
             {
