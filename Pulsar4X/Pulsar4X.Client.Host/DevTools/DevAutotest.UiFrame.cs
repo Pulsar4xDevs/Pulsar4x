@@ -467,6 +467,18 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("18-power");
             yield return 3;
+            DockLayout.Wide = true;
+            yield return 30;
+            Shot("18b-power-wide");
+            yield return 3;
+            DockLayout.Wide = false;
+            if (galaxy!.Fleets.SelectMany(f => f.Ships).FirstOrDefault() is { } powerShip)
+            {
+                PowerPanel.GetInstance().Open(powerShip.Id);
+                yield return 30;
+                Shot("18c-power-ship");
+                yield return 3;
+            }
             DefencePanel.GetInstance().Open(null);
             yield return 30;
             Shot("19-defence");
