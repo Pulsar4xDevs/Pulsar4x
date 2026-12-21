@@ -38,5 +38,11 @@ public sealed record SalvageJobView(int WreckId, string WreckName, string WaitRe
 /// <summary>A foreign part in the owner's hold or warehouse. <see cref="Refusal"/> is why it cannot be studied, else null.</summary>
 public sealed record ForeignPartRow(int ComponentId, string Name, string? Refusal);
 
+/// <summary>
+/// ADA-354: precursor ruins the viewer's crust survey found. On the body: its ruins. On the viewer's own ship: the ruins on the body it
+/// orbits, with <see cref="Refusal"/> why its salvage modules cannot dig them now (null when they can, and always on the body).
+/// </summary>
+public sealed record ArtefactSiteView(int BodyId, string BodyName, string SiteName, int PartsLeft, double PartsMassKg, string? Refusal) : IComponentView;
+
 /// <summary>The foreign parts the owner holds (reverse engineering, docs/plans/wrecks-salvage-spec.md item 6).</summary>
 public sealed record ForeignPartsView(IReadOnlyList<ForeignPartRow> Parts) : IComponentView;

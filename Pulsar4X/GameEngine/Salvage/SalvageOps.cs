@@ -188,6 +188,11 @@ public static class SalvageOps
     {
         if (!ship.TryGetDataBlob<SalvageJobDB>(out var job))
             return null;
+        if (job.Artefact)
+        {
+            Artefacts.Work(ship, job, days);
+            return null;
+        }
         if (ship.Manager == null || !ship.Manager.TryGetEntityById(job.WreckId, out var wreck) || !Wrecks.IsWreck(wreck))
         {
             StopSalvage(ship);

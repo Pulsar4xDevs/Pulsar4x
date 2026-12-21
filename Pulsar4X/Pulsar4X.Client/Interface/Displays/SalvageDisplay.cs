@@ -97,7 +97,8 @@ public static class SalvageDisplay
         TakePending();
         var job = entity.GetView<SalvageJobView>();
         var parts = entity.GetView<ForeignPartsView>();
-        if (job == null && parts == null)
+        var ruins = entity.GetView<ArtefactSiteView>();
+        if (job == null && parts == null && ruins == null)
             return;
 
         if (job != null)
@@ -110,6 +111,31 @@ public static class SalvageDisplay
             ImGui.SameLine();
             if (ImGui.SmallButton("Stop##salvage"))
                 Submit(uiState, new SalvageCommand(entity.Id, SalvageAction.StopSalvage, 0));
+        }
+
+        // ADA-354: precursor ruins a crust survey found, on this body or the one this ship orbits.
+        if (ruins != null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextUnformatted("Ruins");
+            ImGui.PopStyleColor();
+            ImGui.SameLine();
+            ImGui.TextUnformatted(ruins.PartsLeft > 0
+                ? $"{ruins.SiteName}: {ruins.PartsLeft} buried parts, {ruins.PartsMassKg / 1000:0.#} t"
+                : $"{ruins.SiteName}: dug out");
+            bool isBody = ruins.BodyId == entity.Id;
+            if (!isBody && ruins.PartsLeft > 0)
+            {
+                ImGui.SameLine();
+                if (ruins.Refusal != null)
+                    ImGui.BeginDisabled();
+                if (ImGui.SmallButton("Dig out##ruins"))
+                    Submit(uiState, new SalvageCommand(entity.Id, SalvageAction.RecoverArtefact, ruins.BodyId));
+                if (ruins.Refusal != null)
+                    ImGui.EndDisabled();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(ruins.Refusal ?? "The ship's salvage modules dig the precursor parts out into its hold, day by day. Study one to build that design.");
+            }
         }
 
         if (parts != null && ImGui.CollapsingHeader("Foreign parts"))

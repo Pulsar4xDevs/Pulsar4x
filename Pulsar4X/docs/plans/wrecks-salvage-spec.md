@@ -104,6 +104,17 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
     parts lists them with a Study button. A refused order shows the reason (`SalvageDisplay`, `SalvageUi`).
 - **Events.** `ShipWrecked`, `WreckBrokenUp`, and `SalvageReport` were added.
 
+## Planetary artefacts (ADA-354, built 2026-12-22)
+
+- `Artefacts` (GameEngine/Salvage/Artefacts.cs). The first finished crust survey of a planet or moon (not a giant, an asteroid or a
+  comet) rolls its precursor ruins once (`ArtefactDB` on the body), with a 5 % chance (`Artefacts.Chance`). Every faction whose
+  crust survey of it finishes then finds them (an event). Ruins hold 2 to 5 parts, each a "Precursor" design made on the Game Master
+  faction from a ship-part template at its default sizes, so they are foreign to every player.
+- A ship of the finding faction with a working salvage module, in orbit round the body, digs them out (`SalvageAction.RecoverArtefact`,
+  the Dig out button on the ship's salvage panel). The daily salvage pass moves whole parts into its hold at the modules' rate.
+  Studying a dug-out part unlocks that one design (ADA-350).
+- Not built: ruins on the body's own card, ruins that need a colony or a ground team to dig, anything but parts in them.
+
 ## Defaults taken (not in Jon's spec)
 
 - Prize crew: a quarter of the design's crew, at least 1. Claiming is instant.

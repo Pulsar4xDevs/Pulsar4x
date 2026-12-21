@@ -674,6 +674,8 @@ public enum SalvageAction : byte
     Rescue,
     /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
     Study,
+    /// <summary>ADA-354: dig out precursor ruins a crust survey found on the body <c>ObjectId</c> the ship orbits, daily, with its salvage modules.</summary>
+    RecoverArtefact,
 }
 
 /// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
