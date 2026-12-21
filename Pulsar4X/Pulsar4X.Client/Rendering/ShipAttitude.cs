@@ -5,7 +5,8 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// A ship's drawn nose heading on the map, turned toward the heading it should have (MapHeading: the burn, else the velocity)
     /// the short way round, like a ship on its reaction wheels and RCS: it speeds up at <see cref="MaxAccelRadS2"/> to at most
-    /// <see cref="MaxRateRadS"/> and slows down to stop on the target (half a turn takes about two and a half seconds). Run on
+    /// <see cref="MaxRateRadS"/> faster than the target turns and slows down to meet it (half a turn takes about two and a half
+    /// seconds; a turning target is followed at its own rate, so the nose ends on it, not a steady angle behind). Run on
     /// wall-clock time, so the turn looks the same at any game speed and while paused. One per ship, kept across the icon's
     /// rebuilds (SystemMapRendering). Visual only; no SDL here.
     /// </summary>
@@ -24,9 +25,14 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How fast the RCS puffs die away once the jets stop, seconds (e-folding).</summary>
         internal const double PuffFadeSeconds = 0.15;
 
+        /// <summary>A target that moves more than this between two calls jumped (a burn lit, a new order): turn to it from
+        /// rest instead of matching its rate.</summary>
+        internal const double JumpRad = 0.5;
+
         const double StepSeconds = 1.0 / 60;
 
         double? _lastTime;
+        double? _lastGoal;
 
         /// <summary>The drawn nose heading, radians from +X (world frame); null until the first target.</summary>
         internal double? Heading { get; private set; }
@@ -49,6 +55,8 @@ namespace Pulsar4X.Client.Rendering
         {
             double elapsed = _lastTime is { } last ? nowSeconds - last : double.PositiveInfinity;
             _lastTime = nowSeconds;
+            double? previous = _lastGoal;
+            _lastGoal = target is { } t && double.IsFinite(t) ? t : null;
             if (target is not { } goal || !double.IsFinite(goal))
             {
                 RateRadS = 0;
@@ -62,33 +70,40 @@ namespace Pulsar4X.Client.Rendering
                 Puff = 0;
                 return Heading;
             }
+            // A target that turns (the velocity round an orbit, a burn held along the track) is followed at its own rate, met
+            // along the way: chasing it as if it stood still left the nose a steady angle behind and never on the burn.
+            double sweep = previous is { } from ? AngleDiff(from, goal) : 0;
+            if (Math.Abs(sweep) > JumpRad || !(elapsed > 0))
+                sweep = 0;
+            double goalRate = elapsed > 0 ? sweep / elapsed : 0;
             double left = elapsed;
             while (left > 1e-9)
             {
                 double dt = Math.Min(StepSeconds, left);
                 left -= dt;
-                Step(goal, dt);
+                Step(goal - goalRate * left, goalRate, dt);
             }
             return Heading;
         }
 
-        void Step(double goal, double dt)
+        void Step(double goal, double goalRate, double dt)
         {
             double heading = Heading!.Value;
-            double off = AngleDiff(heading, goal);
+            // Measured against where the target was at the start of this step; its own turn is in the rate.
+            double off = AngleDiff(heading, goal - goalRate * dt);
             double rate = RateRadS;
             double maxDelta = MaxAccelRadS2 * dt;
             double jet = 0;
-            if (Math.Abs(off) <= Math.Max(1e-4, Math.Abs(rate) * dt) && Math.Abs(rate) <= 2 * maxDelta)
+            if (Math.Abs(off) <= Math.Max(1e-4, Math.Abs(rate - goalRate) * dt) && Math.Abs(rate - goalRate) <= 2 * maxDelta)
             {
-                // There: stop on the target (the last little nudge needs no puff).
+                // There: on the target and turning with it (the last little nudge needs no puff).
                 heading = goal;
-                rate = 0;
+                rate = goalRate;
             }
             else
             {
-                // The fastest rate that can still stop on the target, the short way round.
-                double wanted = Math.Sign(off) * Math.Min(MaxRateRadS, Math.Sqrt(2 * MaxAccelRadS2 * Math.Abs(off)));
+                // The target's own turn plus the fastest rate that can still stop on it, the short way round.
+                double wanted = goalRate + Math.Sign(off) * Math.Min(MaxRateRadS, Math.Sqrt(2 * MaxAccelRadS2 * Math.Abs(off)));
                 double change = Math.Clamp(wanted - rate, -maxDelta, maxDelta);
                 rate += change;
                 heading += rate * dt;

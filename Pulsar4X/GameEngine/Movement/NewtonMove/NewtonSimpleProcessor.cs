@@ -154,11 +154,28 @@ public class NewtonSimpleProcessor : IHotloopProcessor
     static KeplerElements InterpolateOrbit(
         KeplerElements start, KeplerElements target, DateTime nodeTime, double f, double sgp)
     {
-        var a = OrbitalMath.GetStateVectors(start, nodeTime);
-        var b = OrbitalMath.GetStateVectors(target, nodeTime);
-        var r = a.position + f * (b.position - a.position);
-        var v = (Vector3)a.velocity + f * ((Vector3)b.velocity - (Vector3)a.velocity);
+        var a = StateVectors3D(start, nodeTime);
+        var b = StateVectors3D(target, nodeTime);
+        var r = a.pos + f * (b.pos - a.pos);
+        var v = a.vel + f * (b.vel - a.vel);
         return OrbitMath.KeplerFromPositionAndVelocity(sgp, r, v, nodeTime);
+    }
+
+    /// <summary>
+    /// Parent-relative position and velocity on <paramref name="ke"/>, inclination included.
+    /// <see cref="OrbitalMath.GetStateVectors(KeplerElements, DateTime)"/> gives a flat velocity that
+    /// drops the out-of-plane part and, on a retrograde (clockwise) orbit, mirrors it across the X axis:
+    /// a capture at Luna, which arrives clockwise, then blended and pointed its burn the wrong way.
+    /// The fuel charge keeps the flat difference, which the planners price.
+    /// </summary>
+    internal static (Vector3 pos, Vector3 vel) StateVectors3D(KeplerElements ke, DateTime at)
+    {
+        Vector3 pos = OrbitalMath.GetPosition(ke, at);
+        double ta = OrbitalMath.TrueAnomalyFromTime(
+            ke.StandardGravParameter, ke.SemiMajorAxis, ke.Eccentricity, ke.MeanAnomalyAtEpoch, (at - ke.Epoch).TotalSeconds);
+        Vector3 vel = OrbitalMath.ParentLocalVeclocityVector(
+            ke.StandardGravParameter, pos, ke.SemiMajorAxis, ke.Eccentricity, ta, ke.AoP, ke.Inclination, ke.LoAN);
+        return (pos, vel);
     }
 
     public static (Vector3 pos, Vector3 vel) GetRelativeState(Entity entity, DateTime atDateTime)
