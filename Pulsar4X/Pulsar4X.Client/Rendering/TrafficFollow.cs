@@ -108,6 +108,14 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The vehicle followed (or last followed while lingering); null when idle or going back.</summary>
         public TrafficVehicleKey? Target { get; private set; }
 
+        /// <summary>
+        /// True while the camera rides on (or lingers at) one of <paramref name="shipId"/>'s ship-scale shuttles, its own or a
+        /// visiting Spaceport's. The ship then draws their far ends where they are, not drawn in to the screen's edge
+        /// (<see cref="CargoShuttle.ScreenFrame"/>): the screen moves with the shuttle, so a clamped path would stretch as it flies.
+        /// </summary>
+        public bool FollowsShuttlesOf(int shipId)
+            => Mode is FollowMode.Following or FollowMode.Lingering && Target is { Kind: TrafficVehicleKind.Shuttle } t && t.ShipId == shipId;
+
         /// <summary>The star system the follow started in.</summary>
         public string? SystemId { get; private set; }
 

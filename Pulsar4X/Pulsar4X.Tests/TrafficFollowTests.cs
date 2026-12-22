@@ -128,6 +128,51 @@ public class TrafficFollowTests
         Assert.That(c.Zoom, Is.Null, "the zoom is the player's once eased");
     }
 
+    // Playtest 1223: while the camera follows a ship's shuttle, that ship does not draw its shuttles' far ends in to the screen's
+    // edge (ShipIcon.ShuttlesFollowed), which moves with the camera. Only that ship, only a shuttle, only while it is followed.
+    [Test]
+    public void FollowsShuttlesOf_OnlyTheShipWhoseShuttleIsFollowed_WhileFollowedOrLingering()
+    {
+        var world = new World();
+        var follow = new TrafficFollowController();
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "idle");
+
+        var shuttle = Shuttle(1, 0.1, new Vector3(50, 0, 0));
+        follow.Start(shuttle, ShipFocus, "sol", OnShip(), world.Anchor);
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.True, "its ship's shuttles are not clamped to the screen");
+        Assert.That(follow.FollowsShuttlesOf(OtherShip), Is.False, "another ship's are");
+
+        // Docked: the camera lingers there, still on it.
+        var docked = shuttle with { Progress = 0.5, Arrived = true };
+        follow.Step(Dt, OnShip(), new[] { docked }, world.Anchor);
+        Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Lingering));
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.True);
+
+        follow.Back(OnShip(), world.Anchor);
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "going back: clamped again");
+        follow.Release();
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "let go");
+
+        follow.Start(Pod(0, 0.2, new Vector3(3e6, 4e6, 0)), ShipFocus, "sol", OnShip(), world.Anchor);
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "a drop pod followed: the ship's shuttles stay clamped");
+    }
+
+    // With no screen frame (followed), a Spaceport shuttle's far end runs to the planet; with one, it is drawn in to the screen's edge.
+    [Test]
+    public void AFollowedShipsVisitors_FlyToThePlanet_NotTheScreenEdge()
+    {
+        var screen = new CargoShuttle.ScreenFrame(640, 360, 0, 0.5, 0, 1280, 720);
+        var clamped = new List<CargoShuttle.PlacedShuttle>();
+        var followed = new List<CargoShuttle.PlacedShuttle>();
+        // A planet 1,000 km off to port (radius 600 km), the shuttle on its way in (phase near 0: near the far end).
+        CargoShuttle.AddVisitors(new ModelMeshBuilder(), new List<Pulsar4X.Api.DockingPoint>(), false, 0.001, 1, 1, 0, 1e6, 6e5, 5, screen, clamped);
+        CargoShuttle.AddVisitors(new ModelMeshBuilder(), new List<Pulsar4X.Api.DockingPoint>(), false, 0.001, 1, 1, 0, 1e6, 6e5, 5, null, followed);
+        Assert.That(clamped, Has.Count.EqualTo(1));
+        Assert.That(followed, Has.Count.EqualTo(1));
+        Assert.That(clamped[0].At.Y, Is.LessThan(2000), "clamped: just off the screen's edge, a few hundred metres out");
+        Assert.That(followed[0].At.Y, Is.GreaterThan(3e5), "followed: out toward the planet's surface");
+    }
+
     [Test]
     public void Follow_ZoomingOut_ZoomsBeforeItMoves()
     {

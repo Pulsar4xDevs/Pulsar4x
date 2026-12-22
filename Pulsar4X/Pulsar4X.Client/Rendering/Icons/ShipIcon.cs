@@ -314,8 +314,8 @@ namespace Pulsar4X.Client
                     ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
                     : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
                 var size = camera.ViewPortSize;
-                var shuttles = Shuttles(model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
-                    camera.TiltRad, size.X, size.Y));
+                var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
+                    _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
                 ShuttlesToPlane(camera);
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
@@ -440,7 +440,7 @@ namespace Pulsar4X.Client
         // cargo): its own shuttles out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its
         // docking points for the colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far
         // end off screen (the planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
-        Api.Mesh3D? Shuttles(ShipMapModel model, CargoShuttle.ScreenFrame screen)
+        Api.Mesh3D? Shuttles(ShipMapModel model, CargoShuttle.ScreenFrame? screen)
         {
             _shuttlesOut = 0;
             _placed.Clear();
@@ -509,6 +509,12 @@ namespace Pulsar4X.Client
             _shuttlesOut = added;
             return added > 0 ? b.ToMesh() : null;
         }
+
+        /// <summary>
+        /// Set by the map each frame: the camera follows one of this ship's shuttles (<see cref="TrafficFollowController.FollowsShuttlesOf"/>).
+        /// Their far ends are then not drawn in to the screen's edge, which moves with the followed shuttle (playtest 1223).
+        /// </summary>
+        internal bool ShuttlesFollowed { get; set; }
 
         // Shuttles drawn out this frame (for the sound).
         int _shuttlesOut;
