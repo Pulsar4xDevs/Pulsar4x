@@ -86,6 +86,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan fails at DevBranch 7ce53c16a
+
+2026-12-22, job ship-designer-1222b. "cargo-hold: the hull at 7.2 m a little wider than the plan's armour": 10.48 m, expected 8.66 to 9.74 m. It fails on the branch point as well, so it is not this job's. Not changed.
+
 ### Manoeuvre burns do not count for sensors or the hit replay
 
 2026-12-20, job zoomed-shuttles-plumes. `EngineThrottle.Of` reads only NewtonMoveDB and low-thrust spirals. A player manoeuvre (SoiTransferAction, CirculariseAction, ChangeOrbitalAltitudeAction, MatchOrbitAction, NewtonSimpleAction) burns on NewtonSimpleMoveDB, so `SensorTools.DriveLoad` shows the ship dark in the plume band during the burn, and `DamageService`/`DamageSim3DTestHit` draw no plume in a hit replay. The map plume now uses `EngineThrottle.Burning(NewtonSimpleMoveDB, now)` through `NewtonSimpleMoveView`. Adding that to `Of` is one line, but it changes sensor detection, so it waits for a decision.
@@ -441,7 +445,9 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 
 ### Two warp-tech component designs are both named "Crew Bunk"
 
-2026-12-22, job ship-designer-1222 (ADA-340). `GameData/scenarios/warp-tech-start/designs/componentDesigns.json` names both `default-design-crew-quarters-1` (1 berth) and `default-design-crew-quarters-7` (7 berths) "Crew Bunk". The Starship has one of each, so its Current Design list shows two "Crew Bunk" rows that look like duplicates. The designer no longer leaves 0-count rows (the other half of the report). Renaming the 7-berth one (for example "Crew Bunk 7") is a data change outside basemod; ask Jon first.
+2026-12-22, job ship-designer-1222b. Done: renamed to "Crew Bunk 1" and "Crew Bunk 7" (ids unchanged), matching "Crew Quarters 10"/"Crew Quarters 25".
+
+Original note (ADA-340): `GameData/scenarios/warp-tech-start/designs/componentDesigns.json` named both `default-design-crew-quarters-1` (1 berth) and `default-design-crew-quarters-7` (7 berths) "Crew Bunk". The Starship has one of each, so its Current Design list shows two "Crew Bunk" rows that look like duplicates. The designer no longer leaves 0-count rows (the other half of the report). Renaming the 7-berth one (for example "Crew Bunk 7") is a data change outside basemod; ask Jon first.
 
 ### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails "no action" after arriving
 

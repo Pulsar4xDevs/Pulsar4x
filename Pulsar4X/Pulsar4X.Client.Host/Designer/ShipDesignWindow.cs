@@ -1616,9 +1616,10 @@ namespace Pulsar4X.Client
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
                 // Designer overhaul phase 4 (list to plan, Q2): a reordered list lays the parts that are not pinned out again in
-                // its order (the parts held by earlier moves are let go); pinned parts stay.
+                // its order (the parts held by earlier moves are let go). Ship designer 1222b: list order alone owns the spine, so the
+                // parts inside the hull and the engines are let go too; pins outside the hull stay.
                 if (_listReordered)
-                    _workingDesign.Relayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                    _workingDesign.RelayoutInListOrder(ShipDesignLayout.DataFor(_factionInfoDB));
                 else
                     _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
                 _listReordered = false;

@@ -840,6 +840,7 @@ namespace Pulsar4X.Engine.Api
                 Burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime),
                 ThrottleFraction = thrust > 0 && Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime) ? 1 : 0,
                 BurnStartsAt = n.ActionOnDateTime,
+                Propellant = thrustAbility?.FuelType,
             };
         }
 
@@ -879,6 +880,7 @@ namespace Pulsar4X.Engine.Api
             {
                 Burning = true,
                 ThrottleFraction = thrust > 0 ? Math.Clamp(leg.LastThrottle, 0, 1) : 0,
+                Propellant = thrustAbility?.FuelType,
             };
         }
 
@@ -912,6 +914,7 @@ namespace Pulsar4X.Engine.Api
                 BurnStartsAt = n.ActionOnDateTime,
                 Burning = burning,
                 ThrottleFraction = thrust && burning ? 1 : 0,
+                Propellant = thrustAbility?.FuelType,
             };
 
         }

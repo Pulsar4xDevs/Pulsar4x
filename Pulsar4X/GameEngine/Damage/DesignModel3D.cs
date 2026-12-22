@@ -210,7 +210,8 @@ namespace Pulsar4X.Damage
                 return result;
             var first = rods[0].Solid;
             double ax = first.AxisM.X, ay = first.AxisM.Y, alen = Math.Sqrt(ax * ax + ay * ay);
-            if (alen < 1e-9)
+            // A ring's spoke (ShipSupports, ship designer 1222b) runs out of the plan, up or down to its member: no truss round it.
+            if (alen < 1e-9 || Math.Abs(first.AxisM.Z) > 1e-6)
                 return result;
             (ax, ay) = (ax / alen, ay / alen);
             double ux = -ay, uy = ax;
