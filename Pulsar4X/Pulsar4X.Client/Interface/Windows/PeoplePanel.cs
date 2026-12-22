@@ -494,7 +494,7 @@ namespace Pulsar4X.Client
             switch (post.Kind)
             {
                 case PostKind.Captain: FleetWindow.GetInstance().OrderShip(post.TargetId); break;
-                case PostKind.Scientist: ResearchWindow.GetInstance().SetActive(true); break;
+                case PostKind.Scientist: ResearchWindow.GetInstance().Open(post.TargetId); break;
                 case PostKind.MarketHead: MarketPanel.GetInstance().Open(post.TargetId); break;
                 default: ProductionPanel.GetInstance().Open(post.TargetId, post.SystemId); break;
             }

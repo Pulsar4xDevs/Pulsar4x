@@ -511,6 +511,19 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("20-research");
             yield return 3;
+            // The tech tree: first look, then a locked tech chosen (the way into it lit, "Queue the way there").
+            ResearchWindow.GetInstance().OpenTree();
+            yield return 30;
+            Shot("20b-research-tree");
+            yield return 3;
+            if (ResearchWindow.GetInstance().FirstLockedForTest() is { } locked)
+            {
+                ResearchWindow.GetInstance().OpenTree(locked);
+                yield return 30;
+                Shot("20c-research-tree-locked");
+                yield return 3;
+            }
+            ResearchWindow.GetInstance().OpenLabsForTest();
             LedgerWindow.GetInstance().SetActive(true);
             yield return 30;
             Shot("21-finance");

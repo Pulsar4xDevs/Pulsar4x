@@ -3890,7 +3890,28 @@ namespace Pulsar4X.Engine.Api
                 scientists.Add(ProjectCommander(commander, commanderDB, data, factionId));
             }
 
-            return new ResearchSnapshot { Categories = categories, Techs = techs, Scientists = scientists };
+            // The whole tree: held techs and locked ones, each with what every level opens.
+            var tree = new List<TechTreeEntrySnapshot>(data.Techs.Count + data.LockedTechs.Count);
+            void AddToTree(Tech tech, bool locked)
+            {
+                var opens = new List<TechTreeOpensSnapshot>();
+                foreach (var (level, ids) in tech.Unlocks.OrderBy(u => u.Key))
+                    foreach (var id in ids)
+                    {
+                        string name = data.GetName(id);
+                        opens.Add(new TechTreeOpensSnapshot(level, id, name.Length > 0 ? name : id));
+                    }
+                string categoryName = _game.TechCategories.TryGetValue(tech.Category, out var category) ? category.Name : "";
+                tree.Add(new TechTreeEntrySnapshot(tech.UniqueID, tech.Name, tech.Description ?? "", tech.Category ?? "", categoryName,
+                    tech.Level, tech.MaxLevel, locked) { Opens = opens });
+            }
+            foreach (var tech in data.Techs.Values)
+                AddToTree(tech, false);
+            foreach (var tech in data.LockedTechs.Values)
+                if (!data.Techs.ContainsKey(tech.UniqueID))
+                    AddToTree(tech, true);
+
+            return new ResearchSnapshot { Categories = categories, Techs = techs, Scientists = scientists, Tree = tree };
         }
 
         // ----- commanders -----

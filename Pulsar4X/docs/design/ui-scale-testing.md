@@ -64,3 +64,10 @@ in one control of fixed size, or the page shows what needs the player and sums t
    ("Bulwark × 8 · all idle") that opens to its ships in a box that scrolls past six.
 
 Smaller caps of the same kind: a good's "Also held at" shows the five places holding most, and the rest in a list.
+
+### Research
+
+The labs go behind the place switcher, with idle labs (and labs with no scientist) in the "needs you" row. The queue and the
+techs to research each sit in a box of fixed height that scrolls, with a search and field chips over the techs. The tech
+tree is a canvas that pans and zooms instead of a page that grows: finished techs are hidden by default, so it starts at
+what can be researched now.

@@ -9,24 +9,64 @@ using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
-    public class ResearchWindow : UniquePulsarGuiWindow<ResearchWindow>
+    /// <summary>
+    /// Research, drawn with <see cref="Kit"/>. The headlines say what every lab together is doing; the lab switcher (with
+    /// the labs that need you first) picks one lab; its card holds the scientist, funding and what the lab costs; then what it
+    /// researches now and when it finishes, and its queue beside the techs it can take on, each with how long it would take here.
+    /// </summary>
+    public partial class ResearchWindow : UniquePulsarGuiWindow<ResearchWindow>
     {
-        private readonly Vector2 invisButtonSize = new (15, 15);
+        internal const string Title = "Research";
 
-        // The lab is selected by entity id and re-resolved each frame: labs are entities in the
-        // active system's snapshot, which is replaced wholesale by server pushes.
-        private int? _selectedLabId = null;
-
-        private int selectCategoryFilterIndex = 0;
+        // The lab is selected by entity id and re-resolved each frame: labs are entities in the snapshots, replaced
+        // wholesale by server pushes.
+        private int? _selectedLabId;
         private int _showAssignmentModal = -1;
 
         // Derived lookups, rebuilt only when a new ResearchSnapshot is pushed (reference change).
         private ResearchSnapshot? _research;
-        private string[] _categoryNames = Array.Empty<string>();
+        private Dictionary<string, TechSnapshot> _techsById = new();
         private string _techSearch = "";
-        private string[] _categoryIds = Array.Empty<string>();
-        private Dictionary<string, TechSnapshot> _techsById = new ();
-        private List<TechSnapshot> _researchableTechs = new ();
+        private string _categoryId = "";
+
+        enum View { Labs, Tree }
+        View _view = View.Labs;
+        /// <summary>Whether the panel was wide before the tree widened it, to put back on leaving the tree.</summary>
+        bool? _wideBeforeTree;
+
+        /// <summary>The tree needs room: it opens wide over the map, and the Labs page goes back to the width it had.</summary>
+        void SetView(View view)
+        {
+            if (view == _view) return;
+            if (view == View.Tree)
+            {
+                _wideBeforeTree = DockLayout.Wide;
+                DockLayout.Wide = true;
+            }
+            else if (_wideBeforeTree is { } before)
+            {
+                DockLayout.Wide = before;
+                _wideBeforeTree = null;
+            }
+            _view = view;
+        }
+
+        /// <summary>Opens Research on the tech tree, with a tech chosen when one is named.</summary>
+        internal void OpenTree(string? techId = null)
+        {
+            SetView(View.Tree);
+            if (techId != null)
+            {
+                _treeSelected = techId;
+                _centerOn = techId;
+            }
+            SetActive(true);
+        }
+
+        static readonly string[] FundingWords = { "None", "Standard", "Enhanced", "Robust", "Generous", "No expense spared" };
+
+        /// <summary>One lab and where it is.</summary>
+        sealed record Lab(EntitySnapshot Entity, ResearcherView View, string SystemId, string? SystemName, string Name);
 
         private ResearchWindow()
         {
@@ -34,461 +74,521 @@ namespace Pulsar4X.Client
 
         internal static ResearchWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<ResearchWindow>(out var window))
-            {
+            if (_uiState.TryGetUniqueWindow<ResearchWindow>(out var window))
                 return window;
-            }
-
             return _uiState.AddUniqueWindow<ResearchWindow>(new ResearchWindow());
+        }
+
+        /// <summary>Opens Research on one lab.</summary>
+        internal void Open(int labId)
+        {
+            _selectedLabId = labId;
+            SetActive(true);
         }
 
         private void RefreshDerivedData(ResearchSnapshot research)
         {
             _research = research;
-
-            _categoryNames = new string[research.Categories.Count + 1];
-            _categoryIds = new string[research.Categories.Count + 1];
-            _categoryNames[0] = "All";
-            _categoryIds[0] = "";
-            for (int i = 0; i < research.Categories.Count; i++)
-            {
-                _categoryNames[i + 1] = research.Categories[i].Name;
-                _categoryIds[i + 1] = research.Categories[i].Id;
-            }
-
-            if (selectCategoryFilterIndex >= _categoryIds.Length)
-                selectCategoryFilterIndex = 0;
-
             _techsById = research.Techs.ToDictionary(t => t.Id);
-            RefreshTechs();
-        }
-
-        private void RefreshTechs()
-        {
-            if (_research == null)
-                return;
-
-            string categoryId = _categoryIds[selectCategoryFilterIndex];
-            _researchableTechs = _research.Techs
-                .Where(t => t.IsResearchable && (categoryId.Length == 0 || t.CategoryId.Equals(categoryId)))
-                .OrderBy(t => t.Name)
-                .ToList();
+            if (_categoryId.Length > 0 && research.Categories.All(c => c.Id != _categoryId))
+                _categoryId = "";
         }
 
         internal override void Display()
         {
-            if(!IsActive)
+            if (!IsActive)
+            {
+                // Closed from the tree: the panel goes back to its width, and Research opens on its labs next time.
+                if (_view == View.Tree)
+                    SetView(View.Labs);
                 return;
-
+            }
             var galaxy = _uiState.GameClient?.Galaxy;
             var research = galaxy?.Research;
 
-            ImGui.SetNextWindowSize(new Vector2(1050, 675), ImGuiCond.FirstUseEver);
-            using (var w = Window.Scope("Research and Development", ref IsActive, _flags))
+            ImGui.SetNextWindowSize(new Vector2(1050, 760), ImGuiCond.FirstUseEver);
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
+            using (var w = Window.Scope(Title, ref IsActive, _flags))
             {
-                if (w.Visible)
-                {
-                    if(galaxy != null && research != null)
-                    {
-                        if (!ReferenceEquals(research, _research))
-                            RefreshDerivedData(research);
+                ImGui.PopStyleColor();
+                if (!w.Visible || galaxy == null || research == null)
+                    return;
+                if (!ReferenceEquals(research, _research))
+                    RefreshDerivedData(research);
 
-                        // Labs are the faction's researcher entities in every known system (the server only
-                        // projects ResearcherView for the owning faction).
-                        var labs = galaxy.KnownSystems
-                            .SelectMany(k => galaxy.GetSystem(k.SystemId)?.Entities ?? Enumerable.Empty<EntitySnapshot>())
-                            .Where(e => e.HasView<ResearcherView>())
-                            .ToList();
-
-                        // Keep the selection valid, defaulting to the first lab so the
-                        // window is immediately usable without an extra click.
-                        EntitySnapshot? selectedLab = null;
-                        if(labs.Count > 0)
-                        {
-                            selectedLab = labs.FirstOrDefault(l => l.Id == _selectedLabId) ?? labs[0];
-                        }
-                        _selectedLabId = selectedLab?.Id;
-
-                        Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                        var labListSize = new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y);
-                        var detailSize = new Vector2(windowContentSize.X - Styles.LeftColumnWidthLg - 8, windowContentSize.Y);
-
-                        if(ImGui.BeginChild("LabList", labListSize, ImGuiChildFlags.Borders))
-                        {
-                            DisplayHelpers.Header("Research Labs", "Select a lab to manage its research queue");
-                            DisplayLabList(labs);
-                        }
-                        ImGui.EndChild();
-
-                        ImGui.SameLine();
-                        if(ImGui.BeginChild("LabDetail", detailSize, ImGuiChildFlags.Borders))
-                        {
-                            if(selectedLab != null)
-                                DisplayLabDetail(selectedLab, research);
-                            else
-                                ImGui.TextColored(Styles.DescriptiveColor, "No research labs yet.");
-                        }
-                        ImGui.EndChild();
-                    }
-            
-                }
+                Kit.PushBody();
+                ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 10));
+                ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
+                Content(galaxy, research);
+                ImGui.PopStyleVar(2);
+                Kit.PopFont();
             }
         }
 
-        private void DisplayLabList(List<EntitySnapshot> labs)
+        private void Content(IClientGalaxy galaxy, ResearchSnapshot research)
         {
-            foreach(var lab in labs)
-            {
-                var researcher = lab.GetView<ResearcherView>();
-                if(researcher == null)
-                    continue;
-
-                ImGui.PushID(lab.Id);
-
-                if(ImGui.Selectable(researcher.DesignName + $"###{lab.Id}", _selectedLabId == lab.Id))
-                {
-                    _selectedLabId = lab.Id;
-                }
-                if(ImGui.IsItemHovered() && researcher.DesignTemplateName.Length > 0)
-                {
-                    DisplayHelpers.DescriptiveTooltip(
-                        researcher.DesignName,
-                        researcher.DesignTemplateName,
-                        researcher.DesignDescription);
-                }
-
-                ImGui.TextColored(Styles.DescriptiveColor, researcher.LocationName.Length > 0 ? researcher.LocationName : "Unknown");
-
-                var currentTechId = researcher.TechQueue.FirstOrDefault();
-                if(currentTechId != null && _techsById.TryGetValue(currentTechId, out var tech) && tech.IsResearchable)
-                {
-                    float frac = (float)tech.ResearchProgress / tech.ResearchCost;
-                    ImGui.ProgressBar(frac, new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight()), tech.Name);
-                    DisplayHelpers.TechTooltip(tech);
-                }
-                else
-                {
-                    ImGui.TextColored(Styles.OkColor, "Idle");
-                }
-
-                ImGui.Separator();
-                ImGui.PopID();
-            }
-        }
-
-        private void DisplayLabDetail(EntitySnapshot lab, ResearchSnapshot research)
-        {
-            var researcher = lab.GetView<ResearcherView>();
-            if(researcher == null)
-                return;
-
-            DisplayHelpers.Header(researcher.DesignName);
-
-            // Lab stats in an aligned label/value grid, two pairs per row
-            if(ImGui.BeginTable("LabSummary", 4, ImGuiTableFlags.SizingStretchProp))
-            {
-                // Label columns are fixed to their widest label plus a gap so
-                // labels never touch their values; value columns share the rest.
-                float labelGap = ImGui.GetStyle().ItemSpacing.X * 2;
-                float leftLabelWidth = Math.Max(
-                    Math.Max(ImGui.CalcTextSize("Location").X, ImGui.CalcTextSize("Cost per Month").X),
-                    ImGui.CalcTextSize("Funding").X) + labelGap;
-                float rightLabelWidth = Math.Max(
-                    ImGui.CalcTextSize("Scientist").X,
-                    ImGui.CalcTextSize("Progress per Day").X) + labelGap;
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, leftLabelWidth);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, rightLabelWidth);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthStretch, 1f);
-
-                ImGui.TableNextColumn();
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Styles.DescriptiveColor, "Location");
-                ImGui.TableNextColumn();
-                ImGui.AlignTextToFramePadding();
-                ImGui.Text(researcher.LocationName.Length > 0 ? researcher.LocationName : "Unknown");
-
-                ImGui.TableNextColumn();
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Styles.DescriptiveColor, "Scientist");
-                ImGui.TableNextColumn();
-                var nameDisplay = researcher.ScientistName ?? "Assign Scientist###assignbtn" + lab.Id;
-                PortraitRenderer.For(_uiState).Draw(PortraitIdentity.Scientist(researcher), PortraitRenderer.SmallSize);
-                ImGui.SameLine();
-                if(ImGui.Button(nameDisplay))
-                {
-                    _showAssignmentModal = lab.Id;
-                }
-
-                if(_showAssignmentModal > 0 && _showAssignmentModal == lab.Id)
-                {
-                    int currentScientistId = researcher.ScientistId ?? -1;
-                    PersonAssignmentWindow.GetInstance().Present(
-                        "Assign Scientist",
-                        string.IsNullOrEmpty(researcher.DesignName) ? "Research lab" : researcher.DesignName,
-                        () => research.Scientists,
-                        currentScientistId,
-                        selectedId => SubmitCommand(new AssignScientistCommand(lab.Id, selectedId)),
-                        currentScientistId >= 0
-                            ? () => SubmitCommand(new UnassignScientistCommand(lab.Id, currentScientistId))
-                            : null,
-                        () => _showAssignmentModal = -1);
-                }
-
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Styles.DescriptiveColor, "Cost per Month");
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(Stringify.Money(researcher.CostPerMonth, 0, CultureInfo.CurrentCulture));
-                if(ImGui.IsItemHovered())
-                {
-                    DisplayHelpers.DescriptiveTooltip(
-                        "Cost per Month",
-                        Stringify.Money(researcher.CostPerDay.Value, 0, CultureInfo.CurrentCulture) + " a day",
-                        LabCostTooltip(researcher) + "\n\n"
-                            + $"{Stringify.Money(researcher.CostPerDay.BaseValue, 0, CultureInfo.CurrentCulture)} a day Base Value",
-                        delegate {
-                            foreach(var modifier in researcher.CostPerDay.Modifiers)
-                            {
-                                ImGui.TextUnformatted($"{Stringify.Money(modifier.Delta, 0, CultureInfo.CurrentCulture)} {modifier.Name}");
-                            }
-                        });
-                }
-
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Styles.DescriptiveColor, "Progress per Day");
-                ImGui.TableNextColumn();
-                ImGui.Text(researcher.PointsPerDay.Value.ToString("0.##"));
-                if(ImGui.IsItemHovered())
-                {
-                    DisplayHelpers.DescriptiveTooltip(
-                        "Progress per Day",
-                        "",
-                        $"{researcher.PointsPerDay.BaseValue} Base Value",
-                        delegate {
-                            foreach(var modifier in researcher.PointsPerDay.Modifiers)
-                            {
-                                ImGui.TextUnformatted($"{modifier.Delta:0.##} {modifier.Name}");
-                            }
-                        });
-                }
-
-                ImGui.TableNextColumn();
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Styles.DescriptiveColor, "Funding");
-                ImGui.TableNextColumn();
-                int funding = researcher.FundingLevel;
-                string label = researcher.FundingLevel switch
-                {
-                    0 => "No Funding",
-                    1 => "Standard",
-                    2 => "Enhanced",
-                    3 => "Robust",
-                    4 => "Generous",
-                    5 => "Spared No Expense",
-                    _ => ""
-                };
-                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-                if(DotSlider.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
-                {
-                    SubmitCommand(new SetResearchFundingCommand(lab.Id, funding));
-                }
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
-
-                ImGui.EndTable();
-            }
-
-            // Current research as a prominent full-width bar
-            ImGui.Spacing();
-            var currentTechId = researcher.TechQueue.FirstOrDefault();
-            var barSize = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight() + 10);
-            if(currentTechId != null && _techsById.TryGetValue(currentTechId, out var currentTech) && currentTech.IsResearchable)
-            {
-                float frac = (float)currentTech.ResearchProgress / currentTech.ResearchCost;
-                ImGui.ProgressBar(frac, barSize, $"{currentTech.Name}  {currentTech.ResearchProgress}/{currentTech.ResearchCost}  ({frac:P0})");
-                DisplayHelpers.TechTooltip(currentTech);
-            }
-            else
-            {
-                ImGui.ProgressBar(0f, barSize, "Idle — queue a tech to begin research");
-            }
-            ImGui.Spacing();
-
-            var contentSize = ImGui.GetContentRegionAvail();
-            var queueSize = new Vector2(contentSize.X - Styles.LeftColumnWidthLg - 8, contentSize.Y);
-            var techsSize = new Vector2(Styles.LeftColumnWidthLg, contentSize.Y);
-
-            if(ImGui.BeginChild("TechQueue", queueSize, ImGuiChildFlags.Borders))
-            {
-                DisplayHelpers.Header("Tech Queue");
-                DisplayQueue(lab.Id, researcher);
-            }
-            ImGui.EndChild();
-
+            var labs = Labs(galaxy);
+            Kit.Title(Title, Kit.HeroPx);
+            // Labs, or the whole tech tree: a segmented switch on the title's line.
+            string[] views = { "Labs", "Tech tree" };
+            var viewGlyphs = new[] { Kit.Glyph.Flask, Kit.Glyph.Timeline };
+            float segW = 6 + views.Sum(v => Kit.Measure(v, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
             ImGui.SameLine();
-            if(ImGui.BeginChild("AvailableTechs", techsSize, ImGuiChildFlags.Borders))
-            {
-                DisplayHelpers.Header("Available Techs", "Queue adds a tech to this lab's queue (double-clicking it does too)");
+            Kit.RightAlign(segW);
+            int view = (int)_view;
+            if (Kit.Segmented("research-view", ref view, views, viewGlyphs))
+                SetView((View)view);
+            Headlines(labs);
 
-                var availableSize = ImGui.GetContentRegionAvail();
-                ImGui.SetNextItemWidth(availableSize.X);
-                if(ImGui.Combo("###template-filter", ref selectCategoryFilterIndex, _categoryNames, _categoryNames.Length))
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            if (ImGui.BeginChild("##research-body", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.None))
+            {
+                if (labs.Count == 0)
                 {
-                    RefreshTechs();
+                    if (Kit.Empty("research-none", Kit.Glyph.Flask, "No research labs yet",
+                            "A Research Lab built at a colony works through a queue of techs. Build one under Production.", "Open Production"))
+                        ProductionPanel.GetInstance().SetActive(true);
                 }
-                ImGui.SetNextItemWidth(availableSize.X);
-                ImGui.InputTextWithHint("##tech-search", "Search techs", ref _techSearch, 64);
-                DisplayTechs(lab.Id);
+                else if (_view == View.Tree)
+                    TreeView(research, labs);
+                else
+                    Body(galaxy, research, labs);
+                if (_view == View.Labs)
+                    ImGui.Dummy(new Vector2(0, 8));
             }
             ImGui.EndChild();
+            ImGui.PopStyleColor();
         }
 
-        private void DisplayQueue(int labId, ResearcherView researcher)
+        /// <summary>The faction's labs in every known system, named by design, numbered where a colony has more than one.</summary>
+        private static List<Lab> Labs(IClientGalaxy galaxy)
         {
-            if(researcher.TechQueue.Count == 0)
+            var labs = new List<Lab>();
+            foreach (var known in galaxy.KnownSystems)
             {
-                ImGui.TextColored(Styles.DescriptiveColor, "Queue is empty. Queue a tech from the list on the right.");
+                var system = galaxy.GetSystem(known.SystemId);
+                if (system == null) continue;
+                foreach (var e in system.Entities)
+                    if (e.GetView<ResearcherView>() is { } view)
+                        labs.Add(new Lab(e, view, known.SystemId, known.Name, view.DesignName.Length > 0 ? view.DesignName : "Research lab"));
+            }
+            // Two labs of one design at one colony: "Research Lab 1", "Research Lab 2".
+            foreach (var same in labs.GroupBy(l => (l.View.LocationId, l.Name)).Where(g => g.Count() > 1))
+            {
+                int n = 1;
+                foreach (var lab in same.OrderBy(l => l.Entity.Id))
+                {
+                    int i = labs.IndexOf(lab);
+                    labs[i] = lab with { Name = $"{lab.Name} {n++}" };
+                }
+            }
+            return labs.OrderBy(l => l.View.LocationName, StringComparer.CurrentCulture).ThenBy(l => l.Name, StringComparer.CurrentCulture).ToList();
+        }
+
+        TechSnapshot? Current(ResearcherView lab)
+        {
+            foreach (var id in lab.TechQueue)
+                if (_techsById.TryGetValue(id, out var tech) && tech.IsResearchable)
+                    return tech;
+            return null;
+        }
+
+        static double? DaysFor(TechSnapshot tech, double pointsPerDay)
+            => pointsPerDay > 0 ? Math.Max(0, tech.ResearchCost - tech.ResearchProgress) / pointsPerDay : null;
+
+        /// <summary>A span of days in words: "under a day", "12 days", "about 4 months", "about 3 years".</summary>
+        internal static string DaysText(double? days)
+        {
+            if (days is not { } d) return "never, at no points a day";
+            if (d < 1) return "under a day";
+            if (d < 60) return $"{Math.Ceiling(d):0} days";
+            if (d < 730) return $"about {d / 30.4:0} months";
+            return $"about {d / 365.25:0.#} years";
+        }
+
+        // ---- Headlines -----------------------------------------------------------------------------------------------
+
+        private void Headlines(List<Lab> labs)
+        {
+            float avail = ImGui.GetContentRegionAvail().X;
+            int columns = avail >= 700 ? 4 : 2;
+            float width = (avail - (columns - 1) * 10) / columns;
+
+            var idle = labs.Where(l => Current(l.View) == null).ToList();
+            if (Kit.StatTile("kpi-labs", "Labs", labs.Count == 0 ? "none" : labs.Count == 1 ? "1 lab" : $"{labs.Count} labs",
+                    labs.Count == 0 ? "build one under Production" : idle.Count == 0 ? "every lab is researching" : $"{idle.Count} idle: {idle[0].Name} at {idle[0].View.LocationName}",
+                    labs.Count == 0 ? Kit.Faint : idle.Count > 0 ? Kit.Warning : Kit.Success, Kit.Glyph.Flask, width, clickable: idle.Count > 0))
+                _selectedLabId = idle[0].Entity.Id;
+            Kit.Tip(idle.Count > 0 ? "An idle lab still costs its upkeep. Click for the first idle lab." : "Labs researching now, of all you have.");
+            ImGui.SameLine(0, 10);
+
+            // The next tech to finish, anywhere.
+            var next = labs.Select(l => (Lab: l, Tech: Current(l.View)))
+                .Where(x => x.Tech != null)
+                .Select(x => (x.Lab, Tech: x.Tech!, Days: DaysFor(x.Tech!, x.Lab.View.PointsPerDay.Value)))
+                .OrderBy(x => x.Days ?? double.MaxValue).FirstOrDefault();
+            if (Kit.StatTile("kpi-next", "Next to finish", next.Tech?.DisplayName ?? "nothing",
+                    next.Tech != null ? $"in {DaysText(next.Days)}, at {next.Lab.View.LocationName}" : "no lab is researching",
+                    next.Tech != null ? Kit.Accent : Kit.Faint, Kit.Glyph.Clock, width, clickable: next.Tech != null))
+                _selectedLabId = next.Lab.Entity.Id;
+            Kit.Tip("The tech closest to done across every lab. Click for its lab.");
+            if (columns == 4) ImGui.SameLine(0, 10);
+
+            double points = labs.Sum(l => l.View.PointsPerDay.Value);
+            Kit.StatTile("kpi-points", "Points a day", $"{points:N0}", labs.Count == 1 ? "from your lab" : $"across {labs.Count} labs",
+                points > 0 ? Kit.Teal : Kit.Faint, Kit.Glyph.Up, width);
+            Kit.Tip("Research points made a day by every lab together. Funding and a scientist's skills raise a lab's share.");
+            ImGui.SameLine(0, 10);
+
+            decimal bill = labs.Sum(l => l.View.CostPerMonth);
+            Kit.StatTile("kpi-bill", "Research bill", Stringify.Money(bill, 0, CultureInfo.CurrentCulture), "this month, billed on the 1st",
+                Kit.Faint, Kit.Glyph.Coins, width);
+            Kit.Tip("What the labs cost this month. A lab accrues its cost only on the days it researches.");
+        }
+
+        // ---- Body: the switcher, the chosen lab -----------------------------------------------------------------------
+
+        private void Body(IClientGalaxy galaxy, ResearchSnapshot research, List<Lab> labs)
+        {
+            bool manySystems = labs.Select(l => l.SystemId).Distinct().Count() > 1;
+            var selected = labs.FirstOrDefault(l => l.Entity.Id == _selectedLabId) ?? labs.FirstOrDefault(l => Current(l.View) == null) ?? labs[0];
+            _selectedLabId = selected.Entity.Id;
+
+            var options = labs.Select(l => Option(l, manySystems)).ToList();
+            if (PlaceSwitcher.Draw("research-lab", options, selected.Entity.Id, out int chosen, "lab", "labs"))
+                _selectedLabId = chosen;
+            var needs = options.Where(o => o.NeedsYou).OrderBy(o => o.Colour == Kit.Warning ? 0 : 1).ToList();
+            if (PlaceSwitcher.Problems("research-lab", "Labs that need you", needs, selected.Entity.Id, out int picked))
+                _selectedLabId = picked;
+            ImGui.Dummy(new Vector2(0, 2));
+            selected = labs.FirstOrDefault(l => l.Entity.Id == _selectedLabId) ?? selected;
+
+            LabCard(research, selected);
+            NowCard(selected);
+            QueueAndTechs(research, selected);
+        }
+
+        private PlaceOption Option(Lab lab, bool manySystems)
+        {
+            var view = lab.View;
+            string where = manySystems && lab.SystemName != null ? $"{view.LocationName}, {lab.SystemName}" : view.LocationName;
+            Vector4? colour = null;
+            string? note = null;
+            if (Current(view) == null)
+            {
+                colour = Kit.Warning;
+                note = "Idle: nothing queued";
+            }
+            else if (view.ScientistId == null)
+            {
+                colour = Kit.Muted;
+                note = "No scientist";
+            }
+            return new PlaceOption(lab.Entity.Id, lab.Name, view.LocationName, where, 0, colour, note, Kit.Glyph.Flask);
+        }
+
+        // ---- The lab: scientist, funding, cost ------------------------------------------------------------------------
+
+        private void LabCard(ResearchSnapshot research, Lab lab)
+        {
+            var view = lab.View;
+            if (!Kit.BeginCard("lab-card", padding: 16))
+            {
+                Kit.EndCard();
                 return;
             }
+            float top = ImGui.GetCursorPosY();
+            Kit.IconTile(Kit.Glyph.Flask, Kit.Accent, 44);
+            ImGui.SameLine(0, 14);
+            ImGui.BeginGroup();
+            Kit.Title(lab.Name, Kit.TitlePx + 3);
+            if (view.DesignTemplateName.Length > 0 && view.DesignDescription.Length > 0)
+                Kit.Tip(view.DesignDescription);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
+            Kit.Small($"Lab at {(view.LocationName.Length > 0 ? view.LocationName : "an unknown place")}"
+                      + (lab.SystemName != null ? $" · {lab.SystemName}" : ""), Kit.Muted);
+            ImGui.EndGroup();
 
-            if(ImGui.BeginTable("TechQueue", 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            // The scientist, right: portrait and the button that seats or changes them.
+            string label = view.ScientistName ?? "Seat a scientist";
+            float bw = Kit.Measure(label, Kit.BodyPx).X + Kit.BodyPx + 32;
+            ImGui.SameLine();
+            Kit.RightAlign(44 + 10 + bw);
+            ImGui.SetCursorPosY(top);
+            if (view.ScientistId != null)
+                PortraitRenderer.For(_uiState).Draw(PortraitIdentity.Scientist(view), 44f);
+            else
+                Kit.Avatar("", Kit.Faint, 44, empty: true);
+            ImGui.SameLine(0, 10);
+            ImGui.SetCursorPosY(top + 7);
+            if (Kit.Button($"{label}##lab-scientist", view.ScientistId == null ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person))
+                _showAssignmentModal = lab.Entity.Id;
+            Kit.Tip(view.ScientistId == null
+                ? "A scientist's skills add to the lab's points a day. Choose one from your scientists."
+                : "Put another scientist in the lab, or take this one out.");
+            if (_showAssignmentModal == lab.Entity.Id)
             {
-                ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.None, 0.05f);
-                ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.5f);
-                ImGui.TableSetupColumn("Options", ImGuiTableColumnFlags.None, 0.45f);
-                ImGui.TableHeadersRow();
+                int current = view.ScientistId ?? -1;
+                int labId = lab.Entity.Id;
+                PersonAssignmentWindow.GetInstance().Present(
+                    "Seat a scientist",
+                    lab.Name,
+                    () => research.Scientists,
+                    current,
+                    selectedId => SubmitCommand(new AssignScientistCommand(labId, selectedId)),
+                    current >= 0 ? () => SubmitCommand(new UnassignScientistCommand(labId, current)) : null,
+                    () => _showAssignmentModal = -1);
+            }
 
-                int index = 0;
-                foreach(var techId in researcher.TechQueue)
+            // Points, cost and funding.
+            float avail = ImGui.GetContentRegionAvail().X;
+            float tw = (avail - 10) / 2f;
+            Kit.StatTile("lab-points", "Points a day", view.PointsPerDay.Value.ToString("N1", CultureInfo.CurrentCulture),
+                view.PointsPerDay.Modifiers.Count > 0 ? $"{view.PointsPerDay.BaseValue:N1} base, raised by funding and skills" : "the lab's base rate",
+                Kit.Teal, Kit.Glyph.Up, tw);
+            if (ImGui.IsItemHovered())
+                ModifierTip("Points a day", $"{view.PointsPerDay.BaseValue:0.##} base", view.PointsPerDay, m => $"{m.Delta:+0.##;-0.##}");
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("lab-cost", "Cost this month", Stringify.Money(view.CostPerMonth, 0, CultureInfo.CurrentCulture),
+                $"{Stringify.Money(view.CostPerDay.Value, 0, CultureInfo.CurrentCulture)} a day it researches", Kit.Faint, Kit.Glyph.Coins, tw);
+            if (ImGui.IsItemHovered())
+                ModifierTip("Cost this month", LabCostTooltip(view), view.CostPerDay,
+                    m => Stringify.Money(m.Delta, 0, CultureInfo.CurrentCulture));
+
+            Kit.Eyebrow("Funding");
+            int funding = Math.Clamp(view.FundingLevel, 0, FundingWords.Length - 1);
+            if (Kit.Segmented($"lab-funding-{lab.Entity.Id}", ref funding, FundingWords))
+                SubmitCommand(new SetResearchFundingCommand(lab.Entity.Id, funding));
+            ImGui.SameLine(0, 12);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 6);
+            Kit.Small(funding == 0 ? "No funding: the lab works at its slowest and cheapest." : "More funding: more points a day, at a higher cost.",
+                funding == 0 ? Kit.Warning : Kit.Faint);
+            Kit.EndCard();
+        }
+
+        static void ModifierTip(string title, string line, ModifiedValue value, Func<ValueModifier, string> delta)
+        {
+            ImGui.BeginTooltip();
+            Kit.Label(title, Kit.Text);
+            Kit.Small(line, Kit.Muted);
+            foreach (var modifier in value.Modifiers)
+                Kit.Small($"{delta(modifier)}  {modifier.Name}", Kit.Text);
+            ImGui.EndTooltip();
+        }
+
+        // ---- Now researching --------------------------------------------------------------------------------------------
+
+        private void NowCard(Lab lab)
+        {
+            var tech = Current(lab.View);
+            if (tech == null)
+            {
+                Kit.Callout("lab-idle", Kit.Glyph.Warning, Kit.Warning, "Idle: nothing queued",
+                    "The lab researches its queue from the top. Queue a tech from the list below; it starts at once.", null);
+                return;
+            }
+            if (!Kit.BeginCard("lab-now", Kit.Accent, padding: 16))
+            {
+                Kit.EndCard();
+                return;
+            }
+            Kit.Eyebrow("Researching now");
+            Kit.Title(tech.DisplayName, Kit.TitlePx + 2);
+            DisplayHelpers.TechTooltip(tech);
+            ImGui.SameLine(0, 10);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 4);
+            Kit.Small(tech.CategoryName, Kit.Faint);
+            float frac = tech.ResearchCost > 0 ? (float)tech.ResearchProgress / tech.ResearchCost : 0;
+            Kit.Bar(frac, Kit.Accent, -1, 8);
+            double? days = DaysFor(tech, lab.View.PointsPerDay.Value);
+            Kit.Small($"{tech.ResearchProgress:N0} of {tech.ResearchCost:N0} points · {frac * 100:0}% · done in {DaysText(days)}",
+                days == null ? Kit.Warning : Kit.Muted);
+            if (tech.NextLevelUnlocks.Count > 0)
+                Kit.Small("Unlocks " + string.Join(", ", tech.NextLevelUnlocks.Take(4)) + (tech.NextLevelUnlocks.Count > 4 ? $" and {tech.NextLevelUnlocks.Count - 4} more" : ""), Kit.Faint);
+            Kit.EndCard();
+        }
+
+        // ---- The queue beside the techs -------------------------------------------------------------------------------
+
+        private void QueueAndTechs(ResearchSnapshot research, Lab lab)
+        {
+            // Both cards keep a fixed height and scroll: the window looks the same with three techs or three hundred.
+            float avail = ImGui.GetContentRegionAvail().X;
+            float height = MathF.Max(340f, ImGui.GetContentRegionAvail().Y - 12);
+            bool side = avail >= 820;
+            float queueW = side ? avail * 0.42f : avail;
+            QueueCard(lab, queueW, side ? height : 260f);
+            if (side) ImGui.SameLine(0, 10);
+            TechsCard(research, lab, side ? avail - queueW - 10 : avail, side ? height : 420f);
+        }
+
+        private void QueueCard(Lab lab, float width, float height)
+        {
+            var view = lab.View;
+            var queue = view.TechQueue.Where(id => _techsById.ContainsKey(id)).Select(id => _techsById[id]).ToList();
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 10f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
+            if (ImGui.BeginChild("##lab-queue", new Vector2(width, height), ImGuiChildFlags.AlwaysUseWindowPadding))
+            {
+                Kit.Label(queue.Count == 0 ? "Queue" : $"Queue · {queue.Count}", Kit.Text, Kit.BodyPx + 1);
+                ImGui.SameLine(0, 10);
+                Kit.Small("top to bottom; each finishes before the next starts", Kit.Faint);
+                if (queue.Count == 0)
+                    Kit.Small("Empty. Queue a tech from the list beside it.", Kit.Faint);
+                double rate = view.PointsPerDay.Value;
+                double total = 0;
+                for (int i = 0; i < queue.Count; i++)
                 {
-                    if(!_techsById.TryGetValue(techId, out var tech))
-                        continue;
-
-                    ImGui.TableNextColumn();
-                    ImGui.Text($"{index + 1}");
-                    ImGui.TableNextColumn();
-                    string queuedName = FitText(tech.Name, ImGui.GetContentRegionAvail().X, t => ImGui.CalcTextSize(t).X);
-                    ImGui.TextUnformatted(queuedName);
-                    if (queuedName != tech.Name && ImGui.IsItemHovered())
+                    var tech = queue[i];
+                    ImGui.PushID($"q-{tech.Id}-{i}");
+                    if (i > 0) Kit.Rule(2);
+                    float rowY = ImGui.GetCursorPosY();
+                    var p = ImGui.GetCursorScreenPos();
+                    float w = ImGui.GetContentRegionAvail().X;
+                    string number = $"{i + 1}";
+                    Kit.TextAt(p + new Vector2(0, 4), number, i == 0 ? Kit.Accent : Kit.Faint, Kit.BodyPx);
+                    Kit.TextFit(p + new Vector2(24, 0), tech.DisplayName, w - 24 - 96, Kit.Text, Kit.BodyPx);
+                    string when;
+                    if (!tech.IsResearchable)
+                        when = "done";
+                    else if (rate > 0)
                     {
-                        ImGui.BeginTooltip();
-                        ImGui.TextUnformatted(tech.Name);
-                        ImGui.EndTooltip();
+                        total += Math.Max(0, tech.ResearchCost - tech.ResearchProgress) / rate;
+                        when = "done in " + DaysText(total);
                     }
                     else
+                        when = "waits: no points a day";
+                    Kit.TextFit(p + new Vector2(24, 20), $"{tech.CategoryName} · {when}", w - 24 - 96, Kit.Faint, Kit.SmallPx);
+                    ImGui.Dummy(new Vector2(w - 96, 38));
+                    if (ImGui.IsItemHovered())
                         DisplayHelpers.TechTooltip(tech);
-                    ImGui.TableNextColumn();
-                    Buttons(labId, researcher, techId, ref index);
-                    index++;
-                }
 
-                ImGui.EndTable();
+                    // Up, down, remove: icon buttons right.
+                    ImGui.SameLine();
+                    Kit.RightAlign(3 * 28 + 4);
+                    ImGui.SetCursorPosY(rowY + 7);
+                    if (Kit.IconButton("up", Kit.Glyph.Up, "Move up the queue", enabled: i > 0))
+                        SubmitCommand(new MoveTechInQueueCommand(lab.Entity.Id, tech.Id, MoveUp: true));
+                    ImGui.SameLine(0, 4);
+                    if (Kit.IconButton("down", Kit.Glyph.Down, "Move down the queue", enabled: i < queue.Count - 1))
+                        SubmitCommand(new MoveTechInQueueCommand(lab.Entity.Id, tech.Id, MoveUp: false));
+                    ImGui.SameLine(0, 4);
+                    if (Kit.IconButton("remove", Kit.Glyph.Cross, "Take it off the queue (its points so far are kept)"))
+                        SubmitCommand(new RemoveTechFromQueueCommand(lab.Entity.Id, tech.Id));
+                    ImGui.PopID();
+                }
             }
+            ImGui.EndChild();
+            ImGui.PopStyleVar(2);
+            ImGui.PopStyleColor();
         }
 
-        private void DisplayTechs(int labId)
+        private void TechsCard(ResearchSnapshot research, Lab lab, float width, float height)
         {
+            var view = lab.View;
+            var queued = new HashSet<string>(view.TechQueue);
             string search = _techSearch.Trim();
-            if(ImGui.BeginTable("ResearchableTechs", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
+            var techs = research.Techs.Where(t => t.IsResearchable && t.ResearchCost > 0).ToList();
+            var shown = techs
+                .Where(t => _categoryId.Length == 0 || t.CategoryId == _categoryId)
+                .Where(t => search.Length == 0 || t.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                            || t.CategoryName.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+                .OrderByDescending(t => t.ResearchProgress > 0)
+                .ThenBy(t => t.ResearchCost)
+                .ThenBy(t => t.DisplayName, StringComparer.CurrentCulture)
+                .ToList();
+
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 10f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
+            if (ImGui.BeginChild("##lab-techs", new Vector2(width, height), ImGuiChildFlags.AlwaysUseWindowPadding))
             {
-                ImGui.TableSetupColumn("Tech", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Queue").X + ImGui.GetStyle().FramePadding.X * 2);
-                for (int i = 0; i < _researchableTechs.Count; i++)
+                Kit.Label($"Techs to research · {techs.Count}", Kit.Text, Kit.BodyPx + 1);
+                ImGui.SameLine(0, 10);
+                Kit.Small("started ones first, then the quickest", Kit.Faint);
+
+                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+                ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+                ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
+                ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 8f);
+                ImGui.InputTextWithHint("##tech-search", "Search techs or fields", ref _techSearch, 64);
+                ImGui.PopStyleVar(2);
+                ImGui.PopStyleColor();
+
+                // Fields as chips, wrapping to the width.
+                var fields = new List<(string Id, string Name, int Count)> { ("", "All", techs.Count) };
+                fields.AddRange(research.Categories.Select(c => (c.Id, c.Name, techs.Count(t => t.CategoryId == c.Id))).Where(c => c.Item3 > 0));
+                float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+                for (int i = 0; i < fields.Count; i++)
                 {
-                    var tech = _researchableTechs[i];
-                    if (search.Length > 0 && !tech.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                        continue;
-                    if (tech.ResearchCost > 0) //could happen if bad json data?
+                    var (id, name, count) = fields[i];
+                    if (i > 0)
                     {
-                        ImGui.TableNextRow();
-                        ImGui.TableNextColumn();
-
-                        float frac = (float)tech.ResearchProgress / tech.ResearchCost;
-                        var size = ImGui.GetContentRegionAvail();
-                        var height = ImGui.GetTextLineHeight();
-                        var pos = ImGui.GetCursorPos();
-                        ImGui.ProgressBar(frac, new Vector2(size.X, height), "");
-                        // Long names are cut with "..." to fit the row; the hover shows the full name.
-                        string shownName = FitText(tech.DisplayName, size.X - 4f, t => ImGui.CalcTextSize(t).X);
-                        if (ImGui.IsItemHovered())
-                        {
-                            string metaInfo = "";
-                            if(tech.NextLevelUnlocks.Count > 0)
-                            {
-                                metaInfo += "Unlocks:\n";
-                                foreach(var unlockName in tech.NextLevelUnlocks)
-                                {
-                                    metaInfo += unlockName + "\n";
-                                }
-                            }
-                            if(tech.MaxLevel > 1)
-                            {
-                                metaInfo += "\nMaximum: " + tech.MaxLevelName;
-                            }
-
-                            DisplayHelpers.DescriptiveTooltip(
-                                tech.DisplayName,
-                                tech.CategoryName,
-                                FullNameLine(tech.DisplayName, shownName) + tech.Description,
-                                () => ImGui.TextUnformatted(metaInfo));
-                        }
-                        ImGui.SetCursorPos(new Vector2(pos.X + 2f, pos.Y));
-                        ImGui.TextUnformatted(shownName);
-
-                        if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(0))
-                        {
-                            SubmitCommand(new AddTechToQueueCommand(labId, tech.Id));
-                        }
-
-                        ImGui.TableNextColumn();
-                        if (ImGui.SmallButton("Queue##tech-" + tech.Id))
-                            SubmitCommand(new AddTechToQueueCommand(labId, tech.Id));
-                        if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip("Add " + tech.DisplayName + " to this lab's queue");
+                        float need = Kit.Measure(name, Kit.BodyPx).X + 60;
+                        ImGui.SameLine(0, 6);
+                        if (ImGui.GetCursorScreenPos().X + need > right)
+                            ImGui.NewLine();
                     }
+                    if (Kit.Chip($"{name}##field-{id}", _categoryId == id, count))
+                        _categoryId = id;
                 }
 
-                ImGui.EndTable();
+                ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+                if (ImGui.BeginChild("##tech-rows", Vector2.Zero))
+                {
+                    if (shown.Count == 0)
+                        Kit.Small(techs.Count == 0 ? "Nothing left to research." : "Nothing matches. Clear the search or pick All.", Kit.Faint);
+                    double rate = view.PointsPerDay.Value;
+                    foreach (var tech in shown)
+                        TechRow(lab, tech, queued.Contains(tech.Id), rate);
+                }
+                ImGui.EndChild();
+                ImGui.PopStyleColor();
             }
+            ImGui.EndChild();
+            ImGui.PopStyleVar(2);
+            ImGui.PopStyleColor();
         }
 
-        void Buttons(int labId, ResearcherView researcher, string techID, ref int i)
+        /// <summary>One tech: name and field, its cost and how long it takes at this lab, a bar when started, and Queue.</summary>
+        private void TechRow(Lab lab, TechSnapshot tech, bool queued, double rate)
         {
-            ImGui.BeginGroup();
-
-            if (i > 0)
+            ImGui.PushID(tech.Id);
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, 48);
+            if (Kit.BeginTile($"tech-{tech.Id}", size, out var min, out _, false, null, Kit.Surface) && !queued)
+                SubmitCommand(new AddTechToQueueCommand(lab.Entity.Id, tech.Id));
+            bool hovered = ImGui.IsItemHovered();
+            float actionW = 96;
+            float textW = size.X - 14 - actionW;
+            Kit.TextFit(min + new Vector2(12, 6), tech.DisplayName, textW, Kit.Text, Kit.BodyPx);
+            string when = DaysText(DaysFor(tech, rate));
+            Kit.TextFit(min + new Vector2(12, 26), $"{tech.CategoryName} · {tech.ResearchCost:N0} points · {when} here", textW, Kit.Faint, Kit.SmallPx);
+            if (tech.ResearchProgress > 0)
             {
-                if(ImGui.SmallButton("^" + "##" + i))
-                {
-                    SubmitCommand(new MoveTechInQueueCommand(labId, techID, MoveUp: true));
-                }
+                var dl = ImGui.GetWindowDrawList();
+                float frac = Math.Clamp((float)tech.ResearchProgress / tech.ResearchCost, 0, 1);
+                var a = min + new Vector2(12, size.Y - 4);
+                dl.AddRectFilled(a, a + new Vector2(textW, 2), Kit.U32(Kit.Line));
+                dl.AddRectFilled(a, a + new Vector2(textW * frac, 2), Kit.U32(Kit.Accent));
             }
-            else
+            string action = queued ? "Queued" : "Queue";
+            var colour = queued ? Kit.Faint : hovered ? Kit.Accent : Kit.Muted;
+            float aw = Kit.Measure(action, Kit.SmallPx + 1).X;
+            Kit.DrawGlyph(ImGui.GetWindowDrawList(), queued ? Kit.Glyph.Check : Kit.Glyph.Plus,
+                min + new Vector2(size.X - 14 - aw - 12, size.Y / 2), 12, Kit.U32(colour));
+            Kit.TextAt(min + new Vector2(size.X - 10 - aw, size.Y / 2 - 8), action, colour, Kit.SmallPx + 1);
+            Kit.EndTile(min, size);
+            if (hovered)
             {
-                ImGui.InvisibleButton("invis2", invisButtonSize);
+                string meta = tech.NextLevelUnlocks.Count > 0 ? "Unlocks:\n" + string.Join("\n", tech.NextLevelUnlocks) : "";
+                if (tech.MaxLevel > 1)
+                    meta += (meta.Length > 0 ? "\n\n" : "") + "Maximum: " + tech.MaxLevelName;
+                DisplayHelpers.DescriptiveTooltip(tech.DisplayName, tech.CategoryName,
+                    tech.Description + (queued ? "\n\nIn this lab's queue." : "\n\nClick to add it to the end of this lab's queue."),
+                    () => ImGui.TextUnformatted(meta));
             }
-            ImGui.SameLine();
-
-            if (i < researcher.TechQueue.Count - 1)
-            {
-                if(ImGui.SmallButton("v" + "##" + i))
-                {
-                    SubmitCommand(new MoveTechInQueueCommand(labId, techID, MoveUp: false));
-                }
-            }
-            else
-            {
-                ImGui.InvisibleButton("invis3", invisButtonSize);
-            }
-            ImGui.SameLine();
-
-            if (ImGui.SmallButton("x" + "##" + i))
-            {
-                SubmitCommand(new RemoveTechFromQueueCommand(labId, techID));
-                i--;
-            }
-
-            ImGui.EndGroup();
+            ImGui.PopID();
         }
 
         private void SubmitCommand(GameCommand command) => _uiState.GameClient?.SubmitCommandAsync(command);

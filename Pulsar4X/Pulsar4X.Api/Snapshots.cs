@@ -3061,7 +3061,34 @@ public sealed class ResearchSnapshot
     public IReadOnlyList<TechCategorySnapshot> Categories { get; init; } = Array.Empty<TechCategorySnapshot>();
     public IReadOnlyList<TechSnapshot> Techs { get; init; } = Array.Empty<TechSnapshot>();
     public IReadOnlyList<CommanderSnapshot> Scientists { get; init; } = Array.Empty<CommanderSnapshot>();
+
+    /// <summary>
+    /// The whole tech tree as the faction sees it: every tech, locked ones too, with what each of its levels opens. The
+    /// research window lays it out; <see cref="Techs"/> stays the list of techs the faction holds.
+    /// </summary>
+    public IReadOnlyList<TechTreeEntrySnapshot> Tree { get; init; } = Array.Empty<TechTreeEntrySnapshot>();
 }
+
+/// <summary>
+/// One tech in the tree. <see cref="Locked"/>: no tech the faction holds has opened it yet. <see cref="Level"/> of
+/// <see cref="MaxLevel"/>: researched levels (done when they are equal).
+/// </summary>
+public sealed record TechTreeEntrySnapshot(
+    string Id,
+    string Name,
+    string Description,
+    string CategoryId,
+    string CategoryName,
+    int Level,
+    int MaxLevel,
+    bool Locked)
+{
+    /// <summary>What each level opens: other techs, and parts, goods and facilities (named).</summary>
+    public IReadOnlyList<TechTreeOpensSnapshot> Opens { get; init; } = Array.Empty<TechTreeOpensSnapshot>();
+}
+
+/// <summary>An id a tech opens on reaching <see cref="Level"/>, with its display name.</summary>
+public sealed record TechTreeOpensSnapshot(int Level, string Id, string Name);
 
 // --------------------------------------------------------------------------------------------
 // Component design (faction-scoped). The interactive designer runs CLIENT-side (formula evaluation
