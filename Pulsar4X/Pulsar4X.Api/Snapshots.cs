@@ -375,6 +375,13 @@ public sealed record CargoShuttleView(
 {
     /// <summary>Shuttlebay rework 1219: true when the transfer moves only fuel (visiting shuttles hover at a fuel tank, not a cargo hatch).</summary>
     public bool Fuel { get; init; }
+
+    /// <summary>
+    /// Refuel animation 1222: true when a fuel-only transfer runs beside other cargo with the same partner (a fuel top-off while
+    /// loading or unloading): some shuttles refuel at the fuel tanks' nodes, the rest go to the cargo hatches. The two together are
+    /// one view (their masses summed); <see cref="Fuel"/> is then false.
+    /// </summary>
+    public bool FuelAlongside { get; init; }
 }
 
 /// <summary>

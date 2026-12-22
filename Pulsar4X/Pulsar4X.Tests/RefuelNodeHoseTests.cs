@@ -173,6 +173,29 @@ public class RefuelNodeHoseTests
     }
 
     [Test]
+    public void Visitors_FuelAlongsideCargo_RefuelAtTheNode_AndUnloadAtTheHatch()
+    {
+        // Refuel animation 1222: a fuel top-off beside the cargo is not a fuel-only transfer, yet its shuttles still refuel.
+        var points = new List<DockingPoint> { new(5, -4, 0, -1, false), Fuel };
+        var b = new ModelMeshBuilder();
+        // Two shuttles, two trips each: at 0.2 the first is stopped half way through its first trip.
+        CargoShuttle.AddVisitors(b, points, fuel: false, progress: 0.2, count: 2, trips: 2, 0, -1e6, 6e5, 5, fuelAlongside: true);
+        var mesh = b.ToMesh();
+        Assert.That(mesh.Parts, Has.Some.EqualTo(RefuelHose.Hose), "the first shuttle refuels, with its hose to the node");
+        var body = Corners(mesh, CargoShuttle.IsShuttle).Where(p => Math.Abs(p.Y) < 100).ToList();
+        var hold = RefuelHose.HoldAt(Fuel, CargoShuttle.VisitorLengthM);
+        Assert.That((body.Max(p => p.X) + body.Min(p => p.X)) / 2, Is.EqualTo(hold.At.X).Within(0.05 * L), "held at the fuel tank's node");
+
+        // At 0.4 the second is stopped at the cargo hatch: no hose (the first is just leaving, far off).
+        b = new ModelMeshBuilder();
+        CargoShuttle.AddVisitors(b, points, fuel: false, progress: 0.4, count: 2, trips: 2, 0, -1e6, 6e5, 5, fuelAlongside: true);
+        mesh = b.ToMesh();
+        Assert.That(mesh.Parts, Has.None.EqualTo(RefuelHose.Hose));
+        body = Corners(mesh, CargoShuttle.IsShuttle).Where(p => Math.Abs(p.Y) < 100).ToList();
+        Assert.That((body.Max(p => p.X) + body.Min(p => p.X)) / 2, Is.EqualTo(5).Within(0.05 * L), "the second unloads at the hatch");
+    }
+
+    [Test]
     public void CargoTransfers_LookAsBefore()
     {
         var points = new List<DockingPoint> { new(5, -4, 0, -1, false), Fuel };

@@ -218,7 +218,11 @@ public class CargoShuttleTests
         Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
         Assert.That(view.RateKgPerSec, Is.GreaterThanOrEqualTo(view.OwnRateKgPerSec));
         TestContext.Out.WriteLine($"{withBay.Name}: {view}");
-        Assert.That(projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "no shuttlebay: no shuttles");
+        // Refuel animation 1222: a ship with no shuttlebay still has a view, for the colony Spaceport's shuttles visiting it.
+        var noBayView = projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>();
+        Assert.That(noBayView, Is.Not.Null, "no shuttlebay: the colony's shuttles still come");
+        Assert.That(noBayView!.OwnRateKgPerSec, Is.EqualTo(0), "none of its own");
+        Assert.That(noBayView.BayVolumeM3, Is.EqualTo(0));
         Assert.That(projector.ProjectEntity(colony, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "a colony flies none");
 
         // The transfer moves on: so does the progress, by the mass moved.

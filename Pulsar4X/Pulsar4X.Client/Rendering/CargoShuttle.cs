@@ -399,23 +399,41 @@ namespace Pulsar4X.Client.Rendering
         /// screen brings the far end in to just off the screen's edge on the planet's side, so each shuttle is seen flying the whole
         /// way in and out (not only its last few hundred metres of a trip hundreds of km long). Fuel brought to a fuel docking
         /// point is handed over at its refuelling node: the shuttle holds belly to the hull off it and runs its hose to it
-        /// (<see cref="RefuelHose.AddHeld"/>). Returns how many were added.
+        /// (<see cref="RefuelHose.AddHeld"/>). Refuel animation 1222: with <paramref name="fuelAlongside"/> (a fuel top-off beside
+        /// cargo), they take fuel tanks and cargo hatches in turn, a fuel tank first, so both are seen. Returns how many were added.
         /// </summary>
         public static int AddVisitors(ModelMeshBuilder b, IReadOnlyList<DockingPoint> points, bool fuel, double progress, int count,
             int trips, double offsetX, double offsetY, double planetRadiusM, double hullHalfWidthM, ScreenFrame? screen = null,
-            List<PlacedShuttle>? placed = null)
+            List<PlacedShuttle>? placed = null, bool fuelAlongside = false)
         {
             double length = VisitorLengthM;
             var docks = new List<(double X, double Y, double Z)>();
             var holds = new List<RefuelHose.Hold?>();
-            bool any = !points.Any(p => p.Fuel == fuel);
-            foreach (var p in points)
-                if (any || p.Fuel == fuel)
+            void AddDock(DockingPoint p, bool refuel)
+            {
+                RefuelHose.Hold? hold = refuel && p.Fuel ? RefuelHose.HoldAt(p, length) : null;
+                docks.Add(hold?.At ?? (p.X, p.Y + p.Side * length / 2, p.Z));
+                holds.Add(hold);
+            }
+            var tanks = points.Where(p => p.Fuel).ToList();
+            var hatches = points.Where(p => !p.Fuel).ToList();
+            if (fuelAlongside && tanks.Count > 0 && hatches.Count > 0)
+            {
+                for (int k = 0; k < Math.Max(tanks.Count, hatches.Count); k++)
                 {
-                    RefuelHose.Hold? hold = fuel && p.Fuel ? RefuelHose.HoldAt(p, length) : null;
-                    docks.Add(hold?.At ?? (p.X, p.Y + p.Side * length / 2, p.Z));
-                    holds.Add(hold);
+                    if (k < tanks.Count)
+                        AddDock(tanks[k], true);
+                    if (k < hatches.Count)
+                        AddDock(hatches[k], false);
                 }
+            }
+            else
+            {
+                bool any = !points.Any(p => p.Fuel == fuel);
+                foreach (var p in points)
+                    if (any || p.Fuel == fuel)
+                        AddDock(p, fuel);
+            }
             if (docks.Count == 0)
             {
                 docks.Add((0, (offsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
