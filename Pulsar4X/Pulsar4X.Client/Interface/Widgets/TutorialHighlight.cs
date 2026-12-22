@@ -76,6 +76,7 @@ public static class TutorialHighlight
     static Dictionary<string, Vector2> _litCentres = new();
     static Dictionary<string, Vector2> _litCentresLast = new();
     static int _frame = -1;
+    static float? _pendingScrollY;
 
     /// <summary>True when the running step has targets; buttons skip building their ids otherwise.</summary>
     public static bool On => _levels.Count > 0;
@@ -116,9 +117,18 @@ public static class TutorialHighlight
         _drawn.Add(id);
         if (!_lit.Contains(id))
             return;
-        // A target scrolled out of its list (the selector under an entity card, a long job form) is brought into view once.
-        if (!ImGui.IsItemVisible() && _scrolledTo.Add(id))
+        // A target scrolled out of its list (the selector under an entity card, a long job form), or cut by its edge, is
+        // brought into view once.
+        var viewport = ImGui.GetMainViewport();
+        var winMin = Vector2.Max(ImGui.GetWindowPos(), viewport.WorkPos);
+        var winMax = Vector2.Min(ImGui.GetWindowPos() + ImGui.GetWindowSize(), viewport.WorkPos + viewport.WorkSize);
+        bool cut = ImGui.GetItemRectMin().Y < winMin.Y || ImGui.GetItemRectMax().Y > winMax.Y;
+        if ((!ImGui.IsItemVisible() || cut) && _scrolledTo.Add(id))
+        {
             ImGui.SetScrollHereY(0.5f);
+            // A card does not scroll: the window it sits in does, when the card ends (Kit.EndCard).
+            _pendingScrollY = (ImGui.GetItemRectMin().Y + ImGui.GetItemRectMax().Y) * 0.5f;
+        }
 
         var min = ImGui.GetItemRectMin() - new Vector2(3f, 3f);
         var max = ImGui.GetItemRectMax() + new Vector2(3f, 3f);
@@ -137,6 +147,19 @@ public static class TutorialHighlight
         if (ImGui.IsMouseReleased(ImGuiMouseButton.Left) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
             && TutorialTargets.IsFinal(_levels, id))
             FinalClicked = true;
+    }
+
+    /// <summary>
+    /// Called as a card (a child that does not scroll) ends: when a target inside it asked to be brought into view, the
+    /// window the card sits in scrolls to put it in the middle.
+    /// </summary>
+    public static void ApplyPendingScroll()
+    {
+        if (_pendingScrollY is not { } y || ImGui.GetScrollMaxY() <= 0)
+            return;
+        _pendingScrollY = null;
+        float middle = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y * 0.5f;
+        ImGui.SetScrollY(Math.Clamp(ImGui.GetScrollY() + y - middle, 0, ImGui.GetScrollMaxY()));
     }
 
     /// <summary>

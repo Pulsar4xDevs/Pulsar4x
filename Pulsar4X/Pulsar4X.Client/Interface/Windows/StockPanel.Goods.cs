@@ -28,7 +28,7 @@ namespace Pulsar4X.Client
                 return;
             }
 
-            PlaceChips(places, place);
+            PlaceChips(places, place, galaxy);
             if (place.IsColony)
                 SeatCallouts(place);
             PlaceCard(place);
@@ -37,42 +37,27 @@ namespace Pulsar4X.Client
                 InstallationsCard(place, installations);
         }
 
-        /// <summary>One chip per colony and ship, colonies first; a colony's chip counts its goods under target.</summary>
-        private void PlaceChips(List<Place> places, Place selected)
+        /// <summary>The place switcher: colonies, then ships with a hold. A colony with goods under its Make or Buy needs you.</summary>
+        private void PlaceChips(List<Place> places, Place selected, IClientGalaxy galaxy)
         {
-            float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-            bool first = true;
-            bool shipsStarted = false;
+            bool manySystems = places.Select(p => p.SystemId).Distinct().Count() > 1;
+            var options = new List<PlaceOption>(places.Count);
             foreach (var place in places)
             {
                 int shortCount = place.IsColony ? Goods(place).Count(Below) : 0;
-                string label = $"{place.Name}###stock-place-{place.Entity.Id}";
-                float w = Kit.Measure(place.Name, Kit.SmallPx).X + 22 + (shortCount > 0 ? Kit.Measure(shortCount.ToString(), Kit.SmallPx).X + 12 : 0);
-                if (!first)
-                {
-                    ImGui.SameLine(0, !place.IsColony && !shipsStarted ? 18 : 6);
-                    if (ImGui.GetCursorScreenPos().X + w > right)
-                        ImGui.NewLine();
-                }
-                if (!place.IsColony && !shipsStarted && !first)
-                {
-                    // A thin divider between the colonies and the ships.
-                    var p = ImGui.GetCursorScreenPos();
-                    ImGui.GetWindowDrawList().AddLine(p + new Vector2(-10, 5), p + new Vector2(-10, 21), Kit.U32(Kit.Line), 1f);
-                }
-                shipsStarted |= !place.IsColony;
-                first = false;
-                if (Kit.Chip(label, place.Entity.Id == selected.Entity.Id, shortCount > 0 ? shortCount : null, shortCount > 0 ? Kit.Warning : null))
-                {
-                    _placeId = place.Entity.Id;
-                    _cargoId = null;
-                }
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("stock-location", place.Entity.Id);
-                Kit.Tip(place.IsColony
-                    ? $"{place.Name}, a colony in {place.SystemName}" + (shortCount > 0 ? $": {shortCount} goods under their Make or Buy" : "")
-                    : $"{place.Name}, a ship in {place.SystemName}");
+                string? where = PlaceSwitcher.Where(galaxy, place.SystemId, place.Entity, place.SystemName, manySystems);
+                options.Add(new PlaceOption(place.Entity.Id, place.Name, place.IsColony ? "Colonies" : "Ships", where, shortCount,
+                    shortCount > 0 ? Kit.Warning : null,
+                    shortCount > 0 ? $"{shortCount} good{(shortCount == 1 ? "" : "s")} under their Make or Buy" : null,
+                    place.IsColony ? Kit.Glyph.Globe : Kit.Glyph.Rocket));
             }
+            if (PlaceSwitcher.Draw("stock-place", options, selected.Entity.Id, out int chosen, "place", "places", "stock-location"))
+            {
+                if (chosen != _placeId)
+                    _cargoId = null;
+                _placeId = chosen;
+            }
+            ImGui.Dummy(new Vector2(0, 2));
         }
 
         /// <summary>When a colony has rules whose head is not seated, say so and offer the seat.</summary>
@@ -519,22 +504,59 @@ namespace Pulsar4X.Client
                     FleetWindow.GetInstance().OrderShip(id);
             }
 
-            // Other places that hold it.
+            // Other places that hold it: the five that hold most, and the rest in a list.
             var elsewhere = Places(galaxy).Where(p => p.Entity.Id != id)
                 .Select(p => (Place: p, Good: Goods(p).FirstOrDefault(g => g.CargoId == good.CargoId && g.Units > 0)))
-                .Where(x => x.Good != null).ToList();
+                .Where(x => x.Good != null).OrderByDescending(x => x.Good!.Units).ToList();
             Kit.Eyebrow(elsewhere.Count > 0 ? $"Also held at · {elsewhere.Count}" : "Held nowhere else");
-            foreach (var (other, g) in elsewhere)
+            const int shown = 5;
+            float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+            bool first = true;
+            foreach (var (other, g) in elsewhere.Take(shown))
             {
-                if (Kit.Chip($"{other.Name}  {Units(g!.Units)}###elsewhere-{other.Entity.Id}", false))
+                string label = $"{other.Name}  {Units(g!.Units)}";
+                if (!first)
+                {
+                    ImGui.SameLine(0, 6);
+                    if (ImGui.GetCursorScreenPos().X + Kit.Measure(label, Kit.SmallPx).X + 22 > right)
+                        ImGui.NewLine();
+                }
+                first = false;
+                if (Kit.Chip($"{label}###elsewhere-{other.Entity.Id}", false))
                 {
                     _placeId = other.Entity.Id;
                     _cargoId = good.CargoId;
                 }
                 Kit.Tip($"{Units(g.Units)} {good.Name} at {other.Name} ({other.SystemName}). Click to go there.");
-                ImGui.SameLine(0, 6);
             }
-            ImGui.NewLine();
+            if (elsewhere.Count > shown)
+            {
+                ImGui.SameLine(0, 6);
+                if (Kit.Chip($"{elsewhere.Count - shown} more###elsewhere-more", false))
+                    ImGui.OpenPopup("##elsewhere-list");
+                Kit.Tip($"Every place that holds {good.Name}, most first.");
+                ImGui.PushStyleColor(ImGuiCol.PopupBg, Kit.Surface);
+                ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
+                ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 10f);
+                ImGui.SetNextWindowSizeConstraints(new Vector2(320, 0), new Vector2(420, 360));
+                if (ImGui.BeginPopup("##elsewhere-list"))
+                {
+                    foreach (var (other, g) in elsewhere)
+                    {
+                        float x0 = ImGui.GetCursorPosX(), rowW = ImGui.GetContentRegionAvail().X;
+                        if (ImGui.Selectable($"{other.Name}##elsewhere-row-{other.Entity.Id}"))
+                        {
+                            _placeId = other.Entity.Id;
+                            _cargoId = good.CargoId;
+                        }
+                        ImGui.SameLine(x0 + rowW - Kit.Measure(Units(g!.Units), Kit.SmallPx).X - 4);
+                        Kit.Small(Units(g.Units), Kit.Faint);
+                    }
+                    ImGui.EndPopup();
+                }
+                ImGui.PopStyleVar();
+                ImGui.PopStyleColor(2);
+            }
         }
 
         /// <summary>The colony's rule for the good: each bound in words, the slider, and the typed editor.</summary>

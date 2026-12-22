@@ -22,7 +22,7 @@ namespace Pulsar4X.Client
         /// </summary>
         private void IntelPage(List<Office> offices, Office office, IClientGalaxy galaxy)
         {
-            OfficeChips(offices, office);
+            OfficeChips(offices, office, galaxy);
             var system = galaxy.GetSystem(office.SystemId);
             string nowText = system != null ? DateDisplay.FormatDateTime(system.DateTime) : "";
             if (office.Own)

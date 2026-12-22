@@ -130,10 +130,11 @@ namespace Pulsar4X.Client
                     .FirstOrDefault(e => e.Id == colony.Id)?.GetView<Pulsar4X.Api.IndustryView>()?.ProductionLines
                     .FirstOrDefault(l => l.Id == line.Id)?.Jobs.FirstOrDefault();
                 // Each page from the lines: a job, the schedule, the facilities, a yard's refit with a ship and a design picked,
-                // a facility upgrade, and the installation queue. Every click path starts at the place chip, which goes back to the lines.
+                // a facility upgrade, and the installation queue. Every click path starts back at the lines.
                 var industry = galaxy?.KnownSystems.Select(k => galaxy.GetSystem(k.SystemId)).Where(x => x != null).SelectMany(x => x!.Entities)
                     .FirstOrDefault(e => e.Id == colony.Id)?.GetView<Pulsar4X.Api.IndustryView>();
-                string home = $"production-location:{colony.Id}";
+                // Back to the lines: the Lines tab, or on a page under it the crumb.
+                string home = "prod-view:Lines";
                 var clicks = new List<(string Targets, string Shot)>
                 {
                     ($"{home} > production-job:{job?.JobId}", "03c-production-job"),

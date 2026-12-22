@@ -149,7 +149,7 @@ namespace Pulsar4X.Client
             }
             var place = Resolve(places);
 
-            Header(places, place);
+            Header(places, place, galaxy);
             if (_page is Page.Board or Page.Schedule)
                 Headlines(place);
             else
@@ -178,7 +178,7 @@ namespace Pulsar4X.Client
 
         // ---- Header ------------------------------------------------------------------------------------------------
 
-        private void Header(List<Place> places, Place place)
+        private void Header(List<Place> places, Place place, IClientGalaxy galaxy)
         {
             var labels = new[] { "Lines", "Schedule" };
             var glyphs = new[] { Kit.Glyph.Layers, Kit.Glyph.Timeline };
@@ -192,37 +192,36 @@ namespace Pulsar4X.Client
                     _page = view == 1 ? Page.Schedule : Page.Board;
             }
 
-            // The place switcher: every place that makes anything, with the count of jobs waiting there.
-            float x = ImGui.GetContentRegionAvail().X;
-            float used = 0;
+            // The place switcher: every place that makes anything; a place with jobs waiting, or no industry head, needs you.
             bool manySystems = places.Select(o => o.SystemId).Distinct().Count() > 1;
-            foreach (var p in places)
+            var options = places.Select(p => Option(p, galaxy, manySystems)).ToList();
+            if (PlaceSwitcher.Draw("prod-place", options, place.Entity.Id, out int chosen, "place", "places", "production-location"))
             {
-                int waiting = p.Lines.Sum(l => l.Jobs.Count(Waiting));
-                string label = manySystems ? $"{p.Name} · {p.SystemName}" : p.Name;
-                float chip = Kit.Measure(label, Kit.SmallPx).X + 22 + (waiting > 0 ? 24 : 0);
-                if (used > 0 && used + chip < x)
-                    ImGui.SameLine(0, 8);
-                else if (used > 0)
-                    used = 0;
-                used += chip + 8;
-                if (Kit.Chip($"{label}##place-{p.Entity.Id}", p.Entity.Id == place.Entity.Id, waiting > 0 ? waiting : null,
-                        waiting > 0 && p.Entity.Id != place.Entity.Id ? Kit.Danger : null))
-                {
-                    Select(p);
-                    _page = Page.Board;
-                }
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("production-location", p.Entity.Id);
-                Kit.Tip(waiting > 0 ? $"{p.Name}: {waiting} job(s) waiting for inputs." : $"{p.Name}: its lines, facilities and installation queue.");
+                if (places.FirstOrDefault(p => p.Entity.Id == chosen) is { } next)
+                    Select(next);
+                _page = Page.Board;
             }
             ImGui.Dummy(new Vector2(0, 2));
+        }
+
+        private static PlaceOption Option(Place p, IClientGalaxy galaxy, bool manySystems)
+        {
+            int waiting = p.Lines.Sum(l => l.Jobs.Count(Waiting));
+            bool headless = p.IsColony && p.Industry != null && !IndustrySeatUi.IsSeated(p.Industry.IndustryHeadId);
+            string where = PlaceSwitcher.Where(galaxy, p.SystemId, p.Entity, p.SystemName, manySystems) ?? "";
+            if (waiting > 0)
+                return new PlaceOption(p.Entity.Id, p.Name, p.IsColony ? "Colonies" : "Ships", where, waiting, Kit.Danger,
+                    $"{waiting} job{(waiting == 1 ? "" : "s")} waiting for inputs", p.IsColony ? Kit.Glyph.Globe : Kit.Glyph.Rocket);
+            return new PlaceOption(p.Entity.Id, p.Name, p.IsColony ? "Colonies" : "Ships", where, 0, headless ? Kit.Warning : null,
+                headless ? "No industry head" : null, p.IsColony ? Kit.Glyph.Globe : Kit.Glyph.Rocket);
         }
 
         private void Crumbs(Place place)
         {
             if (Kit.Button("Lines##crumb-back", Kit.Tone.Ghost, Kit.Glyph.ChevronLeft))
                 _page = Page.Board;
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("prod-view:Lines");
             Kit.Tip("Back to the lines at " + place.Name + ".");
             var line = place.Lines.FirstOrDefault(l => l.Id == _lineId);
             string here = _page switch

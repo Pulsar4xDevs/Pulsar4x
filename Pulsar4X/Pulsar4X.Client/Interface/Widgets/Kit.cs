@@ -813,6 +813,7 @@ public static class Kit
             dl.PopClipRect();
         }
         ImGui.EndChild();
+        TutorialHighlight.ApplyPendingScroll();
     }
 
     /// <summary>

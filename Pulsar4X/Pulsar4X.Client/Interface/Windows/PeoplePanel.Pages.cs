@@ -235,35 +235,29 @@ namespace Pulsar4X.Client
 
         // ---- Colonies: shared chips --------------------------------------------------------------------------------
 
-        /// <summary>One chip per colony; a warning colour where <paramref name="warn"/> says so. Returns the chosen colony.</summary>
-        private (string SystemId, EntitySnapshot Entity) ColonyChips(List<(string SystemId, EntitySnapshot Entity)> colonies, ref int? chosenId,
-            Func<EntitySnapshot, bool> warn, string id)
+        /// <summary>The colony switcher; <paramref name="mark"/> says what a colony's badge shows. Returns the chosen colony.</summary>
+        private static (string SystemId, EntitySnapshot Entity) ColonyChips(IClientGalaxy galaxy, List<(string SystemId, EntitySnapshot Entity)> colonies,
+            ref int? chosenId, Func<EntitySnapshot, (Vector4? Colour, int Count, string? Note, bool Info)> mark, string id)
         {
             var current = chosenId;
             var chosen = colonies.FirstOrDefault(c => c.Entity.Id == current);
             if (chosen.Entity == null)
                 chosen = colonies[0];
             chosenId = chosen.Entity.Id;
+            bool manySystems = colonies.Select(c => c.SystemId).Distinct().Count() > 1;
+            var options = colonies.Select(c =>
             {
-                float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-                bool first = true;
-                foreach (var colony in colonies)
-                {
-                    string name = NameOf(colony.Entity);
-                    float w = Kit.Measure(name, Kit.SmallPx).X + 22;
-                    if (!first)
-                    {
-                        ImGui.SameLine(0, 6);
-                        if (ImGui.GetCursorScreenPos().X + w > right) ImGui.NewLine();
-                    }
-                    first = false;
-                    if (Kit.Chip($"{name}###{id}-{colony.Entity.Id}", colony.Entity.Id == chosen.Entity.Id, null, warn(colony.Entity) ? Kit.Warning : null))
-                    {
-                        chosenId = colony.Entity.Id;
-                        chosen = colony;
-                    }
-                }
+                var (colour, count, note, info) = mark(c.Entity);
+                string systemName = galaxy.KnownSystems.FirstOrDefault(k => k.SystemId == c.SystemId)?.Name ?? "";
+                return new PlaceOption(c.Entity.Id, NameOf(c.Entity), "Colonies",
+                    PlaceSwitcher.Where(galaxy, c.SystemId, c.Entity, systemName, manySystems), count, colour, note, Kit.Glyph.Globe, info);
+            }).ToList();
+            if (PlaceSwitcher.Draw(id, options, chosen.Entity.Id, out int picked, "colony", "colonies", $"{id}-place"))
+            {
+                chosenId = picked;
+                chosen = colonies.First(c => c.Entity.Id == picked);
             }
+            ImGui.Dummy(new Vector2(0, 2));
             return chosen;
         }
 
@@ -278,11 +272,19 @@ namespace Pulsar4X.Client
                     "A colony with facilities that need staff shows its jobs, wages, food and water here.");
                 return;
             }
-            var chosen = ColonyChips(colonies, ref _workforceColonyId, e =>
+            var chosen = ColonyChips(galaxy, colonies, ref _workforceColonyId, e =>
             {
                 var w = e.GetView<WorkforceView>()!;
                 var n = e.GetView<ColonyNeedsView>();
-                return w.Required > w.Employed + w.Commuters || n is { FoodShort: true } or { WaterShort: true };
+                var problems = new List<string>();
+                if (w.Required > w.Employed + w.Commuters)
+                    problems.Add("short of workers");
+                if (n is { FoodShort: true })
+                    problems.Add("short of food");
+                if (n is { WaterShort: true })
+                    problems.Add("short of water");
+                return problems.Count == 0 ? (null, 0, null, false)
+                    : (Kit.Warning, 0, char.ToUpper(problems[0][0]) + string.Join(", ", problems)[1..], false);
             }, "wf");
             var colony = chosen.Entity;
             var work = colony.GetView<WorkforceView>()!;
@@ -354,7 +356,11 @@ namespace Pulsar4X.Client
                 Kit.Empty("crew-none", Kit.Glyph.Rocket, "No colonies yet", "A colony trains crew and officers and offers candidates to hire.");
                 return;
             }
-            var chosen = ColonyChips(colonies, ref _crewColonyId, e => (e.GetView<RecruitmentView>()?.Candidates.Count ?? 0) > 0, "crew");
+            var chosen = ColonyChips(galaxy, colonies, ref _crewColonyId, e =>
+            {
+                int candidates = e.GetView<RecruitmentView>()?.Candidates.Count ?? 0;
+                return candidates > 0 ? (Kit.Accent, candidates, $"{candidates} candidate{(candidates == 1 ? "" : "s")} to hire", true) : (null, 0, null, false);
+            }, "crew");
             var colony = chosen.Entity;
 
             float avail = ImGui.GetContentRegionAvail().X;

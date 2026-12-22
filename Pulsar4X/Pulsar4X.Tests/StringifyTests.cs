@@ -86,4 +86,13 @@ public class StringifyTests
         Assert.AreEqual("$1,250,000.00", Stringify.MoneyExactTip(1_250_000m, 2, Us));
         Assert.AreEqual("-$3,400,000,000", Stringify.MoneyExactTip(-3_400_000_000m, 0, Us));
     }
+
+    [Test]
+    public void Power_GivesADeficitTheUnitOfItsSize()
+    {
+        Assert.AreEqual("-151.96 MW", Stringify.Power(-151_960));
+        Assert.AreEqual("-2.5 KW", Stringify.Power(-2.5));
+        Assert.AreEqual("151.96 MW", Stringify.Power(151_960));
+        Assert.AreEqual("0 KW", Stringify.Power(0));
+    }
 }

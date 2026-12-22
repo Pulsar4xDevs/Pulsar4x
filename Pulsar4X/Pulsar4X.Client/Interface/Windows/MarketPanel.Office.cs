@@ -14,7 +14,7 @@ namespace Pulsar4X.Client
 
         private void OfficePage(List<Office> offices, Office office, IClientGalaxy galaxy)
         {
-            OfficeChips(offices, office);
+            OfficeChips(offices, office, galaxy);
             OfficeCard(office, galaxy);
             if (office.Own)
                 SupplyCard(office);
@@ -25,42 +25,30 @@ namespace Pulsar4X.Client
             ListingsCard(office);
         }
 
-        /// <summary>One chip per office, yours first, then a divider and other factions'. A chip counts the office's listings.</summary>
-        private void OfficeChips(List<Office> offices, Office selected)
+        /// <summary>The office switcher: yours first, then other factions'. One of yours with nobody running it needs you.</summary>
+        private void OfficeChips(List<Office> offices, Office selected, IClientGalaxy galaxy)
         {
-            float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-            bool first = true, foreignStarted = false;
+            bool manySystems = offices.Select(o => o.SystemId).Distinct().Count() > 1;
+            var options = new List<PlaceOption>(offices.Count);
             foreach (var office in offices)
             {
-                int count = office.Slots;
-                float w = Kit.Measure(office.Name, Kit.SmallPx).X + 22 + (count > 0 ? Kit.Measure(count.ToString(), Kit.SmallPx).X + 12 : 0);
-                bool divider = !office.Own && !foreignStarted && !first;
-                if (!first)
-                {
-                    ImGui.SameLine(0, divider ? 18 : 6);
-                    if (ImGui.GetCursorScreenPos().X + w > right)
-                        ImGui.NewLine();
-                }
-                if (divider)
-                {
-                    var p = ImGui.GetCursorScreenPos();
-                    ImGui.GetWindowDrawList().AddLine(p + new Vector2(-10, 5), p + new Vector2(-10, 21), Kit.U32(Kit.Line), 1f);
-                }
-                foreignStarted |= !office.Own;
-                first = false;
                 bool warn = office.Own && !office.HeadSeated;
-                if (Kit.Chip($"{office.Name}###market-office-{office.Entity.Id}", office.Entity.Id == selected.Entity.Id,
-                        count > 0 ? count : null, warn ? Kit.Warning : office.Own ? null : Kit.Teal))
-                {
-                    _officeId = office.Entity.Id;
-                    _cargoId = null;
-                }
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("market-office", office.Entity.Id);
-                Kit.Tip(office.Own
-                    ? $"Your office at {office.Name}, {office.SystemName}: {count} of {office.Market.Capacity} listings" + (warn ? ". Nobody runs it." : "")
-                    : $"{office.Owner}'s office at {office.Name}, {office.SystemName}: {count} listings" + (office.Market.ExchangeOpen ? "" : ". Trade is not mutual."));
+                string? where = office.Own
+                    ? PlaceSwitcher.Where(galaxy, office.SystemId, office.Entity, office.SystemName, manySystems)
+                    : office.Owner;
+                string note = office.Own
+                    ? warn ? "Nobody runs it" : $"{office.Slots} of {office.Market.Capacity} listings"
+                    : office.Market.ExchangeOpen ? $"{office.Slots} listings" : "Trade is not mutual";
+                options.Add(new PlaceOption(office.Entity.Id, office.Name, office.Own ? "Your offices" : "Trading partners", where, 0,
+                    warn ? Kit.Warning : null, note, Kit.Glyph.Coins));
             }
+            if (PlaceSwitcher.Draw("market-office", options, selected.Entity.Id, out int chosen, "office", "offices", "market-office"))
+            {
+                if (chosen != _officeId)
+                    _cargoId = null;
+                _officeId = chosen;
+            }
+            ImGui.Dummy(new Vector2(0, 2));
         }
 
         /// <summary>The office: name, whose it is and where, its actions, and (yours) the market head and what they do.</summary>
