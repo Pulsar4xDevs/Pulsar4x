@@ -56,7 +56,8 @@ public sealed record TutorialStep(
 /// <summary>
 /// The first-steps tutorial: a short run of officer messages, one at a time. Each step finishes on its Next button
 /// (<see cref="Advance"/>) or on its trigger (the engine checks its own triggers in <see cref="Check"/>; the client reports
-/// the others). A step whose engine trigger is already met is passed over without a message. Skip stops it for good.
+/// the others). A step whose engine trigger is already met is passed over without a message, except the design step, which
+/// is passed over only when the build step after it is too; met already, it waits for Next. Skip stops it for good.
 /// </summary>
 public static class TutorialDirector
 {
@@ -348,7 +349,12 @@ public static class TutorialDirector
         }
 
         db.TutorialStepIndex++;
-        while (db.TutorialStepIndex < Steps.Count && AlreadyDone(faction, Steps[db.TutorialStepIndex]))
+        // The design step is passed over only with the build step after it (a ship that carries already exists): the build
+        // step speaks of "that design", so it must not be the captain's first word. A cargo design saved early does not pass it.
+        while (db.TutorialStepIndex < Steps.Count
+               && (Steps[db.TutorialStepIndex].Trigger == TutorialTrigger.CargoDesignSaved
+                   ? OwnShips(faction).Any(ShipCarriesCargo)
+                   : AlreadyDone(faction, Steps[db.TutorialStepIndex])))
             db.TutorialStepIndex++;
         if (db.TutorialStepIndex >= Steps.Count)
         {
@@ -383,7 +389,7 @@ public static class TutorialDirector
     /// </summary>
     public static bool Check(Entity faction, DateTime now)
     {
-        if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step)
+        if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step || db.TutorialStepMetWhenPosted)
             return false;
         bool done = step.Trigger == TutorialTrigger.TimeAdvanced ? now > db.TutorialStepPostedOn : AlreadyDone(faction, step);
         return done && Advance(faction, step.Id, now) == null;
@@ -574,6 +580,9 @@ public static class TutorialDirector
     {
         var step = Steps[db.TutorialStepIndex];
         db.TutorialStepPostedOn = now;
+        // Met already (a cargo design saved before the design step): the step waits for Next instead of finishing at once.
+        db.TutorialStepMetWhenPosted = AlreadyDone(faction, step);
+        string? actionHint = db.TutorialStepMetWhenPosted ? "We have that already. Press Next." : step.ActionHint;
 
         Entity? colony = HomeColony(faction);
         Entity? ship = TutorialShip(faction);
@@ -589,7 +598,7 @@ public static class TutorialDirector
         FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction),
             Fill(step.Body, faction), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
-            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction));
+            actionHint: actionHint == null ? null : Fill(actionHint, faction));
     }
 
     /// <summary>The running step's <see cref="TutorialStep.Targets"/> with its entity ids filled in, or null when it has none.</summary>
