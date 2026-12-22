@@ -381,8 +381,9 @@ namespace Pulsar4X.Client
 
         internal void PauseReasonClicked(PauseReasonSnapshot reason)
         {
-            // Select and centre only an entity this faction can see: its system must be in the
-            // client's galaxy model and the entity in that system's snapshot.
+            // Select, zoom to and pin only an entity this faction can see: its system must be in the
+            // client's galaxy model and the entity in that system's snapshot. Like the entity list's click: centring
+            // with Camera.CenterOnPosition left an earlier pin in place, so the view landed on a blank bit of map.
             if (reason.EntityId is { } entityId && reason.SystemId is { } systemId)
             {
                 var snapshot = _uiState.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(entityId);
@@ -391,8 +392,7 @@ namespace Pulsar4X.Client
                     if (_uiState.SelectedStarSystemId != systemId)
                         _uiState.SetActiveSystem(systemId);
                     _uiState.EntityClicked(entityId, systemId, MouseButtons.Primary);
-                    if (snapshot.GetView<PositionView>() is { } pos)
-                        _uiState.Camera.CenterOnPosition(pos.AbsolutePosition.X, pos.AbsolutePosition.Y, pos.AbsolutePosition.Z);
+                    MapZoomTo.ZoomAndPin(_uiState, entityId, systemId);
                 }
             }
 

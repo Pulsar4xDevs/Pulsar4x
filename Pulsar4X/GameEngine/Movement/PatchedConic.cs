@@ -8,8 +8,8 @@ using Pulsar4X.Orbits;
 namespace Pulsar4X.Movement;
 
 /// <summary>
-/// Frame sums for a patched-conic transfer. One level each side of the common ancestor:
-/// Earth to Mars, not a moon to another planet.
+/// Frame sums for a patched-conic transfer, and the chains of spheres either side of the
+/// common ancestor: Earth to Mars is one level each side, Luna to Ellie two up and one down.
 /// </summary>
 internal static class PatchedConic
 {
@@ -56,6 +56,68 @@ internal static class PatchedConic
             return false;
         return true;
     }
+
+    /// <summary>Most sphere levels on one side of the common ancestor: a planet and its moon.</summary>
+    internal const int MaxChainLevels = 2;
+
+    /// <summary>
+    /// The spheres a transfer climbs out of and descends into, either side of
+    /// <see cref="FindCommonAncestor"/>. <paramref name="climb"/> starts at the ship's parent and ends at the
+    /// ancestor's child it leaves (Luna, Earth); <paramref name="descent"/> starts at the ancestor's child it
+    /// enters and ends at the target (Earth, Luna). Earth to Mars is one each side. False when there is no
+    /// common ancestor, a side is empty (the target is the ship's parent or an ancestor of it, or the ship's
+    /// parent is the ancestor), a side is deeper than <see cref="MaxChainLevels"/>, or a body on either side
+    /// has no orbit, or a sphere passed through on the way down is not one a ship can be in.
+    /// </summary>
+    internal static bool TryGetChains(Entity ship, Entity target,
+        out Entity ancestor, out List<Entity> climb, out List<Entity> descent)
+    {
+        climb = new List<Entity>(MaxChainLevels);
+        descent = new List<Entity>(MaxChainLevels);
+        ancestor = FindCommonAncestor(ship, target)!;
+        if (ancestor == null || target == ancestor)
+            return false;
+
+        for (var node = ship.GetSOIParentEntity(); node != null && node != ancestor; node = node.GetSOIParentEntity())
+        {
+            if (climb.Count == MaxChainLevels)
+                return false;
+            climb.Add(node);
+        }
+        for (var node = target; node != null && node != ancestor; node = node.GetSOIParentEntity())
+        {
+            if (descent.Count == MaxChainLevels)
+                return false;
+            descent.Insert(0, node);
+        }
+        if (climb.Count == 0 || descent.Count == 0)
+            return false;
+
+        foreach (var body in climb)
+        {
+            if (!body.TryGetDataBlob<OrbitDB>(out var orbit) || orbit.IsStationary)
+                return false;
+        }
+        // The target's own sphere is the caller's choice (a Sun-orbiting rock with none is
+        // still a one-level rendezvous); a sphere passed through on the way down must be real.
+        for (int i = 0; i < descent.Count; i++)
+        {
+            if (!descent[i].TryGetDataBlob<OrbitDB>(out var orbit) || orbit.IsStationary)
+                return false;
+            if (i < descent.Count - 1 && !descent[i].HasExteriorSoi())
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// A transfer through more than one sphere on a side: a moon to another planet (Luna to Ellie, Luna to Mars),
+    /// a planet to another planet's moon (Mars to Luna), or a moon to another planet's moon.
+    /// <see cref="PatchedConicPlanner"/> plans these as well as the one-level ones.
+    /// </summary>
+    internal static bool IsMultiLevelTransfer(Entity ship, Entity target)
+        => TryGetChains(ship, target, out _, out var climb, out var descent)
+           && climb.Count + descent.Count > 2;
 
     /// <summary>
     /// Position and velocity of <paramref name="entity"/> in <paramref name="ancestor"/>'s frame.

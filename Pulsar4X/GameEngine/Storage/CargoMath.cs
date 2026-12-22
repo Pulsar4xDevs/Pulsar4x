@@ -79,11 +79,14 @@ namespace Pulsar4X.Storage
         /// Ignores transfer rate. Does  not update MassVolumeDB
         /// </summary>
         /// <param name="cargoItem"></param>
-        /// <param name="mass">negitive to remove</param>
-        /// <returns>amount succesfully added or removed</returns>
+        /// <param name="mass">kg, negitive to remove; whole units of <see cref="ICargoable.MassPerUnit"/> are moved</param>
+        /// <returns>mass succesfully added or removed</returns>
         internal static double AddRemoveCargoByMass(this CargoStorageDB db, ICargoable cargoItem, double mass)
         {
             if (mass > 0 && !db.Accepts(cargoItem))
+                return 0;
+            // A massless good (electricity) cannot be counted by mass.
+            if (cargoItem.MassPerUnit <= 0)
                 return 0;
             //check we're actualy capable of
 
@@ -97,7 +100,7 @@ namespace Pulsar4X.Storage
             TypeStore store = db.TypeStores[cargoItem.CargoTypeID];
 
 
-            double unitsToTryStore = cargoItem.MassPerUnit * mass;
+            double unitsToTryStore = mass / cargoItem.MassPerUnit;
             double unitsStorable = store.FreeVolume / cargoItem.VolumePerUnit;
 
             long unitsStoring = Convert.ToInt64(Math.Min(unitsToTryStore, unitsStorable));

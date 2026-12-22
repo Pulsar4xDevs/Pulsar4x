@@ -44,8 +44,9 @@ public class ScenarioBatteryTests
 
     // Multi-faction phase 0: the three Earth blocs sit beside the company in both starts.
     [TestCase(WarpTechStart, new[] { "Earth HQ", "Mars HQ", "Luna Concord", "Ceres Depot", "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })]
-    [TestCase(EarlyTech, new[] { "Earth HQ", "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })]   // early company + early blocs, no outposts
-    [TestCase(null, new[] { "Earth HQ", "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })]        // the default start is Early Tech (2026-11-15)
+    // Luna Concord returned to Early Tech in c5c0a5d9c; it is the only outpost there.
+    [TestCase(EarlyTech, new[] { "Earth HQ", "Luna Concord", "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })]   // early company + early blocs + Luna Concord
+    [TestCase(null, new[] { "Earth HQ", "Luna Concord", "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })]        // the default start is Early Tech (2026-11-15)
     public void EveryScenarioColony_StartsWithAFullBank_OfTwoToSixHours(string? scenario, string[] expected)
     {
         var colonies = Colonies(Start(scenario));
@@ -64,7 +65,9 @@ public class ScenarioBatteryTests
             // get up to 16 h: the 1M-person blocs (~11 MW on 900 t, ~11.5 h). Early-tech Earth HQ's 800 t
             // bank (110 MWh) is kept: it is ~33 h of the ~3.4 MW day-1 demand on the 7 MW plant and
             // ~8 days of the 0.57 MW shortfall when the lab and refinery work together (power balance, 5 Dec 2026). Warp-tech Earth HQ stays on 350 t (~13 h). Sealed outposts keep 2-6 h.
-            double maxHours = name == "Earth HQ" ? 48.0 : EarthColonies.Contains(name) ? 16.0 : 6.0;
+            // Luna's colony cost is 2 since moons take their planet's sun distance for base temperature (acaf84bab), not
+            // the capped 3, so its sealed life support draws less and its 600 t bank lasts ~6.9 h: up to 8 h there.
+            double maxHours = name == "Earth HQ" ? 48.0 : EarthColonies.Contains(name) ? 16.0 : name == "Luna Concord" ? 8.0 : 6.0;
             Assert.That(hours, Is.InRange(2.0, maxHours), name + $" bank covers 2-{maxHours} h of its demand");
         }
     }

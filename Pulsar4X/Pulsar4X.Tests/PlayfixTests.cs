@@ -139,10 +139,11 @@ public class PlayfixTests
             Is.EqualTo("Can't reach Luna: not enough delta-v; no warp drive."));
         Assert.That(MoveRefusalText.Readable("Ship has no captain.", "Mars"), Is.EqualTo("Ship has no captain."), "other reasons pass through");
 
-        // End to end, as in the 4-year play: from Luna, Starship I (no warp drive) is refused a Mars survey.
+        // End to end, as in the 4-year play: from Luna, Starship I (no warp drive) was refused a Mars survey.
+        // Since 2026-12-23 a Newtonian transfer climbs out of Luna's and Earth's spheres, so it is accepted.
         var report = Run(@"{ ""survey"": { ""ship"": ""Starship I"", ""body"": ""Luna"" } }, { ""days"": 150, ""until"": ""event:GeoSurveyCompleted"" },
             { ""survey"": { ""ship"": ""Starship I"", ""body"": ""Mars"" } }");
         var survey = report.Steps.Last(s => s.Verb == "survey");
-        Assert.That((survey.Accepted, survey.Detail), Is.EqualTo(((bool?)false, "Can't reach Mars: no warp drive.")));
+        Assert.That(survey.Accepted, Is.True, survey.Detail);
     }
 }

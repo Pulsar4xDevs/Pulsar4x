@@ -393,8 +393,8 @@ public class ColonyPowerEnforcementTests
 
     // Multi-faction phase 0: three Earth blocs beside the company in both starts.
     [TestCase("Pulsar4x.Scenario.WarpTechStart", 7)]
-    [TestCase("Pulsar4x.Scenario.EarlyTech", 4)]
-    [TestCase(null, 4)]   // the default start is Early Tech (2026-11-15): the company plus three blocs
+    [TestCase("Pulsar4x.Scenario.EarlyTech", 5)]   // and Luna Concord, back in Early Tech since c5c0a5d9c
+    [TestCase(null, 5)]   // the default start is Early Tech (2026-11-15): the company, three blocs and Luna Concord
     public void EveryScenarioColony_StartsFullyPowered_WithAFuelRunway(string? scenario, int colonies)
     {
         var game = StartGameLikeTheMenu(scenario);
