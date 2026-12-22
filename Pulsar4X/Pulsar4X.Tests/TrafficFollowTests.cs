@@ -9,7 +9,7 @@ using Pulsar4X.Orbital;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Camera follow 1222: the "Follow Drop Pod / Launch / Shuttle" button and the camera riding on the vehicle
+/// Camera follow 1222: the "Follow Drop Pod / Shuttle" button and the camera riding on the vehicle
 /// (<see cref="TrafficFollowController"/>), and the map-plane offsets the traffic layer gives it (<see cref="PlanetaryTrafficLayer.PlaneOffset"/>).
 /// </summary>
 [TestFixture]
@@ -24,8 +24,9 @@ public class TrafficFollowTests
     static TrafficVehicle Pod(int index, double progress, Vector3 offset, bool arrived = false, bool shown = true, int stream = 0, int ship = Ship)
         => new(new TrafficVehicleKey(TrafficVehicleKind.DropPod, ship, stream, index), Planet, offset, progress, arrived, shown, Colony, Planet, 5e5);
 
-    static TrafficVehicle Launch(int index, double progress, Vector3 offset, bool arrived = false)
-        => new(new TrafficVehicleKey(TrafficVehicleKind.Launch, Ship, 0, index), Planet, offset, progress, arrived, true, Colony, Planet, 5e5);
+    // A colony Spaceport's ferry: one vehicle from the pad to the ship and back (stitched shuttle flight 1223), anchored on the ship.
+    static TrafficVehicle Ferry(int index, double progress, Vector3 offset, bool arrived = false)
+        => new(new TrafficVehicleKey(TrafficVehicleKind.Shuttle, Ship, -1, index), Ship, offset, progress, arrived, true, Colony, Planet, 0);
 
     static TrafficVehicle Shuttle(int index, double progress, Vector3 offset, int ship = Ship, int partner = OtherShip)
         => new(new TrafficVehicleKey(TrafficVehicleKind.Shuttle, ship, 0, index), ship, offset, progress, progress >= CargoShuttle.VisitorArriveShare,
@@ -67,16 +68,15 @@ public class TrafficFollowTests
     }
 
     [Test]
-    public void Offer_PrefersDropPods_ThenLaunches_ThenShuttles()
+    public void Offer_PrefersDropPods_ThenShuttles_AndFerriesAreShuttles()
     {
-        var shuttle = Shuttle(0, 0.1, Vector3.Zero);
-        var launch = Launch(0, 0.5, Vector3.Zero);
+        var shuttle = Shuttle(0, 0.3, Vector3.Zero);
+        var ferry = Ferry(0, 0.1, Vector3.Zero);
         var pod = Pod(0, 0.7, Vector3.Zero);
-        Assert.That(TrafficFollowController.Offer(new[] { shuttle, launch, pod }, ShipFocus)?.Key, Is.EqualTo(pod.Key));
-        Assert.That(TrafficFollowController.Offer(new[] { shuttle, launch }, ShipFocus)?.Key, Is.EqualTo(launch.Key));
+        Assert.That(TrafficFollowController.Offer(new[] { shuttle, ferry, pod }, ShipFocus)?.Key, Is.EqualTo(pod.Key));
+        Assert.That(TrafficFollowController.Offer(new[] { shuttle, ferry }, ShipFocus)?.Key, Is.EqualTo(ferry.Key), "the longest ride left");
         Assert.That(TrafficFollowController.Offer(new[] { shuttle }, ShipFocus)?.Key, Is.EqualTo(shuttle.Key));
         Assert.That(TrafficFollowController.FollowLabel(TrafficVehicleKind.DropPod), Is.EqualTo("Follow Drop Pod"));
-        Assert.That(TrafficFollowController.FollowLabel(TrafficVehicleKind.Launch), Is.EqualTo("Follow Launch"));
         Assert.That(TrafficFollowController.FollowLabel(TrafficVehicleKind.Shuttle), Is.EqualTo("Follow Shuttle"));
     }
 
@@ -126,6 +126,51 @@ public class TrafficFollowTests
         var c = follow.Step(Dt, camera, new[] { lower }, world.Anchor)!.Value;
         Near(c.WorldM, world.At[Planet] + lower.OffsetM, 1, "tracks the live position");
         Assert.That(c.Zoom, Is.Null, "the zoom is the player's once eased");
+    }
+
+    // Playtest 1223: while the camera follows a ship's shuttle, that ship does not draw its shuttles' far ends in to the screen's
+    // edge (ShipIcon.ShuttlesFollowed), which moves with the camera. Only that ship, only a shuttle, only while it is followed.
+    [Test]
+    public void FollowsShuttlesOf_OnlyTheShipWhoseShuttleIsFollowed_WhileFollowedOrLingering()
+    {
+        var world = new World();
+        var follow = new TrafficFollowController();
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "idle");
+
+        var shuttle = Shuttle(1, 0.1, new Vector3(50, 0, 0));
+        follow.Start(shuttle, ShipFocus, "sol", OnShip(), world.Anchor);
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.True, "its ship's shuttles are not clamped to the screen");
+        Assert.That(follow.FollowsShuttlesOf(OtherShip), Is.False, "another ship's are");
+
+        // Docked: the camera lingers there, still on it.
+        var docked = shuttle with { Progress = 0.5, Arrived = true };
+        follow.Step(Dt, OnShip(), new[] { docked }, world.Anchor);
+        Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Lingering));
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.True);
+
+        follow.Back(OnShip(), world.Anchor);
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "going back: clamped again");
+        follow.Release();
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "let go");
+
+        follow.Start(Pod(0, 0.2, new Vector3(3e6, 4e6, 0)), ShipFocus, "sol", OnShip(), world.Anchor);
+        Assert.That(follow.FollowsShuttlesOf(Ship), Is.False, "a drop pod followed: the ship's shuttles stay clamped");
+    }
+
+    // With no screen frame (followed), a Spaceport shuttle's far end runs to the planet; with one, it is drawn in to the screen's edge.
+    [Test]
+    public void AFollowedShipsVisitors_FlyToThePlanet_NotTheScreenEdge()
+    {
+        var screen = new CargoShuttle.ScreenFrame(640, 360, 0, 0.5, 0, 1280, 720);
+        var clamped = new List<CargoShuttle.PlacedShuttle>();
+        var followed = new List<CargoShuttle.PlacedShuttle>();
+        // A planet 1,000 km off to port (radius 600 km), the shuttle on its way in (phase near 0: near the far end).
+        CargoShuttle.AddVisitors(new ModelMeshBuilder(), new List<Pulsar4X.Api.DockingPoint>(), false, 0.001, 1, 1, 0, 1e6, 6e5, 5, screen, clamped);
+        CargoShuttle.AddVisitors(new ModelMeshBuilder(), new List<Pulsar4X.Api.DockingPoint>(), false, 0.001, 1, 1, 0, 1e6, 6e5, 5, null, followed);
+        Assert.That(clamped, Has.Count.EqualTo(1));
+        Assert.That(followed, Has.Count.EqualTo(1));
+        Assert.That(clamped[0].At.Y, Is.LessThan(2000), "clamped: just off the screen's edge, a few hundred metres out");
+        Assert.That(followed[0].At.Y, Is.GreaterThan(3e5), "followed: out toward the planet's surface");
     }
 
     [Test]
@@ -214,7 +259,7 @@ public class TrafficFollowTests
         var live = new List<TrafficVehicle>
         {
             Pod(0, 0.8, new Vector3(1, 0, 0)), Pod(1, 0.5, new Vector3(2, 0, 0)), Pod(2, 0.97, new Vector3(3, 0, 0), arrived: true),
-            Launch(0, 0.3, new Vector3(4, 0, 0)), Pod(0, 0.5, new Vector3(5, 0, 0), ship: OtherShip) with { PartnerId = OtherColony, PlanetId = -1 },
+            Ferry(0, 0.3, new Vector3(4, 0, 0)), Pod(0, 0.5, new Vector3(5, 0, 0), ship: OtherShip) with { PartnerId = OtherColony, PlanetId = -1 },
         };
         var camera = OnShip();
         follow.Start(live[0], ShipFocus, "sol", camera, world.Anchor);
@@ -226,8 +271,8 @@ public class TrafficFollowTests
         }
         Assert.That(seen.Select(k => (k.Kind, k.Index)), Is.EqualTo(new[]
         {
-            (TrafficVehicleKind.DropPod, 1), (TrafficVehicleKind.Launch, 0), (TrafficVehicleKind.DropPod, 0), (TrafficVehicleKind.DropPod, 1),
-        }), "pod 1, the launch, round to pod 0; the landed pod and the other ship's are skipped");
+            (TrafficVehicleKind.DropPod, 1), (TrafficVehicleKind.Shuttle, 0), (TrafficVehicleKind.DropPod, 0), (TrafficVehicleKind.DropPod, 1),
+        }), "pod 1, the ferry, round to pod 0; the landed pod and the other ship's are skipped");
         Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Following));
     }
 

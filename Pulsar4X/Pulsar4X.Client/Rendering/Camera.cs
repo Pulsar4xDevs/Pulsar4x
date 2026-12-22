@@ -259,6 +259,9 @@ namespace Pulsar4X.Client
         /// (<see cref="SphereBehindEye"/> at this tilt, turn and <see cref="EyeDistance_m()"/>).</summary>
         public bool IsBehindCamera(Orbital.Vector3 centreM, double radius_m)
         {
+            // An orthographic view has no eye to be behind.
+            if (PerspectiveBlend == 0)
+                return false;
             var cam = CameraWorldPosition;
             return SphereBehindEye(centreM.X - cam.X, centreM.Y - cam.Y, radius_m, TiltRad, Azimuth, EyeDistance_m());
         }
@@ -295,8 +298,24 @@ namespace Pulsar4X.Client
             return (dx * ca - dy * sa, -(dx * sa + dy * ca) * TiltScaleY);
         }
 
-        /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D).</summary>
-        public double PerspectiveBlend => ViewBlend;
+        /// <summary>
+        /// Colony ground patch 1223: true while the camera is pinned to a colony on a body's surface (set each frame by the map,
+        /// <see cref="Rendering.ColonyPin"/>). The view is then orthographic (<see cref="PerspectiveBlend"/> 0) at any tilt, and nothing is
+        /// behind the eye (<see cref="IsBehindCamera"/>).
+        /// </summary>
+        public bool PinnedOnSurface { get; set; }
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: true while the camera rides a colony Spaceport's ferry
+        /// (<see cref="Rendering.TrafficFollowController.RidesFerry"/>; set each frame by the map). The view is then orthographic as
+        /// for <see cref="PinnedOnSurface"/>: the ferry flies hundreds of kilometres between a pad drawn on its planet's sphere and a
+        /// ship drawn at its own place, and only an orthographic view puts the two, and the ferry between them, where each is.
+        /// </summary>
+        public bool FerryRide { get; set; }
+
+        /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D);
+        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or riding a ferry (<see cref="FerryRide"/>).</summary>
+        public double PerspectiveBlend => PinnedOnSurface || FerryRide ? 0 : ViewBlend;
 
         /// <summary>Minimum |cos(tilt)| used when converting a pan drag to map-plane motion so edge-on (90°) never divides by zero.</summary>
         const double MinPanScaleY = 0.08715574274765817; // cos(85°)
@@ -465,6 +484,7 @@ namespace Pulsar4X.Client
         {
             IsPinnedToEntity = false;
             PinnedEntityGuid = -1;
+            PinnedOnSurface = false;
         }
 
         /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>

@@ -67,7 +67,7 @@ public class FuelTankDesignerUiTests
         Assert.That(DesignerWidgetHelper.LinkedLabel(radius), Is.EqualTo("Tank Radius (m), follows Tank Volume"));
 
         volume.SetValueFromInput(1000);
-        Assert.That(radius.Value, Is.EqualTo(Math.Pow(3 * 1000 / (4 * Math.PI), 1.0 / 3)).Within(1e-9));
+        Assert.That(radius.Value, Is.EqualTo(Math.Pow(1000 / (2 * Math.PI * 1.5), 1.0 / 3)).Within(1e-9), "the cylinder's inner radius at aspect 1.5");
         Assert.That(radius.IsLinkDerived, Is.True);
         Assert.That(DesignerInputs.Extract(designer).Select(i => i.PropertyName),
             Has.Member("Tank Volume").And.No.Member("Tank Radius"));
@@ -84,7 +84,7 @@ public class FuelTankDesignerUiTests
         radius.SetValueFromInput(5);
         Assert.That(radius.IsLinkDerived, Is.False);
         Assert.That(volume.IsLinkDerived, Is.True);
-        Assert.That(volume.Value, Is.EqualTo(4.0 / 3 * Math.PI * 125).Within(1e-9));
+        Assert.That(volume.Value, Is.EqualTo(2 * Math.PI * 1.5 * 125).Within(1e-9), "Pi r^2 L, L = 1.5 * 2r");
         Assert.That(DesignerWidgetHelper.LinkedLabel(radius), Is.EqualTo("Tank Radius (m), input"));
         Assert.That(DesignerWidgetHelper.LinkedLabel(volume), Is.EqualTo("Tank Volume (m^3), follows Tank Radius"));
         Assert.That(DesignerWidgetHelper.LinkedPartnersDrawnEarlier(designer), Is.EquivalentTo(new[] { "Tank Radius" }),
@@ -277,6 +277,57 @@ public class FuelTankDesignerUiTests
         }
     }
 
+    // Playtest 1223: the aspect slider moves the radius slider. The radius is the cylinder's inner radius, so it stays the
+    // Tank Diameter display less the wall, and the mass goes by the volume alone.
+    [Test]
+    public void AspectRatio_MovesTheRadiusSlider_WhileTheVolumeIsTheInput()
+    {
+        var (data, techs) = Faction();
+        var designer = Designer(data, techs);
+        var volume = designer.ComponentDesignProperties["Tank Volume"];
+        var radius = designer.ComponentDesignProperties["Tank Radius"];
+        var aspect = designer.ComponentDesignProperties["Tank Aspect Ratio"];
+        long mass = designer.MassValue;
+        double lastRadius = double.MaxValue;
+        foreach (double a in new[] { 0.5, 1.5, 3, 6 })
+        {
+            aspect.SetValueFromInput(a);
+            designer.EvalAll();
+            Assert.That(volume.Value, Is.EqualTo(2500), $"aspect {a}: the volume input is kept");
+            Assert.That(radius.IsLinkDerived, Is.True);
+            Assert.That(radius.Value, Is.EqualTo(Math.Pow(2500 / (2 * Math.PI * a), 1.0 / 3)).Within(1e-9), "V = Pi r^2 * a * 2r");
+            Assert.That(radius.Value, Is.LessThan(lastRadius), "a longer tank is slimmer");
+            Assert.That(2 * radius.Value / designer.ComponentDesignProperties["Tank Diameter"].Value, Is.EqualTo(1 - 2 * 0.02).Within(1e-9),
+                "the inner diameter is the outer one less the 2 % wall each side");
+            radius.SetMax();
+            Assert.That(radius.MaxValue, Is.EqualTo(Math.Pow(1e6 / (2 * Math.PI * a), 1.0 / 3)).Within(1e-9),
+                "the radius track ends at the largest volume");
+            Assert.That(designer.MassValue, Is.EqualTo(mass), "the shape does not change the mass");
+            lastRadius = radius.Value;
+        }
+    }
+
+    [Test]
+    public void AspectRatio_KeepsTheRadius_WhileTheRadiusIsTheInput()
+    {
+        var (data, techs) = Faction();
+        var designer = Designer(data, techs);
+        var volume = designer.ComponentDesignProperties["Tank Volume"];
+        var radius = designer.ComponentDesignProperties["Tank Radius"];
+        var aspect = designer.ComponentDesignProperties["Tank Aspect Ratio"];
+        radius.SetValueFromInput(4);
+        aspect.SetValueFromInput(3);
+        designer.EvalAll();
+        Assert.That(radius.Value, Is.EqualTo(4));
+        Assert.That(volume.Value, Is.EqualTo(2 * Math.PI * 3 * 64).Within(1e-9), "a longer tank of that radius holds more");
+        Assert.That(designer.VolumeM3Value, Is.EqualTo(volume.Value / Math.Pow(1 - 2 * 0.02, 3)).Within(1e-6));
+
+        // Saved and replayed (radius before aspect, in property order), it comes back the same.
+        var rebuilt = DesignerInputs.Build(data, techs, data.ComponentTemplates[Template], DesignerInputs.Extract(designer));
+        Assert.That(rebuilt.ComponentDesignProperties["Tank Volume"].Value, Is.EqualTo(volume.Value).Within(1e-9));
+        Assert.That(rebuilt.MassValue, Is.EqualTo(designer.MassValue));
+    }
+
     [Test]
     public void AspectRatio_IsHeldToItsBounds_InTheShape()
     {
@@ -343,7 +394,7 @@ public class FuelTankDesignerUiTests
 
         designer.ComponentDesignProperties["Tank Radius"].SetValueFromInput(3);
         Assert.That(DesignerWidgetHelper.TryGetFuelCapacity(designer, out capacity), Is.True);
-        Assert.That(capacity, Is.EqualTo(4.0 / 3 * Math.PI * 27).Within(1e-9), "the space inside the shell (3 m inner radius)");
+        Assert.That(capacity, Is.EqualTo(2 * Math.PI * 1.5 * 27).Within(1e-9), "the space inside the shell (3 m inner radius)");
         Assert.That(designer.VolumeM3Value, Is.GreaterThan(capacity), "all-in-3d phase B: the tank takes more room than it holds");
 
         Assert.That(DesignerWidgetHelper.TryGetFuelCapacity(MineDesigner(data, techs), out _), Is.False);

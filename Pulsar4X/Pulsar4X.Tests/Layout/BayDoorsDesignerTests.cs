@@ -276,9 +276,12 @@ public class BayDoorsDesignerTests
             {
                 double plan = BayDoorSpans.SideY(design.Layout!.ArmorOutlineM, st.XM, 1)!.Value;
                 // Shuttlebay rework 1219: a cargo hold is a box with upright sides, which no oval as narrow as the plan holds: the hull
-                // is a little wider there (BoxWidths), at most an eighth.
+                // is a little wider there (BoxWidths), at most an eighth for the sides, and where the box's top fits under the hull's,
+                // its top corners widen it by up to BoxTopWiden more (the stock Freighter since the Passenger Quarters rebalance,
+                // 031b2d297: 0.24 m deeper, so the top now fits; 10.48 m against 8.66 m).
                 if (part == "cargo-hold")
-                    Assert.That(st.HalfWidthM, Is.InRange(plan - 1e-6, 1.125 * plan), $"{part}: the hull at {st.XM:0.#} m a little wider than the plan's armour");
+                    Assert.That(st.HalfWidthM, Is.InRange(plan - 1e-6, 1.125 * ShipSceneBuilder.BoxTopWiden * plan),
+                        $"{part}: the hull at {st.XM:0.#} m a little wider than the plan's armour");
                 else
                     Assert.That(st.HalfWidthM, Is.EqualTo(plan).Within(1e-6), $"{part}: the hull at {st.XM:0.#} m is as wide as the plan's armour");
             }

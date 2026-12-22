@@ -80,7 +80,7 @@ namespace Pulsar4X.Client
                         foreach (var row in galaxy.Stances)
                         {
                             ImGui.TableNextColumn();
-                            ImGui.Text(row.Name);
+                            ImGui.TextUnformatted(row.Name);
 
                             ImGui.TableNextColumn();
                             int current = (int)row.Stance;
@@ -97,7 +97,7 @@ namespace Pulsar4X.Client
                             DrawGrants(row.FactionId, row.GrantedByViewer, editable: true, "mine");
 
                             ImGui.TableNextColumn();
-                            ImGui.Text(row.TheirStance.ToString());
+                            ImGui.TextUnformatted(row.TheirStance.ToString());
 
                             ImGui.TableNextColumn();
                             DrawGrants(row.FactionId, row.GrantedToViewer, editable: false, "theirs");

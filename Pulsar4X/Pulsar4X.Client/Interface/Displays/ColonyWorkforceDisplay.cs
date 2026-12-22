@@ -200,7 +200,7 @@ namespace Pulsar4X.Client
                 SummaryRow("Civilians", view.Civilians.ToString("N0"), "Residents not at work. The academy, recruitment and NPC crews draw only from these.");
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Styles.DescriptiveColor, view.TargetSet ? "Target (set)" : "Target");
+                PlainText.Colored(Styles.DescriptiveColor, view.TargetSet ? "Target (set)" : "Target");
                 ImGui.TableNextColumn();
                 ImGui.SetNextItemWidth(120f);
                 ImGui.InputInt("##staff-target", ref draft.Target);
@@ -232,7 +232,7 @@ namespace Pulsar4X.Client
                     + " a month (" + Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture) + " a day each).");
                 string exactWages = Stringify.MoneyExactTip(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture);
                 if (exactWages.Length > 0 && ImGui.IsItemHovered())
-                    ImGui.SetTooltip(exactWages + " a month");
+                    PlainText.Tooltip(exactWages + " a month");
                 DrawWageLevel(colonyId, view, uiState);
             }
 
@@ -384,13 +384,13 @@ namespace Pulsar4X.Client
             if (ImGui.Button("-##wage-level"))
                 uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, -1)));
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Lower the wage level by 10%.");
+                PlainText.Tooltip("Lower the wage level by 10%.");
             if (atMin)
                 ImGui.EndDisabled();
             ImGui.SameLine();
             ImGui.TextUnformatted(WageLevelText(view, CultureInfo.CurrentCulture));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(WageLevelTip);
+                PlainText.Tooltip(WageLevelTip);
             ImGui.SameLine();
             bool atMax = view.WageLevel >= MaxWageLevel;
             if (atMax)
@@ -398,7 +398,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button("+##wage-level"))
                 uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, 1)));
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Raise the wage level by 10%.");
+                PlainText.Tooltip("Raise the wage level by 10%.");
             if (atMax)
                 ImGui.EndDisabled();
             ImGui.SameLine();
@@ -408,7 +408,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button("Standard##wage-level"))
                 uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, 1.0));
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Back to the standard wage (100%).");
+                PlainText.Tooltip("Back to the standard wage (100%).");
             if (standard)
                 ImGui.EndDisabled();
         }
@@ -450,7 +450,7 @@ namespace Pulsar4X.Client
                 ImGui.EndTable();
             }
             if (needs.SelfSupplied)
-                ImGui.TextDisabled(SelfSuppliedNote);
+                PlainText.Disabled(SelfSuppliedNote);
 
             if (ImGui.BeginTable("##workforce-needs-summary", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
             {
@@ -509,14 +509,14 @@ namespace Pulsar4X.Client
             if (struck)
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Worms on this spice world now and then cost the spice harvesters part of a day's harvest. Other mines are not touched.");
+                ImGui.SetTooltip("Worms now and then cost the spice harvesters part of a day's harvest. Other mines are safe.");
         }
 
         static void SummaryRow(string name, string value, string tip)
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextColored(Styles.DescriptiveColor, name);
+            PlainText.Colored(Styles.DescriptiveColor, name);
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(value);
             if (ImGui.IsItemHovered())
@@ -534,7 +534,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button(label))
                 submit();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && reason != null)
-                ImGui.SetTooltip(reason);
+                PlainText.Tooltip(reason);
             if (reason != null)
                 ImGui.EndDisabled();
         }

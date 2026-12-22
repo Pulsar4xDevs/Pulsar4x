@@ -56,19 +56,19 @@ namespace Pulsar4X.Client
                 {
                     ImGui.Text("Current Load: ");
                     ImGui.SameLine();
-                    ImGui.Text(energy.Load.ToString());
+                    ImGui.TextUnformatted(energy.Load.ToString());
 
                     ImGui.Text("Current Output: ");
                     ImGui.SameLine();
-                    ImGui.Text(energy.Output.ToString() + " / " + energy.MaxOutput);
+                    ImGui.TextUnformatted(energy.Output.ToString() + " / " + energy.MaxOutput);
 
                     ImGui.Text("Current Demand: ");
                     ImGui.SameLine();
-                    ImGui.Text(energy.Demand.ToString());
+                    ImGui.TextUnformatted(energy.Demand.ToString());
 
                     ImGui.Text("Stored: ");
                     ImGui.SameLine();
-                    ImGui.Text(energy.Stored + " / " + energy.StoreMax);
+                    ImGui.TextUnformatted(energy.Stored + " / " + energy.StoreMax);
 
                     var histogram = energy.Histogram;
                     if (histogram.Count > 1 && energy.StoreMax > 0)

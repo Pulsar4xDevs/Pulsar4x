@@ -42,6 +42,8 @@ public enum TutorialFocus
 /// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{moon}</c>, <c>{colony}</c>
 /// and <c>{ship}</c> in it become entity ids, <c>{line}</c>, <c>{facility-line}</c>, <c>{prefab-line}</c> and <c>{yard-line}</c>
 /// production line ids and <c>{item}</c>, <c>{facility}</c> and <c>{prefab}</c> design ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
+/// <para><see cref="CaptainedBody"/>, when set, is posted instead of <see cref="Body"/> while the tutorial ship already has a
+/// captain (the Warp Tech Start's), so a body written for a captain ashore is not said of a ship with one aboard.</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -51,7 +53,8 @@ public sealed record TutorialStep(
     TutorialFocus Focus,
     TutorialTrigger Trigger,
     string? ActionHint = null,
-    string? Targets = null);
+    string? Targets = null,
+    string? CaptainedBody = null);
 
 /// <summary>
 /// The first-steps tutorial: a short run of officer messages, one at a time. Each step finishes on its Next button
@@ -82,7 +85,7 @@ public static class TutorialDirector
 
     /// <summary>
     /// The template the colony-design step has the player design from: the Prefab Warehouse. Its research cost is 0, so a
-    /// new design is buildable at once (unlike Prefab Infrastructure for Luna, which needs Low-Gravity Habitat Engineering).
+    /// new design is buildable at once.
     /// </summary>
     public const string TutorialPrefabTemplateId = "warehouse-facility";
 
@@ -187,7 +190,8 @@ public static class TutorialDirector
             "Look over the Buy and Sell handles, then press Next.",
             "function:Stock > stock-location:{colony} > warehouse-slider:iron > warehouse-slider:{item}"),
         // Early Tech 1219: Starship I starts with her captain ashore, so the Colony Head walks the player through the survey
-        // and seating the captain; the captain takes over from there.
+        // and seating the captain; the captain takes over from there. Playtest 1223: in a start whose ship has a captain already
+        // (Warp Tech), the Colony Head passes on the captain's word instead (CaptainedBody).
         new TutorialStep("ship", CommsSpeakerRole.Administrator,
             "Our ship",
             "This is the {ship}: crewed and fuelled, but her captain is still ashore. With nobody in the chair, nobody aboard "
@@ -195,7 +199,10 @@ public static class TutorialDirector
             + "Select her to see her status; Fleets & Orders gives her orders.",
             TutorialFocus.TutorialShip, TutorialTrigger.FocusSelected,
             "Click the {ship} in the Navigator on the right (she sits under the body she orbits), or on the map.",
-            "selector-section:Fleets > selector-ship:{ship}"),
+            "selector-section:Fleets > selector-ship:{ship}",
+            CaptainedBody: "This is the {ship}: crewed and fuelled, and her captain is already aboard and sends word: "
+            + "\"Give me an order and I will plan the trip, the fuel and the work.\" You can still plot each move yourself. "
+            + "Select her to see her status; Fleets & Orders gives her orders."),
         new TutorialStep("survey", CommsSpeakerRole.Administrator,
             "Survey {moon}",
             "Nobody has surveyed {moon} properly yet, and the {ship}'s geo surveyor can. Plot it: "
@@ -592,8 +599,9 @@ public static class TutorialDirector
         };
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
 
+        string body = step.CaptainedBody != null && ship != null && HasCaptain(ship) ? step.CaptainedBody : step.Body;
         FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction),
-            Fill(step.Body, faction), now, about, focus,
+            Fill(body, faction), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
             actionHint: actionHint == null ? null : Fill(actionHint, faction));
     }

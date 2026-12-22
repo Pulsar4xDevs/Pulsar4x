@@ -9,16 +9,15 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>A drop pod coming down from a ship to a colony (<see cref="DropPodDescent"/>).</summary>
         DropPod,
-        /// <summary>A colony Spaceport's cargo launch climbing to a ship (<see cref="CargoAscent"/>).</summary>
-        Launch,
-        /// <summary>A cargo shuttle at ship scale: a ship's own from its bay, or a Spaceport's at the docking points
-        /// (<see cref="CargoShuttle"/>).</summary>
+        /// <summary>A cargo shuttle: a ship's own from its bay (<see cref="CargoShuttle"/>), or a colony Spaceport's ferry, one vehicle
+        /// from the colony's pad up to the ship and back (group -1; stitched shuttle flight 1223, <see cref="SpaceportFerryFlight"/>).</summary>
         Shuttle,
     }
 
     /// <summary>
     /// One vehicle of one transfer, the same from frame to frame: its kind, the ship whose transfer it flies, a group in that transfer
-    /// (the drop pod stream; the shuttlebay, -1 for a Spaceport's shuttles; 0 for launches) and its number in the group.
+    /// (the drop pod stream; the shuttlebay, -1 for a Spaceport's ferries) and its number in the group. A Spaceport ferry keeps its
+    /// key from liftoff on the pad to touchdown back on it, at every zoom.
     /// </summary>
     public readonly record struct TrafficVehicleKey(TrafficVehicleKind Kind, int ShipId, int Group, int Index) : IComparable<TrafficVehicleKey>
     {
@@ -29,7 +28,7 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// A goods-transfer vehicle in flight this frame, as the map worked it out (<see cref="PlanetaryTrafficLayer.Vehicles"/>).
     /// <see cref="OffsetM"/> is where to put the camera's point to have it in the middle of the screen: map-plane metres from the
-    /// entity <see cref="AnchorId"/> (the planet for pods and launches, the ship for shuttles). <see cref="Progress"/> is the share of
+    /// entity <see cref="AnchorId"/> (the planet for pods, the ship for shuttles and Spaceport ferries). <see cref="Progress"/> is the share of
     /// its trip flown (0..1); <see cref="Arrived"/> is true once it is down (touchdown) or at the far end (docked);
     /// <see cref="Shown"/> is true while it is drawn at this zoom. <see cref="PartnerId"/> (the colony or partner ship) and
     /// <see cref="PlanetId"/> (-1 for none) say which entities the transfer concerns besides the ship. <see cref="FollowZoom"/> is the
@@ -56,12 +55,12 @@ namespace Pulsar4X.Client.Rendering
     public readonly record struct FollowCommand(Vector3 WorldM, double? Zoom);
 
     /// <summary>
-    /// Planetary traffic 1222, camera follow: rides the map camera on one drop pod, Spaceport launch or cargo shuttle of the transfers
+    /// Planetary traffic 1222, camera follow: rides the map camera on one drop pod, cargo shuttle or Spaceport ferry of the transfers
     /// the player is watching. Pure (no ImGui, no SDL, no camera), so it is tested headless; the map feeds it the live vehicles
     /// (<see cref="TrafficVehicle"/>) and the camera each frame (<see cref="Step"/>) and applies what it returns. UI thread only.
     /// <list type="bullet">
     /// <item>Offer: <see cref="Offer"/> picks what a "Follow ..." button would follow among the vehicles concerning the focus (the
-    /// pinned and selected entities): drop pods before launches before shuttles, the one with the most of its trip still to fly.</item>
+    /// pinned and selected entities): drop pods before shuttles, the one with the most of its trip still to fly.</item>
     /// <item>Follow: the camera eases over <see cref="TransitionSeconds"/> to the vehicle (and to its <see cref="TrafficVehicle.FollowZoom"/>,
     /// zooming out before moving or moving before zooming in), then stays on it. The player may zoom; the follow stops driving
     /// the zoom once they do.</item>
@@ -84,7 +83,8 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>A followed vehicle not drawn at this zoom (the player zoomed far out or in) for this long, seconds, lets go.</summary>
         public const double UnseenSeconds = 0.75;
 
-        /// <summary>The planet's radius on screen, pixels, at which pods and launches are watched (<see cref="TrafficVehicle.FollowZoom"/>).</summary>
+        /// <summary>The planet's radius on screen, pixels, at which pods are watched, and Spaceport ferries when the map is zoomed out
+        /// further than that (<see cref="TrafficVehicle.FollowZoom"/>).</summary>
         public const double FollowBodyRadiusPx = 1600;
 
         /// <summary>What the follow is doing.</summary>
@@ -107,6 +107,23 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>The vehicle followed (or last followed while lingering); null when idle or going back.</summary>
         public TrafficVehicleKey? Target { get; private set; }
+
+        /// <summary>
+        /// True while the camera rides on (or lingers at) one of <paramref name="shipId"/>'s ship-scale shuttles, its own or a
+        /// visiting Spaceport's. The ship then draws their far ends where they are, not drawn in to the screen's edge
+        /// (<see cref="CargoShuttle.ScreenFrame"/>): the screen moves with the shuttle, so a clamped path would stretch as it flies.
+        /// </summary>
+        public bool FollowsShuttlesOf(int shipId)
+            => Mode is FollowMode.Following or FollowMode.Lingering && Target is { Kind: TrafficVehicleKind.Shuttle } t && t.ShipId == shipId;
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: true while the camera rides on (or lingers at, or eases back from) a colony Spaceport's ferry.
+        /// The map is then drawn orthographically (<see cref="Camera.FerryRide"/>), so the ferry, the planet and its pad, and the ship
+        /// all agree on screen however far apart they are.
+        /// </summary>
+        public bool RidesFerry => Active && _ferryRide;
+
+        bool _ferryRide;
 
         /// <summary>The star system the follow started in.</summary>
         public string? SystemId { get; private set; }
@@ -137,7 +154,7 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>
         /// The vehicle a "Follow ..." button offers among <paramref name="live"/> for the entities watched (<paramref name="focus"/>):
-        /// of those still flying that concern them, drop pods first, then launches, then shuttles; of a kind, the one with the least of
+        /// of those still flying that concern them, drop pods first, then shuttles; of a kind, the one with the least of
         /// its trip flown (the longest ride). Null when there is none (the button is hidden).
         /// </summary>
         public static TrafficVehicle? Offer(IReadOnlyList<TrafficVehicle> live, IReadOnlyCollection<int> focus)
@@ -156,11 +173,10 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The button's words for following a vehicle of <paramref name="kind"/>.</summary>
         public static string FollowLabel(TrafficVehicleKind kind) => "Follow " + Name(kind);
 
-        /// <summary>A vehicle kind's name: "Drop Pod", "Launch" or "Shuttle".</summary>
+        /// <summary>A vehicle kind's name: "Drop Pod" or "Shuttle".</summary>
         public static string Name(TrafficVehicleKind kind) => kind switch
         {
             TrafficVehicleKind.DropPod => "Drop Pod",
-            TrafficVehicleKind.Launch => "Launch",
             _ => "Shuttle",
         };
 
@@ -230,6 +246,7 @@ namespace Pulsar4X.Client.Rendering
             Mode = FollowMode.Idle;
             Target = null;
             _easing = false;
+            _ferryRide = false;
         }
 
         /// <summary>
@@ -374,6 +391,7 @@ namespace Pulsar4X.Client.Rendering
         {
             Mode = FollowMode.Following;
             Target = vehicle.Key;
+            _ferryRide = vehicle.Key is { Kind: TrafficVehicleKind.Shuttle, Group: -1 } && vehicle.PlanetId >= 0;
             _linger = 0;
             _unseen = 0;
             Vector3? at = anchorAt(vehicle.AnchorId);

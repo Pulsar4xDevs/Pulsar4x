@@ -1551,7 +1551,8 @@ namespace Pulsar4X.Engine.Api
                 .ToList();
             var plants = power.Plants
                 .Select(p => new ColonyPowerPlantRow(p.DesignId, p.Name, p.Kind.ToString(), p.Count, p.Output_kW, p.Nameplate_kW,
-                    p.FuelId == null ? null : FuelName(p.FuelId), p.FuelAtFull_kgPerDay, p.Store_kJ, p.Note))
+                    p.FuelId == null ? null : FuelName(p.FuelId), p.FuelAtFull_kgPerDay, p.Store_kJ, p.Note,
+                    p.Kind == Pulsar4X.Energy.ColonyPowerPlantKind.Solar ? SolarStatus(power, e.StarSysDateTime) : null))
                 .ToList();
             var tiers = Enum.GetValues(typeof(Pulsar4X.Energy.PowerTier)).Cast<Pulsar4X.Energy.PowerTier>()
                 .Select(t => new ColonyPowerTierRow(TierName(t), (int)t,
@@ -1585,6 +1586,8 @@ namespace Pulsar4X.Engine.Api
                 Battery_kW = power.StoreMax_kJ > 0 ? power.Battery_kW : 0,
                 StoredFraction = power.StoreMax_kJ > 0 ? Math.Clamp(power.Stored_kJ / power.StoreMax_kJ, 0, 1) : 0,
                 MaxCharge_kW = power.StoreMax_kJ > 0 ? Math.Max(0, power.MaxCharge_kW) : 0,
+                BatteryCharge_kW = power.StoreMax_kJ > 0 ? Math.Max(0, power.BatteryCharge_kW) : 0,
+                BatteryDischarge_kW = power.StoreMax_kJ > 0 ? Math.Max(0, power.BatteryDischarge_kW) : 0,
                 MaxDischarge_kW = power.StoreMax_kJ > 0 ? Math.Max(0, power.MaxDischarge_kW) : 0,
                 TimeToFullOrEmpty_s = ColonyBatteryTime(power),
                 HasDispatched = power.LastDispatch != default,
@@ -1596,6 +1599,18 @@ namespace Pulsar4X.Engine.Api
                 LifeSupportSealed = LifeSupportRate(power).isSealed,
                 LifeSupportRateLabel = LifeSupportRate(power).label,
             };
+        }
+
+        /// <summary>A solar farm's day or night at the colony (<see cref="Pulsar4X.Energy.ColonySunlight"/>), for its row:
+        /// "Day, sets in 5.2 h", "Night (occluded), dawn in 9.4 d", or with no sunrise or sunset ahead "Day (sun never sets)" /
+        /// "Night (occluded, no sunrise)".</summary>
+        private static string SolarStatus(Pulsar4X.Energy.ColonyPowerDB power, DateTime now)
+        {
+            if (power.NextSunChange is not { } change)
+                return power.SunUp ? "Day (sun never sets)" : "Night (occluded, no sunrise)";
+            double hours = Math.Max(0, (change - now).TotalHours);
+            string when = hours < 48 ? $"{hours:0.#} h" : $"{hours / 24:0.#} d";
+            return power.SunUp ? $"Day, sets in {when}" : $"Night (occluded), dawn in {when}";
         }
 
         /// <summary>Per-person life support and its label from the last life-support figure: above the base rate means a sealed world.</summary>

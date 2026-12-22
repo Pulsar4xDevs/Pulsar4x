@@ -314,13 +314,13 @@ namespace Pulsar4X.Client
                     ImGui.NewLine();
                     double fuelMass = thrust.TotalFuelKg;
                     double cargoMass = entity.GetView<CargoStorageView>()?.TotalStoredMassKg ?? 0;
-                    ImGui.Text("Available Δv: " + Stringify.Velocity(thrust.DeltaVMps));
-                    ImGui.Text("Dry Mass:" + Stringify.Mass(massVolume.DryMassKg, "0.######"));
-                    ImGui.Text("Total Mass: " + Stringify.Mass(massVolume.MassKg));
-                    ImGui.Text("Non Fuel Cargo: " + Stringify.Mass(cargoMass - fuelMass));
+                    ImGui.TextUnformatted("Available Δv: " + Stringify.Velocity(thrust.DeltaVMps));
+                    ImGui.TextUnformatted("Dry Mass:" + Stringify.Mass(massVolume.DryMassKg, "0.######"));
+                    ImGui.TextUnformatted("Total Mass: " + Stringify.Mass(massVolume.MassKg));
+                    ImGui.TextUnformatted("Non Fuel Cargo: " + Stringify.Mass(cargoMass - fuelMass));
                     var fuelName = string.IsNullOrEmpty(thrust.FuelName) ? "Unknown" : thrust.FuelName;
-                    ImGui.Text(fuelName + " Fuel: " + Stringify.Mass(fuelMass));
-                    ImGui.Text("Total Thrust: " + Stringify.Thrust(thrust.ThrustNewtons));
+                    ImGui.TextUnformatted(fuelName + " Fuel: " + Stringify.Mass(fuelMass));
+                    ImGui.TextUnformatted("Total Thrust: " + Stringify.Thrust(thrust.ThrustNewtons));
             
                 }
             }
@@ -386,7 +386,7 @@ namespace Pulsar4X.Client
                 changes = true;
             }
 
-            ImGui.Text("Time: " + DateDisplay.FormatDateTime(_atDatetime, seconds: true)); //ImGui.SameLine();
+            ImGui.TextUnformatted("Time: " + DateDisplay.FormatDateTime(_atDatetime, seconds: true)); //ImGui.SameLine();
 
             if (ImGui.Button("-1##t"))
             {
@@ -423,7 +423,7 @@ namespace Pulsar4X.Client
                 _uiState.SelectedSysMapRender.SelectedEntityExtras.Add(_manuverLines);
 
             var deltat = _manuverLines.EditingNodes[0].NodeTime - _uiState.PrimarySystemDateTime;
-            ImGui.Text("node in: " + deltat);
+            ImGui.TextUnformatted("node in: " + deltat);
         }
 
 
@@ -467,7 +467,7 @@ namespace Pulsar4X.Client
                 changes = true;
             }
 
-            ImGui.Text("Time: " + DateDisplay.FormatDateTime(_atDatetime, seconds: true)); //ImGui.SameLine();
+            ImGui.TextUnformatted("Time: " + DateDisplay.FormatDateTime(_atDatetime, seconds: true)); //ImGui.SameLine();
 
             if (ImGui.Button("-1##t"))
             {
@@ -502,19 +502,19 @@ namespace Pulsar4X.Client
                 tseconds = 0;
 
             }
-            ImGui.Text(_progradeDV.ToString());
-            ImGui.Text(_radialDV.ToString());
-            ImGui.Text(_manuverLines.EditingNodes[0].TargetOrbit.Eccentricity.ToString());
-            ImGui.Text(_manuverLines.EditingNodes[0].TargetOrbit.SemiMajorAxis.ToString());
-            ImGui.Text(_manuverLines.EditingNodes[0].TargetOrbit.SemiMinorAxis.ToString());
-            ImGui.Text(_manuverLines.EditingNodes[0].TargetOrbit.LoAN.ToString());
-            ImGui.Text(_manuverLines.EditingNodes[0].TargetOrbit.AoP.ToString());
+            ImGui.TextUnformatted(_progradeDV.ToString());
+            ImGui.TextUnformatted(_radialDV.ToString());
+            ImGui.TextUnformatted(_manuverLines.EditingNodes[0].TargetOrbit.Eccentricity.ToString());
+            ImGui.TextUnformatted(_manuverLines.EditingNodes[0].TargetOrbit.SemiMajorAxis.ToString());
+            ImGui.TextUnformatted(_manuverLines.EditingNodes[0].TargetOrbit.SemiMinorAxis.ToString());
+            ImGui.TextUnformatted(_manuverLines.EditingNodes[0].TargetOrbit.LoAN.ToString());
+            ImGui.TextUnformatted(_manuverLines.EditingNodes[0].TargetOrbit.AoP.ToString());
 
             if (_uiState.SelectedSysMapRender != null && !_uiState.SelectedSysMapRender.SelectedEntityExtras.Contains(_manuverLines))
                 _uiState.SelectedSysMapRender.SelectedEntityExtras.Add(_manuverLines);
 
             var deltat = _manuverLines.EditingNodes[0].NodeTime - _uiState.PrimarySystemDateTime;
-            ImGui.Text("node in: " + deltat);
+            ImGui.TextUnformatted("node in: " + deltat);
 
             if (ImGui.Button("Make it so"))
             {
@@ -536,14 +536,14 @@ namespace Pulsar4X.Client
             double totalManuverDV = 0;
             foreach (var manuver in _manuvers)
             {
-                ImGui.Text(manuver.deltaV.Length() + "Δv");
+                ImGui.TextUnformatted(manuver.deltaV.Length() + "Δv");
                 totalManuverDV += manuver.deltaV.Length();
-                ImGui.Text("Seconds: " + manuver.tSec);
+                ImGui.TextUnformatted("Seconds: " + manuver.tSec);
             }
 
             ImGui.Text("Total Δv");
             ImGui.SameLine();
-            ImGui.Text("for all manuvers: " + Stringify.Velocity(totalManuverDV));
+            ImGui.TextUnformatted("for all manuvers: " + Stringify.Velocity(totalManuverDV));
 
             if (ImGui.Button("Make it so"))
             {
@@ -570,16 +570,16 @@ namespace Pulsar4X.Client
                 totalManuverDV += dv;
                 double fuelBurned = OrbitalMath.TsiolkovskyFuelUse(massVolume.MassKg, thrust.ExhaustVelocityMps, dv);
                 double secondsBurn = thrust.FuelBurnRateKgPerSec > 0 ? fuelBurned / thrust.FuelBurnRateKgPerSec : 0;
-                ImGui.Text(dv + "Δv");
-                ImGui.Text(fuelBurned + " fuel");
-                ImGui.Text(Stringify.Quantity(secondsBurn, "0.###") + " Second Burn");
+                ImGui.TextUnformatted(dv + "Δv");
+                ImGui.TextUnformatted(fuelBurned + " fuel");
+                ImGui.TextUnformatted(Stringify.Quantity(secondsBurn, "0.###") + " Second Burn");
 
             }
 
             if(totalManuverDV > thrust.DeltaVMps)
-                ImGui.TextColored(new Vector4(0.9f, 0, 0, 1), "Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
+                PlainText.Colored(new Vector4(0.9f, 0, 0, 1), "Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
             else
-                ImGui.Text("Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
+                ImGui.TextUnformatted("Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
             if(totalManuverDV > 0 && _manuverLines.EditingNodes.Length >= 2)
             {
                 DateTime t1 = _uiState.PrimarySystemDateTime + TimeSpan.FromSeconds(_manuvers[0].tSec);
@@ -676,9 +676,9 @@ namespace Pulsar4X.Client
                     (vInf, _) => BurnCost(vInf, v => OrbitalMath.CaptureBurn(muTarget, v, rp)));
             }
             if (_pork.Error.Length > 0)
-                ImGui.TextColored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _pork.Error);
+                PlainText.Colored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _pork.Error);
             if (_plotError.Length > 0)
-                ImGui.TextColored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _plotError);
+                PlainText.Colored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _plotError);
             if (_pork.Grid == null)
                 return;
 
@@ -695,13 +695,13 @@ namespace Pulsar4X.Client
             double capture = OrbitalMath.CaptureBurn(muTarget, chosen.VInfArrive, rp);
             double allowance = TransferWindows.CorrectionAllowanceMps;
             double need = escape + capture + allowance;
-            ImGui.Text("Depart " + DateDisplay.FormatDateTime(chosen.Depart));
-            ImGui.Text("Arrive " + DateDisplay.FormatDateTime(chosen.Arrive));
-            ImGui.Text("Escape " + Stringify.Velocity(escape));
-            ImGui.Text("Correction allowance " + Stringify.Velocity(allowance));
-            ImGui.Text("Capture " + Stringify.Velocity(capture));
+            ImGui.TextUnformatted("Depart " + DateDisplay.FormatDateTime(chosen.Depart));
+            ImGui.TextUnformatted("Arrive " + DateDisplay.FormatDateTime(chosen.Arrive));
+            ImGui.TextUnformatted("Escape " + Stringify.Velocity(escape));
+            ImGui.TextUnformatted("Correction allowance " + Stringify.Velocity(allowance));
+            ImGui.TextUnformatted("Capture " + Stringify.Velocity(capture));
             if (!double.IsFinite(need) || need > thrust.DeltaVMps)
-                ImGui.TextColored(new Vector4(0.9f, 0f, 0f, 1f),
+                PlainText.Colored(new Vector4(0.9f, 0f, 0f, 1f),
                     $"needs {need:N0} m/s Δv, have {thrust.DeltaVMps:N0} m/s");
 
             bool plotting = _plotTask != null && !_plotTask.IsCompleted;
@@ -784,9 +784,9 @@ namespace Pulsar4X.Client
             var burn = new Vector3(0, escapeDv, 0);
             var totalManuverDV = burn.Length();
             if(totalManuverDV > thrust.DeltaVMps)
-                ImGui.TextColored(new Vector4(0.9f, 0, 0, 1), "Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
+                PlainText.Colored(new Vector4(0.9f, 0, 0, 1), "Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
             else
-                ImGui.Text("Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
+                ImGui.TextUnformatted("Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
 
             if (ImGui.Button("Make it so"))
             {
@@ -838,7 +838,7 @@ namespace Pulsar4X.Client
                     null, null);
             }
             if (_pork.Error.Length > 0)
-                ImGui.TextColored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _pork.Error);
+                PlainText.Colored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _pork.Error);
 
             if (_pork.Grid == null)
                 return;
@@ -853,9 +853,9 @@ namespace Pulsar4X.Client
             }
 
             PreviewPorkchop(chosen, currentKE, targetKe);
-            ImGui.Text("Depart " + DateDisplay.FormatDateTime(chosen.Depart));
-            ImGui.Text("Arrive " + DateDisplay.FormatDateTime(chosen.Arrive));
-            ImGui.Text("Δv " + Stringify.Velocity(chosen.TotalDeltaV)
+            ImGui.TextUnformatted("Depart " + DateDisplay.FormatDateTime(chosen.Depart));
+            ImGui.TextUnformatted("Arrive " + DateDisplay.FormatDateTime(chosen.Arrive));
+            ImGui.TextUnformatted("Δv " + Stringify.Velocity(chosen.TotalDeltaV)
                 + "  (depart " + Stringify.Velocity(chosen.DepartDeltaV.Length())
                 + ", arrive " + Stringify.Velocity(chosen.ArriveDeltaV.Length()) + ")");
             if (chosen.TotalDeltaV > thrust.DeltaVMps)

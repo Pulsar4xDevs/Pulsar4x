@@ -313,7 +313,7 @@ namespace Pulsar4X.Client
                 Legend(dl, origin + new Vector2(12, size.Y - 34));
                 ZoomButtons(origin + new Vector2(size.X - 3 * 34 - 10, 10), graph, labs, lab, size);
                 if (under != null && !_panning)
-                    ImGui.SetTooltip(under.Name + "\nClick to see it in the panel" + (StateOf(under.Id, labs).State == TechState.Ready && lab != null ? $"; double-click to queue it at {lab.View.LocationName}." : "."));
+                    PlainText.Tooltip(under.Name + "\nClick to see it in the panel" + (StateOf(under.Id, labs).State == TechState.Ready && lab != null ? $"; double-click to queue it at {lab.View.LocationName}." : "."));
             }
             ImGui.EndChild();
             ImGui.PopStyleVar(2);

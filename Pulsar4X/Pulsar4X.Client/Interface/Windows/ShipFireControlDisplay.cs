@@ -117,7 +117,7 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     DoomAsteroidDisplay.Coloured(DoomAsteroidDisplay.ColourOf(doom.Chance), doom.ChanceText);
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip(DoomAsteroidDisplay.ChanceTip);
+                        PlainText.Tooltip(DoomAsteroidDisplay.ChanceTip);
                 }
 
                 var groundTarget = view.GroundTargets.FirstOrDefault(g => g.ColonyId == fc.TargetId);
@@ -143,7 +143,7 @@ namespace Pulsar4X.Client
             if (view.Ordnance.Count == 0)
                 ImGui.TextColored(Styles.DescriptiveColor, "None.");
             foreach (var ordnance in view.Ordnance)
-                ImGui.Text($"{ordnance.Name}: {ordnance.Stored}");
+                ImGui.TextUnformatted($"{ordnance.Name}: {ordnance.Stored}");
         }
 
         /// <summary>
@@ -176,21 +176,20 @@ namespace Pulsar4X.Client
             var (level, text) = LockStatus(fc);
             if (level == LockLevel.NoTarget)
                 return;
-            ImGui.TextColored(level switch
+            PlainText.Colored(level switch
             {
                 LockLevel.Locked => Styles.GoodColor,
                 LockLevel.Tracking => Styles.OkColor,
                 _ => Styles.BadColor,
             }, text);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Weapons fire only on the fire control's own torch lock: its echo over the receiver threshold (SNR 1 at the lock range).\n"
-                    + "A colony must also stand out of the bare ground its torch spot lights round it (ground clutter): SNR = echo / (ground echo + noise).\n"
-                    + "The spot widens with range, so a small outpost is lost in its ground until the ship is closer.\n"
-                    + "Tracking: the faction has a contact, the torch does not yet get an echo. No track: no contact and no lock.");
+                PlainText.Tooltip("Locked: the torch's echo is over the receiver threshold; weapons fire only on a lock.\n"
+                    + "A colony must also stand out of the ground round it, so a small outpost needs the ship closer.\n"
+                    + "Tracking: a contact, but no echo yet. No track: no contact.");
             ImGui.SameLine();
-            ImGui.TextColored(fc.TorchOn ? Styles.OkColor : Styles.DescriptiveColor, fc.TorchOn ? $"Torch on ({Stringify.Power(fc.TorchPower_W / 1000)})" : "Torch off");
+            PlainText.Colored(fc.TorchOn ? Styles.OkColor : Styles.DescriptiveColor, fc.TorchOn ? $"Torch on ({Stringify.Power(fc.TorchPower_W / 1000)})" : "Torch off");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The torch is on while the fire control engages a target. Everyone with a receiver in its band hears it, much further than it locks.");
+                ImGui.SetTooltip("On while engaging. Any receiver in its band hears it, far beyond lock range.");
         }
 
         /// <summary>The strike times the Fire Control tab offers for ground attack missiles, minutes from now.</summary>
@@ -215,9 +214,8 @@ namespace Pulsar4X.Client
                 ImGui.EndCombo();
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Whole colony: hits land anywhere on its ground, mostly among its people.\n" +
-                                 "An installation: hits land on it as often as the weapons' spread at this altitude allows.\n" +
-                                 "Ground attack missiles come down on it too, spread by their guidance's accuracy.");
+                PlainText.Tooltip("Whole colony: hits land anywhere, mostly among its people.\n" +
+                                 "An installation: hits land on it as often as the weapons' spread allows.");
             // Ground attack missiles: as soon as they can, or launched now to strike later (they coast round and burn in time).
             ImGui.Text("Missiles strike");
             ImGui.SameLine();
@@ -235,9 +233,8 @@ namespace Pulsar4X.Client
                 ImGui.EndCombo();
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Ground attack missiles launch as soon as they have a plan, even from behind the planet: they coast round and burn later.\n" +
-                                 "Earliest: they strike as soon as they can. A time: they still launch now, and burn so they strike then (or at the first chance after),\n" +
-                                 "so the ship can launch and leave before the colony can answer.");
+                PlainText.Tooltip("Ground attack missiles launch now, even from behind the planet, and coast round.\n" +
+                                 "Earliest: strike as soon as they can. A time: strike then, so the ship can leave first.");
             if (colony.BelowHorizon)
                 ImGui.TextColored(Styles.BadColor, "Blocked: the colony is below the horizon. Beams and rounds hold fire until it rises into view; ground attack missiles launch and coast round.");
             else if (!colony.InStrikeRange)
@@ -260,13 +257,13 @@ namespace Pulsar4X.Client
                 ImGui.PushID(weapon.Id);
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGui.Text(weapon.Name);
+                ImGui.TextUnformatted(weapon.Name);
                 if (weapon.IsInterceptor)
                 {
                     ImGui.SameLine();
                     ImGui.TextColored(Styles.GoodColor, "[PD]");
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Loaded with an anti-missile interceptor: point defence fires it at incoming missiles,\nas the interceptor doctrine on the right allows.");
+                        ImGui.SetTooltip("Interceptor: point defence fires it at incoming missiles, per the interceptor doctrine.");
                 }
 
                 ImGui.TableNextColumn();
@@ -348,9 +345,9 @@ namespace Pulsar4X.Client
             }
 
             int interceptorLaunchers = view.Weapons.Count(w => w.IsInterceptor);
-            ImGui.Text($"Working PD mounts: {pd.Mounts}");
-            ImGui.Text($"Interceptor launchers: {interceptorLaunchers}");
-            ImGui.Text($"Interceptors in flight: {pd.InterceptorsInFlight}");
+            ImGui.TextUnformatted($"Working PD mounts: {pd.Mounts}");
+            ImGui.TextUnformatted($"Interceptor launchers: {interceptorLaunchers}");
+            ImGui.TextUnformatted($"Interceptors in flight: {pd.InterceptorsInFlight}");
 
             var mode = pd.Mode;
             var priority = pd.Priority;
@@ -377,7 +374,7 @@ namespace Pulsar4X.Client
                 mode = (PointDefenceModeChoice)m;
                 changed = true;
             }
-            ImGui.TextColored(Styles.DescriptiveColor, ModeHelp[(int)mode]);
+            PlainText.Colored(Styles.DescriptiveColor, ModeHelp[(int)mode]);
 
             ImGui.SeparatorText("Interceptors");
             for (int i = 0; i < DoctrineLabels.Length; i++)
@@ -390,7 +387,7 @@ namespace Pulsar4X.Client
                     changed = true;
                 }
             }
-            ImGui.TextColored(Styles.DescriptiveColor, DoctrineHelp[(int)doctrine]);
+            PlainText.Colored(Styles.DescriptiveColor, DoctrineHelp[(int)doctrine]);
 
             ImGui.SetNextItemWidth(120);
             if (ImGui.InputInt("Shots per incoming", ref shots, 1))

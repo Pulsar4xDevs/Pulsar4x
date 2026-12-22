@@ -36,6 +36,16 @@ namespace Pulsar4X.Factions.Ai
 
         public void Plan(FactionAiContext ctx)
         {
+            // A building queued or given up withdraws its buys even while Survive holds or the money is short.
+            foreach (var intent in ctx.Db.Builds.Where(b => b.Releasing).OrderBy(b => b.ColonyId).ToList())
+            {
+                var colony = ctx.Situation.Colonies.Select(c => c.Colony).FirstOrDefault(c => c.Id == intent.ColonyId);
+                if (colony == null)
+                    ctx.Db.Builds.Remove(intent);
+                else
+                    Release(ctx, colony, intent);
+            }
+
             if (ctx.SurviveActive)
             {
                 ctx.Note("wait", "survive first: no building this pass");
@@ -47,7 +57,7 @@ namespace Pulsar4X.Factions.Ai
                 return;
             }
 
-            foreach (var intent in ctx.Db.Builds.OrderBy(b => b.ColonyId).ToList())
+            foreach (var intent in ctx.Db.Builds.Where(b => !b.Releasing).OrderBy(b => b.ColonyId).ToList())
                 Continue(ctx, intent);
 
             foreach (var cs in ctx.Situation.Colonies)
@@ -233,7 +243,7 @@ namespace Pulsar4X.Factions.Ai
                     var accepted = ctx.Issue(colony, new SetStockRangeCommand(colony.Id, id, need, rule?.Min, rule?.IndustryMax, MaxOrNull(rule?.Max, need)),
                         $"buy {need:N0} {id} for {design.Name}", key: "buy:" + colony.Id + ":" + id + ":" + need);
                     if (accepted?.Accepted == true)
-                        Bid(ctx, colony, id, need);
+                        Bid(ctx, colony, intent, id, need);
                 }
             }
         }
@@ -242,12 +252,13 @@ namespace Pulsar4X.Factions.Ai
         static long? MaxOrNull(long? current, long floor) => current is long c && c < floor ? floor : current;
 
         /// <summary>The bid the player's market UI opens with (<see cref="StockRules.OpeningBid"/>), on the market policy row.</summary>
-        static void Bid(FactionAiContext ctx, Entity colony, string cargoId, long units)
+        static void Bid(FactionAiContext ctx, Entity colony, FactionAiBuildIntent intent, string cargoId, long units)
         {
             decimal bid = StockRules.OpeningBid(ctx.Game, colony, ctx.Info, cargoId);
             decimal ask = EnergyPricing.SeedAsk(ctx.Game, ctx.Info, cargoId);
             long min = units, max = units;
-            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row))
+            MarketPolicyRow? row = null;
+            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out row))
             {
                 min = Math.Max(row.Min, units);
                 max = Math.Max(row.Max, min);
@@ -258,22 +269,41 @@ namespace Pulsar4X.Factions.Ai
             }
             if (bid <= 0)
                 return;
-            ctx.Issue(colony, new SetMarketPolicyCommand(colony.Id, cargoId, min, max, AutoProduce: false, Ask: ask, Bid: bid),
+            var result = ctx.Issue(colony, new SetMarketPolicyCommand(colony.Id, cargoId, min, max, AutoProduce: false, Ask: ask, Bid: bid),
                 $"bid {bid:0.##} for {units:N0} {cargoId}", key: "bid:" + colony.Id + ":" + cargoId + ":" + units);
+            if (result?.Accepted == true && !intent.RaisedBid.ContainsKey(cargoId))
+                intent.RaisedBid[cargoId] = row?.Copy();
         }
 
-        /// <summary>Put back the market minimums the brain raised for this building (a raised Concrete Make stays: Concrete is always wanted).</summary>
+        /// <summary>
+        /// Put back the market minimums and the bids the brain raised for this building (a raised Concrete Make stays: Concrete is
+        /// always wanted). A bid row the brain added goes; one it raised gets its old row back.
+        /// </summary>
         static void Release(FactionAiContext ctx, Entity colony, FactionAiBuildIntent intent)
         {
+            intent.Releasing = true;
+            foreach (var (id, previous) in intent.RaisedBid.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList())
+            {
+                CommandResult? result;
+                if (previous == null)
+                    result = ctx.Issue(colony, new ClearMarketPolicyCommand(colony.Id, id),
+                        $"withdraw the bid for {id}", key: "unbid:" + colony.Id + ":" + id + ":" + ctx.Now.Ticks);
+                else
+                    result = ctx.Issue(colony, new SetMarketPolicyCommand(colony.Id, id, previous.Min, previous.Max, previous.AutoProduce, previous.Ask, previous.Bid),
+                        $"put back the {id} bid", key: "unbid:" + colony.Id + ":" + id + ":" + ctx.Now.Ticks);
+                if (result != null)
+                    intent.RaisedBid.Remove(id);
+            }
             foreach (var (id, previous) in intent.RaisedMarketMin.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList())
             {
                 var rule = StockRules.Get(colony, id);
-                if (rule == null)
-                    continue;
-                ctx.Issue(colony, new SetStockRangeCommand(colony.Id, id, previous, rule.Min, rule.IndustryMax, rule.Max),
-                    $"release the buy of {id}", key: "release:" + colony.Id + ":" + id + ":" + ctx.Now.Ticks);
+                if (rule == null || ctx.Issue(colony, new SetStockRangeCommand(colony.Id, id, previous, rule.Min, rule.IndustryMax, rule.Max),
+                        $"release the buy of {id}", key: "release:" + colony.Id + ":" + id + ":" + ctx.Now.Ticks) != null)
+                    intent.RaisedMarketMin.Remove(id);
             }
-            ctx.Db.Builds.Remove(intent);
+            // Out of commands this pass: the rest is put back next pass.
+            if (intent.RaisedBid.Count == 0 && intent.RaisedMarketMin.Count == 0)
+                ctx.Db.Builds.Remove(intent);
         }
 
         /// <summary>A colony with a refinery and an industry head keeps a Concrete Make target, so the refinery makes it from regolith and water.</summary>

@@ -541,7 +541,7 @@ namespace Pulsar4X.Client
             if (topic == Topic.All || topic == Topic.Other) glyph = Kit.Glyph.Menu;
             Kit.DrawGlyph(dl, severity != null ? Kit.Glyph.Warning : glyph, p + new Vector2(timeW + 8, 14), 13, Kit.U32(severity ?? Kit.Muted));
             if (ImGui.IsMouseHoveringRect(p + new Vector2(timeW, 0), p + new Vector2(timeW + glyphW, h)))
-                ImGui.SetTooltip(FriendlyLabel(e.EventType) + (e.FactionName != null ? $" · {e.FactionName}" : ""));
+                PlainText.Tooltip(FriendlyLabel(e.EventType) + (e.FactionName != null ? $" · {e.FactionName}" : ""));
 
             // Where: the entity, one click to it on the map.
             if (where.Length > 0)
@@ -553,7 +553,7 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemClicked() && canGo)
                     Navigation.Focus(e.EntityId!.Value, e.SystemId!);
                 if (whereHover && canGo)
-                    ImGui.SetTooltip($"Show {where} on the map.");
+                    PlainText.Tooltip($"Show {where} on the map.");
                 Kit.TextFit(p + new Vector2(textX, 6), where, whereW - 10, canGo && whereHover ? Kit.Accent : Kit.Muted, Kit.SmallPx + 1);
             }
 

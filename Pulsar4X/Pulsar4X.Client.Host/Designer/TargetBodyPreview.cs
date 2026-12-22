@@ -173,7 +173,8 @@ namespace Pulsar4X.Client
             return (pos.AbsolutePosition - starPos.AbsolutePosition).Length();
         }
 
-        /// <summary>The share of the sunlight above the air a solar farm on the ground gets, day average: day fraction x atmosphere factor.</summary>
+        /// <summary>The share of the sunlight above the air a solar farm on the ground gets, day average: the sun up about half
+        /// the day (a colony works out its own day and night) x atmosphere factor.</summary>
         public static double SurfaceFactor(Entity body)
             => ColonyPowerProcessor.SolarDayFraction * ColonyPowerProcessor.SolarAtmosphereFactor(body);
 
@@ -189,7 +190,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Solar output of <paramref name="components"/> at the body: in orbit there (its distance from its own star, the star's
-        /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: half a day of sun and
+        /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: full output by day, none at night, about half a day of sun, and
         /// the atmosphere factor 1 / (1 + 1.5 x pressure in atm)).
         /// </summary>
         public static List<PreviewRow> SolarRows(Entity body, int factionId, IEnumerable<(ComponentDesign design, int count)> components, bool surface)
@@ -221,7 +222,7 @@ namespace Pulsar4X.Client
                 double.IsFinite(ground) ? Stringify.Power(ground) : "unknown",
                 "Day-average output of one panel on the ground at " + name + ", as a colony works it out:\n"
                 + "in space " + (double.IsFinite(space) ? Stringify.Power(space) : "?")
-                + " x " + ColonyPowerProcessor.SolarDayFraction.ToString("0.0", Inv) + " (half a day of sun)"
+                + " x " + ColonyPowerProcessor.SolarDayFraction.ToString("0.0", Inv) + " (sun up about half a day: full output by day, none at night)"
                 + " x " + atmosphere.ToString("0.00", Inv) + " (atmosphere: 1 / (1 + 1.5 x " + PressureAtm(body).ToString("0.00", Inv) + " atm))"
                 + " = x" + factor.ToString("0.00", Inv) + "."));
             return rows;

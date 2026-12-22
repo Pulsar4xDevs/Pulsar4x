@@ -38,7 +38,7 @@ namespace Pulsar4X.Client
             if (!hasPost)
                 ImGui.EndDisabled();
             if (ImGui.IsItemHovered(hasPost ? ImGuiHoveredFlags.None : ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(hasPost
+                PlainText.Tooltip(hasPost
                     ? "Seats a civilian as this colony's administrator."
                     : "This colony has no administrative post.");
         }
@@ -112,7 +112,7 @@ namespace Pulsar4X.Client
                             PersonAssignmentWindow.GetInstance().Dismiss();
                         }
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
+                            PlainText.Tooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
                     }
                     ImGui.EndTable();
                 });

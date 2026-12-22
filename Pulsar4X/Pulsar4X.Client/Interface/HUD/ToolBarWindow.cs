@@ -109,7 +109,7 @@ namespace Pulsar4X.Client
                             TutorialHighlight.Item(button.TutorialId);
 
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip(button.TooltipText);
+                            PlainText.Tooltip(button.TooltipText);
 
                         if (button.GetActive != null)//If the windows state can be checked
                         {

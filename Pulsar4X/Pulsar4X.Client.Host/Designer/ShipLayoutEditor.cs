@@ -542,7 +542,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button("Fit"))
                 _view = PlanViewport.Fit;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Fit the whole ship in the view (zoom 100%).");
+                ImGui.SetTooltip("Fit the whole ship in the view (zoom 100%%).");
             ImGui.SameLine();
             if (ImGui.Button("-##layout-zoom-out"))
                 _view = _view.Zoomed(1f / 1.5f);

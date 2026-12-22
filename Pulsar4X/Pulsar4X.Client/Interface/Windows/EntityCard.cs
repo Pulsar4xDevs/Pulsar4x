@@ -532,7 +532,7 @@ namespace Pulsar4X.Client
                     else
                         Kit.TextFit(p + new Vector2(0, Kit.SmallPx + 2), f.Value, cell - 4, f.Click != null && hover ? Kit.Accent : f.Colour, Kit.BodyPx);
                     if (hover && (f.Tip.Length > 0 || f.Click != null))
-                        ImGui.SetTooltip(f.Tip.Length > 0 ? f.Tip : "Open");
+                        PlainText.Tooltip(f.Tip.Length > 0 ? f.Tip : "Open");
                 }
                 ImGui.SetCursorScreenPos(row);
                 ImGui.Dummy(new Vector2(w, rowH));

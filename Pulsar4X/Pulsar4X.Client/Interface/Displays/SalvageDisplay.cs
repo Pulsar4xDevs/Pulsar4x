@@ -71,7 +71,7 @@ public static class SalvageDisplay
             if (ImGui.Button("Salvage"))
                 Submit(uiState, new SalvageCommand(_actorId, SalvageAction.Salvage, entity.Id));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The ship's salvage modules strip the wreck day by day: intact parts whole, then the rest as raw materials, then the hull.");
+                ImGui.SetTooltip("Salvage modules strip the wreck day by day: intact parts, then raw materials, then the hull.");
             ImGui.SameLine();
             string? note = SalvageUi.ClaimNote(wreck);
             if (note != null)
@@ -81,7 +81,7 @@ public static class SalvageDisplay
             if (note != null)
                 ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(note ?? "A prize crew from the ship takes the hull. Only a shipyard refit repairs it.");
+                PlainText.Tooltip(note ?? "A prize crew from the ship takes the hull. Only a shipyard refit repairs it.");
         }
         if (boat != null && ImGui.Button("Pick up"))
             Submit(uiState, new SalvageCommand(_actorId, SalvageAction.Rescue, entity.Id));
@@ -134,7 +134,7 @@ public static class SalvageDisplay
                 if (ruins.Refusal != null)
                     ImGui.EndDisabled();
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(ruins.Refusal ?? "The ship's salvage modules dig the precursor parts out into its hold, day by day. Study one to build that design.");
+                    PlainText.Tooltip(ruins.Refusal ?? "Salvage modules dig the precursor parts into the hold, day by day. Study one to build its design.");
             }
         }
 
@@ -154,7 +154,7 @@ public static class SalvageDisplay
                 if (part.Refusal != null)
                     ImGui.EndDisabled();
                 if (part.Refusal != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(part.Refusal);
+                    PlainText.Tooltip(part.Refusal);
             }
         }
         DrawMessage();
@@ -165,7 +165,7 @@ public static class SalvageDisplay
         if (string.IsNullOrEmpty(_message))
             return;
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
-        ImGui.TextWrapped(_message);
+        PlainText.Wrapped(_message);
         ImGui.PopStyleColor();
     }
 

@@ -86,7 +86,7 @@ namespace Pulsar4X.Client
 
             // Date display
             ImGui.SameLine();
-            ImGui.Text(DateDisplay.FormatDate(currenttime));
+            ImGui.TextUnformatted(DateDisplay.FormatDate(currenttime));
 
             // Time span slider. Safe to change while running: SetTickLength is applied
             // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
@@ -138,7 +138,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.PushItemWidth(100);
                 ImGui.Indent();
-                ImGui.Text(DateDisplay.FormatTime(currenttime, seconds: true));
+                ImGui.TextUnformatted(DateDisplay.FormatTime(currenttime, seconds: true));
 
                 ImGui.SameLine();
                 float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
@@ -236,10 +236,10 @@ namespace Pulsar4X.Client
                 return;
             ImGui.ProgressBar(fraction, new Vector2(Math.Max(ImGui.CalcTextSize(text).X + 16, 260), 0), text);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(StepProgressTip);
+                PlainText.Tooltip(StepProgressTip);
         }
 
-        internal const string StepProgressTip = "The date moves when the whole step is done. A big fight takes longer to process;\na shorter step shows the date moving more often.";
+        internal const string StepProgressTip = "The date moves when a whole step is done; a shorter step updates it more often.";
 
         /// <summary>
         /// While time runs and the date has not moved for a moment: how far the focused system is through the step (0 when
@@ -334,7 +334,7 @@ namespace Pulsar4X.Client
             if (time != null)
             {
                 ImGui.Spacing();
-                ImGui.TextDisabled("Game time " + DateDisplay.FormatDateTime(time.GameDateTime, seconds: true));
+                PlainText.Disabled("Game time " + DateDisplay.FormatDateTime(time.GameDateTime, seconds: true));
             }
         }
 

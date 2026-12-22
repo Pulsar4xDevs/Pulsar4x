@@ -157,12 +157,12 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         }
 
         ImGui.SameLine();
-        ImGui.Text("Using: " + TransferWindowUi.OriginCaption(_cachedTable, id =>
+        ImGui.TextUnformatted("Using: " + TransferWindowUi.OriginCaption(_cachedTable, id =>
             bodies.TryGetValue(id, out var origin) ? origin.GetView<NameView>()?.Name : null));
         if (_cachedTable != null && !string.IsNullOrEmpty(_cachedTable.Reason) && _cachedTable.OriginId > 0
             && ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(_cachedTable.Reason);
+            PlainText.Tooltip(_cachedTable.Reason);
         }
     }
 
@@ -207,12 +207,12 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         ImGui.TableNextColumn();
         if(depth > 0) ImGui.Indent(16 * depth);
         if (unsurveyed)
-            ImGui.TextDisabled(entity.GetView<NameView>()?.Name ?? "Unknown");
+            PlainText.Disabled(entity.GetView<NameView>()?.Name ?? "Unknown");
         else
-            ImGui.Text(entity.GetView<NameView>()?.Name ?? "Unknown");
+            ImGui.TextUnformatted(entity.GetView<NameView>()?.Name ?? "Unknown");
         if(depth > 0) ImGui.Unindent(16 * depth);
         ImGui.TableNextColumn();
-        ImGui.Text(bodyType);
+        ImGui.TextUnformatted(bodyType);
         ImGui.TableNextColumn();
 
         if(coloniesByBody.TryGetValue(entity.Id, out var colonies))
@@ -252,7 +252,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         {
             ImGui.TextUnformatted(GeoSurveyUi.Badge(geoSurvey));
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip(GeoSurveyUi.Tooltip(geoSurvey));
+                PlainText.Tooltip(GeoSurveyUi.Tooltip(geoSurvey));
         }
         else
         {
@@ -264,30 +264,30 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         bool hideWindow = TransferWindowUi.IsUnsurveyed(estimate);
         string windowText = TransferWindowUi.FormatCell(estimate, _cachedTable?.AsOf, _systemDate);
         if (hideWindow)
-            ImGui.TextDisabled(windowText);
+            PlainText.Disabled(windowText);
         else
-            ImGui.Text(windowText);
+            ImGui.TextUnformatted(windowText);
         string tip = TransferWindowUi.Tooltip(estimate);
         if (!string.IsNullOrEmpty(tip) && ImGui.IsItemHovered())
-            ImGui.SetTooltip(tip);
+            PlainText.Tooltip(tip);
 
         if(hasRecon)
         {
             var body = entity.GetView<BodyView>();
             ImGui.TableNextColumn();
-            ImGui.Text(Stringify.Velocity(body?.GravityMetresPerSec2 ?? 0));
+            ImGui.TextUnformatted(Stringify.Velocity(body?.GravityMetresPerSec2 ?? 0));
             ImGui.TableNextColumn();
-            ImGui.Text((body?.SurfaceTemperatureC ?? 0).ToString("#.#") + " C");
+            ImGui.TextUnformatted((body?.SurfaceTemperatureC ?? 0).ToString("#.#") + " C");
 
             if(entity.GetView<AtmosphereView>() is { } atmosphere)
             {
                 ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Quantity(atmosphere.PressureAtm));
+                ImGui.TextUnformatted(Stringify.Quantity(atmosphere.PressureAtm));
                 ImGui.TableNextColumn();
                 var oxygen = atmosphere.Composition.FirstOrDefault(g => g.Id == CoreIds.Oxygen);
                 if(oxygen != null)
                 {
-                    ImGui.Text(oxygen.PartialPressureAtm > 0.001 ? oxygen.PartialPressureAtm.ToString("0.0#") : "trace");
+                    ImGui.TextUnformatted(oxygen.PartialPressureAtm > 0.001 ? oxygen.PartialPressureAtm.ToString("0.0#") : "trace");
                 }
                 else
                 {

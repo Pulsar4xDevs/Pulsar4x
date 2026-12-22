@@ -126,7 +126,7 @@ namespace Pulsar4X.Client
                     string name = names != null && i < names.Count ? names[i] + ": " : "";
                     lines.Add($"{name}{s.Min_nm:G4}-{s.Max_nm:G4} nm, peak {s.Peak_nm:G4} nm, {s.Magnitude:G3} W/m²");
                 }
-                ImGui.SetTooltip(string.Join("\n", lines));
+                PlainText.Tooltip(string.Join("\n", lines));
             }
         }
     }

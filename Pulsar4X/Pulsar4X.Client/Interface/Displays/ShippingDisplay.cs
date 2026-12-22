@@ -43,13 +43,13 @@ namespace Pulsar4X.Client
             foreach (var row in hauls)
             {
                 ImGui.PushID(office.Id + ":" + row.Subject);
-                ImGui.TextWrapped(row.Name);
+                PlainText.Wrapped(row.Name);
                 string from = string.IsNullOrEmpty(row.SourceName) ? "—" : row.SourceName;
                 string to = string.IsNullOrEmpty(row.DestName) ? "—" : row.DestName;
-                ImGui.TextWrapped("Fee " + row.Ask.ToString(CultureInfo.InvariantCulture)
+                PlainText.Wrapped("Fee " + row.Ask.ToString(CultureInfo.InvariantCulture)
                     + "    From " + from
                     + "    To " + to);
-                ImGui.TextWrapped("Ship " + ClaimantName(system, row));
+                PlainText.Wrapped("Ship " + ClaimantName(system, row));
                 IntelDisplay.HaulButtons(office.Id, row, canEdit, system, uiState);
                 ImGui.PopID();
                 ImGui.Spacing();

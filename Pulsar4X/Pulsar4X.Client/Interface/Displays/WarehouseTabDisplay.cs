@@ -201,7 +201,7 @@ public static class WarehouseTabDisplay
             ImGui.TextUnformatted(produced);
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(WarehouseStockUi.ProducedTooltip);
+                PlainText.Tooltip(WarehouseStockUi.ProducedTooltip);
         }
         ImGui.SameLine();
         DrawListingMarker(row.ListingState);
@@ -356,7 +356,7 @@ public static class WarehouseTabDisplay
         ImGui.TextUnformatted(WarehouseStockUi.ListingMarker(state));
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(WarehouseStockUi.ListingTooltip(state));
+            PlainText.Tooltip(WarehouseStockUi.ListingTooltip(state));
     }
 
     static void DrawRefusal(string? refusal)

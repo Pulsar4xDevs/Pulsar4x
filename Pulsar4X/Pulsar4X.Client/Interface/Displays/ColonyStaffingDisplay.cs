@@ -62,7 +62,7 @@ namespace Pulsar4X.Client
         {
             if (view.Candidates.Count == 0)
             {
-                ImGui.TextDisabled(view.EmptyReason ?? "No candidates right now.");
+                PlainText.Disabled(view.EmptyReason ?? "No candidates right now.");
                 return;
             }
             foreach (var candidate in view.Candidates)
@@ -70,8 +70,8 @@ namespace Pulsar4X.Client
                 PortraitRenderer.For(_uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
                 ImGui.SameLine();
                 ImGui.BeginGroup();
-                ImGui.Text(candidate.Name + ", age " + candidate.Age);
-                ImGui.Text("Lab: " + candidate.LabCategory + ", up to " + candidate.MaxLabs + " labs. Wage " + CandidateWageText(candidate) + ".");
+                ImGui.TextUnformatted(candidate.Name + ", age " + candidate.Age);
+                ImGui.TextUnformatted("Lab: " + candidate.LabCategory + ", up to " + candidate.MaxLabs + " labs. Wage " + CandidateWageText(candidate) + ".");
                 if (ImGui.Button("Hire as administrator###recruit-admin-" + candidate.Id))
                     _uiState.GameClient?.SubmitCommandAsync(
                         new HireCandidateCommand(colonyId, candidate.Id, HireRole.Administrator));
@@ -101,7 +101,7 @@ namespace Pulsar4X.Client
 
         private void DisplayNavalAcademy(int colonyId, NavalAcademyView academy)
         {
-            ImGui.Text("The colony has " + Stringify.Quantity(academy.Population) + " people.");
+            ImGui.TextUnformatted("The colony has " + Stringify.Quantity(academy.Population) + " people.");
 
             var enrolled = new HashSet<int>();
             foreach (var row in academy.Academies)
@@ -127,9 +127,9 @@ namespace Pulsar4X.Client
         private void DisplayAcademy(int colonyId, NavalAcademyView academy, NavalAcademyClassView row, int index, IClientGalaxy? galaxy, HashSet<int> enrolled)
         {
             ImGui.Separator();
-            ImGui.Text("Academy " + (index + 1));
+            ImGui.TextUnformatted("Academy " + (index + 1));
             ImGui.SameLine();
-            ImGui.TextColored(Styles.DescriptiveColor,
+            PlainText.Colored(Styles.DescriptiveColor,
                 row.SeatsInUse + " of " + row.ClassSize + " seats in use. "
                 + row.TrainingPeriodMonths + " months. Mean cap " + row.MeanCap + ".");
 
@@ -141,7 +141,7 @@ namespace Pulsar4X.Client
                 if (cohort.Course == AcademyCourseKind.Class)
                 {
                     string word = cohort.Count == 1 ? "recruit" : "recruits";
-                    ImGui.Text(cohort.Count + " " + word + ". Finishes " + date + ".");
+                    ImGui.TextUnformatted(cohort.Count + " " + word + ". Finishes " + date + ".");
                 }
                 else
                 {
@@ -149,7 +149,7 @@ namespace Pulsar4X.Client
                     var person = galaxy?.Commanders.FirstOrDefault(officer => officer.Id == cohort.OfficerId);
                     if (person != null)
                         who = OfficerLine(person);
-                    ImGui.Text("Command course for " + who + ". Finishes " + date + ".");
+                    ImGui.TextUnformatted("Command course for " + who + ". Finishes " + date + ".");
                 }
                 ImGui.SameLine();
                 if (ImGui.Button("Cancel###cancel-" + row.ComponentId + "-" + cohort.CohortId))
@@ -203,12 +203,12 @@ namespace Pulsar4X.Client
                     string why = free <= 0
                         ? "This academy has no free seats."
                         : "The colony has " + Stringify.Quantity(academy.Population) + " people. A recruit needs " + Stringify.Quantity(academy.PeoplePerEnsign) + ".";
-                    ImGui.SetTooltip(why);
+                    PlainText.Tooltip(why);
                 }
             }
 
             long need = (long)recruits * academy.PeoplePerEnsign;
-            ImGui.TextColored(Styles.DescriptiveColor,
+            PlainText.Colored(Styles.DescriptiveColor,
                 "Uses " + Stringify.Quantity(academy.PeoplePerEnsign) + " people per recruit. This run needs " + Stringify.Quantity(need) + ".");
 
             if (ready.Count == 0)
@@ -303,7 +303,7 @@ namespace Pulsar4X.Client
             if (refusal != null)
                 ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip((refusal ?? "Trainees, 1 to " + max.ToString("N0") + ". One colonist per seat.").Replace("%", "%%"));
+                PlainText.Tooltip(refusal ?? "Trainees, 1 to " + max.ToString("N0") + ". One colonist per seat.");
             ImGui.SameLine();
             string tip = "Enrol " + count.ToString("N0") + " colonists. They graduate into the crew pool in "
                 + row.CrewCourseLengthMonths.ToString("N0") + " months.";

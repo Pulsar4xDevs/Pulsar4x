@@ -92,6 +92,40 @@ public class MoveGoodsCargoUiTests
     }
 
     [Test]
+    public void Prefab_IsOfferedOnlyWithAPrefab_AndKeepsThePrefabCrates()
+    {
+        Assert.That(MoveGoodsCargoUi.Categories(Rows()), Does.Not.Contain(WarehouseStockFilter.Prefab));
+
+        var storage = new CargoStorageView(0, 0, 0)
+        {
+            Stores = new[]
+            {
+                new CargoTypeStoreView("general-storage", "General", 1000, 500)
+                {
+                    Items = new[]
+                    {
+                        Item(1, "Iron", "Mineral", 500),
+                        Item(2, "Prefab Farm", "Component", 3) with { IsPrefab = true },
+                        Item(3, "Prefab Warehouse", "Component", 0) with { IsPrefab = true },
+                        Item(4, "Laser Cannon", "Component", 2),
+                    },
+                },
+            },
+        };
+        var rows = MoveGoodsCargoUi.Rows(storage);
+        var categories = MoveGoodsCargoUi.Categories(rows);
+        Assert.That(categories.Count(c => c == WarehouseStockFilter.Prefab), Is.EqualTo(1));
+
+        var filter = new CargoPickFilter { Category = "prefab" };
+        Assert.That(Names(MoveGoodsCargoUi.Visible(rows, filter, null)), Is.EqualTo(new[] { "Prefab Farm" }), "the empty crate is out of stock");
+        filter.InStockOnly = false;
+        Assert.That(Names(MoveGoodsCargoUi.Visible(rows, filter, null)), Is.EqualTo(new[] { "Prefab Farm", "Prefab Warehouse" }));
+        filter.Category = "Component";
+        Assert.That(Names(MoveGoodsCargoUi.Visible(rows, filter, null)), Is.EqualTo(new[] { "Laser Cannon", "Prefab Farm", "Prefab Warehouse" }),
+            "a prefab still matches its own item kind");
+    }
+
+    [Test]
     public void QueuedLines_StayVisible_WhenTheFilterHidesThem()
     {
         var amounts = new Dictionary<int, int> { [1] = 0, [4] = 1, [6] = 50 };

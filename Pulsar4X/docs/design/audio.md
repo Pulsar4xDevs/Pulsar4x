@@ -48,7 +48,7 @@ The map's animations make sounds when we are zoomed in on them. The drawing code
 | Animation | Drawn by | Voice | What we hear |
 |---|---|---|---|
 | Drop pod coming down to a colony | `PlanetaryTrafficLayer` (`DropPodDescent`) | `DropPodSynth`, one per pod | With air: a plasma rush that rises in pitch and level with the heat, a wind roar, sparse ionized crackle; then a canopy hiss fluttering at about 9 Hz under the chute. Airless: a sharp retro-burn rumble and hiss. On touchdown a muted thump (95 to 40 Hz). |
-| Spaceport cargo launch to a ship | `PlanetaryTrafficLayer` (`CargoAscent`) | `LaunchSynth`, one per launch | An ignition boom on the pad, then a deep rumble with a 27 Hz thrum, a roar and exhaust crackle. As the air thins the roar dulls (its low-pass falls from 3 kHz to 500 Hz), the crackle goes, and a thin hiss is left; silent after engine cutoff. |
+| Spaceport cargo launch to a ship | `PlanetaryTrafficLayer` (`SpaceportFerryFlight`) | `LaunchSynth`, one per launch | An ignition boom on the pad, then a deep rumble with a 27 Hz thrum, a roar and exhaust crackle. As the air thins the roar dulls (its low-pass falls from 3 kHz to 500 Hz), the crackle goes, and a thin hiss is left; silent after engine cutoff. |
 | Cargo planes between colonies on one body | `CargoPlaneIcon` | `CargoPlaneSynth`, all flights in one | A warm turbofan drone: the fan's blade tone (190 Hz) from up to three slightly detuned engines, a jet roar, an airframe hum and a slow Doppler drift. More planes are louder, levelling off. |
 | Cargo shuttles at a ship (its own, or a Spaceport's visiting) | `ShipIcon` (`CargoShuttle`), with the 3D model | `ShuttleSynth`, all ships in one | Random bright RCS bursts, more often with more shuttles, over a soft transfer hum. |
 

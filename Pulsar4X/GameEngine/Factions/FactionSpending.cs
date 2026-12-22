@@ -129,6 +129,10 @@ public static class FactionSpending
         return total;
     }
 
+    /// <summary>An NPC economy's tax per resident per month: its own (<see cref="FactionInfoDB.TaxPerPersonPerMonth"/>), else the game's.</summary>
+    public static decimal TaxPerPersonPerMonth(Game game, FactionInfoDB info)
+        => info.TaxPerPersonPerMonth ?? game.Settings.BlocTaxPerPersonPerMonth;
+
     /// <summary>Residents of the faction's colonies (the tax base).</summary>
     public static long Residents(FactionInfoDB info)
     {
@@ -241,10 +245,10 @@ public static class FactionSpending
                 }
             }
         }
-        if (info.NpcEconomy && game != null && game.Settings.BlocTaxPerPersonPerMonth > 0)
+        if (info.NpcEconomy && game != null && TaxPerPersonPerMonth(game, info) > 0)
         {
             long people = Residents(info);
-            decimal tax = game.Settings.BlocTaxPerPersonPerMonth;
+            decimal tax = TaxPerPersonPerMonth(game, info);
             if (people > 0)
                 info.Money.AddIncome(billDate, TransactionCategory.Tax, MonthlyTaxText(accrualMonth, people, tax), people * tax);
         }

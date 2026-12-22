@@ -89,7 +89,7 @@ namespace Pulsar4X.Client
                     if (i == _index)
                         ImGui.SetItemDefaultFocus();
                     ImGui.SameLine(width - 140f);
-                    ImGui.TextDisabled(entry.Kind);
+                    PlainText.Disabled(entry.Kind);
                     if (picked || (enter && i == _index))
                     {
                         SetActive(false);

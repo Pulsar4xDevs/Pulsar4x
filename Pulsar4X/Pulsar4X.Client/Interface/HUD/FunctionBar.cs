@@ -83,7 +83,7 @@ namespace Pulsar4X.Client
                         TutorialHighlight.Item(tutorialId);
                     TutorialHighlight.Item("function:" + function);
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip((lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.")
+                        PlainText.Tooltip((lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.")
                             + $"\nKey: {Keys[index]} (Shift+{Keys[index]} wide)");
 
                     if (clicked)
@@ -99,7 +99,7 @@ namespace Pulsar4X.Client
                 if (wide)
                     ImGui.PopStyleColor();
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(wide
+                    PlainText.Tooltip(wide
                         ? "Back to the panel beside the map (Esc)"
                         : "Stretch the open panel over the map, for long tables");
 

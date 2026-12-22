@@ -257,6 +257,22 @@ public class OfficerCommsTests
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the step that is posted waits for its own action");
     }
 
+    // Playtest 1223: Warp Tech's tutorial ship has a captain, so the "ship" step says so rather than that the captain is ashore.
+    [Test]
+    public void Tutorial_ShipStep_SaysTheCaptainIsAboard_InAStartWhereTheShipHasOne()
+    {
+        var ship = TutorialDirector.TutorialShip(_player)!;
+        Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.GreaterThanOrEqualTo(0), "the Warp Tech ship has a captain");
+        TutorialDirector.Start(_player, Now);
+        while (TutorialDirector.Current(FactionComms.Of(_player)) is { } step && step.Id != "ship")
+            Assert.That(TutorialDirector.Advance(_player, step.Id, Now), Is.Null, step.Id);
+
+        var message = FactionComms.Of(_player).Messages.Single(m => m.TutorialStepId == "ship");
+        Assert.That(message.Body, Does.Not.Contain("ashore").And.Not.Contain("nobody aboard"));
+        Assert.That(message.Body, Does.Contain("captain is already aboard").And.Contain("I will plan"));
+        Assert.That(message.Body, Does.Contain(ship.GetName(_player.Id)).And.Not.Contain("{"));
+    }
+
     [Test]
     public void TutorialTargets_NameRealEntities_AndFollowTheRunningStep()
     {

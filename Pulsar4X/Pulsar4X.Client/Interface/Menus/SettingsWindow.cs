@@ -212,7 +212,7 @@ namespace Pulsar4X.Client
                 settings.AudioEnabled = audioEnabled;
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Off mutes all sound. Engine sound plays for the selected or followed ship\nwhile it burns, zoomed in close, at up to 1 game minute per second.");
+                ImGui.SetTooltip("Off mutes all sound. Engines are heard for the selected or followed ship,\nzoomed in close, at up to 1 game minute per second.");
 
             if (settings.AudioEnabled)
             {
@@ -283,7 +283,7 @@ namespace Pulsar4X.Client
             {
                 bool pixel = UiScale.UsePixelFont(settings.UIFont, UiScale.Effective(uiScale, texCap));
                 string active = pixel ? "ProggyClean" : "ProggyForever";
-                SetTooltipUnformatted("ProggyClean is a 13 px pixel font and is sharp at 100%, 200% and 300%. ProggyForever is a vector font and scales more evenly. Auto uses ProggyClean at those sizes and ProggyForever otherwise.\nCurrently using " + active + ".");
+                SetTooltipUnformatted("ProggyClean (pixel font) is sharp at 100%, 200% and 300%; ProggyForever scales evenly. Auto picks by scale.\nCurrently using " + active + ".");
             }
 
             // Show Tooltips
@@ -307,7 +307,7 @@ namespace Pulsar4X.Client
                 settings.MapAutoTilt = mapAutoTilt;
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("Zoomed in close, the system map's camera leans over so planets and ships show their sides. A view effect only: positions and orders stay flat. Off keeps the map straight top-down.");
+                SetTooltipUnformatted("Zoomed in close, the map camera tilts to show the sides of planets and ships. View only. Off keeps it top-down.");
 
             // Premade pictures of known bodies on the system map.
             bool mapPhotoTextures = settings.MapPhotoTextures;
@@ -316,7 +316,7 @@ namespace Pulsar4X.Client
                 settings.MapPhotoTextures = mapPhotoTextures;
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("Draw Earth, Mars and the other Sol bodies with their premade maps when the game data has them. Off draws every body with the generated surface.");
+                SetTooltipUnformatted("Draw Sol bodies with their premade maps where the game data has them. Off uses generated surfaces.");
 
             // Tutorial briefings from the faction's officers (OfficerCommsWindow).
             bool showTutorial = settings.ShowTutorial;
@@ -325,7 +325,7 @@ namespace Pulsar4X.Client
                 settings.ShowTutorial = showTutorial;
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("Your colony administrator and a ship's captain walk you through the first steps of a new game. Turning this off ends a running tutorial.");
+                SetTooltipUnformatted("Your colony administrator and a captain walk you through a new game. Off ends a running tutorial.");
 
             // Date and time format: every game date in the UI goes through DateDisplay. Applies at once.
             int dateStyle = (int)settings.DateStyle;
@@ -419,9 +419,9 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 if (relativeOrbitVelocity)
-                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter an orbit: \n Using a vector relative to it's origin parent");
+                    SetTooltipUnformatted("Leaving warp, a ship's orbit uses its velocity relative to its origin's parent.");
                 else
-                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter an orbit: \n Using the absolute Vector (ie raltive to the root'sun'");
+                    SetTooltipUnformatted("Leaving warp, a ship's orbit uses its absolute velocity (relative to the root star).");
             }
 
             bool strictNewtonion = rules.StrictNewtonion;
@@ -432,9 +432,9 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 if (strictNewtonion)
-                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n An orbit using a vector relative to it's origin vector");
+                    SetTooltipUnformatted("Leaving warp, a ship's orbit keeps the velocity it had before.");
                 else
-                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
+                    SetTooltipUnformatted("Leaving warp, a ship enters a circular orbit, ignoring its earlier velocity.");
             }
 
             ImGui.Spacing();
@@ -460,7 +460,7 @@ namespace Pulsar4X.Client
                 ImGui.EndCombo();
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("The engine that works out what a hit on a ship destroys.\nA hit it fails or cannot handle, and hits past its budget in a very large fight, use a fast simple model.");
+                SetTooltipUnformatted("What works out a hit's damage. Hits it cannot handle, or past its budget in a big fight, use a fast simple model.");
 
             int maxThreads = Math.Max(1, Environment.ProcessorCount);
             int chosenThreads = Math.Clamp(rules.DamageEngineThreads, 0, maxThreads);
@@ -518,8 +518,8 @@ namespace Pulsar4X.Client
                     ? "EnforceSingleThread is on, so ships are resolved one at a time."
                     : "How many different ships' hits are resolved at once in one step.\nAuto uses this CPU's auto-tuned value, or half the cores (1 to 6) when it has none.\nThe damage is the same either way; only the time it takes changes.");
 
-            ImGui.TextDisabled($"In use: {rules.EffectiveThreadsPerHit} thread{(rules.EffectiveThreadsPerHit == 1 ? "" : "s")} per hit, {rules.EffectiveConcurrentShips} ship{(rules.EffectiveConcurrentShips == 1 ? "" : "s")} at once");
-            ImGui.TextDisabled(rules.DamageTuningSummary ?? "Not auto-tuned on this CPU yet.");
+            PlainText.Disabled($"In use: {rules.EffectiveThreadsPerHit} thread{(rules.EffectiveThreadsPerHit == 1 ? "" : "s")} per hit, {rules.EffectiveConcurrentShips} ship{(rules.EffectiveConcurrentShips == 1 ? "" : "s")} at once");
+            PlainText.Disabled(rules.DamageTuningSummary ?? "Not auto-tuned on this CPU yet.");
 
             bool tuning = _damageAutoTune is { IsCompleted: false };
             if (tuning)
@@ -532,7 +532,7 @@ namespace Pulsar4X.Client
             if (tuning)
                 ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                SetTooltipUnformatted("Times the damage engine on this CPU for a few seconds (threads per hit, ships at once),\nsaves the result for this machine and sets both settings above to Auto so it is used.");
+                SetTooltipUnformatted("Times the damage engine on this CPU for a few seconds, saves the result and sets both settings above to Auto.");
             if (_damageAutoTune is { IsCompleted: true } done)
             {
                 if (done.IsCompletedSuccessfully)
@@ -546,7 +546,7 @@ namespace Pulsar4X.Client
                 }
                 else
                 {
-                    ImGui.TextColored(new System.Numerics.Vector4(1f, 0.4f, 0.4f, 1f),
+                    PlainText.Colored(new System.Numerics.Vector4(1f, 0.4f, 0.4f, 1f),
                         "Auto-tune failed: " + (done.Exception?.GetBaseException().Message ?? "cancelled"));
                 }
             }
@@ -557,7 +557,7 @@ namespace Pulsar4X.Client
                 _uiState.Lifecycle.ApplyGameRules(rules with { GasAndFireInNpcOnlyCombat = gasInNpcOnly });
             }
             if (ImGui.IsItemHovered())
-                SetTooltipUnformatted("On (the default): every fight runs the damage engine's gas and fire simulation (DamageSim3D's ds3d.gas).\nOff: a fight in which no player faction owns either ship runs without it, which is faster.");
+                SetTooltipUnformatted("On (default): every fight simulates gas and fire.\nOff: fights with no player ship skip it, which is faster.");
         }
 
         private void DisplayMapSettings()

@@ -70,7 +70,7 @@ namespace Pulsar4X.Client
             if (view.Lots.Count == 0)
             {
                 // A bare colony with drop pods coming down: the empty ground, side on.
-                ImGui.TextColored(DropPodCaptionColour, _dropCaption);
+                PlainText.Colored(DropPodCaptionColour, _dropCaption);
                 DisplaySide(view, EmptySide);
                 return;
             }
@@ -92,15 +92,15 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             if (_show3D)
             {
-                ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs");
+                ImGui.TextUnformatted($"{installed:N0} installations of {view.Lots.Count} designs");
                 var room = ImGui.GetContentRegionAvail();
                 view3D!.DisplayColonySite3D(colonyId, new Vector2(Math.Max(100f, room.X), Math.Max(120f, room.Y - ImGui.GetFrameHeightWithSpacing() - 2f)));
                 return;
             }
             if (_side)
-                ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs in a street {ColonyLayoutMath.Metres(view.Side!.LengthM)} long, looking north");
+                ImGui.TextUnformatted($"{installed:N0} installations of {view.Lots.Count} designs in a street {ColonyLayoutMath.Metres(view.Side!.LengthM)} long, looking north");
             else
-                ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs on a strip {ColonyLayoutMath.Metres(view.LengthM)} x {ColonyLayoutMath.Metres(view.WidthM)}");
+                ImGui.TextUnformatted($"{installed:N0} installations of {view.Lots.Count} designs on a strip {ColonyLayoutMath.Metres(view.LengthM)} x {ColonyLayoutMath.Metres(view.WidthM)}");
             ImGui.SameLine();
             if (ImGui.SmallButton("Fit"))
             {
@@ -113,7 +113,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.TextColored(Styles.DescriptiveColor, "(wheel: zoom, drag: pan, hover: details)");
             if (_side && dropping)
-                ImGui.TextColored(DropPodCaptionColour, _dropCaption);
+                PlainText.Colored(DropPodCaptionColour, _dropCaption);
             if (_side)
             {
                 DisplaySide(view, view.Side!);
@@ -163,7 +163,7 @@ namespace Pulsar4X.Client
             {
                 var (wx, wy) = _camera.ToWorld(io.MousePos.X, io.MousePos.Y, cx, cy);
                 if (ColonyLayoutMath.HitTest(view, wx, wy) is { } hit)
-                    ImGui.SetTooltip(ColonyLayoutMath.Tooltip(hit));
+                    PlainText.Tooltip(ColonyLayoutMath.Tooltip(hit));
             }
         }
 
@@ -226,7 +226,7 @@ namespace Pulsar4X.Client
             {
                 var (wx, wy) = _sideCamera.ToWorld(io.MousePos.X, io.MousePos.Y, cx, cy);
                 if (ColonyLayoutMath.HitTestSide(view, wx, wy) is { } hit)
-                    ImGui.SetTooltip(ColonyLayoutMath.Tooltip(hit));
+                    PlainText.Tooltip(ColonyLayoutMath.Tooltip(hit));
             }
         }
 

@@ -428,7 +428,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
     /// Used by the scenario creator's start score.</summary>
     internal static void DrawAssetsValuation(AssetsValuationView valuation, string id)
     {
-        ImGui.TextDisabled(AssetsValuationLines.ValueNote);
+        PlainText.Disabled(AssetsValuationLines.ValueNote);
         if (ImGui.BeginTable("##assets-valuation-" + id, 2, ImGuiTableFlags.SizingFixedFit))
         {
             foreach (var row in AssetsValuationLines.Rows(valuation))
@@ -437,10 +437,10 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 if (row.Detail)
                 {
                     ImGui.Indent();
-                    ImGui.TextDisabled(row.Label);
+                    PlainText.Disabled(row.Label);
                     ImGui.Unindent();
                     ImGui.TableNextColumn();
-                    ImGui.TextDisabled(row.Amount);
+                    PlainText.Disabled(row.Amount);
                     continue;
                 }
                 ImGui.TextUnformatted(row.Label);
@@ -449,7 +449,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             }
             ImGui.EndTable();
         }
-        ImGui.TextDisabled(AssetsValuationLines.PopulationLine(valuation.PopulationHeadCount));
+        PlainText.Disabled(AssetsValuationLines.PopulationLine(valuation.PopulationHeadCount));
     }
 
     /// <summary>The ledger's name for a kind of line. Wages and research are billed once a month, on the 1st.</summary>

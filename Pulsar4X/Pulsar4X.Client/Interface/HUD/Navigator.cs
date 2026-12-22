@@ -119,7 +119,7 @@ namespace Pulsar4X.Client
                 if (on)
                     ImGui.PopStyleColor();
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(tip);
+                    PlainText.Tooltip(tip);
                 if (show == Show.Fleets)
                     TutorialHighlight.Item("selector-section:Fleets");
             }
@@ -180,7 +180,7 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemClicked(ImGuiMouseButton.Left) && !ImGui.IsItemToggledOpen())
                     _uiState.SetActiveSystem(summary.SystemId);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(viewed ? $"{summary.Name}: the map is showing this system" : $"{summary.Name}: click to show it on the map");
+                    PlainText.Tooltip(viewed ? $"{summary.Name}: the map is showing this system" : $"{summary.Name}: click to show it on the map");
 
                 if (open)
                 {
@@ -394,7 +394,7 @@ namespace Pulsar4X.Client
                 _uiState.RequestMapContextMenu(id);
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(trouble == null ? Tooltip(e) : Tooltip(e) + "\n" + trouble);
+                PlainText.Tooltip(trouble == null ? Tooltip(e) : Tooltip(e) + "\n" + trouble);
 
             if (open && hasChildren)
             {
@@ -511,7 +511,7 @@ namespace Pulsar4X.Client
                     {
                         ImGui.Text("Orders:");
                         foreach (var order in fleet.Orders)
-                            ImGui.Text(order.Name);
+                            ImGui.TextUnformatted(order.Name);
                     }
                     else
                     {
@@ -558,7 +558,7 @@ namespace Pulsar4X.Client
                 _uiState.RequestMapContextMenu(ship.Id);
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip((isFlagship ? $"{ship.Name} (Flagship)" : ship.Name) + "\nClick to select it. Right-click for actions.");
+                PlainText.Tooltip((isFlagship ? $"{ship.Name} (Flagship)" : ship.Name) + "\nClick to select it. Right-click for actions.");
         }
     }
 }

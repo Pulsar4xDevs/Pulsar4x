@@ -12,6 +12,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
 using Pulsar4X.Factions.Ai;
+using Pulsar4X.Logistics;
 using Pulsar4X.Names;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
@@ -232,6 +233,46 @@ public class FactionAiTests
         Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Survive && d.Action == nameof(RemoveTechFromQueueCommand) && d.Accepted), Is.True);
         Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Research && d.Action == nameof(AddTechToQueueCommand)), Is.False,
             "no new research in the pass that stopped the labs");
+    }
+
+    // ------------------------------------------------------------------ Q13: a building's buys go with it
+
+    /// <summary>
+    /// lunaAttempt3.sav (Early Tech, 2051-01-11): Luna gave up its lab in May 2050 and put back the market minimums, but the
+    /// copper and Concrete bid rows stayed, 154,200 cr of buying for nothing while its money ran out. A given-up building now
+    /// withdraws the bids it raised too.
+    /// </summary>
+    [Test]
+    public void AGivenUpBuilding_WithdrawsTheBidsItRaised()
+    {
+        FactionAi.Tick(_game, Now);
+        var luna = Faction("Luna Concord");
+        var info = luna.GetDataBlob<FactionInfoDB>();
+        var colony = info.Colonies.First();
+        var lab = FactionAiTools.DesignOfTemplate(info, "research-lab");
+        Assert.That(lab, Is.Not.Null);
+        // Money for years, so neither Survive nor the build runway holds the Economy goal back.
+        info.Money.AddIncome(Now, TransactionCategory.Trade, "test", 1_000_000_000m);
+        var db = luna.GetDataBlob<FactionAiDB>();
+        db.Builds.Clear();
+        var intent = new FactionAiBuildIntent { ColonyId = colony.Id, DesignId = lab!.UniqueID, Since = Now };
+        db.Builds.Add(intent);
+
+        FactionAi.RunPass(_game, luna, Now.AddDays(1));
+        var policy = colony.GetDataBlob<ColonyMarketPolicyDB>();
+        var added = intent.RaisedBid.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList();
+        Assert.That(added, Is.Not.Empty, "the brain bid for a material Luna cannot make");
+        foreach (string id in added)
+            Assert.That(policy.Rows[id].Bid, Is.GreaterThan(0m), id);
+
+        intent.Since = Now.AddDays(1 - db.Profile.BuildAbandonDays - 1);
+        for (int day = 2; day < 6 && db.Builds.Contains(intent); day++)
+            FactionAi.RunPass(_game, luna, Now.AddDays(day));
+
+        Assert.That(db.Builds, Does.Not.Contain(intent), "given up and fully released");
+        Assert.That(db.Log.Any(d => d.Action == "give up"), Is.True);
+        foreach (string id in added)
+            Assert.That(policy.Rows.ContainsKey(id), Is.False, id + ": the bid row the brain added is gone");
     }
 
     // ------------------------------------------------------------------ Q10, Q11: pirates and the faction cap

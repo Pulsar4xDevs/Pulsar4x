@@ -35,17 +35,17 @@ public static class IndustrySeatDisplay
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Styles.DescriptiveColor, ColonyStaffingUi.IndustryHeadLabel);
+        PlainText.Colored(Styles.DescriptiveColor, ColonyStaffingUi.IndustryHeadLabel);
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         if (ColonyStaffingUi.IsVacant(view.IndustryHeadId, view.IndustryHeadName))
-            ImGui.TextDisabled(ColonyStaffingUi.VacantLabel);
+            PlainText.Disabled(ColonyStaffingUi.VacantLabel);
         else
             ImGui.TextUnformatted(view.IndustryHeadName);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(ColonyStaffingUi.HolderTip(
-                ColonyStaffingUi.IndustryHeadRole, view.IndustryHeadId, ColonyStaffingUi.FindPerson(view.IndustryHeadId, galaxy.Commanders)).Replace("%", "%%"));
+            PlainText.Tooltip(ColonyStaffingUi.HolderTip(
+                ColonyStaffingUi.IndustryHeadRole, view.IndustryHeadId, ColonyStaffingUi.FindPerson(view.IndustryHeadId, galaxy.Commanders)));
         DrawRefusal(refusal);
 
         ImGui.TableNextColumn();

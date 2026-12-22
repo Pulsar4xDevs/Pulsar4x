@@ -135,6 +135,9 @@ namespace Pulsar4X.Client
         DateTime? _shuttleSince;
         // Shuttlebay rework 1219: the partner ship's model and heading, so visiting shuttles hover at its cargo hatch or fuel tank.
         Func<(ShipMapModel? Model, double? Heading)>? _partnerDock;
+        // Stitched shuttle flight 1223: the colony's pad as the map draws it now, for a Spaceport's ferries (null: none known, so
+        // they fly to the planet's surface under the ship as before).
+        Func<FerryGround?>? _ferryGround;
         // Prefab drop pods exit 1219: drop pods this ship dropped, falling from its cargo hatch to the colony's planet
         // (DropPodCapsule), drawn at any zoom where the fall is long enough on screen, over the ship.
         DropPodExitView? _dropPods;
@@ -162,7 +165,7 @@ namespace Pulsar4X.Client
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
             DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
-            ShipAttitude? attitude = null, string? propellant = null) : this(position)
+            ShipAttitude? attitude = null, string? propellant = null, Func<FerryGround?>? ferryGround = null) : this(position)
         {
             _attitude = attitude;
             _propellant = EnginePlume.PropellantOf(propellant);
@@ -178,6 +181,7 @@ namespace Pulsar4X.Client
                 _shuttlePartner = shuttlePartner;
                 _shuttleSince = clock?.Invoke();
                 _partnerDock = partnerDock;
+                _ferryGround = ferryGround;
             }
             _modelSource = modelSource;
             _light = light;
@@ -221,17 +225,14 @@ namespace Pulsar4X.Client
             _detail = 0;
             _blend3D = 0;
             _puffsShown = false;
+            FerryShipShare = 0;
+            FlyFerries();
             if (_hull == null)
                 return;
             double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel) * camera.PerspectiveScale(WorldPosition_m);
             _blend = TrueScaleOutline.Blend(_hullLengthM, ppm, TrueScaleOutline.ShipMinLengthPx);
             if (_blend <= 0)
                 return;
-            var h = _headingSource?.Invoke();
-            if (_attitude != null)
-                h = _attitude.Update(h, WallSeconds()) ?? h;
-            if (h.HasValue)
-                _lastHeading = h.Value;
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
             var colour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend) };
             if (_trimRuns == null)
@@ -314,8 +315,8 @@ namespace Pulsar4X.Client
                     ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
                     : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
                 var size = camera.ViewPortSize;
-                mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
-                    camera.TiltRad, size.X, size.Y));
+                var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
+                    _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
                 ShuttlesToPlane(camera);
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
@@ -324,7 +325,7 @@ namespace Pulsar4X.Client
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -435,36 +436,35 @@ namespace Pulsar4X.Client
             return plumed;
         }
 
-        // The model's mesh with the shuttles out now, or the mesh itself when none are out (or it moves no cargo): its own shuttles
-        // out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its docking points for the
-        // colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far end off screen (the
-        // planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
-        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
+        // The shuttles out now, in the ship's frame, as their own small mesh drawn with the cached model (ShipModelRenderer.Build's
+        // with; playtest 1223: the model is no longer copied into a new mesh each frame); null when none are out (or it moves no
+        // cargo): its own shuttles out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its
+        // docking points for the colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far
+        // end off screen (the planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
+        Api.Mesh3D? Shuttles(ShipMapModel model, CargoShuttle.ScreenFrame? screen)
         {
             _shuttlesOut = 0;
             _placed.Clear();
             if (_shuttles is not { } view || _shuttlePartner == null)
-                return mesh;
+                return null;
             var bays = model.ShuttleBays;
             bool lands = view.PartnerPositionId != view.PartnerId;
             bool own = bays.Count > 0 && view.OwnRateKgPerSec > 0;
             double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
             bool visitors = lands && partnerRate > 0;
             if (!own && !visitors)
-                return mesh;
-            var now = _clock?.Invoke();
-            double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
-            var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
-            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
+                return null;
+            var (measured, now) = ProgressNow(view);
             // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
-            double ProgressFor(int count) => measured
-                ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+            int TripsFor(double roundTripS) => measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec, roundTripS) : 1;
+            double ProgressFor(int count, double roundTripS) => measured
+                ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, roundTripS, count);
             // The other end in the ship's frame (+X nose, +Y port).
             var offset = _shuttlePartner.AbsolutePosition - WorldPosition_m;
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
+            RefreshEnvelope(model);
             var b = new ModelMeshBuilder();
-            b.Add(mesh);
             int added = 0;
             if (own)
             {
@@ -491,29 +491,181 @@ namespace Pulsar4X.Client
                     // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
                     var refuel = fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
                     _placedScratch.Clear();
-                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel, _placedScratch);
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count, CargoShuttle.RoundTripS), count, TripsFor(CargoShuttle.RoundTripS), refuel?.At ?? target, lands, refuel, _placedScratch,
+                        _envelope);
                     foreach (var p in _placedScratch)
                         _placed.Add((bayIndex, p));
                 }
             }
-            if (visitors)
+            if (visitors && _ferriesFlown)
             {
+                // Stitched shuttle flight 1223: the Spaceport's ferries where UpdateFerries flew them, from the pad and back.
+                var ferry = SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport);
+                foreach (var f in _ferries)
+                {
+                    var route = f.Route;
+                    if (f.Hold is { } hold)
+                    {
+                        var flown = SpaceportFerryFlight.Pose(f.Phase, route);
+                        var arriving = CargoShuttle.Unit(CargoShuttle.Sub(route.Dock, SpaceportFerryFlight.Gate(route)), (1, 0, 0));
+                        RefuelHose.AddHeld(b, ferry, route.LengthM, f.Phase, CargoShuttle.VisitorArriveShare, CargoShuttle.VisitorLeaveShare,
+                            flown.At, flown.Heading, arriving, hold, SpaceportShuttle.BellyShare);
+                    }
+                    else
+                        b.AddPlaced(ferry, f.Pose.At.X, f.Pose.At.Y, f.Pose.At.Z, f.Pose.Heading, f.Pose.Up, route.LengthM);
+                    added++;
+                }
+                FerryShipShare = _ferries.Count > 0 ? _blend3D : 0;
+            }
+            else if (visitors)
+            {
+                // No pad known (the planet or the colony's site not on the map): out to the planet's surface under the ship.
                 int count = CargoShuttle.VisitorCount(partnerRate);
                 double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
                 _placedScratch.Clear();
-                added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
-                    view.PartnerRadiusM, halfWidth, screen, _placedScratch, view.FuelAlongside);
+                added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count, CargoShuttle.VisitorRoundTripS), count,
+                    TripsFor(CargoShuttle.VisitorRoundTripS), ox, oy,
+                    view.PartnerRadiusM, halfWidth, screen, _placedScratch, view.FuelAlongside, _envelope);
                 foreach (var p in _placedScratch)
                     _placed.Add((-1, p));
             }
             _shuttlesOut = added;
-            return added > 0 ? b.ToMesh() : mesh;
+            return added > 0 ? b.ToMesh() : null;
         }
+
+        // The transfer's progress now, run on from the snapshot at the transfer rate (null: none measured, a top-up), and the drawn time.
+        (double? Measured, DateTime? Now) ProgressNow(CargoShuttleView view)
+        {
+            var now = _clock?.Invoke();
+            double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
+            return (CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg), now);
+        }
+
+        // Over and under 1223: the hull the shuttles fly over and under rather than through, made once per model.
+        void RefreshEnvelope(ShipMapModel model)
+        {
+            if (ReferenceEquals(_envelopeOf, model.Coarse))
+                return;
+            _envelope = HullEnvelope.Of(_hull, model.Coarse);
+            _envelopeOf = model.Coarse;
+        }
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: a colony Spaceport's ferries flying for this ship's transfer this frame, from the colony's pad
+        /// up to the ship's docking points and back (<see cref="SpaceportFerryFlight"/>), whether or not the ship is drawn; empty with
+        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws them while it is shown
+        /// (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
+        /// </summary>
+        internal IReadOnlyList<SpaceportFerry> Ferries => _ferries;
+
+        /// <summary>How strongly the ship's own 3D model drew <see cref="Ferries"/> this frame (its fade in, 0..1); the planetary layer
+        /// draws them at the rest.</summary>
+        internal double FerryShipShare { get; private set; }
+
+        /// <summary>A point of this ship's frame (metres, +X nose, +Y port, +Z out of the map) in the world, on the map's plane as
+        /// the ship is drawn, at the heading its ferries were flown at this frame.</summary>
+        internal Vector3 FerryToWorld((double X, double Y, double Z) p)
+        {
+            double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
+            var at = WorldPosition_m;
+            return new Vector3(at.X + p.X * c - p.Y * s, at.Y + p.X * s + p.Y * c, p.Z);
+        }
+
+        readonly List<SpaceportFerry> _ferries = new();
+        bool _ferriesFlown;
+        // The docking points the ferries stop at (CargoShuttle.VisitorDocks), for the model and the planet's side they were taken for.
+        readonly List<(double X, double Y, double Z)> _ferryDocks = new();
+        readonly List<RefuelHose.Hold?> _ferryHolds = new();
+        Api.Mesh3D? _ferryDocksOf;
+        int _ferryDocksSide;
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: turns the nose to this frame's heading and flies the Spaceport's ferries (<see cref="Ferries"/>)
+        /// at every zoom (the planet's and the pad's drawing show them when the ship is too small to). Called by the frame update; the
+        /// map calls it first for a ship whose ferry the camera rides, so the camera is put on it now, not where it was a frame ago.
+        /// </summary>
+        internal void FlyFerries()
+        {
+            var h = _headingSource?.Invoke();
+            if (_attitude != null)
+                h = _attitude.Update(h, WallSeconds()) ?? h;
+            if (h.HasValue)
+                _lastHeading = h.Value;
+            UpdateFerries();
+        }
+
+        // Flies the Spaceport's ferries for this frame (Ferries), from the pad the map gives (_ferryGround).
+        void UpdateFerries()
+        {
+            _ferries.Clear();
+            _ferriesFlown = false;
+            if (_shuttles is not { } view || _shuttlePartner == null || view.PartnerPositionId == view.PartnerId)
+                return;
+            double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
+            if (!(partnerRate > 0) || _ferryGround?.Invoke() is not { } ground)
+                return;
+            _ferriesFlown = true;
+            var model = _modelSource?.Invoke();
+            if (model != null)
+                RefreshEnvelope(model);
+            var ship = WorldPosition_m;
+            double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
+            (double X, double Y, double Z) ToShip(double x, double y, double z) => (x * c + y * s, -x * s + y * c, z);
+            var centre = ToShip(ground.CentreM.X - ship.X, ground.CentreM.Y - ship.Y, ground.CentreM.Z);
+            int side = centre.Y < 0 ? -1 : 1;
+            if (!ReferenceEquals(_ferryDocksOf, model?.Coarse) || side != _ferryDocksSide || _ferryDocks.Count == 0)
+            {
+                double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
+                CargoShuttle.VisitorDocks(model?.DockingPoints ?? Array.Empty<DockingPoint>(), view.Fuel, view.FuelAlongside, centre.Y,
+                    halfWidth, _ferryDocks, _ferryHolds);
+                _ferryDocksOf = model?.Coarse;
+                _ferryDocksSide = side;
+            }
+            var pad = ToShip(ground.PadM.X - ship.X, ground.PadM.Y - ship.Y, ground.PadM.Z);
+            var up = ToShip(ground.Up.X, ground.Up.Y, ground.Up.Z);
+            var north = ToShip(ground.North.X, ground.North.Y, ground.North.Z);
+            double length = SpaceportShuttle.LengthM;
+
+            int count = CargoShuttle.VisitorCount(partnerRate);
+            var (measured, now) = ProgressNow(view);
+            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec, CargoShuttle.VisitorRoundTripS) : 1;
+            double progress = measured ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond,
+                CargoShuttle.VisitorRoundTripS, count);
+            for (int i = 0; i < count; i++)
+            {
+                if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase)
+                    continue;
+                var route = new FerryRoute(centre, ground.RadiusM, pad, up, north, _ferryDocks[i % _ferryDocks.Count],
+                    CargoShuttle.VisitorLaneShare * length, _envelope, length);
+                var pose = SpaceportFerryFlight.Pose(phase, route);
+                var hold = _ferryHolds[i % _ferryHolds.Count];
+                if (hold is { } h)
+                {
+                    var arriving = CargoShuttle.Unit(CargoShuttle.Sub(route.Dock, SpaceportFerryFlight.Gate(route)), (1, 0, 0));
+                    var (heldAt, nose, top) = RefuelHose.Held(phase, CargoShuttle.VisitorArriveShare, CargoShuttle.VisitorLeaveShare,
+                        pose.At, pose.Heading, arriving, h);
+                    pose = pose with { At = heldAt, Heading = nose, Up = top };
+                }
+                var heading = FerryToWorld(pose.Heading) - FerryToWorld((0, 0, 0));
+                var topW = FerryToWorld(pose.Up) - FerryToWorld((0, 0, 0));
+                _ferries.Add(new SpaceportFerry(i, phase, pose, route, hold, FerryToWorld(pose.At), heading, topW));
+            }
+        }
+
+        /// <summary>
+        /// Set by the map each frame: the camera follows one of this ship's shuttles (<see cref="TrafficFollowController.FollowsShuttlesOf"/>).
+        /// Their far ends are then not drawn in to the screen's edge, which moves with the followed shuttle (playtest 1223).
+        /// </summary>
+        internal bool ShuttlesFollowed { get; set; }
 
         // Shuttles drawn out this frame (for the sound).
         int _shuttlesOut;
 
-        // The shuttles WithShuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
+        // The hull the shuttles route round (over and under 1223) and the model mesh it was made from.
+        HullEnvelope? _envelope;
+        Api.Mesh3D? _envelopeOf;
+
+        // The shuttles Shuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
         readonly List<(int Group, CargoShuttle.PlacedShuttle Shuttle)> _placed = new();
         readonly List<CargoShuttle.PlacedShuttle> _placedScratch = new();
 

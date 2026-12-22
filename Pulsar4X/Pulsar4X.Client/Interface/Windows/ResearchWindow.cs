@@ -615,9 +615,9 @@ namespace Pulsar4X.Client
             return lo == 0 ? Ellipsis : text.Substring(0, lo).TrimEnd() + Ellipsis;
         }
 
-        /// <summary>The full name as the tooltip's first line when the list shows it cut; empty otherwise. '%' is escaped (the tooltip text is a format string).</summary>
+        /// <summary>The full name as the tooltip's first line when the list shows it cut; empty otherwise. Kept as it is: the tooltip shows '%' (<see cref="PlainText"/>).</summary>
         public static string FullNameLine(string fullName, string shownName)
-            => shownName == fullName ? "" : fullName.Replace("%", "%%") + "\n\n";
+            => shownName == fullName ? "" : fullName + "\n\n";
 
         /// <summary>The lab cost tooltip: the daily rate, this month's days, and when the bill is booked.</summary>
         public static string LabCostTooltip(ResearcherView researcher)
