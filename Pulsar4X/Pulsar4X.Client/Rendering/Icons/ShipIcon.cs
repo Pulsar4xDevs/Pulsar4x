@@ -40,6 +40,9 @@ namespace Pulsar4X.Client
         /// <summary>The shuttle progress base and start time the shuttles are drawn from; for the tests.</summary>
         internal (CargoShuttleView? View, DateTime? Since) ShuttleRun => (_shuttles, _shuttleSince);
 
+        /// <summary>Planetary traffic 1222: the drop pods this ship has in the air, drawn at the planet zoom by the planetary layer.</summary>
+        internal DropPodExitView? DropPods => _dropPods;
+
         public static void InitializeTexture(IntPtr renderer)
         {
             if (_textureInitialized) return;
@@ -795,6 +798,7 @@ namespace Pulsar4X.Client
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             var b = new ModelMeshBuilder();
             int added = 0;
+            double share = 0;
             for (int k = 0; k < _dropPods.Streams.Count; k++)
             {
                 var stream = _dropPods.Streams[k];
@@ -802,6 +806,12 @@ namespace Pulsar4X.Client
                 double distance = Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z);
                 if ((distance - stream.PlanetRadiusM) * ppm < DropPodCapsule.MinFallPx)
                     continue;
+                // Planetary traffic 1222: at the planet zoom the pods are drawn coming down to the colony on the planet
+                // (PlanetaryTrafficLayer); out of the hatch here only zoomed in past it, crossfading.
+                double streamShare = PlanetaryTraffic.ShipScaleShare(stream.PlanetRadiusM * ppm);
+                if (streamShare <= 0)
+                    continue;
+                share = Math.Max(share, streamShare);
                 var (hatch, outward) = DropPodCapsule.Hatch(model, -offset.X * s + offset.Y * c);
                 var hatchW = (hatch.X * c - hatch.Y * s, hatch.X * s + hatch.Y * c, hatch.Z);
                 var outwardW = (outward.X * c - outward.Y * s, outward.X * s + outward.Y * c, outward.Z);
@@ -813,7 +823,7 @@ namespace Pulsar4X.Client
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
             var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
             _pods3D ??= new ShipModelRenderer();
-            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, 1f);
+            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, (float)share);
             _podsShown = true;
         }
 
