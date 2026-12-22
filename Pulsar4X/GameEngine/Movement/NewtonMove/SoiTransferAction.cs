@@ -197,7 +197,9 @@ public class SoiTransferAction : EntityAction
 
     /// <summary>
     /// The plan as the map's predicted path reads it. False before the plan, once it has
-    /// failed or arrived, and in the capture phase (the ship is already in the target's sphere).
+    /// failed or arrived, and once the capture burn has lit. While the ship nears capture
+    /// (in the target's sphere, burn not lit) it is true, so the path names the target and
+    /// shows the capture burn ahead.
     /// <paramref name="beforeDeparture"/> is true while the ship still waits for its window:
     /// <paramref name="departure"/> from <paramref name="departAt"/> is then the conic it will fly.
     /// <paramref name="arriveAt"/> is the planned arrival, or the deadline when there is none.
@@ -209,7 +211,7 @@ public class SoiTransferAction : EntityAction
         departure = _departEnd;
         departAt = _departAt;
         arriveAt = _arriveAt != default ? _arriveAt : _deadline;
-        return _planned && !_isFinished && Status != ActionStatus.Failed && _phase != Phase.Capture;
+        return _planned && !_isFinished && Status != ActionStatus.Failed && (_phase != Phase.Capture || _db == null);
     }
 
     /// <summary>The planned departure burn for the map's predicted path: its Δv (3D) and when it lights. False once it has lit.</summary>
