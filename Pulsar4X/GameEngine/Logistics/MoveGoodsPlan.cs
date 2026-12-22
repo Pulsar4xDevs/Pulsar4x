@@ -82,7 +82,11 @@ public class MoveGoodsPlan : IGoalPlanner
             return PlanResult.Fail("nothing to load");
         }
 
-        return PlanResult.Continue(new List<EntityAction> { primary }, "Loading");
+        // Concurrent transfers 1222: top the tank off beside the load; the trip waits for both.
+        var plan = new List<EntityAction> { primary };
+        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(clamped)) is { } fuel)
+            plan.Add(fuel);
+        return PlanResult.Continue(plan, "Loading");
     }
 
     static PlanResult PlanUnload(Entity ship, Goal goal, Entity dest)
@@ -122,7 +126,11 @@ public class MoveGoodsPlan : IGoalPlanner
         }
 
         goal.MoveGoodsUnloaded = true;
-        return PlanResult.Continue(new List<EntityAction> { primary }, "Unloading");
+        // Concurrent transfers 1222: top the tank off beside the unload.
+        var plan = new List<EntityAction> { primary };
+        if (FuelTopOff.Start(ship, dest, FuelTopOff.ItemsOf(clamped)) is { } fuel)
+            plan.Add(fuel);
+        return PlanResult.Continue(plan, "Unloading");
     }
 
     /// <summary>

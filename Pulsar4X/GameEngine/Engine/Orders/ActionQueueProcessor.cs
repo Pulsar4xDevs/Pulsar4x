@@ -51,6 +51,11 @@ namespace GameEngine.Engine.Orders
                 Pulsar4X.Storage.CargoTransferOrphans.Sweep(entity, atDateTime);
 
                 int mask = 0;
+                // Concurrent transfers 1222: lanes held by a finished goal line (the agent re-plans before anything follows), and the
+                // blocking actions met so far that are not finished. A later action on a held lane may still start when every
+                // one of those on its lanes lets it run alongside (EntityAction.RunsAlongside), and nothing holds it hard.
+                int hardMask = 0;
+                var holders = new List<EntityAction>();
                 bool wakeAgent = false;
                 // The instance-processor copy is a second Activator instance and is
                 // never Init'd, so _game is null on WakeActionQueue / HandleOrder.
@@ -81,7 +86,10 @@ namespace GameEngine.Engine.Orders
                         {
                             wakeAgent = true;
                             if (entityCommand.IsBlocking)
+                            {
                                 mask = mask | ((int)entityCommand.ActionLanes);
+                                hardMask = hardMask | ((int)entityCommand.ActionLanes);
+                            }
                         }
                         // One-shot at finish (the Pause box), only for this order.
                         // Warp drop-in takes this path; the stopping pulse then
@@ -94,11 +102,17 @@ namespace GameEngine.Engine.Orders
                         continue;
                     }
 
-                    if ((mask & ((int)entityCommand.ActionLanes)) == 0) //bitwise and
+                    int lanes = (int)entityCommand.ActionLanes;
+                    bool free = (mask & lanes) == 0; //bitwise and
+                    if (!free && (hardMask & lanes) == 0)
+                        free = holders.TrueForAll(h => ((int)h.ActionLanes & lanes) == 0 || h.RunsAlongside(entityCommand));
+                    if (entityCommand.IsBlocking)
+                        holders.Add(entityCommand);
+                    if (free)
                     {
                         if (entityCommand.IsBlocking)
                         {
-                            mask = mask | ((int)entityCommand.ActionLanes); //bitwise or
+                            mask = mask | lanes; //bitwise or
                         }
                         if (atDateTime >= entityCommand.ActionOnDate)
                         {
