@@ -62,6 +62,8 @@ public class CargoPlaneIcon : Icon
             return;
 
         bool anyUp = false;
+        int up = 0;
+        double sumX = 0, sumY = 0;
         double lengthPx = CargoPlane.DrawnLengthPx(pxPerM);
         for (int i = 0; i < flight.Planes; i++)
         {
@@ -69,6 +71,10 @@ public class CargoPlaneIcon : Icon
                 continue;
             anyUp = true;
             Vector2 Screen(double along) => camera.ViewCoordinateV2_m(CargoPlane.ArcPoint(centre, a, b, along, radius));
+            var at = Screen(phase.Along);
+            up++;
+            sumX += at.X;
+            sumY += at.Y;
 
             // Contrail: fading out behind the plane.
             var trail = CargoPlane.ContrailAlongs(phase.Along, phase.Returning);
@@ -88,6 +94,9 @@ public class CargoPlaneIcon : Icon
 
         if (!anyUp)
             return;
+        // Map animation sounds 1222: the flight's drone, heard from where its planes are.
+        Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.CargoPlanes,
+            ((long)flight.FromColonyId << 32) ^ flight.ToColonyId ^ flight.StartedAt.Ticks, sumX / up, sumY / up, radius * pxPerM) { Count = up });
         // The route, faint, while any of the move's planes is up.
         var route = new Vector2[RouteSegments + 1];
         for (int s = 0; s <= RouteSegments; s++)

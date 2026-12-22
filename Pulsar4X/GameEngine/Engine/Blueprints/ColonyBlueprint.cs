@@ -59,6 +59,12 @@ public class ColonyBlueprint : Blueprint
     /// <summary>Multi-faction phase 6: the owning NPC faction runs its own economy (pays wages, collects tax).</summary>
     public bool NpcEconomy { get; set; }
     /// <summary>
+    /// With <see cref="NpcEconomy"/>: the owner's tax per resident per month, in place of the game's
+    /// <c>BlocTaxPerPersonPerMonth</c> (<see cref="Pulsar4X.Factions.FactionInfoDB.TaxPerPersonPerMonth"/>). Null: the game's.
+    /// A small colony whose staff are a large share of its people (Luna Concord) needs a higher one to pay them.
+    /// </summary>
+    public decimal? TaxPerPersonPerMonth { get; set; }
+    /// <summary>
     /// The owner faction's brain profile (<see cref="Pulsar4X.Factions.Ai.FactionAiProfileKind"/> name, e.g. "BureaucraticBloc").
     /// Null: <see cref="Pulsar4X.Factions.Ai.FactionAi.DefaultProfile"/> picks one when the brain first runs.
     /// </summary>

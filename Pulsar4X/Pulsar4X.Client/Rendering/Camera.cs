@@ -259,6 +259,9 @@ namespace Pulsar4X.Client
         /// (<see cref="SphereBehindEye"/> at this tilt, turn and <see cref="EyeDistance_m()"/>).</summary>
         public bool IsBehindCamera(Orbital.Vector3 centreM, double radius_m)
         {
+            // An orthographic view has no eye to be behind.
+            if (PerspectiveBlend == 0)
+                return false;
             var cam = CameraWorldPosition;
             return SphereBehindEye(centreM.X - cam.X, centreM.Y - cam.Y, radius_m, TiltRad, Azimuth, EyeDistance_m());
         }
@@ -295,8 +298,24 @@ namespace Pulsar4X.Client
             return (dx * ca - dy * sa, -(dx * sa + dy * ca) * TiltScaleY);
         }
 
-        /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D).</summary>
-        public double PerspectiveBlend => ViewBlend;
+        /// <summary>
+        /// Colony ground patch 1223: true while the camera is pinned to a colony on a body's surface (set each frame by the map,
+        /// <see cref="Rendering.ColonyPin"/>). The view is then orthographic (<see cref="PerspectiveBlend"/> 0) at any tilt, and nothing is
+        /// behind the eye (<see cref="IsBehindCamera"/>).
+        /// </summary>
+        public bool PinnedOnSurface { get; set; }
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: true while the camera rides a colony Spaceport's ferry
+        /// (<see cref="Rendering.TrafficFollowController.RidesFerry"/>; set each frame by the map). The view is then orthographic as
+        /// for <see cref="PinnedOnSurface"/>: the ferry flies hundreds of kilometres between a pad drawn on its planet's sphere and a
+        /// ship drawn at its own place, and only an orthographic view puts the two, and the ferry between them, where each is.
+        /// </summary>
+        public bool FerryRide { get; set; }
+
+        /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D);
+        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or riding a ferry (<see cref="FerryRide"/>).</summary>
+        public double PerspectiveBlend => PinnedOnSurface || FerryRide ? 0 : ViewBlend;
 
         /// <summary>Minimum |cos(tilt)| used when converting a pan drag to map-plane motion so edge-on (90°) never divides by zero.</summary>
         const double MinPanScaleY = 0.08715574274765817; // cos(85°)
@@ -465,10 +484,20 @@ namespace Pulsar4X.Client
         {
             IsPinnedToEntity = false;
             PinnedEntityGuid = -1;
+            PinnedOnSurface = false;
         }
 
         /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>
         internal void SetPinnedForTest(bool pinned) => IsPinnedToEntity = pinned;
+
+        /// <summary>Pins to <paramref name="position"/> as <see cref="PinToEntity"/> does to a snapshot's: tests without a galaxy.</summary>
+        internal void PinToPositionForTest(int entityId, IPosition position)
+        {
+            _entityPosDB = position;
+            _camWorldPos_m = new Orbital.Vector3();
+            IsPinnedToEntity = true;
+            PinnedEntityGuid = entityId;
+        }
 
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
@@ -484,6 +513,17 @@ namespace Pulsar4X.Client
         public void CenterOnPosition(double xMetres, double yMetres, double zMetres)
         {
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
+        }
+
+        /// <summary>Counts the player's pans (<see cref="WorldOffset_m"/>, a drag of the map); the traffic follow lets go when it
+        /// changes (<see cref="Rendering.TrafficFollowController"/>).</summary>
+        internal int ManualPans { get; private set; }
+
+        /// <summary>Puts the camera's point on <paramref name="worldM"/> (metres) keeping its pin: the point is held from the
+        /// pinned entity as before. Not a pan (no <see cref="PanOccured"/>); the traffic follow moves the camera with it.</summary>
+        internal void PlaceAt(Orbital.Vector3 worldM)
+        {
+            _camWorldPos_m = IsPinnedToEntity && _entityPosDB != null ? worldM - _entityPosDB.AbsolutePosition : worldM;
         }
 
         /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
@@ -724,6 +764,7 @@ namespace Pulsar4X.Client
         /// </summary>
         public void WorldOffset_m(double xOffset, double yOffset)
         {
+            ManualPans++;
             var (dx, dy) = ScreenToPlane(xOffset, yOffset);
             _camWorldPos_m.X += dx * UniversalConstants.Units.MetersPerAu / ZoomLevel;
             _camWorldPos_m.Y += dy * UniversalConstants.Units.MetersPerAu / ZoomLevel;

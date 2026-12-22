@@ -14,6 +14,7 @@ using Pulsar4X.Logistics;
 using Pulsar4X.Names;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 
@@ -96,6 +97,8 @@ public class PassengerQuartersStartTests
         colony.AddComponent(infra, 10);
         ship.GetDataBlob<PositionDB>().SetParent(luna);
         ship.GetDataBlob<PositionDB>().RelativePosition = new Vector3(luna.GetDataBlob<MassVolumeDB>().RadiusInM + 100_000, 0, 0);
+        // On a Luna orbit too: SurfaceLaunch.LegOf reads an orbiting ship's height from its OrbitDB, which still circled Earth.
+        ship.SetDataBlob(OrbitDB.FromPosition(luna, ship, ship.StarSysDateTime));
         Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(0), "no shuttle way down without a Spaceport");
         string blocked = SurfaceLaunch.BlockedReason(ship, colony, _faction.Id)!;
         Assert.That(DropPods.TransferRejection(ship, colony, new ICargoable[] { people }, blocked, _faction.Id), Is.Null, "drop pods take the colonists");

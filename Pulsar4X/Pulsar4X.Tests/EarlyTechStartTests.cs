@@ -255,7 +255,7 @@ public class EarlyTechStartTests
     }
 
     [Test]
-    public void NewGameWithEarlyMod_HasTheCompanyAndThreeEarlyBlocs_AllOnEarth()
+    public void NewGameWithEarlyMod_HasTheCompanyAndThreeEarlyBlocsOnEarth_AndLunaConcordOnLuna()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
 
@@ -263,15 +263,19 @@ public class EarlyTechStartTests
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .ToList();
 
-        // Multi-faction phase 0: the early company plus the three early bloc variants, no modern leftovers.
-        Assert.That(colonies, Has.Count.EqualTo(4));
+        // Multi-faction phase 0: the early company plus the three early bloc variants on Earth, no modern leftovers.
+        // Luna Concord returned to Early Tech in c5c0a5d9c, on Luna.
+        Assert.That(colonies, Has.Count.EqualTo(5));
         Assert.That(colonies.Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName),
-            Is.All.EqualTo("Earth"));
+            Is.EquivalentTo(new[] { "Earth", "Earth", "Earth", "Earth", "Luna" }));
+        Assert.That(colonies.Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Luna")
+            .GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Luna Concord"));
         var colony = colonies.Single(c => c.FactionOwnerID == faction.Id);
         Assert.That(colony.GetDataBlob<NameDB>().GetName(faction.Id), Does.Contain("Earth"));
 
         var blocNames = game.Factions.Values.Where(f => f.Id != faction.Id
-                && colonies.Any(c => c.FactionOwnerID == f.Id))
+                && colonies.Any(c => c.FactionOwnerID == f.Id
+                    && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth"))
             .Select(f => f.GetDataBlob<NameDB>().DefaultName);
         Assert.That(blocNames, Is.EquivalentTo(new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" }));
     }
@@ -308,7 +312,8 @@ public class EarlyTechStartTests
 
         var info = faction.GetDataBlob<FactionInfoDB>();
         var tech = faction.GetDataBlob<FactionTechDB>();
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.FactionOwnerID == faction.Id);
         var cargo = ship.GetDataBlob<CargoStorageDB>();
         // Early Tech tutorial 1219: Starship I starts with no cargo hold; the tutorial has the player design one in. The crates
         // below are measured against that 1000 m³ Cargo Hold on its own.
@@ -362,7 +367,7 @@ public class EarlyTechStartTests
         var colonies = loaded.Systems
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .ToList();
-        Assert.That(colonies, Has.Count.EqualTo(4), "the company plus three early blocs");
+        Assert.That(colonies, Has.Count.EqualTo(5), "the company plus three early blocs, and Luna Concord");
     }
 
     [Test]
@@ -499,7 +504,9 @@ public class EarlyTechStartTests
         var info = faction.GetDataBlob<FactionInfoDB>();
 
         Assert.That(info.ShipDesigns.Keys, Is.EquivalentTo(new[] { "early-ship-design-starship", "early-ship-design-newton-tug" }));
-        var ships = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).ToList();
+        // Luna Concord's Lunar Prospector (c5c0a5d9c) is the other ship in the start; the player has one.
+        var ships = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Where(s => s.FactionOwnerID == faction.Id).ToList();
         Assert.That(ships, Has.Count.EqualTo(1));
 
         var ship = ships[0];
@@ -569,7 +576,7 @@ public class EarlyTechStartTests
     public void StartingShip_IsStarshipLike_AndHasTheDeltaVForEarthToMars()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == faction.Id);
         var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
@@ -587,7 +594,7 @@ public class EarlyTechStartTests
     public void NewtonianOnlyShip_IsOfferedNoWarpMove_AndCanHohmannWithinTheWell()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == faction.Id);
         var now = ship.StarSysDateTime;
         var system = game.Systems.Single(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>().Contains(ship));
         var earth = ship.GetSOIParentEntity();
@@ -761,10 +768,10 @@ public class EarlyTechStartTests
             "Earth HQ offers nobody leaving");
     }
 
-    // --- Prefab infrastructure: zero pressure at start, Luna after one research -------------
+    // --- Prefab infrastructure: zero pressure and Luna at start, 0 m/s² after one research ---
 
     [Test]
-    public void EarlyTech_PrefabInfrastructure_AllowsZeroPressure_WithEarthGravityFloor()
+    public void EarlyTech_PrefabInfrastructure_AllowsZeroPressure_WithLunaGravityFloor()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
@@ -780,9 +787,11 @@ public class EarlyTechStartTests
         var minPressure = designer.ComponentDesignProperties["Min Pressure"];
         var maxPressure = designer.ComponentDesignProperties["Max Pressure"];
         minGravity.SetMin();
+        maxGravity.SetMin();
         minPressure.SetMin();
 
-        Assert.That(minGravity.MinValue, Is.EqualTo(8.829).Within(1e-6), "level-0 gravity floor is 9.81 * 0.9");
+        Assert.That(minGravity.MinValue, Is.EqualTo(1.5).Within(1e-6), "level-0 gravity floor is 1.5 m/s², below Luna");
+        Assert.That(maxGravity.MinValue, Is.EqualTo(1.5).Within(1e-6), "the paired upper bound shares the floor");
         Assert.That(minPressure.MinValue, Is.EqualTo(0.0).Within(1e-6), "prefab pressure track opens at 0 atm from the start");
 
         minPressure.SetValueFromInput(0.0);
@@ -799,7 +808,40 @@ public class EarlyTechStartTests
     }
 
     [Test]
-    public void EarlyTech_OneLowGravityResearch_LetsPrefabInfrastructureColoniseLuna()
+    public void EarlyTech_PrefabInfrastructure_ColonisesLuna_WithNoLowGravityResearch()
+    {
+        var (game, faction) = StartGameLikeTheMenu(EarlyTech);
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var data = info.Data;
+        var techDb = faction.GetDataBlob<FactionTechDB>();
+
+        data.IncrementTechLevel("tech-life-sciences");
+        Assert.That(data.Techs["tech-infra-gravity-min-extension"].Level, Is.EqualTo(0));
+
+        var designer = new ComponentDesigner(data.ComponentTemplates["infrastructure"], data, techDb, "luna-prefab-l0");
+        var minGravity = designer.ComponentDesignProperties["Min Gravity"];
+        var maxGravity = designer.ComponentDesignProperties["Max Gravity"];
+        minGravity.SetValueFromInput(1.4);
+        Assert.That(minGravity.Value, Is.EqualTo(1.5).Within(1e-6), "a value under the level-0 floor is held at 1.5");
+        maxGravity.SetValueFromInput(1.8);
+        designer.ComponentDesignProperties["Min Pressure"].SetValueFromInput(0.0);
+        designer.ComponentDesignProperties["Max Pressure"].SetValueFromInput(0.2);
+
+        var design = designer.CreateDesign(faction);
+        var sol = game.Systems.Single(system => system.ID == "system-sol");
+        var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
+        double lunaGravity = luna.GetDataBlob<MassVolumeDB>().SurfaceGravity;
+        var gravity = design.GetAttribute<GravityToleranceAtb>();
+        Assert.That(gravity.SupportsBodyGravity(lunaGravity), Is.True, "Luna (1.625 m/s²) is in reach at level 0");
+        Assert.That(gravity.SupportsBodyGravity(0.3), Is.False, "microgravity still needs Low-Gravity Habitat Engineering");
+
+        var colony = ColonyFactory.CreateColony(faction, info.Species.First(), luna, 0);
+        colony.AddComponent(design);
+        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().GetPopulationSupportValue(luna), Is.GreaterThanOrEqualTo(200));
+    }
+
+    [Test]
+    public void EarlyTech_OneLowGravityResearch_OpensPrefabInfrastructureToZeroGravity()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
         var info = faction.GetDataBlob<FactionInfoDB>();
@@ -823,7 +865,7 @@ public class EarlyTechStartTests
         var minGravity = designer.ComponentDesignProperties["Min Gravity"];
         minGravity.SetMin();
         Assert.That(minGravity.MinValue, Is.EqualTo(0.0).Within(1e-6),
-            "Max(0, 9.81 * (1.0 - 0.1 - 1)) is exact 0 after one level");
+            "Max(0, 1.5 * (1 - 1)) is exact 0 after one level");
 
         minGravity.SetValueFromInput(1.4);
         designer.ComponentDesignProperties["Max Gravity"].SetValueFromInput(1.8);

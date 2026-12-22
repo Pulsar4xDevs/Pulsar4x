@@ -7,6 +7,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
+using Pulsar4X.Industry;
 using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
@@ -165,7 +166,9 @@ namespace Pulsar4X.Factions.Ai
                 ctx.Note("no seller", $"{goodId} for {colony.GetDefaultName()}: nobody in the system lists it ({days:0} days left)", colony.Id);
                 return;
             }
-            var freighter = ctx.Situation.Ships.FirstOrDefault(sh => IsIdleHauler(sh)) ?? switchable;
+            if (!LocalConstructionProcessor.TryResolve(ctx.Info, goodId, out var good))
+                return;
+            var freighter = ctx.Situation.Ships.FirstOrDefault(sh => IsIdleHauler(sh, good.CargoTypeID)) ?? switchable;
             if (freighter == null)
             {
                 ctx.Note("no freighter", $"{goodId} for {colony.GetDefaultName()}: no idle ship with a hold ({days:0} days left)", colony.Id);
@@ -176,9 +179,14 @@ namespace Pulsar4X.Factions.Ai
                 key: "feed:" + colony.Id + ":" + goodId + ":" + freighter.Id);
         }
 
-        internal static bool IsIdleHauler(Entity ship)
+        /// <summary>
+        /// A captained, unarmed, idle ship with a store for <paramref name="cargoTypeId"/>. A ship with only a fuel tank (a reaction-drive
+        /// belt miner) has storage but no room for food or water, so it is not a hauler.
+        /// </summary>
+        internal static bool IsIdleHauler(Entity ship, string cargoTypeId)
         {
-            if (!ship.HasDataBlob<CargoStorageDB>() || ship.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>())
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var storage) || !storage.TypeStores.ContainsKey(cargoTypeId)
+                || ship.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>())
                 return false;
             if (!ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info) || info.CommanderID < 0)
                 return false;

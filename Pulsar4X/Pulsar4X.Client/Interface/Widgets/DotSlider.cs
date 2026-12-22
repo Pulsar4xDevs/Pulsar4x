@@ -248,7 +248,7 @@ public static class DotSlider
             draw.AddRectFilled(gapTopLeft, gapBottomRight, ImGui.GetColorU32(GapFill), 2f);
             draw.AddRect(gapTopLeft, gapBottomRight, ImGui.GetColorU32(GapOutline), 2f);
             if (gapTooltip != null && !active && ImGui.IsMouseHoveringRect(gapTopLeft, gapBottomRight))
-                ImGui.SetTooltip(gapTooltip);
+                PlainText.Tooltip(gapTooltip);
         }
         draw.AddCircleFilled(new Vector2(dotX, trackY), radius,
             ImGui.GetColorU32(hovered || active ? HandleHover : Handle), 16);

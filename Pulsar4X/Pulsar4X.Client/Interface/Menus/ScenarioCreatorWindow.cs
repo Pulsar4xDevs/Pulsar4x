@@ -119,11 +119,11 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         if (!string.IsNullOrEmpty(_errorMessage))
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
-            ImGui.TextWrapped(_errorMessage);
+            PlainText.Wrapped(_errorMessage);
             ImGui.PopStyleColor();
         }
         if (!string.IsNullOrEmpty(_status))
-            ImGui.TextWrapped(_status);
+            PlainText.Wrapped(_status);
 
         if (_draft != null)
             DisplayDraft(_draft);
@@ -153,7 +153,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         ImGui.InputText("Author", ref _author, NAME_LENGTH);
         ImGui.InputTextMultiline("Description", ref _description, DESCRIPTION_LENGTH, new Vector2(0, 60));
         if (!string.IsNullOrEmpty(draft.FolderName))
-            ImGui.TextDisabled("Folder: " + draft.FolderName + "   Id: " + draft.Namespace);
+            PlainText.Disabled("Folder: " + draft.FolderName + "   Id: " + draft.Namespace);
 
         var baseScenario = _shippedScenarios.FirstOrDefault(s => s.Id == draft.BaseScenarioId);
         if (ImGui.BeginCombo("Base scenario", baseScenario?.Name ?? draft.BaseScenarioId))
@@ -259,7 +259,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     /// engine's process-wide event singletons the running game uses. A score only: it never disables Save.</summary>
     private void DisplayScore(ScenarioDraft draft)
     {
-        ImGui.TextDisabled(ScenarioScore.NotCapNote);
+        PlainText.Disabled(ScenarioScore.NotCapNote);
         var scenarios = _uiState.Scenarios;
         bool gameLoaded = _uiState.IsGameLoaded;
         double now = ImGui.GetTime();
@@ -282,25 +282,25 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         if (gameLoaded)
             ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(gameLoaded ? ScenarioScore.GameLoadedNote : ScenarioScore.ButtonTooltip);
+            PlainText.Tooltip(gameLoaded ? ScenarioScore.GameLoadedNote : ScenarioScore.ButtonTooltip);
 
         var score = _scorer.Score;
         bool computing = _scorer.IsComputing;
         if (gameLoaded)
-            ImGui.TextDisabled(ScenarioScore.GameLoadedNote);
+            PlainText.Disabled(ScenarioScore.GameLoadedNote);
         else if (computing)
-            ImGui.TextDisabled(score == null ? ScenarioScore.Scoring : ScenarioScore.Rescoring);
+            PlainText.Disabled(score == null ? ScenarioScore.Scoring : ScenarioScore.Rescoring);
 
         if (score == null)
         {
             if (!gameLoaded && !computing)
-                ImGui.TextDisabled(ScenarioScore.NotScoredYet);
+                PlainText.Disabled(ScenarioScore.NotScoredYet);
             return;
         }
         if (computing)
             ImGui.BeginDisabled();
         if (score.Valuation == null)
-            ImGui.TextWrapped(score.Error ?? ScenarioScore.Fallback);
+            PlainText.Wrapped(score.Error ?? ScenarioScore.Fallback);
         else
             LedgerWindow.DrawAssetsValuation(score.Valuation, "scenario-score");
         if (computing)
@@ -314,7 +314,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     {
         if (_designCatalog == null)
         {
-            ImGui.TextWrapped("The base scenario's designs could not be loaded" +
+            PlainText.Wrapped("The base scenario's designs could not be loaded" +
                 (string.IsNullOrEmpty(_designCatalogError) ? "" : " (" + _designCatalogError + ")") +
                 ", so they cannot be edited here. Designs already in this scenario are kept and checked when it is saved.");
             return true;
@@ -334,7 +334,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
             foreach (var problem in problems)
-                ImGui.TextWrapped(problem);
+                PlainText.Wrapped(problem);
             ImGui.PopStyleColor();
         }
         return problems.Count == 0;
@@ -370,7 +370,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             if (ImGui.InputText("Id", ref id, DESIGN_ID_LENGTH))
                 design.Id = id;
             if (catalog.ComponentDesignIds.Contains(design.Id))
-                ImGui.TextDisabled("Replaces the base design '" + design.Id + "'.");
+                PlainText.Disabled("Replaces the base design '" + design.Id + "'.");
             string name = design.Name;
             if (ImGui.InputText("Name", ref name, DESIGN_ID_LENGTH))
                 design.Name = name;
@@ -475,7 +475,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             if (ImGui.InputText("Id", ref id, DESIGN_ID_LENGTH))
                 ship.Id = id;
             if (catalog.ShipDesignIds.Contains(ship.Id))
-                ImGui.TextDisabled("Replaces the base design '" + ship.Id + "'.");
+                PlainText.Disabled("Replaces the base design '" + ship.Id + "'.");
             string name = ship.Name;
             if (ImGui.InputText("Name", ref name, DESIGN_ID_LENGTH))
                 ship.Name = name;
@@ -537,7 +537,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     {
         foreach (var (kind, known) in new[] { (StartingOwnerKind.Colony, catalog.Colonies), (StartingOwnerKind.Faction, catalog.Factions) })
         {
-            ImGui.Text(kind == StartingOwnerKind.Colony ? "Colonies" : "Factions");
+            ImGui.TextUnformatted(kind == StartingOwnerKind.Colony ? "Colonies" : "Factions");
             foreach (var ownerId in known.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
                 ImGui.PushID(kind + "-" + ownerId);
@@ -568,7 +568,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         foreach (var owner in stale)
         {
             ImGui.PushID("stale-" + owner.Kind + "-" + owner.Id);
-            ImGui.TextDisabled(owner.Kind + " '" + owner.Id + "' is not in the base scenario.");
+            PlainText.Disabled(owner.Kind + " '" + owner.Id + "' is not in the base scenario.");
             ImGui.SameLine();
             if (ImGui.SmallButton("Remove"))
                 designs.Owners.Remove(owner);
@@ -582,7 +582,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         var componentIds = ScenarioDesignEditor.ComponentDesignIds(designs, catalog).Union(owner.ComponentDesigns).ToList();
         var shipIds = ScenarioDesignEditor.ShipDesignIds(designs, catalog).Union(owner.ShipDesigns).ToList();
 
-        ImGui.Text("Component designs (" + owner.ComponentDesigns.Count + " known)");
+        ImGui.TextUnformatted("Component designs (" + owner.ComponentDesigns.Count + " known)");
         if (ImGui.BeginChild("component-ticks", new Vector2(0, 150f), ImGuiChildFlags.Borders))
         {
             foreach (var componentId in componentIds)
@@ -594,7 +594,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         }
         ImGui.EndChild();
 
-        ImGui.Text("Ship designs (" + owner.ShipDesigns.Count + " known)");
+        ImGui.TextUnformatted("Ship designs (" + owner.ShipDesigns.Count + " known)");
         if (ImGui.BeginChild("ship-ticks", new Vector2(0, 100f), ImGuiChildFlags.Borders))
         {
             foreach (var shipId in shipIds)
@@ -720,7 +720,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
             foreach (var problem in problems)
-                ImGui.TextWrapped(problem);
+                PlainText.Wrapped(problem);
             ImGui.PopStyleColor();
         }
         return problems.Count == 0;
@@ -736,7 +736,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             if (ImGui.BeginCombo("Portraits", race.PortraitPack))
                 ImGui.EndCombo();
             ImGui.EndDisabled();
-            ImGui.TextDisabled("No portrait packs were found in Resources/Portraits; the pack stays '" + race.PortraitPack + "'.");
+            PlainText.Disabled("No portrait packs were found in Resources/Portraits; the pack stays '" + race.PortraitPack + "'.");
             return;
         }
 
@@ -755,9 +755,9 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             ImGui.EndCombo();
         }
         if (!known)
-            ImGui.TextDisabled("This pack is not installed, so the game would show " + shown!.Name + " faces. Pick a pack to save.");
+            PlainText.Disabled("This pack is not installed, so the game would show " + shown!.Name + " faces. Pick a pack to save.");
         else if (!string.IsNullOrEmpty(shown!.Author) || !string.IsNullOrEmpty(shown.License))
-            ImGui.TextDisabled("By " + (string.IsNullOrEmpty(shown.Author) ? "unknown" : shown.Author)
+            PlainText.Disabled("By " + (string.IsNullOrEmpty(shown.Author) ? "unknown" : shown.Author)
                 + (string.IsNullOrEmpty(shown.License) ? "" : "   Licence: " + shown.License));
 
         var renderer = PortraitRenderer.For(_uiState);
@@ -809,7 +809,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             changed = true;
         }
         ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
-        ImGui.Text(label);
+        ImGui.TextUnformatted(label);
 
         if (changed)
             RaceDraftRules.Normalize(ref min, ref ideal, ref max, edge, lower, upper);

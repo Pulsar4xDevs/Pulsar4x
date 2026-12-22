@@ -42,6 +42,8 @@ public enum TutorialFocus
 /// next), alternatives split by <c>|</c> (buttons that lead to the same place). <c>{planet}</c>, <c>{moon}</c>, <c>{colony}</c>
 /// and <c>{ship}</c> in it become entity ids, <c>{line}</c>, <c>{facility-line}</c>, <c>{prefab-line}</c> and <c>{yard-line}</c>
 /// production line ids and <c>{item}</c>, <c>{facility}</c> and <c>{prefab}</c> design ids (see <see cref="TutorialDirector.TargetsFor"/>).</para>
+/// <para><see cref="CaptainedBody"/>, when set, is posted instead of <see cref="Body"/> while the tutorial ship already has a
+/// captain (the Warp Tech Start's), so a body written for a captain ashore is not said of a ship with one aboard.</para>
 /// </summary>
 public sealed record TutorialStep(
     string Id,
@@ -51,12 +53,14 @@ public sealed record TutorialStep(
     TutorialFocus Focus,
     TutorialTrigger Trigger,
     string? ActionHint = null,
-    string? Targets = null);
+    string? Targets = null,
+    string? CaptainedBody = null);
 
 /// <summary>
 /// The first-steps tutorial: a short run of officer messages, one at a time. Each step finishes on its Next button
 /// (<see cref="Advance"/>) or on its trigger (the engine checks its own triggers in <see cref="Check"/>; the client reports
-/// the others). A step whose engine trigger is already met is passed over without a message. Skip stops it for good.
+/// the others). A step whose engine trigger is already met is passed over without a message, except the design step, which
+/// is passed over only when the build step after it is too; met already, it waits for Next. Skip stops it for good.
 /// </summary>
 public static class TutorialDirector
 {
@@ -81,7 +85,7 @@ public static class TutorialDirector
 
     /// <summary>
     /// The template the colony-design step has the player design from: the Prefab Warehouse. Its research cost is 0, so a
-    /// new design is buildable at once (unlike Prefab Infrastructure for Luna, which needs Low-Gravity Habitat Engineering).
+    /// new design is buildable at once.
     /// </summary>
     public const string TutorialPrefabTemplateId = "warehouse-facility";
 
@@ -188,7 +192,8 @@ public static class TutorialDirector
             "Look over the Buy and Sell handles, then press Next.",
             OpenColony + " > colony-tab:Warehouse > warehouse-slider:iron > warehouse-slider:{item}"),
         // Early Tech 1219: Starship I starts with her captain ashore, so the Colony Head walks the player through the survey
-        // and seating the captain; the captain takes over from there.
+        // and seating the captain; the captain takes over from there. Playtest 1223: in a start whose ship has a captain already
+        // (Warp Tech), the Colony Head passes on the captain's word instead (CaptainedBody).
         new TutorialStep("ship", CommsSpeakerRole.Administrator,
             "Our ship",
             "This is the {ship}: crewed and fuelled, but her captain is still ashore. With nobody in the chair, nobody aboard "
@@ -196,7 +201,10 @@ public static class TutorialDirector
             + "Select her to see her status card; the Fleet window gives her orders.",
             TutorialFocus.TutorialShip, TutorialTrigger.FocusSelected,
             "Click the {ship} under Fleets in the list on the right, or on the map.",
-            "selector-section:Fleets > selector-ship:{ship}"),
+            "selector-section:Fleets > selector-ship:{ship}",
+            CaptainedBody: "This is the {ship}: crewed and fuelled, and her captain is already aboard and sends word: "
+            + "\"Give me an order and I will plan the trip, the fuel and the work.\" You can still plot each move yourself. "
+            + "Select her to see her status card; the Fleet window gives her orders."),
         new TutorialStep("survey", CommsSpeakerRole.Administrator,
             "Survey {moon}",
             "Nobody has surveyed {moon} properly yet, and the {ship}'s geo surveyor can. Plot it: "
@@ -348,7 +356,12 @@ public static class TutorialDirector
         }
 
         db.TutorialStepIndex++;
-        while (db.TutorialStepIndex < Steps.Count && AlreadyDone(faction, Steps[db.TutorialStepIndex]))
+        // The design step is passed over only with the build step after it (a ship that carries already exists): the build
+        // step speaks of "that design", so it must not be the captain's first word. A cargo design saved early does not pass it.
+        while (db.TutorialStepIndex < Steps.Count
+               && (Steps[db.TutorialStepIndex].Trigger == TutorialTrigger.CargoDesignSaved
+                   ? OwnShips(faction).Any(ShipCarriesCargo)
+                   : AlreadyDone(faction, Steps[db.TutorialStepIndex])))
             db.TutorialStepIndex++;
         if (db.TutorialStepIndex >= Steps.Count)
         {
@@ -383,7 +396,7 @@ public static class TutorialDirector
     /// </summary>
     public static bool Check(Entity faction, DateTime now)
     {
-        if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step)
+        if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step || db.TutorialStepMetWhenPosted)
             return false;
         bool done = step.Trigger == TutorialTrigger.TimeAdvanced ? now > db.TutorialStepPostedOn : AlreadyDone(faction, step);
         return done && Advance(faction, step.Id, now) == null;
@@ -574,6 +587,9 @@ public static class TutorialDirector
     {
         var step = Steps[db.TutorialStepIndex];
         db.TutorialStepPostedOn = now;
+        // Met already (a cargo design saved before the design step): the step waits for Next instead of finishing at once.
+        db.TutorialStepMetWhenPosted = AlreadyDone(faction, step);
+        string? actionHint = db.TutorialStepMetWhenPosted ? "We have that already. Press Next." : step.ActionHint;
 
         Entity? colony = HomeColony(faction);
         Entity? ship = TutorialShip(faction);
@@ -586,10 +602,11 @@ public static class TutorialDirector
         };
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
 
+        string body = step.CaptainedBody != null && ship != null && HasCaptain(ship) ? step.CaptainedBody : step.Body;
         FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction),
-            Fill(step.Body, faction), now, about, focus,
+            Fill(body, faction), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
-            actionHint: step.ActionHint == null ? null : Fill(step.ActionHint, faction));
+            actionHint: actionHint == null ? null : Fill(actionHint, faction));
     }
 
     /// <summary>The running step's <see cref="TutorialStep.Targets"/> with its entity ids filled in, or null when it has none.</summary>

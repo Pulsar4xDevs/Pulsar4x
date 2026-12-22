@@ -55,7 +55,7 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
         }
         if (_map == null || _map.Reason.Length > 0 || _map.Bodies.Count == 0)
         {
-            ImGui.TextDisabled(_map?.Reason is { Length: > 0 } reason ? reason : "No delta-v map for this system.");
+            PlainText.Disabled(_map?.Reason is { Length: > 0 } reason ? reason : "No delta-v map for this system.");
             return;
         }
         ImGui.TextDisabled("km/s. Transfer leaves the low orbit it hangs from; capture brakes into the body's low orbit; then landing.");
@@ -151,7 +151,7 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
             draw.AddText(mid + new Vector2(8, 2), Aero, "AB");
         }
         if (ImGui.IsMouseHoveringRect(Vector2.Min(a, b) - new Vector2(0, 8), Vector2.Max(a, b) + new Vector2(0, 8)))
-            ImGui.SetTooltip($"{what}: {dv_mps:N0} m/s" + (aerobrake ? (what == "landing" ? " (aerobraking: the deorbit burn only)" : " (aerocapture possible)") : ""));
+            PlainText.Tooltip($"{what}: {dv_mps:N0} m/s" + (aerobrake ? (what == "landing" ? " (aerobraking: the deorbit burn only)" : " (aerocapture possible)") : ""));
     }
 
     static void NodeAt(ImDrawListPtr draw, Vector2 at, uint colour, string label, string tooltip)
@@ -161,7 +161,7 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
         if (label.Length > 0)
             draw.AddText(at + new Vector2(-10, 8), Label, label);
         if (tooltip.Length > 0 && ImGui.IsMouseHoveringRect(at - new Vector2(Node + 2, Node + 2), at + new Vector2(Node + 2, Node + 2)))
-            ImGui.SetTooltip(tooltip);
+            PlainText.Tooltip(tooltip);
     }
 
     /// <summary>A steady line colour for a body, from its id.</summary>

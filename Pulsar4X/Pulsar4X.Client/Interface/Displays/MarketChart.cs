@@ -309,7 +309,7 @@ namespace Pulsar4X.Client
                     ImGui.TextUnformatted("No trade");
                 }
                 if (bucket.HasQuote)
-                    ImGui.TextDisabled("Bid " + Money(bucket.Bid) + "   Ask " + Money(bucket.Ask));
+                    PlainText.Disabled("Bid " + Money(bucket.Bid) + "   Ask " + Money(bucket.Ask));
                 if (bucket.QuoteMid)
                     ImGui.TextUnformatted("quote mid");
             }
@@ -326,7 +326,7 @@ namespace Pulsar4X.Client
                     string shown = indexScale
                         ? value.ToString("0.0", CultureInfo.InvariantCulture)
                         : Money(value);
-                    ImGui.TextColored(series.Color, series.Name + "  " + shown);
+                    PlainText.Colored(series.Color, series.Name + "  " + shown);
                     if (series.QuoteMid != null && index < series.QuoteMid.Count && series.QuoteMid[index])
                         quoteMid = true;
                 }

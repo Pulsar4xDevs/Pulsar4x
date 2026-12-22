@@ -118,7 +118,9 @@ public class LunaConcordTests
         // Fissile fuel is the seeded reactor's runway (energy phase 2). Since warehouse E2 a row with nothing to buy or
         // sell posts no listing, so the phase 7a/7b gap rows (held at 180 days of the gap, full at the start) keep
         // their priced rows but take no slot until stock dips and they bid.
-        Assert.That(book!.Listings.Keys, Is.EquivalentTo(new[] { "iron", "titanium", "silicon", "methalox", "fissile-fuels" }));
+        // Since 2026-12-22 Luna starts with more food and water than it holds back (180 days of food, 720 of water for its people), so
+        // it lists the surplus of both.
+        Assert.That(book!.Listings.Keys, Is.EquivalentTo(new[] { "iron", "titanium", "silicon", "methalox", "fissile-fuels", "food", "water" }));
         var policy = colony.GetDataBlob<ColonyMarketPolicyDB>();
         foreach (var gap in new[] { "food", "water", "consumer-goods", "medical-supplies", "luxury-goods" })
             Assert.That(policy.Rows[gap].Bid, Is.GreaterThan(0m), gap);

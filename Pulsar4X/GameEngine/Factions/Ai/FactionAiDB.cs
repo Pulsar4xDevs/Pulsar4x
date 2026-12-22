@@ -35,6 +35,13 @@ namespace Pulsar4X.Factions.Ai
         public Dictionary<string, long?> RaisedMarketMin = new();
         /// <summary>Make targets (industry minimums) the brain raised, with the value before.</summary>
         public Dictionary<string, long?> RaisedMake = new();
+        /// <summary>
+        /// Market policy rows the brain set a bid on for this building, with the row before (null when there was none), so the bid
+        /// is withdrawn with the market minimum.
+        /// </summary>
+        public Dictionary<string, Pulsar4X.Logistics.MarketPolicyRow?> RaisedBid = new();
+        /// <summary>Queued or given up: what is still raised is put back, over more than one pass when the command budget runs out.</summary>
+        public bool Releasing;
 
         public FactionAiBuildIntent Copy() => new()
         {
@@ -43,6 +50,8 @@ namespace Pulsar4X.Factions.Ai
             Since = Since,
             RaisedMarketMin = new Dictionary<string, long?>(RaisedMarketMin),
             RaisedMake = new Dictionary<string, long?>(RaisedMake),
+            RaisedBid = RaisedBid.ToDictionary(kv => kv.Key, kv => kv.Value?.Copy()),
+            Releasing = Releasing,
         };
     }
 

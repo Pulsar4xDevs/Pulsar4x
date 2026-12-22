@@ -313,6 +313,7 @@ namespace Pulsar4X.Colonies
                     faction.FactionOwnerID = faction.Id;
                     faction.GetDataBlob<FactionInfoDB>().AutoHires = true;
                     faction.GetDataBlob<FactionInfoDB>().NpcEconomy = colony.NpcEconomy;
+                    faction.GetDataBlob<FactionInfoDB>().TaxPerPersonPerMonth = colony.TaxPerPersonPerMonth;
                     if (Pulsar4X.Factions.Ai.FactionAi.ParseProfile(colony.AiProfile) is { } aiProfile)
                         Pulsar4X.Factions.Ai.FactionAi.Attach(game, faction, aiProfile);
                     created[colony.OwnerFaction] = faction;

@@ -375,6 +375,13 @@ public sealed record CargoShuttleView(
 {
     /// <summary>Shuttlebay rework 1219: true when the transfer moves only fuel (visiting shuttles hover at a fuel tank, not a cargo hatch).</summary>
     public bool Fuel { get; init; }
+
+    /// <summary>
+    /// Refuel animation 1222: true when a fuel-only transfer runs beside other cargo with the same partner (a fuel top-off while
+    /// loading or unloading): some shuttles refuel at the fuel tanks' nodes, the rest go to the cargo hatches. The two together are
+    /// one view (their masses summed); <see cref="Fuel"/> is then false.
+    /// </summary>
+    public bool FuelAlongside { get; init; }
 }
 
 /// <summary>
@@ -905,6 +912,13 @@ public sealed record ColonyPowerView(
     /// <summary>Highest power the batteries take in, kW (before the charge loss). 0 with no storage.</summary>
     public double MaxCharge_kW { get; init; }
 
+    /// <summary>Average power the batteries took in over the last daily pass, kW (before the charge loss). With solar farms
+    /// a pass can both charge (by day) and discharge (by night); <see cref="Battery_kW"/> is the net of the two.</summary>
+    public double BatteryCharge_kW { get; init; }
+
+    /// <summary>Average power the batteries gave out over the last daily pass, kW.</summary>
+    public double BatteryDischarge_kW { get; init; }
+
     /// <summary>Highest power the batteries give out, kW. 0 with no storage.</summary>
     public double MaxDischarge_kW { get; init; }
 
@@ -976,9 +990,12 @@ public sealed record ColonyPowerConsumerRow(string DesignId, string Name, string
     double Nameplate_kW = 0);
 
 /// <summary>One generation or storage line. Kind is "Fuel", "Solar" or "Battery".</summary>
+/// <summary>One generation or storage line of a colony grid. Output_kW is what it gives now (a solar farm: its average over
+/// the coming day), Nameplate_kW its full output (a solar farm: with the sun up). Status, solar farms only: day or night at
+/// the colony and when that changes, e.g. "Day, sets in 5.2 h" or "Night (occluded), dawn in 9.4 d".</summary>
 public sealed record ColonyPowerPlantRow(
     string DesignId, string Name, string Kind, int Count, double Output_kW, double Nameplate_kW,
-    string? FuelName, double FuelAtFull_kgPerDay, double Store_kJ, string? Note);
+    string? FuelName, double FuelAtFull_kgPerDay, double Store_kJ, string? Note, string? Status = null);
 
 /// <summary>Demand in one priority tier, and the share of it the grid supplies (0..1).</summary>
 /// <summary>

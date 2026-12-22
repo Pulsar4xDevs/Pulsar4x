@@ -467,7 +467,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             ImGui.Spacing();
 
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.8f, 0.8f, 0.9f, 1.0f));
-            ImGui.TextWrapped(description);
+            PlainText.Wrapped(description);
             ImGui.PopStyleColor();
         }
     }
@@ -525,7 +525,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             if(!string.IsNullOrEmpty(designProp.Description))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.7f, 0.7f, 0.8f, 1.0f));
-                ImGui.TextWrapped(designProp.Description);
+                PlainText.Wrapped(designProp.Description);
                 ImGui.PopStyleColor();
             }
 
@@ -722,7 +722,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             ImGui.Spacing();
 
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.8f, 0.8f, 0.9f, 1.0f));
-            ImGui.TextWrapped(design.Description);
+            PlainText.Wrapped(design.Description);
             ImGui.PopStyleColor();
         }
     }

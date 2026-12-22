@@ -650,19 +650,24 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void GeoSurvey_EmptyChair_NotAtBody_IsRejected()
+        public void GeoSurvey_EmptyChair_NotAtBody_PlotsTheTripThenTheSurvey()
         {
+            // Since 0afcb47c6 an empty-chair ship away from the body plots the move there, then the survey,
+            // as a captain's survey goal would (CommandTranslator.PlotGeoSurvey). Still no goal without a captain.
             var scene = BuildMarsSurveyFleet();
             var translator = new CommandTranslator(Game);
             scene.SurveyorA.GetDataBlob<ShipInfoDB>().CommanderID = -1;
             scene.Mars.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
             _sys.ShowNeutralEntityToFaction(scene.Faction.Id, scene.Mars.Id);
 
-            var blocked = translator.Translate(scene.Faction, scene.SurveyorA,
+            var plotted = translator.Translate(scene.Faction, scene.SurveyorA,
                 new GeoSurveyCommand(scene.SurveyorA.Id, scene.Mars.Id));
-            Assert.IsFalse(blocked.Accepted);
-            Assert.That(blocked.RejectionReason, Does.Contain("not at").IgnoreCase);
+            Assert.IsTrue(plotted.Accepted, plotted.RejectionReason);
             Assert.IsFalse(scene.SurveyorA.HasDataBlob<GoalsDB>());
+            var queued = scene.SurveyorA.GetDataBlob<ActionQueueDB>().ActionList;
+            Assert.That(queued.Count, Is.GreaterThan(1), "the trip comes before the survey");
+            Assert.That(queued[0], Is.Not.InstanceOf<GeoSurveyOrder>());
+            Assert.That(queued[^1], Is.InstanceOf<GeoSurveyOrder>());
         }
 
         [Test]

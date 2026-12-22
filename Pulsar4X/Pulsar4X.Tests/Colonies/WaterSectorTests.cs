@@ -239,6 +239,7 @@ public class WaterSectorTests
     [Test]
     public void AFluidTank_HoldsOneFluidAtATime()
     {
+        Start(WarpTechStart); // a material takes its cargoable id from the game on this thread
         var store = new TypeStore(200) { TankSizes = new() { 100, 100 } };
         var waste = new ProcessedMaterial { UniqueID = "test-waste", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
         var oil = new ProcessedMaterial { UniqueID = "test-oil", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
@@ -258,6 +259,7 @@ public class WaterSectorTests
     [Test]
     public void FluidTanksOfDifferentSizes_EachHoldOneFluid()
     {
+        Start(WarpTechStart); // a material takes its cargoable id from the game on this thread
         var store = new TypeStore(700) { TankSizes = new() { 600, 100 } };
         var waste = new ProcessedMaterial { UniqueID = "test-waste", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
         var oxygen = new ProcessedMaterial { UniqueID = "test-oxygen", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };

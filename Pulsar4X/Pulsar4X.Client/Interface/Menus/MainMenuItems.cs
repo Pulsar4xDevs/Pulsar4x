@@ -156,7 +156,7 @@ namespace Pulsar4X.Client
                     if (!string.IsNullOrEmpty(_quickstartError))
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
-                        ImGui.TextWrapped(_quickstartError);
+                        PlainText.Wrapped(_quickstartError);
                         ImGui.PopStyleColor();
                     }
             

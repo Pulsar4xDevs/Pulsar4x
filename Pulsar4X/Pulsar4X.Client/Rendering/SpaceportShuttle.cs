@@ -40,8 +40,16 @@ namespace Pulsar4X.Client.Rendering
             _ => (0.94f, 0.94f, 0.91f),
         };
 
-        /// <summary>A Spaceport shuttle's length, m: a little longer than a small bay's orbital shuttle.</summary>
-        public const double LengthM = 8;
+        /// <summary>
+        /// A Spaceport shuttle's length, m. Spaceport ferries 1223: 14 m (was 8 m, 1.75x), a heavy surface-to-orbit cargo and tanker
+        /// ferry that reads as substantial beside a ship, still well short of a Starship's hull. Ship-bay shuttles keep their own
+        /// sizes (<see cref="CargoShuttle.LengthOf"/>).
+        /// </summary>
+        public const double LengthM = 14;
+
+        /// <summary>How far the ferry's flat belly lies below its middle, in its lengths (the body's bottom in <see cref="Model"/>):
+        /// where its refuelling hose leaves it (<see cref="RefuelHose.PortOf"/>).</summary>
+        public const double BellyShare = 0.08;
 
         /// <summary>The model drawn for <paramref name="variant"/>.</summary>
         public static Mesh3D ModelFor(ShuttleVariant variant) => variant == ShuttleVariant.Spaceport ? Model : CargoShuttle.Model;

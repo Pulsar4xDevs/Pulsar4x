@@ -20,7 +20,9 @@ namespace Pulsar4X.Client.Rendering
     /// <para>
     /// Where: out of the bay through the door on the side facing the other end, out to it, a short stop there (landed out of sight
     /// at a colony), back to the door and into the bay (<see cref="Pose"/>). Outbound shuttles fly a little above the bay's middle,
-    /// returning ones a little below, so they pass.
+    /// returning ones a little below, so they pass. Over and under 1223: a leg that would pass through the ship's own hull (the other
+    /// end on the far side from the door or docking point) climbs over the hull on the way out and drops under it on the way back
+    /// (<see cref="Leg"/>).
     /// </para>
     /// </summary>
     public static class CargoShuttle
@@ -107,14 +109,15 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>
-        /// Round trips each of <paramref name="shuttles"/> flies to move <paramref name="totalKg"/> at <paramref name="rateKgS"/>:
-        /// the transfer's time over <see cref="RoundTripS"/> (rounded), at least 1, at most <see cref="MaxTripsPerShuttle"/>.
+        /// Round trips each shuttle flies to move <paramref name="totalKg"/> at <paramref name="rateKgS"/>: the transfer's time over
+        /// <paramref name="roundTripS"/> (rounded; <see cref="RoundTripS"/> for a ship's own, <see cref="VisitorRoundTripS"/> for a
+        /// Spaceport's), at least 1, at most <see cref="MaxTripsPerShuttle"/>.
         /// </summary>
-        public static int TripsPerShuttle(double totalKg, double rateKgS)
+        public static int TripsPerShuttle(double totalKg, double rateKgS, double roundTripS = RoundTripS)
         {
             if (!(totalKg > 0) || !(rateKgS > 0))
                 return 1;
-            double trips = Math.Round(totalKg / rateKgS / RoundTripS);
+            double trips = Math.Round(totalKg / rateKgS / roundTripS);
             return (int)Math.Clamp(trips, 1, MaxTripsPerShuttle);
         }
 
@@ -166,15 +169,26 @@ namespace Pulsar4X.Client.Rendering
         // Shares of a round trip: out through the door, out to the other end, stopped there, back to the door, into the bay.
         const double DoorOut = 0.08, Arrive = 0.42, Leave = 0.58, DoorBack = 0.92;
 
+        /// <summary>The share of a visiting Spaceport shuttle's round trip (<see cref="VisitorPose"/>) at which it arrives at the
+        /// ship: before it, it is on its way up from the planet (<see cref="SpaceportFerryFlight"/>).</summary>
+        public const double VisitorArriveShare = Arrive;
+
+        /// <summary>Stitched shuttle flight 1223: the share of a visiting Spaceport shuttle's round trip at which it leaves the ship
+        /// for the planet again.</summary>
+        public const double VisitorLeaveShare = Leave;
+
         /// <summary>
         /// A shuttle's place and heading (unit) at <paramref name="phase"/> of a round trip from the bay's middle
         /// (<paramref name="bay"/>) out through the door at (bay X, <paramref name="side"/> x door, bay Z) to
         /// <paramref name="target"/> and back, all in the ship's frame, its lane <paramref name="laneM"/> above (out) or below (back)
         /// the bay's middle once outside. <paramref name="visible"/> is false while it stops at a target it lands on
-        /// (<paramref name="landsAtTarget"/>).
+        /// (<paramref name="landsAtTarget"/>). Over and under 1223: with the ship's <paramref name="hull"/>, a leg that would pass
+        /// through it goes over it on the way out and under it on the way back (<see cref="Leg"/>, sized for a shuttle
+        /// <paramref name="shuttleLengthM"/> long).
         /// </summary>
         public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Heading, bool Visible) Pose(double phase,
-            (double X, double Y, double Z) bay, double doorY, int side, (double X, double Y, double Z) target, double laneM, bool landsAtTarget)
+            (double X, double Y, double Z) bay, double doorY, int side, (double X, double Y, double Z) target, double laneM, bool landsAtTarget,
+            HullEnvelope? hull = null, double shuttleLengthM = 0)
         {
             var inside = bay;
             var doorOut = (bay.X, side * doorY, bay.Z + laneM);
@@ -191,7 +205,9 @@ namespace Pulsar4X.Client.Rendering
             if (phase < Arrive)
             {
                 double t = (phase - DoorOut) / (Arrive - DoorOut);
-                return (Lerp(doorOut, tOut, Smooth(t)), Turn(outward, cruiseOut, t), true);
+                var (at, tangent, routed) = Leg(doorOut, tOut, Smooth(t), hull, true, shuttleLengthM);
+                var heading = Turn(outward, cruiseOut, t);
+                return (at, routed ? Pitched(heading, tangent) : heading, true);
             }
             if (phase < Leave)
             {
@@ -203,7 +219,9 @@ namespace Pulsar4X.Client.Rendering
             if (phase < DoorBack)
             {
                 double t = (phase - Leave) / (DoorBack - Leave);
-                return (Lerp(tBack, doorBack, Smooth(t)), Turn(cruiseBack, inward, Math.Max(0, (t - 0.85) / 0.15)), true);
+                var (at, tangent, routed) = Leg(tBack, doorBack, Smooth(t), hull, false, shuttleLengthM);
+                var heading = Turn(cruiseBack, inward, Math.Max(0, (t - 0.85) / 0.15));
+                return (at, routed ? Pitched(heading, tangent) : heading, true);
             }
             return (Lerp(doorBack, inside, Smooth((phase - DoorBack) / (1 - DoorBack))), inward, true);
         }
@@ -213,10 +231,13 @@ namespace Pulsar4X.Client.Rendering
         /// of them, each flying <paramref name="trips"/> round trips, from <paramref name="bay"/> to <paramref name="target"/> (ship
         /// frame). Each goes out of the door on the target's side; with the target straight fore or aft (within the doors), they take
         /// turns, port first. With <paramref name="refuel"/>, they bring fuel to a partner ship's refuelling node: each turns belly to
-        /// its hull as it stops at the hold there and runs its hose to the node (<see cref="RefuelHose.AddHeld"/>). Returns how many were added.
+        /// its hull as it stops at the hold there and runs its hose to the node (<see cref="RefuelHose.AddHeld"/>). With the ship's
+        /// <paramref name="hull"/>, a shuttle whose door is on the far side from the target flies over the hull and back under it
+        /// (<see cref="Pose"/>). Returns how many were added.
         /// </summary>
         public static int AddFleet(ModelMeshBuilder b, ShuttleBay bay, double progress, int count, int trips,
-            (double X, double Y, double Z) target, bool landsAtTarget, RefuelHose.Hold? refuel = null)
+            (double X, double Y, double Z) target, bool landsAtTarget, RefuelHose.Hold? refuel = null, List<PlacedShuttle>? placed = null,
+            HullEnvelope? hull = null)
         {
             double length = LengthOf(bay);
             int added = 0;
@@ -229,12 +250,13 @@ namespace Pulsar4X.Client.Rendering
                 int side = rowSide != 0 ? rowSide
                     : Math.Abs(target.Y - bay.Y) > bay.DoorY ? Math.Sign(target.Y - bay.Y) : (i % 2 == 0 ? 1 : -1);
                 double laneM = bay.ShuttleCount > 0 ? 0.15 * length : 0.35 * length;
-                var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget);
+                var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget, hull, length);
                 if (!visible)
                     continue;
+                placed?.Add(new PlacedShuttle(i, at, phase));
                 if (refuel is { } hold)
                 {
-                    var arriving = Pose(Arrive - 1e-6, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget).Heading;
+                    var arriving = Pose(Arrive - 1e-6, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget, hull, length).Heading;
                     RefuelHose.AddHeld(b, Model, length, phase, Arrive, Leave, at, heading, arriving, hold);
                 }
                 else
@@ -243,6 +265,10 @@ namespace Pulsar4X.Client.Rendering
             }
             return added;
         }
+
+        /// <summary>A shuttle added by <see cref="AddFleet"/> or <see cref="AddVisitors"/>: its number, where (the ship's frame, metres)
+        /// and its round trip's share flown (for the camera follow, <see cref="TrafficFollowController"/>).</summary>
+        public readonly record struct PlacedShuttle(int Index, (double X, double Y, double Z) At, double Phase);
 
         /// <summary>
         /// Where a shuttle from <paramref name="bay"/> stops for a partner (<paramref name="offsetX"/>, <paramref name="offsetY"/>) away
@@ -344,10 +370,27 @@ namespace Pulsar4X.Client.Rendering
         public const double VisitorLengthM = SpaceportShuttle.LengthM;
 
         /// <summary>
-        /// Shuttles a colony's Spaceport flies up to a ship for its share of a transfer (kg/s, <paramref name="partnerRateKgS"/>): by
-        /// the rate, one per <see cref="RatePerShuttleKgS"/>, 1 to <see cref="MaxShuttles"/>; 0 with no rate.
+        /// Spaceport ferries 1223: a colony Spaceport's transfer rate one ferry stands for, kg/s (a ship's own shuttle stands for
+        /// <see cref="RatePerShuttleKgS"/>). With <see cref="VisitorRoundTripS"/>, a ferry lifts 18 t a trip
+        /// (2.5 kg/s x 7200 s); before, 0.5 kg/s x 3600 s was 1.8 t a trip, and the default 10 kg/s Spaceport flew 8 ferries of 4.5 t
+        /// each an hour where it now flies 4 of 18 t every two hours. The transfer rate itself (the game's) is unchanged.
         /// </summary>
-        public static int VisitorCount(double partnerRateKgS) => Count(partnerRateKgS, MaxShuttles * BayM3PerShuttle);
+        public const double VisitorRatePerShuttleKgS = 2.5;
+
+        /// <summary>Spaceport ferries 1223: the round trip a Spaceport ferry aims for, seconds of game time (the ground to orbit and
+        /// back, longer than a ship's own shuttle's <see cref="RoundTripS"/>).</summary>
+        public const double VisitorRoundTripS = 2 * RoundTripS;
+
+        /// <summary>
+        /// Shuttles a colony's Spaceport flies up to a ship for its share of a transfer (kg/s, <paramref name="partnerRateKgS"/>): by
+        /// the rate, one per <see cref="VisitorRatePerShuttleKgS"/>, 1 to <see cref="MaxShuttles"/>; 0 with no rate.
+        /// </summary>
+        public static int VisitorCount(double partnerRateKgS)
+        {
+            if (!(partnerRateKgS > 0))
+                return 0;
+            return Math.Clamp((int)Math.Ceiling(partnerRateKgS / VisitorRatePerShuttleKgS - 1e-9), 1, MaxShuttles);
+        }
 
         /// <summary>ADA-323: how far above (coming in) or below (going back) the docking point's level a visiting Spaceport shuttle
         /// flies, as a share of its length, so the shuttles coming up pass over the ones going down instead of through them.</summary>
@@ -358,10 +401,12 @@ namespace Pulsar4X.Client.Rendering
         /// way to the planet) to <paramref name="dock"/> (beside the ship) and back, ship frame: in <paramref name="laneM"/> above the
         /// line, stopped at the dock while it unloads (dropping from the in lane to the out lane, level with the dock half way), out
         /// again <paramref name="laneM"/> below. Always visible (the planet end is at the planet's surface, or off screen:
-        /// <see cref="AddVisitors"/>).
+        /// <see cref="AddVisitors"/>). Over and under 1223: with the ship's <paramref name="hull"/>, a dock on the far side from the
+        /// planet is reached over the hull and left under it (<see cref="Leg"/>, sized for a shuttle <paramref name="shuttleLengthM"/> long).
         /// </summary>
         public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Heading) VisitorPose(double phase,
-            (double X, double Y, double Z) far, (double X, double Y, double Z) dock, double laneM)
+            (double X, double Y, double Z) far, (double X, double Y, double Z) dock, double laneM, HullEnvelope? hull = null,
+            double shuttleLengthM = 0)
         {
             var farIn = (far.X, far.Y, far.Z + laneM);
             var dockIn = (dock.X, dock.Y, dock.Z + laneM);
@@ -371,13 +416,17 @@ namespace Pulsar4X.Client.Rendering
             var outbound = (-inbound.X, -inbound.Y, -inbound.Z);
             phase -= Math.Floor(phase);
             if (phase < Arrive)
-                return (Lerp(farIn, dockIn, Smooth(phase / Arrive)), inbound);
+            {
+                var (at, tangent, routed) = Leg(farIn, dockIn, Smooth(phase / Arrive), hull, true, shuttleLengthM);
+                return (at, routed ? Pitched(inbound, tangent) : inbound);
+            }
             if (phase < Leave)
             {
                 double t = (phase - Arrive) / (Leave - Arrive);
                 return (Lerp(dockIn, dockOut, Smooth(t)), Turn(inbound, outbound, Math.Max(0, (t - 0.5) / 0.5)));
             }
-            return (Lerp(dockOut, farOut, Smooth((phase - Leave) / (1 - Leave))), outbound);
+            var (back, backTangent, backRouted) = Leg(dockOut, farOut, Smooth((phase - Leave) / (1 - Leave)), hull, false, shuttleLengthM);
+            return (back, backRouted ? Pitched(outbound, backTangent) : outbound);
         }
 
         /// <summary>
@@ -390,27 +439,19 @@ namespace Pulsar4X.Client.Rendering
         /// screen brings the far end in to just off the screen's edge on the planet's side, so each shuttle is seen flying the whole
         /// way in and out (not only its last few hundred metres of a trip hundreds of km long). Fuel brought to a fuel docking
         /// point is handed over at its refuelling node: the shuttle holds belly to the hull off it and runs its hose to it
-        /// (<see cref="RefuelHose.AddHeld"/>). Returns how many were added.
+        /// (<see cref="RefuelHose.AddHeld"/>). Refuel animation 1222: with <paramref name="fuelAlongside"/> (a fuel top-off beside
+        /// cargo), they take fuel tanks and cargo hatches in turn, a fuel tank first, so both are seen. Over and under 1223: with the
+        /// ship's <paramref name="hull"/>, a dock on the far side from the planet is reached over the hull and left under it
+        /// (<see cref="VisitorPose"/>). Returns how many were added.
         /// </summary>
         public static int AddVisitors(ModelMeshBuilder b, IReadOnlyList<DockingPoint> points, bool fuel, double progress, int count,
-            int trips, double offsetX, double offsetY, double planetRadiusM, double hullHalfWidthM, ScreenFrame? screen = null)
+            int trips, double offsetX, double offsetY, double planetRadiusM, double hullHalfWidthM, ScreenFrame? screen = null,
+            List<PlacedShuttle>? placed = null, bool fuelAlongside = false, HullEnvelope? hull = null)
         {
             double length = VisitorLengthM;
             var docks = new List<(double X, double Y, double Z)>();
             var holds = new List<RefuelHose.Hold?>();
-            bool any = !points.Any(p => p.Fuel == fuel);
-            foreach (var p in points)
-                if (any || p.Fuel == fuel)
-                {
-                    RefuelHose.Hold? hold = fuel && p.Fuel ? RefuelHose.HoldAt(p, length) : null;
-                    docks.Add(hold?.At ?? (p.X, p.Y + p.Side * length / 2, p.Z));
-                    holds.Add(hold);
-                }
-            if (docks.Count == 0)
-            {
-                docks.Add((0, (offsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
-                holds.Add(null);
-            }
+            VisitorDocks(points, fuel, fuelAlongside, offsetY, hullHalfWidthM, docks, holds);
             int added = 0;
             for (int i = 0; i < count; i++)
             {
@@ -427,9 +468,11 @@ namespace Pulsar4X.Client.Rendering
                 var far = dist > 0 && reach >= 4 * length
                     ? (dock.X + dx / dist * reach, dock.Y + dy / dist * reach, dock.Z)
                     : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
-                var (at, heading) = VisitorPose(phase, far, dock, VisitorLaneShare * length);
+                var (at, heading) = VisitorPose(phase, far, dock, VisitorLaneShare * length, hull, length);
+                placed?.Add(new PlacedShuttle(i, at, phase));
                 if (holds[i % docks.Count] is { } hold)
-                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold);
+                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold,
+                        SpaceportShuttle.BellyShare);
                 else
                     b.AddPlaced(SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), at.X, at.Y, at.Z, heading, length);
                 added++;
@@ -437,18 +480,145 @@ namespace Pulsar4X.Client.Rendering
             return added;
         }
 
-        static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        /// <summary>
+        /// The places visiting Spaceport shuttles stop at a ship (<see cref="AddVisitors"/>), filled into <paramref name="docks"/>, with
+        /// each one's refuelling hold (null: none) in <paramref name="holds"/>; shuttle i takes number i of them, round. Its docking
+        /// points (<paramref name="points"/>) of the kind it brings (fuel tanks for <paramref name="fuel"/>, else cargo hatches; any
+        /// when it has none of that kind), or, with <paramref name="fuelAlongside"/>, tanks and hatches in turn, a tank first; with no
+        /// docking point, beside the hull on the planet's side (by <paramref name="planetOffsetY"/>), <paramref name="hullHalfWidthM"/> out.
+        /// </summary>
+        public static void VisitorDocks(IReadOnlyList<DockingPoint> points, bool fuel, bool fuelAlongside, double planetOffsetY,
+            double hullHalfWidthM, List<(double X, double Y, double Z)> docks, List<RefuelHose.Hold?> holds)
+        {
+            double length = VisitorLengthM;
+            docks.Clear();
+            holds.Clear();
+            void AddDock(DockingPoint p, bool refuel)
+            {
+                RefuelHose.Hold? hold = refuel && p.Fuel ? RefuelHose.HoldAt(p, length, bellyShare: SpaceportShuttle.BellyShare) : null;
+                docks.Add(hold?.At ?? (p.X, p.Y + p.Side * length / 2, p.Z));
+                holds.Add(hold);
+            }
+            var tanks = points.Where(p => p.Fuel).ToList();
+            var hatches = points.Where(p => !p.Fuel).ToList();
+            if (fuelAlongside && tanks.Count > 0 && hatches.Count > 0)
+            {
+                for (int k = 0; k < Math.Max(tanks.Count, hatches.Count); k++)
+                {
+                    if (k < tanks.Count)
+                        AddDock(tanks[k], true);
+                    if (k < hatches.Count)
+                        AddDock(hatches[k], false);
+                }
+            }
+            else
+            {
+                bool any = !points.Any(p => p.Fuel == fuel);
+                foreach (var p in points)
+                    if (any || p.Fuel == fuel)
+                        AddDock(p, fuel);
+            }
+            if (docks.Count == 0)
+            {
+                docks.Add((0, (planetOffsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
+                holds.Add(null);
+            }
+        }
 
-        static (double X, double Y, double Z) Lerp((double X, double Y, double Z) a, (double X, double Y, double Z) b, double t)
+        /// <summary>Over and under 1223: how far a shuttle keeps clear of its ship's hull, in its lengths: a leg that comes this
+        /// close is routed round it (<see cref="Leg"/>), and the routed leg passes at least this far above or below it.</summary>
+        public const double HullClearShare = 0.25;
+
+        /// <summary>Over and under 1223: the radius a routed leg rounds its corners with (<see cref="Leg"/>), in shuttle lengths.</summary>
+        public const double CornerShare = 0.5;
+
+        /// <summary>
+        /// Over and under 1223: where a shuttle <paramref name="lengthM"/> long is at <paramref name="t"/> (0..1, already eased) of a
+        /// leg from <paramref name="a"/> to <paramref name="b"/> (ship frame), and its direction of travel (unit). Straight, unless
+        /// that would bring it within <see cref="HullClearShare"/> of its length of the <paramref name="hull"/>
+        /// (<see cref="HullEnvelope.Crosses"/>); then (<paramref name="Routed"/>) it climbs straight up beside
+        /// <paramref name="a"/> (or drops, not <paramref name="over"/>) to a level <see cref="HullClearShare"/> of its length plus a
+        /// corner's radius (<see cref="CornerShare"/>) above the hull's top (below its bottom), crosses at that level and comes
+        /// straight down (up) to <paramref name="b"/>, its corners rounded. Above the hull's plan it is never lower than
+        /// <see cref="HullClearShare"/> of its length over the top (higher under the bottom).
+        /// </summary>
+        public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Tangent, bool Routed) Leg(
+            (double X, double Y, double Z) a, (double X, double Y, double Z) b, double t, HullEnvelope? hull, bool over, double lengthM)
+        {
+            double clear = HullClearShare * lengthM, radius = CornerShare * lengthM;
+            if (hull == null || !(lengthM > 0) || !hull.Crosses(a, b, clear))
+                return (Lerp(a, b, t), Unit(Sub(b, a), (1, 0, 0)), false);
+            double level = over ? Math.Max(hull.MaxZ + clear + radius, Math.Max(a.Z, b.Z))
+                : Math.Min(hull.MinZ - clear - radius, Math.Min(a.Z, b.Z));
+            var (at, tangent) = Rounded(new[] { a, (a.X, a.Y, level), (b.X, b.Y, level), b }, radius, t);
+            return (at, tangent, true);
+        }
+
+        // A point at t (0..1, by length) along the path through points, its corners rounded (a quadratic curve from radius before
+        // each corner to radius after it, less on a short side), and its direction of travel there (unit).
+        static ((double X, double Y, double Z) At, (double X, double Y, double Z) Tangent) Rounded((double X, double Y, double Z)[] points,
+            double radius, double t)
+        {
+            // Each piece is a quadratic curve (start, control, end); a straight piece has its control half way.
+            var pieces = new List<((double X, double Y, double Z) A, (double X, double Y, double Z) C, (double X, double Y, double Z) B, double Length)>();
+            void Add((double X, double Y, double Z) p, (double X, double Y, double Z) c, (double X, double Y, double Z) q)
+            {
+                double length = (Length(Sub(c, p)) + Length(Sub(q, c)) + Length(Sub(q, p))) / 2;
+                if (length > 1e-9)
+                    pieces.Add((p, c, q, length));
+            }
+            var from = points[0];
+            for (int k = 1; k < points.Length - 1; k++)
+            {
+                var into = Sub(points[k], points[k - 1]);
+                var onward = Sub(points[k + 1], points[k]);
+                double r = Math.Min(radius, Math.Min(Length(into), Length(onward)) / 2);
+                var before = Sub(points[k], Scale(Unit(into, (0, 0, 0)), r));
+                var after = Add3(points[k], Scale(Unit(onward, (0, 0, 0)), r));
+                Add(from, Lerp(from, before, 0.5), before);
+                Add(before, points[k], after);
+                from = after;
+            }
+            Add(from, Lerp(from, points[^1], 0.5), points[^1]);
+            if (pieces.Count == 0)
+                return (points[0], (1, 0, 0));
+
+            double total = 0;
+            foreach (var piece in pieces)
+                total += piece.Length;
+            double d = Math.Clamp(t, 0, 1) * total;
+            int i = 0;
+            while (i < pieces.Count - 1 && d > pieces[i].Length)
+                d -= pieces[i++].Length;
+            var (pa, pc, pb, length) = pieces[i];
+            double u = Math.Clamp(d / length, 0, 1), v = 1 - u;
+            var at = Add3(Add3(Scale(pa, v * v), Scale(pc, 2 * u * v)), Scale(pb, u * u));
+            var tangent = Add3(Scale(Sub(pc, pa), v), Scale(Sub(pb, pc), u));
+            return (at, Unit(tangent, Unit(Sub(pb, pa), (1, 0, 0))));
+        }
+
+        // A heading tipped up or down with a routed leg's climb or drop (tangent: its direction of travel).
+        static (double X, double Y, double Z) Pitched((double X, double Y, double Z) heading, (double X, double Y, double Z) tangent)
+            => Unit((heading.X, heading.Y, heading.Z + 0.6 * tangent.Z), heading);
+
+        internal static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+
+        internal static (double X, double Y, double Z) Add3((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+
+        internal static (double X, double Y, double Z) Scale((double X, double Y, double Z) a, double k) => (a.X * k, a.Y * k, a.Z * k);
+
+        internal static double Length((double X, double Y, double Z) a) => Math.Sqrt(a.X * a.X + a.Y * a.Y + a.Z * a.Z);
+
+        internal static (double X, double Y, double Z) Lerp((double X, double Y, double Z) a, (double X, double Y, double Z) b, double t)
             => (a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
 
-        static double Smooth(double t)
+        internal static double Smooth(double t)
         {
             t = Math.Clamp(t, 0, 1);
             return t * t * (3 - 2 * t);
         }
 
-        static (double X, double Y, double Z) Unit((double X, double Y, double Z) v, (double X, double Y, double Z) fallback)
+        internal static (double X, double Y, double Z) Unit((double X, double Y, double Z) v, (double X, double Y, double Z) fallback)
         {
             double l = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
             return l > 1e-9 ? (v.X / l, v.Y / l, v.Z / l) : fallback;

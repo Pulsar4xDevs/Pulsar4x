@@ -168,7 +168,7 @@ namespace Pulsar4X.Client
             if (pending > 1)
             {
                 ImGui.SameLine();
-                ImGui.TextColored(Styles.DescriptiveColor, $"{pending} messages waiting");
+                PlainText.Colored(Styles.DescriptiveColor, $"{pending} messages waiting");
             }
             if (_showInbox)
                 DisplayInbox(comms);
@@ -203,22 +203,22 @@ namespace Pulsar4X.Client
                     new PortraitRef(message.PortraitSeed, message.PortraitRole, message.PortraitSpecies), portraitSize);
 
                 ImGui.TableNextColumn();
-                ImGui.Text(message.SpeakerName);
-                ImGui.TextColored(Styles.NeutralColor, message.SpeakerTitle);
-                ImGui.TextColored(CategoryColour(message.Category), CategoryLabel(message.Category));
+                ImGui.TextUnformatted(message.SpeakerName);
+                PlainText.Colored(Styles.NeutralColor, message.SpeakerTitle);
+                PlainText.Colored(CategoryColour(message.Category), CategoryLabel(message.Category));
                 ImGui.SameLine();
-                ImGui.TextColored(Styles.DescriptiveColor, DateDisplay.FormatDateTime(message.PostedOn));
+                PlainText.Colored(Styles.DescriptiveColor, DateDisplay.FormatDateTime(message.PostedOn));
                 if (message.TutorialStepId != null && message.TutorialStepId == comms.TutorialStepId)
-                    ImGui.TextColored(Styles.DescriptiveColor, $"Step {comms.TutorialStepNumber} of {comms.TutorialStepCount}");
+                    PlainText.Colored(Styles.DescriptiveColor, $"Step {comms.TutorialStepNumber} of {comms.TutorialStepCount}");
 
                 ImGui.Spacing();
-                ImGui.TextColored(Styles.OkColor, message.Title);
+                PlainText.Colored(Styles.OkColor, message.Title);
                 ImGui.PushTextWrapPos(0f);
                 ImGui.TextUnformatted(message.Body);
                 if (message.ActionHint != null)
                 {
                     ImGui.Spacing();
-                    ImGui.TextColored(Styles.GoodColor, "> " + message.ActionHint);
+                    PlainText.Colored(Styles.GoodColor, "> " + message.ActionHint);
                 }
                 ImGui.PopTextWrapPos();
                 ImGui.EndTable();

@@ -13,9 +13,9 @@ namespace Pulsar4X.Client
     {
         public static void Display(MigrationView migration)
         {
-            ImGui.TextDisabled(MigrationLabels.SectionTitle);
+            PlainText.Disabled(MigrationLabels.SectionTitle);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+                PlainText.Tooltip(MigrationLabels.ListingTooltip);
             if (ImGui.BeginTable("##migration-summary", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
             {
                 Row("Waiting to leave", Count(migration.Waiting), "People here who signed up to move and wait for a ship with Passenger Quarters.");
@@ -29,24 +29,24 @@ namespace Pulsar4X.Client
             foreach (var route in migration.Routes)
             {
                 ImGui.PushID("migration-" + route.DestinationId + "-" + route.Species);
-                ImGui.TextWrapped(MigrationLabels.RouteLine(route));
+                PlainText.Wrapped(MigrationLabels.RouteLine(route));
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+                    PlainText.Tooltip(MigrationLabels.ListingTooltip);
                 ImGui.PopID();
             }
             if (!string.IsNullOrEmpty(migration.Status))
-                ImGui.TextWrapped(migration.Status);
+                PlainText.Wrapped(migration.Status);
         }
 
         static void Row(string name, string value, string tip)
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextColored(Styles.DescriptiveColor, name);
+            PlainText.Colored(Styles.DescriptiveColor, name);
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(value);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
+                PlainText.Tooltip(tip);
         }
 
         static string Count(long people) => people.ToString("N0", CultureInfo.InvariantCulture);

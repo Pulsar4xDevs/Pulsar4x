@@ -72,8 +72,7 @@ public class GroundStrikeTests
 
     /// <summary>
     /// A ship over the colony (straight above its site on the body, or <paramref name="westDeg"/> of longitude west of it, so
-    /// the site is ahead) at <paramref name="altitudeM"/>, in a circular orbit heading east. Built from its position and velocity:
-    /// <see cref="OrbitDB.FromPosition(Entity, Vector3, double, DateTime)"/> keeps the radius but not the latitude.
+    /// the site is ahead) at <paramref name="altitudeM"/>, in a circular orbit heading east. Built from its position and velocity.
     /// </summary>
     Entity ShipOver(double altitudeM, Entity? faction = null, double westDeg = 0)
     {

@@ -56,9 +56,9 @@ namespace Pulsar4X.Client
                             if(Pulsar4X.Api.MigrationLabels.IsColonists(item))
                             {
                                 ImGui.SameLine();
-                                ImGui.TextDisabled(Pulsar4X.Api.MigrationLabels.Badge);
+                                PlainText.Disabled(Pulsar4X.Api.MigrationLabels.Badge);
                                 if(ImGui.IsItemHovered())
-                                    ImGui.SetTooltip(Pulsar4X.Api.MigrationLabels.CargoDescription);
+                                    PlainText.Tooltip(Pulsar4X.Api.MigrationLabels.CargoDescription);
                             }
                             if(item.ShowInstall && !readOnly)
                             {
@@ -72,22 +72,22 @@ namespace Pulsar4X.Client
                                     BlendUi.Breakdown(item.Blend);
                             }
                             ImGui.TableNextColumn();
-                            ImGui.Text(Stringify.Quantity(item.Units, "##.##"));
+                            ImGui.TextUnformatted(Stringify.Quantity(item.Units, "##.##"));
                             if(ImGui.IsItemHovered())
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text("+" + Stringify.Quantity(item.UnitsInEscrow) + " in escro");
-                                ImGui.Text("Mass: " + Stringify.Mass(item.MassStoredKg) + " (" + Stringify.Mass(item.MassPerUnitKg) + " each)");
+                                ImGui.TextUnformatted("+" + Stringify.Quantity(item.UnitsInEscrow) + " in escro");
+                                ImGui.TextUnformatted("Mass: " + Stringify.Mass(item.MassStoredKg) + " (" + Stringify.Mass(item.MassPerUnitKg) + " each)");
 
-                                ImGui.Text("can store " + Stringify.Quantity(item.FreeUnitSpace) + " more items");
+                                ImGui.TextUnformatted("can store " + Stringify.Quantity(item.FreeUnitSpace) + " more items");
                                 ImGui.EndTooltip();
                             }
                             ImGui.TableNextColumn();
-                            ImGui.Text(Stringify.VolumeLtr(item.VolumeStored));
+                            ImGui.TextUnformatted(Stringify.VolumeLtr(item.VolumeStored));
                             if (ImGui.IsItemHovered())
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text("Volume: " + Stringify.VolumeLtr(item.VolumeStored) + " (" + Stringify.Volume(item.VolumePerUnit, "#.#####") + " each)");
+                                ImGui.TextUnformatted("Volume: " + Stringify.VolumeLtr(item.VolumeStored) + " (" + Stringify.Volume(item.VolumePerUnit, "#.#####") + " each)");
                                 ImGui.EndTooltip();
                             }
                         }
@@ -104,7 +104,7 @@ namespace Pulsar4X.Client
             ImGui.PushID(item.Id);
             if(ImGui.BeginPopupContextItem("###cargo-item-" + item.Id))
             {
-                ImGui.Text(item.Name);
+                ImGui.TextUnformatted(item.Name);
                 ImGui.Separator();
 
                 if(!item.CanInstall)
@@ -126,7 +126,7 @@ namespace Pulsar4X.Client
                 if(!item.CanInstall)
                     ImGui.EndDisabled();
                 if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(item.CanInstall
+                    PlainText.Tooltip(item.CanInstall
                         ? $"Queue a mount ({item.MountCost:N0} installation points)."
                         : "No colony in transfer range.");
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);

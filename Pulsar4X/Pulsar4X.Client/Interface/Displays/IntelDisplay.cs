@@ -76,9 +76,9 @@ namespace Pulsar4X.Client
                         ImGui.TableNextRow();
                         ImGui.PushID(colony.Id + ":" + (int)row.Kind + ":" + row.Subject);
                         ImGui.TableNextColumn();
-                        ImGui.Text(row.Name);
+                        ImGui.TextUnformatted(row.Name);
                         ImGui.TableNextColumn();
-                        ImGui.Text(row.ResultTag);
+                        ImGui.TextUnformatted(row.ResultTag);
                         ImGui.TableNextColumn();
                         if (book.CanEdit)
                         {
@@ -96,7 +96,7 @@ namespace Pulsar4X.Client
                         }
                         else
                         {
-                            ImGui.Text(row.Ask.ToString(CultureInfo.InvariantCulture));
+                            ImGui.TextUnformatted(row.Ask.ToString(CultureInfo.InvariantCulture));
                             ImGui.TableNextColumn();
                             if (row.OwnedByViewer)
                                 ImGui.Text("Owned");
@@ -191,7 +191,7 @@ namespace Pulsar4X.Client
         {
             if (!TryBest(system, subjectId, kind, out var offer) || offer.Owned)
                 return;
-            ImGui.Text(offer.SellerName + ", " + label + ", " + offer.Ask.ToString(CultureInfo.InvariantCulture));
+            ImGui.TextUnformatted(offer.SellerName + ", " + label + ", " + offer.Ask.ToString(CultureInfo.InvariantCulture));
             ImGui.SameLine();
             if (ImGui.Button("Buy##intel-offer-" + (int)kind + "-" + subjectId))
                 uiState?.GameClient?.SubmitCommandAsync(new BuyIntelCommand(offer.ColonyId, offer.Subject, kind));

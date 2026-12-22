@@ -180,9 +180,9 @@ namespace Pulsar4X.Client
             // Migration offers are not listed here; say where they are.
             if (listed.Count < market.Goods.Count)
             {
-                ImGui.TextDisabled(MigrationLabels.MarketTabNote);
+                PlainText.Disabled(MigrationLabels.MarketTabNote);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(MigrationLabels.ListingTooltip);
+                    PlainText.Tooltip(MigrationLabels.ListingTooltip);
             }
 
             // Narrow (the entity card, or a small window): the goods list sits above the detail at full width.
@@ -227,9 +227,9 @@ namespace Pulsar4X.Client
         static void DrawToolbar(EntitySnapshot entity, MarketView market, OfficeUi ui, GlobalUIState uiState, List<MarketGoodView> listed)
         {
             string name = entity.GetView<NameView>()?.Name ?? "Colony";
-            ImGui.Text(name);
+            ImGui.TextUnformatted(name);
             ImGui.SameLine();
-            ImGui.TextDisabled("Listings " + OfficeSlots(market) + " / " + market.Capacity);
+            PlainText.Disabled("Listings " + OfficeSlots(market) + " / " + market.Capacity);
             if (!market.CanEdit && !market.ExchangeOpen)
             {
                 ImGui.SameLine();
@@ -290,16 +290,16 @@ namespace Pulsar4X.Client
         {
             string span = entity.GetView<ColonyView>()?.CommandSpan ?? "";
             if (!string.IsNullOrEmpty(span))
-                ImGui.Text(span);
+                ImGui.TextUnformatted(span);
 
             ImGui.TextWrapped("Stockpile raises this colony's reserve, and that reserve stays after the order is replaced.");
 
             if (entity.GetView<OrdersView>() is { } orders
                 && orders.goal.Name is "Run markets" or "Balance" or "Stockpile")
             {
-                ImGui.Text($"{orders.goal.Name}: {orders.goal.Status}");
+                ImGui.TextUnformatted($"{orders.goal.Name}: {orders.goal.Status}");
                 if (!string.IsNullOrEmpty(orders.goal.Message))
-                    ImGui.TextWrapped(orders.goal.Message);
+                    PlainText.Wrapped(orders.goal.Message);
             }
         }
 
@@ -578,7 +578,7 @@ namespace Pulsar4X.Client
             if (changeFits)
                 ImGui.TextUnformatted(title);
             else
-                ImGui.TextWrapped(title);
+                PlainText.Wrapped(title);
             ImGui.PopFont();
 
             if (changeText == null)
@@ -591,7 +591,7 @@ namespace Pulsar4X.Client
                 if (rest > changeW)
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + rest - changeW);
             }
-            ImGui.TextColored(changeColor, changeText);
+            PlainText.Colored(changeColor, changeText);
         }
 
         static List<Fact> BuildFacts(
@@ -666,9 +666,9 @@ namespace Pulsar4X.Client
                 if (i > 0 && ImGui.GetItemRectMax().X + spacing + boxW <= maxX)
                     ImGui.SameLine();
                 ImGui.BeginChild("fact-" + fact.Id, new Vector2(boxW, boxH), ImGuiChildFlags.Borders);
-                ImGui.TextDisabled(fact.Label);
+                PlainText.Disabled(fact.Label);
                 if (fact.Color is Vector4 color)
-                    ImGui.TextColored(color, fact.Value);
+                    PlainText.Colored(color, fact.Value);
                 else
                     ImGui.TextUnformatted(fact.Value);
                 ImGui.EndChild();
@@ -1064,7 +1064,7 @@ namespace Pulsar4X.Client
         static void FieldInt(string label, ref int value)
         {
             ImGui.BeginGroup();
-            ImGui.TextDisabled(label);
+            PlainText.Disabled(label);
             ImGui.SetNextItemWidth(72f);
             ImGui.InputInt("##" + label, ref value, 0, 0);
             ImGui.EndGroup();
@@ -1073,7 +1073,7 @@ namespace Pulsar4X.Client
         static void FieldDouble(string label, ref double value)
         {
             ImGui.BeginGroup();
-            ImGui.TextDisabled(label);
+            PlainText.Disabled(label);
             ImGui.SetNextItemWidth(72f);
             ImGui.InputDouble("##" + label, ref value, 0, 0, "%.2f");
             ImGui.EndGroup();

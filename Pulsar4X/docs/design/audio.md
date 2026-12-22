@@ -1,6 +1,6 @@
 # Audio
 
-Status: v1 built 2026-12-22 (main-thruster sound only). Not yet heard by a person on real speakers; tuning is open.
+Status: v1 built 2026-12-22 (main-thruster sound). Map animation sounds added 2026-12-22 (drop pods, cargo launches, cargo planes, shuttles). Not yet heard by a person on real speakers; tuning is open.
 
 All sound is made in C# at run time. There are no audio files. Code is in `Pulsar4X.Client/Audio/`.
 
@@ -14,6 +14,12 @@ All sound is made in C# at run time. There are no audio files. Code is in `Pulsa
 | `ThrusterSynth` | The main-thruster voice (below). | no |
 | `ThrusterAudioGate` | Pure decision: play or not, and how loud, from `ThrusterAudioInputs`. | no |
 | `ThrusterAudio` | Glue: reads settings, clock, focused ship and camera each frame, asks the gate, sets the synth target, calls `AudioManager.Update()`. Created by `PulsarMainWindow`. | no |
+| `AnimationSynth` | Base of the map-animation voices: a loudness glide, one one-shot, idle below −60 dB. In `SynthKit.cs` with the shared noise and filters. | no |
+| `DropPodSynth`, `LaunchSynth`, `CargoPlaneSynth`, `ShuttleSynth` | The map-animation voices (below). | no |
+| `MapSoundScene` | Where the map's drawing code reports what it drew that can be heard (`MapSoundEmitter`), once a frame. | no |
+| `AnimationAudioGate` | Pure decision: heard or not, how loud, which emitters get a voice (`AnimationAudioPlan`). `OneShotTracker` picks the one-shots. | no |
+| `AnimationVoiceBus` | All the animation voices as one `IAudioVoice`, summed with headroom and a soft limiter. | no |
+| `AnimationAudio` | Glue: takes the scene, asks the gate, sets the bus, fires one-shots, calls `AudioManager.Update()`. Created by `PulsarMainWindow` after `ThrusterAudio`. | no |
 
 ### Adding a sound later
 
@@ -34,6 +40,50 @@ All sound is made in C# at run time. There are no audio files. Code is in `Pulsa
 - **Close enough.** The hull length on screen (`ShipView.HullLengthM`, else twice `MassVolumeView.RadiusMetres`, times pixels per metre) is above 8 px. Loudness is a smoothstep on log(size) from 0 at 8 px to 1 at 64 px (`MapLod.ShipModelMinPx`, where the 3D model and its plumes appear).
 
 When the gate shuts, the synth fades out over about 0.5 s and keeps its last throttle, so the pitch does not sag. Then it reports inactive and `AudioManager.Update` pauses the SDL device. A paused device never calls back, so nothing is synthesized and no CPU is used. With no audio device, `AudioManager.TryOpen` writes one console line, and every call after that does nothing.
+
+## Map animation sounds
+
+The map's animations make sounds when we are zoomed in on them. The drawing code reports each sounding thing it drew to `MapSoundScene.Shared` (a `MapSoundEmitter`: kind, a stable id, where on screen, how big its scene is on screen, whether it is behind a planet, and its state). `AnimationAudio` takes those once a frame.
+
+| Animation | Drawn by | Voice | What we hear |
+|---|---|---|---|
+| Drop pod coming down to a colony | `PlanetaryTrafficLayer` (`DropPodDescent`) | `DropPodSynth`, one per pod | With air: a plasma rush that rises in pitch and level with the heat, a wind roar, sparse ionized crackle; then a canopy hiss fluttering at about 9 Hz under the chute. Airless: a sharp retro-burn rumble and hiss. On touchdown a muted thump (95 to 40 Hz). |
+| Spaceport cargo launch to a ship | `PlanetaryTrafficLayer` (`SpaceportFerryFlight`) | `LaunchSynth`, one per launch | An ignition boom on the pad, then a deep rumble with a 27 Hz thrum, a roar and exhaust crackle. As the air thins the roar dulls (its low-pass falls from 3 kHz to 500 Hz), the crackle goes, and a thin hiss is left; silent after engine cutoff. |
+| Cargo planes between colonies on one body | `CargoPlaneIcon` | `CargoPlaneSynth`, all flights in one | A warm turbofan drone: the fan's blade tone (190 Hz) from up to three slightly detuned engines, a jet roar, an airframe hum and a slow Doppler drift. More planes are louder, levelling off. |
+| Cargo shuttles at a ship (its own, or a Spaceport's visiting) | `ShipIcon` (`CargoShuttle`), with the 3D model | `ShuttleSynth`, all ships in one | Random bright RCS bursts, more often with more shuttles, over a soft transfer hum. |
+
+### When they play
+
+`AnimationAudioGate` shuts every one of them unless:
+
+- **Audio on and audible**, **clock running**, and **time-warp at most 60 s/s**: the same rules as the thruster. While shut, `MapSoundScene.Listening` is false and the map does not even report.
+- **Close enough.** Drop pods, launches and planes fade in on the log of the planet's radius on screen, from silent at 40 px to full at 400 px. Shuttles fade in on the ship's length on screen, 48 px to 160 px (they are drawn from 64 px).
+- **On screen.** Off the map (past a tenth of its size beyond an edge) is silent. The middle of the screen is loudest, easing to 0.55 in the corners, so what we look at leads.
+- **In view.** A pod or launch behind the planet's disc is silent, as it is not drawn. A pod coasting in vacuum, a pod on the ground, or a launch after cutoff makes no continuous sound and takes no voice.
+
+The camera follow (`TrafficFollowController`, the map's "Follow Drop Pod / Launch / Shuttle" pill) needs nothing of its own here: it watches pods and launches with the planet 1600 px in radius (full loudness) and holds the followed one in the middle of the screen (weight 1), so it is the loudest and takes a slot. If the player zooms in past the planetary hand-over (150,000 px) the sound fades with the drawing, as before. A followed shuttle is heard through its ship's summed shuttle voice, placed at the ship, which stays on screen while its shuttles are drawn.
+
+### Many at once
+
+- The loudest **3 drop pods** and **2 launches** each get a voice slot (`AnimationAudioPlan.MaxPods`, `MaxLaunches`). An emitter keeps its slot from frame to frame, so a louder newcomer does not make it jump. Each slot is turned down by `1 / (1 + 0.3·(n − 1))` for the n heard, and the ones left over thicken the slots (up to 35 % louder, pods a little hotter).
+- **Planes** and **shuttles** are summed: one voice each, as loud as the loudest flight or ship, its count weighted by loudness.
+- `AnimationVoiceBus` sums the slots, turns the sum down by 0.7 for the thruster beside it, and soft-limits it (straight to 0.6, bending toward 1, never past it). The mixer's hard clamp is never reached by the animation sounds alone.
+
+### One-shots
+
+`OneShotTracker` remembers each emitter's state from the last frame by id. A pod's thump fires when it was seen in the air and is now on the ground (zooming in on pods already down is quiet). A launch's boom fires when it first shows lit on the pad. The one-shot plays on the slot following that emitter, or the first slot, over whatever it is doing, and rings to its end even if the gate shuts.
+
+### Idle
+
+When the gate shuts, every slot glides to 0 over about half a second (`AnimationSynth.GainGlideSeconds` 0.08 s, idle below −60 dB). Once no voice, thruster included, is active, `AudioManager.Update` pauses the SDL device and nothing is synthesized.
+
+### Adding an animation sound
+
+1. In the drawing code, report it: `MapSoundScene.Shared.Report(new MapSoundEmitter(kind, id, x, y, sizePx) { ... })`. Keep the id stable for the same thing across frames. Reporting is free while nobody listens.
+2. Add a `MapSoundKind`, and its rules in `AnimationAudioGate`: its zoom fade, its level, and whether it gets slots or is summed.
+3. Write a voice from `AnimationSynth`: set its state under `Sync` in a setter, copy it in `TakeTargets`, render it in `Render` (and `RenderShot` for a one-shot). No SDL.
+4. Put it on `AnimationVoiceBus` (`Apply` and the voice list).
+5. Test it headless as `Pulsar4X.Tests/Audio/AnimationSynthTests.cs` does: quiet until asked, bounded and finite, idle after a fade, different in each phase.
 
 ## Sound profiles (for modders)
 
@@ -65,5 +115,8 @@ Basemod profiles: the conventional engine is the default roar. The solid-core NT
 ## Open
 
 - Tune by ear: levels, the 8–64 px fade, the 60 s/s limit, the basemod profiles.
+- Tune the animation sounds by ear: each kind's level against the thruster, the 40–400 px planet fade, the slot counts.
 - Music Volume has a bus but no voice yet.
 - Several ships burning at once are not mixed. Only the focused ship is heard.
+- Not yet heard: weapons on the map (beams, kinetic salvos, missiles), debris clouds, a ship's own shuttles landing on a colony at the planet zoom (only the Spaceport's launches are drawn there), and the colony window's drop-pod landing animation (`DropPodLandingAnimation`). Each is one emitter and one voice by the steps above.
+- No stereo: the device is mono, so a sound's place on screen sets only its loudness, not its pan.

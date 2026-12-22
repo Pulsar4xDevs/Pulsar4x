@@ -180,6 +180,38 @@ public class ConcurrentTransferTests
     }
 
     [Test]
+    public void ShuttleView_RefuelBesideTheCargo_IsShown()
+    {
+        // Refuel animation 1222: the map's shuttle view used to take only the oldest line, so a top-off started after the cargo
+        // (as FuelTopOff does) was never drawn; and the Early Tech Starship, with no shuttlebay, had no view at all.
+        EmptyTank(150_000);
+        long goods = Math.Min(GoodsRoom(), 10_000);
+        Assert.That(CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, new List<(ICargoable, long)> { (_goods, goods) }), Is.True);
+        var cargoOnly = CargoShuttles.ViewOf(_ship);
+        Assert.That(cargoOnly, Is.Not.Null, "the Spaceport's shuttles fly the cargo to a ship with no bay");
+        Assert.That(cargoOnly!.Fuel || cargoOnly.FuelAlongside, Is.False, "cargo alone: no refuelling");
+
+        CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, _fuel, CargoTransferOrder.Conditionals.WaitTillFull);
+        Assert.That(_ship.GetDataBlob<CargoTransferDB>().Lines, Has.Count.EqualTo(2), "precondition: the fuel runs beside the cargo");
+        var both = CargoShuttles.ViewOf(_ship)!;
+        Assert.That(both.FuelAlongside, Is.True, "the refuelling is shown beside the cargo");
+        Assert.That(both.Fuel, Is.False);
+        Assert.That(both.PartnerId, Is.EqualTo(_hq.Id));
+        Assert.That(both.TotalKg, Is.GreaterThan(cargoOnly.TotalKg), "both transfers' mass");
+    }
+
+    [Test]
+    public void ShuttleView_RefuelOnly_IsFuel()
+    {
+        EmptyTank(150_000);
+        CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, _fuel, CargoTransferOrder.Conditionals.WaitTillFull);
+        var view = CargoShuttles.ViewOf(_ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.Fuel, Is.True);
+        Assert.That(view.FuelAlongside, Is.False);
+    }
+
+    [Test]
     public void SameGoodsAtTheSameColony_WaitTheirTurn()
     {
         long goods = Math.Min(GoodsRoom(), 4_000) / 2;

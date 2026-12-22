@@ -22,6 +22,9 @@ public readonly record struct CargoPickRow(
 
     /// <summary>One of the five colony needs (<see cref="CargoItemView.IsColonyNeed"/>): it also matches the "Colony Needs" category.</summary>
     public bool IsColonyNeed { get; init; }
+
+    /// <summary>A prefab facility crate (<see cref="CargoItemView.IsPrefab"/>): it also matches the "Prefab" category.</summary>
+    public bool IsPrefab { get; init; }
 }
 
 /// <summary>A picker's filter settings: name search, category ("" or <see cref="MoveGoodsCargoUi.AllCategories"/> keeps all) and in-stock only.</summary>
@@ -78,11 +81,12 @@ public static class MoveGoodsCargoUi
         {
             CargoId = item.CargoId ?? "",
             IsColonyNeed = item.IsColonyNeed,
+            IsPrefab = item.IsPrefab,
         };
 
     /// <summary>
-    /// "All" first, then the distinct item kinds and store type names, and <see cref="WarehouseStockFilter.ColonyNeeds"/> when a row
-    /// is a colony need, sorted.
+    /// "All" first, then the distinct item kinds and store type names, <see cref="WarehouseStockFilter.Prefab"/> when a row is a
+    /// prefab facility and <see cref="WarehouseStockFilter.ColonyNeeds"/> when a row is a colony need, sorted.
     /// </summary>
     public static IReadOnlyList<string> Categories(IEnumerable<CargoPickRow>? rows)
     {
@@ -93,6 +97,8 @@ public static class MoveGoodsCargoUi
                 names.Add(row.ItemKind);
             if (!string.IsNullOrEmpty(row.TypeName))
                 names.Add(row.TypeName);
+            if (row.IsPrefab)
+                names.Add(WarehouseStockFilter.Prefab);
             if (row.IsColonyNeed)
                 names.Add(WarehouseStockFilter.ColonyNeeds);
         }
@@ -104,11 +110,12 @@ public static class MoveGoodsCargoUi
     static bool AllCategory(string? category)
         => string.IsNullOrWhiteSpace(category) || string.Equals(category, AllCategories, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A row can match several categories: its item kind, its store type name, and "Colony Needs" when it is one.</summary>
+    /// <summary>A row can match several categories: its item kind, its store type name, "Prefab" and "Colony Needs" when it is one.</summary>
     public static bool CategoryMatches(CargoPickRow row, string? category)
         => AllCategory(category)
            || string.Equals(row.ItemKind, category, StringComparison.OrdinalIgnoreCase)
            || string.Equals(row.TypeName, category, StringComparison.OrdinalIgnoreCase)
+           || (row.IsPrefab && string.Equals(category, WarehouseStockFilter.Prefab, StringComparison.OrdinalIgnoreCase))
            || (row.IsColonyNeed && string.Equals(category, WarehouseStockFilter.ColonyNeeds, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The row passes the search (name, case-insensitive), the category and, when asked, in-stock only.</summary>

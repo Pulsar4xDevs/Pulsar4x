@@ -35,13 +35,13 @@ namespace Pulsar4X.Client
         public static void Header(string text, string? tooltip = null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.Text(text);
+            ImGui.TextUnformatted(text);
             if(!string.IsNullOrEmpty(tooltip))
             {
                 ImGui.SameLine();
                 ImGui.Text("[?]");
                 if(ImGui.IsItemHovered())
-                    ImGui.SetTooltip(tooltip);
+                    PlainText.Tooltip(tooltip);
             }
             ImGui.PopStyleColor();
             ImGui.Separator();
@@ -59,21 +59,21 @@ namespace Pulsar4X.Client
         public static void PrintFormattedCell(string text, string? tooltip = null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.Text(text);
+            ImGui.TextUnformatted(text);
             ImGui.PopStyleColor();
             if(!string.IsNullOrEmpty(tooltip))
             {
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+                if(ImGui.IsItemHovered()) PlainText.Tooltip(tooltip);
             }
             ImGui.NextColumn();
         }
 
         public static void PrintCell(string text, string? tooltip = null)
         {
-            ImGui.Text(text);
+            ImGui.TextUnformatted(text);
             if(!string.IsNullOrEmpty(tooltip))
             {
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+                if(ImGui.IsItemHovered()) PlainText.Tooltip(tooltip);
             }
             ImGui.NextColumn();
         }
@@ -99,7 +99,7 @@ namespace Pulsar4X.Client
             DescriptiveTooltip(ship.Name, ship.DesignName, description, () =>
             {
                 if (meta.Length > 0)
-                    ImGui.Text(meta);
+                    ImGui.TextUnformatted(meta);
                 if (!ship.Automated && ship.CrewTracked)
                 {
                     ImGui.TextUnformatted(CrewRules.CrewLine(ship.CrewAboard, ship.CrewRequired, ship.CrewBerths));
@@ -114,7 +114,7 @@ namespace Pulsar4X.Client
         {
             ImGui.SetNextWindowSize(Styles.ToolTipsize);
             ImGui.BeginTooltip();
-            ImGui.Text(Utils.Truncate(name, 32));
+            ImGui.TextUnformatted(Utils.Truncate(name, 32));
             if(type.IsNotNullOrEmpty() && (!hideTypeIfSameAsName || (hideTypeIfSameAsName && !type.Equals(name))))
             {
                 var size = ImGui.GetContentRegionAvail();
@@ -123,7 +123,7 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.SetCursorPosX(size.X - textSize.X);
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-                ImGui.Text(text);
+                ImGui.TextUnformatted(text);
                 ImGui.PopStyleColor();
             }
             var showDescription = description.IsNotNullOrEmpty();
@@ -136,7 +136,7 @@ namespace Pulsar4X.Client
             if(!hideDescriptionColor) ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
             if(showDescription)
             {
-                ImGui.TextWrapped(description);
+                PlainText.Wrapped(description);
             }
             callback?.Invoke();
             if(!hideDescriptionColor) ImGui.PopStyleColor();
@@ -192,7 +192,7 @@ namespace Pulsar4X.Client
 
             float textHeight = ImGui.GetTextLineHeight();
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (portraitSize - textHeight) / 2);
-            ImGui.Text(person.Name);
+            ImGui.TextUnformatted(person.Name);
 
             ImGui.SetCursorPosY(headerMin.Y - ImGui.GetWindowPos().Y + headerHeight + headerPadding);
 
@@ -253,11 +253,11 @@ namespace Pulsar4X.Client
                         ImGui.NewLine();
                     foreach (var skill in person.Skills)
                     {
-                        ImGui.Text(skill.Name);
+                        ImGui.TextUnformatted(skill.Name);
                         if (!string.IsNullOrEmpty(skill.Line))
                         {
                             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                            ImGui.TextWrapped(skill.Line);
+                            PlainText.Wrapped(skill.Line);
                             ImGui.PopStyleColor();
                         }
                     }
@@ -281,7 +281,7 @@ namespace Pulsar4X.Client
                     ImGui.TextUnformatted(valueStr);
                     ImGui.PopStyleColor();
                     ImGui.SameLine();
-                    ImGui.Text(bonusText);
+                    ImGui.TextUnformatted(bonusText);
                 }
             }
         }
@@ -349,7 +349,7 @@ namespace Pulsar4X.Client
 
                     if(ImGui.IsItemHovered() && person.IsAssigned)
                     {
-                        ImGui.SetTooltip(rowLabel != null && !string.IsNullOrEmpty(person.AssignmentName)
+                        PlainText.Tooltip(rowLabel != null && !string.IsNullOrEmpty(person.AssignmentName)
                             ? "Currently aboard " + person.AssignmentName + ". Choosing them moves them."
                             : "Currently assigned elsewhere");
                     }

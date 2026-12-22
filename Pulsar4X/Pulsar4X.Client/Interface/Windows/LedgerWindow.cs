@@ -53,13 +53,13 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.TextUnformatted("Balance " + LedgerTree.Money(faction.Funds));
             string exactBalance = Stringify.MoneyExactTip(faction.Funds, 2, CultureInfo.CurrentCulture);
             if (exactBalance.Length > 0 && ImGui.IsItemHovered())
-                ImGui.SetTooltip(exactBalance);
+                PlainText.Tooltip(exactBalance);
             // The galaxy's faction is the player's own; NPC factions pay no wages and have no books here.
             Finances.Draw(faction);
             if (ImGui.CollapsingHeader(AssetsValuationLines.Heading + "###assets-valuation"))
             {
                 if (faction.AssetsValuation == null)
-                    ImGui.TextDisabled(AssetsValuationLines.Unavailable);
+                    PlainText.Disabled(AssetsValuationLines.Unavailable);
                 else
                     DrawAssetsValuation(faction.AssetsValuation, "ledger");
             }
@@ -88,7 +88,7 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
     /// Also used by the scenario creator's start score.</summary>
     internal static void DrawAssetsValuation(AssetsValuationView valuation, string id)
     {
-        ImGui.TextDisabled(AssetsValuationLines.ValueNote);
+        PlainText.Disabled(AssetsValuationLines.ValueNote);
         if (ImGui.BeginTable("##assets-valuation-" + id, 2, ImGuiTableFlags.SizingFixedFit))
         {
             foreach (var row in AssetsValuationLines.Rows(valuation))
@@ -97,10 +97,10 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 if (row.Detail)
                 {
                     ImGui.Indent();
-                    ImGui.TextDisabled(row.Label);
+                    PlainText.Disabled(row.Label);
                     ImGui.Unindent();
                     ImGui.TableNextColumn();
-                    ImGui.TextDisabled(row.Amount);
+                    PlainText.Disabled(row.Amount);
                     continue;
                 }
                 ImGui.TextUnformatted(row.Label);
@@ -109,7 +109,7 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             }
             ImGui.EndTable();
         }
-        ImGui.TextDisabled(AssetsValuationLines.PopulationLine(valuation.PopulationHeadCount));
+        PlainText.Disabled(AssetsValuationLines.PopulationLine(valuation.PopulationHeadCount));
     }
 
     static void DrawStatement(IReadOnlyList<LedgerYearStatement> years)
@@ -352,7 +352,7 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.TextUnformatted(LedgerTree.Money(row.Amount));
                 string exact = Stringify.MoneyExactTip(row.Amount, 2, CultureInfo.CurrentCulture);
                 if (exact.Length > 0 && ImGui.IsItemHovered())
-                    ImGui.SetTooltip(exact);
+                    PlainText.Tooltip(exact);
             }
             ImGui.EndTable();
         }

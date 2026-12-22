@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Pulsar4X.Api;
+using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Engine;
@@ -21,6 +22,8 @@ public static class CommsBriefings
     /// when null). For a doom asteroid it names the target and the impact date. Posted once per asteroid unless another
     /// <paramref name="dedupeKey"/> is given. <paramref name="announcedBy"/>: the NPC faction that came across the rock and made
     /// it public (<see cref="DoomAsteroidComms.CheckLateDiscovery"/>); null when the faction's own sensors found it.
+    /// <paramref name="sightedBy"/>: what of the NPC's saw it, named in the alert: its belt prospector (<see cref="DoomAsteroidComms.CheckBeltSighting"/>)
+    /// or its colony's observatory (<see cref="DoomAsteroidComms.CheckNpcSighting"/>); null for a find by chance.
     /// </summary>
     public static CommsMessage AsteroidAlert(Entity faction, Entity asteroid, DateTime now, Entity? colony = null, string? dedupeKey = null,
         Entity? announcedBy = null, Entity? sightedBy = null)
@@ -29,6 +32,9 @@ public static class CommsBriefings
         string home = colony?.GetName(faction.Id) ?? HomeColonyName(faction);
         string found = announcedBy == null
             ? $"Our tracking stations have plotted {rock} on a collision course with "
+            : sightedBy != null && sightedBy.HasDataBlob<ColonyInfoDB>()
+                ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: their observatory at {sightedBy.GetName(faction.Id)} picked up "
+                  + $"{rock} on its passive sensor, and after some days checking its orbit they put it on a collision course with "
             : sightedBy != null
                 ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: their belt prospector {sightedBy.GetName(faction.Id)} picked up "
                   + $"{rock} on its passive sensor out in the asteroid belt, and their tracking puts it on a collision course with "
@@ -129,7 +135,8 @@ public static class CommsBriefings
     /// </summary>
     public static CommsMessage Preview(Entity faction, CommsPreviewKind kind, DateTime now)
     {
-        string unique = $"preview:{Guid.NewGuid():N}";
+        // The id the posted message will take: unique on the faction, saved with it, and seeded (the determinism scan).
+        string unique = $"preview:{FactionComms.Of(faction).NextId}";
         switch (kind)
         {
             case CommsPreviewKind.CaptainTransmission:

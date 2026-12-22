@@ -98,8 +98,8 @@ namespace Pulsar4X.Client
                             _uiState.ViewPort.Size.Height);
 
                     ImGui.Text("Current screen is:");
-                    ImGui.Text(Stringify.Distance(((windowCornerInWorldCoordinate.X - _uiState.Camera.CameraWorldPosition.X)*2))+" wide.");
-                    ImGui.Text(Stringify.Distance((-(windowCornerInWorldCoordinate.Y - _uiState.Camera.CameraWorldPosition.Y)*2))+" tall.");
+                    ImGui.TextUnformatted(Stringify.Distance(((windowCornerInWorldCoordinate.X - _uiState.Camera.CameraWorldPosition.X)*2))+" wide.");
+                    ImGui.TextUnformatted(Stringify.Distance((-(windowCornerInWorldCoordinate.Y - _uiState.Camera.CameraWorldPosition.Y)*2))+" tall.");
                     //ImGui.Text((_uiState.Camera.WorldCoordinate_m((int)_uiState.Camera.ViewPortSize.X, (int)_uiState.Camera.ViewPortSize.Y).X - _uiState.Camera.CameraWorldPosition_m.X).ToString());
                     var mpp = _uiState.Camera.WorldDistance_m(1);
                     /* I can't math. why can't I math?
@@ -107,9 +107,9 @@ namespace Pulsar4X.Client
                     var lightsecondsPerMeter = 3.33564e-9;
                     var lspp = lightsecondsPerMeter * mpp;
                     var ppls = mpp / 299792458;
-                    ImGui.Text("Meters Per Pixel: " + mpp);
-                    ImGui.Text("Light Seconds Per Pixel: " + lspp);
-                    ImGui.Text("Pixels Per Light Second: " + ppls);
+                    ImGui.TextUnformatted("Meters Per Pixel: " + mpp);
+                    ImGui.TextUnformatted("Light Seconds Per Pixel: " + lspp);
+                    ImGui.TextUnformatted("Pixels Per Light Second: " + ppls);
                     */
                     //the measure button, when clicked class starts listening for first mouse click to start measuring stick, wherever the mouse goes after that is the other end of the measuring stick.
                     if (ImGui.Button("Measure"))
@@ -132,7 +132,7 @@ namespace Pulsar4X.Client
                         SDL.RenderLine(_uiState.SDLRendererPtr, firstView.X, firstView.Y, lastMousePosInViewCoord.X, lastMousePosInViewCoord.Y);
                         double metricDistance = Math.Sqrt(Math.Pow(_firstClick.X - lastMousePos.X, 2) + Math.Pow(_firstClick.Y - lastMousePos.Y, 2));
                         string tooltipString = Stringify.Distance(metricDistance);
-                        ImGui.SetTooltip(tooltipString);
+                        PlainText.Tooltip(tooltipString);
                     }
             
                 }
