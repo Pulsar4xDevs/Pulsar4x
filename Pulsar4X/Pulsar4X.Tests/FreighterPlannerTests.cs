@@ -46,11 +46,13 @@ public class FreighterPlannerTests
         Assert.That(money.GetAllTransactions().Count, Is.EqualTo(transactions));
         Assert.That(money.GetCurrentFunds(), Is.EqualTo(funds));
 
+        // The buy is instant and done inside the command; the agent's follow-up pass (c07cd5ed5) then plans the trip to the buyer.
         var queued = scene.Ship.GetDataBlob<ActionQueueDB>().ActionList;
-        Assert.That(queued, Has.Count.EqualTo(1));
-        var buy = (MarketExchangeAction)queued[0];
-        Assert.That(buy.Side, Is.EqualTo(MarketSide.BuyFromMarket));
-        Assert.That(buy.MarketEntityId, Is.EqualTo(scene.Source.Id));
+        Assert.That(queued.OfType<MarketExchangeAction>(), Is.Empty);
+        Assert.That(queued, Is.Not.Empty);
+        Assert.That(queued[0], Is.InstanceOf<WarpMoveAction>());
+        Assert.That(((WarpMoveAction)queued[0]).TargetEntityGuid, Is.EqualTo(scene.Dest.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id),
+            "towards the buyer's body");
     }
 
     [Test]
@@ -227,6 +229,7 @@ public class FreighterPlannerTests
                 new NewtonMoveDB(star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
+            AutonomousTradeTests.GiveWarpPower(ship, game);
             if (lowFuel)
                 ship.SetDataBlob(new AgentDB { Caution = 4f });
 

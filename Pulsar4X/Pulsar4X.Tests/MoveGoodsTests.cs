@@ -361,6 +361,7 @@ public class MoveGoodsTests
                 new NewtonMoveDB(Star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
+            AutonomousTradeTests.GiveWarpPower(ship, Game);
             return ship;
         }
 
