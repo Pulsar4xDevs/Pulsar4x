@@ -202,12 +202,17 @@ namespace Pulsar4X.Client
 
             var settings = _uiState.GameSettings;
 
-            // Audio Enabled
+            if (!_uiState.AudioDeviceOpen)
+                ImGui.TextDisabled("No audio device: the game is silent.");
+
+            // Audio Enabled: off mutes every sound at once; the volumes are kept.
             bool audioEnabled = settings.AudioEnabled;
             if (ImGui.Checkbox("Enable Audio", ref audioEnabled))
             {
                 settings.AudioEnabled = audioEnabled;
             }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Off mutes all sound. Engine sound plays for the selected or followed ship\nwhile it burns, zoomed in close, at up to 1 game minute per second.");
 
             if (settings.AudioEnabled)
             {

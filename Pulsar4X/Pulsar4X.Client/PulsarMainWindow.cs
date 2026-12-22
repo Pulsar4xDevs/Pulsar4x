@@ -33,6 +33,9 @@ namespace Pulsar4X.Client
         public static string ResourcesPath = "Resources";
         private readonly GlobalUIState _state;
         private ITheme _theme;
+        // Sound: closed (silent, no-op) when there is no audio device. See docs/design/audio.md.
+        private readonly Audio.AudioManager _audio;
+        private readonly Audio.ThrusterAudio _thrusterAudio;
 
         /// <summary>The UI state, exposed so the composition root can register its dev tools.</summary>
         internal GlobalUIState State => _state;
@@ -58,6 +61,9 @@ namespace Pulsar4X.Client
         {
             _state = new GlobalUIState(this);
             _state.GalacticMap = new GalacticMapRender(this, _state);
+            _audio = Audio.AudioManager.TryOpen();
+            _state.AudioDeviceOpen = _audio.IsOpen;
+            _thrusterAudio = new Audio.ThrusterAudio(_audio);
 
             try
             {
@@ -235,6 +241,7 @@ namespace Pulsar4X.Client
             // so the font atlas is not rebuilt mid-draw.
             UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
             _state.Update();
+            _thrusterAudio.Update(_state);
         }
 
         public override void Render()
@@ -346,6 +353,8 @@ namespace Pulsar4X.Client
 
             // save the game settings on exit
             _state.GameSettings.Save();
+
+            _audio.Dispose();
 
             ClearDebugTextCache();
 
