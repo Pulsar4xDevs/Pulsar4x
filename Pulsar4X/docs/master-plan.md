@@ -114,6 +114,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Determinism](design/determinism.md) | Seeded randomness rules, the RNG audit, and the known limits (save/load stream position, threaded runs). |
 | [Balance](design/balance.md) | Costs, time and propulsion philosophy. Do not retune until asked. |
 | [API layer](design/api-layer.md) | `Pulsar4X.Api` design. Phases 1–6 built; phase 7 is open (section 4). |
+| [Audio](design/audio.md) | Procedural SDL3 audio: the manager and how to add a voice, when the main-thruster sound plays, and the engines' `ThrusterSound` profile fields. |
 
 Code-adjacent note left where it is: [`NewtonManuvers.txt`](../Pulsar4X.Client/Rendering/ManuverNodes/NewtonManuvers.txt) (Newton maneuvers). Not touched because it is a `.txt` design note next to the code it describes. (`HowDamageWorks.txt` went with the legacy damage sim on 2026-12-12.)
 
