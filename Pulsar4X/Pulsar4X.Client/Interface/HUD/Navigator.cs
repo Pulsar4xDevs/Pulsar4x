@@ -61,7 +61,11 @@ namespace Pulsar4X.Client
             bool logUnder = GameLogWindow.GetInstance().GetActive() && (work.WorkSize.X + DockLayout.LogWidth) / 2 > work.WorkSize.X - Width;
             // Under the status strip, which spans the whole width.
             float top = Math.Max(work.WorkPos.Y, StatusStrip.Bottom);
-            float maxHeight = Math.Max(120f, (logUnder ? DockLayout.Bottom : work.WorkPos.Y + work.WorkSize.Y) - top);
+            float bottom = logUnder ? DockLayout.Bottom : work.WorkPos.Y + work.WorkSize.Y;
+            // The entity card shares the right edge under it: stop above the card (its tree scrolls).
+            if (EntityCard.ScreenTop is { } cardTop)
+                bottom = Math.Min(bottom, cardTop - 8f);
+            float maxHeight = Math.Max(120f, bottom - top);
 
             ImGui.SetNextWindowSize(new Vector2(Width, 0));
             ImGui.SetNextWindowSizeConstraints(new Vector2(Width, 0), new Vector2(Width, maxHeight));

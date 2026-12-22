@@ -245,15 +245,14 @@ namespace Pulsar4X.Client
             else
                 Kit.StatTile("ship-crew", "Crew", "—", "", Kit.Faint, Kit.Glyph.Person, width);
             ImGui.SameLine(0, 10);
-            if (cargo != null && cargo.Stores.Count > 0)
+            if (ShipHolds.CargoVolume(cargo) is { Max: > 0 } hold)
             {
-                double max = cargo.Stores.Sum(s => s.MaxVolume), free = cargo.Stores.Sum(s => s.FreeVolume);
-                double used = max > 0 ? (max - free) / max : 0;
-                Kit.StatTile("ship-cargo", "Cargo", $"{used * 100:0}% full", $"{Stringify.Mass(cargo.TotalStoredMassKg)} aboard",
-                    Kit.Faint, Kit.Glyph.Box, width);
+                Kit.StatTile("ship-cargo", "Cargo hold", hold.Used <= 0 ? "empty" : $"{hold.Used / hold.Max * 100:0}% full",
+                    $"{Stringify.Mass(ShipHolds.CargoMassKg(cargo))} aboard", Kit.Faint, Kit.Glyph.Box, width);
+                Kit.Tip("The cargo holds only. Fuel in the tanks is under Δv.");
             }
             else
-                Kit.StatTile("ship-cargo", "Cargo", "none", "no cargo holds", Kit.Faint, Kit.Glyph.Box, width);
+                Kit.StatTile("ship-cargo", "Cargo hold", "none", "no cargo holds", Kit.Faint, Kit.Glyph.Box, width);
 
             DesignCard(galaxy, ship, subject);
 
