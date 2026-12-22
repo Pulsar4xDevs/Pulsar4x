@@ -373,7 +373,11 @@ namespace Pulsar4X.Storage
                 {
                     // Cargo drop pods 1219: packs stack with the ones the destination already holds of those goods.
                     var arriving = packedCargo != null ? PackedCargo.In(moveTo, packedCargo.Contents) ?? packedCargo : cargoItem;
+                    long before = moveTo.GetUnitsStored(arriving, false);
                     long added = moveTo.AddCargoByUnit(arriving, countToXfer);
+                    // A blended good (scrap, food, luxuries) carries the source pile's shares (a proportional slice).
+                    if (packedCargo == null && Blends.IsBlended(cargoItem))
+                        Blends.Received(moveTo, cargoItem, before, added, Blends.Of(moveFrom, cargoItem));
                     long staying = countToXfer - added;
                     if (added > 0 && droppedAcross is { } leg && moveTo.OwningEntity is { } colony && DropPods.IsDropPod(cargoItem))
                         DropPods.RecordLanding(colony, cargoItem, added, deployed: false, leg);

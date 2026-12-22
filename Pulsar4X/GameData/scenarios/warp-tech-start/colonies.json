@@ -9,6 +9,8 @@
       "StartingPopulation": 8000,
       "StartingCrewPool": 100,
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-town", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 5 },
         { "Id": "default-design-start-iron-mine", "Amount": 1 },
         { "Id": "default-design-start-aluminium-mine", "Amount": 1 },
@@ -30,6 +32,7 @@
         { "Id": "default-design-grid-battery-350t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 1000 },
         { "Id": "medical-supplies", "Amount": 500 },
         { "Id": "luxury-goods", "Amount": 250 },
@@ -54,6 +57,16 @@
         { "Id": "hydrolox", "Amount": 9000000, "Type": "byCount" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -187,6 +200,12 @@
         "tech-power-conversion"
       ],
       "ComponentDesigns": [
+        "default-design-recycler",
+        "default-design-water-works-site",
+        "default-design-water-works",
+        "default-design-ice-harvester",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-town",
         "default-design-farm-site",
         "default-design-farm-small",
         "default-design-prefab-power-solar",
@@ -400,6 +419,7 @@
         { "CargoId": "water", "Role": "Buy", "HoldDays": 180, "BidFactor": 0.75, "GapPerDay": 16000 }
       ],
       "Installations": [
+        { "Id": "default-design-waste-water-treatment-luna", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-farm-site", "Amount": 2 },
@@ -427,6 +447,16 @@
         { "Id": "methalox", "Amount": 2000, "Type": "byCount" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -450,6 +480,9 @@
         "fissile-fuels"
       ],
       "ComponentDesigns": [
+        "default-design-ice-harvester",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-luna",
         "default-design-local-construction-site",
         "default-design-research-lab",
         "default-design-farm-site",
@@ -528,6 +561,7 @@
       "Body": "Mars",
       "System": "system-sol",
       "Installations": [
+        { "Id": "default-design-waste-water-treatment-small", "Amount": 1 },
         { "Id": "default-design-farm-small", "Amount": 1 },
         { "Id": "default-design-ice-mine", "Amount": 1 },
         { "Id": "default-design-infrastructure-mars", "Amount": 20 },
@@ -550,9 +584,20 @@
         { "Id": "methalox", "Amount": 500, "Type": "byCount" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "tech-infra-gravity-min-extension"
       ],
       "ComponentDesigns": [
+        "default-design-waste-water-treatment-small",
         "default-design-grid-battery-50t",
         "default-design-infrastructure-mars"
       ]
@@ -580,6 +625,8 @@
         { "CargoId": "food", "Role": "Buy", "HoldDays": 180, "BidFactor": 0.75, "GapPerDay": 400 }
       ],
       "Installations": [
+        { "Id": "default-design-ice-harvester", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-small", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-warehouse-prefab", "Amount": 2 },
@@ -603,6 +650,16 @@
         { "Id": "water", "Amount": 145000 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "grid-battery",
         "methalox",
         "iron",
@@ -618,6 +675,8 @@
         "fissile-fuels"
       ],
       "ComponentDesigns": [
+        "default-design-ice-harvester",
+        "default-design-waste-water-treatment-small",
         "default-design-local-construction-site",
         "default-design-research-lab",
         "default-design-grid-battery-50t",
@@ -651,6 +710,8 @@
       "NpcEconomy": true,
       "AiProfile": "BureaucraticBloc",
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-city", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-farm-site", "Amount": 2 },
@@ -695,6 +756,16 @@
         { "CargoId": "hydrocarbons", "Role": "Sell" }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -832,6 +903,9 @@
       ],
       "ComponentDesigns": [
         "default-design-spaceport",
+        "default-design-water-works-site",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-city",
         "default-design-local-construction-site",
         "default-design-research-lab",
         "default-design-farm-site",
@@ -886,6 +960,8 @@
       "NpcEconomy": true,
       "AiProfile": "BureaucraticBloc",
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-city", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
@@ -901,6 +977,7 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 80000 },
         { "Id": "medical-supplies", "Amount": 30000 },
         { "Id": "luxury-goods", "Amount": 15000 },
@@ -927,6 +1004,16 @@
         { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -1066,6 +1153,9 @@
       ],
       "ComponentDesigns": [
         "default-design-spaceport",
+        "default-design-water-works-site",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-city",
         "default-design-local-construction-site",
         "default-design-research-lab",
         "default-design-farm-site",
@@ -1117,6 +1207,8 @@
       "NpcEconomy": true,
       "AiProfile": "BureaucraticBloc",
       "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 1 },
+        { "Id": "default-design-waste-water-treatment-city", "Amount": 1 },
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
         { "Id": "default-design-warehouse", "Amount": 1 },
@@ -1132,6 +1224,7 @@
         { "Id": "default-design-research-lab", "Amount": 2 }
       ],
       "Cargo": [
+        { "Id": "water", "Amount": 30000 },
         { "Id": "plastic", "Amount": 20000 },
         { "Id": "hydrocarbons", "Amount": 20000 },
         { "Id": "titanium", "Amount": 4000 },
@@ -1160,6 +1253,16 @@
         { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
       ],
       "StartingItems": [
+        "scrap",
+        "recycling",
+        "scrap-smelting",
+        "scrap-recycling",
+        "recycler",
+        "waste-water",
+        "water-works-site",
+        "water-works",
+        "ice-harvester",
+        "waste-water-treatment",
         "food",
         "consumer-goods",
         "medical-supplies",
@@ -1306,6 +1409,9 @@
       ],
       "ComponentDesigns": [
         "default-design-spaceport",
+        "default-design-water-works-site",
+        "default-design-waste-water-treatment",
+        "default-design-waste-water-treatment-city",
         "default-design-local-construction-site",
         "default-design-farm-site",
         "default-design-farm-small",

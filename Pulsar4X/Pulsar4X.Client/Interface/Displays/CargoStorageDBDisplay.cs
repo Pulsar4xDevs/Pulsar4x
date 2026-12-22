@@ -64,6 +64,13 @@ namespace Pulsar4X.Client
                             {
                                 AddContextMenu(item, holderId, storage.InstallColonyIds, uiState);
                             }
+                            if(item.Blend != null)
+                            {
+                                ImGui.SameLine();
+                                BlendUi.Badge(holderId + ":" + item.CargoId, item.Blend);
+                                if(BlendUi.IsPinned(holderId + ":" + item.CargoId))
+                                    BlendUi.Breakdown(item.Blend);
+                            }
                             ImGui.TableNextColumn();
                             ImGui.Text(Stringify.Quantity(item.Units, "##.##"));
                             if(ImGui.IsItemHovered())

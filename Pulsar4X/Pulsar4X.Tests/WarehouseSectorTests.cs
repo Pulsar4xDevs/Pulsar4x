@@ -113,6 +113,7 @@ public class WarehouseSectorTests
             NameLookup.GetFirstEntityWithName(sol, "Earth"), store.Colonies["colony-earth"]);
         var info = player.GetDataBlob<FactionInfoDB>();
         earth.AddComponent(info.ComponentDesigns["default-design-farm-site"]);
+        earth.AddComponent(info.ComponentDesigns["default-design-recycler"]);
 
         var earthView = new GameProjector(game).ProjectEntity(earth, player.Id);
         var producers = WarehouseSectors.Producers(new[] { earthView.GetView<IndustryView>() });
@@ -136,6 +137,7 @@ public class WarehouseSectorTests
             {
                 case "refining": return refinery;
                 case "agriculture": return farm;
+                case "recycling": return "Recycler";
                 case "manufacturing": return WarehouseSectors.OtherGoods;
                 case "ship-assembly": return WarehouseSectors.Shipyard;
                 case "component-construction":

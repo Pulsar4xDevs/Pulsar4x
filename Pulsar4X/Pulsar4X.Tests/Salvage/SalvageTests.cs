@@ -139,23 +139,22 @@ public class SalvageTests : SalvageTestBase
             Assert.That(stored.Any(c => c.Design == part.Design && Math.Abs(c.HealthPercent - part.Health) < 1e-6), Is.True, part.Design.Name);
         Assert.That(stored.Any(c => c.HealthPercent < 1f), Is.True, "the 70 % panel came out at 70 %");
 
-        // 2. Then the damaged and destroyed parts, as 15 % of their raw materials.
-        var expected = new Dictionary<string, long>();
-        foreach (var part in broken)
-            foreach (var (id, units) in Recycling.ReturnsOf(_info, part.Design, WreckRules.RawMaterialShare))
-                expected[id] = expected.GetValueOrDefault(id) + units;
+        // 2. Then the damaged and destroyed parts, as scrap: 60 % of their mass in the wreck, with their build composition.
+        var scrap = _info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId);
+        long expectedScrap = broken.Sum(p => (long)Math.Floor(p.MassKg * WreckRules.SalvageScrapShare / scrap.MassPerUnit + 1e-9));
         var second = Wrecks.Take(wreck, broken.Sum(p => p.MassKg), WreckTakeOrder.Salvage, salvor);
         Assert.That(second.Parts, Is.Empty);
-        Assert.That(second.Resources, Is.EquivalentTo(expected.Where(kv => kv.Value > 0)));
+        Assert.That(second.Resources.Keys, Is.EquivalentTo(new[] { ScrapRecycling.ScrapId }));
+        Assert.That(second.Resources[ScrapRecycling.ScrapId], Is.EqualTo(expectedScrap));
+        Assert.That(Blends.Of(hold, scrap), Is.Not.Empty, "the scrap carries the parts' composition");
         Assert.That(db.Parts, Is.Empty);
         Assert.That(db.HullMassKg, Is.EqualTo(hull), "the hull comes last");
 
-        // 3. Then the hull, as its materials.
+        // 3. Then the hull, as scrap with the hull's materials in its blend.
         var third = Wrecks.Take(wreck, hull, WreckTakeOrder.Salvage, salvor);
         Assert.That(db.HullMassKg, Is.EqualTo(0));
-        Assert.That(third.Resources.Keys, Does.Contain(_design.Armor.type.ResourceID));
-        long armourUnits = (long)Math.Floor(hull / _info.Data.CargoGoods.GetAny(_design.Armor.type.ResourceID).MassPerUnit * WreckRules.RawMaterialShare);
-        Assert.That(third.Resources[_design.Armor.type.ResourceID], Is.InRange(armourUnits / 2, armourUnits + 1));
+        Assert.That(third.Resources[ScrapRecycling.ScrapId], Is.InRange((long)(hull * WreckRules.SalvageScrapShare / scrap.MassPerUnit) - 2, (long)(hull * WreckRules.SalvageScrapShare / scrap.MassPerUnit) + 1));
+        Assert.That(Blends.Of(hold, scrap).Keys, Does.Contain(_design.Armor.type.ResourceID));
     }
 
     [Test]

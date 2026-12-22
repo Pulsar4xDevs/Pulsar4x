@@ -59,5 +59,13 @@
       "Name": "Manufacturing",
       "EnergyPerPoint": 10
     }
+  },
+  {
+    "Type": "IndustryType",
+    "Payload": {
+      "UniqueID": "recycling",
+      "Name": "Recycling",
+      "EnergyPerPoint": 7
+    }
   }
 ]

@@ -27,7 +27,7 @@ public enum RecycleKind
 /// <summary>
 /// One recycle order, held on a normal industry job (<see cref="IndustryJob.Recycle"/>). It spends the line's points of
 /// the item's industry type: <see cref="GameSettings.RecycleReturnFraction"/> of the build points per item. When an item's
-/// points are paid it is taken apart and the same fraction of its build resources goes into the colony's warehouse.
+/// points are paid it is taken apart and its build mass goes into the colony's warehouse as scrap with its composition.
 /// </summary>
 public class RecycleJob
 {
@@ -39,8 +39,11 @@ public class RecycleJob
     /// <summary>The ship design id, or the component / installation design id.</summary>
     public string DesignId { get; set; } = "";
 
-    /// <summary>Resources one item returns, by cargo id, copied when queued.</summary>
+    /// <summary>Resources one item returns, by cargo id, copied when queued: its scrap (industry-water slice 3).</summary>
     public Dictionary<string, long> Returns { get; set; } = new();
+
+    /// <summary>The scrap's composition (the item's build resources as mass shares); null when it returns raw resources.</summary>
+    public Dictionary<string, double>? ScrapBlend { get; set; }
 }
 
 /// <summary>The design a recycle job runs as: never registered with the faction, so no list offers it.</summary>
@@ -139,15 +142,27 @@ public static class Recycling
             : null;
 
     /// <summary>
-    /// Resources one item returns: its build resources with every component in them broken down into that component's
-    /// own resources, times <see cref="GameSettings.RecycleReturnFraction"/>, rounded down. Ids are cargo goods.
+    /// What one item returns (industry-water slice 3): all of its build mass (parts expanded) as scrap, whose composition is
+    /// <see cref="ScrapRecycling.CompositionOf"/>; a Recycler (60 %) then beats the old 50 % and the Refinery (25 %) does not.
+    /// A faction with no scrap good gets <see cref="GameSettings.RecycleReturnFraction"/> of the build resources, as before.
     /// </summary>
     public static Dictionary<string, long> ReturnsOf(FactionInfoDB info, IConstructableDesign design)
-        => ReturnsOf(info, design, GameSettings.RecycleReturnFraction);
+    {
+        if (info.Data.CargoGoods.Contains(ScrapRecycling.ScrapId))
+        {
+            long kg = (long)Math.Floor(ScrapRecycling.BuildMassKg(info, design) + 1e-9);
+            return kg > 0 ? new Dictionary<string, long> { [ScrapRecycling.ScrapId] = kg } : new Dictionary<string, long>();
+        }
+        return ReturnsOf(info, design, GameSettings.RecycleReturnFraction);
+    }
+
+    /// <summary>The composition of the scrap <see cref="ReturnsOf(FactionInfoDB, IConstructableDesign)"/> gives, or null for raw returns.</summary>
+    public static Dictionary<string, double>? ScrapBlendOf(FactionInfoDB info, IConstructableDesign design)
+        => info.Data.CargoGoods.Contains(ScrapRecycling.ScrapId) ? ScrapRecycling.CompositionOf(info, design) : null;
 
     /// <summary>
-    /// <see cref="ReturnsOf(FactionInfoDB, IConstructableDesign)"/> at <paramref name="fraction"/> of the resources (salvage takes
-    /// <see cref="Pulsar4X.Salvage.WreckRules.RawMaterialShare"/>). Without <paramref name="info"/> nested parts are not expanded.
+    /// The build resources (parts expanded) at <paramref name="fraction"/>, rounded down, by cargo id: the composition scrap
+    /// is made of. Without <paramref name="info"/> nested parts are not expanded.
     /// </summary>
     public static Dictionary<string, long> ReturnsOf(FactionInfoDB? info, IConstructableDesign design, double fraction)
     {
@@ -241,6 +256,7 @@ public static class Recycling
             ShipEntityId = ship.Id,
             DesignId = design.UniqueID,
             Returns = ReturnsOf(Info(colony)!, design),
+            ScrapBlend = ScrapBlendOf(Info(colony)!, design),
         };
         var job = IndustryJob.ForRecycle(recycle, new RecycleDesign("Scrap " + shipName, design.IndustryTypeID, PointsOf(design)));
         job.NumberOrdered = 1;
@@ -255,6 +271,7 @@ public static class Recycling
             Kind = RecycleKind.Component,
             DesignId = design.UniqueID,
             Returns = ReturnsOf(Info(colony)!, design),
+            ScrapBlend = ScrapBlendOf(Info(colony)!, design),
         };
         var job = IndustryJob.ForRecycle(recycle, new RecycleDesign("Recycle " + design.Name, design.IndustryTypeID, PointsOf(design)));
         job.NumberOrdered = quantity;
@@ -365,7 +382,12 @@ public static class Recycling
         foreach (var (id, amount) in recycle.Returns)
         {
             var good = info?.Data.CargoGoods.GetAny(id);
-            if (good == null || storage.AddCargoByUnitUnbounded(good, amount) < amount)
+            long before = good != null ? storage.GetUnitsStored(good, false) : 0;
+            long added = good != null ? storage.AddCargoByUnitUnbounded(good, amount) : 0;
+            // Scrap lands with the item's build composition, blended into the colony's pile.
+            if (good != null && added > 0)
+                Blends.Received(storage, good, before, added, recycle.ScrapBlend);
+            if (good == null || added < amount)
                 ShipLogBook.NoteIndustryChange(colony, $"recycling {itemName}: no store for {good?.Name ?? id}, {amount} lost");
         }
         return true;

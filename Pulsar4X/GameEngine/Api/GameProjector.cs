@@ -435,6 +435,7 @@ namespace Pulsar4X.Engine.Api
             // seen by anyone who sees the colony.
             (e, _) => e.HasDataBlob<ColonyInfoDB>() ? Pulsar4X.Logistics.CargoPlanes.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
+            (e, f) => BlendProjection.MarketOf(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<InfrastructureDB>(out var inf)
@@ -2786,6 +2787,7 @@ namespace Pulsar4X.Engine.Api
                         PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
                         PackedGoodsKgPerUnit = cargoable is PackedCargo goods ? goods.Contents.MassPerUnit : 0,
                         CanPack = PackedCargo.CanPack(cargoable),
+                        Blend = BlendProjection.Of(storage, cargoable, holder.GetFactionOwner.GetDataBlob<FactionInfoDB>(), isColony ? holder : null, units),
                     });
                 }
 

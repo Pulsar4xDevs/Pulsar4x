@@ -24,6 +24,9 @@ public sealed class ShipmentLine
     [JsonProperty] public ICargoable Open = null!;
     [JsonProperty] public ICargoable Held = null!;
 
+    /// <summary>A blended good's shares at the seller when sealed (null for a plain good); unpacked into the buyer's blend.</summary>
+    [JsonProperty] public System.Collections.Generic.Dictionary<string, double>? Blend;
+
     /// <summary>The line has left the hold. It sits in a store as itself.</summary>
     [JsonProperty] public bool Released;
 

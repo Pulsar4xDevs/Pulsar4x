@@ -141,11 +141,16 @@
     "Payload": {
       "UniqueID": "tech-life-support-efficiency",
       "Name": "Closed-Loop Life Support",
-      "Description": "Better air and water recycling, heat recovery and lighting. Multiplies a ship's life support per crew aboard (1 kW at level 0) and the hostile-world term of a sealed colony's life support: x1 at level 0, x0.85 a level, to about x0.27 at level 8. Applies at once to every ship and colony. Needs Life Sciences.",
+      "Description": "Better air and water recycling, heat recovery and lighting. Multiplies a ship's life support per crew aboard (1 kW at level 0) and the hostile-world term of a sealed colony's life support: x1 at level 0, x0.85 a level, to about x0.27 at level 8. Applies at once to every ship and colony. Also raises waste water treatment recovery from 80 % to 95 % at level 8, and level 2 opens the Atmospheric Moisture Harvester. Needs Life Sciences.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 8,
       "DataFormula": "Pow(0.85, [Level])",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "2": [
+          "moisture-harvester"
+        ]
+      }
     }
   },
   {

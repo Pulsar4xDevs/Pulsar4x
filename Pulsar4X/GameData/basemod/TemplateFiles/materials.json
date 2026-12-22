@@ -276,7 +276,12 @@
       "UniqueID": "food",
       "Roles": ["food"],
       "Name": "Food",
-      "Description": "Grown in hydroponic farms from water and power. A person eats 0.5 kg a day.",
+      "Description": "Grown in hydroponic farms from water and power. A person eats 0.5 kg a day. Each pile keeps its mix of food types and origins; a varied, balanced mix lifts morale (up to +10 satisfaction).",
+      "Blend": {
+        "Kind": "Origin",
+        "Default": { "Staple Rations": 1 },
+        "Staples": [ "Staple Rations" ]
+      },
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
@@ -338,7 +343,11 @@
       "UniqueID": "luxury-goods",
       "Roles": ["luxury-goods"],
       "Name": "Luxury Goods",
-      "Description": "0.5 kg per 1,000 people a month. Met: migration pull +20%, satisfaction +10; missing: satisfaction -5.",
+      "Description": "0.5 kg per 1,000 people a month. Met: migration pull +20%, satisfaction +10; missing: satisfaction -5. Each pile keeps its mix of origins; a lot is worth more where its origin is rare and far away.",
+      "Blend": {
+        "Kind": "Origin",
+        "Default": { "Common Luxuries": 1 }
+      },
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
@@ -395,6 +404,78 @@
         "ExhaustVelocity": "50000",
         "FuelType": "electric"
       }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "scrap",
+      "Name": "Scrap",
+      "Description": "Broken parts, hull plate and wreckage. One good, but every pile keeps its own mix of what is in it (hover a stored pile for its composition). A Refinery smelts it back at 25 %, a Recycler at 60 %, each constituent in proportion to the mix.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0,
+      "Blend": {
+        "Kind": "Composition",
+        "Default": { "iron": 0.5, "stainless-steel": 0.3, "aluminium": 0.15, "copper": 0.05 }
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "scrap-smelting",
+      "Name": "Scrap Smelting",
+      "Description": "The refinery's low-yield scrap recipe: a tonne of scrap gives back 25 % of its mass as the materials in the colony's scrap mix (each constituent in proportion to its share). The rest is slag. A Recycler does better.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "scrap": 1000
+      },
+      "IndustryPointCosts": 50,
+      "EnergyCost": 400,
+      "IndustryTypeID": "refining",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ScrapRecoveryYield": 0.25
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "scrap-recycling",
+      "Name": "Scrap Recycling",
+      "Description": "The Recycler's scrap recipe: sorts, shreds and smelts a tonne of scrap and gives back 60 % of its mass as the materials in the colony's scrap mix, each in proportion to its share. Electronics come back as electronics.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "scrap": 1000
+      },
+      "IndustryPointCosts": 50,
+      "EnergyCost": 300,
+      "IndustryTypeID": "recycling",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ScrapRecoveryYield": 0.6
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "waste-water",
+      "Name": "Waste Water",
+      "Description": "Used water from people, farms and industry. It can be stored, hauled and sold like water, but not drunk, farmed with or made into Concrete. A Waste Water Treatment Plant turns it back into clean water (80-95 %).",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.001,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0
     }
   },
   {

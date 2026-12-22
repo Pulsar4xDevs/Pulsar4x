@@ -26,6 +26,9 @@ public static class WarehouseTabDisplay
     static string _category = "";
     static bool _onlyInStock;
 
+    /// <summary>Dev autotest: type into the warehouse search box.</summary>
+    public static void AutotestSearch(string text) => _search = text;
+
     public static void TakePendingRefusal(ref string? refusal)
     {
         if (!_pendingReady)
@@ -135,8 +138,13 @@ public static class WarehouseTabDisplay
 
         if (ImGui.BeginChild("##warehouse-stock-rows"))
         {
+            var blends = new Dictionary<string, BlendView>();
+            foreach (var store in storage.Stores)
+                foreach (var item in store.Items)
+                    if (item.Blend != null)
+                        blends[item.CargoId] = item.Blend;
             foreach (var row in visible)
-                DrawRow(colonyId, row, showMin, showMax, storage.IndustrySeatFilled, uiState, ref refusal);
+                DrawRow(colonyId, row, blends.GetValueOrDefault(row.CargoId), showMin, showMax, storage.IndustrySeatFilled, uiState, ref refusal);
         }
         ImGui.EndChild();
         DrawRefusal(refusal);
@@ -145,6 +153,7 @@ public static class WarehouseTabDisplay
     static void DrawRow(
         int colonyId,
         WarehouseStockRow row,
+        BlendView? blend,
         bool showMin,
         bool showMax,
         bool industrySeatFilled,
@@ -166,6 +175,13 @@ public static class WarehouseTabDisplay
         }
         ImGui.SameLine();
         DrawListingMarker(row.ListingState);
+        // A blended good stays one row; its badge shows the mix (hover for the breakdown, click to pin it open).
+        string pinKey = colonyId + ":" + row.CargoId;
+        if (blend != null)
+        {
+            ImGui.SameLine();
+            BlendUi.Badge(pinKey, blend);
+        }
         if (!row.AdminSet)
             _playerEdited.Remove(row.CargoId);
         if (WarehouseStockUi.ShowAdminBadge(row.AdminSet, _playerEdited.Contains(row.CargoId)))
@@ -176,6 +192,13 @@ public static class WarehouseTabDisplay
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("This stock rule was set by the administrator. Editing it makes it a player rule.");
+        }
+
+        if (blend != null && BlendUi.IsPinned(pinKey))
+        {
+            ImGui.Indent();
+            BlendUi.Breakdown(blend);
+            ImGui.Unindent();
         }
 
         var state = WarehouseRangeUi.Layout(

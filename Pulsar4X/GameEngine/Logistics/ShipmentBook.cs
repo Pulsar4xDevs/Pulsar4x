@@ -252,6 +252,7 @@ public static class ShipmentBook
                 Price = prices != null ? prices[i] : 0m,
                 Open = item,
                 Held = held,
+                Blend = Blends.IsBlended(item) ? new Dictionary<string, double>(Blends.Of(db, item)) : null,
             });
         }
 
@@ -632,8 +633,11 @@ public static class ShipmentBook
         if (!db.TypeStores.TryGetValue(line.Held.CargoTypeID, out var store) || !db.TypeStores.ContainsKey(line.Open.CargoTypeID))
             return;
         var openStore = db.TypeStores[line.Open.CargoTypeID];
+        long before = db.GetUnitsStored(line.Open, false);
         Take(store, line.Held.ID, units);
         Put(openStore, line.Open, units);
+        // A blended good lands with the seller's shares.
+        Blends.Received(db, line.Open, before, units, line.Blend);
         // The sealed and open volume are equal by construction. Correct for any library change.
         openStore.FreeVolume -= (line.Open.VolumePerUnit - line.Held.VolumePerUnit) * units;
         db.TotalStoredMass += (line.Open.MassPerUnit - line.Held.MassPerUnit) * units;

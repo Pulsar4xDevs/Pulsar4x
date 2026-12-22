@@ -2024,6 +2024,8 @@ public sealed record CargoItemView(
             : PeoplePerPod > 0 ? Math.Max(1, (long)Math.Ceiling(units / PeoplePerPod - 1e-9))
             : IsPacked ? DropPodPacking.Pods(units, PackedGoodsKgPerUnit)
             : units * DropPods;
+    /// <summary>A blended good's pile (scrap, food, luxuries; industry-water slice 3): shares, grade and badge. Null otherwise.</summary>
+    public BlendView? Blend { get; init; }
 }
 
 /// <summary>An entity's weapons and fire controls. Owner-only.</summary>

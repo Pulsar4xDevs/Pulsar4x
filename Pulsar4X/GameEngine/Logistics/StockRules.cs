@@ -77,8 +77,8 @@ public static class StockRules
 
     /// <summary>
     /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
-    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
-    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (the colony's
+    /// water buildings stop at it: <see cref="Pulsar4X.Colonies.WaterSector.Ceiling"/>).
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
         => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId);
@@ -406,7 +406,9 @@ public static class StockRules
                 {
                     CargoId = rule.CargoId,
                     // A warehouse-held part is priced from its build cost (the goods-only seed ask is 0 for a design).
-                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
+                    // Scrap starts at the melt value of the colony's own pile (industry-water slice 3).
+                    Ask = rule.CargoId == ScrapRecycling.ScrapId && ScrapRecycling.MeltAsk(colony) is > 0 and var melt
+                        ? melt : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
                     AutoPriced = true,
                 };
                 policy.Rows[rule.CargoId] = row;

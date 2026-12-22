@@ -5267,5 +5267,1056 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "water-works-site",
+      "Name": "Water Works",
+      "Formulas": {
+        "Description": "Pumps and desalinates water on an open-water world (hydrosphere 30 % or more, like Earth): 2 kg a day per size, 10 t a day at the standard size. About 4 Wh a kg. Stops at the colony's water ceiling.",
+        "Mass": "PropertyValue('Size') * 2",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "20 * PropertyValue('Size') / 5000",
+        "ResearchCost": "0",
+        "CreditCost": "40 * Pow(PropertyValue('Size') / 5000, 1.1)",
+        "BuildPointCost": "3000 * Pow(PropertyValue('Size') / 5000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.40",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.20",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "Albedo": 0.55,
+          "Hardness": "Light",
+          "HeightM": 12,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "intake",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.2
+            }
+          },
+          {
+            "Id": "basin-a",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.1
+            }
+          },
+          {
+            "Id": "plant-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.3,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          },
+          {
+            "Id": "tank",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.9
+            }
+          },
+          {
+            "Id": "basin-b",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.1
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: the process capacity.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Pumping and desalination: 4 Wh per kg of water, drawn through the day.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Water Per Day') * 0.004 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "50000",
+          "MinFormula": "500",
+          "StepFormula": "100",
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Water Per Day",
+          "Better": "Higher",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Clean water a day on an open-water world'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 2"
+        },
+        {
+          "Name": "DBargsWater",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1, PropertyValue('Water Per Day'))",
+          "AttributeType": "Pulsar4X.Colonies.WaterPlantAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 2"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "water-works",
+      "Name": "Prefab Water Works",
+      "Formulas": {
+        "Description": "A freightable Water Works: 2 kg a day per size on an open-water world. No Concrete. Stops at the colony's water ceiling.",
+        "Mass": "PropertyValue('Size') * 1.5",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "20 * PropertyValue('Size') / 5000",
+        "ResearchCost": "0",
+        "CreditCost": "40 * Pow(PropertyValue('Size') / 5000, 1.1)",
+        "BuildPointCost": "3000 * Pow(PropertyValue('Size') / 5000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.40",
+        "aluminium": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.30",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "Albedo": 0.55,
+          "Hardness": "Light",
+          "HeightM": 12,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "intake",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.2
+            }
+          },
+          {
+            "Id": "basin-a",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.1
+            }
+          },
+          {
+            "Id": "plant-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.3,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          },
+          {
+            "Id": "tank",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.9
+            }
+          },
+          {
+            "Id": "basin-b",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.1
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: the process capacity.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Pumping and desalination: 4 Wh per kg of water, drawn through the day.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Water Per Day') * 0.004 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "50000",
+          "MinFormula": "500",
+          "StepFormula": "100",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Water Per Day",
+          "Better": "Higher",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Clean water a day on an open-water world'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 2"
+        },
+        {
+          "Name": "DBargsWater",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1, PropertyValue('Water Per Day'))",
+          "AttributeType": "Pulsar4X.Colonies.WaterPlantAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 2"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ice-harvester",
+      "Name": "Prefab Ice Harvester",
+      "Formulas": {
+        "Description": "A freightable, crewless ice harvester: scrapes, melts and filters ice from the body's water deposit, 500 kg a day per size (10 t a day at size 20). It needs no Concrete, so a new colony can make water before it can make Concrete. It draws the deposit down and stops at the colony's water ceiling.",
+        "Mass": "PropertyValue('Size') * 250",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "30 * Pow(PropertyValue('Size') / 20, 1.1)",
+        "BuildPointCost": "[Mass] * 0.5"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.30",
+        "aluminium": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.30",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "mine",
+          "Albedo": 0.55,
+          "Hardness": "Light",
+          "HeightM": 8,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "melter",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.5,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "hopper",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.65,
+            "W": 0.3,
+            "H": 0.4,
+            "Resources": {
+              "iron": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: the process capacity.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Heat to warm and melt the ice: 0.15 kWh per kg of water.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Water Per Day') * 0.15 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "200",
+          "MinFormula": "5",
+          "StepFormula": "1",
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Water Per Day",
+          "Better": "Higher",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Water a day from the body's ice'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 500"
+        },
+        {
+          "Name": "DBargsWater",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(2, PropertyValue('Water Per Day'))",
+          "AttributeType": "Pulsar4X.Colonies.WaterPlantAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 50"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "moisture-harvester",
+      "Name": "Atmospheric Moisture Harvester",
+      "Formulas": {
+        "Description": "Condenses water vapour from the air where the atmosphere has some (Earth, Venus): 0.5 kg a day per size, 500 kg a day at the standard size. Power hungry, about 0.5 kWh a kg. Stops at the colony's water ceiling.",
+        "Mass": "PropertyValue('Size') * 2",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "40 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "aluminium": "[Mass] * 0.40",
+        "stainless-steel": "[Mass] * 0.30",
+        "copper": "[Mass] * 0.20",
+        "plastic": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "Albedo": 0.55,
+          "Hardness": "Light",
+          "HeightM": 15,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "condenser-a",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.4,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "copper": 1.0
+            },
+            "Rise": {
+              "Form": "Mast",
+              "Top": 1.0
+            }
+          },
+          {
+            "Id": "condenser-b",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.4,
+            "H": 0.44,
+            "Resources": {
+              "aluminium": 1.0,
+              "copper": 1.0
+            },
+            "Rise": {
+              "Form": "Mast",
+              "Top": 1.0
+            }
+          },
+          {
+            "Id": "tank",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.3,
+            "H": 0.4,
+            "Resources": {
+              "stainless-steel": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.5
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: the process capacity.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Chilling air to its dew point: 0.5 kWh per kg of water.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Water Per Day') * 0.5 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Water Per Day",
+          "Better": "Higher",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Water a day from the air'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.5"
+        },
+        {
+          "Name": "DBargsWater",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(3, PropertyValue('Water Per Day'))",
+          "AttributeType": "Pulsar4X.Colonies.WaterPlantAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "waste-water-treatment",
+      "Name": "Waste Water Treatment Plant",
+      "Formulas": {
+        "Description": "Treats the colony's stored waste water back into clean water: 2 kg a day per size (10 t a day at size 5000). Recovers 80 % of what it treats, rising to 95 % with Closed-Loop Life Support; the rest is lost as sludge and brine. A little power (0.6 Wh a kg). Clean water above the colony's water ceiling is discharged. Freightable, no Concrete.",
+        "Mass": "PropertyValue('Size') * 0.5",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "5 * PropertyValue('Size') / 5000",
+        "ResearchCost": "0",
+        "CreditCost": "30 * Pow(PropertyValue('Size') / 5000, 1.0)",
+        "BuildPointCost": "[Mass] * 1.5"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.40",
+        "iron": "[Mass] * 0.30",
+        "plastic": "[Mass] * 0.20",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "Albedo": 0.55,
+          "Hardness": "Light",
+          "HeightM": 10,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "intake",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "plastic": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.2
+            }
+          },
+          {
+            "Id": "basin-a",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "plastic": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.1
+            }
+          },
+          {
+            "Id": "plant-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.3,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "plastic": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          },
+          {
+            "Id": "tank",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "plastic": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.9
+            }
+          },
+          {
+            "Id": "basin-b",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "plastic": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.1
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: the process capacity.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Pumps, aeration and filters: 0.6 Wh per kg treated.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Treatment Per Day') * 0.0006 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "2000000",
+          "MinFormula": "500",
+          "StepFormula": "500",
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Treatment Per Day",
+          "Better": "Higher",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Waste water treated a day'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 2"
+        },
+        {
+          "Name": "DBargsWater",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(4, PropertyValue('Treatment Per Day'))",
+          "AttributeType": "Pulsar4X.Colonies.WaterPlantAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.5"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "recycler",
+      "Name": "Recycler",
+      "Formulas": {
+        "Description": "A freightable scrap recycler: sorts, shreds and smelts scrap and returns 60 % of it as the materials in the colony's scrap mix (Scrap Recycling). The generalist Refinery only gets 25 % (Scrap Smelting).",
+        "Mass": "PropertyValue('Size') * 0.4",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.15",
+        "aluminium": "[Mass] * 0.25",
+        "titanium": "[Mass] * 0.35",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "Albedo": 0.6,
+          "Hardness": "Light",
+          "HeightM": 25,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "pipe-rack",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.6,
+            "H": 0.06,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "copper": 0.3
+            },
+            "Rise": {
+              "Form": "Mast",
+              "Top": 0.3
+            }
+          },
+          {
+            "Id": "tank-nw",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.5
+            }
+          },
+          {
+            "Id": "tank-sw",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.45
+            }
+          },
+          {
+            "Id": "tank-ne",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.5
+            }
+          },
+          {
+            "Id": "tank-se",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.45
+            }
+          },
+          {
+            "Id": "distillation-tower",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.52,
+            "W": 0.07,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "cracker-unit",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.64,
+            "W": 0.33,
+            "H": 0.6,
+            "Resources": {
+              "iron": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 144 kWh per recycling point per day (shredders, furnaces, sorting), drawn in full while a batch runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 144 / 7"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the recycler can turn into work: 7 kWh per recycling point. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Recycling Points') * 7 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Recycling Points",
+          "Better": "Higher",
+          "DescriptionFormula": "'Recycles at a rate of'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "RecycleAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "recycling": "PropertyValue('Recycling Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1.5"
+        }
+      ]
+    }
   }
 ]

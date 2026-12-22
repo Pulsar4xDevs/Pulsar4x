@@ -109,13 +109,6 @@ namespace Pulsar4X.Colonies
         public const double ConsumerPer1000PerMonth = 2;
         public const double MedicalPer1000PerMonth = 1;
         public const double LuxuryPer1000PerMonth = 0.5;
-        /// <summary>Water a colony on a habitable ocean world draws free each day (about half a 1 km² ice mine), kg.</summary>
-        public const long LocalWaterPerDay = 10_000;
-        /// <summary>
-        /// Stock the free local water fills to, kg, when the colony's warehouse has no water IndustryMax (which sets it
-        /// instead: <see cref="LocalWaterCap"/>). A water Make rule does not raise it.
-        /// </summary>
-        public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>
         /// The five population needs a colony draws from stock (food, water and the three goods), as role names. The cargo
@@ -311,7 +304,9 @@ namespace Pulsar4X.Colonies
                 return;
             int days = (int)Math.Min(30, Math.Round(elapsed));
             db.LastDay = now;
-            LocalWaterDays(colony, days);
+            // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
+            // and treatment plants recover it, all inside the day like the farms.
+            WaterSector.SourceDays(colony, days);
             FarmDays(colony, days);
 
             long people = NavalAcademyCourse.PopulationOf(info);
@@ -319,6 +314,13 @@ namespace Pulsar4X.Colonies
             double needWater = SelfSupplied(colony) ? 0 : people * WaterPerPersonPerDay * days;
             double gotFood = Draw(colony, FoodId, needFood);
             double gotWater = Draw(colony, WaterId, needWater);
+            // Off-world, drinking water comes back dirty. On a self-supplied world (Earth) the municipal sewage comes into the
+            // colony's own waste water only where it has a treatment plant to send it to; otherwise the local sewers take it.
+            if (!SelfSupplied(colony))
+                WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
+            else if (WaterSector.Capacity(colony, WaterPlantKind.Treatment) > 0)
+                WaterSector.AddWaste(colony, people * WaterSector.MunicipalWastePerPersonPerDay * days);
+            WaterSector.TreatDays(colony, days);
             bool foodShort = gotFood + 0.5 < needFood;
             bool waterShort = gotWater + 0.5 < needWater;
 
@@ -424,6 +426,11 @@ namespace Pulsar4X.Colonies
             var game = colony.Manager?.Game;
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
+            // Food variety (slice 3): a colony that eats from its stores gains up to +10 for a varied pantry, with diminishing returns.
+            if (!SelfSupplied(colony) && Cargo(colony, FoodId) is { } food && colony.TryGetDataBlob<CargoStorageDB>(out var pantry)
+                && pantry.GetUnitsStored(food, false) > 0
+                && Math.Round(BlendMath.VarietyBonus(Blends.Of(pantry, food)), 1) is double variety && variety >= 0.5)
+                parts.Add(("Food variety", variety));
             if (game != null && Pulsar4X.Factions.FactionSpending.PaysWages(game, colony.FactionOwnerID)
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
@@ -443,7 +450,7 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), food variety up to +10, wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 
@@ -574,12 +581,27 @@ namespace Pulsar4X.Colonies
             if (grow <= 0)
                 return 0;
             long used = storage.RemoveCargoByUnit(water, grow);
-            return storage.AddCargoByUnit(food, used);
+            WaterSector.AddWaste(colony, used * WaterSector.FarmWasteShare);
+            return Blends.Add(storage, food, used, new Dictionary<string, double> { [Blends.FoodOrigin(colony)] = 1 });
+        }
+
+        /// <summary>The colony's farm points: kg of food (and of water) its agriculture lines can turn over a day at full share.</summary>
+        public static double FarmPoints(Entity colony)
+        {
+            if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
+                return 0;
+            string agriculture = Agriculture(colony);
+            double points = 0;
+            foreach (var line in industry.ProductionLines.Values)
+                if (line.IndustryTypeRates != null && line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
+                    points += rate;
+            return points;
         }
 
         /// <summary>
         /// True when the colony sits on open water (hydrosphere extent 30 or more) and its people need no life support:
-        /// Earth. A dry world, or an icy-moon sea (the Ocean flag without a hydrosphere), does not count.
+        /// Earth. A dry world, or an icy-moon sea (the Ocean flag without a hydrosphere), does not count. Where a Water Works
+        /// (<see cref="WaterPlantKind.Pump"/>) can pump (industry-water slice 1; it replaced the interim free water).
         /// </summary>
         public static bool HasLocalWater(Entity colony)
         {
@@ -589,33 +611,6 @@ namespace Pulsar4X.Colonies
                 return false;
             return SelfSupplied(colony);
         }
-
-        /// <summary>
-        /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to
-        /// <see cref="LocalWaterCap"/>. A water stock rule's Make is not filled for free; industry or the market fills
-        /// that. Earth's farms and refineries (Concrete) draw from
-        /// it; an Ice Mine is only needed for more. Returns kg added.
-        /// </summary>
-        public static long LocalWaterDays(Entity colony, int days)
-        {
-            if (days <= 0 || !HasLocalWater(colony))
-                return 0;
-            var water = Cargo(colony, WaterId);
-            if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
-                return 0;
-            long add = Math.Min(LocalWaterPerDay * days, LocalWaterCap(colony) - storage.GetUnitsStored(water, false));
-            if (add <= 0)
-                return 0;
-            return storage.AddCargoByUnit(water, add);
-        }
-
-        /// <summary>
-        /// Where the free local water stops, kg: the warehouse's water IndustryMax when the colony has one, else
-        /// <see cref="LocalWaterStock"/>. Interim (regolith answer 11, Jon 9 Dec 2026): the whole water industry is to be
-        /// redesigned, so this is kept to one rule.
-        /// </summary>
-        public static long LocalWaterCap(Entity colony)
-            => Pulsar4X.Logistics.StockRules.Get(colony, Good(colony, WaterId))?.IndustryMax ?? LocalWaterStock;
 
         /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>
         public static long FoodCap(Entity colony)

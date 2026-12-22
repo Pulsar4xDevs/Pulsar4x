@@ -42,8 +42,8 @@ public class MarketBuyTests
     long Water => _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(
         _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("water")!, false);
 
-    /// <summary>Earth's ocean fills its water to ColonyNeeds.LocalWaterStock free; the water targets here sit above it.</summary>
-    const long WaterTarget = ColonyNeeds.LocalWaterStock + 5000;
+    /// <summary>Earth's Water Works fills its water to the 30 t ceiling (WaterSector.CeilingFloor); the water targets here sit above it.</summary>
+    const long WaterTarget = WaterSector.CeilingFloor + 5000;
 
     [Test]
     public void StockRuleMin_IsAMakeTarget_AndPostsNoBid()
@@ -52,7 +52,7 @@ public class MarketBuyTests
         Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
               {{ ""stockRule"": {{ ""colony"": ""Earth"", ""item"": ""Water"", ""min"": {WaterTarget} }} }}, {{ ""days"": 5 }}");
         Assert.That(WaterBid(_earth), Is.EqualTo(0));
-        Assert.That(Water, Is.EqualTo(ColonyNeeds.LocalWaterStock), "only the free water; nothing bought");
+        Assert.That(Water, Is.EqualTo(WaterSector.CeilingFloor), "only the Water Works' water; nothing bought");
     }
 
     string StartMarketBuy(string cargo, long marketMin, int days) => $@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
@@ -120,7 +120,7 @@ public class MarketBuyTests
               {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""MarketMin"": {WaterTarget} }} }},
               {{ ""raw"": ""SetMarketPolicyCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""Min"": {WaterTarget}, ""Max"": 100000, ""AutoProduce"": false, ""Ask"": 0, ""Bid"": 0.01 }} }},
               {{ ""days"": 5 }}");
-        Assert.That(Water, Is.EqualTo(ColonyNeeds.LocalWaterStock), "only the free water; nothing bought");
+        Assert.That(Water, Is.EqualTo(WaterSector.CeilingFloor), "only the Water Works' water; nothing bought");
         Assert.That(MarketBook.TryGet(_earth, "water", out var l) && l.Bid == 0.01m, Is.True);
     }
 
