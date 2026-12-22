@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.GeoSurveys;
+using Pulsar4X.Industry;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
@@ -64,12 +67,16 @@ namespace Pulsar4X.Factions.Ai
                     return false;
                 fits |= PartFits(design, role);
             }
+            if (role == AiShipRole.BeltMiner)
+                return IsBeltMiner(blueprint.Components.Select(c => info.InternalComponentDesigns[c.Id]));
             return fits && (role != AiShipRole.Freighter || !blueprint.Components.Any(c => info.InternalComponentDesigns[c.Id].HasAttribute<GenericBeamWeaponAtb>()));
         }
 
         /// <summary>The design carries a part for the role (a geo surveyor, a hold, a weapon; a colony ship carries a hold and berths).</summary>
         internal static bool Fits(ShipDesign design, AiShipRole role)
         {
+            if (role == AiShipRole.BeltMiner)
+                return IsBeltMiner(design.Components.Select(c => c.design));
             bool part = design.Components.Any(c => PartFits(c.design, role));
             if (role == AiShipRole.Freighter)
                 return part && !design.Components.Any(c => c.design.HasAttribute<GenericBeamWeaponAtb>());
@@ -82,7 +89,19 @@ namespace Pulsar4X.Factions.Ai
             AiShipRole.Freighter => part.HasAttribute<CargoStorageAtb>(),
             AiShipRole.ColonyShip => part.HasAttribute<CargoStorageAtb>(),
             AiShipRole.Warship => part.HasAttribute<GenericBeamWeaponAtb>(),
+            AiShipRole.BeltMiner => IsPassiveSensor(part) || part.HasAttribute<AsteroidMinerAtb>(),
             _ => false,
         };
+
+        /// <summary>A passive sensor: a receiver with no torch of its own (the S50 and its kind).</summary>
+        internal static bool IsPassiveSensor(ComponentDesign part)
+            => part.TryGetAttribute<SensorReceiverAtb>(out var receiver) && !receiver.IsActive;
+
+        /// <summary>A belt miner carries both a passive sensor and an asteroid miner.</summary>
+        internal static bool IsBeltMiner(IEnumerable<ComponentDesign> parts)
+        {
+            var list = parts.ToList();
+            return list.Any(IsPassiveSensor) && list.Any(p => p.HasAttribute<AsteroidMinerAtb>());
+        }
     }
 }

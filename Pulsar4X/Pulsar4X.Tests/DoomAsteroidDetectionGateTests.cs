@@ -17,7 +17,7 @@ namespace Pulsar4X.Tests;
 /// <summary>
 /// The doom asteroid's alert waits for a detection, and comes with the rock on the player's map: in the Warp Tech and Early Tech
 /// starts nothing is said before the home sensors see it; when they do, the alert is posted once and the rock stays tracked. If
-/// nobody has seen it 5 years before the impact, an Earth NPC comes across it and makes it public: the player is alerted once,
+/// nobody has made it public 4 years before the impact (the fallback; an NPC belt miner's sighting comes first, DoomAsteroidBeltSightingTests), an Earth NPC comes across it and makes it public: the player is alerted once,
 /// naming that NPC, and gets the rock on the map; a player who found it already hears nothing more.
 /// See docs/plans/doom-asteroid-comms.md.
 /// </summary>
@@ -70,8 +70,8 @@ public class DoomAsteroidDetectionGateTests
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
         var start = created.Game.TimePulse.GameGlobalDateTime;
         Assert.That(doom.PredictedImpactDate, Is.EqualTo(start.AddDays(365.25 * AsteroidFactory.DefaultDoomYears)).Within(TimeSpan.FromMinutes(1)));
-        Assert.That(doom.LateDiscoveryDate, Is.EqualTo(doom.PredictedImpactDate.AddDays(-365.25 * 5)).Within(TimeSpan.FromMinutes(1)),
-            "an NPC makes it public 5 years before the impact");
+        Assert.That(doom.LateDiscoveryDate, Is.EqualTo(doom.PredictedImpactDate.AddDays(-365.25 * DoomAsteroidComms.LateDiscoveryYears)).Within(TimeSpan.FromMinutes(1)),
+            "the fallback: an NPC makes it public 4 years before the impact if no belt miner has");
 
         foreach (var at in new[] { start, start.AddHours(1), start.AddDays(1), start.AddDays(30), start.AddDays(180) })
         {
@@ -127,7 +127,7 @@ public class DoomAsteroidDetectionGateTests
     }
 
     [Test]
-    public void NobodyHasSeenIt_FiveYearsOut_AnEarthNpcMakesItPublic_TheAlertNamesIt_AndTheRockIsOnTheMap()
+    public void NobodyHasSeenIt_FourYearsOut_AnEarthNpcMakesItPublic_TheAlertNamesIt_AndTheRockIsOnTheMap()
     {
         var created = Start("Pulsar4x.Scenario.WarpTechStart");
         var game = created.Game;
@@ -192,11 +192,11 @@ public class DoomAsteroidDetectionGateTests
     }
 
     [Test]
-    public void TheLateDiscoveryDate_IsFiveYearsOut_OrTheLastQuarterOfAShortTimeline()
+    public void TheLateDiscoveryDate_IsFourYearsOut_OrTheLastQuarterOfAShortTimeline()
     {
         var start = new DateTime(2050, 1, 1);
-        Assert.That(DoomAsteroidComms.LateDiscoveryDate(start, start.AddDays(365.25 * 50)), Is.EqualTo(start.AddDays(365.25 * 45)));
-        Assert.That(DoomAsteroidComms.LateDiscoveryDate(start, start.AddDays(365.25 * 20)), Is.EqualTo(start.AddDays(365.25 * 15)));
+        Assert.That(DoomAsteroidComms.LateDiscoveryDate(start, start.AddDays(365.25 * 50)), Is.EqualTo(start.AddDays(365.25 * 46)));
+        Assert.That(DoomAsteroidComms.LateDiscoveryDate(start, start.AddDays(365.25 * 20)), Is.EqualTo(start.AddDays(365.25 * 16)));
         Assert.That(DoomAsteroidComms.LateDiscoveryDate(start, start.AddDays(365.25 * 10)), Is.EqualTo(start.AddDays(365.25 * 7.5)));
         Assert.That(DoomAsteroidComms.LateDiscoveryDate(start, start.AddDays(3)), Is.EqualTo(start.AddDays(2.25)));
     }

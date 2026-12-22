@@ -116,7 +116,7 @@ public class GroundSurveyProcessor : IHotloopProcessor
         {
             GrantCrust(info, game, body, level);
             // ADA-354: a finished crust survey may find precursor ruins.
-            Pulsar4X.Salvage.Artefacts.OnCrustSurveyed(body, factionId, level, atDateTime);
+            Pulsar4X.Salvage.Artefacts.OnCrustSurveyed(body, factionId, level, atDateTime, colony);
             PublishCompleted(body, factionId, atDateTime,
                 $"Geo Survey of {body.GetName(factionId)} complete ({GeoSurveyLevels.LevelName(level)})");
         }

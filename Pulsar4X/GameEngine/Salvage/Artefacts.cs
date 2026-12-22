@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
@@ -9,6 +12,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Ships;
@@ -70,16 +74,19 @@ public static class Artefacts
     public const int MaxParts = 5;
 
     public const string NoneFound = "Your surveys found no ruins here: finish a crust survey of the body first.";
-    public const string NotInOrbit = "The ship must be in orbit round the body.";
+    public const string NotInOrbit = "The ship must be in orbit round the body, or alongside it within its salvage range.";
     public const string NothingLeft = "The ruins have been dug out.";
+    public const string CoreDestroyed = "Weapons have destroyed the guidance core: there is nothing left to cut out.";
 
     static bool HasCrust(BodyType type) => type is BodyType.Terrestrial or BodyType.DwarfPlanet or BodyType.Moon;
 
     /// <summary>
     /// Called for each crust survey level a faction finishes on <paramref name="body"/>. At <see cref="GeoSurveyLevels.CrustLevel"/>
-    /// the body's ruins are rolled (once, from the system's random numbers) and, if there are any, the faction finds them.
+    /// the body's ruins are rolled (once, from the system's random numbers) and, if there are any, the faction finds them: the game
+    /// log's report, and on officer comms the surveying ship's captain (a fleet's flagship), or the administrator of the colony whose
+    /// survey station found them (<paramref name="surveyor"/>; the administrator when null).
     /// </summary>
-    public static void OnCrustSurveyed(Entity body, int factionId, byte level, DateTime at)
+    public static void OnCrustSurveyed(Entity body, int factionId, byte level, DateTime at, Entity? surveyor = null)
     {
         if (level != GeoSurveyLevels.CrustLevel || !body.TryGetDataBlob<SystemBodyInfoDB>(out var info) || !HasCrust(info.BodyType))
             return;
@@ -90,6 +97,20 @@ public static class Artefacts
             $"The crust survey of {body.GetName(factionId)} found {db.Site.Name}: {db.Site.Parts.Count} buried parts. "
             + "A ship with a salvage module in orbit can dig them out.",
             factionId, body.Manager.ManagerID, body.Id));
+        if (!body.Manager.Game.Factions.TryGetValue(factionId, out var faction))
+            return;
+        string finding = $"The crust survey turned up {db.Site.Name}: {db.Site.Parts.Count} buried parts of a make nobody here knows. "
+                         + "A ship with a salvage module in orbit could dig them out for our engineers.";
+        string key = $"ruins:{body.Id}";
+        var ship = surveyor;
+        if (ship != null && ship.TryGetDataBlob<FleetDB>(out var fleet) && fleet.FlagShipID >= 0
+            && ship.Manager!.TryGetGlobalEntityById(fleet.FlagShipID, out var flagship))
+            ship = flagship;
+        if (ship != null && ship.IsValid && ship.HasDataBlob<ShipInfoDB>())
+            CommsBriefings.SurveyDiscovery(faction, ship, body, finding, at, key);
+        else
+            FactionComms.PostFromAdministrator(faction, CommsCategory.Discovery, $"Survey report: {body.GetName(factionId)}", finding, at,
+                colony: surveyor != null && surveyor.HasDataBlob<ColonyInfoDB>() ? surveyor : null, focus: body, dedupeKey: key);
     }
 
     /// <summary>Rolls the body's ruins (<see cref="Chance"/>) and keeps the result on it.</summary>
@@ -129,14 +150,15 @@ public static class Artefacts
 
     /// <summary>
     /// The Game Master's precursor design of <paramref name="templateId"/> at its default sizes, made once and kept on its design list;
-    /// null when the template cannot be designed.
+    /// null when the template cannot be designed. <paramref name="prefix"/> starts its name ("Alien " for the doom asteroid's
+    /// guidance core, <see cref="DoomAsteroid.DoomAsteroidScan.RevealCore"/>).
     /// </summary>
-    public static ComponentDesign? PrecursorDesign(Entity master, string templateId)
+    public static ComponentDesign? PrecursorDesign(Entity master, string templateId, string prefix = "Precursor ")
     {
         var info = master.GetDataBlob<FactionInfoDB>();
         if (!info.Data.ComponentTemplates.TryGetValue(templateId, out var template) && !info.Data.LockedComponentTemplates.TryGetValue(templateId, out template))
             return null;
-        string name = "Precursor " + template.Name;
+        string name = prefix + template.Name;
         var made = info.InternalComponentDesigns.Values.FirstOrDefault(d => d.TemplateID == templateId && d.Name == name);
         if (made != null)
             return made;
@@ -159,18 +181,23 @@ public static class Artefacts
     public static ArtefactSite? FoundSite(Entity body, int factionId)
         => body.TryGetDataBlob<ArtefactDB>(out var db) && db.Site is { } site && site.FoundBy.Contains(factionId) ? site : null;
 
-    /// <summary>Why <paramref name="ship"/> cannot dig at the ruins on <paramref name="body"/>, or null when it can.</summary>
+    /// <summary>
+    /// Why <paramref name="ship"/> cannot dig at the ruins on <paramref name="body"/>, or null when it can: in orbit round the body, or
+    /// alongside it within its salvage range (a small rock such as the doom asteroid has no orbit worth the name).
+    /// </summary>
     public static string? RecoverRefusal(Entity ship, Entity body)
     {
         if (!ship.HasDataBlob<ShipInfoDB>())
             return SalvageOps.NotAShip;
+        if (body.TryGetDataBlob<DoomAsteroid.DoomsdayAsteroidDB>(out var doom) && doom.AlienCoreDestroyed)
+            return CoreDestroyed;
         if (FoundSite(body, ship.FactionOwnerID) is not { } site)
             return NoneFound;
         if (site.Parts.Count == 0)
             return NothingLeft;
         if (SalvageOps.SalvageRangeOf(ship) <= 0)
             return SalvageOps.NoSalvageModule;
-        return ship.GetSOIParentEntity() == body ? null : NotInOrbit;
+        return ship.GetSOIParentEntity() == body || SalvageOps.InRange(ship, body, SalvageOps.SalvageRangeOf(ship)) ? null : NotInOrbit;
     }
 
     /// <summary>Gives the ship a salvage job at the ruins on <paramref name="body"/>; the daily pass digs (<see cref="Work"/>). Null when started.</summary>
@@ -197,7 +224,7 @@ public static class Artefacts
         if (RecoverRefusal(ship, body) is { } refusal)
         {
             job.WaitReason = refusal;
-            if (refusal == NothingLeft || refusal == NoneFound)
+            if (refusal == NothingLeft || refusal == NoneFound || refusal == CoreDestroyed)
                 SalvageOps.StopSalvage(ship);
             return 0;
         }
@@ -223,7 +250,7 @@ public static class Artefacts
             mass.UpdateMassTotal();
         string name = ship.GetDefaultName();
         if (recovered > 0)
-            Report(ship, body, $"{name} dug {recovered} precursor part{(recovered == 1 ? "" : "s")} out of the {site.Name}.");
+            Report(ship, body, $"{name} dug {recovered} buried part{(recovered == 1 ? "" : "s")} out of the {site.Name}: study one to build it.");
         if (site.Parts.Count == 0)
         {
             Report(ship, body, $"{name} has dug out the {site.Name}.");

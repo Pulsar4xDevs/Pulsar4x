@@ -2,9 +2,15 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Names;
 using Pulsar4X.Salvage;
@@ -110,6 +116,50 @@ public class ArtefactTests : SalvageTestBase
         Assert.That(_info.ComponentDesigns.ContainsKey(part.Design.UniqueID), Is.True, "studied: the faction can build that design");
         foreach (var other in designs.Where(d => d.UniqueID != part.Design.UniqueID))
             Assert.That(_info.ComponentDesigns.ContainsKey(other.UniqueID), Is.False, "only the studied one");
+    }
+
+    [Test]
+    public void InTheSolStart_NoBodyIsMarkedBeforeASurvey_AndCrustSurveysFindRuinsOnlyRarely()
+    {
+        var bodies = _sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
+            .Where(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType is BodyType.Terrestrial or BodyType.DwarfPlanet or BodyType.Moon)
+            .OrderBy(b => b.Id).ToList();
+        Assert.That(bodies.Count, Is.GreaterThan(20));
+        Assert.That(bodies.Any(b => b.HasDataBlob<ArtefactDB>()), Is.False, "nothing is rolled or marked before a crust survey");
+
+        foreach (var body in bodies)
+            Artefacts.OnCrustSurveyed(body, _faction.Id, GeoSurveyLevels.CrustLevel, Now);
+        var found = bodies.Where(b => Artefacts.FoundSite(b, _faction.Id) != null).ToList();
+        TestContext.Out.WriteLine($"{found.Count} of {bodies.Count} crust-surveyed bodies hold ruins: {string.Join(", ", found.Select(b => b.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName))}");
+        Assert.That(found.Count, Is.LessThanOrEqualTo(bodies.Count / 5), "rare, not clutter");
+        Assert.That(bodies.All(b => b.HasDataBlob<ArtefactDB>()), Is.True, "each surveyed body is rolled once");
+    }
+
+    [Test]
+    public void FindingRuins_TheSurveyingCaptainReportsIt_OnOfficerComms_Once()
+    {
+        var luna = NameLookup.GetFirstEntityWithName(_sol, "Luna");
+        Artefacts.Roll(luna, new FixedRoll(0));
+        var surveyor = NewShip(_faction, "Surveyor");
+        Artefacts.OnCrustSurveyed(luna, _faction.Id, GeoSurveyLevels.CrustLevel, Now, surveyor);
+        Artefacts.OnCrustSurveyed(luna, _faction.Id, GeoSurveyLevels.CrustLevel, Now, surveyor);
+        var report = FactionComms.Of(_faction).Messages.Where(m => m.DedupeKey == $"ruins:{luna.Id}").ToList();
+        Assert.That(report.Count, Is.EqualTo(1), "once");
+        Assert.That(report[0].Category, Is.EqualTo(CommsCategory.Discovery));
+        Assert.That(report[0].Body, Does.Contain("salvage module").And.Contain(Artefacts.FoundSite(luna, _faction.Id)!.Name));
+        Assert.That(report[0].FocusEntityId, Is.EqualTo(luna.Id));
+    }
+
+    [Test]
+    public void RuinsFoundByAColonySurveyStation_TheAdministratorReportsThem()
+    {
+        var mars = NameLookup.GetFirstEntityWithName(_sol, "Mars");
+        Artefacts.Roll(mars, new FixedRoll(0));
+        var colony = _info.Colonies.First(c => c.IsValid);
+        Artefacts.OnCrustSurveyed(mars, _faction.Id, GeoSurveyLevels.CrustLevel, Now, colony);
+        var report = FactionComms.Of(_faction).Messages.Single(m => m.DedupeKey == $"ruins:{mars.Id}");
+        Assert.That(report.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
+        Assert.That(report.Category, Is.EqualTo(CommsCategory.Discovery));
     }
 
     [Test]

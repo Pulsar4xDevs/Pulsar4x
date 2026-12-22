@@ -180,6 +180,8 @@ namespace Pulsar4X.Factions.Ai
                     [FactionGoalType.Explore] = 0.6,
                     [FactionGoalType.Expand] = 0.6,
                     [FactionGoalType.Defend] = 0.4,
+                    // A shipyard, then a belt miner with a passive sensor, prospecting the belt (ProspectPlanner).
+                    [FactionGoalType.Prospect] = 0.5,
                 },
                 LabRunwayMonths = 9,
                 BuildRunwayMonths = 9,

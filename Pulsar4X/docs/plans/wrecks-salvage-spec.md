@@ -113,6 +113,12 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
 - A ship of the finding faction with a working salvage module, in orbit round the body, digs them out (`SalvageAction.RecoverArtefact`,
   the Dig out button on the ship's salvage panel). The daily salvage pass moves whole parts into its hold at the modules' rate.
   Studying a dug-out part unlocks that one design (ADA-350).
+- Campaign slice 1 (2026-12-22). A find is also reported on officer comms, once per body (`ruins:<id>`, Discovery). The surveying ship's
+  captain reports it (a fleet's flagship), or, for a colony's survey station, that colony's administrator. Nothing is rolled or marked
+  before a crust survey, in Sol or in generated systems, since the roll happens at the survey. In the Early Tech Sol start, crust surveys
+  of all 28 planets, moons and dwarf planets found ruins on 2 of them (`ArtefactTests`). The doom asteroid's guidance core uses the same
+  dig site and salvage order. It is dug from alongside the rock, within salvage range, and the ship's panel offers it there
+  (doom-asteroid-comms.md, Guidance core salvage).
 - Not built: ruins on the body's own card, ruins that need a colony or a ground team to dig, anything but parts in them.
 
 ## Defaults taken (not in Jon's spec)

@@ -107,7 +107,7 @@ FactionAiProcessor.Tick(game, now)            // on the sim thread, after every 
 
 | Piece | What it is |
 |---|---|
-| `FactionGoalType` | the faction's own goal enum (Q14): `Survive`, `Economy`, `Research`, `Explore`, `Expand`, `Defend`, `Raid`. Separate from `GoalType` (unit orders); no strategic value is added to `GoalType`. |
+| `FactionGoalType` | the faction's own goal enum (Q14): `Survive`, `Economy`, `Research`, `Explore`, `Expand`, `Defend`, `Raid`, and `Prospect` (added 2026-12-22, Nimble Expansion only: a shipyard, then a belt miner prospecting the asteroid belt; see doom-asteroid-comms.md, Belt sighting). Separate from `GoalType` (unit orders); no strategic value is added to `GoalType`. |
 | `FactionAiProfileKind` | `BureaucraticBloc`, `ColonyEconomy` (Luna-Ceres economy), `NarrowCompany`, `NimbleExpansion`, `Pirate`, `Creature` (stub) |
 | `FactionAiProfile` | a record of knobs per kind (5.4) |
 | `FactionAiSettings` | defaults in code: the profile table, difficulty factors, pirate settings, log size |
