@@ -135,8 +135,13 @@ namespace Pulsar4X.Sensors
                                 contact.SensorInfo.LatestDetectionQuality = detectionValues;
                                 contact.SensorInfo.HighestDetectionQuality = detectionValues;
                                 contact.SensorInfo.Observe(detectionValues, entity.Id, atDateTime);
+                                // The faction's clients add a newly seen entity to the map now, as for a missile
+                                // contact (MissileContacts). A body seen by default or a granted ship is there already.
+                                bool wasVisible = manager.IsEntityVisibleToFaction(detectableEntity, faction.Id);
                                 sensorMgr.AddContact(contact);
                                 sensorAbl.CurrentContacts[detectableEntity.Id] = detectionValues;
+                                if (!wasVisible)
+                                    manager.PublishContactChange(faction.Id, detectableEntity.Id, true);
                             }
 
                             // Being painted: a torch of theirs reaches this scanner at main-beam strength.
@@ -157,6 +162,9 @@ namespace Pulsar4X.Sensors
                             sensorAbl.CurrentContacts.Remove(detectableEntity.Id);
                             sensorAbl.OldContacts[detectableEntity.Id] = detectionValues;
                             sensorMgr.RemoveContact(detectableEntity.Id);
+                            // The clients drop it only when nothing else still shows it (a default body, a grant).
+                            if (!manager.IsEntityVisibleToFaction(detectableEntity, faction.Id))
+                                manager.PublishContactChange(faction.Id, detectableEntity.Id, false);
                         }
                     }
 

@@ -266,68 +266,46 @@ namespace Pulsar4X.Orbits
         }
 
         /// <summary>
-        /// Circular orbit from position.
+        /// Circular orbit through the object's present position (see the overload that takes a position).
         /// </summary>
-        /// <param name="parent"></param>
-        /// <param name="obj"></param>
-        /// <param name="atDatetime"></param>
-        /// <returns></returns>
         public static OrbitDB FromPosition(Entity parent, Entity obj, DateTime atDatetime)
         {
-
             var parpos = parent.GetDataBlob<PositionDB>();
             var objPos = obj.GetDataBlob<PositionDB>();
             var ralpos = objPos.AbsolutePosition - parpos.AbsolutePosition;
-            var r = ralpos.Length();
-            var i = Math.Atan2(ralpos.Z, r);
-            var m0 = Math.Atan2(ralpos.Y, ralpos.X);
-            var orbit = new OrbitDB(parent)
-            {
-                SemiMajorAxis = r,
-                Eccentricity = 0,
-                Inclination = i,
-                LongitudeOfAscendingNode = 0,
-                ArgumentOfPeriapsis = 0,
-                MeanAnomalyAtEpoch = m0,
-                TrueAnomalyAtEpoch = m0,
-                Epoch = atDatetime,
-
-                _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
-                _myMass = obj.GetDataBlob<MassVolumeDB>().MassDry
-
-            };
-            orbit.IsStationary = false;
-            orbit.CalculateExtendedParameters();
-
-            return orbit;
+            return FromPosition(parent, ralpos, obj.GetDataBlob<MassVolumeDB>().MassDry, atDatetime);
         }
 
         /// <summary>
-        /// Circular orbit from position.
+        /// Circular, prograde orbit through the position at <paramref name="atDatetime"/>. A position on the XY plane gets
+        /// an equatorial orbit. A position off it, at latitude φ, gets the least inclined orbit through it: inclination |φ|,
+        /// with the object at the orbit's highest (or lowest) point, its ascending node 90° behind (or ahead of) it.
         /// </summary>
         /// <param name="parent"></param>
-        /// <param name="objPos">ralitive to parent</param>
+        /// <param name="objPos">relative to parent</param>
         /// <param name="objMass"></param>
         /// <param name="atDatetime"></param>
-        /// <returns></returns>
         public static OrbitDB FromPosition(Entity parent, Vector3 objPos, double objMass, DateTime atDatetime)
         {
-
-            var parpos = parent.GetDataBlob<PositionDB>();
-
-
             var r = objPos.Length();
-            var i = Math.Atan2(objPos.Z, r);
-            var m0 = Math.Atan2(objPos.Y, objPos.X);
+            var longitude = Math.Atan2(objPos.Y, objPos.X);
+            double i = 0, node = 0, anomaly = longitude;
+            if (objPos.Z != 0 && r > 0)
+            {
+                double latitude = Math.Asin(Math.Clamp(objPos.Z / r, -1, 1));
+                i = Math.Abs(latitude);
+                node = latitude > 0 ? longitude - Math.PI / 2 : longitude + Math.PI / 2;
+                anomaly = latitude > 0 ? Math.PI / 2 : 3 * Math.PI / 2;
+            }
             var orbit = new OrbitDB(parent)
             {
                 SemiMajorAxis = r,
                 Eccentricity = 0,
                 Inclination = i,
-                LongitudeOfAscendingNode = 0,
+                LongitudeOfAscendingNode = node,
                 ArgumentOfPeriapsis = 0,
-                MeanAnomalyAtEpoch = m0,
-                TrueAnomalyAtEpoch = m0,
+                MeanAnomalyAtEpoch = anomaly,
+                TrueAnomalyAtEpoch = anomaly,
                 Epoch = atDatetime,
 
                 _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,

@@ -904,7 +904,7 @@ namespace Pulsar4X.Energy
                     && colonyInfo.PlanetEntity.HasDataBlob<Pulsar4X.Orbits.OrbitDB>())
                 {
                     cost = species.ColonyCost(colonyInfo.PlanetEntity);
-                    // ColonyCost can exceed MAX_COST (Luna is ~36 for humans); the hostility
+                    // ColonyCost can exceed MAX_COST (Venus's air does, for humans); the hostility
                     // term is capped there, as is an unsurvivable body (-1).
                     if (cost < 0 || double.IsNaN(cost) || cost > SpeciesDBExtensions.MAX_COST)
                         cost = SpeciesDBExtensions.MAX_COST;

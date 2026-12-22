@@ -380,7 +380,7 @@ public class LowThrustSpiralTests
             Game = result!.Value.game;
             Game.Settings.EnforceSingleThread = true;
             Faction = result.Value.faction;
-            var starship = Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+            var starship = Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == Faction.Id);
             Earth = starship.GetSOIParentEntity()!;
             _design = Faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
             _methalox = Faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
