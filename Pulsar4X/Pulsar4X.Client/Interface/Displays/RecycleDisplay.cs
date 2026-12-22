@@ -145,7 +145,7 @@ public static class RecycleDisplay
         if (!can)
             ImGui.EndDisabled();
         if (!can && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(candidate.Refusal);
+            PlainText.Tooltip(candidate.Refusal);
     }
 
     static void DrawRefusal(string? refusal)

@@ -163,19 +163,19 @@ namespace Pulsar4X.Client
                                 ImGui.TableNextColumn();
                                 if (order.UsesMovementLane)
                                 {
-                                    ImGui.TextColored(new System.Numerics.Vector4(1, 0, 0, 1), order.IsBlocking ? "--" : "|");
+                                    PlainText.Colored(new System.Numerics.Vector4(1, 0, 0, 1), order.IsBlocking ? "--" : "|");
                                 }
 
                                 ImGui.TableNextColumn();
                                 if (order.UsesExternalLane)
                                 {
-                                    ImGui.TextColored(new System.Numerics.Vector4(1, 0, 0, 1), order.IsBlocking ? "--" : "|");
+                                    PlainText.Colored(new System.Numerics.Vector4(1, 0, 0, 1), order.IsBlocking ? "--" : "|");
                                 }
 
                                 ImGui.TableNextColumn();
                                 if (order.UsesSelfLane)
                                 {
-                                    ImGui.TextColored(new System.Numerics.Vector4(1, 0, 0, 1), order.IsBlocking ? "--" : "|");
+                                    PlainText.Colored(new System.Numerics.Vector4(1, 0, 0, 1), order.IsBlocking ? "--" : "|");
                                 }
 
                                 ImGui.TableNextColumn();

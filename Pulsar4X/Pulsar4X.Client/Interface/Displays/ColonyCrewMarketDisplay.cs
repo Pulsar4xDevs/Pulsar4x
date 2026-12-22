@@ -287,7 +287,7 @@ namespace Pulsar4X.Client
         {
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Styles.DescriptiveColor, name);
+            PlainText.Colored(Styles.DescriptiveColor, name);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(value);

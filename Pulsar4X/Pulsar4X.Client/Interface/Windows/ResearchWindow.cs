@@ -156,7 +156,7 @@ namespace Pulsar4X.Client
                         researcher.DesignDescription);
                 }
 
-                ImGui.TextColored(Styles.DescriptiveColor, researcher.LocationName.Length > 0 ? researcher.LocationName : "Unknown");
+                PlainText.Colored(Styles.DescriptiveColor, researcher.LocationName.Length > 0 ? researcher.LocationName : "Unknown");
 
                 var currentTechId = researcher.TechQueue.FirstOrDefault();
                 if(currentTechId != null && _techsById.TryGetValue(currentTechId, out var tech) && tech.IsResearchable)
@@ -205,7 +205,7 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.DescriptiveColor, "Location");
                 ImGui.TableNextColumn();
                 ImGui.AlignTextToFramePadding();
-                ImGui.Text(researcher.LocationName.Length > 0 ? researcher.LocationName : "Unknown");
+                ImGui.TextUnformatted(researcher.LocationName.Length > 0 ? researcher.LocationName : "Unknown");
 
                 ImGui.TableNextColumn();
                 ImGui.AlignTextToFramePadding();
@@ -256,7 +256,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Styles.DescriptiveColor, "Progress per Day");
                 ImGui.TableNextColumn();
-                ImGui.Text(researcher.PointsPerDay.Value.ToString("0.##"));
+                ImGui.TextUnformatted(researcher.PointsPerDay.Value.ToString("0.##"));
                 if(ImGui.IsItemHovered())
                 {
                     DisplayHelpers.DescriptiveTooltip(
@@ -362,7 +362,7 @@ namespace Pulsar4X.Client
                         continue;
 
                     ImGui.TableNextColumn();
-                    ImGui.Text($"{index + 1}");
+                    ImGui.TextUnformatted($"{index + 1}");
                     ImGui.TableNextColumn();
                     string queuedName = FitText(tech.Name, ImGui.GetContentRegionAvail().X, t => ImGui.CalcTextSize(t).X);
                     ImGui.TextUnformatted(queuedName);
@@ -500,9 +500,9 @@ namespace Pulsar4X.Client
             return lo == 0 ? Ellipsis : text.Substring(0, lo).TrimEnd() + Ellipsis;
         }
 
-        /// <summary>The full name as the tooltip's first line when the list shows it cut; empty otherwise. '%' is escaped (the tooltip text is a format string).</summary>
+        /// <summary>The full name as the tooltip's first line when the list shows it cut; empty otherwise. Kept as it is: the tooltip shows '%' (<see cref="PlainText"/>).</summary>
         public static string FullNameLine(string fullName, string shownName)
-            => shownName == fullName ? "" : fullName.Replace("%", "%%") + "\n\n";
+            => shownName == fullName ? "" : fullName + "\n\n";
 
         /// <summary>The lab cost tooltip: the daily rate, this month's days, and when the bill is booked.</summary>
         public static string LabCostTooltip(ResearcherView researcher)

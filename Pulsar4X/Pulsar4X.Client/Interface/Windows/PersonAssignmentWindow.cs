@@ -129,7 +129,7 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
                         TutorialHighlight.Item("assign-person");
                         bool nameDouble = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
                         if (ImGui.IsItemHovered() && person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
-                            ImGui.SetTooltip("Currently " + person.AssignmentName + ". Choosing them moves them.");
+                            PlainText.Tooltip("Currently " + person.AssignmentName + ". Choosing them moves them.");
                         if (portraitDouble || nameDouble)
                         {
                             _selectedId = person.Id;

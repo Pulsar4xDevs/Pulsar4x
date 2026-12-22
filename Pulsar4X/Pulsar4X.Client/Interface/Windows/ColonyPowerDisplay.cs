@@ -55,7 +55,7 @@ namespace Pulsar4X.Client
                 batteries.Select(b => (b.Count > 1 ? $"{b.Count} x {b.Name}" : b.Name, Stringify.Energy(b.Store_kJ) + (b.Note != null ? " (" + b.Note + ")" : ""))).ToList());
             // A pass with solar can charge by day and discharge by night; the net rate above hides that.
             if (power.BatteryCharge_kW > 1e-9 && power.BatteryDischarge_kW > 1e-9)
-                ImGui.TextDisabled($"Last day: charged {Stringify.Power(power.BatteryCharge_kW)} by day, gave {Stringify.Power(power.BatteryDischarge_kW)} by night (averages)");
+                PlainText.Disabled($"Last day: charged {Stringify.Power(power.BatteryCharge_kW)} by day, gave {Stringify.Power(power.BatteryDischarge_kW)} by night (averages)");
         }
 
         private static void PowerSummary(ColonyPowerView power)
@@ -68,7 +68,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.TextDisabled("[?]");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(ColonyPowerHowItWorks);
+                PlainText.Tooltip(ColonyPowerHowItWorks);
 
             // PrintRow uses the Columns API (a nested table would not show it).
             ImGui.Columns(2, "PowerSummaryCols", false);
@@ -86,11 +86,11 @@ namespace Pulsar4X.Client
                 DisplayHelpers.PrintRow("Running at", "awaiting daily pass",
                     tooltipTwo: "The plants have not had their first daily pass yet");
             DisplayHelpers.PrintRow("Available", Stringify.Power(power.Delivered_kW),
-                tooltipTwo: $"After grid loss ({(1 - power.GridEfficiency) * 100:0.#}%%)");
+                tooltipTwo: $"After grid loss ({(1 - power.GridEfficiency) * 100:0.#}%)");
             DisplayHelpers.PrintRow("Balance", (power.Balance_kW < 0 ? "-" : "+") + Stringify.Power(Math.Abs(power.Balance_kW)),
                 separator: power.StoreMax_kJ > 0);
             if (power.StoreMax_kJ > 0)
-                DisplayHelpers.PrintRow("Grid storage", $"{Math.Clamp(power.StoredFraction, 0, 1) * 100:0}%% of {Stringify.Energy(power.StoreMax_kJ, "0.#")}",
+                DisplayHelpers.PrintRow("Grid storage", $"{Math.Clamp(power.StoredFraction, 0, 1) * 100:0}% of {Stringify.Energy(power.StoreMax_kJ, "0.#")}",
                     tooltipTwo: "Charge level and capacity; see Storage below", separator: false);
             ImGui.Columns(1);
             if (LifeSupportRows.ColonyLine(power) is { Length: > 0 } lifeLine)
@@ -208,7 +208,7 @@ namespace Pulsar4X.Client
                     if (ImGui.SmallButton("Reset order"))
                         submit(new SetPowerPriorityCommand(colonyId, ColonyPowerPriority.Default));
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Batteries cover any shortfall, then life support, control, storage, industry, mining, research; charging takes what is left.");
+                        ImGui.SetTooltip("Order served: life support, control, storage, industry, mining, research; then charging.");
                 }
             }
         }
@@ -419,7 +419,7 @@ namespace Pulsar4X.Client
                     + "\nAvailable: " + Stringify.Power(h.Delivered_kW);
                 if (h.Delivered_kW < h.Demand_kW)
                     tip += "\nShort: " + Stringify.Power(h.Demand_kW - h.Delivered_kW);
-                ImGui.SetTooltip(tip);
+                PlainText.Tooltip(tip);
             }
         }
     }

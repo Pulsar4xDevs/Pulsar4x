@@ -160,7 +160,7 @@ public static class WarehouseRangeSlider
                     tip = (tip ?? "Drag to set this bound.") + "\n" + tipTag.Value.ToString("N0")
                         + "\nCtrl-click or double-click to type a figure. Hold Alt to drag without snapping.";
                 if (tip != null)
-                    ImGui.SetTooltip(tip);
+                    PlainText.Tooltip(tip);
             }
             else if (hoverBand == WarehouseDragKind.MarketBand)
                 ImGui.SetTooltip("Drag to shift buy and sell together");
@@ -317,9 +317,9 @@ public static class WarehouseRangeSlider
         bool active = ImGui.IsItemActive();
         _editFrames++;
         if (_editError.Length > 0 && active)
-            ImGui.SetTooltip(_editError);
+            PlainText.Tooltip(_editError);
         else if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(WarehouseTagLayout.NameOf(_editHandle)
+            PlainText.Tooltip(WarehouseTagLayout.NameOf(_editHandle)
                 + ": type an exact figure. Enter applies, Esc cancels. 1500, 1.5k, 2M"
                 + (state.MassPerUnitKg == 1 ? ", 3 t, 2 kt" : "") + ".");
 
@@ -474,7 +474,7 @@ public static class WarehouseRangeSlider
 
         // While this handle is being dragged the tooltip is the "Release to extend the scale" cue, not the hint.
         if (hot && !dragging && WarehouseRangeUi.HandleTooltip(state, handle) is { } tip)
-            ImGui.SetTooltip(tip + "\n" + WarehouseRangeUi.ValueOf(state, handle).ToString("N0"));
+            PlainText.Tooltip(tip + "\n" + WarehouseRangeUi.ValueOf(state, handle).ToString("N0"));
 
         uint fill = ImGui.ColorConvertFloat4ToU32(
             !enabled ? HandleOff : hot ? HandleHover : WarehouseTagLayout.IsMarket(handle) ? MarketHandle : IndustryHandle);

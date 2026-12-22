@@ -16,7 +16,8 @@ namespace Pulsar4X.Client.Rendering
     /// Zoom: nothing is drawn while the planet is under <see cref="MinBodyRadiusPx"/> of radius on screen, and it fades in up to
     /// <see cref="FullBodyRadiusPx"/>, so a zoomed-out system view stays clean. Zoomed in to the ship, past
     /// <see cref="HandOverBodyRadiusPx"/>, the ship-scale drawing of drop pods (<see cref="DropPodCapsule"/> out of the hatch) takes
-    /// over in a crossfade up to <see cref="MaxBodyRadiusPx"/>. Spaceport ferries have no upper limit: they hand over by their own
+    /// over in a crossfade up to <see cref="MaxBodyRadiusPx"/>, except on a pinned colony, where its drop pods stay drawn and come down
+    /// on its pad (<see cref="DropPodVisibility"/>, <see cref="DropPodDescent.OnPad"/>). Spaceport ferries have no upper limit: they hand over by their own
     /// size on screen and the ship's model (<see cref="PlanetaryTrafficLayer.FerryModelShare"/>, <see cref="ShipIcon.FerryShipShare"/>),
     /// so they are drawn from the pad at building scale up to the ship.
     /// </para>
@@ -54,6 +55,21 @@ namespace Pulsar4X.Client.Rendering
                 return 1;
             return 1 - Smooth(Math.Log(radiusPx / HandOverBodyRadiusPx) / Math.Log(MaxBodyRadiusPx / HandOverBodyRadiusPx));
         }
+
+        /// <summary>
+        /// How strongly drop pods are drawn round a planet <paramref name="radiusPx"/> across on screen: <see cref="Visibility"/>, but
+        /// with no upper limit when the camera is pinned to the drop's colony (<paramref name="colonyPinned"/>), so they still land at
+        /// building scale (the Spaceport ferries have no upper limit either).
+        /// </summary>
+        public static double DropPodVisibility(double radiusPx, bool colonyPinned)
+            => colonyPinned && radiusPx > HandOverBodyRadiusPx ? 1 : Visibility(radiusPx);
+
+        /// <summary>
+        /// How far a pinned colony's drop pods are drawn on its pad rather than on the planet (<see cref="DropPodDescent.OnPad"/>),
+        /// 0..1: 0 up to <see cref="HandOverBodyRadiusPx"/>, rising to 1 at <see cref="MaxBodyRadiusPx"/> and staying there. NaN is 0.
+        /// </summary>
+        public static double DropPodPadShare(double radiusPx)
+            => radiusPx > HandOverBodyRadiusPx ? 1 - Visibility(radiusPx) : 0;
 
         /// <summary>
         /// How strongly the ship-scale drawing (pods out of the hatch, Spaceport shuttles at the docks) is drawn with a planet

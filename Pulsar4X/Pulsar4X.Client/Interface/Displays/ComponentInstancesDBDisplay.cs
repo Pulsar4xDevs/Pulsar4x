@@ -20,12 +20,12 @@ namespace Pulsar4X.Client
                 foreach(var group in view.Installations)
                 {
                     ImGui.TableNextColumn();
-                    ImGui.Text(group.Name);
+                    ImGui.TextUnformatted(group.Name);
                     if(!readOnly)
                         AddContextMenu(group, holderId, uiState);
                     DisplayHelpers.DescriptiveTooltip(group.Name, group.TemplateName, group.Description, null, true);
                     ImGui.TableNextColumn();
-                    ImGui.Text(group.Count.ToString());
+                    ImGui.TextUnformatted(group.Count.ToString());
                     ImGui.TableNextColumn();
 
                     if(group.OperationalCount > 0 && group.OperationalCount < group.Count)
@@ -56,7 +56,7 @@ namespace Pulsar4X.Client
             ImGui.PushID(group.DesignId);
             if(ImGui.BeginPopupContextItem("###" + group.DesignId))
             {
-                ImGui.Text(group.Name);
+                ImGui.TextUnformatted(group.Name);
                 ImGui.Separator();
                 if(group.CanStore && ImGui.MenuItem("Move to Storage"))
                 {

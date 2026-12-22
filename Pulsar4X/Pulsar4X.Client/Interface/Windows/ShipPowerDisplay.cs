@@ -124,7 +124,7 @@ namespace Pulsar4X.Client
                     if (ImGui.SmallButton("Reset order"))
                         submit(new SetShipPowerPriorityCommand(shipId, ShipPowerPriority.Default));
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Life support and engines first (backed by the batteries), then charging, then sensors and other loads on what is left once the batteries are full.");
+                        ImGui.SetTooltip("Order served: life support and engines, charging, then sensors and the rest.");
                 }
             }
         }
@@ -186,9 +186,9 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.TextDisabled("[?]");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(HowItWorks);
+                PlainText.Tooltip(HowItWorks);
             if (power.LoadsWaitOnCharge)
-                ImGui.TextDisabled("Loads wait until full" + (power.Battery_kW > 0 && power.TimeToFullOrEmpty_s is { } full ? ", " + Duration(full) : ""));
+                PlainText.Disabled("Loads wait until full" + (power.Battery_kW > 0 && power.TimeToFullOrEmpty_s is { } full ? ", " + Duration(full) : ""));
             if (!power.HasPlant)
                 ImGui.TextDisabled("No power plant");
 
@@ -207,11 +207,11 @@ namespace Pulsar4X.Client
                 DisplayHelpers.PrintRow(power.Battery_kW > 0 ? "To batteries" : "Discharging", Stringify.Power(Math.Abs(power.Battery_kW)),
                     tooltipTwo: power.Battery_kW > 0 ? "Output over warp demand while the batteries have room" : "The batteries cover what generation does not");
             // PrintRow draws with ImGui.Text, which reads printf formats: escape the percent signs.
-            DisplayHelpers.PrintRow("Share", $"{ShipPowerTotals.Share(power) * 100:0}%%", tooltipTwo: "Available over demand, life support included");
+            DisplayHelpers.PrintRow("Share", $"{ShipPowerTotals.Share(power) * 100:0}%", tooltipTwo: "Available over demand, life support included");
             if (power.StoreMax_kJ > 0)
             {
                 double fraction = Math.Clamp(power.StoredFraction, 0, 1);
-                DisplayHelpers.PrintRow("Batteries", $"{fraction * 100:0.#}%% of {Stringify.Energy(power.StoreMax_kJ, "0.#")}",
+                DisplayHelpers.PrintRow("Batteries", $"{fraction * 100:0.#}% of {Stringify.Energy(power.StoreMax_kJ, "0.#")}",
                     tooltipTwo: $"{Stringify.Energy(Math.Max(0, power.Stored_kJ))} of {Stringify.Energy(power.StoreMax_kJ)}, as of the plant's last energy step", separator: false);
             }
             ImGui.Columns(1);
@@ -399,7 +399,7 @@ namespace Pulsar4X.Client
             var history = energy?.Histogram ?? Array.Empty<EnergyHistogramPoint>();
             if (energy == null || energy.StoreMax <= 0 || history.Count < 2)
             {
-                ImGui.TextDisabled(energy == null ? "No power plant, so no history." : "No battery history yet.");
+                PlainText.Disabled(energy == null ? "No power plant, so no history." : "No battery history yet.");
                 return;
             }
 
@@ -440,7 +440,7 @@ namespace Pulsar4X.Client
                 draw.AddLine(new Vector2(X(i), y0), new Vector2(X(i), y1), ImGui.GetColorU32(FlowColour));
                 var h = history[i];
                 string flow = h.Output > 0.001 ? "+" + Stringify.Power(h.Output) : h.Output < -0.001 ? "-" + Stringify.Power(-h.Output) : "0 kW";
-                ImGui.SetTooltip($"Stored: {Stringify.Energy(Math.Max(0, h.Stored))}\nNet flow: {flow}");
+                PlainText.Tooltip($"Stored: {Stringify.Energy(Math.Max(0, h.Stored))}\nNet flow: {flow}");
             }
         }
 

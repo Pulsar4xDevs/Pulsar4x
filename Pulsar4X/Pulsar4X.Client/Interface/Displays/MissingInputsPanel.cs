@@ -87,7 +87,7 @@ public static class MissingInputsPanel
                         ImGui.TableNextColumn();
                         if (MissingInputsPin.ShowQueue(industry.IndustryHeadId, input))
                         {
-                            if (ImGui.Button(SafeButtonLabel(MissingInputsPin.QueueButtonText(input), job.JobId, input.ItemId)))
+                            if (ImGui.Button(ButtonLabel(MissingInputsPin.QueueButtonText(input), job.JobId, input.ItemId)))
                                 Submit(uiState, MissingInputsPin.QueueCommand(colonyId, input), ref refusal);
                         }
                         ImGui.TableNextRow();
@@ -108,8 +108,8 @@ public static class MissingInputsPanel
         ImGui.EndChild();
     }
 
-    static string SafeButtonLabel(string text, string jobId, string itemId)
-        => text.Replace("%", "%%", StringComparison.Ordinal) + "###queue-" + jobId + "-" + itemId;
+    static string ButtonLabel(string text, string jobId, string itemId)
+        => text + "###queue-" + jobId + "-" + itemId;
 
     static void Submit(GlobalUIState uiState, GameCommand command, ref string? refusal)
     {

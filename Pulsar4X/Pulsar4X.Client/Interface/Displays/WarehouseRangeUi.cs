@@ -68,7 +68,7 @@ public static class WarehouseRangeUi
         "Make: a production target, not a purchase. Production is queued when stock falls below this; the market does not buy to reach it, and it is not held back from sale.";
     public const string MarketMaxTooltip =
         "Sell above: the market lists stock above this for sale, even if Make is higher. It is a sale threshold, not a cap: mines and factories keep producing past it.";
-    public const string MarketMinTooltip = "Buy: the market bids for stock up to this when it falls below it. The bid opens at the best ask you can reach, so it fills when someone sells. Use this, not Make, to buy goods you cannot produce.";
+    public const string MarketMinTooltip = "Buy: below this, the market bids at the best reachable ask to restock up to it. Use it, not Make, for goods you cannot produce.";
     public const string IndustryMaxTooltip = "Industry max: recycle surplus when stock is above this.";
     public const string MarketMinHiddenHint =
         "Market min is disabled: it buys to cover a shortfall, which needs a market head.";
