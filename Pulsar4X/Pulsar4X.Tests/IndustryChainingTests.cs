@@ -77,7 +77,12 @@ public class IndustryChainingTests
         var info = faction.GetDataBlob<FactionInfoDB>();
         info.Data.Unlock("plastic");
         info.Data.Unlock("hydrocarbons");
-        info.IndustryDesigns["plastic"] = (IConstructableDesign)info.Data.CargoGoods.GetAny("plastic")!;
+        var plastic = (Pulsar4X.Industry.ProcessedMaterial)info.Data.CargoGoods.GetAny("plastic")!;
+        // The chaining maths is pinned on a small recipe (1 hydrocarbons -> 2 plastic), whatever the data's plastic batch is.
+        plastic.ResourceCosts = new Dictionary<string, long> { ["hydrocarbons"] = 1 };
+        plastic.OutputAmount = 2;
+        plastic.IndustryPointCosts = 5;
+        info.IndustryDesigns["plastic"] = plastic;
         var system = new StarSystem();
         system.Initialize(Game, "Chain-" + Guid.NewGuid().ToString("N"), -1);
         system.SetActivityState(SystemActivityState.Stasis);

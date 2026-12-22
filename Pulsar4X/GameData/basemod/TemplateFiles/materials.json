@@ -154,20 +154,20 @@
     "Payload": {
       "UniqueID": "plastic",
       "Name": "Plastic",
-      "Description": "Rendered from Hydrocarbons",
+      "Description": "Rendered from Hydrocarbons: 105 kg make 100 kg of plastic (the rest is vented as light gases).",
       "CargoTypeID": "general-storage",
       "PartMatUniqueID": "delrin",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0010638298,
       "ResourceCosts": {
-        "hydrocarbons": 1
+        "hydrocarbons": 105
       },
-      "IndustryPointCosts": 5,
-      "EnergyCost": 12,
-      "FuelEnergyCost": 10,
+      "IndustryPointCosts": 250,
+      "EnergyCost": 600,
+      "FuelEnergyCost": 500,
       "IndustryTypeID": "refining",
       "WealthCost": 1,
-      "OutputAmount": 2
+      "OutputAmount": 100
     }
   },
   {
@@ -306,8 +306,8 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
-        "plastic": 30,
-        "stainless-steel": 15
+        "plastic": 33,
+        "stainless-steel": 17
       },
       "IndustryPointCosts": 50,
       "EnergyCost": 400,
@@ -352,9 +352,9 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
-        "plastic": 10,
+        "plastic": 16,
         "rare-earth-elements": 1,
-        "titanium": 2
+        "titanium": 3
       },
       "IndustryPointCosts": 100,
       "EnergyCost": 1120,

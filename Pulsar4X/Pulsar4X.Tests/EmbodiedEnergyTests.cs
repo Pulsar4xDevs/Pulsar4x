@@ -60,7 +60,7 @@ public class EmbodiedEnergyTests
     EmbodiedEnergy E => EmbodiedEnergy.For(Info.Data);
 
     static double X(string mineral) => EnergyPriceOracle.Ext(mineral);
-    static double Plastic => (12 + 1 * X("hydrocarbons")) / 2;
+    static double Plastic => (600 + 105 * X("hydrocarbons")) / 100;
 
     /// <summary>Hand-worked kWh per unit of every good a stock design uses (materials.json recipes, minerals.json extraction).</summary>
     static readonly Dictionary<string, double> HandE = new()

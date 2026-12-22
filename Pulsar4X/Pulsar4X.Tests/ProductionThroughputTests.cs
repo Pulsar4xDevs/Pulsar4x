@@ -79,7 +79,7 @@ public class ProductionThroughputTests
         ("default-design-refinery-site", "methalox", 411, 3493.5),
         ("default-design-refinery-site", "hydrolox", 89, 3479.9),
         ("default-design-refinery-site", "ntp", 291, 3492),
-        ("default-design-refinery-site", "plastic", 150, 360),
+        ("default-design-refinery-site", "plastic", 501, 1202.4),
         ("default-design-refinery-site", "fissile-fuels", 87, 3480),
         ("default-design-refinery-site", "space-crete", 501, 1002),
         ("default-design-factory-site", "consumer-goods", 101, 808),

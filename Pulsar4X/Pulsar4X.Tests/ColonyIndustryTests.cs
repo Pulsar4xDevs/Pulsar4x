@@ -250,7 +250,8 @@ public class ColonyIndustryTests
         var colony = Colony(world, withRefinery: true);
         PayForSteel(world, colony);
         Stock(colony, world.Steel, 1000);
-        Stock(colony, (ICargoable)world.Info.IndustryDesigns["plastic"], 2);
+        Stock(colony, world.Hydrocarbons, 105); // one plastic batch: 105 hydrocarbons -> 100 plastic
+        Stock(colony, (ICargoable)world.Info.IndustryDesigns["plastic"], 100);
 
         var plan = new RunIndustryPlan().Plan(colony, new Goal(GoalType.RunIndustry), colony.StarSysDateTime);
 
