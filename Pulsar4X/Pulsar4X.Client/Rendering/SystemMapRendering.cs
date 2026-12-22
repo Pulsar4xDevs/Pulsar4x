@@ -384,7 +384,8 @@ namespace Pulsar4X.Client.Rendering
                     () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
-                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude())));
+                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
+                    entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

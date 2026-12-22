@@ -412,6 +412,9 @@ public sealed record NewtonMoveView(
     /// scales the engine plumes by it. View data only.</summary>
     public double ThrottleFraction { get; init; }
 
+    /// <summary>The engines' fuel (cargo id, e.g. "methalox"); null when unknown. The map tints the plume by it. View data only.</summary>
+    public string? Propellant { get; init; }
+
     /// <summary>When the manoeuvre's engines light (game time); default (<see cref="DateTime.MinValue"/>) when unknown, read as
     /// already lit. The map turns the ship's nose to <see cref="ManeuverDeltaVMps"/> a little before this. View data only.</summary>
     public DateTime BurnStartsAt { get; init; }
@@ -438,6 +441,9 @@ public sealed record NewtonSimpleMoveView(
     /// <summary>How hard the engines are firing now, as a share of full thrust: 1 while <see cref="Burning"/> (the burn takes
     /// the engines' full fuel rate), else 0. The map scales the engine plumes by it. View data only.</summary>
     public double ThrottleFraction { get; init; }
+
+    /// <summary>The engines' fuel (cargo id, e.g. "methalox"); null when unknown. The map tints the plume by it. View data only.</summary>
+    public string? Propellant { get; init; }
 }
 
 /// <summary>

@@ -120,6 +120,8 @@ namespace Pulsar4X.Client
         // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
         // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
         double _throttle;
+        // Plume upgrade 1222: what the engines burn, for the plume's tint (EnginePlume.Tint).
+        EnginePlume.Propellant _propellant;
         double[][]? _flames;
         (Api.Mesh3D Source, Api.Mesh3D Plumed)? _plumedCoarse, _plumedFine;
         // Shuttle job: while the ship moves cargo, its shuttles fly between its bays and the other end (CargoShuttle), added to the
@@ -157,9 +159,10 @@ namespace Pulsar4X.Client
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
             DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
-            ShipAttitude? attitude = null) : this(position)
+            ShipAttitude? attitude = null, string? propellant = null) : this(position)
         {
             _attitude = attitude;
+            _propellant = EnginePlume.PropellantOf(propellant);
             _clock = clock;
             if (dropPods != null && dropPodPlanets != null && dropPodPlanets.Count == dropPods.Streams.Count)
             {
@@ -252,8 +255,15 @@ namespace Pulsar4X.Client
 
             if (_flames != null)
             {
-                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in.
-                var flameColour = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha((byte)(90 + 130 * EnginePlume.Glow(_throttle)), _blend) };
+                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in;
+                // the luminous plume's tint, shimmering as the 3D plume does.
+                var (fr, fg, fb) = EnginePlume.Tint(_propellant);
+                double flicker = EnginePlume.Shimmer(WallSeconds(), EnginePlume.PlumeLayer, 0);
+                var flameColour = new SDL.Color
+                {
+                    R = (byte)(255 * fr), G = (byte)(255 * fg), B = (byte)(255 * fb),
+                    A = TrueScaleOutline.ScaleAlpha((byte)Math.Clamp((90 + 130 * EnginePlume.Glow(_throttle)) * flicker, 0, 255), _blend),
+                };
                 var shapes = new Shape[_outlineShapes.Length + _flames.Length];
                 _outlineShapes.CopyTo(shapes, 0);
                 for (int f = 0; f < _flames.Length; f++)
@@ -305,7 +315,7 @@ namespace Pulsar4X.Client
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
