@@ -20,10 +20,11 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// The Prospect goal on the Warp Tech Start: Luna Concord (Nimble Expansion) starts with no yard and no belt miner. Its brain puts up
-/// a shipyard, orders a belt miner with a Passive Sensor S50 there, sends the miner prospecting the main belt, and sends it to look at
-/// an odd rock its own sensors have tracked once that rock is back in the belt on its confirming pass. Each step is driven by brain
-/// passes; the yard and the ship are placed by the test rather than built over months of clock.
+/// The Prospect goal on the Warp Tech Start: Luna Concord (Nimble Expansion) starts with its Prospector and no yard. Without a belt
+/// miner (here its starting Prospector is taken away) its brain puts up a shipyard and orders a belt miner with a Passive Sensor S50
+/// there; it sends a miner prospecting the main belt, and sends it to look at an odd rock its own sensors have tracked once that rock
+/// is back in the belt on its confirming pass. Each step is driven by brain passes; the yard and the ship are placed by the test rather
+/// than built over years of clock (Luna's construction site would take about seven years over the yard).
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -46,15 +47,16 @@ public class ProspectGoalTests
         _info = _luna.GetDataBlob<FactionInfoDB>();
         _db = _luna.GetDataBlob<FactionAiDB>();
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
-        Feed();
     }
 
     string Log => string.Join("\n", _db.Log.Select(d => d.ToString()));
 
     Entity Colony => _info.Colonies.First(c => c.IsValid);
 
-    /// <summary>Luna starts with 60 days of food and no seller, so its Survive goal stops all building; the test feeds it.</summary>
-    void Feed() => Colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_info.Data.CargoGoods.GetAny("food"), 5_000_000);
+    /// <summary>Luna's starting Prospector.</summary>
+    Entity StartingProspector()
+        => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.FactionOwnerID == _luna.Id && ProspectPlanner.IsBeltMiner(s));
 
     Entity Miner(ShipDesign design, string name)
     {
@@ -71,8 +73,10 @@ public class ProspectGoalTests
     public void LunaConcord_BuildsUpFromNoYard_ToAnS50BeltMiner_ProspectingTheBelt()
     {
         Assert.That(_db.Profile.Has(FactionGoalType.Prospect), Is.True, "Nimble Expansion prospects");
+        // The fallback when Luna has lost its starting Prospector.
+        StartingProspector().Destroy();
         Assert.That(_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Any(s => s.FactionOwnerID == _luna.Id && ProspectPlanner.IsBeltMiner(s)), Is.False, "no belt miner at the start");
+            .Any(s => s.IsValid && s.FactionOwnerID == _luna.Id && ProspectPlanner.IsBeltMiner(s)), Is.False, "no belt miner now");
 
         // The design: the catalog's Prospector, a Passive Sensor S50 and an asteroid miner, granted from parts Luna holds.
         var design = FactionAi.ShipDesigns.DesignFor(_game, _luna, AiShipRole.BeltMiner);
@@ -82,7 +86,8 @@ public class ProspectGoalTests
         Assert.That(FactionAiTools.LineFor(Colony, design), Is.Null, "no yard at Luna yet");
 
         // 1. No yard: the Economy goal starts a shipyard (queued, or waiting on its materials).
-        for (int pass = 0; pass < 4 && !_db.Log.Any(d => d.Reason.Contains("a shipyard to build a belt miner")); pass++)
+        for (int pass = 0; pass < 4 && !(_db.Log.Any(d => d.Reason.Contains("a shipyard to build a belt miner"))
+                                         && _db.Log.Any(d => d.Reason.Contains("a shipyard first"))); pass++)
             FactionAi.RunPass(_game, _luna, Now.AddDays(pass));
         Assert.That(_db.Log.Any(d => d.Goal == FactionGoalType.Economy && d.Reason.Contains("a shipyard to build a belt miner") && d.Accepted),
             Is.True, Log);

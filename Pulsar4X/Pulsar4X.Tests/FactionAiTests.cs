@@ -366,7 +366,7 @@ public class FactionAiYearTests
 
     /// <summary>
     /// Q5: Luna and Ceres run the NPC economy and the brain takes the survival levers through commands (a freighter on a
-    /// food or water run, the lab guard, staff cut while broke). Note: under today's wage and tax numbers their staff cost
+    /// food or water run when short, the lab guard, staff cut while broke). Note: under today's wage and tax numbers their staff cost
     /// more than their tax brings in, so this checks the brain's actions, not a positive balance (see the plan's build status).
     /// </summary>
     [Test]
@@ -382,8 +382,9 @@ public class FactionAiYearTests
             Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == TransactionCategory.StaffWages), Is.True, "pays staff");
         }
         var lunaDb = luna.GetDataBlob<FactionAiDB>();
-        var trades = luna.GetDataBlob<FactionInfoDB>().Money.GetAllTransactions().Where(t => t.Category == TransactionCategory.Trade).ToList();
-        Assert.That(trades.Sum(t => t.Amount), Is.LessThan(0), "Luna bought food or water at the seller's ask (Q13)");
+        // Since 2026-12-22 Luna's four farms feed it and it starts with water for the year, so it no longer has to buy them in its first year.
+        var lunaColony = luna.GetDataBlob<FactionInfoDB>().Colonies.First();
+        Assert.That(ColonyNeeds.DaysOfStock(lunaColony, ColonyNeeds.FoodId), Is.GreaterThanOrEqualTo(lunaDb.Profile.FoodWaterDays), "Luna's farms feed it");
         Assert.That(lunaDb.Issued, Is.GreaterThan(0));
         foreach (var f in new[] { luna, ceres })
         {

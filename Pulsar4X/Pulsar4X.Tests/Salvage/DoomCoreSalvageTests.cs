@@ -18,8 +18,9 @@ namespace Pulsar4X.Tests.Salvage;
 
 /// <summary>
 /// The doom asteroid's buried alien guidance core: nothing marks it until a survey of the rock finds it; then it is a dig site
-/// whose alien warp drive and jump drive a ship with a salvage module alongside the rock cuts out, and studying one teaches the
-/// faction to build that drive, ahead of its research. A core destroyed by weapons leaves nothing to cut out.
+/// whose alien warp drive, jump drive and power plant a ship with a salvage module alongside the rock cuts out, and studying one
+/// teaches the faction to build it, ahead of its research. On the Early Tech start the warp drive and power plant together let a
+/// Starship warp, with no warp research at all. A core destroyed by weapons leaves nothing to cut out.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -82,7 +83,7 @@ public class DoomCoreSalvageTests : SalvageTestBase
         var designs = site.Parts.ToList();
         for (int day = 0; day < 2000 && salvor.HasDataBlob<SalvageJobDB>(); day++)
             SalvageOps.Work(salvor, 1);
-        Assert.That(site.Parts, Is.Empty, "both drives cut out");
+        Assert.That(site.Parts, Is.Empty, "every core part cut out");
         var hold = salvor.GetDataBlob<CargoStorageDB>();
         var dug = hold.TypeStores.Values.SelectMany(t => t.Cargoables.Values).OfType<ComponentInstance>()
             .Where(c => designs.Contains(c.Design)).ToList();
@@ -92,6 +93,46 @@ public class DoomCoreSalvageTests : SalvageTestBase
         Assert.That(ReverseEngineering.Study(salvor, warp), Is.True);
         Assert.That(_info.ComponentDesigns.ContainsKey(warp.Design.UniqueID), Is.True, "we can build the alien warp drive now");
         Assert.That(_info.IndustryDesigns.ContainsKey(warp.Design.UniqueID), Is.True);
+    }
+
+    [Test]
+    public void OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch()
+    {
+        var rock = DoomAsteroidBeltSightingTests.SolStartRock(_sol, _earth, 10);
+        DoomAsteroidScan.Scan(rock, _faction.Id, Now);
+        var site = Artefacts.FoundSite(rock, _faction.Id)!;
+        var warp = site.Parts.Single(p => p.TemplateID == "alcubierre-warp-drive");
+        var plant = site.Parts.Single(p => p.TemplateID == DoomAsteroidScan.CorePowerPlant);
+        Assert.That(plant.MassPerUnit, Is.EqualTo(DoomAsteroidScan.CorePowerPlantMassKg).Within(1));
+
+        // Early Tech has no warp: neither drive is ours to build, and the Starship cannot warp.
+        Assert.That(_info.ComponentDesigns.Values.Any(d => d.HasAttribute<WarpDriveAtb>()), Is.False, "no warp drive in Early Tech");
+        foreach (var part in new[] { warp, plant })
+            ReverseEngineering.Learn(_info, part);
+        Assert.That(_info.ComponentDesigns.ContainsKey(warp.UniqueID) && _info.ComponentDesigns.ContainsKey(plant.UniqueID), Is.True);
+
+        // Refit: the alien warp drive and power plant and one more battery hold the bubble.
+        var parts = _design.Components.ToList();
+        parts.Add((warp, 1));
+        parts.Add((plant, 1));
+        parts.Add((_info.ComponentDesigns["default-design-battery-2t"], 1));
+        var refit = new ShipDesign(_info, "Alien Starship", parts, _design.Armor);
+        var warnings = WarpMath.DesignWarpWarnings(refit.Components, cargoGoods: _info.Data.CargoGoods).ToList();
+        Assert.That(warnings, Is.Empty, string.Join("; ", warnings));
+
+        // It warps an AU from Earth orbit, and from the belt, where the Sun gives its panels little.
+        var nearEarth = NewShip(_faction, "Alien Starship", 0, refit);
+        var atEarth = MoveCostCalculator.Warp(nearEarth, 1.5e11);
+        Assert.That(atEarth.Feasible, Is.True, atEarth.Reason);
+        var ceres = Pulsar4X.Names.NameLookup.GetFirstEntityWithName(_sol, "Ceres");
+        double r = ceres.GetDataBlob<MassVolumeDB>().RadiusInM * 4;
+        var inTheBelt = ShipFactory.CreateShip(refit, _faction, new Vector3(r, 0, 0), ceres, "Belt Warper");
+        var atCeres = MoveCostCalculator.Warp(inTheBelt, 1.5e11);
+        Assert.That(atCeres.Feasible, Is.True, atCeres.Reason);
+
+        // Without the power plant the same ship cannot hold the bubble.
+        var unpowered = new ShipDesign(_info, "Unpowered", parts.Where(p => p.Item1 != plant).ToList(), _design.Armor);
+        Assert.That(WarpMath.DesignWarpWarnings(unpowered.Components, cargoGoods: _info.Data.CargoGoods), Is.Not.Empty);
     }
 
     [Test]

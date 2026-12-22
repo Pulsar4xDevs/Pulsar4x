@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Api;
@@ -7,6 +8,7 @@ using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Movement;
 
 namespace Pulsar4X.Factions.Ai
 {
@@ -24,6 +26,12 @@ namespace Pulsar4X.Factions.Ai
     /// goes to take a close look at it. Its passive sensor's sighting there is what makes the rock public
     /// (<see cref="DoomAsteroidComms.CheckBeltSighting"/>).</description></item>
     /// </list>
+    /// A reaction-drive miner (no warp drive: the Early Tech start's Lunar Prospector) works differently. Its rockets have fuel for a
+    /// couple of interplanetary legs and a transfer takes over a year, so it does no belt stints. Once our own sensors track an odd
+    /// rock (<see cref="OddRock"/> with <c>early</c>) it climbs from its moon to the planet, since a reaction-drive transfer from a moon
+    /// to the Sun's bodies is not planned (<see cref="MoonsPlanet"/>). It waits there until a transfer sent now would reach the rock on
+    /// its confirming pass (<see cref="ArrivesOnTheConfirmingPass"/>), then goes. The rock has no gravity well to stop in, so the trip
+    /// ends in a flyby, and its S50 sighting on the way past is what makes the rock public.
     /// </summary>
     internal sealed class ProspectPlanner : IFactionGoalPlanner
     {
@@ -90,14 +98,30 @@ namespace Pulsar4X.Factions.Ai
                 if (!FactionAiTools.IsIdle(ship) || ship.Manager is not StarSystem system)
                     continue;
 
-                if (OddRock(ctx, system) is { } rock)
+                bool warp = ship.HasDataBlob<WarpAbilityDB>();
+                if (OddRock(ctx, system, early: !warp) is { } rock)
                 {
-                    if (AiGeography.Distance(ship, rock) > CloseLookM)
+                    if (AiGeography.Distance(ship, rock) <= CloseLookM)
+                        continue;
+                    string name = rock.GetName(ctx.Faction.Id);
+                    if (warp)
                         ctx.Issue(ship, new MoveToBodyCommand(ship.Id, rock.Id),
-                            $"a close look at {rock.GetName(ctx.Faction.Id)}, the odd rock our sensors track, back in the belt",
+                            $"a close look at {name}, the odd rock our sensors track, back in the belt",
                             key: "look:" + ship.Id + ":" + rock.Id);
+                    else if (MoonsPlanet(ship) is { } planet)
+                        ctx.Issue(ship, new MoveToBodyCommand(ship.Id, planet.Id),
+                            $"out to {planet.GetDefaultName()} orbit, the first leg towards {name}, the odd rock our sensors track",
+                            key: "climb:" + ship.Id + ":" + planet.Id);
+                    else if (ArrivesOnTheConfirmingPass(ship, rock, ctx.Now))
+                        ctx.Issue(ship, new MoveToBodyCommand(ship.Id, rock.Id),
+                            $"out to meet {name}, the odd rock our sensors track, on its confirming pass",
+                            key: "meet:" + ship.Id + ":" + rock.Id);
                     continue;
                 }
+
+                // A reaction-drive miner keeps its fuel for the odd rock: no belt stints.
+                if (!warp)
+                    continue;
 
                 if (ctx.Db.CoolingDown("stint:" + ship.Id, ctx.Now))
                     continue;
@@ -124,17 +148,47 @@ namespace Pulsar4X.Factions.Ai
 
         /// <summary>
         /// A doom asteroid our own sensors have picked up that nobody has made public yet, back in the belt on its confirming pass
-        /// (from <see cref="DoomAsteroidComms.PublicSightingFrom"/>), or null.
+        /// (from <see cref="DoomAsteroidComms.PublicSightingFrom"/>), or null. <paramref name="early"/> (a reaction-drive miner): any
+        /// time from our first sighting, wherever it is, so the miner can be alongside it before the pass.
         /// </summary>
-        internal static Entity? OddRock(FactionAiContext ctx, StarSystem system)
+        internal static Entity? OddRock(FactionAiContext ctx, StarSystem system, bool early = false)
             => system.GetAllDataBlobsOfType<DoomsdayAsteroidDB>()
                 .Where(d => d.IsThreat && d.LateDiscoveryBy == null && d.DetectedBy.ContainsKey(ctx.Faction.Id)
-                            && ctx.Now >= DoomAsteroidComms.PublicSightingFrom(d)
+                            && (early || ctx.Now >= DoomAsteroidComms.PublicSightingFrom(d))
                             && d.OwningEntity is { IsValid: true } e && !e.HasDataBlob<DoomFragmentDB>()
-                            && SunDistanceAU(e) >= BeltInnerAU)
+                            && (early || SunDistanceAU(e) >= BeltInnerAU))
                 .Select(d => d.OwningEntity!)
                 .OrderBy(e => e.Id)
                 .FirstOrDefault();
+
+        /// <summary>
+        /// True when the transfer <paramref name="ship"/> would fly to <paramref name="rock"/> if sent now is possible and arrives on the
+        /// rock's confirming pass: from <see cref="DoomAsteroidComms.PublicSightingFrom"/> and before the late-discovery fallback
+        /// (<see cref="DoomAsteroidComms.LateDiscoveryYears"/> before the impact). The rock has no gravity well to stop in, so the
+        /// transfer ends in a flyby; timed like this, the flyby is the close look. From Earth orbit a transfer that arrives in that
+        /// window turns up about three years before it opens, and again each launch window after.
+        /// </summary>
+        internal static bool ArrivesOnTheConfirmingPass(Entity ship, Entity rock, DateTime now)
+        {
+            var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+            var trip = MovePlanner.Select(MovePlanner.Evaluate(ship, rock, now));
+            if (!trip.Feasible || !double.IsFinite(trip.EtaSeconds) || trip.EtaSeconds > (doom.PredictedImpactDate - now).TotalSeconds)
+                return false;
+            var arrival = now.AddSeconds(trip.EtaSeconds);
+            return arrival >= DoomAsteroidComms.PublicSightingFrom(doom)
+                   && arrival < doom.PredictedImpactDate.AddDays(-365.25 * DoomAsteroidComms.LateDiscoveryYears);
+        }
+
+        /// <summary>
+        /// The planet whose moon <paramref name="ship"/> is at (Earth, for a ship round Luna), or null when the ship's parent goes
+        /// round the star itself.
+        /// </summary>
+        internal static Entity? MoonsPlanet(Entity ship)
+        {
+            var body = ship.GetDataBlob<PositionDB>().Parent;
+            var planet = body?.GetDataBlob<PositionDB>().Parent;
+            return planet != null && !planet.HasDataBlob<StarInfoDB>() ? planet : null;
+        }
 
         /// <summary>The system's asteroids and dwarf planets in the main belt now, in id order (doom rocks left out).</summary>
         internal static IEnumerable<Entity> BeltBodies(StarSystem system)
