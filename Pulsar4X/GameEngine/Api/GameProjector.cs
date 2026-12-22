@@ -1929,6 +1929,9 @@ namespace Pulsar4X.Engine.Api
                 TotalFuelKg = thrust.TotalFuel_kg,
                 FuelCapacityKg = fuelCapacityKg,
                 FuelName = fuelName,
+                Sound = ship.TryGetDataBlob<ShipInfoDB>(out var shipInfo)
+                    ? Pulsar4X.Movement.ThrusterSound.Of(shipInfo.Design.Components, ship.Manager?.Game?.StartingGameData)
+                    : ThrusterSoundProfile.Default,
             };
         }
 

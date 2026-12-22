@@ -1452,6 +1452,10 @@ public sealed record ThrustView(
 
     /// <summary>Display name of the fuel the drive burns.</summary>
     public string FuelName { get; init; } = "";
+
+    /// <summary>How the main thrusters sound: the profile of the engine template giving the most thrust, or
+    /// <see cref="ThrusterSoundProfile.Default"/> when that template sets none. View data only.</summary>
+    public ThrusterSoundProfile Sound { get; init; } = ThrusterSoundProfile.Default;
 }
 
 public sealed record WarpAbilityView(double MaxSpeedMps) : IComponentView;
