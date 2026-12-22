@@ -431,6 +431,9 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f ? CargoShuttles.ViewOf(e) : null,
             // Prefab drop pods exit 1219: a ship's drop pods leaving it for the colony below (the map draws them; view data only).
             (e, f) => e.FactionOwnerID == f ? DropPodExits.ViewOf(e) : null,
+            // Cargo planes 1222: goods a colony sent to another on its body, flown on the map (view data only). Air traffic is
+            // seen by anyone who sees the colony.
+            (e, _) => e.HasDataBlob<ColonyInfoDB>() ? Pulsar4X.Logistics.CargoPlanes.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),

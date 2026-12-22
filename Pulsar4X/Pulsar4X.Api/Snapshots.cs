@@ -393,6 +393,20 @@ public sealed record DropPodExitView(IReadOnlyList<DropPodStreamView> Streams) :
 public sealed record DropPodStreamView(int ColonyId, int PlanetId, double PlanetRadiusM, bool Atmosphere, int Pods, int Drawn,
     DateTime StartedAt, double GapS, double FlightS, bool Running);
 
+/// <summary>
+/// Cargo planes 1222: goods this colony sent to another colony on its body, shown as cargo planes flying between them (view data
+/// only; the goods arrived when the move was made). One flight per move whose planes are not all home yet.
+/// </summary>
+public sealed record CargoPlaneFlightsView(IReadOnlyList<CargoPlaneFlightView> Flights) : IComponentView;
+
+/// <summary>
+/// One move's planes, as <see cref="CargoPlaneSchedule"/> flies them: <paramref name="Planes"/> planes, each flying
+/// <paramref name="RoundTrips"/> round trips of <paramref name="LegS"/> a leg from <paramref name="StartedAt"/>, between this colony and
+/// <paramref name="ToColonyId"/> on <paramref name="PlanetId"/>.
+/// </summary>
+public sealed record CargoPlaneFlightView(int FromColonyId, int ToColonyId, int PlanetId, double PlanetRadiusM, DateTime StartedAt,
+    double LegS, int Planes, int RoundTrips, double Kg);
+
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
 public sealed record NewtonMoveView(
