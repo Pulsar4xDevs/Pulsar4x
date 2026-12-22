@@ -148,7 +148,7 @@ public static class DevToolWindows
             DevToolPlacement.MainMenu));
 
         state.RegisterDevTool(new DevToolRegistration(
-            "sm-window", "View SM debug info about a body",
+            "sm-window", "Space Master: entities and unlocks",
             () => SMWindow.GetInstance().ToggleActive(),
             () => SMWindow.GetInstance().GetActive(),
             DevToolPlacement.SMToolbar));
