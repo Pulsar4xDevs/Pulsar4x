@@ -475,3 +475,11 @@ Seen 2026-12-22 (job logistics-sm-1222b); not checked against DevBranch, but the
 ### Camera follow of a Spaceport shuttle may chase its own far end
 
 2026-12-22, job follow-shuttle-camera-1222. Not seen in the GUI, only expected from the code. When the camera follows a ship-scale shuttle (`TrafficFollowController`, "Follow Shuttle"), the shuttle's far end is pulled in to just off the screen's edge (`CargoShuttle.Target` / `AddVisitors` with a `ScreenFrame`). The camera moves with the shuttle, so the screen edge moves too, and the path can stretch while it is followed. A shuttle between two ships that are both on screen is not affected. If it looks wrong, a possible fix is to stop clamping to the screen for the followed ship while it is followed.
+
+### A ship's shuttles copy its whole 3D model mesh every frame
+
+2026-12-22, job playtest-fixes-1222. While a ship's own or visiting shuttles are drawn, `ShipIcon.WithShuttles` builds a new `ModelMeshBuilder`, adds the full (Fine, plumed) model mesh to it and calls `ToMesh()` every frame, so the mesh arrays are allocated anew each frame for each such ship. Seen reading the code while chasing the zoomed-in 9 FPS (the main cause was the per-call drawn time, fixed in `MapDisplayClock.BeginFrame`); not measured in the GUI. A possible fix is to draw the shuttles as their own small mesh beside the cached model instead of merging them into it.
+
+### The "ship" tutorial step says the captain is ashore in starts where she has one
+
+2026-12-22, job playtest-fixes-1222. `TutorialDirector` step "ship" says the ship's captain "is still ashore" and nobody aboard plans for her. That is true of Early Tech's Starship I only; in the Warp Tech Start the tutorial ship already has a captain (the captain, design and build steps are passed over there). Not changed.
