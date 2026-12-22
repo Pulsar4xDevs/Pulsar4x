@@ -418,8 +418,8 @@ namespace Pulsar4X.Client.Rendering
             int count = CargoShuttle.VisitorCount(partnerRate);
             double elapsed = since.HasValue ? (now - since.Value).TotalSeconds : 0;
             var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
-            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
-            double progress = measured ?? CargoShuttle.Looping(now.Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec, CargoShuttle.VisitorRoundTripS) : 1;
+            double progress = measured ?? CargoShuttle.Looping(now.Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.VisitorRoundTripS, count);
             return (count, trips, progress);
         }
 

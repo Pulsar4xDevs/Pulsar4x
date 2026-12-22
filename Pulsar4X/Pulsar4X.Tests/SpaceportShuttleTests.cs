@@ -71,6 +71,45 @@ public class SpaceportShuttleTests
         }
     }
 
+    /// <summary>
+    /// Spaceport ferries 1223: the ferry is 14 m (was 8), and each one lifts more a trip: one ferry per 2.5 kg/s of the Spaceport's
+    /// rate (a ship's own shuttle stands for 0.5) on a two-hour round trip (a ship's own, one hour). Ship-bay shuttles are unchanged.
+    /// </summary>
+    [Test]
+    public void Ferries_AreBigger_AndCarryMoreATrip_BayShuttlesUnchanged()
+    {
+        Assert.That(SpaceportShuttle.LengthM / 8, Is.InRange(1.5, 2.0), "1.5x to 2x the old 8 m ferry");
+        Assert.That(CargoShuttle.VisitorLengthM, Is.EqualTo(SpaceportShuttle.LengthM));
+        Assert.That(CargoShuttle.VisitorCount(10), Is.EqualTo(4), "the default 10 kg/s Spaceport flies 4 ferries (was 8)");
+        Assert.That(CargoShuttle.VisitorCount(0.1), Is.EqualTo(1));
+        Assert.That(CargoShuttle.VisitorCount(0), Is.EqualTo(0));
+        double perTrip = 10 * CargoShuttle.VisitorRoundTripS / CargoShuttle.VisitorCount(10);
+        Assert.That(perTrip, Is.EqualTo(18_000).Within(1e-6), "18 t a ferry trip (was 4.5 t)");
+        Assert.That(CargoShuttle.TripsPerShuttle(72_000, 1, CargoShuttle.VisitorRoundTripS), Is.EqualTo(10), "20 h of transfer: ten two-hour trips");
+
+        Assert.That(CargoShuttle.LengthOf(Bay), Is.EqualTo(CargoShuttle.LengthM(2500)), "a bay's shuttle keeps its size");
+        Assert.That(CargoShuttle.Count(2, 5000), Is.EqualTo(4), "and a ship's own shuttles their count");
+        Assert.That(CargoShuttle.TripsPerShuttle(36_000, 1), Is.EqualTo(10), "and their hour-long trips");
+    }
+
+    [Test]
+    public void RefuellingFerry_RunsItsHoseFromItsOwnBelly()
+    {
+        // A fuel tank's node 4 m to starboard; the ferry holds off it, belly to the hull, and its hose starts at its flat belly.
+        var fuel = new DockingPoint(-10, -5, 0, -1, true) { HullY = -4 };
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, new List<DockingPoint> { fuel }, true, 0.5, 1, 1, 0, -1e6, 6e5, 5), Is.EqualTo(1));
+        var m = b.ToMesh();
+        double l = SpaceportShuttle.LengthM;
+        var hold = RefuelHose.HoldAt(fuel, l, bellyShare: SpaceportShuttle.BellyShare);
+        var (bodyMin, bodyMax) = Bounds(m, CargoShuttle.IsShuttle);
+        Assert.That(bodyMax.Y, Is.EqualTo(hold.At.Y + SpaceportShuttle.BellyShare * l).Within(0.02 * l), "its belly faces the hull");
+        var (hoseMin, hoseMax) = Bounds(m, p => p == RefuelHose.Hose);
+        double radius = RefuelHose.HoseRadiusShare * l;
+        Assert.That(hoseMin.Y, Is.InRange(bodyMax.Y - 2 * radius, bodyMax.Y + 0.1), "the hose starts at the belly, not a gap off it");
+        Assert.That(hoseMax.Y, Is.EqualTo(-4).Within(2 * radius), "and reaches the node on the hull");
+    }
+
     [Test]
     public void EveryPart_IsColouredAsAShuttle_AndNotAnotherModel()
     {

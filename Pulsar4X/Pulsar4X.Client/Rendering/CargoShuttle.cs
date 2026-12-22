@@ -107,14 +107,15 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>
-        /// Round trips each of <paramref name="shuttles"/> flies to move <paramref name="totalKg"/> at <paramref name="rateKgS"/>:
-        /// the transfer's time over <see cref="RoundTripS"/> (rounded), at least 1, at most <see cref="MaxTripsPerShuttle"/>.
+        /// Round trips each shuttle flies to move <paramref name="totalKg"/> at <paramref name="rateKgS"/>: the transfer's time over
+        /// <paramref name="roundTripS"/> (rounded; <see cref="RoundTripS"/> for a ship's own, <see cref="VisitorRoundTripS"/> for a
+        /// Spaceport's), at least 1, at most <see cref="MaxTripsPerShuttle"/>.
         /// </summary>
-        public static int TripsPerShuttle(double totalKg, double rateKgS)
+        public static int TripsPerShuttle(double totalKg, double rateKgS, double roundTripS = RoundTripS)
         {
             if (!(totalKg > 0) || !(rateKgS > 0))
                 return 1;
-            double trips = Math.Round(totalKg / rateKgS / RoundTripS);
+            double trips = Math.Round(totalKg / rateKgS / roundTripS);
             return (int)Math.Clamp(trips, 1, MaxTripsPerShuttle);
         }
 
@@ -353,10 +354,27 @@ namespace Pulsar4X.Client.Rendering
         public const double VisitorLengthM = SpaceportShuttle.LengthM;
 
         /// <summary>
-        /// Shuttles a colony's Spaceport flies up to a ship for its share of a transfer (kg/s, <paramref name="partnerRateKgS"/>): by
-        /// the rate, one per <see cref="RatePerShuttleKgS"/>, 1 to <see cref="MaxShuttles"/>; 0 with no rate.
+        /// Spaceport ferries 1223: a colony Spaceport's transfer rate one ferry stands for, kg/s (a ship's own shuttle stands for
+        /// <see cref="RatePerShuttleKgS"/>). With <see cref="VisitorRoundTripS"/>, a ferry lifts 18 t a trip
+        /// (2.5 kg/s x 7200 s); before, 0.5 kg/s x 3600 s was 1.8 t a trip, and the default 10 kg/s Spaceport flew 8 ferries of 4.5 t
+        /// each an hour where it now flies 4 of 18 t every two hours. The transfer rate itself (the game's) is unchanged.
         /// </summary>
-        public static int VisitorCount(double partnerRateKgS) => Count(partnerRateKgS, MaxShuttles * BayM3PerShuttle);
+        public const double VisitorRatePerShuttleKgS = 2.5;
+
+        /// <summary>Spaceport ferries 1223: the round trip a Spaceport ferry aims for, seconds of game time (the ground to orbit and
+        /// back, longer than a ship's own shuttle's <see cref="RoundTripS"/>).</summary>
+        public const double VisitorRoundTripS = 2 * RoundTripS;
+
+        /// <summary>
+        /// Shuttles a colony's Spaceport flies up to a ship for its share of a transfer (kg/s, <paramref name="partnerRateKgS"/>): by
+        /// the rate, one per <see cref="VisitorRatePerShuttleKgS"/>, 1 to <see cref="MaxShuttles"/>; 0 with no rate.
+        /// </summary>
+        public static int VisitorCount(double partnerRateKgS)
+        {
+            if (!(partnerRateKgS > 0))
+                return 0;
+            return Math.Clamp((int)Math.Ceiling(partnerRateKgS / VisitorRatePerShuttleKgS - 1e-9), 1, MaxShuttles);
+        }
 
         /// <summary>ADA-323: how far above (coming in) or below (going back) the docking point's level a visiting Spaceport shuttle
         /// flies, as a share of its length, so the shuttles coming up pass over the ones going down instead of through them.</summary>
@@ -411,7 +429,7 @@ namespace Pulsar4X.Client.Rendering
             var holds = new List<RefuelHose.Hold?>();
             void AddDock(DockingPoint p, bool refuel)
             {
-                RefuelHose.Hold? hold = refuel && p.Fuel ? RefuelHose.HoldAt(p, length) : null;
+                RefuelHose.Hold? hold = refuel && p.Fuel ? RefuelHose.HoldAt(p, length, bellyShare: SpaceportShuttle.BellyShare) : null;
                 docks.Add(hold?.At ?? (p.X, p.Y + p.Side * length / 2, p.Z));
                 holds.Add(hold);
             }
@@ -458,7 +476,8 @@ namespace Pulsar4X.Client.Rendering
                 var (at, heading) = VisitorPose(phase, far, dock, VisitorLaneShare * length);
                 placed?.Add(new PlacedShuttle(i, at, phase));
                 if (holds[i % docks.Count] is { } hold)
-                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold);
+                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold,
+                        SpaceportShuttle.BellyShare);
                 else
                     b.AddPlaced(SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), at.X, at.Y, at.Z, heading, length);
                 added++;
