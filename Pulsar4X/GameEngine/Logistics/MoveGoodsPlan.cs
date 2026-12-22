@@ -49,11 +49,11 @@ public class MoveGoodsPlan : IGoalPlanner
             goal.MoveGoodsLeg = MoveGoodsLeg.Unload;
 
         if (goal.MoveGoodsLeg == MoveGoodsLeg.Load)
-            return PlanLoad(managedEntity, goal, source);
+            return PlanLoad(managedEntity, goal, source, dest);
         return PlanUnload(managedEntity, goal, dest);
     }
 
-    static PlanResult PlanLoad(Entity ship, Goal goal, Entity source)
+    static PlanResult PlanLoad(Entity ship, Goal goal, Entity source, Entity dest)
     {
         if (SurfaceLaunch.NoSpaceportReason(source, ship, ship.FactionOwnerID) is { } noLift)
             return PlanResult.Fail(noLift);
@@ -64,7 +64,8 @@ public class MoveGoodsPlan : IGoalPlanner
             return PlanResult.Continue(moves);
         }
 
-        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack: goal.PackInDropPods);
+        // Cargo drop pods 1222: goods for a colony they cannot otherwise land on go packed, asked or not.
+        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack: goal.PackInDropPods || DropPods.PacksFor(ship, dest));
         if (clamped.Count == 0)
             return PlanResult.Fail("nothing to load");
 

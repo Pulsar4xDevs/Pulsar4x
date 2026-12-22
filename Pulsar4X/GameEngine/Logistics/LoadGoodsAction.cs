@@ -73,6 +73,9 @@ public class LoadGoodsAction : EntityAction
         Entity ship, int colonyId, int destId, IReadOnlyList<MoveGoodsLine> lines, bool plotDestination, bool packInDropPods = false)
     {
         var now = ship.StarSysDateTime;
+        // Cargo drop pods 1222: with a destination named, goods it cannot otherwise land on go packed, asked or not.
+        if (destId != 0 && ship.Manager?.Game.GlobalManager.TryGetGlobalEntityById(destId, out var dest) == true)
+            packInDropPods |= DropPods.PacksFor(ship, dest);
         return new LoadGoodsAction
         {
             RequestingFactionGuid = ship.FactionOwnerID,

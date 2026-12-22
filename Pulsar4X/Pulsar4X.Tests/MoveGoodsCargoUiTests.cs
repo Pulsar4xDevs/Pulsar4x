@@ -147,7 +147,8 @@ public class MoveGoodsCargoUiTests
         Assert.That(totals.GoodsKg, Is.EqualTo(100).Within(1e-9));
         Assert.That(totals.ShellKg, Is.EqualTo(DropPodPacking.ShellKg(100, 1)));
         Assert.That(totals.ShellKg, Is.GreaterThan(0));
-        Assert.That(totals.VolumeM3, Is.EqualTo(0.1 * (1 + DropPodPacking.ShellShare)).Within(1e-9));
+        // 10 packs of 10 kg: the goods' 0.01 m³ each with a quarter for padding, plus 1 kg of shell at 1500 kg/m³.
+        Assert.That(totals.VolumeM3, Is.EqualTo(10 * (0.01 * 1.25 + 1 / 1500.0)).Within(1e-9));
         Assert.That(totals.ByStore.Keys, Is.EqualTo(new[] { CoreIds.GeneralStorage }));
     }
 
