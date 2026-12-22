@@ -315,6 +315,10 @@ namespace Pulsar4X.Client
                 var size = camera.ViewPortSize;
                 mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
                     camera.TiltRad, size.X, size.Y));
+                // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
+                if (_shuttlesOut > 0)
+                    Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.Shuttles, _shuttles!.PartnerId,
+                        centre.X, centre.Y, lengthPx) { Count = _shuttlesOut, Visibility = _blend3D });
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
@@ -435,6 +439,7 @@ namespace Pulsar4X.Client
         // planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
         Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
         {
+            _shuttlesOut = 0;
             if (_shuttles is not { } view || _shuttlePartner == null)
                 return mesh;
             var bays = model.ShuttleBays;
@@ -489,8 +494,12 @@ namespace Pulsar4X.Client
                 added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
                     view.PartnerRadiusM, halfWidth, screen);
             }
+            _shuttlesOut = added;
             return added > 0 ? b.ToMesh() : mesh;
         }
+
+        // Shuttles drawn out this frame (for the sound).
+        int _shuttlesOut;
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
         void DrawTrueScale(IntPtr renderer, Camera camera)

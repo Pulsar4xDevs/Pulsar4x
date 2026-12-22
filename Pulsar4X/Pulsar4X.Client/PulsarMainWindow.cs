@@ -36,6 +36,7 @@ namespace Pulsar4X.Client
         // Sound: closed (silent, no-op) when there is no audio device. See docs/design/audio.md.
         private readonly Audio.AudioManager _audio;
         private readonly Audio.ThrusterAudio _thrusterAudio;
+        private readonly Audio.AnimationAudio _animationAudio;
 
         /// <summary>The UI state, exposed so the composition root can register its dev tools.</summary>
         internal GlobalUIState State => _state;
@@ -64,6 +65,7 @@ namespace Pulsar4X.Client
             _audio = Audio.AudioManager.TryOpen();
             _state.AudioDeviceOpen = _audio.IsOpen;
             _thrusterAudio = new Audio.ThrusterAudio(_audio);
+            _animationAudio = new Audio.AnimationAudio(_audio);
 
             try
             {
@@ -242,6 +244,7 @@ namespace Pulsar4X.Client
             UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
             _state.Update();
             _thrusterAudio.Update(_state);
+            _animationAudio.Update(_state);
         }
 
         public override void Render()
