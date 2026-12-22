@@ -58,6 +58,8 @@ namespace Pulsar4X.Client.Rendering
         // Burn orientation 1220: each ship's drawn nose heading, turned smoothly; kept across its icon's rebuilds, dropped when the
         // ship leaves the system.
         ConcurrentDictionary<int, ShipAttitude> _attitudes = new ();
+        // Planetary traffic 1222: drop pods coming down and Spaceport launches going up, drawn round the planet spheres.
+        readonly PlanetaryTrafficLayer _traffic = new ();
 
         HashSet<EntityLabel> _allLabels = new ();
         HashSet<EntityLabel> _visibleLabels = new ();
@@ -586,6 +588,9 @@ namespace Pulsar4X.Client.Rendering
             if (!_culled.SetEquals(_culledBefore))
                 _updateLabels = true;
 
+            if (_systemId != null && _state.GameClient?.Galaxy is { } trafficGalaxy && trafficGalaxy.GetSystem(_systemId) is { } trafficSystem)
+                _traffic.Update(trafficSystem, _camera, MapDisplayClock.Shared.Now(trafficGalaxy.Time), _entityIcons, _bodyIcons, _culled);
+
             if (_updateLabels)
             {
                 _updateLabels = false;
@@ -751,6 +756,9 @@ namespace Pulsar4X.Client.Rendering
                         item.Draw(_window.Renderer, _camera);
                 s_PerfMarkDrawEntity.End();
             }
+
+            // Planetary traffic over the planets (and the ships at them); what is behind a planet's disc was left out.
+            _traffic.Draw(_window.Renderer);
 
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.

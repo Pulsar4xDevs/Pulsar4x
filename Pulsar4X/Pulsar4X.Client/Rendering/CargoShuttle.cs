@@ -166,6 +166,10 @@ namespace Pulsar4X.Client.Rendering
         // Shares of a round trip: out through the door, out to the other end, stopped there, back to the door, into the bay.
         const double DoorOut = 0.08, Arrive = 0.42, Leave = 0.58, DoorBack = 0.92;
 
+        /// <summary>The share of a visiting Spaceport shuttle's round trip (<see cref="VisitorPose"/>) at which it arrives at the
+        /// ship: before it, it is climbing up from the planet (drawn at the planet zoom by <see cref="CargoAscent"/>).</summary>
+        public const double VisitorArriveShare = Arrive;
+
         /// <summary>
         /// A shuttle's place and heading (unit) at <paramref name="phase"/> of a round trip from the bay's middle
         /// (<paramref name="bay"/>) out through the door at (bay X, <paramref name="side"/> x door, bay Z) to
