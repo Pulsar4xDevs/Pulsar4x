@@ -260,7 +260,17 @@ namespace Pulsar4X.Client
                             ImGui.PopStyleColor();
                             if (ImGui.IsItemHovered())
                                 ImGui.SetTooltip("Assuming all resources needed are available.");
+                        }
 
+                        if (line.RepeatBonus > 0)
+                        {
+                            PlainText.Disabled("Practised: " + line.RepeatItemName + " +" + (line.RepeatBonus * 100).ToString("0.#") + "%");
+                            if (ImGui.IsItemHovered())
+                                ImGui.SetTooltip("Repeat-job efficiency: each batch of the same recipe in a row adds 2.5% throughput on this line, up to 25%.\nFinishing another recipe retools the line; each idle day loses one batch of practice.");
+                        }
+
+                        if (line.Jobs.Count > 0)
+                        {
                             JobsTable(entityId, line, uiState, cargo);
                         }
 

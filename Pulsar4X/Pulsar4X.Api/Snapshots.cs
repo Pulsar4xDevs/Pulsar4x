@@ -2472,6 +2472,13 @@ public sealed record ProductionLineView(
     /// <summary>True when this line builds hulls. Slip size is gross tonnage, compared to ship mass.</summary>
     public bool IsShipyard { get; init; }
 
+    /// <summary>
+    /// Repeat-job efficiency (industry progression plan v2 item 7): the recipe this line has practised, by display name, and the
+    /// throughput it has gained on it (0.025 a batch in a row, up to 0.25). Empty and 0 when the line has none.
+    /// </summary>
+    public string RepeatItemName { get; init; } = "";
+    public double RepeatBonus { get; init; }
+
     public double SlipSize { get; init; }
 
     public IReadOnlyList<YardHullView> Hulls { get; init; } = Array.Empty<YardHullView>();

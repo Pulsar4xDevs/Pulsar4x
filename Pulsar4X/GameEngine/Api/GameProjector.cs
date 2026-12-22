@@ -3234,6 +3234,9 @@ namespace Pulsar4X.Engine.Api
                     Jobs = jobs,
                     Constructibles = constructibles,
                     IsShipyard = shipyard,
+                    RepeatItemName = line.RepeatItemId == null ? ""
+                        : factionInfo.IndustryDesigns.TryGetValue(line.RepeatItemId, out var practised) ? practised.Name : line.RepeatItemId,
+                    RepeatBonus = RepeatEfficiency.Bonus(line),
                     SlipSize = line.MaxVolume,
                     Hulls = hulls,
                     RefitPointsPerDay = refitPoints,

@@ -210,6 +210,8 @@ namespace Pulsar4X.Industry
                 double energyFactor = Pulsar4X.Energy.EnergyTech.IndustrialEnergyFactor(factionInfo.Data);
                 double energyUsed = 0;
                 double fuelUsed = 0;
+                // Repeat-job efficiency (plan v2 item 7): a pass with no work on the line costs it practice.
+                bool worked = false;
 
                 foreach(var batchJob in prodLine.Jobs.ToArray())
                 {
@@ -227,7 +229,8 @@ namespace Pulsar4X.Industry
                     IConstructableDesign designInfo = factionInfo.IndustryDesigns[batchJob.ItemGuid];
                     float industryPointsToUse = industryPointsRemaining[designInfo.IndustryTypeID];// * productionPercentage;
                     // Specialists (plan §4.4): a line's point does this many job points, at this share of the energy.
-                    double sector = Sectors.PointFactor(prodLine, designInfo);
+                    // A practised recipe (plan v2 item 7) does more job points again, at the same energy per job point.
+                    double sector = Sectors.PointFactor(prodLine, designInfo) * RepeatEfficiency.Factor(prodLine, designInfo);
                     double sectorEnergy = Sectors.EnergyFactor(prodLine, designInfo);
 
                     if(batchJob.Status != IndustryJobStatus.Completed)
@@ -327,6 +330,7 @@ namespace Pulsar4X.Industry
                         if(pointsToUse >= 1 || totalResourcesUsed > 0)
                         {
                             batchJob.Status = IndustryJobStatus.Processing;
+                            worked = true;
                         }
 
                         if (batchJob.ProductionPointsLeft <= 0 && (totalResourceStillReq == 0 || resourceSum <= 0))
@@ -338,10 +342,17 @@ namespace Pulsar4X.Industry
                             // The batch is done: a one-shot met its count, or a repeat job reset NumberCompleted to 0.
                             if (batchJob.NumberCompleted == batchJob.NumberOrdered
                                 || (batchJob.Auto && batchJob.NumberCompleted == 0))
+                            {
                                 IndustrySeat.GrantForCompletedJob(industryEntity, industryEntity.StarSysDateTime);
+                                RepeatEfficiency.BatchDone(prodLine, designInfo.UniqueID);
+                                // The new count applies from the next batch on.
+                                sector = Sectors.PointFactor(prodLine, designInfo) * RepeatEfficiency.Factor(prodLine, designInfo);
+                            }
                         }
                     }
                 }
+                if (!worked)
+                    RepeatEfficiency.Idle(prodLine);
                 prodLine.EnergyUsedLastDay = energyUsed;
                 prodLine.FuelUsedLastDay = fuelUsed;
             }
