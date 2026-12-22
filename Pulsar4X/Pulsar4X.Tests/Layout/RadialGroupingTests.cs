@@ -183,6 +183,29 @@ public class RadialGroupingTests
         AssertEvenRing(Of(design, Raptor), "the engine ring after the panels slid");
     }
 
+    /// <summary>Ship designer 1222b: the Starship's Raptor ring is held by a spoke to each engine, in the plan and in 3D.</summary>
+    [Test]
+    public void TheStarshipsEngineRing_IsHeldByASpokeToEachEngine_In2DAnd3D()
+    {
+        var design = Starship();
+        var supports = ShipSupports.Of(design, design.Layout, _info.Data, Data);
+        var engines = Of(design, Raptor).Select(e => e.SlotId).ToList();
+        var spokes = supports.Where(s => s.Spoke != null && engines.Contains(s.ForeSlotId)).ToList();
+        Assert.That(spokes.Select(s => s.ForeSlotId).OrderBy(id => id, StringComparer.Ordinal), Is.EqualTo(engines), "one spoke to every Raptor");
+        Assert.That(spokes.Select(s => s.AftSlotId).Distinct().Count(), Is.EqualTo(1), "all off one hub or central part");
+        Assert.That(supports.Where(s => s.Spoke == null).Select(s => s.AftSlotId), Has.None.AnyOf(engines.Cast<object>().ToArray()),
+            "no part rests on one engine alone");
+
+        var scene = Pulsar4X.Damage.ShipSceneBuilder.BuildForDesign(design, Data)!;
+        foreach (var spoke in spokes)
+        {
+            var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == spoke.Id).ToList();
+            Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport), "the spoke's struts in 3D");
+            Assert.That(struts.All(v => v.Solid!.AxisM.X == 0), Is.True, "in the ring's section");
+            Assert.That(scene.Slices[0].Blocks.Count(b => b.SlotId == spoke.Id), Is.EqualTo(2), "and in the plan");
+        }
+    }
+
     [Test]
     public void InAndOut_DoNotMoveARingOfPanels_AndSaySo()
     {

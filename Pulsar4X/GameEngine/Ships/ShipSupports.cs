@@ -26,14 +26,26 @@ namespace Pulsar4X.Ships;
 /// <param name="Radial">Designer-fixes item 1: the struts run across the ship, in toward the centreline (a part on the hull's side:
 /// <see cref="ForeSlotId"/> is the part held, <see cref="AftSlotId"/> the part inboard of it it rests on, or null for the keel), not
 /// along it.</param>
+/// <param name="Hub">Ship designer 1222b: the central hub of a radial ring (three or more of one part round the ship's axis at one
+/// station) with nothing in its middle: struts along the ship on the ring's axis, from the ring's station to the part fore of it
+/// (<see cref="ForeSlotId"/>; a ring member when nothing is fore of it). The ring's <see cref="Spoke"/>s branch off it.</param>
+/// <param name="Spoke">Ship designer 1222b: a spoke of a radial ring, from its hub or the central part tucked in its middle
+/// (<see cref="AftSlotId"/>) out to one member (<see cref="ForeSlotId"/>), in the ring's section (Y, Z): <see cref="Radial"/> too.</param>
 public sealed record SupportStrut(string Id, string ForeSlotId, string? AftSlotId, RectM PlanRect, double StrutAreaM2, double MassKg, double LoadKg,
-    bool Radial = false)
+    bool Radial = false, bool Hub = false, SpokeLine? Spoke = null)
 {
     /// <summary>One strut's diameter, m.</summary>
     public double StrutDiameterM => 2 * Math.Sqrt(StrutAreaM2 / Math.PI);
 
-    /// <summary>One strut's length, m: the plan rect along the ship, or across it when <see cref="Radial"/>.</summary>
-    public double LengthM => Radial ? PlanRect.Width : PlanRect.Length;
+    /// <summary>One strut's length, m: the plan rect along the ship, or across it when <see cref="Radial"/>; a spoke's from its hub to its member.</summary>
+    public double LengthM => Spoke is { } spoke ? spoke.LengthM : Radial ? PlanRect.Width : PlanRect.Length;
+}
+
+/// <summary>A ring spoke's line in the ring's section: from (<paramref name="FromY"/>, <paramref name="FromZ"/>) at the hub or central
+/// part to (<paramref name="ToY"/>, <paramref name="ToZ"/>) at the member's inner edge, metres.</summary>
+public readonly record struct SpokeLine(double FromY, double FromZ, double ToY, double ToZ)
+{
+    public double LengthM => Math.Max(ShipSupports.MinLengthM, Math.Sqrt((ToY - FromY) * (ToY - FromY) + (ToZ - FromZ) * (ToZ - FromZ)));
 }
 
 /// <summary>
@@ -147,7 +159,15 @@ public static class ShipSupports
         if (all.Count < 2)
             return supports;
         const double Tolerance = 1e-6;
-        var radial = all.Where(s => IsRadial(s, layout.ArmorOutlineM)).ToList();
+        // Ship designer 1222b: a radial ring (an engine ring, a ring of radial tanks) is held as one: spokes from a hub on its axis,
+        // or from the part tucked in its middle, out to every member, instead of one strut to one member.
+        var rings = RingsOf(all);
+        var ringOf = new Dictionary<string, RadialRing>(StringComparer.Ordinal);
+        foreach (var ring in rings)
+            foreach (var member in ring.Members)
+                ringOf[member.SlotId] = ring;
+        var hubs = new Dictionary<RadialRing, string>();
+        var radial = all.Where(s => !ringOf.ContainsKey(s.SlotId) && IsRadial(s, layout.ArmorOutlineM)).ToList();
         foreach (var part in radial)
         {
             // In toward the centreline: from the part's inboard edge to the outboard edge of the nearest part between it and the
@@ -172,13 +192,21 @@ public static class ShipSupports
         }
         var held = all.Except(radial).ToList();
         if (held.Count < 2)
+        {
+            AddSpokes();
             return supports;
+        }
         double beam = Math.Max(1e-9, held.Max(s => s.RectM.Width));
         foreach (var part in held)
         {
             var r = part.RectM;
-            // A part outside the armour holds up nothing inside it (an aft sensor past the engines is no floor for them).
-            var aft = held.Where(o => o != part && o.RectM.MaxX <= r.MinX + Tolerance && (o.Side != SlotSide.Outside || part.Side == SlotSide.Outside))
+            // A ring's members are held by its spokes (below).
+            if (ringOf.ContainsKey(part.SlotId))
+                continue;
+            // A part outside the armour holds up nothing inside it (an aft sensor past the engines is no floor for them). A ring with
+            // a part in its middle is held through that part, so the part fore of it rests on that one, not on a member.
+            var aft = held.Where(o => o != part && o.RectM.MaxX <= r.MinX + Tolerance && (o.Side != SlotSide.Outside || part.Side == SlotSide.Outside)
+                                      && !(ringOf.TryGetValue(o.SlotId, out var oRing) && oRing.Central != null))
                 .OrderByDescending(o => o.RectM.MaxX).ThenBy(o => Math.Abs(o.RectM.Centre.Y - r.Centre.Y)).ThenBy(o => o.SlotId, StringComparer.Ordinal)
                 .ToList();
             var below = aft.FirstOrDefault(o => Math.Min(o.RectM.MaxY, r.MaxY) - Math.Max(o.RectM.MinY, r.MinY) > Tolerance);
@@ -192,6 +220,21 @@ public static class ShipSupports
                 continue;
             double fore = held.Where(o => o != part && o.RectM.MinX >= r.MaxX - Tolerance).Sum(o => massOf(o.SlotId));
             double load = massOf(part.SlotId) + fore * Math.Min(1, r.Width / beam);
+            if (ringOf.TryGetValue(below.SlotId, out var onRing))
+            {
+                // An empty-centred ring: the part rests on the ring's hub on its axis (the first such support is the hub), not on one
+                // member, so the ring is not held lopsided.
+                double hubWidth = HubWidth(onRing, r.Width);
+                double hubLength = Math.Max(MinLengthM, r.MinX - onRing.CentreX);
+                var hubPlan = new RectM(new Vec2((r.MinX + onRing.CentreX) / 2, onRing.AxisY), hubLength, hubWidth);
+                var (hubArea, hubMass) = Sized(load, hubLength, densityKgM3, yieldPa, youngsPa);
+                string id = SlotPrefix + supports.Count;
+                bool first = !hubs.TryGetValue(onRing, out var hubId);
+                if (first)
+                    hubs[onRing] = id;
+                supports.Add(new SupportStrut(id, part.SlotId, first ? null : hubId, hubPlan, hubArea, hubMass, load, Hub: first));
+                continue;
+            }
             double minY = Math.Max(below.RectM.MinY, r.MinY), maxY = Math.Min(below.RectM.MaxY, r.MaxY);
             if (maxY - minY <= Tolerance)
                 (minY, maxY) = (r.MinY, r.MaxY);
@@ -201,7 +244,117 @@ public static class ShipSupports
             var (area, mass) = Sized(load, length, densityKgM3, yieldPa, youngsPa);
             supports.Add(new SupportStrut(SlotPrefix + supports.Count, part.SlotId, below.SlotId, plan, area, mass, load));
         }
+        AddSpokes();
         return supports;
+
+        // Each ring's spokes: from the part in its middle, or its hub on its axis (a hub of its own, at its station, when nothing
+        // fore of it rests on it), out to the inner edge of every member.
+        void AddSpokes()
+        {
+            foreach (var ring in rings)
+            {
+                string anchor;
+                double hubRadius = 0, centralHalfW = 0, centralHalfH = 0;
+                if (ring.Central is { } central)
+                {
+                    anchor = central.SlotId;
+                    centralHalfW = central.RectM.Width / 2;
+                    centralHalfH = (central.HeightM > 0 ? central.HeightM : central.RectM.Width) / 2;
+                }
+                else
+                {
+                    if (!hubs.TryGetValue(ring, out var hubId))
+                    {
+                        double minX = ring.Members.Min(m => m.RectM.MinX), maxX = ring.Members.Max(m => m.RectM.MaxX);
+                        double ringLoad = ring.Members.Sum(m => massOf(m.SlotId));
+                        var plan = new RectM(new Vec2((minX + maxX) / 2, ring.AxisY), Math.Max(MinLengthM, maxX - minX), HubWidth(ring, double.PositiveInfinity));
+                        var (area, mass) = Sized(ringLoad, plan.Length, densityKgM3, yieldPa, youngsPa);
+                        hubId = SlotPrefix + supports.Count;
+                        hubs[ring] = hubId;
+                        supports.Add(new SupportStrut(hubId, ring.Members[0].SlotId, null, plan, area, mass, ringLoad, Hub: true));
+                    }
+                    anchor = hubId;
+                    hubRadius = HubWidth(ring, double.PositiveInfinity) / 2;
+                }
+                foreach (var member in ring.Members)
+                {
+                    double dy = member.RectM.Centre.Y - ring.AxisY, dz = member.ZM - ring.AxisZ;
+                    double dist = Math.Sqrt(dy * dy + dz * dz);
+                    if (dist < Tolerance)
+                        continue;
+                    double uy = dy / dist, uz = dz / dist;
+                    double memberHalf = 0.5 * (Math.Abs(uy) * member.RectM.Width + Math.Abs(uz) * (member.HeightM > 0 ? member.HeightM : member.RectM.Width));
+                    double fromR = ring.Central != null ? Math.Abs(uy) * centralHalfW + Math.Abs(uz) * centralHalfH : hubRadius;
+                    double toR = Math.Max(fromR, dist - memberHalf);
+                    var spoke = new SpokeLine(ring.AxisY + uy * fromR, ring.AxisZ + uz * fromR, ring.AxisY + uy * toR, ring.AxisZ + uz * toR);
+                    double lowY = Math.Min(spoke.FromY, spoke.ToY), highY = Math.Max(spoke.FromY, spoke.ToY);
+                    var plan = new RectM(new Vec2(member.RectM.Centre.X, (lowY + highY) / 2), member.RectM.Length, Math.Max(MinLengthM, highY - lowY));
+                    var (area, mass) = Sized(massOf(member.SlotId), spoke.LengthM, densityKgM3, yieldPa, youngsPa);
+                    supports.Add(new SupportStrut(SlotPrefix + supports.Count, member.SlotId, anchor, plan, area, mass, massOf(member.SlotId),
+                        Radial: true, Spoke: spoke));
+                }
+            }
+        }
+    }
+
+    /// <summary>Parts of one design whose centres are this close along the ship stand at one station (a ring), metres.</summary>
+    public const double RingToleranceM = 0.05;
+
+    /// <summary>
+    /// Ship designer 1222b: a radial ring of parts: three or more of one design at one station along the ship (<see cref="CentreX"/>),
+    /// spread both across the ship and up and down round its axis (<see cref="AxisY"/>, <see cref="AxisZ"/>), in slot order; and the
+    /// part tucked in its middle (<see cref="Central"/>: one that reaches the ring's station and covers its axis), or null.
+    /// </summary>
+    public sealed record RadialRing(IReadOnlyList<SlotPlacement> Members, double CentreX, double AxisY, double AxisZ, SlotPlacement? Central);
+
+    /// <summary>
+    /// The radial rings among <paramref name="slots"/> (parts not on the spine and not mounted on another part): three or more of one
+    /// design whose centres are within <see cref="RingToleranceM"/> along the ship, spread across the ship and up and down (copies
+    /// stacked in decks at one spot of the plan are no ring). Each with the part in its middle, if one is.
+    /// </summary>
+    public static List<RadialRing> RingsOf(IReadOnlyList<SlotPlacement> slots)
+    {
+        var rings = new List<RadialRing>();
+        var free = slots.Where(s => !s.OnSpine && s.MountedOnSlotId == null).ToList();
+        foreach (var design in free.GroupBy(s => s.ComponentDesignId).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var cluster = new List<SlotPlacement>();
+            void Close()
+            {
+                if (cluster.Count >= 3
+                    && cluster.Max(m => m.RectM.Centre.Y) - cluster.Min(m => m.RectM.Centre.Y) > RingToleranceM
+                    && cluster.Max(m => m.ZM) - cluster.Min(m => m.ZM) > RingToleranceM)
+                {
+                    var members = cluster.OrderBy(m => m.SlotId, StringComparer.Ordinal).ToList();
+                    double cx = members.Average(m => m.RectM.Centre.X), cy = members.Average(m => m.RectM.Centre.Y), cz = members.Average(m => m.ZM);
+                    double minX = members.Min(m => m.RectM.MinX), maxX = members.Max(m => m.RectM.MaxX);
+                    var central = free.Where(o => o.ComponentDesignId != design.Key
+                                                  && Math.Min(o.RectM.MaxX, maxX) - Math.Max(o.RectM.MinX, minX) > RingToleranceM
+                                                  && o.RectM.MinY <= cy && o.RectM.MaxY >= cy
+                                                  && (o.HeightM <= 0 || Math.Abs(o.ZM - cz) <= o.HeightM / 2))
+                        .OrderByDescending(o => Math.Min(o.RectM.MaxX, maxX) - Math.Max(o.RectM.MinX, minX)).ThenBy(o => o.SlotId, StringComparer.Ordinal)
+                        .FirstOrDefault();
+                    rings.Add(new RadialRing(members, cx, cy, cz, central));
+                }
+                cluster = new List<SlotPlacement>();
+            }
+            foreach (var slot in design.OrderBy(s => s.RectM.Centre.X).ThenBy(s => s.SlotId, StringComparer.Ordinal))
+            {
+                if (cluster.Count > 0 && slot.RectM.Centre.X - cluster[0].RectM.Centre.X > RingToleranceM)
+                    Close();
+                cluster.Add(slot);
+            }
+            Close();
+        }
+        return rings;
+    }
+
+    /// <summary>How wide a ring's hub stands across the ship: a third of a member's smaller side, no wider than <paramref name="most"/>.</summary>
+    static double HubWidth(RadialRing ring, double most)
+    {
+        var m = ring.Members[0];
+        double side = Math.Min(m.RectM.Width, m.HeightM > 0 ? m.HeightM : m.RectM.Width);
+        return Math.Max(MinLengthM, Math.Min(most, side / 3));
     }
 
     /// <summary>One strut's cross-section (m²) and the four struts' mass (kg), holding <paramref name="loadKg"/> over <paramref name="lengthM"/>.</summary>
