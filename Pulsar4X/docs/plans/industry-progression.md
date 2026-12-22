@@ -107,23 +107,23 @@ Six part families, facilities first:
 
 ### v1: land the water trial safely (on top of the merged water branch)
 
-1. Capped waste-water colony buffer (about 30 days of treatment capacity; extra is lost), kept out of general storage; waste water haulable; one generic fluid tank holding one fluid type per tank.
-2. Drop the recipe waste water (50% of a recipe's water input).
-3. Scrap cap with dump / auto-sell above it; blend captured at input time; trace constituents kept; stale blend map cleared when a pile empties.
-4. Recycler from the start, balanced so fresh mining is cheaper early; early recycling leaves residue; dump / landfill facility to stockpile residue and surplus scrap.
-5. Recipe mass fixes: plastic, consumer goods, luxury goods.
-6. Bottleneck text naming the shortage and the nearest surplus / best offer / "no source anywhere" (if time allows).
+1. **Built.** Capped waste-water colony buffer (about 30 days of treatment capacity; extra is lost), kept out of general storage; waste water haulable; one generic fluid tank holding one fluid type per tank.
+2. **Built.** Drop the recipe waste water (50% of a recipe's water input).
+3. **Built** (dump, not auto-sell). Scrap cap with dump / auto-sell above it; blend captured at input time; trace constituents kept; stale blend map cleared when a pile empties.
+4. **Built.** Recycler from the start, balanced so fresh mining is cheaper early; early recycling leaves residue; dump / landfill facility to stockpile residue and surplus scrap.
+5. **Built.** Recipe mass fixes: plastic, consumer goods, luxury goods.
+6. **Not built** (time). Bottleneck text naming the shortage and the nearest surplus / best offer / "no source anywhere" (if time allows).
 7. Food variety: leave as the trial has it (Open).
 
 ### v2: Factorio-style progression
 
-1. `ByProducts` / `ScrapShare` field.
-2. `oxygen`; electrolysis, regolith smelting, air separation; rebalanced RP-1, methalox, hydrolox; Atmosphere Processor with argon and xenon sourcing; Earth and Mars starts get one; Luna regolith deposit.
-3. Sector tags and specialists (Smelter & Foundry, Chemical & Propellant Plant, Electronics Fab).
-4. Six intermediate part families for facilities only; Bootstrap deriving parts.
-5. Process scrap for solid recipes.
-6. Higher-tier specialist recycler that re-processes dump residue for the harder constituents.
-7. Simple repeat-job efficiency (per line × recipe, with decay, capped), if it fits.
+1. **Built.** `ByProducts` / `ScrapShare` field.
+2. **Built.** `oxygen`; electrolysis, regolith smelting, air separation; rebalanced RP-1, methalox, hydrolox; Atmosphere Processor with argon and xenon sourcing; Earth and Mars starts get one; Luna regolith deposit.
+3. **Built.** Sector tags and specialists (Smelter & Foundry, Chemical & Propellant Plant, Electronics Fab).
+4. **Partly built.** Six intermediate part families for facilities only; Bootstrap deriving parts. The six parts exist; only the three new specialists cost them (see §7).
+5. **Built** (the six parts). Process scrap for solid recipes.
+6. **Built.** Higher-tier specialist recycler that re-processes dump residue for the harder constituents.
+7. **Not built.** Simple repeat-job efficiency (per line × recipe, with decay, capped), if it fits.
 
 ### v3: depth and space
 
@@ -139,3 +139,44 @@ Six part families, facilities first:
 3. **Fluid tanks on ships**: should the generic one-fluid tank also cover ship fuel tanks, or stay colony-only?
 4. **Dwarf planets**: `dwarfPlanets.json`'s `MineralGeneration` key is never read; a separate data bug.
 5. **NPC scrap pricing**: NPC buyers do not value lots by assay yet, so scrap could be arbitraged.
+
+## 7. Build status and defaults (22 Dec 2026)
+
+v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is not started.
+
+### What v1 built
+
+- **Fluid tanks** (`GameEngine/Storage/FluidTanks.cs`): a `fluid-storage` cargo type and one `fluid-tank` component (colony, ship cargo bay). Each tank adds its own volume to the store's `TankSizes`; a fluid may only use tanks no other fluid holds (others are fitted greedily, smallest tank that fits first). The treatment plant's 30-day holding basin is a fluid tank.
+- **Waste water** lives in `fluid-storage`, so it is haulable in tanks and never fills general storage. Its cap is the waste-water IndustryMax if set, else the room in the tanks (by default the plants' 30-day basins); above that it is lost. Recipes no longer make waste water.
+- **Scrap**: a job keeps the blend it took (`IndustryJob.InputBlend`); `BlendMath.Cap` always keeps exotic traces; an emptied pile drops its blend map.
+- **Residue**: the early recyclers (`ScrapLeavesResidue`) recover the easy constituents at their yield and leave the hard ones (exotics and titanium) at full mass as blended `residue`.
+- **Dumps** (`GameEngine/Industry/Dumps.cs`, `landfill` facility, 50,000 t): each day, scrap above 50 t and residue above 10 t (or their IndustryMax) go to the dump with their blend; queued jobs take back what they need first. With no dump room the surplus is written off.
+
+### What v2 built
+
+- **Recipes**: `ByProducts` (unit map) and `ScrapShare` (share of input mass as blended process scrap) on `ProcessedMaterial`, both optional.
+- **Oxygen** (`fluid-storage`): water electrolysis (900 water → 800 oxygen), regolith smelting (1,000 regolith → 400 oxygen + 120 iron, 100 silicon, 60 aluminium), air separation.
+- **Fuels**: RP-1 = 2,500 hydrocarbons + 6,110 oxygen; methalox = 1,950 hydrocarbons + 6,650 oxygen; hydrolox = 10,926 water with 2,426 oxygen by-product. Each makes 8,500. Batch energy is lowered (567, 1,748, 18,771 kWh) so energy per kg of fuel is unchanged once the oxygen's own energy is counted.
+- **Atmosphere Processor** (`GameEngine/Colonies/AirSeparation.cs`): separates its Size in kg of the body's air a day, keeps 90% of the oxygen, argon and xenon by mass share, and is the only source of argon and xenon now. Earth starts, Mars Outpost and the NPC refining kit get one, with three 100 m³ fluid tanks.
+- **Luna** has a regolith deposit (abundance 2.0).
+- **Sectors** (`GameEngine/Industry/Sectors.cs`): Smelter & Foundry (`smelting`), Chemical & Propellant Plant (`chemical`), Electronics Fab (`electronics`). A specialist runs its own sector at 1.5× points and 0.8× energy a job point, and other recipes at 0.5×; generalists are unchanged.
+- **Parts**: structural-steel, light-structure, fluid-system, electric-motor, power-harness, control-unit (100 kg a batch, 4.5% process scrap). The three specialists are 30% iron, 30% Concrete and 40% parts; Bootstrap already hauls whatever a design costs, so it ships their parts.
+- **Advanced Recycler** (tech `tech-advanced-recycling`, after Industrial Basics): scrap reclamation (75% of every constituent, no residue) and residue reprocessing (70%).
+
+### Defaults we took
+
+- Clean water stays in general storage; only waste water and oxygen use fluid tanks. Moving clean water too would strand every tankless freighter and colony.
+- Above the scrap / residue cap: dump, then write-off. No auto-sell.
+- Hard constituents: the exotics plus titanium.
+- Recycler: 1,500 kWh per tonne of scrap (about 2.8 kWh per kg recovered, against about 1 for a mine) and about 12× a mine's crew per kg a day, so fresh mining stays cheaper.
+- Oxygen 0.48 kWh/kg (0.1 kWh per kg of Earth air); argon 50 and xenon 2,000 kWh/kg, the values of their old recipes.
+- Light structure is aluminium 85 + titanium 20 (no carbon fibre, which is tech-gated). Control unit is silicon 40 + copper 10 + power harness 20 + aluminium 35 (no electronics, which the player's start cannot make).
+- Only the three new specialist buildings cost parts. Moving every existing site-built facility to parts would stop every colony building until it has a parts chain, and breaks NPC builders; that is a follow-up.
+- The Advanced Recycler is tech-gated and not in the starting design lists.
+
+### Follow-ups
+
+- Move the existing site-built facilities and the prefabs to the §4.5 parts split, and make Bootstrap leave local bulk (iron, Concrete) at the destination.
+- Bottleneck text (v1 item 6) and repeat-job efficiency (v2 item 7).
+- A specialist batch rounds its line points up (`ceil(points left / 1.5)`), so it lands at about 1.43× rather than 1.5×.
+- NPC buyers do not price oxygen, residue or parts by anything but embodied energy yet.
