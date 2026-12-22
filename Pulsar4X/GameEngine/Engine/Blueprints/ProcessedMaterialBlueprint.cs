@@ -72,6 +72,25 @@ namespace Pulsar4X.Blueprints
         /// at full mass as blended residue, for a later specialist recycler (industry progression plan §4.2).
         /// </summary>
         public bool ScrapLeavesResidue { get; set; }
+
+        /// <summary>
+        /// Optional. Goods a finished batch gives besides its output, by id, units a batch (industry progression plan §4.3): the
+        /// surplus oxygen of hydrolox, the metals of regolith smelting. What does not fit is lost (a by-product never blocks).
+        /// A recipe with OutputAmount 0 and by-products makes only those (water electrolysis, regolith smelting).
+        /// </summary>
+        public Dictionary<string, long>? ByProducts { get; set; }
+
+        /// <summary>
+        /// Optional. Solid manufacturing only: this share of the batch's input mass comes back as blended scrap with the inputs'
+        /// composition (process scrap, plan §4.2). Chemistry and thermal recipes leave it unset: their losses are vented.
+        /// </summary>
+        public double? ScrapShare { get; set; }
+
+        /// <summary>
+        /// Optional. The sector a recipe belongs to (plan §4.4: "smelting", "chemical", "electronics"). A specialist line of that
+        /// sector runs it faster and cheaper (<see cref="Pulsar4X.Industry.Sectors"/>); a generalist line runs every recipe.
+        /// </summary>
+        public string? Sector { get; set; }
     }
 
     /// <summary>How a blended good keeps its share map.</summary>

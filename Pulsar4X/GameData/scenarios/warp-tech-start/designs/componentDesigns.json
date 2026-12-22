@@ -1550,5 +1550,75 @@
         { "Key": "Size", "Value": 1000 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-atmosphere-processor",
+      "Name": "Atmosphere Processor",
+      "TemplateId": "atmosphere-processor",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 50000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-smelter-foundry",
+      "Name": "Smelter & Foundry",
+      "TemplateId": "smelter-foundry",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-chemical-plant",
+      "Name": "Chemical & Propellant Plant",
+      "TemplateId": "chemical-plant",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-electronics-fab",
+      "Name": "Electronics Fab",
+      "TemplateId": "electronics-fab",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-advanced-recycler",
+      "Name": "Advanced Recycler",
+      "TemplateId": "advanced-recycler",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
   }
 ]

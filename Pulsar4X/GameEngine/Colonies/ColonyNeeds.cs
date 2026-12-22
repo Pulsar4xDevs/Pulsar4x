@@ -307,6 +307,8 @@ namespace Pulsar4X.Colonies
             // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
             // and treatment plants recover it, all inside the day like the farms.
             WaterSector.SourceDays(colony, days);
+            // Air separation (industry progression plan §4.3): oxygen, argon and xenon from the body's air.
+            AirSeparation.RunDays(colony, days);
             FarmDays(colony, days);
 
             long people = NavalAcademyCourse.PopulationOf(info);

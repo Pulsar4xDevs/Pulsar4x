@@ -96,6 +96,8 @@ public class ColonyPowerEnforcementTests
         // Scanner's 50 kW (sensor rework 3b): 3,267 kW before research. One 3.7 MW thermal plant delivers 3,404 kW: lower
         // tiers and the mines are covered, research is the tier left short.
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 3.7)));
+        // Without the starting Atmosphere Processor (industry progression v2), so the figures above hold.
+        RemoveAll(_earth.GetDataBlob<ComponentInstancesDB>().GetDesignsByType(typeof(Pulsar4X.Colonies.AtmosphereProcessorAtb)).Select(d => d.UniqueID).ToList());
 
         ColonyPowerProcessor.RunDay(_earth);
 

@@ -83,7 +83,8 @@ public static class StockRules
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
         => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId)
-           || cargoId == Pulsar4X.Colonies.WaterSector.WasteWaterId || Array.IndexOf(Dumps.DumpedIds, cargoId) >= 0;
+           || cargoId == Pulsar4X.Colonies.WaterSector.WasteWaterId || Array.IndexOf(Dumps.DumpedIds, cargoId) >= 0
+           || Pulsar4X.Colonies.AirSeparation.Products.Values.Contains(cargoId);
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its

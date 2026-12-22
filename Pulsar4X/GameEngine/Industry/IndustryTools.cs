@@ -226,6 +226,9 @@ namespace Pulsar4X.Industry
 
                     IConstructableDesign designInfo = factionInfo.IndustryDesigns[batchJob.ItemGuid];
                     float industryPointsToUse = industryPointsRemaining[designInfo.IndustryTypeID];// * productionPercentage;
+                    // Specialists (plan §4.4): a line's point does this many job points, at this share of the energy.
+                    double sector = Sectors.PointFactor(prodLine, designInfo);
+                    double sectorEnergy = Sectors.EnergyFactor(prodLine, designInfo);
 
                     if(batchJob.Status != IndustryJobStatus.Completed)
                     {
@@ -281,7 +284,8 @@ namespace Pulsar4X.Industry
                         var totalIPEquvelent = totalResourcesUsed * pointPerResource;
 
                         int pointsToUse = 0;
-                        industryPointsToUse = Math.Min(industryPointsRemaining[designInfo.IndustryTypeID], batchJob.ProductionPointsLeft);
+                        industryPointsToUse = Math.Min(industryPointsRemaining[designInfo.IndustryTypeID],
+                            sector == 1 ? batchJob.ProductionPointsLeft : (float)Math.Ceiling(batchJob.ProductionPointsLeft / sector));
                         if (totalResourceStillReq == 0 || resourceSum <= 0)
                         {
                             // A design with 0 build points (a tiny design whose build cost cut to 0) is done once its
@@ -290,7 +294,7 @@ namespace Pulsar4X.Industry
                         }
                         else
                         {
-                            industryPointsToUse = Math.Min(industryPointsToUse, totalIPEquvelent);
+                            industryPointsToUse = Math.Min(industryPointsToUse, sector == 1 ? totalIPEquvelent : (float)(totalIPEquvelent / sector));
                             pointsToUse = (int)Math.Floor(industryPointsToUse);
                         }
 
@@ -303,7 +307,7 @@ namespace Pulsar4X.Industry
                             break;
                         }
 
-                        double energyPerPoint = batchJob.EnergyPerPoint * energyFactor;
+                        double energyPerPoint = batchJob.EnergyPerPoint * energyFactor * sector * sectorEnergy;
                         if (energyPerPoint > 0 && pointsToUse > 0)
                         {
                             double affordable = Math.Floor((energyBudget - energyUsed) / energyPerPoint + 1e-9);
@@ -314,10 +318,10 @@ namespace Pulsar4X.Industry
                         }
                         energyUsed += pointsToUse * energyPerPoint;
                         batchJob.EnergyUsed += pointsToUse * energyPerPoint;
-                        fuelUsed += pointsToUse * batchJob.FuelPerPoint * energyFactor;
+                        fuelUsed += pointsToUse * batchJob.FuelPerPoint * energyFactor * sector * sectorEnergy;
 
                         //construct only enough for the amount of resources we have.
-                        batchJob.ProductionPointsLeft -= pointsToUse;
+                        batchJob.ProductionPointsLeft -= sector == 1 ? pointsToUse : Math.Min(Math.Max(0, batchJob.ProductionPointsLeft), (long)Math.Max(pointsToUse >= 1 ? 1 : 0, Math.Round(pointsToUse * sector)));
                         industryPointsRemaining[designInfo.IndustryTypeID] -= pointsToUse;
 
                         if(pointsToUse >= 1 || totalResourcesUsed > 0)

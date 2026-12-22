@@ -75,9 +75,9 @@ public class ProductionThroughputTests
     static readonly (string design, string item, int points, double energy_kWh)[] BeforePowerBalance =
     {
         ("default-design-refinery-site", "stainless-steel", 501, 1753.5),
-        ("default-design-refinery-site", "rp-1", 501, 2981),
-        ("default-design-refinery-site", "methalox", 411, 3493.5),
-        ("default-design-refinery-site", "hydrolox", 89, 3479.9),
+        ("default-design-refinery-site", "rp-1", 501, 568.134),
+        ("default-design-refinery-site", "methalox", 501, 1751.496),
+        ("default-design-refinery-site", "hydrolox", 93, 3491.406),
         ("default-design-refinery-site", "ntp", 291, 3492),
         ("default-design-refinery-site", "plastic", 501, 1202.4),
         ("default-design-refinery-site", "fissile-fuels", 87, 3480),

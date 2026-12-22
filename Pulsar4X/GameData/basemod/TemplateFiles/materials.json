@@ -18,6 +18,7 @@
       "EnergyCost": 70,
       "FuelEnergyCost": 40,
       "IndustryTypeID": "refining",
+      "Sector": "smelting",
       "WealthCost": 0,
       "OutputAmount": 100
     }
@@ -55,12 +56,14 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0009446885,
       "ResourceCosts": {
-        "hydrocarbons": 4250
+        "hydrocarbons": 2500,
+        "oxygen": 6110
       },
       "IndustryPointCosts": 500,
-      "EnergyCost": 2975,
+      "EnergyCost": 567,
       "FuelEnergyCost": 2500,
       "IndustryTypeID": "refining",
+      "Sector": "chemical",
       "WealthCost": 3,
       "OutputAmount": 8500,
       "Formulas": {
@@ -82,12 +85,14 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.001220256,
       "ResourceCosts": {
-        "hydrocarbons": 4250
+        "hydrocarbons": 1950,
+        "oxygen": 6650
       },
       "IndustryPointCosts": 500,
-      "EnergyCost": 4250,
+      "EnergyCost": 1748,
       "FuelEnergyCost": 2000,
       "IndustryTypeID": "refining",
+      "Sector": "chemical",
       "WealthCost": 3,
       "OutputAmount": 8500,
       "Formulas": {
@@ -109,12 +114,14 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002777778,
       "ResourceCosts": {
-        "hydrocarbons": 4250
+        "water": 10926
       },
       "IndustryPointCosts": 500,
-      "EnergyCost": 19550,
-      "FuelEnergyCost": 13000,
+      "EnergyCost": 18771,
+      "FuelEnergyCost": 0,
       "IndustryTypeID": "refining",
+      "Sector": "chemical",
+      "ByProducts": { "oxygen": 2426 },
       "WealthCost": 3,
       "OutputAmount": 8500,
       "Formulas": {
@@ -166,6 +173,7 @@
       "EnergyCost": 600,
       "FuelEnergyCost": 500,
       "IndustryTypeID": "refining",
+      "Sector": "chemical",
       "WealthCost": 1,
       "OutputAmount": 100
     }
@@ -209,6 +217,7 @@
       "IndustryPointCosts": 100,
       "EnergyCost": 1000,
       "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
       "WealthCost": 2,
       "OutputAmount": 5
     }
@@ -369,16 +378,12 @@
     "Payload": {
       "UniqueID": "xenon-propellant",
       "Name": "Xenon",
-      "Description": "Compressed xenon for electric propulsion. High exhaust velocity, scarce and energy-intensive to refine. No mined feedstock yet (atmosphere collection is future work).",
+      "Description": "Compressed xenon for electric propulsion. High exhaust velocity and scarce: its only source is an Atmosphere Processor, which keeps the trace of xenon in the air it separates.",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {},
-      "IndustryPointCosts": 2000,
-      "EnergyCost": 20000,
-      "IndustryTypeID": "refining",
       "WealthCost": 20,
-      "OutputAmount": 10,
       "Formulas": {
         "ExhaustVelocity": "40000",
         "FuelType": "electric"
@@ -390,16 +395,12 @@
     "Payload": {
       "UniqueID": "argon-propellant",
       "Name": "Argon",
-      "Description": "Cryogenic argon for electric and magnetoplasma propulsion. More plentiful than xenon, still energy-intensive to refine. No mined feedstock yet (atmosphere collection is future work).",
+      "Description": "Cryogenic argon for electric and magnetoplasma propulsion. More plentiful than xenon: an Atmosphere Processor separates it from the air (about 1 % of Earth air, 2 % of Mars air).",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.00072,
       "ResourceCosts": {},
-      "IndustryPointCosts": 500,
-      "EnergyCost": 5000,
-      "IndustryTypeID": "refining",
       "WealthCost": 3,
-      "OutputAmount": 100,
       "Formulas": {
         "ExhaustVelocity": "50000",
         "FuelType": "electric"
@@ -541,6 +542,242 @@
       "ResourceCosts": {
       },
       "WealthCost": 0
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "oxygen",
+      "Name": "Oxygen",
+      "Description": "Liquid oxygen: the oxidiser of RP-1 and methalox. From an Atmosphere Processor (air separation), water electrolysis, regolith smelting, and the surplus of hydrolox. Kept in fluid tanks (one fluid a tank).",
+      "CargoTypeID": "fluid-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000876,
+      "ResourceCosts": {},
+      "WealthCost": 0
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "water-electrolysis",
+      "Name": "Water Electrolysis",
+      "Description": "Splits water: 900 kg give 800 kg of oxygen; the 100 kg of hydrogen is vented (hydrolox keeps its own). Chemical & Propellant Plant recipe.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "water": 900
+      },
+      "IndustryPointCosts": 50,
+      "EnergyCost": 5000,
+      "IndustryTypeID": "refining",
+      "Sector": "chemical",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ByProducts": {
+        "oxygen": 800
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "regolith-smelting",
+      "Name": "Regolith Smelting",
+      "Description": "Molten regolith electrolysis: a tonne of regolith gives 400 kg of oxygen (lunar regolith is about 40 % oxygen) with 120 kg iron, 100 kg silicon and 60 kg aluminium; the rest is slag. Smelter & Foundry recipe.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "regolith": 1000
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 10000,
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ByProducts": {
+        "oxygen": 400,
+        "iron": 120,
+        "silicon": 100,
+        "aluminium": 60
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "structural-steel",
+      "Name": "Structural Steel",
+      "Description": "Rolled beams, plate and rebar for facilities: 105 kg of stainless steel give 100 kg; the offcuts come back as process scrap. Smelter & Foundry recipe.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "stainless-steel": 105
+      },
+      "IndustryPointCosts": 20,
+      "EnergyCost": 100,
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "light-structure",
+      "Name": "Light Structure",
+      "Description": "Aluminium-titanium frames and panels for freightable facilities: 85 kg aluminium and 20 kg titanium give 100 kg. Smelter & Foundry recipe.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "aluminium": 85,
+        "titanium": 20
+      },
+      "IndustryPointCosts": 60,
+      "EnergyCost": 300,
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "fluid-system",
+      "Name": "Fluid System",
+      "Description": "Pumps, valves and piping for refineries, farms and water works: 70 kg stainless, 20 kg copper and 15 kg plastic give 100 kg.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "stainless-steel": 70,
+        "copper": 20,
+        "plastic": 15
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 200,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "power-harness",
+      "Name": "Power Harness",
+      "Description": "Cabling, switchgear and busbars: 70 kg copper, 25 kg plastic and 10 kg aluminium give 100 kg. Electronics Fab recipe.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "copper": 70,
+        "plastic": 25,
+        "aluminium": 10
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 200,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "electric-motor",
+      "Name": "Electric Motor",
+      "Description": "Motors and drives: 58 kg stainless, 40 kg copper and 7 kg rare earths give 100 kg.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "stainless-steel": 58,
+        "copper": 40,
+        "rare-earth-elements": 7
+      },
+      "IndustryPointCosts": 120,
+      "EnergyCost": 250,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "control-unit",
+      "Name": "Control Unit",
+      "Description": "Controllers and instrument racks: 40 kg silicon, 10 kg copper, 20 kg power harness and 35 kg aluminium give 100 kg. Electronics Fab recipe.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "silicon": 40,
+        "copper": 10,
+        "power-harness": 20,
+        "aluminium": 35
+      },
+      "IndustryPointCosts": 300,
+      "EnergyCost": 500,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "scrap-reclamation",
+      "Name": "Scrap Reclamation",
+      "Description": "The Advanced Recycler's scrap recipe: 75 % of every constituent, hard ones included, and no residue.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "scrap": 1000
+      },
+      "IndustryPointCosts": 80,
+      "EnergyCost": 2500,
+      "IndustryTypeID": "advanced-recycling",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ScrapRecoveryYield": 0.75
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "residue-reprocessing",
+      "Name": "Residue Reprocessing",
+      "Description": "The Advanced Recycler digs into Recycler Residue: a tonne gives back 70 % of its constituents (electronics, rare earths, titanium, tungsten, carbon fibre). Dumped residue is taken back for it.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "residue": 1000
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 4000,
+      "IndustryTypeID": "advanced-recycling",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ScrapRecoveryYield": 0.7
     }
   }
 ]

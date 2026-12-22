@@ -67,5 +67,13 @@
       "Name": "Recycling",
       "EnergyPerPoint": 7
     }
+  },
+  {
+    "Type": "IndustryType",
+    "Payload": {
+      "UniqueID": "advanced-recycling",
+      "Name": "Advanced Recycling",
+      "EnergyPerPoint": 25
+    }
   }
 ]

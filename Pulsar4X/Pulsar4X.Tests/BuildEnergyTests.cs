@@ -175,8 +175,8 @@ public class BuildEnergyTests
         Assert.That(((IConstructableDesign)steel).EnergyCost, Is.EqualTo(70), "0.7 kWh/kg x 100 kg");
         var expected = new Dictionary<string, double>
         {
-            ["stainless-steel"] = 70, ["plastic"] = 600, ["electronics"] = 1000, ["methalox"] = 4250, ["rp-1"] = 2975,
-            ["hydrolox"] = 19550, ["ntp"] = 1200, ["fissile-fuels"] = 400, ["space-crete"] = 50,
+            ["stainless-steel"] = 70, ["plastic"] = 600, ["electronics"] = 1000, ["methalox"] = 1748, ["rp-1"] = 567,
+            ["hydrolox"] = 18771, ["ntp"] = 1200, ["fissile-fuels"] = 400, ["space-crete"] = 50,
         };
         foreach (var (id, kWh) in expected)
             Assert.That(_store.ProcessedMaterials[id].BatchEnergy, Is.EqualTo(kWh), id);
@@ -233,8 +233,8 @@ public class BuildEnergyTests
     [Test]
     public void HungryRecipe_IsCappedAtTheNameplate_AndRunsSlower()
     {
-        // Hydrolox: 19,550 kWh per 500 IP = 39.1 kWh/IP, against a refinery process capacity of
-        // 145.8 kW (3,500 kWh a day): at most 89 points a day, not the line's ~330. The nameplate
+        // Hydrolox: 18,771 kWh per 500 IP = 37.542 kWh/IP, against a refinery process capacity of
+        // 145.8 kW (3,500 kWh a day): at most 93 points a day, not the line's ~330. The nameplate
         // is the installed load (3 MW), which the refinery draws in full; the process capacity,
         // not the nameplate, is what caps the day's energy.
         var (lineId, line) = Refinery();
@@ -248,8 +248,8 @@ public class BuildEnergyTests
 
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double points = job.ProductionPointsCost - job.ProductionPointsLeft;
-        Assert.That(points, Is.EqualTo(Math.Floor(budget / 39.1 + 1e-9)));
-        Assert.That(job.EnergyUsed, Is.EqualTo(points * 39.1).Within(1e-6));
+        Assert.That(points, Is.EqualTo(Math.Floor(budget / 37.542 + 1e-9)));
+        Assert.That(job.EnergyUsed, Is.EqualTo(points * 37.542).Within(1e-6));
         Assert.That(job.EnergyUsed, Is.LessThanOrEqualTo(budget + 1e-6));
         Assert.That(job.Status, Is.EqualTo(IndustryJobStatus.Processing));
 
@@ -257,7 +257,7 @@ public class BuildEnergyTests
         Power.TierSatisfaction[PowerTier.Industry] = 0.5;
         double before = job.ProductionPointsLeft;
         new IndustryProcessor().ProcessEntity(_earth, 0);
-        Assert.That(before - job.ProductionPointsLeft, Is.EqualTo(Math.Floor(budget * 0.5 / 39.1 + 1e-9)));
+        Assert.That(before - job.ProductionPointsLeft, Is.EqualTo(Math.Floor(budget * 0.5 / 37.542 + 1e-9)));
     }
 
     [Test]
@@ -291,8 +291,8 @@ public class BuildEnergyTests
         double budget = RefineryProcess_kW * 24; // the process capacity (3,500 kWh a day), not the installed 3 MW
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double hPoints = hydrolox.ProductionPointsCost - hydrolox.ProductionPointsLeft;
-        Assert.That(hPoints, Is.EqualTo(Math.Floor(budget / (39.1 * 0.8) + 1e-9)));
-        Assert.That(hydrolox.EnergyUsed, Is.EqualTo(hPoints * 39.1 * 0.8).Within(1e-6));
+        Assert.That(hPoints, Is.EqualTo(Math.Floor(budget / (37.542 * 0.8) + 1e-9)));
+        Assert.That(hydrolox.EnergyUsed, Is.EqualTo(hPoints * 37.542 * 0.8).Within(1e-6));
     }
 
     [Test]

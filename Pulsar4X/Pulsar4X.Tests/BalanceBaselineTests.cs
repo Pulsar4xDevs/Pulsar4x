@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -25,12 +26,20 @@ public class BalanceBaselineTests
     {
         var store = Load();
 
-        foreach (var id in new[] { "rp-1", "methalox", "hydrolox" })
+        // Industry progression v2: the fuels carry their oxidiser. RP-1 and methalox take oxygen with their hydrocarbons,
+        // hydrolox splits water (its spare oxygen is a by-product).
+        var inputs = new Dictionary<string, Dictionary<string, long>>
+        {
+            ["rp-1"] = new() { ["hydrocarbons"] = 2500, ["oxygen"] = 6110 },
+            ["methalox"] = new() { ["hydrocarbons"] = 1950, ["oxygen"] = 6650 },
+            ["hydrolox"] = new() { ["water"] = 10926 },
+        };
+        foreach (var (id, costs) in inputs)
         {
             var fuel = store.ProcessedMaterials[id];
             Assert.That(fuel.IndustryPointCosts, Is.EqualTo(500), id);
             Assert.That(fuel.OutputAmount, Is.EqualTo(8500), id);
-            Assert.That(fuel.ResourceCosts["hydrocarbons"], Is.EqualTo(4250), id);
+            Assert.That(fuel.ResourceCosts, Is.EquivalentTo(costs), id);
         }
 
         var steel = store.ProcessedMaterials["stainless-steel"];

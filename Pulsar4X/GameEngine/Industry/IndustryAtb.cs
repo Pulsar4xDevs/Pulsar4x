@@ -56,7 +56,8 @@ namespace Pulsar4X.Industry
             _productionLine = new() {
                 MaxVolume = MaxProductionVolume,
                 IndustryTypeRates = IndustryPoints,
-                Name = componentInstance.Name
+                Name = componentInstance.Name,
+                Sector = componentInstance.Design.TryGetAttribute<SectorAtb>(out var sector) ? sector.Sector : null,
             };
 
             if (!parentEntity.TryGetDataBlob<IndustryAbilityDB>(out var db))

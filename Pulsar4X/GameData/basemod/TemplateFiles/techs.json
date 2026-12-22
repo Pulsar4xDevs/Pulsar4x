@@ -47,7 +47,8 @@
           "tech-academy-better-instruction",
           "tech-academy-candidate-search",
           "tech-administration-level",
-          "tech-salvage-operations"
+          "tech-salvage-operations",
+          "tech-advanced-recycling"
         ]
       }
     }
@@ -1542,6 +1543,26 @@
       "Unlocks": {
         "1": [
           "salvage-module"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-advanced-recycling",
+      "Name": "Advanced Recycling",
+      "Description": "Hydrometallurgy, electronics stripping and rare-earth separation: opens the Advanced Recycler, which reclaims every scrap constituent with no residue and reprocesses Recycler Residue from the dumps. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "advanced-recycler",
+          "advanced-recycling",
+          "scrap-reclamation",
+          "residue-reprocessing"
         ]
       }
     }

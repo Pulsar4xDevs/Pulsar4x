@@ -28,6 +28,8 @@ namespace Pulsar4X.Industry
             public double EnergyUsedLastDay;
             /// <summary>Fuel the line burnt in its last daily pass, kWh (its recipes' FuelEnergyCost): colony waste heat.</summary>
             public double FuelUsedLastDay;
+            /// <summary>A specialist line's sector (plan §4.4), from the facility's <see cref="SectorAtb"/>; null for a generalist.</summary>
+            public string? Sector;
         }
 
         public Dictionary<string, ProductionLine> ProductionLines { get; } = new ();

@@ -66,9 +66,9 @@ public class EmbodiedEnergyTests
     static readonly Dictionary<string, double> HandE = new()
     {
         ["stainless-steel"] = EnergyPriceOracle.Steel_kWh,     // (70 + 88 Fe + 11 Cr + 1 HC) / 100
-        ["methalox"] = EnergyPriceOracle.Methalox_kWh,         // (4250 + 4250 HC) / 8500
-        ["rp-1"] = (2975 + 4250 * X("hydrocarbons")) / 8500,
-        ["hydrolox"] = (19550 + 4250 * X("hydrocarbons")) / 8500,
+        ["methalox"] = EnergyPriceOracle.Methalox_kWh,         // (1748 + 1950 HC + 6650 O2) / 8500
+        ["rp-1"] = (567 + 2500 * X("hydrocarbons") + 6110 * EnergyPriceOracle.Oxygen_kWh) / 8500,
+        ["hydrolox"] = (18771 + 10926 * X("water")) / 8500,
         ["ntp"] = (1200 + 100 * X("hydrocarbons") + 1 * X("fissionables")) / 100,
         ["plastic"] = Plastic,
         ["fissile-fuels"] = (400 + 100 * X("fissionables") + 10 * X("hydrocarbons")) / 1,
@@ -85,7 +85,7 @@ public class EmbodiedEnergyTests
     {
         // (70 kWh + 88 x 0.388 iron + 11 x 0.8 chromium + 1 x 0.3 hydrocarbons) / 100
         Assert.That(E.PerUnit("stainless-steel"), Is.EqualTo(1.13244).Within(1e-12));
-        // (4,250 kWh + 4,250 kg hydrocarbons x 0.3) / 8,500
+        // (1,748 kWh + 1,950 kg hydrocarbons x 0.3 + 6,650 kg oxygen x 0.48) / 8,500
         Assert.That(E.PerUnit("methalox"), Is.EqualTo(0.65).Within(1e-12));
         Assert.That(E.PerUnit("iron"), Is.EqualTo(0.388).Within(1e-12), "extraction only");
         Assert.That(E.PerUnit("water"), Is.EqualTo(0.188).Within(1e-12));

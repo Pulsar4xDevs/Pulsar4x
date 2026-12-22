@@ -180,6 +180,9 @@ namespace Pulsar4X.Energy
                             e += share * PerKg(id, designs);
                         return e * material.MassPerUnit * Pulsar4X.Industry.ScrapRecycling.MarketYield;
                     }
+                    // Air-separated goods have no recipe: their stated kWh a kg (industry progression plan §4.3).
+                    if (material.OutputAmount <= 0 && Pulsar4X.Colonies.AirSeparation.EmbodiedKWhPerKg.TryGetValue(material.UniqueID, out var air))
+                        return air * material.MassPerUnit;
                     if (material.OutputAmount <= 0)
                         return 0; // no recipe
                     return (Sane(material.BatchEnergy) + Inputs(material.ResourceCosts, designs)) / material.OutputAmount;
