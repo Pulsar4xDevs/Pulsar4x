@@ -31,7 +31,7 @@ namespace Pulsar4X.Client
             if (_shuttles == null || old._shuttles == null || old._shuttleSince == null)
                 return;
             if (_shuttles.PartnerId != old._shuttles.PartnerId || _shuttles.PartnerPositionId != old._shuttles.PartnerPositionId
-                || _shuttles.Fuel != old._shuttles.Fuel || _shuttles.Progress.HasValue != old._shuttles.Progress.HasValue)
+                || _shuttles.Fuel != old._shuttles.Fuel || _shuttles.FuelAlongside != old._shuttles.FuelAlongside || _shuttles.Progress.HasValue != old._shuttles.Progress.HasValue)
                 return;
             _shuttles = old._shuttles;
             _shuttleSince = old._shuttleSince;
@@ -485,9 +485,11 @@ namespace Pulsar4X.Client
                     int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
                     if (count == 0)
                         continue;
-                    var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
+                    // Refuel animation 1222: with fuel going beside other cargo, every other bay (the first among them) brings the fuel.
+                    bool fuel = view.Fuel || (view.FuelAlongside && bayIndex % 2 == 0);
+                    var target = CargoShuttle.DockTarget(bay, dock, fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
                     // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
-                    var refuel = view.Fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
+                    var refuel = fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
                     _placedScratch.Clear();
                     added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel, _placedScratch);
                     foreach (var p in _placedScratch)
@@ -500,7 +502,7 @@ namespace Pulsar4X.Client
                 double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
                 _placedScratch.Clear();
                 added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
-                    view.PartnerRadiusM, halfWidth, screen, _placedScratch);
+                    view.PartnerRadiusM, halfWidth, screen, _placedScratch, view.FuelAlongside);
                 foreach (var p in _placedScratch)
                     _placed.Add((-1, p));
             }

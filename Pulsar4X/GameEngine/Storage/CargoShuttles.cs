@@ -134,43 +134,71 @@ public static class CargoShuttles
     }
 
     /// <summary>
-    /// The running cargo transfer of <paramref name="ship"/> as the map draws it, or null when it is not a ship with a shuttlebay
-    /// moving cargo now. Rates are each end's own, as <see cref="CargoTransferProcessor.ProcessEntity(CargoTransferDB, int)"/>
+    /// The running cargo transfer of <paramref name="ship"/> as the map draws it, or null when it is not a ship moving cargo now.
+    /// A ship with no shuttlebay of its own is still shown, for a colony Spaceport's shuttles visiting it (Refuel animation 1222:
+    /// the Early Tech Starship has none, and refuelled at Earth showed nothing). Rates are each end's own, as <see cref="CargoTransferProcessor.ProcessEntity(CargoTransferDB, int)"/>
     /// works them out: its bays' rate times its crew's work rate, while the two ends are within that end's range.
+    /// Refuel animation 1222: with several transfers running (a fuel top-off beside the cargo), the map shows every one with the
+    /// partner of the oldest whose shuttles fly (drop pods dropped on their own way fly themselves): their masses together, and
+    /// whether fuel goes alongside other cargo (<see cref="CargoShuttleView.FuelAlongside"/>).
     /// </summary>
     internal static CargoShuttleView? ViewOf(Entity ship)
     {
         if (!ship.HasDataBlob<ShipInfoDB>()
             || !ship.TryGetDataBlob<CargoTransferDB>(out var transfer)
-            || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)
-            || !instances.TryGetComponentsByAttribute<CargoTransferAtb>(out var bays) || bays.Count == 0)
+            || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances))
             return null;
-        var data = transfer.TransferData;
-        if (data?.PrimaryEntity == null || data.SecondaryEntity == null)
-            return null;
-        var partner = data.PrimaryEntity == ship ? data.SecondaryEntity : data.PrimaryEntity;
-        if (!partner.IsValid)
+
+        Entity? partner = null;
+        CargoTransferDataDB? first = null;
+        SurfaceLaunch.Leg leg = default;
+        double totalKg = 0, leftKg = 0;
+        bool anyFuel = false, anyCargo = false;
+        foreach (var line in transfer.Lines)
+        {
+            var data = line.TransferData;
+            if (data?.PrimaryEntity == null || data.SecondaryEntity == null)
+                continue;
+            var other = data.PrimaryEntity == ship ? data.SecondaryEntity : data.PrimaryEntity;
+            if (!other.IsValid || (partner != null && other != partner))
+                continue;
+            var lineLeg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
+            // Prefab drop pods exit 1219: drop pods dropped on their own way fly themselves (DropPodExitView); no shuttles for them.
+            if (DropPodExits.DropsPodsOnly(ship, data, lineLeg))
+                continue;
+            if (partner == null)
+            {
+                partner = other;
+                first = data;
+                leg = lineLeg;
+            }
+            foreach (var (item, amount) in data.OrderedToTransfer)
+                if (item != null)
+                    totalKg += Math.Abs(amount) * item.MassPerUnit;
+            foreach (var held in data.EscroHeldInPrimary)
+                leftKg += Math.Max(0, held.mass);
+            foreach (var held in data.EscroHeldInSecondary)
+                leftKg += Math.Max(0, held.mass);
+            // Shuttlebay rework 1219: a fuel-only transfer docks at the partner's fuel tank, anything else at its cargo hatch.
+            bool fuelOnly = data.OrderedToTransfer.Count > 0;
+            foreach (var (item, _) in data.OrderedToTransfer)
+                if (item == null || item.CargoTypeID != ShipDesignLayout.FuelStoreTypeId)
+                    fuelOnly = false;
+            if (fuelOnly)
+                anyFuel = true;
+            else
+                anyCargo = true;
+        }
+        if (partner == null || first == null)
             return null;
 
         double bayVolume = 0;
-        foreach (var bay in bays)
-            bayVolume += bay.Design.VolumePerUnit;
+        if (instances.TryGetComponentsByAttribute<CargoTransferAtb>(out var bays))
+            foreach (var bay in bays)
+                bayVolume += bay.Design.VolumePerUnit;
 
-        var leg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
-        // Prefab drop pods exit 1219: drop pods dropped on their own way fly themselves (DropPodExitView); no shuttles for them.
-        if (DropPodExits.DropsPodsOnly(ship, data, leg))
-            return null;
-        double ownRate = EndRate(ship, data, leg);
-        double rate = ownRate + EndRate(partner, data, leg);
-
-        double totalKg = 0, leftKg = 0;
-        foreach (var (item, amount) in data.OrderedToTransfer)
-            if (item != null)
-                totalKg += Math.Abs(amount) * item.MassPerUnit;
-        foreach (var held in data.EscroHeldInPrimary)
-            leftKg += Math.Max(0, held.mass);
-        foreach (var held in data.EscroHeldInSecondary)
-            leftKg += Math.Max(0, held.mass);
+        double ownRate = EndRate(ship, first, leg);
+        double rate = ownRate + EndRate(partner, first, leg);
         double? progress = totalKg > 0 && leftKg <= totalKg ? Math.Clamp(1 - leftKg / totalKg, 0, 1) : null;
 
         int positionId = partner.Id;
@@ -190,12 +218,11 @@ public static class CargoShuttles
             }
             radius = maxX > minX ? (maxX - minX) / 2 : 0;
         }
-        // Shuttlebay rework 1219: a fuel-only transfer docks at the partner's fuel tank, anything else at its cargo hatch.
-        bool fuel = data.OrderedToTransfer.Count > 0;
-        foreach (var (item, _) in data.OrderedToTransfer)
-            if (item == null || item.CargoTypeID != ShipDesignLayout.FuelStoreTypeId)
-                fuel = false;
-        return new CargoShuttleView(partner.Id, positionId, radius, progress, Math.Max(totalKg, leftKg), rate, ownRate, bayVolume) { Fuel = fuel };
+        return new CargoShuttleView(partner.Id, positionId, radius, progress, Math.Max(totalKg, leftKg), rate, ownRate, bayVolume)
+        {
+            Fuel = anyFuel && !anyCargo,
+            FuelAlongside = anyFuel && anyCargo,
+        };
     }
 
     // One end's rate now (kg/s): its own transfer running, within its range (the faster way, down or up, from the ground),
