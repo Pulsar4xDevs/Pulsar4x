@@ -467,3 +467,7 @@ Seen 2026-12-22 (job logistics-sm-1222b); not checked against DevBranch, but the
 ### GeoSurvey_EmptyChair_NotAtBody_IsRejected is accepted
 
 2026-12-22, job campaign-asteroid-1222b. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` fails: a `GeoSurveyCommand` from an uncaptained surveyor that is not at Mars is accepted (expected a "not at" refusal). The job's changes do not reach that path (command translation; the job changed crust-survey completion, artefacts, comms and the faction AI). It was not checked on the base `7ce53c16a`. Not looked into.
+
+### Camera follow of a Spaceport shuttle may chase its own far end
+
+2026-12-22, job follow-shuttle-camera-1222. Not seen in the GUI, only expected from the code. When the camera follows a ship-scale shuttle (`TrafficFollowController`, "Follow Shuttle"), the shuttle's far end is pulled in to just off the screen's edge (`CargoShuttle.Target` / `AddVisitors` with a `ScreenFrame`). The camera moves with the shuttle, so the screen edge moves too, and the path can stretch while it is followed. A shuttle between two ships that are both on screen is not affected. If it looks wrong, a possible fix is to stop clamping to the screen for the followed ship while it is followed.
