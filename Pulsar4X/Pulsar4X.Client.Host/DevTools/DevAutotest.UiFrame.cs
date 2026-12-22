@@ -534,6 +534,11 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("23-design");
             yield return 3;
+            DesignPanel.GetInstance().SetKindForTest(1);
+            yield return 20;
+            Shot("23b-design-parts");
+            yield return 3;
+            DesignPanel.GetInstance().SetKindForTest(0);
             if (_state.GameClient?.Galaxy?.ComponentDesigns?.ShipDesigns.FirstOrDefault() is { } shipDesign)
             {
                 DesignPanel.GetInstance().OpenDesigner("ship-design", shipDesign.Id);

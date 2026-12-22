@@ -11,6 +11,12 @@ namespace Pulsar4X.Client
     {
         public static string SettingsFileName = "game-settings.json";
 
+        /// <summary>
+        /// True for a developer autotest run: its changes (the tutorial switched off, filters set) are for the run only and never
+        /// reach the player's settings file on exit.
+        /// </summary>
+        public static bool SaveDisabled { get; set; }
+
         // Display Settings
         public int WindowWidth { get; set; } = -1;
         public int WindowHeight { get; set; } = -1;
@@ -89,6 +95,8 @@ namespace Pulsar4X.Client
 
         public void Save()
         {
+            if (SaveDisabled)
+                return;
             try
             {
                 string? appDataPath = PulsarMainWindow.GetAppDataPath();

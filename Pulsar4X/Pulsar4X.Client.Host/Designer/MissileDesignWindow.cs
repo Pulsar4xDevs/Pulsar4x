@@ -538,7 +538,8 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             ImGui.TextColored(Styles.DescriptiveColor, "Fuel fraction");
             ImGui.TableNextColumn();
-            ImGui.Text(p.WetMass_kg > 0 ? $"{p.Fuel_kg / p.WetMass_kg:P0}" : "-");
+            // Unformatted: the percent sign would be read as a printf format.
+            ImGui.TextUnformatted(p.WetMass_kg > 0 ? $"{p.Fuel_kg / p.WetMass_kg:P0}" : "-");
             ImGui.EndTable();
 
             if (p.EngineCount == 0)

@@ -381,9 +381,6 @@ namespace Pulsar4X.Client
                 RefreshComponentDesigns();
             }
 
-            // Embedded, the panel's list has no Copy button of its own.
-            if (_embedded)
-                CopyButton(Vector2.Zero);
             float top = ImGui.GetCursorPosY();
 
             if(ShowNoDesigns)
@@ -400,6 +397,7 @@ namespace Pulsar4X.Client
             }
 
             UpdateShipStats();
+            DesignBar();
             var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
                 ShipDesignUi.HasPowerStats(_egen, _estor, _fullLifeSupport.Draw_kW, _auxPower, _solarArea), _cargoByType.Count,
                 _jumpRows.Count > 0);
@@ -407,6 +405,55 @@ namespace Pulsar4X.Client
             DisplayViewFirst(statSections);
 
             DrawUnsavedPopup();
+        }
+
+        /// <summary>
+        /// The bar over the designer: the design's name, its state in words (can't fly and why, layout issues, unsaved changes),
+        /// and Copy and Save, so saving and what is wrong are in view whichever tab is open.
+        /// </summary>
+        void DesignBar()
+        {
+            const float nameW = 420;
+            float saveW = Kit.Measure(ShipDesignSaveUi.CopyLabel, Kit.BodyPx).X + Kit.BodyPx + 32;
+            float copyW = Kit.Measure("Copy", Kit.BodyPx).X + 26;
+            float h = Kit.BodyPx + 14;
+            float top = ImGui.GetCursorPosY();
+
+            if (ImGui.BeginChild("##design-name", new Vector2(MathF.Min(nameW, ImGui.GetContentRegionAvail().X * 0.45f), h + 2), ImGuiChildFlags.None,
+                    ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground))
+            {
+                ImGui.SetCursorPosY(MathF.Max(0, (h - ImGui.GetFrameHeight()) * 0.5f));
+                DisplayNameField();
+            }
+            ImGui.EndChild();
+            Kit.Tip("The design's name. Aa and Auto name it by your naming rules.");
+
+            // The state, in words, with its colour.
+            var reasons = GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea, _hasNewtonianEngine);
+            int issues = _layoutEditor.CheckCount;
+            var (state, colour, tip) = reasons.Count > 0
+                ? ($"Can't fly: {reasons[0].TrimEnd('.')}", Kit.Danger, "No ship can be built from it until it can fly:\n" + string.Join("\n", reasons))
+                : _saveError != null ? ($"Not saved: {_saveError}", Kit.Danger, _saveError)
+                : issues > 0 ? (issues == 1 ? "1 layout issue: see Check" : $"{issues} layout issues: see Check", Kit.Warning, "The Check tab lists them, each with a fix.")
+                : _dirty || _editingNewDesign ? ("Unsaved changes", Kit.Muted, "Save to keep them. Ships already built keep their design.")
+                : ("Saved, ready to build", Kit.Muted, "Build it at a shipyard under Production.");
+            ImGui.SameLine(0, 14);
+            float stateW = MathF.Max(40, ImGui.GetContentRegionAvail().X - saveW - copyW - 24);
+            var p = ImGui.GetCursorScreenPos();
+            ImGui.Dummy(new Vector2(stateW, h));
+            Kit.Tip(tip);
+            var dl = ImGui.GetWindowDrawList();
+            dl.AddCircleFilled(p + new Vector2(5, h * 0.5f), 4, Kit.U32(colour));
+            Kit.TextFit(p + new Vector2(16, (h - Kit.BodyPx) * 0.5f), state, stateW - 16, colour);
+
+            ImGui.SameLine(0, 10);
+            bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
+            if (Kit.Button("Copy##copy-ship-design", Kit.Tone.Secondary, null, copyW, h, enabled: canCopy))
+                CopySelectedDesign();
+            Kit.Tip(canCopy ? "Start a new design from this one. The original stays as it is." : "Save the design first, then copy it.");
+            ImGui.SameLine(0, 8);
+            NewShipButton();
+            ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), top + h + 10));
         }
 
         /// <summary>The designer's layout: a slim parts list (and the designs) on the left, the view in the middle with the selected
@@ -612,7 +659,8 @@ namespace Pulsar4X.Client
                 && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out stored)
                 && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
                     _armor, _armorThickness, SelectedDesignTanker);
-            bool clicked = ImGui.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design");
+            bool clicked = Kit.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design", Kit.Tone.Primary, Kit.Glyph.Check,
+                enabled: Utils.StringFromBytes(SelectedDesignName).IsNotNullOrEmpty());
             TutorialHighlight.Item("shipdesign-save");
             if (savesAsCopy && ImGui.IsItemHovered())
                 ImGui.SetTooltip(ShipDesignSaveUi.CopyTooltip(stored!.DesignVersion));
@@ -1548,16 +1596,10 @@ namespace Pulsar4X.Client
             ImGui.PopStyleColor();
             ImGui.Separator();
 
-            ImGui.Text(_dirty ? "Design Name: *" : "Design Name:");
-            if (ImGui.IsItemHovered() && _dirty)
-                ImGui.SetTooltip("This design has unsaved changes.");
-            DisplayNameField();
-            ImGui.NewLine();
-            ImGui.Text("Is Obsolete?");
-            if (ImGui.Checkbox("###IsObsolete", ref SelectedDesignObsolete))
+            if (Kit.Toggle("##IsObsolete", "Obsolete", ref SelectedDesignObsolete))
                 _dirty = true;
-            ImGui.Text("Tanker");
-            if (ImGui.Checkbox("###Tanker", ref SelectedDesignTanker))
+            Kit.Tip("Hidden from build lists. Ships already built keep flying.");
+            if (Kit.Toggle("##Tanker", "Tanker", ref SelectedDesignTanker))
                 _dirty = true;
             if (ImGui.IsItemHovered())
             {
@@ -1632,8 +1674,6 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             }
 
-            ImGui.NewLine();
-            NewShipButton();
         }
 
         /// <summary>Recomputes <see cref="_solar"/> when the design changed (<paramref name="force"/>) or the viewed system changed.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
@@ -9,18 +10,21 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The Design function: every ship, component and missile design of the faction in one table, grouped by kind
-    /// (components by type). A row opens its designer on that design, to the right of the list in this window, and the
-    /// panel goes wide; New buttons open a designer on a fresh one.
+    /// The Design function, drawn with <see cref="Kit"/>: the faction's ship, part and missile designs as tiles, one kind at a
+    /// time. A tile says the design's state in words and opens its designer in one click; the New button opens a designer on a
+    /// fresh one. With a designer open, the panel goes wide and shows the designer alone under a bar that leads back to the designs.
     /// </summary>
     public class DesignPanel : UniquePulsarGuiWindow<DesignPanel>
     {
         internal const string Title = "Design";
 
+        enum Kind { Ships, Parts, Missiles }
+        Kind _kind = Kind.Ships;
         string _filter = "";
         bool _hideObsolete;
+        string _partType = "";
         string? _confirmDelete;
-        // The dev tool key of the designer shown beside the list, or null for the list alone.
+        // The dev tool key of the designer shown, or null for the designs.
         string? _designerKey;
 
         private DesignPanel() { }
@@ -38,249 +42,383 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             if (galaxy == null) return;
 
-            using (var w = Window.Scope(Title, ref IsActive))
+            ImGui.SetNextWindowSize(new Vector2(980, 760), ImGuiCond.FirstUseEver);
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
+            using (var w = Window.Scope(Title, ref IsActive, _flags))
             {
+                ImGui.PopStyleColor();
                 if (!w.Visible) return;
+                Kit.PushBody();
+                ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 10));
+                ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
 
                 var designs = galaxy.ComponentDesigns;
-                if (designs == null)
-                {
-                    ImGui.TextDisabled("No designs yet (start or load a game).");
-                    return;
-                }
-
-                if (ImGui.Button("New ship"))
-                    OpenDesigner("ship-design", null);
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("design-new:ship-design");
-                ImGui.SameLine();
-                if (ImGui.Button("New component"))
-                    OpenDesigner("component-design", null);
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("design-new:component-design");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Pick a template in the component designer.");
-                ImGui.SameLine();
-                if (ImGui.Button("New missile"))
-                    OpenDesigner("missile-design", null);
-
                 var designer = _designerKey == null ? null : _uiState.DevTools.FirstOrDefault(t => t.Key == _designerKey && t.DrawDesigner != null);
-                if (designer == null)
+                if (designs == null)
+                    Kit.Empty("design-none", Kit.Glyph.Wrench, "No designs yet", "Start or load a game to see its designs.");
+                else if (designer == null)
                 {
                     _designerKey = null;
-                    DisplayList(galaxy, designs);
-                    return;
+                    Library(galaxy, designs);
                 }
+                else
+                    Designer(designer);
 
-                ImGui.SameLine();
-                if (ImGui.Button("Close designer"))
-                    _designerKey = null;
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Back to the list alone. Unsaved changes stay in the designer until you open another design.");
-
-                var avail = ImGui.GetContentRegionAvail();
-                float listWidth = Math.Clamp(avail.X * 0.22f, 280f, 460f);
-                if (ImGui.BeginChild("##design-list", new Vector2(listWidth, avail.Y)))
-                    DisplayList(galaxy, designs);
-                ImGui.EndChild();
-                ImGui.SameLine();
-                if (ImGui.BeginChild("##designer", new Vector2(0, avail.Y)))
-                    designer.DrawDesigner!();
-                ImGui.EndChild();
+                ImGui.PopStyleVar(2);
+                Kit.PopFont();
             }
         }
 
-        private void DisplayList(IClientGalaxy galaxy, ComponentDesignsSnapshot designs)
+        // ---- A designer, alone under a bar back to the designs ----------------------------------------------------------
+
+        static readonly Dictionary<string, (string Name, Kit.Glyph Glyph)> DesignerNames = new()
         {
-            ImGui.SetNextItemWidth(Math.Min(240f, ImGui.GetContentRegionAvail().X * 0.5f));
-            ImGui.InputTextWithHint("##design-filter", "Filter by name or type", ref _filter, 64);
+            ["ship-design"] = ("Ship designer", Kit.Glyph.Rocket),
+            ["component-design"] = ("Part designer", Kit.Glyph.Wrench),
+            ["missile-design"] = ("Missile designer", Kit.Glyph.Up),
+        };
+
+        private void Designer(DevToolRegistration designer)
+        {
+            if (Kit.Button("All designs##design-back", Kit.Tone.Ghost, Kit.Glyph.ChevronLeft))
+                _designerKey = null;
+            Kit.Tip("Back to every design. Unsaved changes stay in the designer until you open another design.");
+            ImGui.SameLine(0, 6);
+            var (name, glyph) = DesignerNames.TryGetValue(designer.Key, out var n) ? n : ("Designer", Kit.Glyph.Wrench);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 2);
+            Kit.Icon(glyph, Kit.Muted, 16);
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 3);
+            Kit.Title(name, Kit.TitlePx + 2);
+
+            Kit.PushInherited();
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
+            ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 10f);
+            if (ImGui.BeginChild("##designer", Vector2.Zero, ImGuiChildFlags.None))
+            {
+                ImGui.PopStyleColor(2);
+                ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
+                ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
+                designer.DrawDesigner!();
+            }
+            ImGui.EndChild();
+            ImGui.PopStyleVar();
+            ImGui.PopStyleColor(2);
+            Kit.PopInherited();
+        }
+
+        // ---- The designs ------------------------------------------------------------------------------------------------
+
+        private void Library(IClientGalaxy galaxy, ComponentDesignsSnapshot designs)
+        {
+            var ships = designs.ShipDesigns;
+            var parts = designs.Designs;
+            var missiles = designs.MissileDesigns;
+
+            // The tutorial asking for a new ship or part design: show that kind, so its New button is on screen.
+            if (TutorialHighlight.Targets("design-new:component-design")) _kind = Kind.Parts;
+            else if (TutorialHighlight.Targets("design-new:ship-design")) _kind = Kind.Ships;
+
+            Kit.Title(Title, Kit.HeroPx);
+            string[] kinds = { $"Ships  {ships.Count}", $"Parts  {parts.Count}", $"Missiles  {missiles.Count}" };
+            var glyphs = new[] { Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Up };
+            float segW = 6 + kinds.Sum(k => Kit.Measure(k, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
             ImGui.SameLine();
-            ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##design-hide-obsolete", ref _hideObsolete);
-            DisplayTable(galaxy, designs);
-        }
-
-        private void DisplayTable(IClientGalaxy galaxy, ComponentDesignsSnapshot designs)
-        {
-            var inService = InService(galaxy);
-            bool wide = ImGui.GetContentRegionAvail().X >= 700f;
-
-            var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY
-                | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
-            if (!ImGui.BeginTable("##designs", wide ? 5 : 3, flags))
-                return;
-            ImGui.TableSetupScrollFreeze(0, 1);
-            ImGui.TableSetupColumn("Design", ImGuiTableColumnFlags.None, 0.42f);
-            ImGui.TableSetupColumn("Version", ImGuiTableColumnFlags.None, 0.12f);
-            ImGui.TableSetupColumn("In service", ImGuiTableColumnFlags.None, 0.14f);
-            if (wide)
+            Kit.RightAlign(segW);
+            int kind = (int)_kind;
+            if (Kit.Segmented("design-kind", ref kind, kinds, glyphs))
             {
-                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.14f);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.18f);
-            }
-            ImGui.TableHeadersRow();
-
-            var ships = designs.ShipDesigns.Where(d => Shown(d.Name, "ship", d.IsObsolete)).ToList();
-            if (Group($"Ships ({ships.Count})", "ships"))
-            {
-                foreach (var ship in ships)
-                {
-                    int count = inService.TryGetValue(ship.Id, out int n) ? n : 0;
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.Indent();
-                    Name(ship.Name, ship.Id, ship.IsObsolete, ship.IsValid ? null : "Cannot fly as drawn: open it to see why.");
-                    if (ImGui.IsItemClicked())
-                        OpenDesigner("ship-design", ship.Id);
-                    if (ImGui.IsItemHovered() && ship.IsValid)
-                        ImGui.SetTooltip($"{ship.ComponentCount} components, crew {ship.CrewRequired}, {ship.IndustryPoints:N0} industry points.\nClick to open it in the ship designer.");
-                    ImGui.Unindent();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(ship.Version > 0 ? ship.Version.ToString() : "P");
-                    if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip(ship.Version > 0 ? "Design version" : "Prototype: never built");
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(count.ToString("N0"));
-                    if (!wide) continue;
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(Stringify.Mass(ship.MassPerUnit));
-                    ImGui.TableNextColumn();
-                    ShipActions(ship, count);
-                }
-            }
-
-            var components = designs.Designs
-                .Where(d => Shown(d.Name, TypeOf(designs, d), d.IsObsolete))
-                .GroupBy(d => TypeOf(designs, d))
-                .OrderBy(g => g.Key, StringComparer.CurrentCulture)
-                .ToList();
-            if (Group($"Components ({components.Sum(g => g.Count())})", "components"))
-            {
-                ImGui.Indent();
-                foreach (var type in components)
-                {
-                    if (!Group($"{type.Key} ({type.Count()})", "type-" + type.Key, defaultOpen: false))
-                        continue;
-                    foreach (var part in type.OrderBy(d => d.Name, StringComparer.CurrentCulture))
-                    {
-                        ImGui.TableNextRow();
-                        ImGui.TableNextColumn();
-                        ImGui.Indent();
-                        Name(part.Name, part.Id, part.IsObsolete, null);
-                        if (ImGui.IsItemClicked())
-                            OpenDesigner("component-design", part.Id);
-                        if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip($"{part.TemplateName}\nClick to open it in the component designer.");
-                        ImGui.Unindent();
-                        ImGui.TableNextColumn();
-                        ImGui.TableNextColumn();
-                        if (!wide) continue;
-                        ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(Stringify.Mass(part.MassPerUnit));
-                        ImGui.TableNextColumn();
-                        if (ImGui.SmallButton(ObsoleteDesignUi.ToggleLabel(part.IsObsolete) + "##component-obsolete-" + part.Id)
-                            && _uiState.GameClient is { } client)
-                            client.SubmitCommandAsync(ObsoleteDesignUi.ToggleComponent(client.Session.FactionId, part.Id, part.IsObsolete));
-                    }
-                }
-                ImGui.Unindent();
-            }
-
-            var missiles = designs.MissileDesigns.Where(d => Shown(d.Name, "missile", d.IsObsolete)).ToList();
-            if (Group($"Missiles ({missiles.Count})", "missiles"))
-            {
-                foreach (var missile in missiles)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.Indent();
-                    Name(missile.Name, missile.Id, missile.IsObsolete, null);
-                    if (ImGui.IsItemClicked())
-                        OpenDesigner("missile-design", missile.Id);
-                    if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Click to open it in the missile designer.");
-                    ImGui.Unindent();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(missile.Version > 0 ? missile.Version.ToString() : "P");
-                    ImGui.TableNextColumn();
-                    if (!wide) continue;
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(Stringify.Mass(missile.MassPerUnit));
-                    ImGui.TableNextColumn();
-                }
-            }
-
-            ImGui.EndTable();
-        }
-
-        /// <summary>A group row spanning the table; true while it is open.</summary>
-        private static bool Group(string label, string id, bool defaultOpen = true)
-        {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            var flags = ImGuiTreeNodeFlags.SpanAllColumns | ImGuiTreeNodeFlags.NoTreePushOnOpen;
-            if (defaultOpen)
-                flags |= ImGuiTreeNodeFlags.DefaultOpen;
-            return ImGui.TreeNodeEx(label + "###design-group-" + id, flags);
-        }
-
-        private static void Name(string name, string id, bool obsolete, string? problem)
-        {
-            string label = ObsoleteDesignUi.Label(name, obsolete);
-            if (problem != null)
-                label += " (invalid)";
-            if (obsolete || problem != null)
-                ImGui.PushStyleColor(ImGuiCol.Text, problem != null ? Styles.BadColor : Styles.DescriptiveColor);
-            ImGui.Selectable(label + "###design-" + id);
-            if (obsolete || problem != null)
-                ImGui.PopStyleColor();
-            if (problem != null && ImGui.IsItemHovered())
-                ImGui.SetTooltip(problem);
-        }
-
-        private void ShipActions(ShipDesignSummary ship, int inService)
-        {
-            if (_uiState.GameClient is not { } client)
-                return;
-            if (ImGui.SmallButton(ObsoleteDesignUi.ToggleLabel(ship.IsObsolete) + "##ship-obsolete-" + ship.Id))
-                client.SubmitCommandAsync(ObsoleteDesignUi.ToggleShip(client.Session.FactionId, ship.Id, ship.IsObsolete));
-            ImGui.SameLine();
-            if (_confirmDelete != ship.Id)
-            {
-                if (ImGui.SmallButton("Delete##ship-delete-" + ship.Id))
-                    _confirmDelete = ship.Id;
-                return;
-            }
-            ImGui.PushStyleColor(ImGuiCol.Button, Styles.BadColor);
-            if (ImGui.SmallButton("Yes, delete##ship-delete-yes-" + ship.Id))
-            {
-                client.SubmitCommandAsync(new DeleteShipDesignCommand(client.Session.FactionId, ship.Id));
+                _kind = (Kind)kind;
                 _confirmDelete = null;
             }
+
+            Toolbar();
+
+            // Ship designs that can't fly: said first, with the design to open.
+            var grounded = ships.Where(s => !s.IsValid && !s.IsObsolete).ToList();
+            if (_kind == Kind.Ships && grounded.Count > 0)
+            {
+                string title = grounded.Count == 1 ? $"{grounded[0].Name} can't fly as drawn" : $"{grounded.Count} ship designs can't fly as drawn";
+                if (Kit.Callout("design-grounded", Kit.Glyph.Warning, Kit.Danger, title,
+                        "No ship can be built from a design that can't fly. The designer says what is missing.", $"Open {grounded[0].Name}"))
+                    OpenDesigner("ship-design", grounded[0].Id);
+            }
+
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            if (ImGui.BeginChild("##design-tiles", Vector2.Zero))
+            {
+                switch (_kind)
+                {
+                    case Kind.Ships: ShipTiles(galaxy, ships); break;
+                    case Kind.Parts: PartTiles(designs); break;
+                    case Kind.Missiles: MissileTiles(missiles); break;
+                }
+                ImGui.Dummy(new Vector2(0, 6));
+            }
+            ImGui.EndChild();
             ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(inService > 0
-                    ? $"Delete {ship.Name}? The {inService:N0} ships built from it keep flying."
-                    : $"Delete {ship.Name}?");
+        }
+
+        /// <summary>Search, hiding obsolete designs, and the New button for the kind shown.</summary>
+        private void Toolbar()
+        {
+            float searchW = MathF.Min(260, ImGui.GetContentRegionAvail().X * 0.4f);
+            ImGui.SetNextItemWidth(searchW);
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+            ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 7));
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 9f);
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+            ImGui.InputTextWithHint("##design-filter", _kind == Kind.Parts ? "Search parts by name or type" : "Search by name", ref _filter, 64);
+            ImGui.PopStyleVar(3);
+            ImGui.PopStyleColor(2);
+            ImGui.SameLine(0, 14);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 5);
+            Kit.Toggle("##design-hide-obsolete", "Hide obsolete", ref _hideObsolete);
+
+            var (label, key, tutorial) = _kind switch
+            {
+                Kind.Ships => ("New ship design", "ship-design", "design-new:ship-design"),
+                Kind.Parts => ("New part design", "component-design", "design-new:component-design"),
+                _ => ("New missile design", "missile-design", (string?)null),
+            };
+            float bw = Kit.Measure(label, Kit.BodyPx).X + Kit.BodyPx + 32;
             ImGui.SameLine();
-            if (ImGui.SmallButton("No##ship-delete-no-" + ship.Id))
-                _confirmDelete = null;
+            Kit.RightAlign(bw);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 5);
+            if (Kit.Button(label + "##design-new", Kit.Tone.Primary, Kit.Glyph.Plus))
+                OpenDesigner(key, null);
+            if (TutorialHighlight.On && tutorial != null)
+                TutorialHighlight.Item(tutorial);
+            if (_kind == Kind.Parts)
+                Kit.Tip("Pick a template in the part designer: an engine, a tank, a bridge, a facility.");
         }
 
         private bool Shown(string name, string type, bool obsolete)
         {
             if (_hideObsolete && obsolete)
                 return false;
-            if (_filter.Length == 0)
-                return true;
-            return name.Contains(_filter, StringComparison.CurrentCultureIgnoreCase)
-                || type.Contains(_filter, StringComparison.CurrentCultureIgnoreCase);
+            string f = _filter.Trim();
+            return f.Length == 0
+                || name.Contains(f, StringComparison.CurrentCultureIgnoreCase)
+                || type.Contains(f, StringComparison.CurrentCultureIgnoreCase);
         }
 
-        private static string TypeOf(ComponentDesignsSnapshot designs, ComponentDesignSummary design)
+        /// <summary>Columns for tiles at least <paramref name="min"/> wide.</summary>
+        private static (int Columns, float Width) Grid(float min)
         {
-            var template = designs.Templates.FirstOrDefault(t => t.Id == design.TemplateId);
-            return string.IsNullOrEmpty(template?.ComponentType) ? "Other" : template.ComponentType;
+            float avail = ImGui.GetContentRegionAvail().X;
+            int columns = Math.Max(1, (int)((avail + 10) / (min + 10)));
+            return (columns, (avail - (columns - 1) * 10) / columns);
         }
+
+        // ---- Ships ------------------------------------------------------------------------------------------------------
+
+        private void ShipTiles(IClientGalaxy galaxy, IReadOnlyList<ShipDesignSummary> all)
+        {
+            var inService = InService(galaxy);
+            var ships = all.Where(d => Shown(d.Name, "ship", d.IsObsolete))
+                .OrderBy(d => d.IsObsolete).ThenByDescending(d => inService.GetValueOrDefault(d.Id)).ThenBy(d => d.Name, StringComparer.CurrentCulture)
+                .ToList();
+            if (ships.Count == 0)
+            {
+                if (Kit.Empty("design-no-ships", Kit.Glyph.Rocket, all.Count == 0 ? "No ship designs yet" : "No ship design matches",
+                        all.Count == 0 ? "A ship design is a hull with parts: engines, tanks, a bridge. Draw one to build it at a shipyard." : "Clear the search, or show obsolete designs.",
+                        all.Count == 0 ? "New ship design" : null))
+                    OpenDesigner("ship-design", null);
+                return;
+            }
+            var (columns, w) = Grid(300);
+            var size = new Vector2(w, 118);
+            for (int i = 0; i < ships.Count; i++)
+            {
+                var s = ships[i];
+                if (i % columns != 0) ImGui.SameLine(0, 10);
+                int count = inService.GetValueOrDefault(s.Id);
+                bool clicked = Kit.BeginTile("ship-" + s.Id, size, out var min, out bool hovered, accent: !s.IsValid && !s.IsObsolete ? Kit.Danger : null);
+                var dl = ImGui.GetWindowDrawList();
+                var ink = s.IsObsolete ? Kit.Muted : Kit.Text;
+                dl.AddCircleFilled(min + new Vector2(30, 32), 17, Kit.U32(Kit.Alpha(Kit.Accent, s.IsObsolete ? 0.06f : 0.12f)));
+                Kit.DrawGlyph(dl, Kit.Glyph.Rocket, min + new Vector2(30, 32), 17, Kit.U32(s.IsObsolete ? Kit.Faint : Kit.Accent));
+
+                var (pill, pillColour) = !s.IsValid ? ("Can't fly", Kit.Danger)
+                    : s.IsObsolete ? ("Obsolete", Kit.Faint)
+                    : s.Version == 0 ? ("Never built", Kit.Muted)
+                    : ((string?)null, Kit.Muted);
+                float pillW = pill != null ? Kit.Measure(pill, Kit.SmallPx).X + 16 : 0;
+                Kit.TextFit(min + new Vector2(58, 14), s.Name, w - 58 - pillW - 22, ink, Kit.TitlePx);
+                if (pill != null)
+                {
+                    var pm = new Vector2(min.X + w - 14 - pillW, min.Y + 15);
+                    dl.AddRectFilled(pm, pm + new Vector2(pillW, Kit.SmallPx + 6), Kit.U32(Kit.Alpha(pillColour, 0.14f)), 9f);
+                    Kit.TextAt(pm + new Vector2(8, 3), pill, pillColour, Kit.SmallPx);
+                }
+                Kit.TextFit(min + new Vector2(58, 37), $"{(s.Version > 0 ? $"Version {s.Version}" : "Prototype")}  ·  {Stringify.Mass(s.MassPerUnit)}  ·  {s.ComponentCount} parts",
+                    w - 72, Kit.Muted, Kit.SmallPx);
+
+                Kit.TextAt(min + new Vector2(16, 66), count == 0 ? "none in service" : count == 1 ? "1 in service" : $"{count:N0} in service", count > 0 ? Kit.Text : Kit.Faint);
+                string crew = s.CrewRequired == 0 ? "no crew" : $"crew {s.CrewRequired:N0}";
+                Kit.TextAt(min + new Vector2(16, 90), $"{crew}  ·  {s.IndustryPoints:N0} industry points", Kit.Faint, Kit.SmallPx);
+                Kit.Tip($"{s.Name}\n{(s.IsValid ? "" : "Can't fly as drawn: open it to see why.\n")}Click to open it in the ship designer.");
+
+                bool acted = (hovered || _confirmDelete == s.Id) && ShipActions(s, count, min, size);
+                Kit.EndTile(min, size);
+                if (clicked && !acted)
+                    OpenDesigner("ship-design", s.Id);
+            }
+        }
+
+        /// <summary>Obsolete and delete, on a hovered tile's corner. True when one of them took the click.</summary>
+        private bool ShipActions(ShipDesignSummary ship, int inService, Vector2 min, Vector2 size)
+        {
+            if (_uiState.GameClient is not { } client)
+                return false;
+            bool took = false;
+            var save = ImGui.GetCursorScreenPos();
+            if (_confirmDelete == ship.Id)
+            {
+                string yes = "Yes, delete", no = "Keep";
+                float yw = Kit.Measure(yes, Kit.SmallPx).X + 22, nw = Kit.Measure(no, Kit.SmallPx).X + 22;
+                ImGui.SetCursorScreenPos(new Vector2(min.X + size.X - 12 - yw - nw - 6, min.Y + size.Y - 36));
+                if (Kit.Button(no + "##ship-keep-" + ship.Id, Kit.Tone.Secondary, null, nw, 26, px: Kit.SmallPx))
+                {
+                    _confirmDelete = null;
+                    took = true;
+                }
+                ImGui.SameLine(0, 6);
+                if (Kit.Button(yes + "##ship-delete-yes-" + ship.Id, Kit.Tone.Danger, null, yw, 26, px: Kit.SmallPx))
+                {
+                    client.SubmitCommandAsync(new DeleteShipDesignCommand(client.Session.FactionId, ship.Id));
+                    _confirmDelete = null;
+                    took = true;
+                }
+                Kit.Tip(inService > 0 ? $"Delete {ship.Name}? The {inService:N0} ships built from it keep flying." : $"Delete {ship.Name}?");
+            }
+            else
+            {
+                ImGui.SetCursorScreenPos(new Vector2(min.X + size.X - 12 - 26 - 4 - 26, min.Y + size.Y - 36));
+                if (Kit.IconButton("##ship-obsolete-" + ship.Id, ship.IsObsolete ? Kit.Glyph.Recycle : Kit.Glyph.Box,
+                        ship.IsObsolete ? "Bring back into use" : "Mark obsolete: hidden from build lists, ships keep flying", null, 26))
+                {
+                    client.SubmitCommandAsync(ObsoleteDesignUi.ToggleShip(client.Session.FactionId, ship.Id, ship.IsObsolete));
+                    took = true;
+                }
+                ImGui.SameLine(0, 4);
+                if (Kit.IconButton("##ship-delete-" + ship.Id, Kit.Glyph.Cross, "Delete this design", Kit.Danger, 26))
+                {
+                    _confirmDelete = ship.Id;
+                    took = true;
+                }
+            }
+            // A click on the corner's buttons is theirs, not the tile's.
+            float areaW = _confirmDelete == ship.Id ? 200 : 70;
+            took |= ImGui.IsMouseHoveringRect(new Vector2(min.X + size.X - areaW, min.Y + size.Y - 40), min + size);
+            ImGui.SetCursorScreenPos(save);
+            return took;
+        }
+
+        // ---- Parts ------------------------------------------------------------------------------------------------------
+
+        private void PartTiles(ComponentDesignsSnapshot designs)
+        {
+            var templates = designs.Templates.ToDictionary(t => t.Id);
+            string TypeOf(ComponentDesignSummary d)
+                => templates.TryGetValue(d.TemplateId, out var t) && !string.IsNullOrEmpty(t.ComponentType) ? t.ComponentType : "Other";
+
+            var matching = designs.Designs.Where(d => Shown(d.Name, TypeOf(d), d.IsObsolete)).ToList();
+            var types = matching.GroupBy(TypeOf).OrderBy(g => g.Key, StringComparer.CurrentCulture).ToList();
+            if (_partType.Length > 0 && types.All(t => t.Key != _partType))
+                _partType = "";
+
+            // One chip per kind of part: every part is two clicks away, never behind a closed group.
+            if (Kit.Chip("All##part-all", _partType.Length == 0, matching.Count))
+                _partType = "";
+            foreach (var type in types)
+            {
+                Kit.SameLineIfFits(Kit.Measure(type.Key, Kit.SmallPx).X + 56);
+                if (Kit.Chip(type.Key + "##part-type-" + type.Key, _partType == type.Key, type.Count()))
+                    _partType = _partType == type.Key ? "" : type.Key;
+            }
+
+            var parts = matching.Where(d => _partType.Length == 0 || TypeOf(d) == _partType)
+                .OrderBy(d => d.IsObsolete).ThenBy(d => TypeOf(d), StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
+            if (parts.Count == 0)
+            {
+                Kit.Empty("design-no-parts", Kit.Glyph.Wrench, "No part design matches", "Clear the search, pick another kind, or show obsolete designs.");
+                return;
+            }
+            var (columns, w) = Grid(240);
+            var size = new Vector2(w, 84);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var p = parts[i];
+                if (i % columns != 0) ImGui.SameLine(0, 10);
+                bool clicked = Kit.BeginTile("part-" + p.Id, size, out var min, out bool hovered);
+                var dl = ImGui.GetWindowDrawList();
+                float right = hovered ? 40 : 14;
+                Kit.TextFit(min + new Vector2(14, 12), p.Name, w - 14 - right, p.IsObsolete ? Kit.Muted : Kit.Text);
+                string type = TypeOf(p);
+                Kit.TextFit(min + new Vector2(14, 34), p.IsObsolete ? $"{type}  ·  obsolete" : $"{type}  ·  {p.TemplateName}", w - 28, Kit.Faint, Kit.SmallPx);
+                var facts = new List<string> { Stringify.Mass(p.MassPerUnit) };
+                if (p.CrewRequired > 0) facts.Add($"crew {p.CrewRequired}");
+                if (p.Berths > 0) facts.Add($"{p.Berths} berths");
+                if (p.IsPrefab) facts.Add("prefab");
+                else if (p.IsCrate) facts.Add("ships as a crate");
+                else if (p.IsSiteOnly) facts.Add("built on site");
+                Kit.TextFit(min + new Vector2(14, 56), string.Join("  ·  ", facts), w - 28, Kit.Muted, Kit.SmallPx);
+                Kit.Tip($"{p.Name}: {p.TemplateName}\nClick to open it in the part designer.");
+                bool took = false;
+                if (hovered && _uiState.GameClient is { } client)
+                {
+                    var save = ImGui.GetCursorScreenPos();
+                    ImGui.SetCursorScreenPos(min + new Vector2(w - 34, 8));
+                    if (Kit.IconButton("##part-obsolete-" + p.Id, p.IsObsolete ? Kit.Glyph.Recycle : Kit.Glyph.Box,
+                            p.IsObsolete ? "Bring back into use" : "Mark obsolete: hidden from build and design lists", null, 24))
+                    {
+                        client.SubmitCommandAsync(ObsoleteDesignUi.ToggleComponent(client.Session.FactionId, p.Id, p.IsObsolete));
+                        took = true;
+                    }
+                    took |= ImGui.IsItemHovered();
+                    ImGui.SetCursorScreenPos(save);
+                }
+                Kit.EndTile(min, size);
+                if (clicked && !took)
+                    OpenDesigner("component-design", p.Id);
+            }
+        }
+
+        // ---- Missiles ---------------------------------------------------------------------------------------------------
+
+        private void MissileTiles(IReadOnlyList<MissileDesignSummary> all)
+        {
+            var missiles = all.Where(d => Shown(d.Name, "missile", d.IsObsolete)).OrderBy(d => d.IsObsolete).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
+            if (missiles.Count == 0)
+            {
+                if (Kit.Empty("design-no-missiles", Kit.Glyph.Up, all.Count == 0 ? "No missile designs yet" : "No missile design matches",
+                        all.Count == 0 ? "A missile is a stack of parts: a motor, fuel and a payload. Launchers on a ship fire them." : "Clear the search, or show obsolete designs.",
+                        all.Count == 0 ? "New missile design" : null))
+                    OpenDesigner("missile-design", null);
+                return;
+            }
+            var (columns, w) = Grid(240);
+            var size = new Vector2(w, 70);
+            for (int i = 0; i < missiles.Count; i++)
+            {
+                var m = missiles[i];
+                if (i % columns != 0) ImGui.SameLine(0, 10);
+                bool clicked = Kit.BeginTile("missile-" + m.Id, size, out var min, out _);
+                Kit.TextFit(min + new Vector2(14, 12), m.Name, w - 28, m.IsObsolete ? Kit.Muted : Kit.Text);
+                Kit.TextFit(min + new Vector2(14, 38), $"{(m.Version > 0 ? $"Version {m.Version}" : "Prototype")}  ·  {Stringify.Mass(m.MassPerUnit)}{(m.IsObsolete ? "  ·  obsolete" : "")}",
+                    w - 28, Kit.Faint, Kit.SmallPx);
+                Kit.Tip("Click to open it in the missile designer.");
+                Kit.EndTile(min, size);
+                if (clicked)
+                    OpenDesigner("missile-design", m.Id);
+            }
+        }
+
+        // ---- Shared -----------------------------------------------------------------------------------------------------
 
         /// <summary>Ships of the faction, by design id, across every known system.</summary>
         private static Dictionary<string, int> InService(IClientGalaxy galaxy)
@@ -300,7 +438,7 @@ namespace Pulsar4X.Client
             return counts;
         }
 
-        /// <summary>Opens this panel with a designer to the right of the list, on a design or on a new one when the id is null.</summary>
+        /// <summary>Opens this panel on a designer, on a design or on a new one when the id is null.</summary>
         internal void OpenDesigner(string key, string? designId)
         {
             foreach (var tool in _uiState.DevTools)
@@ -311,12 +449,16 @@ namespace Pulsar4X.Client
                     _designerKey = key;
                 }
             }
+            _kind = key switch { "component-design" => Kind.Parts, "missile-design" => Kind.Missiles, _ => Kind.Ships };
             SetActive(true);
         }
 
         internal void CloseDesigner() => _designerKey = null;
 
-        /// <summary>A designer is showing beside the list: the panel opens wide, over the map.</summary>
+        /// <summary>Test hook: which kind of design shows (0 ships, 1 parts, 2 missiles).</summary>
+        internal void SetKindForTest(int kind) => _kind = (Kind)kind;
+
+        /// <summary>A designer is showing: the panel opens wide, over the map.</summary>
         internal bool DesignerShown => IsActive && _designerKey != null;
     }
 }

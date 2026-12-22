@@ -266,8 +266,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             foreach (var k in kinds)
             {
                 string label = $"{CategoryLabel(k.Category)}  {(k.Total >= 0 ? "+" : "")}{Short(k.Total)}";
-                float w = Kit.Measure(label, Kit.SmallPx).X + 30;
-                if (ImGui.GetContentRegionAvail().X > w + 10) ImGui.SameLine(0, 6);
+                Kit.SameLineIfFits(Kit.Measure(label, Kit.SmallPx).X + 30);
                 if (Kit.Chip(label + "##kind-" + k.Category, _category == k.Category))
                     _category = _category == k.Category ? null : k.Category;
                 Kit.Tip($"{k.Count} {(k.Count == 1 ? "line" : "lines")}. Click to show only these.");

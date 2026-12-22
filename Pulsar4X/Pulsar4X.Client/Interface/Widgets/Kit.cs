@@ -932,6 +932,18 @@ public static class Kit
         ImGui.Dummy(new Vector2(0, gap * 0.5f));
     }
 
+    /// <summary>
+    /// For a row that wraps (chips, tags): keeps the next item on the last one's line when <paramref name="width"/> still fits
+    /// there, else lets it start a new line.
+    /// </summary>
+    public static void SameLineIfFits(float width, float gap = 6f)
+    {
+        // After an item the cursor waits at the start of the next line, so the room from there is the content's right edge.
+        float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        if (ImGui.GetItemRectMax().X + gap + width <= right)
+            ImGui.SameLine(0, gap);
+    }
+
     /// <summary>Puts the next item against the right edge of the content area, given its width.</summary>
     public static void RightAlign(float width)
     {
