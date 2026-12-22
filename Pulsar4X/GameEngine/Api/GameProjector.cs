@@ -1234,11 +1234,23 @@ namespace Pulsar4X.Engine.Api
             return rows.Count == 0 ? null : new ForeignPartsView(rows);
         }
 
-        /// <summary>ADA-354: the ruins on this body, or on the body the faction's own ship orbits, that the faction has found; else null.</summary>
+        /// <summary>
+        /// ADA-354: the ruins on this body, or on the body the faction's own ship orbits, that the faction has found; else null. A doom
+        /// asteroid's guidance core is dug from alongside the rock, not from orbit: a ship within salvage range of one gets its site too.
+        /// </summary>
         private static ArtefactSiteView? ToArtefactSiteView(Entity e, int factionId)
         {
             Entity? body = e.HasDataBlob<Pulsar4X.Salvage.ArtefactDB>() ? e
                 : e.FactionOwnerID == factionId && e.HasDataBlob<ShipInfoDB>() ? e.GetSOIParentEntity() : null;
+            if (body != e && e.FactionOwnerID == factionId && e.HasDataBlob<ShipInfoDB>()
+                && (body == null || Pulsar4X.Salvage.Artefacts.FoundSite(body, factionId) == null))
+            {
+                double reach = Pulsar4X.Salvage.SalvageOps.SalvageRangeOf(e);
+                body = e.Manager?.GetAllEntitiesWithDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>()
+                    .Where(r => Pulsar4X.Salvage.Artefacts.FoundSite(r, factionId) != null && Pulsar4X.Salvage.SalvageOps.InRange(e, r, reach))
+                    .OrderBy(r => r.Id)
+                    .FirstOrDefault() ?? body;
+            }
             if (body == null || Pulsar4X.Salvage.Artefacts.FoundSite(body, factionId) is not { } site)
                 return null;
             return new ArtefactSiteView(body.Id, body.GetName(factionId), site.Name, site.Parts.Count, site.Parts.Sum(p => (double)p.MassPerUnit),

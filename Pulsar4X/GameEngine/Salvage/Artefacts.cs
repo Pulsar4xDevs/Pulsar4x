@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
@@ -9,6 +12,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Ships;
@@ -78,9 +82,11 @@ public static class Artefacts
 
     /// <summary>
     /// Called for each crust survey level a faction finishes on <paramref name="body"/>. At <see cref="GeoSurveyLevels.CrustLevel"/>
-    /// the body's ruins are rolled (once, from the system's random numbers) and, if there are any, the faction finds them.
+    /// the body's ruins are rolled (once, from the system's random numbers) and, if there are any, the faction finds them: the game
+    /// log's report, and on officer comms the surveying ship's captain (a fleet's flagship), or the administrator of the colony whose
+    /// survey station found them (<paramref name="surveyor"/>; the administrator when null).
     /// </summary>
-    public static void OnCrustSurveyed(Entity body, int factionId, byte level, DateTime at)
+    public static void OnCrustSurveyed(Entity body, int factionId, byte level, DateTime at, Entity? surveyor = null)
     {
         if (level != GeoSurveyLevels.CrustLevel || !body.TryGetDataBlob<SystemBodyInfoDB>(out var info) || !HasCrust(info.BodyType))
             return;
@@ -91,6 +97,20 @@ public static class Artefacts
             $"The crust survey of {body.GetName(factionId)} found {db.Site.Name}: {db.Site.Parts.Count} buried parts. "
             + "A ship with a salvage module in orbit can dig them out.",
             factionId, body.Manager.ManagerID, body.Id));
+        if (!body.Manager.Game.Factions.TryGetValue(factionId, out var faction))
+            return;
+        string finding = $"The crust survey turned up {db.Site.Name}: {db.Site.Parts.Count} buried parts of a make nobody here knows. "
+                         + "A ship with a salvage module in orbit could dig them out for our engineers.";
+        string key = $"ruins:{body.Id}";
+        var ship = surveyor;
+        if (ship != null && ship.TryGetDataBlob<FleetDB>(out var fleet) && fleet.FlagShipID >= 0
+            && ship.Manager!.TryGetGlobalEntityById(fleet.FlagShipID, out var flagship))
+            ship = flagship;
+        if (ship != null && ship.IsValid && ship.HasDataBlob<ShipInfoDB>())
+            CommsBriefings.SurveyDiscovery(faction, ship, body, finding, at, key);
+        else
+            FactionComms.PostFromAdministrator(faction, CommsCategory.Discovery, $"Survey report: {body.GetName(factionId)}", finding, at,
+                colony: surveyor != null && surveyor.HasDataBlob<ColonyInfoDB>() ? surveyor : null, focus: body, dedupeKey: key);
     }
 
     /// <summary>Rolls the body's ruins (<see cref="Chance"/>) and keeps the result on it.</summary>

@@ -72,6 +72,11 @@ public class DoomCoreSalvageTests : SalvageTestBase
         Assert.That(Artefacts.RecoverRefusal(Salvor(_faction, "Homebound"), rock), Is.EqualTo(Artefacts.NotInOrbit));
         var salvor = Salvor(_faction, "Cutter", rock);
         Assert.That(Artefacts.RecoverRefusal(salvor, rock), Is.Null);
+        var view = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(salvor, _faction.Id).GetView<Pulsar4X.Api.ArtefactSiteView>();
+        Assert.That(view, Is.Not.Null, "the ship's panel offers the dig from alongside the rock");
+        Assert.That(view!.BodyId, Is.EqualTo(rock.Id));
+        Assert.That(view.PartsLeft, Is.EqualTo(DoomAsteroidScan.CoreTemplates.Length));
+        Assert.That(view.Refusal, Is.Null);
         Assert.That(SalvageOrder.Give(_game, _faction.Id, salvor, SalvageOrder.Kinds.RecoverArtefact, rock.Id), Is.Null);
 
         var designs = site.Parts.ToList();
