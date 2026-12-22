@@ -3045,6 +3045,10 @@ namespace Pulsar4X.Engine.Api
                         QueueQuantity = shortfall.QueueQuantity,
                     };
                 }
+                view = view with
+                {
+                    Bottleneck = Bottlenecks.Text(colony, shortfall.Item, view.Name, shortfall.Short, shortfall.InStock, view.LineName),
+                };
                 views.Add(view);
             }
             return views;

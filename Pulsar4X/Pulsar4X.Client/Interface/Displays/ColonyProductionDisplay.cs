@@ -505,6 +505,15 @@ namespace Pulsar4X.Client
                             }
                             ImGui.EndTable();
                         }
+                        // Bottleneck text (plan v1 item 6): the shortage, and making, spare stock and buying side by side.
+                        if (job.MissingResources)
+                        {
+                            ImGui.PushTextWrapPos(ImGui.GetFontSize() * 32f);
+                            foreach (var input in job.MissingInputs)
+                                if (input.Bottleneck.Length > 0)
+                                    ImGui.TextUnformatted(input.Bottleneck);
+                            ImGui.PopTextWrapPos();
+                        }
                         ImGui.EndTooltip();
                         ImGui.PopStyleColor();
                         ImGui.PopStyleVar(2);

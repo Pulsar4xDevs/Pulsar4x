@@ -2727,6 +2727,13 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     /// <summary>The line's display name. Empty when not buildable here.</summary>
     public string LineName { get; init; } = "";
 
+    /// <summary>
+    /// Bottleneck text (industry progression plan v1 item 6): the exact shortage and every route to it, building and trade side
+    /// by side, e.g. "Short 7,000 Regolith (have 0). Make: Refinery. Nearest surplus: Mars Outpost has 1,200 spare. Buy: Ceres
+    /// Depot sells 4,000 at 2.50 cr." or "… No source anywhere." Worked out once a game day per colony and good.
+    /// </summary>
+    public string Bottleneck { get; init; } = "";
+
     /// <summary>One of <see cref="IndustryLineKinds"/>. Empty when not buildable here.</summary>
     public string LineKind { get; init; } = "";
 
