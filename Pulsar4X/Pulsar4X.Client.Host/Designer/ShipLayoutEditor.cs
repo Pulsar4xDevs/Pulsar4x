@@ -533,7 +533,8 @@ namespace Pulsar4X.Client
                 ImGui.Checkbox("Bay zones##layout-bay-zones", ref _showBayZones);
                 DesignerUiHooks.Item("bay-zones");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Show the shuttle docking zones: the space outside each shuttlebay's doors its shuttles fly through.\n" +
+                    ImGui.SetTooltip("Show the shuttle docking zones: the space outside each shuttlebay's doors its shuttles fly through,\n" +
+                                     "and the side spots where shuttles dock at each cargo hold or fuel tank (two per ring of radial tanks).\n" +
                                      "Keep solar panels and other outer parts out of them; a part in one is outlined and listed under Check.");
             }
 
@@ -632,6 +633,8 @@ namespace Pulsar4X.Client
             _checkLines = ShipDesignLayout.Describe(_check, _names);
             _errorSlots = _check.Errors.Select(e => e.SlotId).ToHashSet(StringComparer.Ordinal);
             _bayZones = ShuttleClearance.Zones(Pulsar4X.Storage.CargoShuttles.BaysOf(design));
+            // Ship designer 1222b: the cargo holds' and fuel tanks' docking zones too (two side spots per hold or tank group).
+            _bayZones.AddRange(ShuttleClearance.DockZones(design));
             _bayBlocking = ShuttleClearance.Blocking(layout, _bayZones);
             _checkedLayout = design.Layout;
         }
@@ -929,7 +932,7 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
                 ImGui.TextWrapped("Warning: " + (_names.TryGetValue(slotId, out var name) ? name : slotId)
-                    + " is in a shuttlebay's docking zone, where its shuttles fly out and in. Move it fore, aft or clear of the doors.");
+                    + " is in a shuttle docking zone (a shuttlebay's doors, or where shuttles dock at a cargo hold or fuel tank). Move it fore, aft or clear of the zone.");
                 ImGui.PopStyleColor();
             }
             if (_checkLines.Count == 0)
@@ -1322,9 +1325,11 @@ namespace Pulsar4X.Client
                     var (za, zb) = t.ToScreen(RectM.FromMinMax(zone.MinX, zone.MinY, zone.MaxX, zone.MaxY));
                     draw.AddRectFilled(za, zb, zoneFill);
                     DashedRect(draw, za, zb, zoneEdge, 1.5f);
-                    var caption = ImGui.CalcTextSize("shuttles");
+                    // Ship designer 1222b: a hold's or tank's zone says what docks there.
+                    string label = zone.Source switch { ClearanceSource.Cargo => "cargo dock", ClearanceSource.Fuel => "fuel dock", _ => "shuttles" };
+                    var caption = ImGui.CalcTextSize(label);
                     if (caption.X + 6f < zb.X - za.X && caption.Y + 4f < zb.Y - za.Y)
-                        draw.AddText((za + zb) / 2 - caption / 2, zoneEdge, "shuttles");
+                        draw.AddText((za + zb) / 2 - caption / 2, zoneEdge, label);
                 }
                 uint blockEdge = ImGui.GetColorU32(new Vector4(1f, 0.6f, 0.15f, 1f));
                 foreach (var slotId in _bayBlocking)

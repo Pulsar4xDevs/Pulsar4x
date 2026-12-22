@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -66,6 +68,70 @@ public class ShuttleClearanceTests
         Assert.That(ShuttleClearance.Blocking(layout, zones), Is.EqualTo(new[] { "in-port", "in-starboard" }),
             "the bay itself stays inside its doors; a part fore of the doors or above the lanes is clear");
         Assert.That(ShuttleClearance.Blocking(layout, new ClearanceZone[0]), Is.Empty);
+    }
+
+    // Ship designer 1222b: docking zones on cargo holds and fuel tanks.
+    static ShipLayout HullOf(params SlotPlacement[] slots) => new()
+    {
+        StyleId = "test", SliceDepthM = 1, ArmorOutlineM = Polygon2.FromRect(new RectM(0, 0, 60, 10)), Slots = slots,
+    };
+
+    static SlotPlacement Part(string id, string design, double x, double y, double z = 0, double length = 6, double width = 4, double height = 4)
+        => new() { SlotId = id, ComponentDesignId = design, RectM = new RectM(x, y, length, width), ZM = z, HeightM = height };
+
+    [Test]
+    public void ACargoHold_GetsADockingZoneEachSide_OutsideTheArmour()
+    {
+        var layout = HullOf(Part("hold", "cargo", 10, 0), Part("bunk", "crew", -10, 0));
+        var zones = ShuttleClearance.DockZones(layout, new Dictionary<string, CoreCategory> { ["hold"] = CoreCategory.Cargo }, 8);
+        Assert.That(zones.Select(z => z.Side), Is.EqualTo(new[] { 1, -1 }), "port then starboard, like a shuttlebay's");
+        Assert.That(zones.All(z => z.Source == ClearanceSource.Cargo), Is.True);
+        var port = zones[0];
+        Assert.That((port.MinX, port.MaxX), Is.EqualTo((7.0, 13.0)), "as long as the hold");
+        Assert.That(port.MinY, Is.EqualTo(5).Within(1e-9), "from the armour");
+        Assert.That(port.MaxY, Is.EqualTo(5 + ShuttleClearance.ReachLengths * 8).Within(1e-9));
+        Assert.That(port.MaxZ - port.MinZ, Is.EqualTo(4 + 2 * 0.15 * 8).Within(1e-9), "the hold's height and the lanes");
+        Assert.That(zones[1].MaxY, Is.EqualTo(-5).Within(1e-9), "the mirror");
+        var blocker = Part("panel", "solar", 10, 8, 0, 2, 2, 1);
+        Assert.That(ShuttleClearance.Blocking(HullOf(Part("hold", "cargo", 10, 0), blocker), zones), Is.EqualTo(new[] { "panel" }),
+            "a panel alongside the hold is in its docking zone, the hold itself is not");
+    }
+
+    [Test]
+    public void ASingleFuelTank_GetsTwoSideZones_AndAShipWithoutBaysUsesTheDefaultShuttle()
+    {
+        var layout = HullOf(Part("tank", "fuel", -5, 0));
+        var zones = ShuttleClearance.DockZones(layout, new Dictionary<string, CoreCategory> { ["tank"] = CoreCategory.Fuel }, 0);
+        Assert.That(zones, Has.Count.EqualTo(2));
+        Assert.That(zones.All(z => z.Source == ClearanceSource.Fuel), Is.True);
+        Assert.That(zones[0].MaxY - zones[0].MinY, Is.EqualTo(ShuttleClearance.ReachLengths * ShuttleClearance.DefaultVisitorLengthM).Within(1e-9));
+    }
+
+    [TestCase(3)]
+    [TestCase(4)]
+    [TestCase(6)]
+    public void ARingOfRadialFuelTanks_IsCappedToTwoSideSpots(int count)
+    {
+        // A ring of tanks round the axis at one station, 6 m out, standing outside the 10 m hull.
+        var tanks = Enumerable.Range(0, count).Select(k =>
+        {
+            double a = Math.PI / 2 + 2 * Math.PI * k / count;
+            return Part("tank-" + k, "radial-tank", -12, 6 * Math.Cos(a), 6 * Math.Sin(a), 5, 3, 3);
+        }).ToArray();
+        var layout = HullOf(tanks.Append(Part("core", "reactor", 10, 0)).ToArray());
+        var docks = tanks.ToDictionary(t => t.SlotId, _ => CoreCategory.Fuel);
+        var zones = ShuttleClearance.DockZones(layout, docks, 8);
+        Assert.That(zones, Has.Count.EqualTo(2), "two spots from the side, not one per tank");
+        Assert.That(zones.Select(z => z.Side), Is.EqualTo(new[] { 1, -1 }));
+        double outer = tanks.Max(t => Math.Max(Math.Abs(t.RectM.MinY), Math.Abs(t.RectM.MaxY)));
+        Assert.That(zones[0].MinY, Is.EqualTo(outer).Within(1e-9), "from the ring's outer side");
+        Assert.That(zones[1].MaxY, Is.EqualTo(-outer).Within(1e-9));
+        Assert.That(ShuttleClearance.Blocking(layout, zones), Is.Empty, "the ring stays clear of its own spots");
+
+        // A second ring of the same tanks further aft is its own group, with its own two spots.
+        var second = tanks.Select(t => t with { SlotId = t.SlotId + "-b", RectM = t.RectM with { Centre = new Vec2(-25, t.RectM.Centre.Y) } }).ToArray();
+        var both = HullOf(tanks.Concat(second).ToArray());
+        Assert.That(ShuttleClearance.DockZones(both, tanks.Concat(second).ToDictionary(t => t.SlotId, _ => CoreCategory.Fuel), 8), Has.Count.EqualTo(4));
     }
 
     [Test]
