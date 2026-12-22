@@ -154,6 +154,38 @@ public class CargoShuttleTests
         Assert.That(mesh.Parts.Distinct(), Is.SubsetOf(new[] { CargoShuttle.Body, CargoShuttle.Trim, CargoShuttle.Window, CargoShuttle.Glow }));
     }
 
+    // Playtest 1223: the shuttles are their own small mesh drawn with the cached ship model (ShipModelRenderer.Build's with), not
+    // copied with the model into a new mesh each frame. Drawn together they are sorted as one mesh, so the picture is the same.
+    [Test]
+    public void ShuttlesDrawnBesideTheModel_GiveTheSameTrianglesAsOneMergedMesh()
+    {
+        var hull = new ModelMeshBuilder();
+        hull.Revolve(new double[] { -30, -10, 10, 30 }, new double[] { 2, 6, 6, 2 }, ShipMapModel.Hull);
+        hull.Cap(-30, 2, ShipMapModel.Hull);
+        var ship = hull.ToMesh();
+        var fleet = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddFleet(fleet, Bay, 0.5, 4, 1, (0, 60, 0), false), Is.EqualTo(4));
+        var shuttles = fleet.ToMesh();
+        var merged = new ModelMeshBuilder();
+        merged.Add(ship);
+        merged.Add(shuttles);
+        var one = merged.ToMesh();
+
+        foreach (double tilt in new[] { 0, 0.6, Math.PI * 55 / 180 })
+        {
+            var together = new ShipModelRenderer();
+            together.Build(one, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true);
+            var beside = new ShipModelRenderer();
+            beside.Build(ship, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true, with: shuttles);
+            var alone = new ShipModelRenderer();
+            alone.Build(ship, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true);
+
+            Assert.That(beside.TriangleCount, Is.GreaterThan(alone.TriangleCount), $"tilt {tilt}: the shuttles are drawn");
+            Assert.That(beside.TriangleCount, Is.EqualTo(together.TriangleCount), $"tilt {tilt}");
+            Assert.That(beside.Vertices.ToArray(), Is.EqualTo(together.Vertices.ToArray()), $"tilt {tilt}: the same triangles, sorted the same");
+        }
+    }
+
     [Test]
     public void Model_IsASmallClosedBlockyShuttle_NoseForward()
     {

@@ -314,8 +314,8 @@ namespace Pulsar4X.Client
                     ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
                     : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
                 var size = camera.ViewPortSize;
-                mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
-                    camera.TiltRad, size.X, size.Y));
+                var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
+                    _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
                 ShuttlesToPlane(camera);
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
@@ -324,7 +324,7 @@ namespace Pulsar4X.Client
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -435,23 +435,24 @@ namespace Pulsar4X.Client
             return plumed;
         }
 
-        // The model's mesh with the shuttles out now, or the mesh itself when none are out (or it moves no cargo): its own shuttles
-        // out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its docking points for the
-        // colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far end off screen (the
-        // planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
-        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
+        // The shuttles out now, in the ship's frame, as their own small mesh drawn with the cached model (ShipModelRenderer.Build's
+        // with; playtest 1223: the model is no longer copied into a new mesh each frame); null when none are out (or it moves no
+        // cargo): its own shuttles out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its
+        // docking points for the colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far
+        // end off screen (the planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
+        Api.Mesh3D? Shuttles(ShipMapModel model, CargoShuttle.ScreenFrame? screen)
         {
             _shuttlesOut = 0;
             _placed.Clear();
             if (_shuttles is not { } view || _shuttlePartner == null)
-                return mesh;
+                return null;
             var bays = model.ShuttleBays;
             bool lands = view.PartnerPositionId != view.PartnerId;
             bool own = bays.Count > 0 && view.OwnRateKgPerSec > 0;
             double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
             bool visitors = lands && partnerRate > 0;
             if (!own && !visitors)
-                return mesh;
+                return null;
             var now = _clock?.Invoke();
             double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
             var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
@@ -464,7 +465,6 @@ namespace Pulsar4X.Client
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
             var b = new ModelMeshBuilder();
-            b.Add(mesh);
             int added = 0;
             if (own)
             {
@@ -507,13 +507,19 @@ namespace Pulsar4X.Client
                     _placed.Add((-1, p));
             }
             _shuttlesOut = added;
-            return added > 0 ? b.ToMesh() : mesh;
+            return added > 0 ? b.ToMesh() : null;
         }
+
+        /// <summary>
+        /// Set by the map each frame: the camera follows one of this ship's shuttles (<see cref="TrafficFollowController.FollowsShuttlesOf"/>).
+        /// Their far ends are then not drawn in to the screen's edge, which moves with the followed shuttle (playtest 1223).
+        /// </summary>
+        internal bool ShuttlesFollowed { get; set; }
 
         // Shuttles drawn out this frame (for the sound).
         int _shuttlesOut;
 
-        // The shuttles WithShuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
+        // The shuttles Shuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
         readonly List<(int Group, CargoShuttle.PlacedShuttle Shuttle)> _placed = new();
         readonly List<CargoShuttle.PlacedShuttle> _placedScratch = new();
 

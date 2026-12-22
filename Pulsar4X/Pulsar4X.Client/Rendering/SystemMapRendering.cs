@@ -575,8 +575,13 @@ namespace Pulsar4X.Client.Rendering
             foreach (var (_, item) in _moveIcons)
                 item.OnFrameUpdate(matrix, _camera);
 
-            foreach (var (_, item) in _entityIcons)
+            foreach (var (id, item) in _entityIcons)
+            {
+                // Playtest 1223: a ship whose shuttle the camera follows does not draw its shuttles' far ends in to the screen's edge.
+                if (item is ShipIcon ship)
+                    ship.ShuttlesFollowed = _state.TrafficFollow.FollowsShuttlesOf(id);
                 item.OnFrameUpdate(matrix, _camera);
+            }
 
             foreach (var (_, item) in _bodyIcons)
                 item.OnFrameUpdate(matrix, _camera);

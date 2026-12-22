@@ -84,6 +84,18 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-14, `sensor-rework`. Fixed: `SensorTools.SetInstances` and `SensorAbilityDB.OnSetToEntity` (a jump to another system) queue a scan through `SensorScan.QueueScan` unless one is queued, and `SensorScan` re-queues only when none is. Missiles still do not scan (missile plan). `SensorScanKickOffTests`.
 
+### Camera follow of a Spaceport shuttle may chase its own far end
+
+2026-12-23, job playtest-batch-1223. Fixed: while the camera follows (or lingers at) one of a ship's shuttles (`TrafficFollowController.FollowsShuttlesOf`), the map sets `ShipIcon.ShuttlesFollowed` and that ship draws its shuttles with no `ScreenFrame`, so their far ends are not drawn in to the screen's edge. Other ships, and the ship when not followed, clamp as before. `TrafficFollowTests.FollowsShuttlesOf_*`, `AFollowedShipsVisitors_FlyToThePlanet_NotTheScreenEdge`. Not seen in the GUI.
+
+### A ship's shuttles copy its whole 3D model mesh every frame
+
+2026-12-23, job playtest-batch-1223. Fixed: `ShipIcon.Shuttles` builds only the shuttles' small mesh, and `ShipModelRenderer.Build(..., with:)` draws it with the cached model, sorting both meshes' triangles together as one, so the picture is unchanged. `CargoShuttleTests.ShuttlesDrawnBesideTheModel_GiveTheSameTrianglesAsOneMergedMesh`. Not measured in the GUI.
+
+### The "ship" tutorial step says the captain is ashore in starts where she has one
+
+2026-12-23, job playtest-batch-1223. Fixed: `TutorialStep.CaptainedBody`; the "ship" step posts it when the tutorial ship already has a captain (Warp Tech): the Colony Head says her captain is aboard and passes on the captain's word. Early Tech's Starship I keeps the "still ashore" text. `OfficerCommsTests.Tutorial_ShipStep_SaysTheCaptainIsAboard_InAStartWhereTheShipHasOne`.
+
 ## Open
 
 ### BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan fails at DevBranch 7ce53c16a
@@ -471,15 +483,3 @@ Seen 2026-12-22 (job logistics-sm-1222b); not checked against DevBranch, but the
 ### Luna Concord runs out of water after about 16 months
 
 2026-12-22, job early-tech-campaign-1222. Luna starts with 8,640,000 water and draws about 18,000 a day (people plus four farms), with no water deposit and about 12,500 m³ of general storage, so the stock is gone by about day 480 (seen in an Early Tech hands-off run: 97 days left on 2051-02-25, none by 2051-05). Survive then tries `TradePairCommand` for water and food and is refused "listing gone" every pass; Luna has no hauler in Early Tech. Warp Tech Luna has the same data and its freighter. Not checked whether that freighter keeps it supplied there. The fix belongs with "Off-Earth water industry" or a seller that keeps its listing. Also: Survive and Economy share the food guard, so Economy's "another farm" option never runs while food is short (`EconomyPlanner`).
-
-### Camera follow of a Spaceport shuttle may chase its own far end
-
-2026-12-22, job follow-shuttle-camera-1222. Not seen in the GUI, only expected from the code. When the camera follows a ship-scale shuttle (`TrafficFollowController`, "Follow Shuttle"), the shuttle's far end is pulled in to just off the screen's edge (`CargoShuttle.Target` / `AddVisitors` with a `ScreenFrame`). The camera moves with the shuttle, so the screen edge moves too, and the path can stretch while it is followed. A shuttle between two ships that are both on screen is not affected. If it looks wrong, a possible fix is to stop clamping to the screen for the followed ship while it is followed.
-
-### A ship's shuttles copy its whole 3D model mesh every frame
-
-2026-12-22, job playtest-fixes-1222. While a ship's own or visiting shuttles are drawn, `ShipIcon.WithShuttles` builds a new `ModelMeshBuilder`, adds the full (Fine, plumed) model mesh to it and calls `ToMesh()` every frame, so the mesh arrays are allocated anew each frame for each such ship. Seen reading the code while chasing the zoomed-in 9 FPS (the main cause was the per-call drawn time, fixed in `MapDisplayClock.BeginFrame`); not measured in the GUI. A possible fix is to draw the shuttles as their own small mesh beside the cached model instead of merging them into it.
-
-### The "ship" tutorial step says the captain is ashore in starts where she has one
-
-2026-12-22, job playtest-fixes-1222. `TutorialDirector` step "ship" says the ship's captain "is still ashore" and nobody aboard plans for her. That is true of Early Tech's Starship I only; in the Warp Tech Start the tutorial ship already has a captain (the captain, design and build steps are passed over there). Not changed.

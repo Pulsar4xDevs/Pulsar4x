@@ -761,10 +761,10 @@ public class EarlyTechStartTests
             "Earth HQ offers nobody leaving");
     }
 
-    // --- Prefab infrastructure: zero pressure at start, Luna after one research -------------
+    // --- Prefab infrastructure: zero pressure and Luna at start, 0 m/s² after one research ---
 
     [Test]
-    public void EarlyTech_PrefabInfrastructure_AllowsZeroPressure_WithEarthGravityFloor()
+    public void EarlyTech_PrefabInfrastructure_AllowsZeroPressure_WithLunaGravityFloor()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
@@ -780,9 +780,11 @@ public class EarlyTechStartTests
         var minPressure = designer.ComponentDesignProperties["Min Pressure"];
         var maxPressure = designer.ComponentDesignProperties["Max Pressure"];
         minGravity.SetMin();
+        maxGravity.SetMin();
         minPressure.SetMin();
 
-        Assert.That(minGravity.MinValue, Is.EqualTo(8.829).Within(1e-6), "level-0 gravity floor is 9.81 * 0.9");
+        Assert.That(minGravity.MinValue, Is.EqualTo(1.5).Within(1e-6), "level-0 gravity floor is 1.5 m/s², below Luna");
+        Assert.That(maxGravity.MinValue, Is.EqualTo(1.5).Within(1e-6), "the paired upper bound shares the floor");
         Assert.That(minPressure.MinValue, Is.EqualTo(0.0).Within(1e-6), "prefab pressure track opens at 0 atm from the start");
 
         minPressure.SetValueFromInput(0.0);
@@ -799,7 +801,40 @@ public class EarlyTechStartTests
     }
 
     [Test]
-    public void EarlyTech_OneLowGravityResearch_LetsPrefabInfrastructureColoniseLuna()
+    public void EarlyTech_PrefabInfrastructure_ColonisesLuna_WithNoLowGravityResearch()
+    {
+        var (game, faction) = StartGameLikeTheMenu(EarlyTech);
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var data = info.Data;
+        var techDb = faction.GetDataBlob<FactionTechDB>();
+
+        data.IncrementTechLevel("tech-life-sciences");
+        Assert.That(data.Techs["tech-infra-gravity-min-extension"].Level, Is.EqualTo(0));
+
+        var designer = new ComponentDesigner(data.ComponentTemplates["infrastructure"], data, techDb, "luna-prefab-l0");
+        var minGravity = designer.ComponentDesignProperties["Min Gravity"];
+        var maxGravity = designer.ComponentDesignProperties["Max Gravity"];
+        minGravity.SetValueFromInput(1.4);
+        Assert.That(minGravity.Value, Is.EqualTo(1.5).Within(1e-6), "a value under the level-0 floor is held at 1.5");
+        maxGravity.SetValueFromInput(1.8);
+        designer.ComponentDesignProperties["Min Pressure"].SetValueFromInput(0.0);
+        designer.ComponentDesignProperties["Max Pressure"].SetValueFromInput(0.2);
+
+        var design = designer.CreateDesign(faction);
+        var sol = game.Systems.Single(system => system.ID == "system-sol");
+        var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
+        double lunaGravity = luna.GetDataBlob<MassVolumeDB>().SurfaceGravity;
+        var gravity = design.GetAttribute<GravityToleranceAtb>();
+        Assert.That(gravity.SupportsBodyGravity(lunaGravity), Is.True, "Luna (1.625 m/s²) is in reach at level 0");
+        Assert.That(gravity.SupportsBodyGravity(0.3), Is.False, "microgravity still needs Low-Gravity Habitat Engineering");
+
+        var colony = ColonyFactory.CreateColony(faction, info.Species.First(), luna, 0);
+        colony.AddComponent(design);
+        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().GetPopulationSupportValue(luna), Is.GreaterThanOrEqualTo(200));
+    }
+
+    [Test]
+    public void EarlyTech_OneLowGravityResearch_OpensPrefabInfrastructureToZeroGravity()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
         var info = faction.GetDataBlob<FactionInfoDB>();
@@ -823,7 +858,7 @@ public class EarlyTechStartTests
         var minGravity = designer.ComponentDesignProperties["Min Gravity"];
         minGravity.SetMin();
         Assert.That(minGravity.MinValue, Is.EqualTo(0.0).Within(1e-6),
-            "Max(0, 9.81 * (1.0 - 0.1 - 1)) is exact 0 after one level");
+            "Max(0, 1.5 * (1 - 1)) is exact 0 after one level");
 
         minGravity.SetValueFromInput(1.4);
         designer.ComponentDesignProperties["Max Gravity"].SetValueFromInput(1.8);

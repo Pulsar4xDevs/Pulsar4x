@@ -136,6 +136,7 @@ public class TutorialEarlyTechTests
         Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator), "Starship I has no captain yet: the Colony Head brings her in");
         Assert.That(ship.SpeakerTitle, Does.Contain("Administrator"));
         Assert.That(ship.FocusEntityId, Is.EqualTo(StarshipI.Id), "the step is about Starship I, captain or not");
+        Assert.That(ship.Body, Does.Contain("her captain is still ashore"), "Starship I has nobody in the chair (playtest 1223: only then)");
     }
 
     Entity StarshipI => TutorialDirector.TutorialShip(_player)!;
