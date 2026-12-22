@@ -9,7 +9,7 @@ using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
-    public class FleetWindow : UniquePulsarGuiWindow<FleetWindow>
+    public partial class FleetWindow : UniquePulsarGuiWindow<FleetWindow>
     {
         // Styles.TableFlags carries SizingStretchProp; a table that wants another sizing policy masks it out first.
         const ImGuiTableFlags SizingPolicies = ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.SizingFixedSame
@@ -134,6 +134,7 @@ namespace Pulsar4X.Client
         private string? tutorialShipStep;
         // A ship row the list scrolls to once, when the tutorial selects that ship.
         private int? scrollToShipId;
+        private bool _selectSummaryTab;
 
         /// <summary>The id of the fleet this window is managing, or null when none is selected.</summary>
         public int? SelectedFleetId => selectedFleetId;
@@ -274,6 +275,19 @@ namespace Pulsar4X.Client
         {
             OrderShip(shipId);
             _selectOrdersTab = true;
+        }
+
+        /// <summary>Opens the window on the ship (or, with no ship, the fleet) with its Summary tab selected.</summary>
+        internal void ShowSummary(int? shipId, int? fleetId = null)
+        {
+            if (shipId is { } id)
+                OrderShip(id);
+            else
+            {
+                SelectFleet(fleetId);
+                SetActive(true);
+            }
+            _selectSummaryTab = true;
         }
 
         /// <summary>Opens the window on the ship with its Fire Control tab selected.</summary>
@@ -421,30 +435,50 @@ namespace Pulsar4X.Client
             selectedFleet = selectedFleetId is { } id ? FindFleet(galaxy.Fleets, id) : null;
 
             ImGui.SetNextWindowSize(new Vector2(1000, 600), ImGuiCond.FirstUseEver);
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
             using (var w = Window.Scope("Fleets and Ships", ref IsActive, _flags))
             {
+                ImGui.PopStyleColor();
                 if (w.Visible)
                 {
-                    // Side by side when there is room, else the fleet table on top of the selection's tabs.
+                    Kit.PushBody();
+                    ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 10));
+                    ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
+                    Header(galaxy);
+                    Headlines(galaxy);
+
+                    // Side by side when there is room, else the fleet list on top of the selection.
                     var avail = ImGui.GetContentRegionAvail();
                     bool sideBySide = avail.X >= SideBySideWidth;
-                    float listHeight = (FleetRowCount(galaxy) + 2) * ImGui.GetFrameHeightWithSpacing() + 24f;
+                    float listHeight = (FleetRowCount(galaxy) + 2) * ListRowHeight + 70f;
                     var listSize = sideBySide
-                        ? new Vector2(avail.X * 0.4f, avail.Y)
+                        ? new Vector2(MathF.Min(520f, avail.X * 0.34f), avail.Y)
                         : new Vector2(avail.X, Math.Clamp(listHeight, avail.Y * 0.2f, avail.Y * 0.4f));
-                    if (ImGui.BeginChild("FleetListPane", listSize))
+                    ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
+                    ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 10f);
+                    ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
+                    if (ImGui.BeginChild("FleetListPane", listSize, ImGuiChildFlags.AlwaysUseWindowPadding))
                         DisplayFleetList(galaxy);
                     ImGui.EndChild();
+                    ImGui.PopStyleVar(2);
+                    ImGui.PopStyleColor();
 
                     if (sideBySide)
-                        ImGui.SameLine();
+                        ImGui.SameLine(0, 10);
+                    Kit.PushInherited();
                     if (inspectShip != null)
                         DisplayInspectedShip(galaxy, inspectShip, inspectSystemId!);
                     else if(selectedFleet != null || orderShip != null)
                         DisplayTabs(galaxy);
+                    else
+                        Kit.Empty("fleet-none", Kit.Glyph.Rocket, "Choose a fleet or a ship",
+                            "Its orders, crew, power, sensors and log show here. Drag ships between fleets in the list.");
 
                     DisplayCaptainChooser(galaxy);
                     DisplayFlagOfficerChooser(galaxy);
+                    Kit.PopInherited();
+                    ImGui.PopStyleVar(2);
+                    Kit.PopFont();
                 }
             }
         }
@@ -453,8 +487,16 @@ namespace Pulsar4X.Client
         {
             if(selectedFleet == null && orderShip == null) return;
 
-            if(ImGui.BeginChild("FleetTabs"))
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            bool tabsOpen = ImGui.BeginChild("FleetTabs");
+            ImGui.PopStyleColor();
+            if(tabsOpen)
             {
+                SubjectHero(galaxy);
+                // The tabs' panes are kit panels.
+                ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
+                ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 10f);
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10));
                 // The result of the last submit for this unit (or its flagship / Flag Bridge holder): the gate's cause and fix.
                 if (orderShip != null)
                     submitNotice.Draw(orderShip.Id);
@@ -464,58 +506,14 @@ namespace Pulsar4X.Client
                     submitNotice.Draw(holderNoticeId);
                 ImGui.BeginTabBar("FleetTabBar", ImGuiTabBarFlags.None);
 
-                if(ImGui.BeginTabItem("Summary"))
+                bool summaryOpen = TabItem.Begin("Summary", _selectSummaryTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None);
+                _selectSummaryTab = false;
+                if (summaryOpen)
                 {
                     if (orderShip != null)
-                    {
-                        DisplayShipSummary(galaxy);
-                    }
+                        ShipSummary(galaxy);
                     else if (selectedFleet != null)
-                    {
-                        Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                        var firstChildSize = new Vector2(windowContentSize.X * 0.99f, windowContentSize.Y);
-                        if (ImGui.BeginChild("FleetSummary1", firstChildSize, ImGuiChildFlags.Borders))
-                        {
-                            if (ImGui.CollapsingHeader("Fleet Information", ImGuiTreeNodeFlags.DefaultOpen))
-                            {
-                                ImGui.Columns(2, "##fleet-information", true);
-                                DisplayHelpers.PrintRow("Name", selectedFleet.Name);
-                                DisplayHelpers.PrintRow("Flagship", selectedFleet.FlagshipName ?? "-");
-                                DisplayFleetCommanderRow();
-                                DisplayCommandRows(selectedFleet.Command);
-
-                                // Current system
-                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                                ImGui.Text("Current System");
-                                ImGui.PopStyleColor();
-                                ImGui.NextColumn();
-                                if (ImGui.SmallButton(selectedFleet.SystemName ?? "Unknown"))
-                                {
-                                    if(selectedFleet.SystemId != null)
-                                        _uiState.SetActiveSystem(selectedFleet.SystemId);
-                                }
-                                ImGui.NextColumn();
-                                ImGui.Separator();
-
-                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                                ImGui.Text("Orbiting");
-                                ImGui.PopStyleColor();
-                                ImGui.NextColumn();
-                                // The server already resolved this to the nearest faction-visible ancestor
-                                // (hidden entities like un-surveyed anomalies are skipped).
-                                if (ImGui.SmallButton(selectedFleet.OrbitingName ?? "Unknown"))
-                                {
-                                    if(selectedFleet.OrbitingEntityId is { } orbitingId && selectedFleet.SystemId != null)
-                                        _uiState.EntityClicked(orbitingId, selectedFleet.SystemId, MouseButtons.Primary);
-                                }
-                                ImGui.NextColumn();
-                                ImGui.Separator();
-                                DisplayHelpers.PrintRow("Ships", selectedFleet.Ships.Count.ToString());
-                                ImGui.Columns(1);
-                            }
-                        }
-                        ImGui.EndChild();
-                    }
+                        FleetSummary(galaxy);
                     ImGui.EndTabItem();
                 }
 
@@ -527,7 +525,7 @@ namespace Pulsar4X.Client
                     ordersLayout.Follow(orderShip?.Id ?? selectedFleet?.Id);
                     var size = ImGui.GetContentRegionAvail();
                     var columns = ordersLayout.Columns(size.X, ImGui.GetFrameHeight() * 1.6f, ImGui.GetStyle().ItemSpacing.X);
-                    if (ImGui.BeginChild("Orders-Queue", new Vector2(columns.Queue, size.Y), ImGuiChildFlags.Borders))
+                    if (ImGui.BeginChild("Orders-Queue", new Vector2(columns.Queue, size.Y), ImGuiChildFlags.AlwaysUseWindowPadding))
                     {
                         if (columns.Mode == OrdersDrawerMode.Collapsed)
                             DisplayOrdersDrawerStrip();
@@ -540,7 +538,7 @@ namespace Pulsar4X.Client
                     }
                     ImGui.EndChild();
                     ImGui.SameLine();
-                    if (ImGui.BeginChild("IssueOrders-List", new Vector2(columns.Choices, size.Y), ImGuiChildFlags.Borders))
+                    if (ImGui.BeginChild("IssueOrders-List", new Vector2(columns.Choices, size.Y), ImGuiChildFlags.AlwaysUseWindowPadding))
                         DisplayOrderChoices(galaxy);
                     ImGui.EndChild();
                     ImGui.SameLine();
@@ -626,6 +624,8 @@ namespace Pulsar4X.Client
                 }
 
                 ImGui.EndTabBar();
+                ImGui.PopStyleVar(2);
+                ImGui.PopStyleColor();
             }
             ImGui.EndChild();
         }
@@ -685,7 +685,7 @@ namespace Pulsar4X.Client
         {
             var size = ImGui.GetContentRegionAvail();
             var left = new Vector2(size.X * 0.35f, size.Y);
-            if (ImGui.BeginChild("ShipCrewSummary", left, ImGuiChildFlags.Borders))
+            if (ImGui.BeginChild("ShipCrewSummary", left, ImGuiChildFlags.AlwaysUseWindowPadding))
             {
                 if (shipView.Automated)
                 {
@@ -733,7 +733,7 @@ namespace Pulsar4X.Client
             }
             ImGui.EndChild();
             ImGui.SameLine();
-            if (ImGui.BeginChild("ShipCrewParts", new Vector2(0, size.Y), ImGuiChildFlags.Borders))
+            if (ImGui.BeginChild("ShipCrewParts", new Vector2(0, size.Y), ImGuiChildFlags.AlwaysUseWindowPadding))
             {
                 DisplayHelpers.Header("Crew by part");
                 if (shipView.CrewByComponent.Count == 0)
@@ -749,142 +749,6 @@ namespace Pulsar4X.Client
                 if (shipView.OfficerSlotsByComponent.Count == 0)
                     ImGui.TextDisabled(shipView.Automated ? "Automated: no officer slots." : "No officer slots.");
                 PowerBars.Rows("##slotsByPart", CrewBars.OfficerSlotsByComponentRows(shipView), 30f);
-            }
-            ImGui.EndChild();
-        }
-
-        private void DisplayShipSummary(IClientGalaxy galaxy)
-        {
-            if (orderShip == null) return;
-            var ship = orderShip;
-            string systemId = string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId;
-            string systemName = string.IsNullOrEmpty(systemId) ? "Unknown" : galaxy.GetSystem(systemId)?.Name ?? "Unknown";
-            var subject = SubjectEntity(galaxy);
-
-            // Three columns when there is room, else one above the other.
-            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            bool stacked = windowContentSize.X < 900f;
-            var firstChildSize = stacked ? new Vector2(0, windowContentSize.Y * 0.45f) : new Vector2(windowContentSize.X * 0.33f, windowContentSize.Y);
-            var secondChildSize = stacked ? new Vector2(0, windowContentSize.Y * 0.3f) : new Vector2(windowContentSize.X * 0.33f, windowContentSize.Y);
-            var thirdChildSize = stacked ? new Vector2(0, 0) : new Vector2(windowContentSize.X * 0.33f - (windowContentSize.X * 0.01f), windowContentSize.Y);
-
-            if (ImGui.BeginChild("ShipSummary1", firstChildSize, ImGuiChildFlags.Borders))
-            {
-                if (ImGui.CollapsingHeader("Ship", ImGuiTreeNodeFlags.DefaultOpen))
-                {
-                    ImGui.Columns(2, "##ship-summary", true);
-                    DisplayHelpers.PrintRow("Name", ship.Name);
-                    DisplayHelpers.PrintRow("Design", string.IsNullOrEmpty(ship.DesignName) ? "-" : ship.DesignName);
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.Text("Captain");
-                    ImGui.PopStyleColor();
-                    ImGui.NextColumn();
-                    DisplayCaptainButton(ship.Id, CaptainLabel(ship), CaptainTooltip(ship), ship);
-                    ImGui.NextColumn();
-                    ImGui.Separator();
-                    DisplayCommandRows(ship.Command);
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.Text("Current System");
-                    ImGui.PopStyleColor();
-                    ImGui.NextColumn();
-                    if (ImGui.SmallButton(systemName))
-                    {
-                        if (!string.IsNullOrEmpty(systemId))
-                            _uiState.SetActiveSystem(systemId);
-                    }
-                    ImGui.NextColumn();
-                    ImGui.Columns(1);
-                }
-
-                // One line here; the full crew view is the Crew tab.
-                CrewIndicator(subject?.GetView<ShipView>());
-
-                // Output is the net added to the batteries this step. The old power window's Load
-                // is max output divided by that net, so it is not a percentage and is not shown.
-                var shipPower = subject?.GetView<ShipPowerView>();
-                var energy = subject?.GetView<EnergyView>();
-                bool powerOpen = (energy != null || shipPower != null)
-                    && ImGui.CollapsingHeader("Power", ImGuiTreeNodeFlags.DefaultOpen);
-                // Owner-only: the projector sends ShipPowerView only to the ship's owner. The ring
-                // lives here and on the entity card; the Power tab shows the bars instead.
-                if (powerOpen && shipPower != null)
-                {
-                    const float ringRadius = 22f;
-                    const float ringThickness = 4f;
-                    var thrust = subject?.GetView<ThrustView>();
-                    if (thrust != null)
-                    {
-                        DeltaVRing.Draw("##shipSummaryDeltaV", thrust, Styles.DescriptiveColor, ringRadius, ringThickness);
-                        ImGui.SameLine(0, 12f);
-                    }
-                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor, ringRadius, ringThickness);
-                    ImGui.SameLine();
-                    ImGui.BeginGroup();
-                    ImGui.PushTextWrapPos(0f);
-                    // The short form keeps "Charging batteries" from wrapping in this narrow column; the long form is on hover.
-                    var (words, colour, stateTip) = ShipPowerDisplay.ShortState(shipPower);
-                    ImGui.PushStyleColor(ImGuiCol.Text, colour);
-                    ImGui.TextUnformatted(words);
-                    ImGui.PopStyleColor();
-                    if (ImGui.IsItemHovered())
-                    {
-                        ImGui.BeginTooltip();
-                        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
-                        ImGui.TextUnformatted(stateTip);
-                        ImGui.PopTextWrapPos();
-                        ImGui.EndTooltip();
-                    }
-                    ImGui.TextDisabled("Available");
-                    if (ImGui.IsItemHovered())
-                    {
-                        ImGui.BeginTooltip();
-                        ImGui.TextUnformatted("After grid loss: what reaches the loads, over all demand (life support included)");
-                        ImGui.EndTooltip();
-                    }
-                    ImGui.TextUnformatted($"{Stringify.Power(ShipPowerTotals.Served_kW(shipPower))} / {Stringify.Power(ShipPowerTotals.Demand_kW(shipPower))}");
-                    ImGui.PopTextWrapPos();
-                    ImGui.EndGroup();
-                }
-            }
-            ImGui.EndChild();
-
-            if (!stacked)
-                ImGui.SameLine();
-            if (ImGui.BeginChild("ShipSummary2", secondChildSize, ImGuiChildFlags.Borders))
-            {
-                if (ImGui.CollapsingHeader("Components", ImGuiTreeNodeFlags.DefaultOpen))
-                {
-                    var components = subject?.GetView<InstallationsView>();
-                    if (components == null || components.Installations.Count == 0)
-                        ImGui.Text("No components on this ship.");
-                    else
-                        components.Display(ship.Id, _uiState);
-                }
-            }
-            ImGui.EndChild();
-
-            if (!stacked)
-                ImGui.SameLine();
-            if (ImGui.BeginChild("ShipSummary3", thirdChildSize, ImGuiChildFlags.Borders))
-            {
-                if (subject?.GetView<CargoStorageView>() is { } cargo && cargo.Stores.Count > 0)
-                {
-                    if (!string.IsNullOrEmpty(ship.SystemId))
-                    {
-                        var size = ImGui.GetContentRegionAvail();
-                        ImGui.PushStyleColor(ImGuiCol.Button, Styles.Theme.Button.ToImVector4());
-                        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Styles.Theme.ButtonHovered.ToImVector4());
-                        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Styles.Theme.ButtonActive.ToImVector4());
-                        if (ImGui.Button("Initiate Transfer", new Vector2(size.X - 8, 18)))
-                        {
-                            var transfer = CreateTransferWindow.GetInstance();
-                            transfer.SetLeft(ship.Id, ship.SystemId);
-                            transfer.SetActive(true);
-                        }
-                        ImGui.PopStyleColor(3);
-                    }
-                    cargo.Display(ship.Id, _uiState);
-                }
             }
             ImGui.EndChild();
         }
@@ -1236,7 +1100,7 @@ namespace Pulsar4X.Client
 
         private void IssueOrdersDisplay(IClientGalaxy galaxy, Vector2 size)
         {
-            if(ImGui.BeginChild("IssueOrders", size, ImGuiChildFlags.Borders))
+            if(ImGui.BeginChild("IssueOrders", size, ImGuiChildFlags.AlwaysUseWindowPadding))
             {
                 int? commanded = orderShip?.Id ?? selectedFleet?.Id;
                 var systemId = SubjectSystemId();
@@ -1520,12 +1384,23 @@ namespace Pulsar4X.Client
             var portrait = ship != null ? PortraitIdentity.Commander(ship)
                 : fleet != null ? PortraitIdentity.Commander(fleet)
                 : default;
-            PortraitRenderer.For(_uiState).Draw(portrait, PortraitRenderer.SmallSize);
-            ImGui.SameLine();
+            bool empty = label is "None" or "-";
+            if (portrait.IsEmpty || empty)
+                Kit.Avatar("", Kit.Warning, 44, empty: true);
+            else
+                PortraitRenderer.For(_uiState).Draw(portrait, 44f);
+            ImGui.SameLine(0, 10);
+            ImGui.BeginGroup();
+            Kit.Small(fleet != null ? "Fleet commander" : "Captain", Kit.Faint);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 2);
             string? refusal = ship == null ? null : CrewRules.AssignCaptainRefusal(ship);
-            if (CrewBars.GatedSmallButton(label + "###captain-" + shipId, refusal, tooltip))
+            string text = empty ? "Seat a captain" : label;
+            if (Kit.Button(text + "###captain-" + shipId, empty ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person,
+                    height: 26, enabled: refusal == null, px: Kit.SmallPx + 1))
                 captainChooserShipId = shipId;
+            Kit.Tip(refusal ?? tooltip);
             TutorialHighlight.Item("captain-seat", shipId);
+            ImGui.EndGroup();
         }
 
         private void DisplayCaptainChooser(IClientGalaxy galaxy)
@@ -1648,25 +1523,7 @@ namespace Pulsar4X.Client
 
         private void DisplayCommandLine()
         {
-            if (orderShip != null)
-            {
-                ImGui.AlignTextToFramePadding();
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.Text("Captain");
-                ImGui.PopStyleColor();
-                ImGui.SameLine();
-                DisplayCaptainButton(orderShip.Id, CaptainLabel(orderShip), CaptainTooltip(orderShip), orderShip);
-            }
-            else
-            {
-                ImGui.AlignTextToFramePadding();
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.Text("Fleet commander");
-                ImGui.PopStyleColor();
-                ImGui.SameLine();
-                DisplayFleetCommanderValue();
-            }
-            ImGui.TextWrapped(SpanLine());
+            Kit.Small(SpanLine(), Kit.Muted);
             ImGui.Separator();
         }
 
@@ -4468,7 +4325,7 @@ namespace Pulsar4X.Client
                 if (ImGui.BeginTabItem("Summary"))
                 {
                     Vector2 size = ImGui.GetContentRegionAvail();
-                    if (ImGui.BeginChild("InspectShipSummary", size, ImGuiChildFlags.Borders))
+                    if (ImGui.BeginChild("InspectShipSummary", size, ImGuiChildFlags.AlwaysUseWindowPadding))
                     {
                         if (ImGui.CollapsingHeader("Ship", ImGuiTreeNodeFlags.DefaultOpen))
                         {
@@ -4562,16 +4419,28 @@ namespace Pulsar4X.Client
         private void DisplayFleetList(IClientGalaxy galaxy)
         {
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY
-                | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
-            if (ImGui.BeginTable("##fleet-table", 4, tableFlags, new Vector2(0, windowContentSize.Y - ImGui.GetFrameHeightWithSpacing())))
+            var tableFlags = ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoBordersInBody;
+            Kit.PushInherited();
+            ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(6, 8));
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            if (ImGui.BeginTable("##fleet-table", 4, tableFlags, new Vector2(0, windowContentSize.Y)))
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("Fleet / ship", ImGuiTableColumnFlags.NoHide, 0.36f);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.None, 0.22f);
-                ImGui.TableSetupColumn("Now", ImGuiTableColumnFlags.None, 0.32f);
-                ImGui.TableSetupColumn("Orders", ImGuiTableColumnFlags.None, 0.1f);
-                ImGui.TableHeadersRow();
+                ImGui.TableSetupColumn("Fleet / ship", ImGuiTableColumnFlags.NoHide, 0.40f);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.None, 0.20f);
+                ImGui.TableSetupColumn("Now", ImGuiTableColumnFlags.None, 0.30f);
+                ImGui.TableSetupColumn("Orders", ImGuiTableColumnFlags.None, 0.10f);
+                ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+                foreach (var (head, right) in new[] { ("FLEET / SHIP", false), ("WHERE", false), ("NOW", false), ("QUEUED", true) })
+                {
+                    ImGui.TableNextColumn();
+                    var p = ImGui.GetCursorScreenPos();
+                    float w = ImGui.GetContentRegionAvail().X;
+                    float tw = Kit.Measure(head, Kit.SmallPx).X;
+                    Kit.TextAt(new Vector2(right ? p.X + w - tw : p.X, p.Y), head, Kit.Faint, Kit.SmallPx);
+                    ImGui.Dummy(new Vector2(MathF.Max(1, w), 14));
+                    ImGui.GetWindowDrawList().AddLine(new Vector2(p.X - 6, p.Y + 22), new Vector2(p.X + w + 6, p.Y + 22), Kit.U32(Kit.Line));
+                }
 
                 // We need a drop target here so nested items can be un-nested to the root of the tree
                 DisplayEmptyDropTarget();
@@ -4605,15 +4474,9 @@ namespace Pulsar4X.Client
                 DisplayEmptyDropTarget();
                 ImGui.EndTable();
             }
-
-            if(inspectShip == null && ImGui.Button("Create New Fleet"))
-            {
-                if(_uiState.GameClient != null && !string.IsNullOrEmpty(_uiState.SelectedStarSystemId))
-                {
-                    // The fleet is created (and named) server-side; the FleetsChanged push adds it here.
-                    SubmitFleetCommand(new CreateFleetCommand(_uiState.GameClient.Session.FactionId, _uiState.SelectedStarSystemId));
-                }
-            }
+            ImGui.PopStyleColor();
+            ImGui.PopStyleVar();
+            Kit.PopInherited();
         }
 
         private void DisplayFleetItem(FleetSnapshot fleet)
@@ -4622,7 +4485,7 @@ namespace Pulsar4X.Client
             string name = fleet.Name;
             bool hasChildren = fleet.SubFleets.Count > 0 || fleet.Ships.Count > 0;
             // The arrow, or a double-click, opens the fleet. A single click on the name only selects it.
-            var flags = ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick;
+            var flags = ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.SpanAllColumns;
             if(!hasChildren)
                 flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
 
@@ -4678,12 +4541,12 @@ namespace Pulsar4X.Client
         private void DisplayFleetShip(FleetSnapshot fleet, ShipSnapshot ship)
         {
             ImGui.PushID("ship-" + ship.Id);
-            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.SpanAllColumns;
             bool checkedForDrag = selectedFleetId == fleet.Id && selectedShips.TryGetValue(ship.Id, out var selected) && selected;
             if(checkedForDrag || orderShipId == ship.Id)
                 flags |= ImGuiTreeNodeFlags.Selected;
 
-            string name = ship.Id == fleet.FlagshipId ? "(F) " + ship.Name : ship.Name;
+            string name = ship.Id == fleet.FlagshipId ? ship.Name + " (flagship)" : ship.Name;
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.TreeNodeEx($"{name}###fleet-ship-{ship.Id}", flags);
@@ -4716,14 +4579,15 @@ namespace Pulsar4X.Client
             {
                 int aboard = live?.CrewAboard ?? ship.CrewAboard;
                 int required = live?.CrewRequired ?? ship.CrewRequired;
-                ImGui.SameLine();
-                CrewBars.Badge("crew", CrewBars.ShortColour,
-                    "Under-crewed: " + aboard.ToString("N0") + " of " + required.ToString("N0") + " crew aboard.");
+                ImGui.SameLine(0, 6);
+                Kit.Pill("crew", Kit.Warning);
+                Kit.Tip("Under-crewed: " + aboard.ToString("N0") + " of " + required.ToString("N0") + " crew aboard.");
             }
             if (live?.NoCaptain ?? ship.NoCaptain)
             {
-                ImGui.SameLine();
-                CrewBars.Badge("captain", CrewBars.ShortColour, "No captain.");
+                ImGui.SameLine(0, 6);
+                Kit.Pill("no captain", Kit.Warning);
+                Kit.Tip("No captain: it takes plotted moves only.");
             }
             RowInfo(ShipWhere(ship), ship.Goal, ship.Orders);
             ImGui.PopID();
@@ -4733,18 +4597,27 @@ namespace Pulsar4X.Client
         private static void RowInfo(string where, GoalSnapshot? goal, IReadOnlyList<OrderSnapshot> orders)
         {
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(where);
+            Kit.TextFit(ImGui.GetCursorScreenPos(), where, ImGui.GetContentRegionAvail().X, Kit.Muted, Kit.SmallPx + 1);
+            ImGui.Dummy(new Vector2(1, ImGui.GetTextLineHeight()));
             ImGui.TableNextColumn();
+            // A goal with no name is no goal: fall back to the first queued order.
+            if (!HasGoal(goal))
+                goal = null;
             string now = goal != null ? goal.Name : orders.FirstOrDefault(o => !o.IsFinished)?.Name ?? "";
-            if (now.Length == 0)
-                ImGui.TextDisabled("idle");
-            else
-                ImGui.TextUnformatted(now);
+            var colour = goal?.Status is "Failing" ? Kit.Danger : goal?.Status is "Holding" ? Kit.Warning : Kit.Text;
+            Kit.TextFit(ImGui.GetCursorScreenPos(), now.Length == 0 ? "idle" : now, ImGui.GetContentRegionAvail().X,
+                now.Length == 0 ? Kit.Faint : colour, Kit.SmallPx + 1);
+            ImGui.Dummy(new Vector2(MathF.Max(1, ImGui.GetContentRegionAvail().X), ImGui.GetTextLineHeight()));
             if (goal != null && ImGui.IsItemHovered())
                 ImGui.SetTooltip(goal.Message.Length > 0 ? $"{goal.Status}: {goal.Message}" : goal.Status);
             ImGui.TableNextColumn();
-            if (orders.Count > 0)
-                ImGui.TextUnformatted(orders.Count.ToString());
+            int queued = orders.Count(o => !o.IsFinished);
+            if (queued > 0)
+            {
+                string text = queued.ToString();
+                float w = ImGui.GetContentRegionAvail().X;
+                Kit.TextAt(ImGui.GetCursorScreenPos() + new Vector2(w - Kit.Measure(text, Kit.SmallPx + 1).X, 0), text, Kit.Muted, Kit.SmallPx + 1);
+            }
         }
 
         /// <summary>The body the ship is at, from its live entity; its system's name when it is between bodies.</summary>
@@ -4795,7 +4668,7 @@ namespace Pulsar4X.Client
             if(!selectedUnattachedShips.ContainsKey(ship.Id))
                 selectedUnattachedShips[ship.Id] = false;
 
-            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.SpanAllColumns;
             if(selectedUnattachedShips[ship.Id] || orderShipId == ship.Id)
                 flags |= ImGuiTreeNodeFlags.Selected;
 
@@ -5154,7 +5027,7 @@ namespace Pulsar4X.Client
                 var size = ImGui.GetContentRegionAvail();
                 var firstChildSize = new Vector2(size.X * 0.33f, size.Y);
                 var secondChildSize = new Vector2(size.X * 0.67f - (size.X * 0.01f), size.Y);
-                if(ImGui.BeginChild("StandingOrders-List", firstChildSize, ImGuiChildFlags.Borders))
+                if(ImGui.BeginChild("StandingOrders-List", firstChildSize, ImGuiChildFlags.AlwaysUseWindowPadding))
                 {
                     var sizeAvailable = ImGui.GetContentRegionAvail();
                     DisplayHelpers.Header("Order List");
@@ -5244,7 +5117,7 @@ namespace Pulsar4X.Client
                 }
                 ImGui.EndChild();
                 ImGui.SameLine();
-                if(ImGui.BeginChild("StandingOrders-edit", secondChildSize, ImGuiChildFlags.Borders)
+                if(ImGui.BeginChild("StandingOrders-edit", secondChildSize, ImGuiChildFlags.AlwaysUseWindowPadding)
                     && selectedOrderIndex >= 0 && selectedOrderIndex < orders.Count)
                 {
                     var selectedOrder = orders[selectedOrderIndex];

@@ -218,9 +218,22 @@ namespace Pulsar4X.Client
                 Shot("09-fleets-orders-wide");
                 yield return 3;
                 DockLayout.Wide = false;
-                FleetWindow.GetInstance().OrderShip(ownShip.Id);
+                FleetWindow.GetInstance().ShowSummary(ownShip.Id);
                 yield return 30;
                 Shot("10-fleets-summary");
+                yield return 3;
+                FleetWindow.GetInstance().ShowSummary(null, galaxy!.Fleets[0].Id);
+                yield return 30;
+                Shot("10b-fleet-summary");
+                yield return 3;
+                FleetWindow.GetInstance().ShowSummary(ownShip.Id);
+                yield return 5;
+                FleetWindow.GetInstance().OpenQuickMoveTo();
+                yield return 20;
+                Shot("10c-fleet-move-to");
+                yield return 3;
+                ImGuiNET.ImGui.CloseCurrentPopup();
+                FleetWindow.GetInstance().ShowOrders(ownShip.Id);
                 yield return 3;
 
                 var shipSystem = galaxy!.KnownSystems.FirstOrDefault(k => galaxy.GetSystem(k.SystemId)?.GetEntity(ownShip.Id) != null)?.SystemId;

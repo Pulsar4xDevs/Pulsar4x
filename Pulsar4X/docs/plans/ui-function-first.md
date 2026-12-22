@@ -134,6 +134,7 @@ Each lists: what moves into it, its table, its grouping, inline actions, and wha
 - Movement UIs merged to two: **Move to** (the trip planner, porkchop included, replacing Warp Order and Nav's Hohmann, Transfer Windows and Interplanetary modes) and **Manual burn** (one prograde/radial editor: the map node plus its numeric panel, replacing Change Orbit and Nav's Manual Thrust). Map gestures stay: click the selected ship's orbit line for a node, with a visible hint.
 - Bootstrap and Standing orders get table editors: crates as rows with an inline quantity, rules as rows with condition and action pickers.
 - Wide mode: every ship in one table.
+- First pass on the kit 2026-12-21 (frame, list, selection card, Summary): see `docs/design/ui-fleet-window.md`.
 
 ### 4.9 Research
 - Holds: Research window.

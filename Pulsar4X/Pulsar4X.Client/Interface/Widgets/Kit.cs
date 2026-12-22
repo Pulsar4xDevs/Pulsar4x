@@ -44,6 +44,45 @@ public static class Kit
     public static void PushBody() => ImGui.PushFont(Styles.MediumFont, BodyPx);
     public static void PopFont() => ImGui.PopFont();
 
+    /// <summary>
+    /// Styles for a display not yet rebuilt on the kit, drawn inside a kit panel: sunken fields, quiet buttons, accent
+    /// selection, kit tabs and tables. Pop with <see cref="PopInherited"/>.
+    /// </summary>
+    public static void PushInherited()
+    {
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, Sunken);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, SurfaceHover);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgActive, Line);
+        ImGui.PushStyleColor(ImGuiCol.Button, SurfaceHover);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Line);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Alpha(Accent, 0.35f));
+        ImGui.PushStyleColor(ImGuiCol.Header, Alpha(Accent, 0.16f));
+        ImGui.PushStyleColor(ImGuiCol.HeaderHovered, SurfaceHover);
+        ImGui.PushStyleColor(ImGuiCol.HeaderActive, Alpha(Accent, 0.26f));
+        ImGui.PushStyleColor(ImGuiCol.Separator, Line);
+        ImGui.PushStyleColor(ImGuiCol.Tab, Surface);
+        ImGui.PushStyleColor(ImGuiCol.TabHovered, SurfaceHover);
+        ImGui.PushStyleColor(ImGuiCol.TabSelected, Alpha(Accent, 0.20f));
+        ImGui.PushStyleColor(ImGuiCol.TabSelectedOverline, Accent);
+        ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, Sunken);
+        ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, Alpha(Sunken, 0.5f));
+        ImGui.PushStyleColor(ImGuiCol.TableBorderLight, Line);
+        ImGui.PushStyleColor(ImGuiCol.TableBorderStrong, Line);
+        ImGui.PushStyleColor(ImGuiCol.CheckMark, Accent);
+        ImGui.PushStyleColor(ImGuiCol.SliderGrab, Accent);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 4));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 6f);
+        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, 6f);
+        ImGui.PushStyleVar(ImGuiStyleVar.TabRounding, 6f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6));
+    }
+
+    public static void PopInherited()
+    {
+        ImGui.PopStyleVar(5);
+        ImGui.PopStyleColor(20);
+    }
+
     public static Vector2 Measure(string text, float px)
     {
         ImGui.PushFont(Styles.MediumFont, px);
