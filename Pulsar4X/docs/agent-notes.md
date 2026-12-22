@@ -18,6 +18,22 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Unseeded Guid in CommsBriefings fails the determinism scan (fixed)
+
+2026-12-23, job doom-alert-luna-economy-1223. The preview's dedupe key is now `preview:<the faction's next comms message id>` (`FactionCommsDB.NextId`): unique on the faction, saved with it, and seeded. `Engine_HasNoUnseededRandomnessOutsideTheKnownSites` no longer lists CommsBriefings; it still fails on four other sites (see the open note "The determinism scan flags four seeded Random sites").
+
+### Faction AI's days of water count the people only, not the farms' water (fixed)
+
+2026-12-23, job doom-alert-luna-economy-1223. `ColonyNeeds.WaterUsePerDay` is the people's water plus `FarmWaterPerDay` (the farms' full rate while the food stock is below its cap, else the larger of the room left and a day's food, as `FarmDays` grows it). `FactionSituation.WaterDays` and `ColonyNeeds.DaysOfStock` use it, so the colony view's water days (`WaterDaysOfStock`) now agree with the real runway; its per-day column (`WaterPerDay`, people only) is unchanged. Luna's start: 480 days, not 720. `LunaConcordSurvivalTests.TheDaysOfWater_CountTheFarmsDraw_AsWellAsThePeoples`.
+
+### Luna Concord and Ceres Depot go broke on the NPC economy (fixed for Early Tech Luna)
+
+2026-12-23, job doom-alert-luna-economy-1223. Still true on this branch before the fix (hands-off Early Tech: broke in March 2051). Luna Concord's Early Tech colony data now sets `TaxPerPersonPerMonth` 16 (a life-support levy; the game's `BlocTaxPerPersonPerMonth` 2 stays for everyone else, `FactionInfoDB.TaxPerPersonPerMonth`, `FactionSpending.TaxPerPersonPerMonth`). 12,000 residents pay about 192k a month against about 178k of staff and crew wages, so funds rise slowly (2.0M to 2.33M over two years) and its lab mostly idles on the runway guard. With money, Luna's Expand goal now settles an empty colony on Earth (2051-02). Not done: Warp Tech Luna and Ceres Depot (Warp Tech only) have the same wage gap; the same field in `scenarios/warp-tech-start/colonies.json` would cover them once checked with a Warp Tech run (Ceres has 800 people, so a levy alone would need about 20 cr a head). `LunaConcordSurvivalTests.HandsOff_TwoYears_LunaStaysSolvent_AndKeepsItsWater`.
+
+### Luna Concord runs out of water after about 16 months (fixed for Early Tech Luna)
+
+2026-12-23, job doom-alert-luna-economy-1223. Still true before the fix (hands-off Early Tech: dry in May 2051, starving from June). Luna Concord's Early Tech colony data now sets `IceWaterPerDay` 20,000 (its own polar ice workings, about one 1 km² Ice Mine; `ColonyNeedsDB.IceWaterPerDay`, `ColonyNeeds.IceWaterDays`): that much water a day into stock, up to 180 days of all its water use. The stock falls from 8.64M to about 3.2M (179 days) by late 2050 and holds there; food holds at 994k; the population holds at 11,999 for two years. This is colony data for one established colony, not free water for new ones, so "Off-Earth water industry is a later step" stays open. Warp Tech Luna (with its freighter) is not changed or checked.
+
 ### Haul and Refuel command tests fail "No working warp drive" (fixed)
 
 2026-12-23, job tests-luna-check-1223. Stale test ships, not an engine fault. Their `WarpAbilityDB` had no `EnergyGenAbilityDB`, so `WarpMoveAction.Execute` fails "No working warp drive" at once. Since c07cd5ed5 (the agent runs a wake that came mid-plan right away) that failure reaches the goal inside the command, so the command is refused. The fixtures in `FreighterPlannerTests`, `InterSystemRouteTests`, `MoveGoodsTests` and `OfficersAndSpanTests` now call `AutonomousTradeTests.GiveWarpPower`, as c07cd5ed5 did for its own tests. `OwnedPair_LoadsTheHold_AndLeavesTheLedgerAlone` now expects the warp to the buyer's body, not the finished buy, in the queue.
@@ -460,19 +476,9 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 
 2026-12-20, job passengers-migration-goal. Colonists now move only through the migration ledger (`ColonyMigrationDB`, `MigrationBook.Refresh`) and the Passengers / Fleet Passengers goals; no market listing with `Relocation = true` is posted any more, and Trade, Haul and the fleet trade pairs skip `SpeciesCargo`. The flag and its checks (market tables, `RunMarketPlan`, listing filters) are left in place and are dead. Removing them is a cleanup across the market code, left for a separate job.
 
-### Unseeded Guid in CommsBriefings fails the determinism scan
-
-2026-12-20, job luna-migration-moon-temp-fix. `Comms/CommsBriefings.cs:129` builds `preview:{Guid.NewGuid():N}`, and `Engine_HasNoUnseededRandomnessOutsideTheKnownSites` fails on it (it came in with 8333ce9bb, the doom alert). Either seed the id or add the site to the test's known list.
-
 ### Earth's blocs swap their overcrowded people with each other
 
 2026-12-20, job luna-migration-moon-temp-fix. In lunaAttemptPax.sav, after a migration refresh, Euro Consortium shows 117,177 pushed people waiting for Sino-Pacific Coalition, and Sino-Pacific and Americas Compact show 122,178 each waiting for Euro Consortium. All three are on Earth and over their own species' support (room 0), but each has 500,000 room for the other blocs' species, because `MigrationPlanner.Support` divides support by the sharing species, and an absent species counts as one more sharer. People on the same body trade places, and no ship can carry them that far. A same-body destination, or support counted across a body's colonies, probably needs a rule. That is a design choice, so it is left alone.
-
-### Luna Concord and Ceres Depot go broke on the NPC economy
-
-2026-12-19, job ai-faction-goals-1219. With `NpcEconomy` on (AI faction goals Q5), the two colonies' staff wages cost far more than their tax brings in: Luna has about 1,320 Essential staff (power, infrastructure, life support) at `StaffWagePerDay` 2, about 79k a month, against about 24k tax (`BlocTaxPerPersonPerMonth` 2 on 12k people), plus the freighter crew at 100 a day each. The brain stops the labs, lets lab staff go (`SetStaffTargetCommand`) and runs the freighter, but once funds go negative `BlocDemand.Affordable` posts no bids, so freight runs fail "listing gone" and both colonies starve (`FactionAiYearTests` prints the numbers). Stabilising them needs a balance choice: wages, tax, an export trade, or a subsidy. Ask Jon or Tweaker; do not change the numbers unasked.
-
-2026-12-23, job tests-luna-check-1223, lunaAttempt3.sav (Early Tech, 2051-01-11, `NpcEconomy` on): funds 162,146 cr, from 2,000,000 at the start. Each month costs about 167k in staff wages (2,693 to 2,773 staff x 2 a day) and 9.3k in crew wages (3 crew), against 23,958 tax (11,979 people x 2): about -152k a month, so the money is gone by March 2051. Survive let the 80 lab staff go on 2050-11-11. Water is 921k under its Min of 2,880,000, but no water bid is posted: `BlocDemand.Affordable` (funds less `ReserveFor`, months of running costs) is 0. 5,979 people wait to migrate to Sino-Pacific (see "Earth's blocs swap their overcrowded people").
 
 ### Two warp-tech component designs are both named "Crew Bunk"
 
@@ -487,16 +493,6 @@ Fixed 2026-12-22 (job orbits-1222b). Cause: the state velocity was turned by LoA
 
 Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(KeplerElements, DateTime)` returns a flat velocity: for an orbit with inclination π (clockwise, as every Earth-to-Luna arrival is) its Y is mirrored (state (0.6r, 0.8r) moving (1541, -1156) m/s comes back as (1541, +1156)), and an inclined orbit loses its out-of-plane part. Position is right. The game now reads 3D state through `NewtonSimpleProcessor.StateVectors3D` for the burn heading and the mid-burn blend, but other callers still use the flat one: `NewtonSimpleProcessor.NewtonMove` (fuel for a burn, `FuelTotal`), `SoiTransferMath.ProcessorDv`/`At`, `SoiTransferAction.DvBetween` (the departure and capture log lines), `MoveMath`/snapshot code. The fuel charge and the planners agree with each other (both flat), so a coplanar burn costs the right Δv; a plane change is under-charged. The fix belongs in the OrbitalMath repo (`GetStateVectors` velocity), then `tools/update-orbitalmath.sh`; after it, the flat/3D split above can go.
 
-### Luna Concord runs out of water after about 16 months
-
-2026-12-22, job early-tech-campaign-1222. Luna starts with 8,640,000 water and draws about 18,000 a day (people plus four farms), with no water deposit and about 12,500 m³ of general storage, so the stock is gone by about day 480 (seen in an Early Tech hands-off run: 97 days left on 2051-02-25, none by 2051-05). Survive then tries `TradePairCommand` for water and food and is refused "listing gone" every pass; Luna has no hauler in Early Tech. Warp Tech Luna has the same data and its freighter. Not checked whether that freighter keeps it supplied there. The fix belongs with "Off-Earth water industry" or a seller that keeps its listing. Also: Survive and Economy share the food guard, so Economy's "another farm" option never runs while food is short (`EconomyPlanner`).
-
-2026-12-23, job tests-luna-check-1223, lunaAttempt3.sav (Early Tech, 2051-01-11; started at 001159265, after the four-farms start): water 1,958,726, down from 7,322,048 on 2050-03-19 in lunaAttempt2.sav, so about 17,986 a day (11,979 people at 1.0, plus about 6,000 into the four farms). That leaves about 109 days. Food holds at 994,010 because the farms replace what is eaten (5,990 a day), but they stop when the water does. Survive has not reacted yet; see the note on the water days counting people only. Luna has no hauler (the Concord Prospector has only a fuel tank and waits at Luna by design), so Survive will hit "no freighter" when it does react. Its water row cannot bid while it is broke (see the next note).
-
-### Faction AI's days of water count the people only, not the farms' water
-
-2026-12-23, job tests-luna-check-1223. `FactionSituation` takes `ColonyNeeds.WaterPerDay` (people x 1.0) for `WaterDays`, and the colony view's `ColonyNeeds.DaysOfStock` does the same. The farms' water input (about 6,000 a day for Luna's four) is left out. In lunaAttempt3.sav Survive sees 1,958,726 / 11,979 = 163 days, above its 120-day guard, while the stock lasts about 109 days. So Survive would react about 40 days late, and the UI shows a third more water than there is. Counting the farms' draw changes when the AI and the UI warn, so it waits for a decision. For Luna in Early Tech it would only bring "no freighter" sooner.
-
 ### BoxWidths: a hull a little taller round a cargo hold comes out 10% wider
 
 2026-12-23, job tests-luna-check-1223. `ShipSceneBuilder.BoxWidths` skips the top-corner widening when the hold box's top does not fit under the hull (`top <= 1e-3`) and lowers the roof instead. Once it just fits, the widening goes straight to its cap (`BoxTopWiden`, x1.1). The stock Freighter crossed that line with 031b2d297: 0.24 m deeper, 0.92 m wider (9.56 to 10.48 m half-width). If the jump shows on the model, the widening could rise smoothly from 0 at the threshold. That would change hull shapes, so it is left alone.
@@ -508,3 +504,11 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 ### Thirteen power and early-tech tests already fail at DevBranch 43fd91e9e
 
 2026-12-23, job solar-day-night-1223. These tests fail the same way on a clean checkout of 43fd91e9e, without the solar change: `ScenarioBatteryTests.EveryScenarioColony_StartsFullyPowered_WithAFuelRunway` and `EveryScenarioColony_StartsWithAFullBank_OfTwoToSixHours` (Early Tech has 5 factions, expected 4), `EarlyTechStartTests.NewGameWithEarlyMod_*` (4 tests, 5 factions or "more than one element"), `NewtonianOnlyShip_IsOfferedNoWarpMove_AndCanHohmannWithinTheWell`, `StartingShip_IsStarshipLike_AndHasTheDeltaVForEarthToMars`, `ColonyPowerTests.LifeSupport_HostilityIsCappedAtMaxColonyCost` (Luna's raw colony cost is 2, expected above 3), and `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin` (already noted above). The 5th Early Tech faction looks like a scenario data change that the tests have not caught up with. Not looked into further.
+
+### The determinism scan flags four seeded Random sites
+
+2026-12-23, job doom-alert-luna-economy-1223. With the CommsBriefings Guid gone, `DeterministicGenerationTests.Engine_HasNoUnseededRandomnessOutsideTheKnownSites` still fails on `Colonies/ColonySites.cs:134`, `Factions/Ai/FactionAi.cs:135` and `Factions/Ai/PirateSpawner.cs:42` (all `new Random(<seed from MasterSeed or ids>)`, so seeded, but the scan matches `new Random(`) and `Damage/DamageEngineAutoTuner.cs:136` (`DateTime.UtcNow` as a measured time stamp). They need adding to the test's known list with a reason, or switching to the game's seeded generator.
+
+### Two more focused tests are stale against the Early Tech and company data
+
+2026-12-23, job doom-alert-luna-economy-1223. Besides the ones in "Thirteen power and early-tech tests", `MultiFactionEarthPhase7aTests.Luna_HasFarmsAndAHundredEightyDaysOfGapStock` expects 2 farms at 2 t a day (Luna has four since early-tech-campaign-1222, 8,000) and `NpcLabsIndustryTests.ACharter_StartsWithASmallConstructionSite_ALab_AndTheFacilityItsOutputNeeds("food", ...)` finds two lab entities where it expects one. Neither touches this job's code. Not looked into further.

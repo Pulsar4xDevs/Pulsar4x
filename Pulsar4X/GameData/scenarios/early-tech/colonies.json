@@ -1016,6 +1016,8 @@
       "Stance": "Friendly",
       "StartingFunds": 2000000,
       "NpcEconomy": true,
+      "TaxPerPersonPerMonth": 16,
+      "IceWaterPerDay": 20000,
       "AiProfile": "NimbleExpansion",
       "Market": [
         {
