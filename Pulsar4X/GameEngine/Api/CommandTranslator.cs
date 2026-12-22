@@ -3094,7 +3094,7 @@ namespace Pulsar4X.Engine.Api
                         return CommandResult.Reject($"Layout pin names slot {pin?.SlotId} that the design does not have.");
                     if (!Pulsar4X.Ships.Layout.LayoutRules.IsValidRotation(pin.RotationDeg))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has rotation {pin.RotationDeg}; it must be 0, 90, 180 or 270.");
-                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY))
+                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY) || pin.ZM is double z && !double.IsFinite(z))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} is not at a finite point.");
                     if (!double.IsFinite(pin.TiltDeg) || Math.Abs(pin.TiltDeg) > 45 + 1e-9)
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has tilt {pin.TiltDeg}; it must be within -45 and 45.");
@@ -3215,9 +3215,9 @@ namespace Pulsar4X.Engine.Api
                     foreach (var pin in save.LayoutPins)
                     {
                         if (pin.Held)
-                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                         else
-                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                     }
                     // Lays it out again round the pins, and the supports (and so the mass) follow the new layout.
                     design.Recalculate(factionInfo);

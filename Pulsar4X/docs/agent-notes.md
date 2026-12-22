@@ -438,3 +438,7 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### Luna Concord and Ceres Depot go broke on the NPC economy
 
 2026-12-19, job ai-faction-goals-1219. With `NpcEconomy` on (AI faction goals Q5), the two colonies' staff wages cost far more than their tax brings in: Luna has about 1,320 Essential staff (power, infrastructure, life support) at `StaffWagePerDay` 2, about 79k a month, against about 24k tax (`BlocTaxPerPersonPerMonth` 2 on 12k people), plus the freighter crew at 100 a day each. The brain stops the labs, lets lab staff go (`SetStaffTargetCommand`) and runs the freighter, but once funds go negative `BlocDemand.Affordable` posts no bids, so freight runs fail "listing gone" and both colonies starve (`FactionAiYearTests` prints the numbers). Stabilising them needs a balance choice: wages, tax, an export trade, or a subsidy. Ask Jon or Tweaker; do not change the numbers unasked.
+
+### Two warp-tech component designs are both named "Crew Bunk"
+
+2026-12-22, job ship-designer-1222 (ADA-340). `GameData/scenarios/warp-tech-start/designs/componentDesigns.json` names both `default-design-crew-quarters-1` (1 berth) and `default-design-crew-quarters-7` (7 berths) "Crew Bunk". The Starship has one of each, so its Current Design list shows two "Crew Bunk" rows that look like duplicates. The designer no longer leaves 0-count rows (the other half of the report). Renaming the 7-berth one (for example "Crew Bunk 7") is a data change outside basemod; ask Jon first.

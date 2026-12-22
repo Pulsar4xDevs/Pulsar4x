@@ -331,6 +331,10 @@ namespace Pulsar4X.Client
         // The structural supports (ShipSupports), drawn over the parts; recomputed with the check, or when the support material changes.
         List<SupportStrut> _supports = new();
         string? _supportsMaterial;
+        // ADA-341: the shuttle docking zones outside each shuttlebay's doors, and the parts standing in them; recomputed with the check.
+        bool _showBayZones = true;
+        List<ClearanceZone> _bayZones = new();
+        List<string> _bayBlocking = new();
 
         /// <summary>
         /// Draws the editor in <paramref name="size"/> pixels. True when the layout was edited (the design is unsaved).
@@ -418,7 +422,7 @@ namespace Pulsar4X.Client
         public bool DisplayCheck(ShipDesign design, ModDataStore? data) => design.Layout != null && CheckPanel(design, data);
 
         /// <summary>Errors and warnings in the last check, for a tab's label.</summary>
-        public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count;
+        public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count + _bayBlocking.Count;
 
         /// <summary>Whether a part is selected or a move has left a message: the selected-part strip has something to show.</summary>
         public bool HasSelection => _selectedSlotId != null || _status != null;
@@ -523,6 +527,16 @@ namespace Pulsar4X.Client
                                  "Mouse wheel zooms at the cursor; drag empty space (or the middle button) to pan; Fit resets the view.\n" +
                                  "Each component shows its zones (walls, tanks, cores, barrels) tinted by what they hold; hover for the zone.");
 
+            if (_bayZones.Count > 0)
+            {
+                Next("Bay zones");
+                ImGui.Checkbox("Bay zones##layout-bay-zones", ref _showBayZones);
+                DesignerUiHooks.Item("bay-zones");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show the shuttle docking zones: the space outside each shuttlebay's doors its shuttles fly through.\n" +
+                                     "Keep solar panels and other outer parts out of them; a part in one is outlined and listed under Check.");
+            }
+
             Next("Fit - + 100%");
             if (ImGui.Button("Fit"))
                 _view = PlanViewport.Fit;
@@ -601,6 +615,7 @@ namespace Pulsar4X.Client
                 ImGui.TextDisabled("Add components to lay the ship out.");
                 return;
             }
+            _view3D.ClearanceZones = _showBayZones ? _bayZones : Array.Empty<ClearanceZone>();
             _view3D.Display("ship-design", _model3D, size,
                 FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, hull diameter {_model3D.HeightM:0.#} m, {_model3D.Modules.Count} parts"),
                 otherDesign);
@@ -616,6 +631,8 @@ namespace Pulsar4X.Client
             _names = ShipDesignLayout.SlotNames(design);
             _checkLines = ShipDesignLayout.Describe(_check, _names);
             _errorSlots = _check.Errors.Select(e => e.SlotId).ToHashSet(StringComparer.Ordinal);
+            _bayZones = ShuttleClearance.Zones(Pulsar4X.Storage.CargoShuttles.BaysOf(design));
+            _bayBlocking = ShuttleClearance.Blocking(layout, _bayZones);
             _checkedLayout = design.Layout;
         }
 
@@ -686,7 +703,8 @@ namespace Pulsar4X.Client
             }
             DesignerUiHooks.Item("snap-out");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.\n" +
+                                 "An engine of a ring (Radial) widens the whole ring instead, and In tightens it: it stays even round its axis.");
             // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
             // button sets this design's layout rule and lays it out again.
             var component = design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design;
@@ -903,8 +921,21 @@ namespace Pulsar4X.Client
                                                   "turned up to 45° if need be); the other parts stay put. Fix all does every error.");
             if (_check == null)
                 return false;
+            // ADA-341: parts in a shuttle docking zone (a warning: the shuttles still fly, through the part).
+            foreach (var slotId in _bayBlocking)
+            {
+                if (ImGui.SmallButton("Select##bay-zone-" + slotId))
+                    _selectedSlotId = slotId;
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
+                ImGui.TextWrapped("Warning: " + (_names.TryGetValue(slotId, out var name) ? name : slotId)
+                    + " is in a shuttlebay's docking zone, where its shuttles fly out and in. Move it fore, aft or clear of the doors.");
+                ImGui.PopStyleColor();
+            }
             if (_checkLines.Count == 0)
             {
+                if (_bayBlocking.Count > 0)
+                    return false;
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
                 ImGui.TextWrapped("No layout problems.");
                 ImGui.PopStyleColor();
@@ -1281,6 +1312,31 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // ADA-341: the shuttle docking zones, see-through with a dashed edge, and the parts standing in them outlined in amber.
+            if (_showBayZones)
+            {
+                uint zoneFill = ImGui.GetColorU32(BayZoneColour with { W = 0.12f });
+                uint zoneEdge = ImGui.GetColorU32(BayZoneColour with { W = 0.85f });
+                foreach (var zone in _bayZones)
+                {
+                    var (za, zb) = t.ToScreen(RectM.FromMinMax(zone.MinX, zone.MinY, zone.MaxX, zone.MaxY));
+                    draw.AddRectFilled(za, zb, zoneFill);
+                    DashedRect(draw, za, zb, zoneEdge, 1.5f);
+                    var caption = ImGui.CalcTextSize("shuttles");
+                    if (caption.X + 6f < zb.X - za.X && caption.Y + 4f < zb.Y - za.Y)
+                        draw.AddText((za + zb) / 2 - caption / 2, zoneEdge, "shuttles");
+                }
+                uint blockEdge = ImGui.GetColorU32(new Vector4(1f, 0.6f, 0.15f, 1f));
+                foreach (var slotId in _bayBlocking)
+                {
+                    var slot = layout.Find(slotId);
+                    if (slot == null)
+                        continue;
+                    var (ba, bb) = slot.OnSpine ? ShipLayoutView.SpineStrip(t, slot) : t.ToScreen(slot.RectM);
+                    draw.AddRect(ba - new Vector2(2f, 2f), bb + new Vector2(2f, 2f), blockEdge, 0f, ImDrawFlags.None, 2f);
+                }
+            }
+
             ScaleBar(draw, t, origin, size);
             draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "STARBOARD -Y");
             draw.AddText(origin + new Vector2(8f, size.Y - 2 * ImGui.GetTextLineHeight() - 14f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
@@ -1306,6 +1362,9 @@ namespace Pulsar4X.Client
                 _selectedSlotId = value;
             }
         }
+
+        /// <summary>ADA-341: the colour of the shuttle docking zones on the plan.</summary>
+        static readonly Vector4 BayZoneColour = new(0.3f, 0.85f, 1f, 1f);
 
         static float PinGlyphRadius(PlanTransform t, SlotPlacement slot)
         {

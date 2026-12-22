@@ -139,7 +139,7 @@ public class ShipDesignUiTests
             new StatSectionRows(StatSection.Crew, 2),
             new StatSectionRows(StatSection.Propulsion, 3),
             new StatSectionRows(StatSection.Warp, 2),
-            new StatSectionRows(StatSection.Power, 3),
+            new StatSectionRows(StatSection.Power, 4),
             new StatSectionRows(StatSection.Cargo, 3),
         }));
         Assert.That(ShipDesignUi.StatSections(true, false, false, false, 0)[2], Is.EqualTo(new StatSectionRows(StatSection.Propulsion, 2)),
@@ -149,11 +149,11 @@ public class ShipDesignUiTests
     [Test]
     public void SplitSections_BalancesTheTwoHalves()
     {
-        // Section heights with their headers: 2, 3, 4, 3, 4, 4 = 20; 2+3+4 = 9 left against 11 right
-        // beats 12 against 8.
+        // Section heights with their headers: 2, 3, 4, 3, 5, 4 = 21; 2+3+4 = 9 against 12 and 2+3+4+3 = 12 against 9
+        // tie, and on a tie the left half gets more.
         var sections = ShipDesignUi.StatSections(true, true, true, true, 2);
-        Assert.That(ShipDesignUi.SplitSections(sections), Is.EqualTo(3));
-        Assert.That(ShipDesignUi.TallerHalfRows(sections), Is.EqualTo(11));
+        Assert.That(ShipDesignUi.SplitSections(sections), Is.EqualTo(4));
+        Assert.That(ShipDesignUi.TallerHalfRows(sections), Is.EqualTo(12));
 
         // 2 and 3: an even split is impossible; the left takes the first section.
         var bare = ShipDesignUi.StatSections(false, false, false, false, 0);
@@ -161,6 +161,22 @@ public class ShipDesignUiTests
         Assert.That(ShipDesignUi.TallerHalfRows(bare), Is.EqualTo(3));
 
         Assert.That(ShipDesignUi.SplitSections(new StatSectionRows[0]), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void FullLifeSupportLoad_CountsFullBunksAndEveryPassengerBerth()
+    {
+        // 0.65 m³ of passenger quarters at 0.065 m³ a person is 10 berths; 5 crew and 10 passengers at 0.8 kW each.
+        var full = ShipDesignUi.FullLifeSupportLoad(5, 0.65 + 1e-9, 0.065, 0.8);
+        Assert.That(full.Crew, Is.EqualTo(5));
+        Assert.That(full.Passengers, Is.EqualTo(10));
+        Assert.That(full.People, Is.EqualTo(15));
+        Assert.That(full.Draw_kW, Is.EqualTo(12.0).Within(1e-9));
+
+        // No passenger quarters: just the crew.
+        Assert.That(ShipDesignUi.FullLifeSupportLoad(3, 0, 0.065, 1).Draw_kW, Is.EqualTo(3.0));
+        // A part berth does not hold a person.
+        Assert.That(ShipDesignUi.FullLifeSupportLoad(0, 0.1, 0.065, 1).Passengers, Is.EqualTo(1));
     }
 
     [Test]
