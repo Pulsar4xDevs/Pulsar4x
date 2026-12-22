@@ -17,15 +17,20 @@ namespace Pulsar4X.Factions.Ai
     /// <summary>Read-only helpers the planners share. Nothing here changes the game.</summary>
     internal static class FactionAiTools
     {
-        /// <summary>A ship with no goal of its own and nothing queued.</summary>
+        /// <summary>
+        /// A ship with no unfinished goal of its own and nothing queued. A given order stays on the ship once it is done
+        /// (<see cref="AgentProcessor"/>), so a completed or failed goal counts as idle.
+        /// </summary>
         internal static bool IsIdle(Entity ship)
         {
-            if (ship.TryGetDataBlob<GoalsDB>(out var goals) && (goals.ActiveGoal != null || goals.GivenGoal != null))
+            if (ship.TryGetDataBlob<GoalsDB>(out var goals) && (Unfinished(goals.ActiveGoal) || Unfinished(goals.GivenGoal)))
                 return false;
             if (ship.TryGetDataBlob<ActionQueueDB>(out var orders) && orders.ActionList.Count > 0)
                 return false;
             return true;
         }
+
+        static bool Unfinished(Goal? goal) => goal != null && goal.Status is not (GoalStatus.Completed or GoalStatus.Failed);
 
         /// <summary>Units of a resource in the colony's warehouse.</summary>
         internal static long Stock(FactionInfoDB info, Entity colony, string resourceId)
