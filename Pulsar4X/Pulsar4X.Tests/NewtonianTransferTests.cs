@@ -260,9 +260,10 @@ public class NewtonianTransferTests
 
             var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
             double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-            var start = OrbitalMath.GetStateVectors(burn.start, burn.at);
-            var end = OrbitalMath.GetStateVectors(burn.end, burn.at);
-            double dv = ((Vector3)end.velocity - (Vector3)start.velocity).Length();
+            // The processor charges the 3D Δv, plane change included.
+            var start = OrbitalMath.GetStateVectors3D(burn.start, burn.at);
+            var end = OrbitalMath.GetStateVectors3D(burn.end, burn.at);
+            double dv = (end.velocity - start.velocity).Length();
             double fuel = dv < 0.01 ? 0 : OrbitMath.TsiolkovskyFuelUse(mass, thrust.ExhaustVelocity, dv);
             double seconds = thrust.FuelBurnRate > 0 ? fuel / thrust.FuelBurnRate + 2 : 2;
             NewtonSimpleProcessor.ProcessEntity(ship, burn.at + TimeSpan.FromSeconds(seconds));

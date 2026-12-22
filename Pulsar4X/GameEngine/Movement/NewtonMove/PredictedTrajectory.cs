@@ -246,8 +246,8 @@ internal static class PredictedTrajectory
         if (ship.TryGetDataBlob<NewtonSimpleMoveDB>(out var running) && !running.IsComplete && !running.IsFailed
             && running.FuelTotal > 0)
         {
-            var dv = NewtonSimpleProcessor.StateVectors3D(running.TargetTrajectory, running.ActionOnDateTime).vel
-                - NewtonSimpleProcessor.StateVectors3D(running.StartTrajectory, running.ActionOnDateTime).vel;
+            var dv = OrbitalMath.GetStateVectors3D(running.TargetTrajectory, running.ActionOnDateTime).velocity
+                - OrbitalMath.GetStateVectors3D(running.StartTrajectory, running.ActionOnDateTime).velocity;
             double left = Math.Max(0, running.FuelTotal - running.FuelBurned);
             double seconds = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.FuelBurnRate > 0
                 ? left / thrust.FuelBurnRate

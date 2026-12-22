@@ -237,9 +237,9 @@ public class MatchOrbitAction : EntityAction
         foreach (var manuver in manuvers)
         {
             DateTime nodeTime = now + TimeSpan.FromSeconds(manuver.timeInSeconds);
-            var state = OrbitalMath.GetStateVectors(startKE, nodeTime);
+            var state = OrbitalMath.GetStateVectors3D(startKE, nodeTime);
             var position = state.position;
-            var velocity = (Vector3)state.velocity;
+            var velocity = state.velocity;
             var deltaV = OrbitalMath.ProgradeToStateVector(sgp, manuver.deltaV, position, velocity);
             var endKE = OrbitMath.KeplerFromPositionAndVelocity(sgp, position, velocity + deltaV, nodeTime);
             if (!double.IsFinite(endKE.SemiMajorAxis) || !double.IsFinite(endKE.Eccentricity))
@@ -260,9 +260,9 @@ public class MatchOrbitAction : EntityAction
     {
         endKE = default;
         reason = string.Empty;
-        var state = OrbitalMath.GetStateVectors(startKE, now);
+        var state = OrbitalMath.GetStateVectors3D(startKE, now);
         var pos = state.position;
-        var vel = (Vector3)state.velocity;
+        var vel = state.velocity;
         double r = pos.Length();
         if (!(r > 1))
         {
@@ -304,9 +304,9 @@ public class MatchOrbitAction : EntityAction
 
     static double AngleOfKepler(KeplerElements ke, DateTime at)
     {
-        var state = OrbitalMath.GetStateVectors(ke, at);
+        var state = OrbitalMath.GetStateVectors3D(ke, at);
         var pos = state.position;
-        var vel = (Vector3)state.velocity;
+        var vel = state.velocity;
         double longitude = Math.Atan2(pos.Y, pos.X);
         double hz = pos.X * vel.Y - pos.Y * vel.X;
         return hz < 0 ? -longitude : longitude;

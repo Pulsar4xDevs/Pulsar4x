@@ -219,8 +219,8 @@ public class SoiTransferAction : EntityAction
         at = _departAt;
         if (!_planned || _isFinished || _phase != Phase.Depart || _db != null || _departEnd.Epoch == default)
             return false;
-        deltaV = NewtonSimpleProcessor.StateVectors3D(_departEnd, _departAt).vel
-            - NewtonSimpleProcessor.StateVectors3D(_departStart, _departAt).vel;
+        deltaV = OrbitalMath.GetStateVectors3D(_departEnd, _departAt).velocity
+            - OrbitalMath.GetStateVectors3D(_departStart, _departAt).velocity;
         return double.IsFinite(deltaV.X) && double.IsFinite(deltaV.Y) && double.IsFinite(deltaV.Z);
     }
 
@@ -1128,8 +1128,8 @@ public class SoiTransferAction : EntityAction
 
     static double DvBetween(KeplerElements start, KeplerElements end, DateTime at)
     {
-        var v0 = (Vector3)OrbitalMath.GetStateVectors(start, at).velocity;
-        var v1 = (Vector3)OrbitalMath.GetStateVectors(end, at).velocity;
+        var v0 = OrbitalMath.GetStateVectors3D(start, at).velocity;
+        var v1 = OrbitalMath.GetStateVectors3D(end, at).velocity;
         return (v1 - v0).Length();
     }
 
