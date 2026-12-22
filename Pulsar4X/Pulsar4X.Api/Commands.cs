@@ -178,6 +178,12 @@ public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : G
 /// </summary>
 public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLevel) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// ADA-352: the launch fuel the colony's Spaceport burns to move cargo and ships between the ground and orbit (and every pad's).
+/// One of rp-1, methalox, hydrolox.
+/// </summary>
+public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
+
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
 
@@ -668,6 +674,8 @@ public enum SalvageAction : byte
     Rescue,
     /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
     Study,
+    /// <summary>ADA-354: dig out precursor ruins a crust survey found on the body <c>ObjectId</c> the ship orbits, daily, with its salvage modules.</summary>
+    RecoverArtefact,
 }
 
 /// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is

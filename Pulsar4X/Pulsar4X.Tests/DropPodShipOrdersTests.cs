@@ -104,6 +104,13 @@ public class DropPodShipOrdersTests
             new NameDB(name), new ComponentInstancesDB(), new MassVolumeDB(), new ActionQueueDB(), new LogiBaseDB { Capacity = 5 },
         });
         colony.FactionOwnerID = _faction.Id;
+        if (spaceport)
+        {
+            // ADA-352: the Spaceport burns RP-1 to lift cargo off Mars.
+            ground.TypeStores.Add("fuel-storage", new TypeStore(1e6));
+            var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+            CargoTransferProcessor.AddRemoveCargoMass(colony, (data.CargoGoods.GetAny("rp-1") ?? data.LockedCargoGoods.GetAny("rp-1"))!, 500_000);
+        }
         return colony;
     }
 

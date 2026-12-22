@@ -2305,6 +2305,9 @@ public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLi
     /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
 
+    /// <summary>ADA-352: the launch fuel this colony's Spaceport burns for cargo and ships. Null when it has no Spaceport on the ground.</summary>
+    public SpaceportFuelView? SpaceportFuel { get; init; }
+
     /// <summary>The seated industry head's entity id on this colony. -1 when the seat is empty or this entity is not a colony.</summary>
     public int IndustryHeadId { get; init; } = -1;
 
@@ -2356,6 +2359,26 @@ public sealed record RecycleJobInfo(string Kind, int ShipEntityId, string Design
     /// <summary>Why it waits (ship out of range, cargo aboard with no room ashore, part gone from the warehouse). Empty when it can run.</summary>
     public string WaitReason { get; init; } = "";
 }
+
+/// <summary>
+/// ADA-352: a colony Spaceport's launch fuel. <see cref="UpKgPerKg"/> and <see cref="DownKgPerKg"/> are kg of it burned per kg of
+/// cargo to and from a ship in low orbit (the rocket equation at the fuel's exhaust velocity); down is the deorbit burn alone where
+/// the air brakes the cargo (<see cref="Aerobraking"/>), else a powered landing.
+/// </summary>
+public sealed record SpaceportFuelView(string FuelId, string FuelName, IReadOnlyList<SpaceportFuelOption> Options)
+{
+    public double ExhaustVelocity_mps { get; init; }
+    public double UpDv_mps { get; init; }
+    public double DownDv_mps { get; init; }
+    public double UpKgPerKg { get; init; }
+    public double DownKgPerKg { get; init; }
+    public bool Aerobraking { get; init; }
+    /// <summary>Launch fuel the colony may burn now, kg.</summary>
+    public double Available_kg { get; init; }
+}
+
+/// <summary>One launch fuel a Spaceport may burn: id, display name, exhaust velocity (m/s) and the kg it burns per kg lifted to low orbit.</summary>
+public sealed record SpaceportFuelOption(string FuelId, string Name, double ExhaustVelocity_mps, double UpKgPerKg);
 
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)

@@ -75,6 +75,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(RelocateCommutersCommand)] = TranslateStaff,
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
                 [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
+                [typeof(SetSpaceportFuelCommand)] = TranslateSpaceportFuel,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
@@ -986,6 +987,17 @@ namespace Pulsar4X.Engine.Api
             if (moved.Sum() <= 0)
                 return CommandResult.Reject("Nothing moved: no stock or no room.");
             return CommandResult.Ok("");
+        }
+
+        /// <summary>ADA-352: the launch fuel of the faction's own colony's Spaceport.</summary>
+        private CommandResult TranslateSpaceportFuel(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("Not a colony.");
+            if (commanded.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            string? refusal = Pulsar4X.Storage.SpaceportFuel.SetFuel(commanded, ((SetSpaceportFuelCommand)command).FuelId);
+            return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
         }
 
         /// <summary>Multi-faction phase 5: workforce commands on the faction's own colony.</summary>
