@@ -36,6 +36,7 @@ public static class PlaceSwitcher
     static string _search = "";
     static bool _focus;
     static string? _openId;
+    static string? _openRequest;
 
     /// <summary>
     /// Draws the switcher on its own line. Returns true when the player chose a place (the arrows, or a row in the list),
@@ -53,6 +54,9 @@ public static class PlaceSwitcher
         bool chosen = false;
         string popupId = $"##{id}-list";
         bool open = ImGui.IsPopupOpen(popupId);
+        bool requested = _openRequest == id;
+        if (requested)
+            _openRequest = null;
 
         // The arrows step through the places in the order given; with one place they are greyed.
         bool many = places.Count > 1;
@@ -85,6 +89,13 @@ public static class PlaceSwitcher
             }
         }
         bool hover = ImGui.IsItemHovered();
+        if (requested && !open)
+        {
+            ImGui.OpenPopup(popupId);
+            _search = "";
+            _focus = true;
+            _openId = id;
+        }
         if (target != null)
             TutorialHighlight.Item(tutorialKey!, target.Id);
         Kit.Tip($"Choose another {noun}: search them, those that need you first.");
@@ -111,6 +122,63 @@ public static class PlaceSwitcher
         {
             chosenId = picked;
             chosen = true;
+        }
+        return chosen;
+    }
+
+    /// <summary>
+    /// The places that need you, as one row of at most four tiles of fixed size: name, what is wrong, where. With more
+    /// than four, the last tile says how many more and opens the switcher <paramref name="switcherId"/>'s list (which puts
+    /// them first). Nothing is drawn when no place needs you. Returns true when a tile chose a place.
+    /// </summary>
+    public static bool Problems(string switcherId, string title, IReadOnlyList<PlaceOption> places, int selectedId, out int chosenId)
+    {
+        chosenId = selectedId;
+        var needs = places.Where(p => p.NeedsYou).ToList();
+        if (needs.Count == 0)
+            return false;
+        const int columns = 4;
+        const float height = 58f;
+        Kit.Label($"{title.ToUpperInvariant()} · {needs.Count}", Kit.Muted, Kit.SmallPx - 1);
+        float avail = ImGui.GetContentRegionAvail().X;
+        float width = (avail - (columns - 1) * 10) / columns;
+        int shown = needs.Count > columns ? columns - 1 : needs.Count;
+        bool chosen = false;
+        for (int i = 0; i < shown; i++)
+        {
+            var place = needs[i];
+            if (i > 0) ImGui.SameLine(0, 10);
+            var size = new Vector2(width, height);
+            bool selected = place.Id == selectedId;
+            if (Kit.BeginTile($"##{switcherId}-problem-{place.Id}", size, out var min, out _, selected, place.Colour, Kit.Surface))
+            {
+                chosenId = place.Id;
+                chosen = true;
+            }
+            var dl = ImGui.GetWindowDrawList();
+            Kit.DrawGlyph(dl, place.Glyph, min + new Vector2(20, height * 0.5f), 14f, Kit.U32(place.Colour ?? Kit.Muted));
+            float right = min.X + size.X - 12;
+            if (place.Count > 0 && place.Colour is { } colour)
+                right -= Badge(dl, new Vector2(right, min.Y + 18), place.Count, colour) + 6;
+            float textW = right - (min.X + 38);
+            Kit.TextFit(min + new Vector2(38, 9), place.Name, textW, Kit.Text, Kit.BodyPx);
+            string sub = place.Note ?? "";
+            Kit.TextFit(min + new Vector2(38, 31), sub, size.X - 50, place.Colour ?? Kit.Muted, Kit.SmallPx);
+            Kit.EndTile(min, size);
+            Kit.Tip((place.Where is { Length: > 0 } w ? $"{place.Name}, {w}" : place.Name) + (place.Note != null ? $": {place.Note}" : ""));
+        }
+        if (needs.Count > shown)
+        {
+            ImGui.SameLine(0, 10);
+            var size = new Vector2(width, height);
+            if (Kit.BeginTile($"##{switcherId}-problem-more", size, out var min, out _, false, null, Kit.Surface))
+                _openRequest = switcherId;
+            int more = needs.Count - shown;
+            Kit.TextAt(min + new Vector2(16, 9), $"{more} more", Kit.Text, Kit.BodyPx);
+            Kit.TextAt(min + new Vector2(16, 31), "see them all in the list", Kit.Faint, Kit.SmallPx);
+            Kit.DrawGlyph(ImGui.GetWindowDrawList(), Kit.Glyph.ChevronRight, min + new Vector2(size.X - 20, height * 0.5f), 12f, Kit.U32(Kit.Muted));
+            Kit.EndTile(min, size);
+            Kit.Tip("Open the list: the places that need you come first.");
         }
         return chosen;
     }

@@ -53,7 +53,14 @@ in one control of fixed size, or the page shows what needs the player and sums t
    Your offices, Trading partners). Enter picks the first match, Escape closes it. Production, Stock & Logistics,
    Market (Offices and Intel) and People (Workforce, Crew & training) use it. A tutorial step that names a place
    outlines the button, then the place's row; when the place is the one shown, the button's click is the step's.
-2. **Problems first, then one summary row per group**: Power, Mining and People › Posts (to do).
-3. **Lists inside fixed boxes, with search and filter chips**: the Fleets & Orders list, the roster (to do).
+2. **Problems first**: `PlaceSwitcher.Problems` draws the places that need you as one row of at most four tiles
+   (what is wrong, in words), the last one "N more" opening the switcher's list. Power (short grids) and Mining
+   (mines stopped or held back) show the switcher, that row, then the one chosen grid or colony in full, as Production
+   does. People › Posts lists jobs, not seats: one row per kind of post (never more than five) with how many seats
+   are empty and Fill next; the open row lists its seats in a box of fixed height, with a search past six.
+3. **Lists inside fixed boxes, with search and filter chips**: the roster (its table scrolls in a box of fixed height,
+   with a search by name or post); the Fleets & Orders list (a search, Idle and No captain filters; fleets start
+   closed, saying "8 ships · 1 no captain", once the tree outgrows its box). A fleet's Ships card has one row per design
+   ("Bulwark × 8 · all idle") that opens to its ships in a box that scrolls past six.
 
 Smaller caps of the same kind: a good's "Also held at" shows the five places holding most, and the rest in a list.

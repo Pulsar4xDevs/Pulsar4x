@@ -335,28 +335,89 @@ namespace Pulsar4X.Client
 
             CommandCard(fleet.Command, "fleet-command", 0);
 
+            // One row per design, not per ship: "Bulwark × 8 · 3 idle". A design opens to its ships, in a box that
+            // scrolls past six, so the card is the same size with eight ships or eighty.
             if (Kit.BeginCard("fleet-ships-card", padding: 14))
             {
                 Kit.Label("Ships", Kit.Text, Kit.BodyPx + 1);
-                foreach (var ship in ships)
+                var designs = ships.GroupBy(s => string.IsNullOrEmpty(s.DesignName) ? "Unknown design" : s.DesignName)
+                    .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCulture).ToList();
+                if (designs.Count > 1 || ships.Count > 1)
                 {
+                    ImGui.SameLine(0, 10);
+                    Kit.Small(designs.Count == 1 ? "one design" : $"{designs.Count} designs", Kit.Faint);
+                }
+                foreach (var group in designs)
+                {
+                    var members = group.ToList();
+                    if (members.Count == 1)
+                    {
+                        ShipTile(fleet, members[0]);
+                        continue;
+                    }
+                    bool open = _openDesigns.Contains(group.Key);
                     var size = new Vector2(ImGui.GetContentRegionAvail().X, 44);
-                    if (Kit.BeginTile($"fs-{ship.Id}", size, out var min, out _, false, null, Kit.Surface))
-                        OrderShip(ship.Id);
+                    if (Kit.BeginTile($"fd-{group.Key}", size, out var min, out _, open, null, Kit.Surface))
+                    {
+                        if (!_openDesigns.Remove(group.Key))
+                            _openDesigns.Add(group.Key);
+                    }
                     var dl = ImGui.GetWindowDrawList();
-                    Kit.DrawGlyph(dl, Kit.Glyph.Rocket, min + new Vector2(18, 22), 14, Kit.U32(Kit.Muted));
-                    Kit.TextFit(min + new Vector2(36, 5), (ship.Id == fleet.FlagshipId ? "Flagship · " : "") + ship.Name, size.X * 0.45f, Kit.Text, Kit.BodyPx);
-                    Kit.TextFit(min + new Vector2(36, 24), string.IsNullOrEmpty(ship.DesignName) ? "" : ship.DesignName, size.X * 0.45f, Kit.Faint, Kit.SmallPx);
-                    string now = HasGoal(ship.Goal) ? ship.Goal!.Name : ship.Orders.FirstOrDefault(o => !o.IsFinished)?.Name ?? (ship.Automated ? "automated" : "idle");
-                    Kit.TextFit(min + new Vector2(size.X * 0.5f, 13), now, size.X * 0.32f, now == "idle" ? Kit.Faint : Kit.Muted, Kit.SmallPx + 1);
-                    if (!ship.Automated && ship.NoCaptain)
-                        Kit.TextAt(min + new Vector2(size.X - 10 - Kit.Measure("no captain", Kit.SmallPx).X, 14), "no captain", Kit.Warning, Kit.SmallPx);
+                    Kit.DrawGlyph(dl, open ? Kit.Glyph.Down : Kit.Glyph.ChevronRight, min + new Vector2(18, 22), 12, Kit.U32(Kit.Muted));
+                    Kit.TextFit(min + new Vector2(36, 5), $"{group.Key} × {members.Count}", size.X * 0.45f, Kit.Text, Kit.BodyPx);
+                    bool hasFlag = members.Any(m => m.Id == fleet.FlagshipId);
+                    Kit.TextFit(min + new Vector2(36, 24), hasFlag ? "includes the flagship" : open ? "click to close" : "click for the ships",
+                        size.X * 0.45f, Kit.Faint, Kit.SmallPx);
+                    int idleHere = members.Count(m => !m.Automated && Idle(m));
+                    int busy = members.Count - idleHere;
+                    string state = idleHere == members.Count ? "all idle" : idleHere == 0 ? "all busy" : $"{busy} busy · {idleHere} idle";
+                    Kit.TextFit(min + new Vector2(size.X * 0.5f, 13), state, size.X * 0.32f, idleHere == members.Count ? Kit.Faint : Kit.Muted, Kit.SmallPx + 1);
+                    int noCap = members.Count(m => !m.Automated && m.NoCaptain);
+                    if (noCap > 0)
+                    {
+                        string text = $"{noCap} no captain";
+                        Kit.TextAt(min + new Vector2(size.X - 10 - Kit.Measure(text, Kit.SmallPx).X, 14), text, Kit.Warning, Kit.SmallPx);
+                    }
                     Kit.EndTile(min, size);
+                    if (open)
+                    {
+                        const float tileH = 48f;
+                        float height = MathF.Min(members.Count, 6) * tileH;
+                        ImGui.Indent(16);
+                        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+                        if (ImGui.BeginChild($"##fd-list-{group.Key}", new Vector2(0, height)))
+                        {
+                            foreach (var ship in members.OrderByDescending(m => m.Id == fleet.FlagshipId).ThenBy(m => m.Name, StringComparer.CurrentCulture))
+                                ShipTile(fleet, ship);
+                        }
+                        ImGui.EndChild();
+                        ImGui.PopStyleColor();
+                        ImGui.Unindent(16);
+                    }
                 }
                 if (ships.Count == 0)
                     Kit.Small("No ships yet. Drag ships onto the fleet in the list.", Kit.Faint);
             }
             Kit.EndCard();
+        }
+
+        readonly HashSet<string> _openDesigns = new();
+
+        /// <summary>One ship of the fleet: name and design, what it is doing, and a missing captain. Click to open it.</summary>
+        private void ShipTile(FleetSnapshot fleet, ShipSnapshot ship)
+        {
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, 44);
+            if (Kit.BeginTile($"fs-{ship.Id}", size, out var min, out _, false, null, Kit.Surface))
+                OrderShip(ship.Id);
+            var dl = ImGui.GetWindowDrawList();
+            Kit.DrawGlyph(dl, Kit.Glyph.Rocket, min + new Vector2(18, 22), 14, Kit.U32(Kit.Muted));
+            Kit.TextFit(min + new Vector2(36, 5), (ship.Id == fleet.FlagshipId ? "Flagship · " : "") + ship.Name, size.X * 0.45f, Kit.Text, Kit.BodyPx);
+            Kit.TextFit(min + new Vector2(36, 24), string.IsNullOrEmpty(ship.DesignName) ? "" : ship.DesignName, size.X * 0.45f, Kit.Faint, Kit.SmallPx);
+            string now = HasGoal(ship.Goal) ? ship.Goal!.Name : ship.Orders.FirstOrDefault(o => !o.IsFinished)?.Name ?? (ship.Automated ? "automated" : "idle");
+            Kit.TextFit(min + new Vector2(size.X * 0.5f, 13), now, size.X * 0.32f, now == "idle" ? Kit.Faint : Kit.Muted, Kit.SmallPx + 1);
+            if (!ship.Automated && ship.NoCaptain)
+                Kit.TextAt(min + new Vector2(size.X - 10 - Kit.Measure("no captain", Kit.SmallPx).X, 14), "no captain", Kit.Warning, Kit.SmallPx);
+            Kit.EndTile(min, size);
         }
 
         /// <summary>

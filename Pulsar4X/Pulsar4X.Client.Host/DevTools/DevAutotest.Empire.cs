@@ -101,6 +101,18 @@ namespace Pulsar4X.Client
             Shot("03-fleets-wide");
             yield return 3;
             DockLayout.Wide = false;
+
+            // The biggest fleet: its ships grouped by design, then the list narrowed to ships without a captain.
+            var biggest = galaxy.Fleets.OrderByDescending(f => f.Ships.Count + f.SubFleets.Sum(s => s.Ships.Count)).First();
+            FleetWindow.GetInstance().ShowSummary(null, biggest.Id);
+            yield return 30;
+            Shot("03b-fleets-biggest");
+            yield return 3;
+            FleetWindow.GetInstance().SetListFilterForTest(noCaptain: true);
+            yield return 20;
+            Shot("03c-fleets-no-captain");
+            yield return 3;
+            FleetWindow.GetInstance().SetListFilterForTest(noCaptain: false);
             FleetWindow.GetInstance().SetActive(false);
 
             // People: posts across a dozen colonies, the roster, the workforce.

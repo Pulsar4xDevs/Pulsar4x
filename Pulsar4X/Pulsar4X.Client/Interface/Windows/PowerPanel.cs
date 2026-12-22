@@ -30,10 +30,7 @@ namespace Pulsar4X.Client
             public bool Short => State is State.Short or State.None or State.Covered;
         }
 
-        enum Filter { All, Short, Colonies, Ships }
-
         int? _entityId;
-        Filter _filter = Filter.All;
 
         private PowerPanel() { }
 
@@ -107,10 +104,7 @@ namespace Pulsar4X.Client
                     worst != null ? $"{worst.Name}: {worst.Words}" : grids.Count == 0 ? "nothing draws power yet" : "everything is fully powered",
                     worst == null ? (grids.Count == 0 ? Kit.Faint : Kit.Success) : worst.State == State.Covered ? Kit.Warning : Kit.Danger,
                     Kit.Glyph.Warning, width, clickable: worst != null))
-            {
                 _entityId = worst!.Entity.Id;
-                _filter = Filter.Short;
-            }
             Kit.Tip("Colonies and ships whose loads get less than they ask for. Industry, mining and research slow to the share they get.");
             ImGui.SameLine(0, 10);
 
@@ -144,93 +138,31 @@ namespace Pulsar4X.Client
 
         private void Body(IClientGalaxy galaxy, List<Grid> grids)
         {
-            var shown = grids.Where(g => _filter switch
-            {
-                Filter.Short => g.Short,
-                Filter.Colonies => !g.Ship,
-                Filter.Ships => g.Ship,
-                _ => true,
-            }).ToList();
-            if (shown.Count == 0)
-            {
-                _filter = Filter.All;
-                shown = grids;
-            }
-            var selected = shown.FirstOrDefault(g => g.Entity.Id == _entityId) ?? shown[0];
+            var selected = grids.FirstOrDefault(g => g.Entity.Id == _entityId) ?? grids[0];
             _entityId = selected.Entity.Id;
 
-            float avail = ImGui.GetContentRegionAvail().X;
-            if (avail >= 1000)
-            {
-                float listW = MathF.Min(420, avail * 0.36f);
-                ImGui.BeginGroup();
-                ListCard(grids, shown, listW);
-                ImGui.EndGroup();
-                ImGui.SameLine(0, 10);
-                ImGui.BeginGroup();
-                Detail(galaxy, selected);
-                ImGui.EndGroup();
-            }
-            else
-            {
-                ListCard(grids, shown, 0);
-                Detail(galaxy, selected);
-            }
+            // The grids in the switcher, colonies then ships by name; the short ones need you, and the worst show as tiles.
+            bool manySystems = grids.Select(g => g.SystemId).Distinct().Count() > 1;
+            var options = grids.OrderBy(g => g.Ship).ThenBy(g => g.Name, StringComparer.CurrentCulture)
+                .Select(g => Option(galaxy, g, manySystems)).ToList();
+            if (PlaceSwitcher.Draw("power-grid", options, selected.Entity.Id, out int chosen, "grid", "grids"))
+                _entityId = chosen;
+            var worstFirst = grids.Select(g => options.First(o => o.Id == g.Entity.Id)).ToList();
+            if (PlaceSwitcher.Problems("power-grid", "Short of power", worstFirst, selected.Entity.Id, out int picked))
+                _entityId = picked;
+            ImGui.Dummy(new Vector2(0, 2));
+            selected = grids.FirstOrDefault(g => g.Entity.Id == _entityId) ?? selected;
+            Detail(galaxy, selected);
         }
 
-        private void ListCard(List<Grid> all, List<Grid> shown, float width)
+        private static PlaceOption Option(IClientGalaxy galaxy, Grid grid, bool manySystems)
         {
-            if (!Kit.BeginCard("power-list", width: width, padding: 10))
-            {
-                Kit.EndCard();
-                return;
-            }
-            var filters = new[] { (Filter.All, "All", all.Count), (Filter.Short, "Short", all.Count(g => g.Short)),
-                (Filter.Colonies, "Colonies", all.Count(g => !g.Ship)), (Filter.Ships, "Ships", all.Count(g => g.Ship)) };
-            bool first = true;
-            foreach (var (filter, label, n) in filters)
-            {
-                if (n == 0 && filter != Filter.All) continue;
-                if (!first) ImGui.SameLine(0, 6);
-                first = false;
-                if (Kit.Chip($"{label}##pf-{filter}", _filter == filter, n, filter == Filter.Short ? Kit.Danger : null))
-                    _filter = filter;
-            }
-            foreach (var grid in shown)
-                GridRow(grid);
-            Kit.EndCard();
-        }
-
-        /// <summary>One grid: glyph, name, state in words and a served bar; the balance on the right.</summary>
-        private void GridRow(Grid grid)
-        {
-            const float h = 58f;
-            var size = new Vector2(ImGui.GetContentRegionAvail().X, h);
-            bool selected = grid.Entity.Id == _entityId;
-            if (Kit.BeginTile($"grid-{grid.Entity.Id}", size, out var min, out _, selected, selected ? Kit.Accent : null, Kit.Surface))
-                _entityId = grid.Entity.Id;
-            var dl = ImGui.GetWindowDrawList();
-            var colour = StateColour(grid.State);
-            Kit.DrawGlyph(dl, grid.Ship ? Kit.Glyph.Rocket : Kit.Glyph.Globe, min + new Vector2(20, h / 2), 16, Kit.U32(Kit.Muted));
-
             string balance = (grid.Balance_kW >= 0 ? "+" : "−") + Stringify.Power(Math.Abs(grid.Balance_kW));
-            float bw = Kit.Measure(balance, Kit.BodyPx).X;
-            Kit.TextAt(min + new Vector2(size.X - 12 - bw, 12), balance, grid.Balance_kW < 0 ? colour : Kit.Muted, Kit.BodyPx);
-            string sub = grid.Ship ? "ship" : "colony";
-            float sw = Kit.Measure(sub, Kit.SmallPx).X;
-            Kit.TextAt(min + new Vector2(size.X - 12 - sw, 32), sub, Kit.Faint, Kit.SmallPx);
-
-            float textW = size.X - 44 - bw - 24;
-            Kit.TextFit(min + new Vector2(40, 10), grid.Name, textW, Kit.Text, Kit.BodyPx);
-            Kit.TextFit(min + new Vector2(40, 30), Capital(grid.Words), textW, grid.State == State.Full ? Kit.Muted : colour, Kit.SmallPx);
-
-            // The share served, as a hairline along the bottom.
-            var a = min + new Vector2(40, h - 9);
-            float barW = size.X - 52;
-            dl.AddRectFilled(a, a + new Vector2(barW, 3), Kit.U32(Kit.Line), 2f);
-            dl.AddRectFilled(a, a + new Vector2(barW * (float)Math.Clamp(grid.Share, 0, 1), 3), Kit.U32(grid.State == State.Full ? Kit.Faint : colour), 2f);
-            Kit.EndTile(min, size);
-            Kit.Tip($"{grid.Name} ({(grid.Ship ? "ship" : "colony")} in {grid.SystemName}): {grid.Words}. Makes {Stringify.Power(grid.Generation_kW)}, uses {Stringify.Power(grid.Demand_kW)}.");
+            return new PlaceOption(grid.Entity.Id, grid.Name, grid.Ship ? "Ships" : "Colonies",
+                PlaceSwitcher.Where(galaxy, grid.SystemId, grid.Entity, grid.SystemName, manySystems), 0,
+                grid.Short ? StateColour(grid.State) : null,
+                grid.Short ? $"{Capital(grid.Words)} · {balance}" : null,
+                grid.Ship ? Kit.Glyph.Rocket : Kit.Glyph.Globe);
         }
 
         private void Detail(IClientGalaxy galaxy, Grid grid)

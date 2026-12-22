@@ -15,6 +15,7 @@ namespace Pulsar4X.Client
 
         Who _who = Who.All;
         int? _personId;
+        string _rosterSearch = "";
 
         // ---- Roster --------------------------------------------------------------------------------------------------
 
@@ -42,28 +43,50 @@ namespace Pulsar4X.Client
                 if (Kit.Chip($"{label}##who-{who}", _who == who, n, who == Who.Free && n > 0 ? Kit.Accent : null))
                     _who = who;
             }
-            Kit.RightAlign(Kit.Measure("Recruit", Kit.BodyPx).X + Kit.BodyPx + 32);
+            // Search by name or post, then Recruit, on the right.
+            float recruitW = Kit.Measure("Recruit", Kit.BodyPx).X + Kit.BodyPx + 32;
+            const float searchW = 220f;
+            Kit.RightAlign(searchW + 8 + recruitW);
+            ImGui.SetNextItemWidth(searchW);
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 8f);
+            ImGui.InputTextWithHint("##roster-search", "Search names or posts", ref _rosterSearch, 64);
+            ImGui.PopStyleVar(2);
+            ImGui.PopStyleColor();
+            ImGui.SameLine(0, 8);
             if (Kit.Button("Recruit##roster-recruit", Kit.Tone.Secondary, Kit.Glyph.Plus))
                 _section = Section.Crew;
             Kit.Tip("Hire candidates at a colony, under Crew & training.");
 
+            string search = _rosterSearch.Trim();
             var shown = people.Where(p => Matches(p, _who)).ToList();
             if (shown.Count == 0)
             {
                 _who = Who.All;
                 shown = people.ToList();
             }
+            if (search.Length > 0)
+                shown = shown.Where(p => p.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                                         || (p.AssignmentName?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
+            if (shown.Count == 0)
+            {
+                Kit.Small("Nobody matches. Clear the search or pick All.", Kit.Faint);
+                return;
+            }
             var selected = shown.FirstOrDefault(p => p.Id == _personId) ?? shown[0];
             _personId = selected.Id;
             DateTime now = galaxy.Time.GameDateTime;
 
+            // The list keeps a fixed height and scrolls: beside the card on a wide window, above it on a narrow one.
             float avail = ImGui.GetContentRegionAvail().X;
             bool side = avail >= 900;
             if (side)
             {
                 float listW = avail * 0.56f;
+                float listH = MathF.Max(320f, ImGui.GetContentRegionAvail().Y - 40);
                 ImGui.BeginGroup();
-                PeopleCard(shown, now, listW);
+                PeopleCard(shown, now, listW, listH);
                 ImGui.EndGroup();
                 ImGui.SameLine(0, 10);
                 ImGui.BeginGroup();
@@ -72,8 +95,8 @@ namespace Pulsar4X.Client
             }
             else
             {
+                PeopleCard(shown, now, 0, 320f);
                 PersonCard(selected, now);
-                PeopleCard(shown, now, 0);
             }
         }
 
@@ -94,7 +117,7 @@ namespace Pulsar4X.Client
             _ => "Civilian",
         };
 
-        private void PeopleCard(List<CommanderSnapshot> people, DateTime now, float width)
+        private void PeopleCard(List<CommanderSnapshot> people, DateTime now, float width, float height)
         {
             if (!Kit.BeginCard("roster-list", width: width, padding: 10))
             {
@@ -103,8 +126,10 @@ namespace Pulsar4X.Client
             }
             const float rowH = 52f;
             ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(8, 0));
-            if (ImGui.BeginTable("##roster", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoBordersInBody))
+            if (ImGui.BeginTable("##roster", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoBordersInBody
+                    | ImGuiTableFlags.ScrollY, new Vector2(0, height)))
             {
+                ImGui.TableSetupScrollFreeze(0, 1);
                 ImGui.TableSetupColumn("Person", ImGuiTableColumnFlags.None, 0.48f);
                 ImGui.TableSetupColumn("Post", ImGuiTableColumnFlags.None, 0.36f);
                 ImGui.TableSetupColumn("Service", ImGuiTableColumnFlags.None, 0.16f);

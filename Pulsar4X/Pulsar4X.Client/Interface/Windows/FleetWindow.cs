@@ -4416,9 +4416,70 @@ namespace Pulsar4X.Client
         /// Every fleet and ship as a table: the tree in the first column (drag, drop and right-click as before), then where it is,
         /// what it is doing now and how many orders it has queued.
         /// </summary>
+        enum ListFilter { All, Idle, NoCaptain }
+        ListFilter _listFilter = ListFilter.All;
+        string _listSearch = "";
+        /// <summary>Set while drawing the list: fleets start open only when the whole tree fits the box.</summary>
+        bool _listFits;
+
+        static bool IsIdle(ShipSnapshot ship) => !ship.Automated && !HasGoal(ship.Goal) && !ship.Orders.Any(o => !o.IsFinished);
+
+        /// <summary>The ship shows under the list's search and filter.</summary>
+        bool ShipShown(ShipSnapshot ship)
+        {
+            if (_listFilter == ListFilter.Idle && !IsIdle(ship)) return false;
+            if (_listFilter == ListFilter.NoCaptain && !(ship.NoCaptain && !ship.Automated)) return false;
+            string search = _listSearch.Trim();
+            return search.Length == 0 || ship.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                   || (ship.DesignName?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false);
+        }
+
+        bool FleetNameHit(FleetSnapshot fleet)
+            => _listFilter == ListFilter.All && _listSearch.Trim().Length > 0 && fleet.Name.Contains(_listSearch.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+        /// <summary>Test hook: turn the No captain filter on or off.</summary>
+        internal void SetListFilterForTest(bool noCaptain) => _listFilter = noCaptain ? ListFilter.NoCaptain : ListFilter.All;
+
+        bool Narrowed => _listFilter != ListFilter.All || _listSearch.Trim().Length > 0;
+
+        static IEnumerable<ShipSnapshot> FleetShips(FleetSnapshot fleet) => fleet.Ships.Concat(fleet.SubFleets.SelectMany(FleetShips));
+
+        bool FleetShown(FleetSnapshot fleet)
+        {
+            if (!Narrowed) return true;
+            string search = _listSearch.Trim();
+            bool nameHit = _listFilter == ListFilter.All && search.Length > 0 && fleet.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase);
+            return nameHit || FleetShips(fleet).Any(ShipShown);
+        }
+
+        /// <summary>Search and the Idle and No captain filters, over the list.</summary>
+        private void ListFilters(IClientGalaxy galaxy)
+        {
+            var all = galaxy.Fleets.SelectMany(FleetShips).Concat(galaxy.UnattachedShips).ToList();
+            int idle = all.Count(IsIdle), noCaptain = all.Count(s => s.NoCaptain && !s.Automated);
+            ImGui.SetNextItemWidth(MathF.Max(120, ImGui.GetContentRegionAvail().X - 250));
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 8f);
+            ImGui.InputTextWithHint("##fleet-search", "Search ships, designs, fleets", ref _listSearch, 64);
+            ImGui.PopStyleVar(2);
+            ImGui.PopStyleColor();
+            ImGui.SameLine(0, 8);
+            if (Kit.Chip("Idle##fleet-idle", _listFilter == ListFilter.Idle, idle, idle > 0 ? Kit.Accent : null))
+                _listFilter = _listFilter == ListFilter.Idle ? ListFilter.All : ListFilter.Idle;
+            Kit.Tip("Ships with nothing queued. Click again to show all.");
+            ImGui.SameLine(0, 6);
+            if (Kit.Chip("No captain##fleet-nocap", _listFilter == ListFilter.NoCaptain, noCaptain, noCaptain > 0 ? Kit.Warning : null))
+                _listFilter = _listFilter == ListFilter.NoCaptain ? ListFilter.All : ListFilter.NoCaptain;
+            Kit.Tip("Ships waiting for a captain: they take plotted moves only. Click again to show all.");
+        }
+
         private void DisplayFleetList(IClientGalaxy galaxy)
         {
+            ListFilters(galaxy);
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+            // Fleets start open only when every row fits the box; past that they start closed, one row each.
+            _listFits = (FleetRowCount(galaxy) + 2) * ListRowHeight <= windowContentSize.Y;
             var tableFlags = ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoBordersInBody;
             Kit.PushInherited();
             ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(6, 8));
@@ -4447,10 +4508,13 @@ namespace Pulsar4X.Client
 
                 foreach(var fleet in galaxy.Fleets)
                 {
-                    DisplayFleetItem(fleet);
+                    if (FleetShown(fleet))
+                        DisplayFleetItem(fleet);
                 }
 
-                DisplayUnassignedBranch(galaxy.UnattachedShips);
+                var unattached = Narrowed ? galaxy.UnattachedShips.Where(ShipShown).ToList() : galaxy.UnattachedShips;
+                if (!Narrowed || unattached.Count > 0)
+                    DisplayUnassignedBranch(unattached);
 
                 if (inspectShip != null)
                 {
@@ -4485,7 +4549,12 @@ namespace Pulsar4X.Client
             string name = fleet.Name;
             bool hasChildren = fleet.SubFleets.Count > 0 || fleet.Ships.Count > 0;
             // The arrow, or a double-click, opens the fleet. A single click on the name only selects it.
-            var flags = ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.SpanAllColumns;
+            var flags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.SpanAllColumns;
+            // Open when it all fits, when a search or filter is on, or when it holds the ship being brought into view.
+            if (Narrowed || (scrollToShipId is { } goTo && FleetShips(fleet).Any(sh => sh.Id == goTo)))
+                ImGui.SetNextItemOpen(true);
+            else
+                ImGui.SetNextItemOpen(_listFits, ImGuiCond.Once);
             if(!hasChildren)
                 flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
 
@@ -4514,10 +4583,11 @@ namespace Pulsar4X.Client
             bool isTreeOpen = ImGui.TreeNodeEx(name, flags);
             if(ImGui.IsItemHovered())
                 DisplayHelpers.DescriptiveTooltip(name, "Fleet", description + "\nDouble-click to rename.");
-
-            if(ImGui.IsItemClicked())
+            bool rowClicked = ImGui.IsItemClicked();
+            bool rowHovered = ImGui.IsItemHovered();
+            if(rowClicked)
                 SelectFleet(fleet.Id);
-            if(ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            if(rowHovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
                 RenameWindow.GetInstance().SetTarget(fleet.Id, fleet.Name);
                 RenameWindow.GetInstance().SetActive(true);
@@ -4525,14 +4595,31 @@ namespace Pulsar4X.Client
             DisplayContextMenu(fleet);
             DisplayDropSource(fleet.Id, name);
             DisplayFleetDropTarget(fleet);
+            // After the menu and drag hooks, which attach to the tree node. Closed, the row says what is inside: how many ships, and how many wait for orders or a captain.
+            if (!isTreeOpen && hasChildren)
+            {
+                var ships = FleetShips(fleet).ToList();
+                ImGui.SameLine(0, 8);
+                Kit.Small(ships.Count == 1 ? "1 ship" : $"{ships.Count} ships", Kit.Faint);
+                int noCap = ships.Count(sh => sh.NoCaptain && !sh.Automated);
+                if (noCap > 0)
+                {
+                    ImGui.SameLine(0, 6);
+                    Kit.Pill($"{noCap} no captain", Kit.Warning);
+                    Kit.Tip("Ships here waiting for a captain: they take plotted moves only.");
+                }
+            }
+
             RowInfo(fleet.OrbitingName ?? fleet.SystemName ?? "", fleet.Goal, fleet.Orders);
 
             if(hasChildren && isTreeOpen)
             {
                 foreach(var ship in fleet.Ships)
-                    DisplayFleetShip(fleet, ship);
+                    if (ShipShown(ship) || (Narrowed && FleetNameHit(fleet)))
+                        DisplayFleetShip(fleet, ship);
                 foreach(var subFleet in fleet.SubFleets)
-                    DisplayFleetItem(subFleet);
+                    if (FleetShown(subFleet))
+                        DisplayFleetItem(subFleet);
                 ImGui.TreePop();
             }
             ImGui.PopID();

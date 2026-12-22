@@ -302,6 +302,12 @@ namespace Pulsar4X.Client
             _ => Kit.Glyph.Flask,
         };
 
+        // Posts grow with the empire, jobs do not: one row per kind of post, saying how many seats are empty, with
+        // "Fill next"; the open row lists its seats in a box of fixed height, empty first, with a search past a handful.
+        PostKind? _openKind;
+        bool _openChosen;
+        string _postSearch = "";
+
         private void PostsPage(List<Post> posts)
         {
             if (posts.Count == 0)
@@ -310,31 +316,119 @@ namespace Pulsar4X.Client
                     "A colony's administrator, an industry or market head, a crewed ship's captain and a lab's scientist each show here.");
                 return;
             }
-            var empty = posts.Where(p => p.Empty).OrderBy(p => p.Kind).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
-            var filled = posts.Where(p => !p.Empty).OrderBy(p => p.Kind).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
-            if (empty.Count > 0)
-                PostGroup("posts-empty", $"Empty · {empty.Count}", "nobody in the seat, so its work is not done", empty, Kit.Warning);
-            if (filled.Count > 0)
-                PostGroup("posts-filled", $"Filled · {filled.Count}", "click a portrait for the person's card", filled, null);
+            var kinds = posts.GroupBy(p => p.Kind).OrderBy(g => g.Key).ToList();
+            if (!_openChosen || (_openKind is { } k && kinds.All(g => g.Key != k)))
+            {
+                _openKind = kinds.FirstOrDefault(g => g.Any(p => p.Empty))?.Key;
+                _openChosen = true;
+            }
+            foreach (var group in kinds)
+                JobRow(group.Key, group.ToList());
         }
 
-        private void PostGroup(string id, string title, string note, List<Post> posts, Vector4? accent)
+        static string KindPlural(PostKind kind) => kind switch
         {
-            if (!Kit.BeginCard(id, accent, padding: 14))
+            PostKind.Administrator => "Administrators",
+            PostKind.IndustryHead => "Industry heads",
+            PostKind.MarketHead => "Market heads",
+            PostKind.Captain => "Captains",
+            _ => "Scientists",
+        };
+
+        static string Seats(PostKind kind) => kind switch
+        {
+            PostKind.Captain => "ships",
+            PostKind.Scientist => "labs",
+            _ => "colonies",
+        };
+
+        /// <summary>One kind of post: how many of its seats are empty, Fill next, and (open) its seats.</summary>
+        private void JobRow(PostKind kind, List<Post> posts)
+        {
+            var empty = posts.Where(p => p.Empty).OrderBy(p => p.Place, StringComparer.CurrentCulture).ToList();
+            bool open = _openKind == kind;
+            if (!Kit.BeginCard($"job-{kind}", empty.Count > 0 ? Kit.Warning : null, padding: 14))
             {
                 Kit.EndCard();
                 return;
             }
-            Kit.Label(title, accent ?? Kit.Text, Kit.BodyPx + 1);
-            ImGui.SameLine(0, 10);
-            Kit.Small(note, Kit.Faint);
-            for (int i = 0; i < posts.Count; i++)
+            float rowY = ImGui.GetCursorPosY();
+            Kit.IconTile(KindGlyph(kind), empty.Count > 0 ? Kit.Warning : Kit.Muted, 40);
+            ImGui.SameLine(0, 14);
+            ImGui.BeginGroup();
+            Kit.Label(KindPlural(kind), Kit.Text, Kit.BodyPx + 1);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
+            string summary = empty.Count == 0
+                ? posts.Count == 1 ? "the seat is held" : $"all {posts.Count} seats held"
+                : posts.Count == 1 ? "the seat is empty"
+                : empty.Count == posts.Count ? $"every seat empty, at {posts.Count} {Seats(kind)}" : $"{empty.Count} of {posts.Count} seats empty";
+            Kit.Small(summary + (empty.Count > 0 ? $" · {Undone(kind)}" : ""), empty.Count > 0 ? Kit.Warning : Kit.Muted);
+            ImGui.EndGroup();
+
+            // Right: Fill next (the first empty seat by place) and the toggle for the seats.
+            var next = empty.FirstOrDefault(p => p.Refusal == null);
+            string toggle = open ? "Hide seats" : "Show seats";
+            float fillW = next != null ? Kit.Measure("Fill next", Kit.BodyPx).X + Kit.BodyPx + 32 + 8 : 0;
+            float toggleW = Kit.Measure(toggle, Kit.BodyPx).X + Kit.BodyPx + 32;
+            ImGui.SameLine();
+            Kit.RightAlign(fillW + toggleW);
+            ImGui.SetCursorPosY(rowY + 4);
+            if (next != null)
             {
-                if (i > 0)
-                    Kit.Rule(2);
-                PostRow(posts[i]);
+                if (Kit.Button($"Fill next##fill-{kind}", Kit.Tone.Primary, Kit.Glyph.Person))
+                    Fill(next);
+                Kit.Tip($"Choose who takes the seat: {PostName(next)}.");
+                ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(rowY + 4);
             }
+            if (Kit.Button($"{toggle}##toggle-{kind}", Kit.Tone.Ghost, open ? Kit.Glyph.Up : Kit.Glyph.Down))
+            {
+                _openKind = open ? null : kind;
+                _postSearch = "";
+            }
+            Kit.Tip(open ? "Close the list." : $"Every {KindName(kind).ToLowerInvariant()} seat, empty ones first.");
+
+            if (open)
+                SeatList(kind, posts);
             Kit.EndCard();
+        }
+
+        /// <summary>The open kind's seats, empty first, in a box of fixed height; a search when there are more than six.</summary>
+        private void SeatList(PostKind kind, List<Post> posts)
+        {
+            const float rowH = 54f;
+            const int visible = 6;
+            Kit.Rule(4);
+            if (posts.Count > visible)
+            {
+                ImGui.SetNextItemWidth(MathF.Min(320, ImGui.GetContentRegionAvail().X));
+                ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+                ImGui.InputTextWithHint($"##seat-search-{kind}", $"Search {Seats(kind)} or people", ref _postSearch, 64);
+                ImGui.PopStyleColor();
+            }
+            string search = _postSearch.Trim();
+            var shown = posts
+                .Where(p => search.Length == 0 || p.Place.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                            || (p.Holder?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
+                .OrderByDescending(p => p.Empty).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
+            if (shown.Count == 0)
+            {
+                Kit.Small("Nothing matches.", Kit.Faint);
+                return;
+            }
+            float height = MathF.Min(shown.Count, visible) * rowH + 4;
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+            if (ImGui.BeginChild($"##seats-{kind}", new Vector2(0, height)))
+            {
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    if (i > 0)
+                        Kit.Rule(2);
+                    PostRow(shown[i]);
+                }
+            }
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
         }
 
         /// <summary>One seat: portrait or an empty seat, the holder (or "Nobody") over the post and place, and Fill / Change.</summary>

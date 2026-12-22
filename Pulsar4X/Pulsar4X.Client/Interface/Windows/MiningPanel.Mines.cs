@@ -31,20 +31,32 @@ namespace Pulsar4X.Client
                     height: 130);
                 return;
             }
-            var mining = colonies.Where(s => s.HasMines).ToList();
-            var idle = colonies.Where(s => !s.HasMines).ToList();
-            if (mining.Count > 0)
-            {
-                Kit.Eyebrow($"Colonies with mines · {mining.Count}");
-                foreach (var site in mining)
-                    ColonyCard(site, galaxy, compact: false, onBodyPage: false);
-            }
-            if (idle.Count > 0)
-            {
-                Kit.Eyebrow($"Colonies without mines · {idle.Count}");
-                foreach (var site in idle)
-                    ColonyCard(site, galaxy, compact: true, onBodyPage: false);
-            }
+            // One colony at a time, like Production: the switcher, the colonies whose mines are held back or stopped as
+            // tiles, then the chosen colony's card.
+            bool manySystems = colonies.Select(c => c.SystemId).Distinct().Count() > 1;
+            var options = colonies.Select(c => MineOption(galaxy, c, manySystems)).ToList();
+            var selected = colonies.FirstOrDefault(c => c.Colony!.Id == _mineColonyId) ?? colonies[0];
+            _mineColonyId = selected.Colony!.Id;
+            if (PlaceSwitcher.Draw("mining-colony", options, selected.Colony.Id, out int chosen, "colony", "colonies"))
+                _mineColonyId = chosen;
+            var worstFirst = options.Where(o => o.NeedsYou).OrderBy(o => o.Colour == Kit.Danger ? 0 : 1).ToList();
+            if (PlaceSwitcher.Problems("mining-colony", "Mines that need you", worstFirst, selected.Colony.Id, out int picked))
+                _mineColonyId = picked;
+            ImGui.Dummy(new Vector2(0, 2));
+            selected = colonies.FirstOrDefault(c => c.Colony!.Id == _mineColonyId) ?? selected;
+            ColonyCard(selected, galaxy, compact: !selected.HasMines, onBodyPage: false);
+        }
+
+        int? _mineColonyId;
+
+        private static PlaceOption MineOption(IClientGalaxy galaxy, Site site, bool manySystems)
+        {
+            var m = site.Mining!;
+            var (state, colour) = ColonyState(m, ByProducts(m));
+            bool needs = colour == Kit.Danger || colour == Kit.Warning;
+            string where = manySystems ? $"{site.Name} · {site.SystemName}" : site.Name;
+            return new PlaceOption(site.Colony!.Id, site.ColonyName, site.HasMines ? "With mines" : "Without mines", where, 0,
+                needs ? colour : null, needs ? state : null, Kit.Glyph.Pick);
         }
 
         /// <summary>
