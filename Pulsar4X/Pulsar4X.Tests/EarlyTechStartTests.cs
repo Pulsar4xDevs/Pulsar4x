@@ -569,7 +569,7 @@ public class EarlyTechStartTests
     public void StartingShip_IsStarshipLike_AndHasTheDeltaVForEarthToMars()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == faction.Id);
         var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
@@ -587,7 +587,7 @@ public class EarlyTechStartTests
     public void NewtonianOnlyShip_IsOfferedNoWarpMove_AndCanHohmannWithinTheWell()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == faction.Id);
         var now = ship.StarSysDateTime;
         var system = game.Systems.Single(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>().Contains(ship));
         var earth = ship.GetSOIParentEntity();

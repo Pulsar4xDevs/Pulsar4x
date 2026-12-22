@@ -24,6 +24,8 @@ internal static class PatchedConicPlanner
 
     const double ExitSettleMetres = 1000e3;
     const int Iterations = 5;
+    /// <summary>Passes after <see cref="Iterations"/> that take half of each retarget's step.</summary>
+    const int RelaxedIterations = 10;
     const double YearSeconds = 365.25 * 24 * 3600;
 
     internal struct Plan
@@ -248,7 +250,7 @@ internal static class PatchedConicPlanner
         bool haveExit = false;
         bool settled = false;
 
-        for (int iter = 0; iter < Iterations; iter++)
+        for (int iter = 0; iter < Iterations + RelaxedIterations; iter++)
         {
             if (!TryEscape(
                     vInf, shipOrbit, planet, shipMass, muPlanet, rPark, parkingNormal, now, window.Depart,
@@ -266,7 +268,12 @@ internal static class PatchedConicPlanner
             haveExit = true;
             if (!TryRetarget(muStar, muTarget, ancestor, target, vInf, exitPos, exitVel, exitAt, arrive, rp, approach, out Vector3 next, out approach))
                 return Fail("transfer did not converge");
-            vInf = next;
+            // Near a 180° transfer the Lambert plane is poorly defined, and the excess's
+            // out-of-plane part overshoots on each pass (Earth to Ellie in 2051: 4, 32, 1,
+            // 35, -3 m/s). At the edge of Earth's sphere that moves the exit by more than
+            // ExitSettleMetres, so the plain passes never settle. Later passes take half
+            // the step, which damps the swing.
+            vInf = iter < Iterations ? next : (vInf + next) * 0.5;
             if (!(vInf.Length() > 1) || vInf.Length() > 100_000)
                 return Fail("transfer did not converge");
         }

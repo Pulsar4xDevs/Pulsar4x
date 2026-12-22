@@ -28,6 +28,12 @@ public class SoiTransferAction : EntityAction
     public override string Name => "Transfer";
     public override string Details => _details;
 
+    /// <summary>
+    /// Above this the arrival hyperbola turns the pass by under a tenth of a degree: a straight line
+    /// (an asteroid; Ellie gives e ≈ 2e9). See <see cref="TryCapture"/>.
+    /// </summary>
+    const double StraightPassEccentricity = 1000;
+
     [JsonProperty]
     string _details = "Transfer";
 
@@ -854,10 +860,29 @@ public class SoiTransferAction : EntityAction
         Vector3 vel = state.vel;
         double rHere = pos.Length();
         bool periapsisUndershoots = orbit.Periapsis > 1 && orbit.Periapsis < parking;
+        bool straightPass = orbit.Eccentricity > StraightPassEccentricity;
 
+        if (straightPass)
+        {
+            // The Kepler solver cannot move a ship along a hyperbola this thin: it stays at
+            // the sphere's edge. Fly the straight line from the entry state to the closest
+            // point, and capture there into the parking orbit (below).
+            var entry = StateAt(orbit, orbit.Epoch);
+            double speed = entry.vel.Length();
+            double toClosest = speed > 0 ? Math.Max(0, -Vector3.Dot(entry.pos, entry.vel) / (speed * speed)) : 0;
+            DateTime closest = After(orbit.Epoch, toClosest);
+            if (closest > at.AddSeconds(2))
+            {
+                Wake(closest);
+                return;
+            }
+            pos = entry.pos + entry.vel * toClosest;
+            vel = entry.vel;
+            rHere = pos.Length();
+        }
         // Don't follow a lithobrake periapsis. Burn at the parking altitude on the
         // way in, or now if a time step already carried us to or below it.
-        if (periapsisUndershoots && rHere <= parking + 1)
+        else if (periapsisUndershoots && rHere <= parking + 1)
         {
             // Capture at the current radius (clamped to parking below).
         }
@@ -891,12 +916,13 @@ public class SoiTransferAction : EntityAction
             ? thrust.DeltaV
             : 0;
 
-        if (rHere < parking && parking > 1 && rHere > 1)
+        if ((rHere < parking || straightPass) && parking > 1 && rHere > 1)
         {
-            // A time step landed us below parking (a lithobrake periapsis). Snap
-            // to a circular parking orbit rather than burning between two radii,
-            // and pay the capture from the tank: the change from the arrival
-            // velocity to circular at parking.
+            // A time step landed us below parking (a lithobrake periapsis), or a
+            // straight pass reached its closest point. Snap to a circular parking
+            // orbit rather than burning between two radii, and pay the capture
+            // from the tank: the change from the arrival velocity to circular at
+            // parking.
             pos = Vector3.Normalise(pos) * parking;
             double sgpLift = OrbitMath.SGP(parent, _entityCommanding);
             Vector3 circ = ProgradeCircular(pos, vel, sgpLift);
