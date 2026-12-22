@@ -161,7 +161,7 @@ public class SpaceportShipLaunchTests
         Assert.That(LaunchComplexProcessor.HoldReason(_earth, freighter.MassPerUnit), Is.Empty, "a free pad with fuel");
         Assert.That(LaunchComplexProcessor.HoldReason(_earth, 100_001), Is.EqualTo(LaunchComplexProcessor.OverTonnage));
 
-        double cost = OrbitMath.FuelCostToOrbit(_planet, freighter.MassPerUnit, OrbitMath.LowOrbitRadius(_planet));
+        double cost = SpaceportFuel.ShipLaunchFuel_kg(_earth, _planet, freighter.MassPerUnit, 0, "rp-1");
         double rp1 = Rp1Kg();
         Assert.That(rp1, Is.GreaterThan(cost));
 

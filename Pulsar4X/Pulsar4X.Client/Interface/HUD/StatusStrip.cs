@@ -601,6 +601,7 @@ namespace Pulsar4X.Client
             ("Galaxy", Kit.Glyph.Galaxy, "Galaxy browser"),
             ("Factions", Kit.Glyph.Flag, "Factions: stance and grants"),
             ("Ruler", Kit.Glyph.Ruler, "Ruler: measure a distance on the map"),
+            ("DeltaV", Kit.Glyph.Rocket, "Delta-v map: what it takes to reach each body in this system"),
         };
 
         static float ToolsWidth => 4 + _tools.Length * 36 + 9 + 4;
@@ -634,6 +635,7 @@ namespace Pulsar4X.Client
             "System" => (SystemWindow.GetInstance().GetActive(), SystemWindow.GetInstance().ToggleActive),
             "Galaxy" => (GalaxyWindow.GetInstance().GetActive(), GalaxyWindow.GetInstance().ToggleActive),
             "Factions" => (FactionStanceWindow.GetInstance().GetActive(), FactionStanceWindow.GetInstance().ToggleActive),
+            "DeltaV" => (DeltaVMapWindow.GetInstance().GetActive(), DeltaVMapWindow.GetInstance().ToggleActive),
             _ => (DistanceRuler.GetInstance().GetActive(), DistanceRuler.GetInstance().ToggleActive),
         };
 

@@ -244,12 +244,13 @@ namespace Pulsar4X.Factions
             }
         }
 
-        static void PlaceFaction(Game game, ModDataStore data, FactionBlueprint blueprint)
+        /// <summary>Places one faction blueprint (also used by <see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>). Null when its body is not found.</summary>
+        internal static Entity? PlaceFaction(Game game, ModDataStore data, FactionBlueprint blueprint)
         {
             if (string.IsNullOrEmpty(blueprint.Name) || string.IsNullOrEmpty(blueprint.Body))
-                return;
+                return null;
             if (!TryFindBody(game, blueprint.System, blueprint.Body, out var system, out var body))
-                return;
+                return null;
 
             var faction = CreateBasicFaction(
                 game,
@@ -352,6 +353,11 @@ namespace Pulsar4X.Factions
 
             if (Enum.TryParse<FactionStance>(blueprint.Stance, ignoreCase: true, out var stance))
                 SetStanceTowardSystem(game, faction, system, stance);
+
+            // A scenario may name the faction brain's goal profile (docs/plans/ai-faction-goals-proposal.md 5.4).
+            if (Pulsar4X.Factions.Ai.FactionAi.ParseProfile(blueprint.AiProfile) is { } aiProfile)
+                Pulsar4X.Factions.Ai.FactionAi.Attach(game, faction, aiProfile);
+            return faction;
         }
 
         /// <summary>

@@ -94,6 +94,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan fails at DevBranch 7ce53c16a
+
+2026-12-22, job ship-designer-1222b. "cargo-hold: the hull at 7.2 m a little wider than the plan's armour": 10.48 m, expected 8.66 to 9.74 m. It fails on the branch point as well, so it is not this job's. Not changed.
+
 ### Manoeuvre burns do not count for sensors or the hit replay
 
 2026-12-20, job zoomed-shuttles-plumes. `EngineThrottle.Of` reads only NewtonMoveDB and low-thrust spirals. A player manoeuvre (SoiTransferAction, CirculariseAction, ChangeOrbitalAltitudeAction, MatchOrbitAction, NewtonSimpleAction) burns on NewtonSimpleMoveDB, so `SensorTools.DriveLoad` shows the ship dark in the plume band during the burn, and `DamageService`/`DamageSim3DTestHit` draw no plume in a hit replay. The map plume now uses `EngineThrottle.Burning(NewtonSimpleMoveDB, now)` through `NewtonSimpleMoveView`. Adding that to `Of` is one line, but it changes sensor detection, so it waits for a decision.
@@ -510,3 +514,48 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### Earth's blocs swap their overcrowded people with each other
 
 2026-12-20, job luna-migration-moon-temp-fix. In lunaAttemptPax.sav, after a migration refresh, Euro Consortium shows 117,177 pushed people waiting for Sino-Pacific Coalition, and Sino-Pacific and Americas Compact show 122,178 each waiting for Euro Consortium. All three are on Earth and over their own species' support (room 0), but each has 500,000 room for the other blocs' species, because `MigrationPlanner.Support` divides support by the sharing species, and an absent species counts as one more sharer. People on the same body trade places, and no ship can carry them that far. A same-body destination, or support counted across a body's colonies, probably needs a rule. That is a design choice, so it is left alone.
+
+### Luna Concord and Ceres Depot go broke on the NPC economy
+
+2026-12-19, job ai-faction-goals-1219. With `NpcEconomy` on (AI faction goals Q5), the two colonies' staff wages cost far more than their tax brings in: Luna has about 1,320 Essential staff (power, infrastructure, life support) at `StaffWagePerDay` 2, about 79k a month, against about 24k tax (`BlocTaxPerPersonPerMonth` 2 on 12k people), plus the freighter crew at 100 a day each. The brain stops the labs, lets lab staff go (`SetStaffTargetCommand`) and runs the freighter, but once funds go negative `BlocDemand.Affordable` posts no bids, so freight runs fail "listing gone" and both colonies starve (`FactionAiYearTests` prints the numbers). Stabilising them needs a balance choice: wages, tax, an export trade, or a subsidy. Ask Jon or Tweaker; do not change the numbers unasked.
+
+### Two warp-tech component designs are both named "Crew Bunk"
+
+2026-12-22, job ship-designer-1222b. Done: renamed to "Crew Bunk 1" and "Crew Bunk 7" (ids unchanged), matching "Crew Quarters 10"/"Crew Quarters 25".
+
+Original note (ADA-340): `GameData/scenarios/warp-tech-start/designs/componentDesigns.json` named both `default-design-crew-quarters-1` (1 berth) and `default-design-crew-quarters-7` (7 berths) "Crew Bunk". The Starship has one of each, so its Current Design list shows two "Crew Bunk" rows that look like duplicates. The designer no longer leaves 0-count rows (the other half of the report). Renaming the 7-berth one (for example "Crew Bunk 7") is a data change outside basemod; ask Jon first.
+
+### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails "no action" after arriving
+
+Seen 2026-12-22 (job orbits-orders-1222, ADA-346); fails the same on DevBranch a800b8942 without that job's changes. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` (Slow) reaches Mars on day 681 (circular, periapsis 3,738 km, log ends "Arrived at Mars."), but the day loop asserts the `SoiTransferAction` is still in the queue and fails at line 115 once it has been removed. Likely the test needs to accept a finished, removed action; not looked into.
+
+### OrbitalMath GetStateVectors mirrors the velocity of a retrograde orbit (fixed)
+
+Fixed 2026-12-22 (job orbits-1222b). Cause: the state velocity was turned by LoAN only; inclination was never applied, so cos i = -1 mirrored Y and sin i (the Z part) was lost. OrbitalMath e59db4b (branch ada-burn-heading-1222b, local, not yet pushed) adds `GetStateVectors3D` (3D velocity through `ParentLocalVeclocityVector`, elliptic and hyperbolic) and makes the flat `GetStateVectors` its X/Y; prograde coplanar values are unchanged. Pulsar4X uses that build. `NewtonSimpleProcessor.StateVectors3D` and `SoiTransferMath.At3`'s own maths are gone. The fuel charge, `SoiTransferMath.ProcessorDv`, `SoiTransferAction.DvBetween`, `CirculariseAction`, the parking Δv in `MoveToPlanners`, `MatchOrbitAction`, `ChangeOrbitalAltitudeAction` and the warp insertion Δv now read the 3D state, so a plane change is charged in full. Callers that only need the in-plane velocity (client windows, `MoveState`'s `PositionDB`, snapshot code) keep the flat one. Push OrbitalMath e59db4b before merging. The original note follows.
+
+
+Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(KeplerElements, DateTime)` returns a flat velocity: for an orbit with inclination π (clockwise, as every Earth-to-Luna arrival is) its Y is mirrored (state (0.6r, 0.8r) moving (1541, -1156) m/s comes back as (1541, +1156)), and an inclined orbit loses its out-of-plane part. Position is right. The game now reads 3D state through `NewtonSimpleProcessor.StateVectors3D` for the burn heading and the mid-burn blend, but other callers still use the flat one: `NewtonSimpleProcessor.NewtonMove` (fuel for a burn, `FuelTotal`), `SoiTransferMath.ProcessorDv`/`At`, `SoiTransferAction.DvBetween` (the departure and capture log lines), `MoveMath`/snapshot code. The fuel charge and the planners agree with each other (both flat), so a coplanar burn costs the right Δv; a plane change is under-charged. The fix belongs in the OrbitalMath repo (`GetStateVectors` velocity), then `tools/update-orbitalmath.sh`; after it, the flat/3D split above can go.
+
+### Haul and Refuel command tests fail "No working warp drive"
+
+Seen 2026-12-22 (job logistics-sm-1222b); not checked against DevBranch, but they fail in command translation before any code that job changed runs. `FreighterPlannerTests` (`OwnedPair_LoadsTheHold_AndLeavesTheLedgerAlone`, `FriendlyForeignBuy_IsIgnoredWhenItIsLarger`, `AfterTheLoad_TheNextPlanMovesTowardTheBuyer`, `EqualLoads_PreferTheShorterHaul`), `InterSystemRouteTests.Freighter_KnownJump_FirstActionsTargetTheGate`, `MoveGoodsTests.CaptainedShip_RefuelAt_AssignsTheGoal` and `OfficersAndSpanTests.Span_ClipsSurveyAndHaul_EmptyChairRejectsMoveGoods_PlotIsNotSpanned`: the command is rejected "No working warp drive", so the test ships' warp drives no longer count as working (perhaps the stock design or the power check changed). Same run: `PassengerQuartersStartTests.PassengerQuarters_LoadColonistsAtEarth_AndDropThemOnLuna` is refused by the drop-pod orbit rule (2591 m/s down against 2500 m/s of retro-rockets), and `BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan` finds the cargo-hold hull 10.48 m wide against 8.66 to 9.74 m.
+
+### GeoSurvey_EmptyChair_NotAtBody_IsRejected is accepted
+
+2026-12-22, job campaign-asteroid-1222b. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` fails: a `GeoSurveyCommand` from an uncaptained surveyor that is not at Mars is accepted (expected a "not at" refusal). The job's changes do not reach that path (command translation; the job changed crust-survey completion, artefacts, comms and the faction AI). It was not checked on the base `7ce53c16a`. Not looked into.
+
+### Luna Concord runs out of water after about 16 months
+
+2026-12-22, job early-tech-campaign-1222. Luna starts with 8,640,000 water and draws about 18,000 a day (people plus four farms), with no water deposit and about 12,500 m³ of general storage, so the stock is gone by about day 480 (seen in an Early Tech hands-off run: 97 days left on 2051-02-25, none by 2051-05). Survive then tries `TradePairCommand` for water and food and is refused "listing gone" every pass; Luna has no hauler in Early Tech. Warp Tech Luna has the same data and its freighter. Not checked whether that freighter keeps it supplied there. The fix belongs with "Off-Earth water industry" or a seller that keeps its listing. Also: Survive and Economy share the food guard, so Economy's "another farm" option never runs while food is short (`EconomyPlanner`).
+
+### Camera follow of a Spaceport shuttle may chase its own far end
+
+2026-12-22, job follow-shuttle-camera-1222. Not seen in the GUI, only expected from the code. When the camera follows a ship-scale shuttle (`TrafficFollowController`, "Follow Shuttle"), the shuttle's far end is pulled in to just off the screen's edge (`CargoShuttle.Target` / `AddVisitors` with a `ScreenFrame`). The camera moves with the shuttle, so the screen edge moves too, and the path can stretch while it is followed. A shuttle between two ships that are both on screen is not affected. If it looks wrong, a possible fix is to stop clamping to the screen for the followed ship while it is followed.
+
+### A ship's shuttles copy its whole 3D model mesh every frame
+
+2026-12-22, job playtest-fixes-1222. While a ship's own or visiting shuttles are drawn, `ShipIcon.WithShuttles` builds a new `ModelMeshBuilder`, adds the full (Fine, plumed) model mesh to it and calls `ToMesh()` every frame, so the mesh arrays are allocated anew each frame for each such ship. Seen reading the code while chasing the zoomed-in 9 FPS (the main cause was the per-call drawn time, fixed in `MapDisplayClock.BeginFrame`); not measured in the GUI. A possible fix is to draw the shuttles as their own small mesh beside the cached model instead of merging them into it.
+
+### The "ship" tutorial step says the captain is ashore in starts where she has one
+
+2026-12-22, job playtest-fixes-1222. `TutorialDirector` step "ship" says the ship's captain "is still ashore" and nobody aboard plans for her. That is true of Early Tech's Starship I only; in the Warp Tech Start the tutorial ship already has a captain (the captain, design and build steps are passed over there). Not changed.

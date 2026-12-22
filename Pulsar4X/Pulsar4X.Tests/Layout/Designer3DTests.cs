@@ -120,6 +120,9 @@ public class Designer3DTests
         double next = stops.First(s => s > x0 + ShipDesignLayout.SnapStepToleranceM);
 
         Assert.That(ShipDesignLayout.SnapAlong(design, part.SlotId, fore: true, _store), Is.True);
+        // Ship designer 1222b (beads on a string): it stops at the next stop or against the next part ahead, whichever is nearer.
+        next = Math.Min(next, design.Layout!.Find(part.SlotId)!.RectM.Centre.X);
+        Assert.That(next, Is.GreaterThan(x0 + ShipDesignLayout.SnapStepToleranceM), "it moved fore");
         foreach (var id in stack)
         {
             var moved = design.Layout!.Find(id)!;
@@ -249,9 +252,11 @@ public class Designer3DTests
             // Designer-fixes-1218 item 4: a part outside the armour is held too, unless mounted on another part; a part inside never
             // stands on one outside.
             Assert.That(slots[s.ForeSlotId].MountedOnSlotId, Is.Null);
-            if (s.AftSlotId != null && slots[s.ForeSlotId].Side != SlotSide.Outside)
-                Assert.That(slots[s.AftSlotId].Side, Is.Not.EqualTo(SlotSide.Outside));
-            if (!s.Radial)
+            // Ship designer 1222b: a ring's hub stands on its axis (no part aft), and a part may rest on a hub (a support, not a slot).
+            bool onPart = s.AftSlotId != null && !ShipSupports.IsSupportSlot(s.AftSlotId);
+            if (onPart && slots[s.ForeSlotId].Side != SlotSide.Outside)
+                Assert.That(slots[s.AftSlotId!].Side, Is.Not.EqualTo(SlotSide.Outside));
+            if (!s.Radial && onPart)
                 Assert.That(slots[s.AftSlotId!].RectM.MaxX, Is.LessThanOrEqualTo(slots[s.ForeSlotId].RectM.MinX + 1e-6), "it stands on a part aft of it");
             Assert.That(s.StrutDiameterM, Is.GreaterThanOrEqualTo(ShipSupports.MinStrutDiameterM - 1e-9));
             Assert.That(s.LoadKg, Is.GreaterThanOrEqualTo(design.Components.Min(c => c.design.MassPerUnit)));
@@ -265,8 +270,9 @@ public class Designer3DTests
             Assert.That(scene.Modules!.Single(m => m.SlotId == s.Id).Role, Is.EqualTo(ModuleRole.Structure));
             var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == s.Id).ToList();
             Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
-            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder && (s.Radial ? v.Solid.AxisM.Y == 1 : v.Solid.AxisM.X == 1)), Is.True,
-                "struts run along the ship (across it, a radial support's)");
+            Assert.That(struts.All(v => v.Solid!.Form == SolidForm.Cylinder
+                                        && (s.Spoke != null ? v.Solid.AxisM.X == 0 : s.Radial ? v.Solid.AxisM.Y == 1 : v.Solid.AxisM.X == 1)), Is.True,
+                "struts run along the ship (across it, a radial support's; in the ring's section, a ring spoke's)");
         }
     }
 
@@ -369,7 +375,9 @@ public class Designer3DTests
                 own.Min(v => v.CenterM.Z - v.HalfExtentsM.Z), own.Max(v => v.CenterM.Z + v.HalfExtentsM.Z));
         }
         int joined = 0;
-        foreach (var support in supports.Where(s => !s.Radial)) // radial ones: TurretSupports_RunInTowardTheCentreline
+        // Radial ones: TurretSupports_RunInTowardTheCentreline; a ring's hub and what rests on it: RadialRingStructureTests.
+        var along = supports.Where(s => !s.Radial && s.AftSlotId != null && !ShipSupports.IsSupportSlot(s.AftSlotId)).ToList();
+        foreach (var support in along)
         {
             var struts = scene.Geometry3D!.Modules.Where(v => v.SlotId == support.Id).ToList();
             Assert.That(struts, Has.Count.EqualTo(ShipSupports.StrutsPerSupport));
@@ -388,7 +396,7 @@ public class Designer3DTests
                 Assert.That(strut.CenterM.X, Is.EqualTo(support.PlanRect.Centre.X).Within(1e-9), "across the gap");
             }
         }
-        Assert.That(joined, Is.GreaterThan(supports.Count / 2), "most supports join parts that share a section");
+        Assert.That(joined, Is.GreaterThan(along.Count / 2), "most supports join parts that share a section");
         Assert.That(DesignModel3D.CategoryOf(ModuleRole.Structure), Is.EqualTo("Structure"));
         Assert.That(XRayRenderer.CategoryColour("Structure"), Is.Not.EqualTo(XRayRenderer.CategoryColour("Other")), "the struts have a colour of their own");
     }

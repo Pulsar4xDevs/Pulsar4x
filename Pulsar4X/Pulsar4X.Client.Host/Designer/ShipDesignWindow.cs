@@ -53,6 +53,10 @@ namespace Pulsar4X.Client
         // The top-down ShipLayout editor: the view in the middle of the window, its rules and check in the right-hand tabs.
         private readonly ShipLayoutEditor _layoutEditor = new();
 
+        // ADA-339: the part the Inspect tab shows: the last one clicked in the parts list, the design list or on the plan.
+        private ComponentDesign? _inspectDesign;
+        private string? _inspectSlotSeen;
+
         //TODO: armor, temporary, maybe density should be an "equvelent" and have a different mass? (damage calcs use density for penetration)
         List<ArmorBlueprint> _armorSelection = new List<ArmorBlueprint>();
         private string[]? _armorNames;
@@ -78,6 +82,8 @@ namespace Pulsar4X.Client
         private int _lifeSupportCapacity;
         private double _lifeSupportPerCrew;
         private double _lifeSupportFactor;
+        // ADA-337: life support with every crew bunk and passenger berth full.
+        private FullLifeSupport _fullLifeSupport;
         private double _auxPower;
         private List<string> _auxPowerLines = new();
 
@@ -257,6 +263,8 @@ namespace Pulsar4X.Client
             _autoName.KeepName();
             SelectedDesignName = Utils.BytesFromString(_workingDesign.Name, ShipDesignUi.NameBufferSize);
             SelectedComponents = _workingDesign.Components;
+            // ADA-340: a design saved with a row of 0 shows without it (slot ids do not change: a row of 0 has no slots).
+            ShipDesignUi.RemoveEmptyRows(SelectedComponents);
             SelectedDesignObsolete = _workingDesign.IsObsolete;
             SelectedDesignTanker = _workingDesign.Tanker;
             _armor = _workingDesign.Armor.type;
@@ -393,7 +401,7 @@ namespace Pulsar4X.Client
 
             UpdateShipStats();
             var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
-                ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
+                ShipDesignUi.HasPowerStats(_egen, _estor, _fullLifeSupport.Draw_kW, _auxPower, _solarArea), _cargoByType.Count,
                 _jumpRows.Count > 0);
 
             DisplayViewFirst(statSections);
@@ -427,6 +435,7 @@ namespace Pulsar4X.Client
         /// <summary>The parts on offer and the existing designs, as two tabs.</summary>
         void LeftTabs()
         {
+            FollowPlanSelection();
             if (!ImGui.BeginTabBar("##designer-left-tabs"))
                 return;
             bool parts = ImGui.BeginTabItem("Parts##tab-parts");
@@ -434,6 +443,13 @@ namespace Pulsar4X.Client
             if (parts)
             {
                 DisplayComponentSelection(slim: true);
+                ImGui.EndTabItem();
+            }
+            bool inspect = ImGui.BeginTabItem("Inspect##tab-inspect");
+            DesignerUiHooks.Item("tab-inspect");
+            if (inspect)
+            {
+                DisplayInspector();
                 ImGui.EndTabItem();
             }
             if (!_embedded)
@@ -447,6 +463,43 @@ namespace Pulsar4X.Client
                 }
             }
             ImGui.EndTabBar();
+        }
+
+        /// <summary>
+        /// ADA-339: every stat of one part. It shows the part last clicked in the parts list or the design's list, or selected on the
+        /// plan; the combo picks any part on offer.
+        /// </summary>
+        void DisplayInspector()
+        {
+            var parts = AllShipComponents.Where(c => c.ComponentMountType.HasFlag(ComponentMountType.ShipComponent)).ToList();
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            if (ImGui.BeginCombo("##inspect-part", _inspectDesign?.Name ?? "Pick a part"))
+            {
+                foreach (var part in parts)
+                    if (ImGui.Selectable(part.Name + "##inspect-" + part.UniqueID, part == _inspectDesign))
+                        _inspectDesign = part;
+                ImGui.EndCombo();
+            }
+            if (_inspectDesign == null)
+            {
+                ImGui.TextWrapped("Click a part in the Parts list or the design's list, or select one on the plan, to see all its stats here.");
+                return;
+            }
+            if (ImGui.BeginChild("inspect-stats", Vector2.Zero))
+                PartInspector.Display(_inspectDesign, _factionInfoDB);
+            ImGui.EndChild();
+        }
+
+        /// <summary>ADA-339: a newly selected part on the plan becomes the inspected part.</summary>
+        void FollowPlanSelection()
+        {
+            string? slot = _layoutEditor.SelectedSlotId;
+            if (slot == _inspectSlotSeen)
+                return;
+            _inspectSlotSeen = slot;
+            string? designId = _workingDesign?.Layout?.Slots.FirstOrDefault(s => s.SlotId == slot)?.ComponentDesignId;
+            if (designId != null && _factionInfoDB.ComponentDesigns.TryGetValue(designId, out var picked))
+                _inspectDesign = picked;
         }
 
         /// <summary>The design's list and details, its statistics, the layout rules and the layout check, as tabs.</summary>
@@ -580,7 +633,7 @@ namespace Pulsar4X.Client
                     // Held slots (left where they were while others moved) go too, so the saved layout is the one on screen.
                     var pins = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
                         .Where(s => s.Pinned || s.Held)
-                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held))
+                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held, s.ZM))
                         .ToList();
                     // Job solar-mounts-layout-1219: the solar panels mounted on the sides (always sent: empty puts every panel on the spine).
                     var solarDesigns = (_workingDesign?.Components ?? new List<(ComponentDesign design, int count)>())
@@ -952,8 +1005,12 @@ namespace Pulsar4X.Client
                     // A selectable (not plain text) so the name has an id to drag from and drop onto.
                     if (prototype)
                         ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
-                    if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow) && number > 0)
-                        _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
+                    if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow))
+                    {
+                        _inspectDesign = design;
+                        if (number > 0)
+                            _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
+                    }
                     DesignerUiHooks.Item("row-name:" + i);
                     if (prototype)
                         ImGui.PopStyleColor();
@@ -1010,7 +1067,8 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if (ImGui.SmallButton("-##" + i) && number > 0) //todo: imagebutton
                     {
-                        SelectedComponents[i] = (design, Math.Max(0, number - delta));
+                        // ADA-340: down to 0 takes the row out, as x does, rather than leaving a ghost row of 0.
+                        ShipDesignUi.LowerCount(SelectedComponents, i, delta);
                         MarkEdited();
                     }
                     DesignerUiHooks.Item("row-minus:" + i);
@@ -1135,6 +1193,8 @@ namespace Pulsar4X.Client
                         ImGui.TextColored(Styles.DescriptiveColor, name);
                     else
                         ImGui.Text(name);
+                    if (ImGui.IsItemClicked())
+                        _inspectDesign = design;
                     if(ImGui.IsItemHovered())
                     {
                         void TooltipExtension()
@@ -1156,6 +1216,7 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Officer slots: " + slotsPerCopy);
                             if (ShipCrew.IsBridge(AvailableShipComponents[i]))
                                 ImGui.Text("Bridge");
+                            ImGui.TextDisabled("Click to see all its stats in the Inspect tab.");
                         }
 
                         DisplayHelpers.DescriptiveTooltip(AvailableShipComponents[i].Name, AvailableShipComponents[i].TemplateName, AvailableShipComponents[i].Description, TooltipExtension);
@@ -1383,6 +1444,8 @@ namespace Pulsar4X.Client
                 + "\n  " + Stringify.Power(_lifeSupportPerCrew) + " per person × "
                 + _lifeSupportFactor.ToString(Styles.DecimalFormat) + " life-support factor."
                 + "\nComponent loads: " + Stringify.Power(_auxPower);
+            if (_fullLifeSupport.Passengers > 0)
+                drawTip += "\nPassengers are not counted here; see Life support (full).";
             foreach (var line in _auxPowerLines)
                 drawTip += "\n  " + line;
             drawTip += "\nWarp bubble costs are under Warp.";
@@ -1402,6 +1465,29 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(drawTip);
+
+            // ADA-337: the most life support can draw, with every crew bunk and passenger berth full.
+            double fullDraw = _fullLifeSupport.Draw_kW + _auxPower;
+            bool fullDeficit = fullDraw > power.Output && !power.SolarUnknown;
+            string fullTip = "Life support with the ship full: " + Stringify.Power(_fullLifeSupport.Draw_kW)
+                + "\n  " + _fullLifeSupport.Crew.ToString(Styles.IntFormat) + " crew (bunks full, plus the captain)"
+                + "\n  " + _fullLifeSupport.Passengers.ToString(Styles.IntFormat) + " passengers (every passenger berth full)"
+                + "\n  " + Stringify.Power(_lifeSupportPerCrew * _lifeSupportFactor) + " per person."
+                + "\nWith the component loads: " + Stringify.Power(fullDraw) + " of " + Stringify.Power(power.Output) + " output.";
+            if (fullDeficit)
+                fullTip += "\nDeficit " + Stringify.Power(fullDraw - power.Output) + " when full.";
+            ImGui.TableNextColumn();
+            ImGui.Text("Life support (full)");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(fullTip);
+            ImGui.TableNextColumn();
+            if (fullDeficit)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+            ImGui.Text(Stringify.Power(_fullLifeSupport.Draw_kW) + " (" + _fullLifeSupport.People.ToString(Styles.IntFormat) + " people)");
+            if (fullDeficit)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(fullTip);
 
             ImGui.TableNextColumn();
             ImGui.Text("Storage");
@@ -1570,9 +1656,10 @@ namespace Pulsar4X.Client
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
                 // Designer overhaul phase 4 (list to plan, Q2): a reordered list lays the parts that are not pinned out again in
-                // its order (the parts held by earlier moves are let go); pinned parts stay.
+                // its order (the parts held by earlier moves are let go). Ship designer 1222b: list order alone owns the spine, so the
+                // parts inside the hull and the engines are let go too; pins outside the hull stay.
                 if (_listReordered)
-                    _workingDesign.Relayout(ShipDesignLayout.DataFor(_factionInfoDB));
+                    _workingDesign.RelayoutInListOrder(ShipDesignLayout.DataFor(_factionInfoDB));
                 else
                     _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
                 _listReordered = false;
@@ -1714,6 +1801,9 @@ namespace Pulsar4X.Client
             _lifeSupportFactor = CrewTech.LifeSupportFactor(_factionInfoDB.Data);
             _lifeSupportCapacity = crewTotals.PeopleCapacity;
             _lifeSupportPower = _lifeSupportCapacity * _lifeSupportPerCrew * _lifeSupportFactor;
+            _fullLifeSupport = ShipDesignUi.FullLifeSupportLoad(_lifeSupportCapacity,
+                cstore.TryGetValue(Pulsar4X.Colonies.SpeciesCargo.CargoType, out var passengerVolume) ? passengerVolume : 0,
+                Pulsar4X.Colonies.SpeciesCargo.VolumePerPerson, _lifeSupportPerCrew * _lifeSupportFactor);
             // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the row
             // above, and warns when a Newtonian engine has no tank for its fuel.
             _warpWarnings = WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew,

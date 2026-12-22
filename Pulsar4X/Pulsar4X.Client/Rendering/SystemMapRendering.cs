@@ -58,6 +58,8 @@ namespace Pulsar4X.Client.Rendering
         // Burn orientation 1220: each ship's drawn nose heading, turned smoothly; kept across its icon's rebuilds, dropped when the
         // ship leaves the system.
         ConcurrentDictionary<int, ShipAttitude> _attitudes = new ();
+        // Planetary traffic 1222: drop pods coming down and Spaceport launches going up, drawn round the planet spheres.
+        readonly PlanetaryTrafficLayer _traffic = new ();
 
         HashSet<EntityLabel> _allLabels = new ();
         HashSet<EntityLabel> _visibleLabels = new ();
@@ -384,7 +386,8 @@ namespace Pulsar4X.Client.Rendering
                     () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
-                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude())));
+                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
+                    entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
@@ -415,6 +418,15 @@ namespace Pulsar4X.Client.Rendering
             {
                 AddEntityIcon(entity, new DebrisCloudIcon(position,
                     () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time is { } ct ? MapDisplayClock.Shared.Now(ct) : cloud.SplitDate), cloud.EarthShare));
+            }
+
+            // Cargo planes 1222: goods a colony sent to another on its body, flown between the two (no label: the colony has its own).
+            if (entity.GetView<CargoPlaneFlightsView>() is { } planes && entity.HasView<PositionView>())
+            {
+                string systemId = _systemId;
+                _entityIcons.TryAdd(entity.Id, new CargoPlaneIcon(position, planes,
+                    id => new SnapshotPosition(_state, systemId, id),
+                    () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null));
             }
 
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
@@ -543,11 +555,14 @@ namespace Pulsar4X.Client.Rendering
 
             s_MapUpdatePerfMark.Begin();
             _camera.AutoTilt = _state.GameSettings.MapAutoTilt;
+            double now = _viewClock.Elapsed.TotalSeconds;
+            // Camera follow 1222: onto the followed pod, launch or shuttle (where last frame's traffic put it) before anything is
+            // placed on screen this frame.
+            StepFollow(now - _lastViewTime);
             // Map-zoom item 2: the view tilts (and a right drag turns it) only while the pinned object is drawn in 3D, easing in
             // and out over half a second.
             _camera.RenderZoom = _camera.IsPinnedToEntity && _state.GameClient?.Galaxy.GetSystem(_systemId)?.GetEntity(_camera.PinnedEntityGuid) is { } pinned
                 ? MapLod.RenderZoom(pinned) : 0;
-            double now = _viewClock.Elapsed.TotalSeconds;
             _camera.AdvanceView(Math.Min(0.1, now - _lastViewTime));
             _lastViewTime = now;
             var matrix = _camera.GetZoomMatrix();
@@ -575,6 +590,9 @@ namespace Pulsar4X.Client.Rendering
             UpdateCulled();
             if (!_culled.SetEquals(_culledBefore))
                 _updateLabels = true;
+
+            if (_systemId != null && _state.GameClient?.Galaxy is { } trafficGalaxy && trafficGalaxy.GetSystem(_systemId) is { } trafficSystem)
+                _traffic.Update(trafficSystem, _camera, MapDisplayClock.Shared.Now(trafficGalaxy.Time), _entityIcons, _bodyIcons, _culled);
 
             if (_updateLabels)
             {
@@ -619,6 +637,56 @@ namespace Pulsar4X.Client.Rendering
             }
             s_MapUpdatePerfMark.End();
         }
+
+        // ---- camera follow 1222 ----
+
+        void StepFollow(double dtSeconds)
+        {
+            var follow = _state.TrafficFollow;
+            if (!follow.Active)
+                return;
+            // Another system is shown now: let go.
+            if (follow.SystemId != _systemId)
+            {
+                follow.Release();
+                return;
+            }
+            if (follow.Step(dtSeconds, FollowCameraNow(), _traffic.Vehicles, AnchorAt) is not { } command)
+                return;
+            if (command.Zoom is { } zoom)
+                _camera.SetZoomLevel((float)zoom);
+            _camera.PlaceAt(command.WorldM);
+        }
+
+        FollowCamera FollowCameraNow()
+            => new(_camera.CameraWorldPosition, _camera.ZoomLevel, _camera.IsPinnedToEntity ? _camera.PinnedEntityGuid : null, _camera.ManualPans);
+
+        // An entity's world position now (metres); null when it is not in this system.
+        Orbital.Vector3? AnchorAt(int entityId)
+            => _systemId != null && _state.GameClient?.Galaxy.GetSystem(_systemId)?.GetEntity(entityId) != null
+                ? new SnapshotPosition(_state, _systemId, entityId).AbsolutePosition
+                : null;
+
+        /// <summary>The entities the follow button watches: the pinned one and the selected one (in this system).</summary>
+        internal List<int> FollowFocus()
+        {
+            var focus = new List<int>(2);
+            if (_camera.IsPinnedToEntity)
+                focus.Add(_camera.PinnedEntityGuid);
+            if (_state.PrimaryEntity is { } primary && primary.StarSystemId == _systemId && !focus.Contains(primary.Id))
+                focus.Add(primary.Id);
+            return focus;
+        }
+
+        /// <summary>What the follow button offers now (<see cref="TrafficFollowController.Offer"/>); null hides it.</summary>
+        internal TrafficVehicle? FollowOffer() => TrafficFollowController.Offer(_traffic.Vehicles, FollowFocus());
+
+        internal void FollowStart(TrafficVehicle vehicle)
+            => _state.TrafficFollow.Start(vehicle, FollowFocus(), _systemId, FollowCameraNow(), AnchorAt);
+
+        internal void FollowNext() => _state.TrafficFollow.Next(_traffic.Vehicles, FollowCameraNow(), AnchorAt);
+
+        internal void FollowBack() => _state.TrafficFollow.Back(FollowCameraNow(), AnchorAt);
 
         /// <summary>
         /// Fills <see cref="_culled"/> (last frame's set moves to <see cref="_culledBefore"/>): tilted, every body, star, ship and
@@ -741,6 +809,9 @@ namespace Pulsar4X.Client.Rendering
                         item.Draw(_window.Renderer, _camera);
                 s_PerfMarkDrawEntity.End();
             }
+
+            // Planetary traffic over the planets (and the ships at them); what is behind a planet's disc was left out.
+            _traffic.Draw(_window.Renderer);
 
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.

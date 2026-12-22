@@ -61,10 +61,26 @@ internal static class PredictedTrajectory
         public Vector3 AnchorOffset;
     }
 
+    /// <summary>A burn on the path: departure, mid-course correction, capture, or one running now.</summary>
+    internal struct Burn
+    {
+        public string Label;
+        public DateTime At;
+        /// <summary>When the engines are expected to stop; <see cref="At"/> when the length is not known.</summary>
+        public DateTime Until;
+        /// <summary>m/s; 0 when not known ahead (a mid-course correction is worked out when it is due).</summary>
+        public double DeltaV;
+        /// <summary>Unit thrust direction in the leg parent's frame (world axes); zero when not known.</summary>
+        public Vector3 Direction;
+        /// <summary>The leg in <see cref="Path.Legs"/> the burn sits on.</summary>
+        public int LegIndex;
+    }
+
     internal sealed class Path
     {
         public readonly List<Leg> Legs = new();
         public readonly List<Crossing> Crossings = new();
+        public readonly List<Burn> Burns = new();
         /// <summary>The transfer's target; null for an unscripted escape.</summary>
         public Entity? Target;
     }
@@ -84,6 +100,7 @@ internal static class PredictedTrajectory
         Entity? parent;
         DateTime from;
         bool scripted = false;
+        Leg? coast = null;
 
         var transfer = RunningTransfer(ship);
         if (transfer != null
@@ -98,6 +115,16 @@ internal static class PredictedTrajectory
                 conic = departure;
                 parent = ship.GetSOIParentEntity();
                 from = departAt > now ? departAt : now;
+                // The orbit the ship flies until its window, up to the departure burn. A wait of many orbits draws only
+                // the last one (it passes through the ship too); more turns than that would not draw as a line.
+                if (departAt > now && TryCurrentConic(ship, out var waiting, out var waitingParent)
+                    && waitingParent == parent && IsUsable(waiting))
+                {
+                    var coastFrom = now;
+                    if (waiting.Eccentricity < 1 && (departAt - now).TotalSeconds > Period(waiting))
+                        coastFrom = departAt.AddSeconds(-Period(waiting));
+                    coast = new Leg { Conic = waiting, Parent = parent!, From = coastFrom, Until = departAt, Anchor = parent!, AnchorOffset = Vector3.Zero };
+                }
             }
             else if (!TryCurrentConic(ship, out conic, out parent))
             {
@@ -127,6 +154,8 @@ internal static class PredictedTrajectory
             return null;
 
         var path = new Path { Target = target };
+        if (coast != null)
+            path.Legs.Add(coast.Value);
         var leg = new Leg { Conic = conic, Parent = parent, From = from, Anchor = parent, AnchorOffset = Vector3.Zero };
         for (int i = 0; i < MaxLegs; i++)
         {
@@ -217,7 +246,106 @@ internal static class PredictedTrajectory
 
         if (path.Legs.Count == 0 || (!scripted && path.Crossings.Count == 0))
             return null;
+        AddBurns(ship, transfer, path, now);
         return path;
+    }
+
+    /// <summary>
+    /// The burns along the path: one running now, the transfer's departure while it waits for its window, an interplanetary
+    /// mid-course correction, and the capture at the end of the leg about the target.
+    /// </summary>
+    static void AddBurns(Entity ship, SoiTransferAction? transfer, Path path, DateTime now)
+    {
+        if (ship.TryGetDataBlob<NewtonSimpleMoveDB>(out var running) && !running.IsComplete && !running.IsFailed
+            && running.FuelTotal > 0)
+        {
+            var dv = OrbitalMath.GetStateVectors3D(running.TargetTrajectory, running.ActionOnDateTime).velocity
+                - OrbitalMath.GetStateVectors3D(running.StartTrajectory, running.ActionOnDateTime).velocity;
+            double left = Math.Max(0, running.FuelTotal - running.FuelBurned);
+            double seconds = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.FuelBurnRate > 0
+                ? left / thrust.FuelBurnRate
+                : 0;
+            AddBurn(path, "Burning", now, seconds, dv.Length() * left / running.FuelTotal, dv);
+        }
+
+        if (transfer == null)
+            return;
+        if (transfer.TryGetPlannedDeparture(out var departure, out var departAt) && departAt >= now)
+            AddBurn(path, "Departure", departAt, BurnSeconds(ship, departure.Length()), departure.Length(), departure);
+
+        var correctAt = transfer.PlannedCorrectionAt;
+        if (correctAt > now)
+            AddBurn(path, "Mid-course correction", correctAt, 0, 0, Vector3.Zero);
+
+        var last = path.Legs[^1];
+        if (path.Target == null || last.Parent != path.Target)
+            return;
+        double parking = transfer.ArrivalPeriapsis > 0 ? transfer.ArrivalPeriapsis : OrbitMath.LowOrbitRadius(last.Parent);
+        var captureAt = last.Until;
+        if (Radius(last.Conic, captureAt) < parking && TryRadiusCrossingInbound(last.Conic, parking, last.From, captureAt, out var crossAt))
+            captureAt = crossAt;
+        var (pos, vel) = StateOn(last.Conic, captureAt);
+        double r = pos.Length();
+        var h = Vector3.Cross(pos, vel);
+        if (!(r > 0) || !(h.Length() > 0))
+            return;
+        var prograde = Vector3.Normalise(Vector3.Cross(h, pos));
+        var capture = prograde * Math.Sqrt(last.Conic.StandardGravParameter / r) - vel;
+        AddBurn(path, "Capture", captureAt, BurnSeconds(ship, capture.Length()), capture.Length(), capture);
+    }
+
+    static void AddBurn(Path path, string label, DateTime at, double seconds, double deltaV, Vector3 thrust)
+    {
+        int legIndex = -1;
+        for (int i = 0; i < path.Legs.Count; i++)
+        {
+            // The leg the burn starts: a departure at the end of the coast to the window sits on the departure leg.
+            if (at >= path.Legs[i].From && (at < path.Legs[i].Until || i == path.Legs.Count - 1))
+            {
+                legIndex = i;
+                break;
+            }
+        }
+        if (legIndex < 0)
+            return;
+        path.Burns.Add(new Burn
+        {
+            Label = label,
+            At = at,
+            Until = After(at, seconds),
+            DeltaV = double.IsFinite(deltaV) ? deltaV : 0,
+            Direction = thrust.Length() > 1e-9 ? Vector3.Normalise(thrust) : Vector3.Zero,
+            LegIndex = legIndex,
+        });
+    }
+
+    /// <summary>How long the ship's engines take to give <paramref name="deltaV"/> from its tanks now; 0 when unknown.</summary>
+    static double BurnSeconds(Entity ship, double deltaV)
+    {
+        if (!(deltaV > 0) || !ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !(thrust.FuelBurnRate > 0)
+            || !ship.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var mass))
+            return 0;
+        double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, deltaV);
+        return double.IsFinite(fuel) ? fuel / thrust.FuelBurnRate : 0;
+    }
+
+    /// <summary>When the conic, falling from above <paramref name="radius"/> at <paramref name="from"/>, reaches it before <paramref name="until"/>.</summary>
+    static bool TryRadiusCrossingInbound(KeplerElements ke, double radius, DateTime from, DateTime until, out DateTime at)
+    {
+        at = until;
+        double lo = 0, hi = (until - from).TotalSeconds;
+        if (!(hi > 0) || !(Radius(ke, from) > radius))
+            return false;
+        for (int i = 0; i < 60; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Radius(ke, After(from, mid)) > radius)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        at = After(from, hi);
+        return true;
     }
 
     static SoiTransferAction? RunningTransfer(Entity ship)

@@ -75,6 +75,18 @@ namespace Pulsar4X.Client
         public double TrueRadiusPx => _viewRadius;
         public double WorldRadiusM => Distance.AuToMt(_bodyRadiusAU);
 
+        /// <summary>The surface air pressure, atm (0 airless).</summary>
+        internal double PressureAtm => _pressureAtm;
+
+        /// <summary>Planetary traffic 1222: the body as drawn now (centre and radius on screen, its axes in the view, spin and axial
+        /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>).</summary>
+        internal PlanetFrame Frame(Camera camera)
+        {
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+            return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera));
+        }
+
         public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
             : base(position)
         {

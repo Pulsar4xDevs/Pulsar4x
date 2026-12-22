@@ -301,11 +301,11 @@ namespace Pulsar4X.Ships
         /// (+X fore, +Y port), turns it to <paramref name="rotationDeg"/> (0, 90, 180 or 270) and pins it. Nothing else moves until the
         /// next <see cref="Relayout"/>, which keeps it there. False when the design has no layout or the layout no such slot.
         /// </summary>
-        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null)
+        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null, double? zM = null)
         {
             if (Layout == null)
                 return false;
-            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg);
+            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg, zM);
             if (pinned == null)
                 return false;
             Layout = pinned;
@@ -317,21 +317,43 @@ namespace Pulsar4X.Ships
         /// (and <paramref name="tiltDeg"/>): as <see cref="PinSlot"/>, but held, not pinned (<see cref="SlotPlacement.Held"/>; a saved
         /// design's held slots come back this way). False when the design has no layout or no such slot.
         /// </summary>
-        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0)
+        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0, double? zM = null)
         {
-            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg))
+            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg, zM))
                 return false;
             Layout = Layout! with { Slots = Layout.Slots.Select(s => s.SlotId == slotId ? s with { Pinned = false, Held = true } : s).ToList() };
             return true;
         }
 
-        /// <summary>Unpins slot <paramref name="slotId"/>; it stays where it is until the next <see cref="Relayout"/>. False when it was not pinned.</summary>
+        /// <summary>
+        /// Unpins slot <paramref name="slotId"/> (an engine of a ring with its whole ring, <see cref="ShipDesignLayout.EngineRingOf"/>);
+        /// it stays where it is until the next <see cref="Relayout"/>. False when it was not pinned.
+        /// </summary>
         public bool UnpinSlot(string slotId)
         {
             if (Layout?.Find(slotId) is not { Pinned: true })
                 return false;
-            Layout = ShipDesignLayout.WithUnpinned(Layout, new[] { slotId });
+            var ring = ShipDesignLayout.EngineRingOf(this, Layout, slotId);
+            Layout = ShipDesignLayout.WithUnpinned(Layout, ring.Count > 0 ? ring : new List<string> { slotId });
             return true;
+        }
+
+        /// <summary>
+        /// Ship designer 1222b: lays the design out again after its parts list was reordered, so list order alone sets the order
+        /// along the spine: every part inside the hull and every engine is let go (unpinned, unheld) first; parts outside the hull
+        /// keep their pins. Returns the new layout.
+        /// </summary>
+        public ShipLayout RelayoutInListOrder(ModDataStore? data)
+        {
+            if (Layout != null)
+            {
+                var engines = new HashSet<string>(Components.Where(c => ShipDesignLayout.CategoryOf(c.design) == CoreCategory.Engines)
+                    .Select(c => c.design.UniqueID), StringComparer.Ordinal);
+                var letGo = Layout.Slots.Where(s => s.Side == SlotSide.Inside || engines.Contains(s.ComponentDesignId)).Select(s => s.SlotId).ToList();
+                Layout = ShipDesignLayout.WithUnheld(ShipDesignLayout.WithUnpinned(Layout, letGo));
+            }
+            Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            return Layout;
         }
 
         /// <summary>Unpins every slot; they stay where they are until the next <see cref="Relayout"/>. Returns how many were pinned.</summary>

@@ -209,6 +209,60 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Projected().Messages.Count(m => m.Category == CommsCategory.Tutorial), Is.EqualTo(TutorialDirector.Steps.Count));
     }
 
+    // Playtest 1222: a cargo design saved before the captain was seated passed the design step over, so the captain's first
+    // message was the build step's "can make that design real". The design step is posted and waits for Next instead.
+    [Test, Timeout(300000)]
+    public void ACargoDesignSavedEarly_TheCaptainStillOpensWithTheDesignStep_ThenTheBuildStep()
+    {
+        var ship = TutorialDirector.TutorialShip(_player)!;
+        RunTo("captain");
+        var starship = Info.ShipDesigns["early-ship-design-starship"];
+        var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
+        components.Add(new ShipComponentCount("default-design-cargo-hold-1t", 1));
+        var saved = Submit(new SaveShipDesignCommand(_player.Id, null, "Early Cargo", components,
+            starship.Armor.type.UniqueID, starship.Armor.thickness, false));
+        Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("captain"), "a design does not seat the captain");
+
+        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
+            && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "the early design does not pass the design step over");
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "met when posted: it waits for Next, it does not flash past");
+        Step(TimeSpan.FromHours(1));
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "the clock running does not finish it either");
+        Assert.That(Message("design").ActionHint, Does.Contain("Next"));
+
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "design")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("build"));
+        var captainLines = Projected().Messages
+            .Where(m => m.Category == CommsCategory.Tutorial && m.SpeakerRole == CommsSpeakerRole.Captain)
+            .OrderBy(m => m.Id).Select(m => m.TutorialStepId).ToList();
+        Assert.That(captainLines, Is.EqualTo(new[] { "design", "build" }), "the captain introduces the design before 'that design'");
+        Assert.That(Message("design").Body, Does.StartWith("Captain here"));
+    }
+
+    // With a ship that carries already in the fleet, the design and build steps go together: build never comes without design.
+    [Test, Timeout(300000)]
+    public void ACargoShipAlready_PassesOverDesignAndBuildTogether()
+    {
+        var ship = TutorialDirector.TutorialShip(_player)!;
+        RunTo("captain");
+        var starship = Info.ShipDesigns["early-ship-design-starship"];
+        var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
+        components.Add(new ShipComponentCount("default-design-cargo-hold-1t", 1));
+        Assert.That(Submit(new SaveShipDesignCommand(_player.Id, null, "Early Cargo", components,
+            starship.Armor.type.UniqueID, starship.Armor.thickness, false)).Accepted, Is.True);
+        ShipFactory.CreateShip(Info.ShipDesigns.Values.Single(d => d.Name == "Early Cargo"), _player,
+            Earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Early Hauler");
+
+        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
+            && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"));
+        Assert.That(Projected().Messages.Any(m => m.TutorialStepId is "design" or "build"), Is.False);
+    }
+
     [Test, Timeout(300000)]
     public void BuildStep_AlsoFinishes_WhenStarshipIIsRefitWithACargoHold()
     {

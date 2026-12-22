@@ -1339,13 +1339,22 @@
         </member>
         <member name="M:Pulsar4X.Orbital.OrbitalMath.GetStateVectors(Pulsar4X.Orbital.KeplerElements,System.DateTime)">
             <summary>
-            returns state vectors, TODO velocity vector should be 3d. TODO Use Orbit.StateVectors
-            As this uses newtonion method to calculate eccentricAnomaly, this is relatively expensive. 
+            Parent-relative state vectors with a flat velocity: the X and Y of
+            <see cref="M:Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(Pulsar4X.Orbital.KeplerElements,System.DateTime)"/>. Position is 3D; the velocity's
+            out-of-plane part (Z) is dropped. On a coplanar orbit (inclination 0 or π) nothing is lost.
+            As this uses newtonion method to calculate eccentricAnomaly, this is relatively expensive.
             </summary>
             <param name="ke"></param>
             <param name="dateTime"></param>
             <returns></returns>
-            <exception cref="T:System.Exception"></exception>
+        </member>
+        <member name="M:Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(Pulsar4X.Orbital.KeplerElements,System.DateTime)">
+            <summary>
+            Parent-relative position and velocity, both 3D, inclination included (a retrograde orbit,
+            inclination π, moves clockwise; an inclined orbit has a Z velocity). Elliptic and hyperbolic.
+            As this uses newtonion method to calculate eccentricAnomaly, this is relatively expensive.
+            Returns NaN vectors when no usable state exists.
+            </summary>
         </member>
         <member name="M:Pulsar4X.Orbital.OrbitalMath.ObjectLocalVelocityPolar(System.Double,Pulsar4X.Orbital.Vector3,System.Double,System.Double,System.Double,System.Double)">
             <summary>

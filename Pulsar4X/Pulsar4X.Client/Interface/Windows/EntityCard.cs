@@ -585,19 +585,27 @@ namespace Pulsar4X.Client
                 State("Automated: no bridge, takes no orders", Kit.Muted);
             else if (e.GetView<OrdersView>() is { } orders)
             {
-                var next = orders.Orders.FirstOrDefault(o => !o.IsFinished);
+                // The action running now (else the next queued), labelled as the Orders window labels it (ADA-345).
+                var next = orders.Orders.FirstOrDefault(o => o.IsRunning) ?? orders.Orders.FirstOrDefault(o => !o.IsFinished);
                 if (orders.goal.Name.Length > 0)
                 {
                     var colour = orders.goal.Status is "Failing" ? Kit.Danger : orders.goal.Status is "Holding" ? Kit.Warning : Kit.Accent;
                     State($"{orders.goal.Name} · {orders.goal.Status.ToLowerInvariant()}", colour, orders.goal.Message);
+                    if (next != null)
+                        Kit.Small("Now: " + WaitOrderUi.OrderLabel(next), Kit.Muted);
                 }
                 else if (next != null)
                 {
                     int more = orders.Orders.Count(o => !o.IsFinished) - 1;
-                    State(next.Name + (more > 0 ? $", then {more} more" : ""), Kit.Accent, next.Details);
+                    State(WaitOrderUi.OrderLabel(next) + (more > 0 ? $", then {more} more" : ""), Kit.Accent, next.Details);
                 }
                 else
                     State(own ? "Idle: nothing queued" : "No orders seen", Kit.Muted);
+                // Its step and how far along: "Burn 2 of 3", with a thin bar.
+                if (next != null && !string.IsNullOrEmpty(next.PhaseText))
+                    OrderRowProgress.PhaseLine(next.PhaseText, next.PhaseProgress);
+                else if (next?.Progress is { } done && done > 0)
+                    Kit.Bar((float)done, Kit.Accent, -1, 4);
             }
 
             // Three rows: who runs it; how far it can go (fuel, then the Δv that buys); what it carries and its state.

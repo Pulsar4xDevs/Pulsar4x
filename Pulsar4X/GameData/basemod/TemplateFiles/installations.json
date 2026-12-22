@@ -2141,7 +2141,10 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 1.5
+          "Aspect": 1.5,
+          "AspectProperty": "Tank Aspect Ratio",
+          "AspectMin": 0.5,
+          "AspectMax": 6
         },
         "Placement": {
           "Exposure": "Internal",
@@ -2231,6 +2234,15 @@
           "LinkedFormula": "Pow(3 * (PropertyValue('Tank Volume') / (4 * Pi) ), 1/3)"
         },
         {
+          "Name": "Tank Aspect Ratio",
+          "DescriptionFormula": "'The length of the tank cylinder over its diameter: 0.5 is a squat, wide drum, 6 a long, slender tube. It holds the same volume either way; only its shape in the ship changes.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "6",
+          "MinFormula": "0.5",
+          "StepFormula": "0.1",
+          "PropertyFormula": "1.5"
+        },
+        {
           "Name": "Tank Pressure",
           "Units": "MPa",
           "DescriptionFormula": "'Design pressure of the propellant tank (3 bar).'",
@@ -2317,6 +2329,20 @@
           "DescriptionFormula": "'The room the tank takes in the ship: the space it holds with its shell, insulation and frame round it.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Tank Volume') / Pow(1 - 2 * PropertyValue('Wall Allowance'), 3)"
+        },
+        {
+          "Name": "Tank Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'Outer diameter of the tank cylinder at this aspect ratio, as a plain cylinder (volume = Pi r^2 L).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2 * Pow(PropertyValue('Outer Volume') / (2 * Pi * PropertyValue('Tank Aspect Ratio')), 1/3)"
+        },
+        {
+          "Name": "Tank Length",
+          "Units": "m",
+          "DescriptionFormula": "'Outer length of the tank cylinder at this aspect ratio.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Tank Aspect Ratio') * PropertyValue('Tank Diameter')"
         },
         {
           "Name": "Dry Weight",

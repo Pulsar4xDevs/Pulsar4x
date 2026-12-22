@@ -470,6 +470,15 @@ namespace Pulsar4X.Client
         /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>
         internal void SetPinnedForTest(bool pinned) => IsPinnedToEntity = pinned;
 
+        /// <summary>Pins to <paramref name="position"/> as <see cref="PinToEntity"/> does to a snapshot's: tests without a galaxy.</summary>
+        internal void PinToPositionForTest(int entityId, IPosition position)
+        {
+            _entityPosDB = position;
+            _camWorldPos_m = new Orbital.Vector3();
+            IsPinnedToEntity = true;
+            PinnedEntityGuid = entityId;
+        }
+
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
         {
@@ -484,6 +493,17 @@ namespace Pulsar4X.Client
         public void CenterOnPosition(double xMetres, double yMetres, double zMetres)
         {
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
+        }
+
+        /// <summary>Counts the player's pans (<see cref="WorldOffset_m"/>, a drag of the map); the traffic follow lets go when it
+        /// changes (<see cref="Rendering.TrafficFollowController"/>).</summary>
+        internal int ManualPans { get; private set; }
+
+        /// <summary>Puts the camera's point on <paramref name="worldM"/> (metres) keeping its pin: the point is held from the
+        /// pinned entity as before. Not a pan (no <see cref="PanOccured"/>); the traffic follow moves the camera with it.</summary>
+        internal void PlaceAt(Orbital.Vector3 worldM)
+        {
+            _camWorldPos_m = IsPinnedToEntity && _entityPosDB != null ? worldM - _entityPosDB.AbsolutePosition : worldM;
         }
 
         /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
@@ -724,6 +744,7 @@ namespace Pulsar4X.Client
         /// </summary>
         public void WorldOffset_m(double xOffset, double yOffset)
         {
+            ManualPans++;
             var (dx, dy) = ScreenToPlane(xOffset, yOffset);
             _camWorldPos_m.X += dx * UniversalConstants.Units.MetersPerAu / ZoomLevel;
             _camWorldPos_m.Y += dy * UniversalConstants.Units.MetersPerAu / ZoomLevel;

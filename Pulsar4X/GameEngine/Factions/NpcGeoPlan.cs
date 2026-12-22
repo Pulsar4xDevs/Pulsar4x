@@ -60,6 +60,13 @@ namespace Pulsar4X.Factions
             {
                 IsNpc(game, factionId, out var info);
                 colonies.Sort((a, b) => a.Id.CompareTo(b.Id));
+                // A faction with a brain (docs/plans/ai-faction-goals-proposal.md 5.5): its Research and Economy goals use
+                // NextTech, StationCandidates and MineCandidates as tools, through player commands. Only the holds are settled here.
+                if (Pulsar4X.Factions.Ai.FactionAi.HasBrain(game, factionId))
+                {
+                    SettleConstructionHolds(game, colonies);
+                    continue;
+                }
                 StaffLabs(game, factionId);
                 ResearchStep(game, factionId, info!, colonies);
                 ClearHoldTouches(colonies);
@@ -245,9 +252,23 @@ namespace Pulsar4X.Factions
 
         static bool TryBuildStation(Game game, int factionId, FactionInfoDB info, Entity colony)
         {
+            foreach (var design in StationCandidates(game, factionId, info, colony))
+            {
+                if (TryQueueBuild(game, info, colony, design))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The survey stations this colony could use, layer by layer: a layer its body has, the faction's survey tech for it,
+        /// not yet surveyed by the faction, and no station for it already. The brain's Economy goal reads this list.
+        /// </summary>
+        internal static IEnumerable<ComponentDesign> StationCandidates(Game game, int factionId, FactionInfoDB info, Entity colony)
+        {
             var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
             if (body == null || !body.IsValid)
-                return false;
+                yield break;
             // A body with no survey record yet (Earth, a scenario colony) gets one when its first station runs.
             body.TryGetDataBlob<GeoSurveyableDB>(out var geo);
             body.TryGetDataBlob<MineralsDB>(out var bodyMinerals);
@@ -265,10 +286,9 @@ namespace Pulsar4X.Factions
                 if (ability != null && ability.SpeedFor(layer) > 0)
                     continue;
                 var design = FindStation(info, layer);
-                if (design != null && TryQueueBuild(game, info, colony, design))
-                    return true;
+                if (design != null)
+                    yield return design;
             }
-            return false;
         }
 
         internal static ComponentDesign? FindStation(FactionInfoDB info, DepositLayer layer)
@@ -285,9 +305,23 @@ namespace Pulsar4X.Factions
 
         static bool TryBuildMine(Game game, StarSystem system, FactionInfoDB info, Entity colony)
         {
+            foreach (var design in MineCandidates(system, info, colony))
+            {
+                if (TryQueueBuild(game, info, colony, design))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Mantle and seabed mines this colony could add, biggest unmet system demand first: a layer the faction has surveyed,
+        /// a deposit it can read, fewer than <see cref="MaxMinesPerLayerPerColony"/> mines there. The brain's Economy goal reads this list.
+        /// </summary>
+        internal static IEnumerable<ComponentDesign> MineCandidates(StarSystem system, FactionInfoDB info, Entity colony)
+        {
             var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
             if (body == null || !body.IsValid || !body.TryGetDataBlob<MineralsDB>(out var minerals))
-                return false;
+                yield break;
             foreach (var layer in MiningHelper.Layers.Where(l => l != DepositLayer.Crust))
             {
                 if (!LayerTechOpen(info, layer) || !GeoSurveyLevels.CanSurveyLayer(body, layer))
@@ -311,11 +345,10 @@ namespace Pulsar4X.Factions
                 foreach (var (cargoId, _) in wanted.OrderByDescending(w => w.Unmet).ThenBy(w => w.Id, StringComparer.Ordinal))
                 {
                     var design = FindMine(info, cargoId, layer);
-                    if (design != null && TryQueueBuild(game, info, colony, design))
-                        return true;
+                    if (design != null)
+                        yield return design;
                 }
             }
-            return false;
         }
 
         static string? CargoIdOf(FactionInfoDB info, int mineralId)

@@ -147,7 +147,8 @@ public class MoveGoodsCargoUiTests
         Assert.That(totals.GoodsKg, Is.EqualTo(100).Within(1e-9));
         Assert.That(totals.ShellKg, Is.EqualTo(DropPodPacking.ShellKg(100, 1)));
         Assert.That(totals.ShellKg, Is.GreaterThan(0));
-        Assert.That(totals.VolumeM3, Is.EqualTo(0.1 * (1 + DropPodPacking.ShellShare)).Within(1e-9));
+        // 10 packs of 10 kg: the goods' 0.01 m³ each with a quarter for padding, plus 1 kg of shell at 1500 kg/m³.
+        Assert.That(totals.VolumeM3, Is.EqualTo(10 * (0.01 * 1.25 + 1 / 1500.0)).Within(1e-9));
         Assert.That(totals.ByStore.Keys, Is.EqualTo(new[] { CoreIds.GeneralStorage }));
     }
 
@@ -173,6 +174,33 @@ public class MoveGoodsCargoUiTests
         general = MoveGoodsCargoUi.Fits(MoveGoodsCargoUi.Totals(Rows(), amounts, pack: false), ship).Single(f => f.TypeId == "general-storage");
         Assert.That(general.Over, Is.True);
         Assert.That(general.RemainingVolume, Is.EqualTo(-2).Within(1e-9));
+    }
+
+    [Test]
+    public void VolumeLines_ShowGeneralFirstAlways_OtherHoldsOnlyWhenFreighted()
+    {
+        var ship = new CargoStorageView(0, 0, 0)
+        {
+            Stores = new[]
+            {
+                new CargoTypeStoreView("liquid-storage", "Liquid", 20, 20),
+                new CargoTypeStoreView("general-storage", "General", 10, 4),
+            },
+        };
+        var water = new Dictionary<int, int> { [6] = 10 };
+        var lines = MoveGoodsCargoUi.VolumeLines(MoveGoodsCargoUi.Totals(Rows(), water, pack: false), ship);
+        Assert.That(lines.Select(l => l.TypeId), Is.EqualTo(new[] { "general-storage", "liquid-storage" }));
+        Assert.That(MoveGoodsCargoUi.VolumeText(lines[0]), Is.EqualTo("Volume (General) 6 m^3/10 m^3"));
+        Assert.That(MoveGoodsCargoUi.VolumeText(lines[1]), Is.EqualTo("Volume (Liquid) 0.01 m^3/20 m^3"));
+
+        var cannons = new Dictionary<int, int> { [4] = 2 };
+        lines = MoveGoodsCargoUi.VolumeLines(MoveGoodsCargoUi.Totals(Rows(), cannons, pack: false), ship);
+        Assert.That(lines.Select(l => l.TypeId), Is.EqualTo(new[] { "general-storage" }));
+        Assert.That(MoveGoodsCargoUi.VolumeText(lines[0]), Is.EqualTo("Volume (General) 12 m^3/10 m^3 (over by 2 m^3)"));
+
+        var noGeneral = new CargoStorageView(0, 0, 0) { Stores = new[] { new CargoTypeStoreView("liquid-storage", "Liquid", 20, 20) } };
+        lines = MoveGoodsCargoUi.VolumeLines(MoveGoodsCargoUi.Totals(Rows(), cannons, pack: false), noGeneral);
+        Assert.That(MoveGoodsCargoUi.VolumeText(lines.Single()), Is.EqualTo("Volume (General) no hold for 6 m^3"));
     }
 
     const double Ve = 3000, Mass = 10_000, Fuel = 4000;

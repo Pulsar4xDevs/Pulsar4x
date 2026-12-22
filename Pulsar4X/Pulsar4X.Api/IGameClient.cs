@@ -43,6 +43,9 @@ public interface IGameClient
     /// A null <paramref name="originBodyId"/> uses the start colony body; the table's OriginId says which body was used.</summary>
     TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null);
 
+    /// <summary>ADA-284: the system's delta-v map (see <see cref="IGameServer.PreviewDeltaVMap"/>).</summary>
+    DeltaVMapView PreviewDeltaVMap(string systemId);
+
     /// <summary>The 3D model of a ship's design for the system map (see <see cref="IGameServer.GetShipModel"/>). Null when the
     /// ship is unknown or has no layout. Slow the first time for a design: call it off the frame.</summary>
     ShipMapModel? GetShipModel(int shipId);

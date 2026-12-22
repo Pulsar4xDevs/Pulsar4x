@@ -76,6 +76,12 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "faction-ai", "Show AI Factions (brain decisions, read-only)",
+            () => FactionAiWindow.GetInstance().ToggleActive(),
+            () => FactionAiWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "portrait-builder", "Show Portrait Builder",
             () => PortraitBuilderWindow.GetInstance().ToggleActive(),
             () => PortraitBuilderWindow.GetInstance().GetActive(),
@@ -148,7 +154,7 @@ public static class DevToolWindows
             DevToolPlacement.MainMenu));
 
         state.RegisterDevTool(new DevToolRegistration(
-            "sm-window", "View SM debug info about a body",
+            "sm-window", "Space Master: entities and unlocks",
             () => SMWindow.GetInstance().ToggleActive(),
             () => SMWindow.GetInstance().GetActive(),
             DevToolPlacement.SMToolbar));

@@ -75,6 +75,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(RelocateCommutersCommand)] = TranslateStaff,
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
                 [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
+                [typeof(SetSpaceportFuelCommand)] = TranslateSpaceportFuel,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
@@ -986,6 +987,17 @@ namespace Pulsar4X.Engine.Api
             if (moved.Sum() <= 0)
                 return CommandResult.Reject("Nothing moved: no stock or no room.");
             return CommandResult.Ok("");
+        }
+
+        /// <summary>ADA-352: the launch fuel of the faction's own colony's Spaceport.</summary>
+        private CommandResult TranslateSpaceportFuel(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("Not a colony.");
+            if (commanded.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            string? refusal = Pulsar4X.Storage.SpaceportFuel.SetFuel(commanded, ((SetSpaceportFuelCommand)command).FuelId);
+            return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
         }
 
         /// <summary>Multi-faction phase 5: workforce commands on the faction's own colony.</summary>
@@ -3094,7 +3106,7 @@ namespace Pulsar4X.Engine.Api
                         return CommandResult.Reject($"Layout pin names slot {pin?.SlotId} that the design does not have.");
                     if (!Pulsar4X.Ships.Layout.LayoutRules.IsValidRotation(pin.RotationDeg))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has rotation {pin.RotationDeg}; it must be 0, 90, 180 or 270.");
-                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY))
+                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY) || pin.ZM is double z && !double.IsFinite(z))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} is not at a finite point.");
                     if (!double.IsFinite(pin.TiltDeg) || Math.Abs(pin.TiltDeg) > 45 + 1e-9)
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has tilt {pin.TiltDeg}; it must be within -45 and 45.");
@@ -3215,9 +3227,9 @@ namespace Pulsar4X.Engine.Api
                     foreach (var pin in save.LayoutPins)
                     {
                         if (pin.Held)
-                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                         else
-                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                     }
                     // Lays it out again round the pins, and the supports (and so the mass) follow the new layout.
                     design.Recalculate(factionInfo);

@@ -1659,6 +1659,30 @@ public static class ShipSceneBuilder
         {
             var r = s.PlanRect;
             double volume = s.StrutAreaM2 * s.LengthM;
+            if (s.Spoke is { } spoke)
+            {
+                // Ship designer 1222b: a ring's spoke, in the ring's section from its hub (or central part) out to its member: two
+                // struts along the ship by two side by side across the spoke.
+                double len = spoke.LengthM;
+                double sy = spoke.ToY - spoke.FromY, sz = spoke.ToZ - spoke.FromZ, sl = Math.Sqrt(sy * sy + sz * sz);
+                double uy = sl > 1e-9 ? sy / sl : 0, uz = sl > 1e-9 ? sz / sl : 1;
+                double d = Math.Min(s.StrutDiameterM, r.Length / 2);
+                double offsetX = Math.Max(0, r.Length / 2 - d / 2);
+                double midY = (spoke.FromY + spoke.ToY) / 2, midZ = (spoke.FromZ + spoke.ToZ) / 2;
+                foreach (int side in new[] { 1, -1 })
+                    foreach (int across in new[] { 1, -1 })
+                    {
+                        var centre = new Vec3d(r.Centre.X + side * offsetX, midY - uz * across * d, midZ + uy * across * d);
+                        struts.Add(new ModuleVolume3D(s.Id, centre, new Vec3d(d / 2, Math.Abs(uy) * len / 2 + d / 2, Math.Abs(uz) * len / 2 + d / 2), materialKey,
+                            s.MassKg / ShipSupports.StrutsPerSupport, BlockContents.Structure)
+                        {
+                            ZoneId = "strut",
+                            VolumeM3 = volume,
+                            Solid = new ZoneSolid3D(SolidForm.Cylinder, centre, new Vec3d(0, uy, uz), len, d, d, volume),
+                        });
+                    }
+                continue;
+            }
             if (s.Radial)
             {
                 // Across the ship: spread along X and Z over what the held part and the one it rests on share.

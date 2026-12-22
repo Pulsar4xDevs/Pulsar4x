@@ -92,6 +92,71 @@ public class ShipBurnOrientationTests
         Assert.That(GameProjector.NewtonSimpleBurnNow(db, later).Length(), Is.EqualTo(0), "finished: no burn heading");
     }
 
+    /// <summary>
+    /// ADA-348. An arrival at Luna runs clockwise. OrbitalMath's state velocity was mirrored on a clockwise orbit, so the
+    /// capture's burn pointed off to the side of retrograde, and the blend between the two orbits mid-burn ran the ship the
+    /// other way. Fixed in OrbitalMath (e59db4b); the flat state is checked here too, as the planners still read it.
+    /// </summary>
+    [Test]
+    public void SimpleBurn_Capture_OnAClockwiseOrbit_ThrustsAgainstTheVelocity_AndKeepsItsSense()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Clockwise Capture");
+        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        double r = 2e7, v = Math.Sqrt(sgp / r);
+        var at = ship.StarSysDateTime;
+        // At (0.6, 0.8) r, moving clockwise and a little inward.
+        var pos = new Vector3(0.6 * r, 0.8 * r, 0);
+        var vel = new Vector3(0.8 * v * 1.2 - 0.6 * 300, -0.6 * v * 1.2 - 0.8 * 300, 0);
+        var circular = new Vector3(0.8 * v, -0.6 * v, 0);
+        var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, vel, at);
+        var target = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, circular, at);
+        var db = new NewtonSimpleMoveDB(kit.Planet, start, target, at);
+
+        var dv = GameProjector.NewtonSimpleBurnNow(db, at);
+        var want = circular - vel;
+        Assert.That(dv.X, Is.EqualTo(want.X).Within(1e-6 * v), "the real Δv, not its mirror");
+        Assert.That(dv.Y, Is.EqualTo(want.Y).Within(1e-6 * v));
+        Assert.That(dv.X * vel.X + dv.Y * vel.Y, Is.LessThan(0), "against the velocity");
+
+        ship.SetDataBlob(db);
+        NewtonSimpleProcessor.ProcessEntity(ship, at + TimeSpan.FromSeconds(5));
+        Assume.That(db.IsComplete || db.IsFailed, Is.False, "precondition: still burning");
+        var mid = OrbitalMath.GetStateVectors3D(db.CurrentTrajectory, at + TimeSpan.FromSeconds(5));
+        Assert.That(mid.position.X * mid.velocity.Y - mid.position.Y * mid.velocity.X, Is.LessThan(0), "mid-burn the ship still goes clockwise");
+
+        var flat = OrbitalMath.GetStateVectors(start, at).velocity;
+        Assert.That(flat.X, Is.EqualTo(vel.X).Within(1e-6 * v), "flat state velocity on a clockwise orbit: not mirrored");
+        Assert.That(flat.Y, Is.EqualTo(vel.Y).Within(1e-6 * v));
+    }
+
+    /// <summary>
+    /// A plane change: the fuel charge is the 3D Δv. The flat state velocity dropped the out-of-plane part, so a tilt of the
+    /// orbit was charged only for its in-plane shrink.
+    /// </summary>
+    [Test]
+    public void SimpleBurn_PlaneChange_IsChargedForTheOutOfPlaneDeltaV()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Plane Change");
+        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        double r = 2e7, v = Math.Sqrt(sgp / r);
+        var at = ship.StarSysDateTime;
+        var pos = new Vector3(r, 0, 0);
+        double tilt = 0.05;
+        var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, new Vector3(0, v, 0), at);
+        var target = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, new Vector3(0, v * Math.Cos(tilt), v * Math.Sin(tilt)), at);
+        var db = new NewtonSimpleMoveDB(kit.Planet, start, target, at);
+        ship.SetDataBlob(db);
+
+        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        NewtonSimpleProcessor.ProcessEntity(ship, at + TimeSpan.FromSeconds(1));
+        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        double dv = 2 * v * Math.Sin(tilt / 2);
+        Assert.That(db.FuelTotal, Is.EqualTo(OrbitMath.TsiolkovskyFuelUse(mass, ve, dv)).Within(1e-3 * db.FuelTotal),
+            "fuel for the whole 3D Δv of the tilt");
+    }
+
     [Test]
     public void SimpleBurn_IsProjected_AndTheMapNosePointsRetrograde()
     {
@@ -147,6 +212,28 @@ public class ShipBurnOrientationTests
         }
         Assert.That(ShipAttitude.AngleDiff(last, 1.0 + Math.PI * 0.9), Is.EqualTo(0).Within(1e-9), "five seconds: there, stopped");
         Assert.That(a.RateRadS, Is.EqualTo(0));
+    }
+
+    /// <summary>ADA-348. A target that keeps turning (the velocity round an orbit, a burn held along the track) used to leave the
+    /// nose a steady angle behind; it now ends on it, turning with it.</summary>
+    [Test]
+    public void Attitude_FollowsATurningTarget_OnIt_NotBehind()
+    {
+        const double turn = 0.6;
+        var a = new ShipAttitude();
+        a.Update(0, 0);
+        double t = 0, h = 0;
+        for (int i = 0; i < 6 * 60; i++)
+        {
+            t += 1.0 / 60;
+            h = a.Update(turn * t, t)!.Value;
+        }
+        Assert.That(ShipAttitude.AngleDiff(h, turn * t), Is.EqualTo(0).Within(1e-6), "on the target");
+        Assert.That(a.RateRadS, Is.EqualTo(turn).Within(1e-6), "turning with it");
+
+        // A jump (a burn lights) is turned to from rest, not matched as a rate.
+        h = a.Update(turn * t + 2.0, t + 1.0 / 60)!.Value;
+        Assert.That(a.RateRadS, Is.LessThanOrEqualTo(turn + ShipAttitude.MaxAccelRadS2 / 60 + 1e-9));
     }
 
     [Test]

@@ -31,7 +31,7 @@ namespace Pulsar4X.Client
             if (_shuttles == null || old._shuttles == null || old._shuttleSince == null)
                 return;
             if (_shuttles.PartnerId != old._shuttles.PartnerId || _shuttles.PartnerPositionId != old._shuttles.PartnerPositionId
-                || _shuttles.Fuel != old._shuttles.Fuel || _shuttles.Progress.HasValue != old._shuttles.Progress.HasValue)
+                || _shuttles.Fuel != old._shuttles.Fuel || _shuttles.FuelAlongside != old._shuttles.FuelAlongside || _shuttles.Progress.HasValue != old._shuttles.Progress.HasValue)
                 return;
             _shuttles = old._shuttles;
             _shuttleSince = old._shuttleSince;
@@ -39,6 +39,9 @@ namespace Pulsar4X.Client
 
         /// <summary>The shuttle progress base and start time the shuttles are drawn from; for the tests.</summary>
         internal (CargoShuttleView? View, DateTime? Since) ShuttleRun => (_shuttles, _shuttleSince);
+
+        /// <summary>Planetary traffic 1222: the drop pods this ship has in the air, drawn at the planet zoom by the planetary layer.</summary>
+        internal DropPodExitView? DropPods => _dropPods;
 
         public static void InitializeTexture(IntPtr renderer)
         {
@@ -120,6 +123,8 @@ namespace Pulsar4X.Client
         // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
         // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
         double _throttle;
+        // Plume upgrade 1222: what the engines burn, for the plume's tint (EnginePlume.Tint).
+        EnginePlume.Propellant _propellant;
         double[][]? _flames;
         (Api.Mesh3D Source, Api.Mesh3D Plumed)? _plumedCoarse, _plumedFine;
         // Shuttle job: while the ship moves cargo, its shuttles fly between its bays and the other end (CargoShuttle), added to the
@@ -157,9 +162,10 @@ namespace Pulsar4X.Client
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
             DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
-            ShipAttitude? attitude = null) : this(position)
+            ShipAttitude? attitude = null, string? propellant = null) : this(position)
         {
             _attitude = attitude;
+            _propellant = EnginePlume.PropellantOf(propellant);
             _clock = clock;
             if (dropPods != null && dropPodPlanets != null && dropPodPlanets.Count == dropPods.Streams.Count)
             {
@@ -209,6 +215,7 @@ namespace Pulsar4X.Client
 
         void UpdateOutline(Camera camera)
         {
+            ShuttlesShown.Clear();
             _outlineShapes = null;
             _blend = 0;
             _detail = 0;
@@ -252,8 +259,15 @@ namespace Pulsar4X.Client
 
             if (_flames != null)
             {
-                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in.
-                var flameColour = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha((byte)(90 + 130 * EnginePlume.Glow(_throttle)), _blend) };
+                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in;
+                // the luminous plume's tint, shimmering as the 3D plume does.
+                var (fr, fg, fb) = EnginePlume.Tint(_propellant);
+                double flicker = EnginePlume.Shimmer(WallSeconds(), EnginePlume.PlumeLayer, 0);
+                var flameColour = new SDL.Color
+                {
+                    R = (byte)(255 * fr), G = (byte)(255 * fg), B = (byte)(255 * fb),
+                    A = TrueScaleOutline.ScaleAlpha((byte)Math.Clamp((90 + 130 * EnginePlume.Glow(_throttle)) * flicker, 0, 255), _blend),
+                };
                 var shapes = new Shape[_outlineShapes.Length + _flames.Length];
                 _outlineShapes.CopyTo(shapes, 0);
                 for (int f = 0; f < _flames.Length; f++)
@@ -302,10 +316,15 @@ namespace Pulsar4X.Client
                 var size = camera.ViewPortSize;
                 mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
                     camera.TiltRad, size.X, size.Y));
+                ShuttlesToPlane(camera);
+                // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
+                if (_shuttlesOut > 0)
+                    Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.Shuttles, _shuttles!.PartnerId,
+                        centre.X, centre.Y, lengthPx) { Count = _shuttlesOut, Visibility = _blend3D });
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -422,6 +441,8 @@ namespace Pulsar4X.Client
         // planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
         Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
         {
+            _shuttlesOut = 0;
+            _placed.Clear();
             if (_shuttles is not { } view || _shuttlePartner == null)
                 return mesh;
             var bays = model.ShuttleBays;
@@ -458,25 +479,63 @@ namespace Pulsar4X.Client
                 double totalBay = 0;
                 foreach (var bay in bays)
                     totalBay += bay.VolumeM3;
-                foreach (var bay in bays)
+                for (int bayIndex = 0; bayIndex < bays.Count; bayIndex++)
                 {
+                    var bay = bays[bayIndex];
                     int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
                     if (count == 0)
                         continue;
-                    var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
+                    // Refuel animation 1222: with fuel going beside other cargo, every other bay (the first among them) brings the fuel.
+                    bool fuel = view.Fuel || (view.FuelAlongside && bayIndex % 2 == 0);
+                    var target = CargoShuttle.DockTarget(bay, dock, fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
                     // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
-                    var refuel = view.Fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
-                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel);
+                    var refuel = fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
+                    _placedScratch.Clear();
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel, _placedScratch);
+                    foreach (var p in _placedScratch)
+                        _placed.Add((bayIndex, p));
                 }
             }
             if (visitors)
             {
                 int count = CargoShuttle.VisitorCount(partnerRate);
                 double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
+                _placedScratch.Clear();
                 added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
-                    view.PartnerRadiusM, halfWidth, screen);
+                    view.PartnerRadiusM, halfWidth, screen, _placedScratch, view.FuelAlongside);
+                foreach (var p in _placedScratch)
+                    _placed.Add((-1, p));
             }
+            _shuttlesOut = added;
             return added > 0 ? b.ToMesh() : mesh;
+        }
+
+        // Shuttles drawn out this frame (for the sound).
+        int _shuttlesOut;
+
+        // The shuttles WithShuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
+        readonly List<(int Group, CargoShuttle.PlacedShuttle Shuttle)> _placed = new();
+        readonly List<CargoShuttle.PlacedShuttle> _placedScratch = new();
+
+        /// <summary>
+        /// Camera follow 1222: the shuttles drawn this frame, each with its group (the bay's number; -1 for a colony Spaceport's),
+        /// its number, its round trip's share flown, and where to put the camera's point to have it in the middle of the screen:
+        /// map-plane metres from the ship (<see cref="TrafficFollowController"/>).
+        /// </summary>
+        internal List<(int Group, int Index, Vector3 OffsetM, double Phase)> ShuttlesShown { get; } = new();
+
+        // The placed shuttles as map-plane offsets from the ship: the point whose screen offset matches the shuttle's as the model is
+        // drawn (ShipModelRenderer.Build: turned by the heading and the view's turn, Y shortened by the tilt, Z raised by it).
+        void ShuttlesToPlane(Camera camera)
+        {
+            double h = _lastHeading + camera.Azimuth, ch = Math.Cos(h), sh = Math.Sin(h);
+            double ct = Math.Cos(camera.TiltRad), st = Math.Sin(camera.TiltRad);
+            foreach (var (group, p) in _placed)
+            {
+                double wx = p.At.X * ch - p.At.Y * sh, wy = p.At.X * sh + p.At.Y * ch;
+                var (px, py) = camera.ScreenToPlane(wx, -(wy * ct + p.At.Z * st));
+                ShuttlesShown.Add((group, p.Index, new Vector3(px, py, 0), p.Phase));
+            }
         }
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
@@ -785,6 +844,7 @@ namespace Pulsar4X.Client
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             var b = new ModelMeshBuilder();
             int added = 0;
+            double share = 0;
             for (int k = 0; k < _dropPods.Streams.Count; k++)
             {
                 var stream = _dropPods.Streams[k];
@@ -792,6 +852,12 @@ namespace Pulsar4X.Client
                 double distance = Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z);
                 if ((distance - stream.PlanetRadiusM) * ppm < DropPodCapsule.MinFallPx)
                     continue;
+                // Planetary traffic 1222: at the planet zoom the pods are drawn coming down to the colony on the planet
+                // (PlanetaryTrafficLayer); out of the hatch here only zoomed in past it, crossfading.
+                double streamShare = PlanetaryTraffic.ShipScaleShare(stream.PlanetRadiusM * ppm);
+                if (streamShare <= 0)
+                    continue;
+                share = Math.Max(share, streamShare);
                 var (hatch, outward) = DropPodCapsule.Hatch(model, -offset.X * s + offset.Y * c);
                 var hatchW = (hatch.X * c - hatch.Y * s, hatch.X * s + hatch.Y * c, hatch.Z);
                 var outwardW = (outward.X * c - outward.Y * s, outward.X * s + outward.Y * c, outward.Z);
@@ -803,7 +869,7 @@ namespace Pulsar4X.Client
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
             var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
             _pods3D ??= new ShipModelRenderer();
-            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, 1f);
+            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, (float)share);
             _podsShown = true;
         }
 

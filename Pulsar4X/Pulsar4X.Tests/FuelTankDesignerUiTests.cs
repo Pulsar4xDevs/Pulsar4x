@@ -252,6 +252,87 @@ public class FuelTankDesignerUiTests
             "the first listed when the default is hidden too");
     }
 
+    // Ship designer 1222b: the length-over-diameter slider.
+    [Test]
+    public void AspectRatio_KeepsTheVolume_WhileItSetsTheLengthAndDiameter()
+    {
+        var (data, techs) = Faction();
+        var designer = Designer(data, techs);
+        var aspect = designer.ComponentDesignProperties["Tank Aspect Ratio"];
+        Assert.That(aspect.Value, Is.EqualTo(1.5), "the default keeps the tank's old proportions (envelope aspect 1.5)");
+        Assert.That(data.ComponentTemplates[Template].Shape!.Envelope.Aspect, Is.EqualTo(1.5));
+        double volume = designer.VolumeM3Value;
+        double lastLength = 0, lastDiameter = double.MaxValue;
+        foreach (double a in new[] { 0.5, 1, 1.5, 3, 6 })
+        {
+            aspect.SetValueFromInput(a);
+            designer.EvalAll();
+            Assert.That(designer.VolumeM3Value, Is.EqualTo(volume).Within(1e-6 * volume), $"aspect {a}: the tank takes the same room");
+            double d = designer.ComponentDesignProperties["Tank Diameter"].Value, l = designer.ComponentDesignProperties["Tank Length"].Value;
+            Assert.That(l / d, Is.EqualTo(a).Within(1e-9));
+            Assert.That(Math.PI * d * d / 4 * l, Is.EqualTo(volume).Within(1e-6 * volume), "V = Pi r^2 L");
+            Assert.That(l, Is.GreaterThan(lastLength), "longer");
+            Assert.That(d, Is.LessThan(lastDiameter), "and slimmer");
+            (lastLength, lastDiameter) = (l, d);
+        }
+    }
+
+    [Test]
+    public void AspectRatio_IsHeldToItsBounds_InTheShape()
+    {
+        var (data, _) = Faction();
+        var shape = data.ComponentTemplates[Template].Shape!;
+        Assert.That(shape.Envelope.AspectProperty, Is.EqualTo("Tank Aspect Ratio"));
+        Assert.That(Pulsar4X.Ships.Shapes.ShapeDrives.AspectOf(shape, _ => 100), Is.EqualTo(6), "max");
+        Assert.That(Pulsar4X.Ships.Shapes.ShapeDrives.AspectOf(shape, _ => 0.1), Is.EqualTo(0.5), "min");
+        Assert.That(Pulsar4X.Ships.Shapes.ShapeDrives.AspectOf(shape, _ => 3), Is.EqualTo(3));
+        Assert.That(Pulsar4X.Ships.Shapes.ShapeDrives.AspectOf(shape, _ => null), Is.EqualTo(1.5), "a saved tank without the property: the default");
+        Assert.That(Pulsar4X.Ships.Shapes.ShapeDrives.AspectOf(shape, null), Is.EqualTo(1.5));
+        var resolved = Pulsar4X.Ships.Shapes.ShapeDrives.Resolve(shape, _ => 4);
+        Assert.That(resolved.Envelope.Aspect, Is.EqualTo(4));
+        Assert.That(resolved.Envelope.AspectProperty, Is.Null, "resolved once");
+        Assert.That(shape.Envelope.Aspect, Is.EqualTo(1.5), "the template is not changed");
+    }
+
+    [Test]
+    public void TheShipLayout_UsesTheShapedTank_LongAndSlimOrSquatAndWide()
+    {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
+        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        data.Unlock(Template);
+        Pulsar4X.Components.ComponentDesign Tank(double aspect)
+        {
+            var blueprint = new Pulsar4X.Blueprints.ComponentDesignBlueprint
+            {
+                UniqueID = "tank-aspect-" + aspect, Name = "tank " + aspect, TemplateId = Template,
+                Properties = new()
+                {
+                    new Pulsar4X.Blueprints.ComponentDesignBlueprint.Property { Key = "Tank Volume", Value = new Newtonsoft.Json.Linq.JValue(2500.0) },
+                    new Pulsar4X.Blueprints.ComponentDesignBlueprint.Property { Key = "Tank Aspect Ratio", Value = new Newtonsoft.Json.Linq.JValue(aspect) },
+                },
+            };
+            ComponentDesigner.StartResearched = true;
+            try { return Pulsar4X.Engine.Factories.ComponentDesignFromJson.Create(faction, data, blueprint); }
+            finally { ComponentDesigner.StartResearched = false; }
+        }
+        var squat = Tank(0.5);
+        var slender = Tank(6);
+        Assert.That(squat.VolumePerUnit, Is.EqualTo(slender.VolumePerUnit), "one volume");
+        var (sl, sw, sh) = Pulsar4X.Ships.ShipDesignLayout.OwnSizeOf(squat, store);
+        var (ll, lw, lh) = Pulsar4X.Ships.ShipDesignLayout.OwnSizeOf(slender, store);
+        Assert.That(sl / sw, Is.EqualTo(0.5).Within(1e-6), "the squat tank's plan footprint");
+        Assert.That(ll / lw, Is.EqualTo(6).Within(1e-6), "the slender tank's");
+        Assert.That(ll, Is.GreaterThan(sl), "longer along the spine");
+        Assert.That(lw, Is.LessThan(sw), "and narrower");
+        Assert.That(lh, Is.LessThan(sh), "a round tank: as tall as it is wide");
+        var input = Pulsar4X.Ships.ShipDesignLayout.SlotInput("s1", slender, store);
+        Assert.That((input.LengthM, input.WidthM), Is.EqualTo((ll, lw)), "the layout solver lays it out at that size");
+    }
+
     [Test]
     public void FuelCapacity_IsTheTankVolume_FromAFreshDesigner()
     {

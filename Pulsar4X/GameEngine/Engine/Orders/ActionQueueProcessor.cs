@@ -51,6 +51,11 @@ namespace GameEngine.Engine.Orders
                 Pulsar4X.Storage.CargoTransferOrphans.Sweep(entity, atDateTime);
 
                 int mask = 0;
+                // Concurrent transfers 1222: lanes held by a finished goal line (the agent re-plans before anything follows), and the
+                // blocking actions met so far that are not finished. A later action on a held lane may still start when every
+                // one of those on its lanes lets it run alongside (EntityAction.RunsAlongside), and nothing holds it hard.
+                int hardMask = 0;
+                var holders = new List<EntityAction>();
                 bool wakeAgent = false;
                 // The instance-processor copy is a second Activator instance and is
                 // never Init'd, so _game is null on WakeActionQueue / HandleOrder.
@@ -81,24 +86,33 @@ namespace GameEngine.Engine.Orders
                         {
                             wakeAgent = true;
                             if (entityCommand.IsBlocking)
+                            {
                                 mask = mask | ((int)entityCommand.ActionLanes);
+                                hardMask = hardMask | ((int)entityCommand.ActionLanes);
+                            }
                         }
-                        // One-shot at finish, only for this order (it was current).
-                        // Warp drop-in takes this path; PauseOnAction is left set
-                        // through departure so it fires here, not at TryStartWarp.
+                        // One-shot at finish (the Pause box), only for this order.
+                        // Warp drop-in takes this path; the stopping pulse then
+                        // yields the next order in this same pass.
                         if (entityCommand.PauseOnAction)
                         {
-                            if (HaltOnOneShot(entityCommand, atDateTime))
+                            if (HaltOnOneShot(entityCommand, atDateTime, game))
                                 pulseStopping = true;
                         }
                         continue;
                     }
 
-                    if ((mask & ((int)entityCommand.ActionLanes)) == 0) //bitwise and
+                    int lanes = (int)entityCommand.ActionLanes;
+                    bool free = (mask & lanes) == 0; //bitwise and
+                    if (!free && (hardMask & lanes) == 0)
+                        free = holders.TrueForAll(h => ((int)h.ActionLanes & lanes) == 0 || h.RunsAlongside(entityCommand));
+                    if (entityCommand.IsBlocking)
+                        holders.Add(entityCommand);
+                    if (free)
                     {
                         if (entityCommand.IsBlocking)
                         {
-                            mask = mask | ((int)entityCommand.ActionLanes); //bitwise or
+                            mask = mask | lanes; //bitwise or
                         }
                         if (atDateTime >= entityCommand.ActionOnDate)
                         {
@@ -108,12 +122,6 @@ namespace GameEngine.Engine.Orders
                             if (pulseStopping && !entityCommand.IsRunning)
                                 continue;
 
-                            if (entityCommand.PauseOnAction && !entityCommand.IsRunning
-                                && entityCommand is not WarpMoveAction)
-                            {
-                                if (HaltOnOneShot(entityCommand, atDateTime))
-                                    pulseStopping = true;
-                            }
                             entityCommand.Execute(atDateTime);
                         }
                     }
@@ -121,6 +129,11 @@ namespace GameEngine.Engine.Orders
                 
                 foreach (var action in orderableDB.ActionList)
                 {
+                    // The Pause box fires when its order ends. An order that finished or failed
+                    // inside its own Execute above is only seen here, before it is marked and removed.
+                    if (action.PauseOnAction && (action.Status == ActionStatus.Failed || action.IsFinished()))
+                        HaltOnOneShot(action, atDateTime, game);
+
                     if (action.Status == ActionStatus.Failed)
                     {
                         // Failed is set by the action itself (inside Execute / IsFinished).
@@ -177,12 +190,12 @@ namespace GameEngine.Engine.Orders
         }
 
         /// <summary>
-        /// One-shot PauseOnAction: publish OrdersHalt, pause the pulse ourselves
+        /// One-shot PauseOnAction, when its order ends: publish OrdersHalt, pause the pulse ourselves
         /// (OrdersHalt is off by default and is not a standing special case), then
         /// clear the flag so unpause does not re-halt. Does not touch OrdersCompleted.
         /// Returns whether the clock was told to stop (a faction that may not halt it does not).
         /// </summary>
-        bool HaltOnOneShot(EntityAction action, DateTime atDateTime)
+        internal static bool HaltOnOneShot(EntityAction action, DateTime atDateTime, Game? fallback)
         {
             var commanded = action.EntityCommanding;
             string name = commanded != null && commanded.TryGetDataBlob<NameDB>(out var names)
@@ -196,7 +209,7 @@ namespace GameEngine.Engine.Orders
                 action.RequestingFactionGuid,
                 commanded?.Manager?.ManagerID,
                 action.EntityCommandingGuid);
-            var game = action.EntityCommanding?.Manager?.Game ?? _game;
+            var game = action.EntityCommanding?.Manager?.Game ?? fallback;
             game?.Events.Publish(ev);
             var pulse = game?.TimePulse;
             bool stopped = pulse?.PauseTime(action.RequestingFactionGuid, ev, action.Name) ?? false;

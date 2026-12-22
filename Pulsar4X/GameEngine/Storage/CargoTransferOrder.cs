@@ -35,6 +35,26 @@ public class CargoTransferOrder : EntityAction
 
     public override bool IsBlocking => true;
 
+    /// <summary>
+    /// Concurrent transfers 1222: another transfer may run beside this one unless both are between the same two ends and move a
+    /// good in common (fuel beside cargo at one colony runs; two orders for the same ore at one colony wait their turn). Moves and
+    /// other orders still wait for every transfer ahead of them.
+    /// </summary>
+    internal override bool RunsAlongside(EntityAction later)
+    {
+        if (later is not CargoTransferOrder other || TransferData == null || other.TransferData == null)
+            return false;
+        bool samePair = (TransferData.PrimaryEntity == other.TransferData.PrimaryEntity && TransferData.SecondaryEntity == other.TransferData.SecondaryEntity)
+            || (TransferData.PrimaryEntity == other.TransferData.SecondaryEntity && TransferData.SecondaryEntity == other.TransferData.PrimaryEntity);
+        if (!samePair)
+            return true;
+        foreach (var (mine, _) in TransferData.OrderedToTransfer)
+            foreach (var (theirs, _) in other.TransferData.OrderedToTransfer)
+                if (mine != null && theirs != null && mine.ID == theirs.ID)
+                    return false;
+        return true;
+    }
+
     public override string Name => "Cargo Transfer";
 
     public override string Details
@@ -68,7 +88,7 @@ public class CargoTransferOrder : EntityAction
         base.Rehydrate(game);
         if (Status == ActionStatus.Failed || Status != ActionStatus.Running)
             return;
-        if (_entityCommanding == null || !_entityCommanding.HasDataBlob<CargoTransferDB>())
+        if (_entityCommanding == null || !_entityCommanding.TryGetDataBlob<CargoTransferDB>(out var running) || running.LineOf(TransferData) == null)
             Fail("The cargo transfer is missing.");
     }
 
@@ -372,10 +392,8 @@ public class CargoTransferOrder : EntityAction
     {
         if (!IsRunning)
         {
-            CargoTransferDB transferDB = new CargoTransferDB(TransferData);
-            transferDB.ParentStorageDB = EntityCommanding.GetDataBlob<CargoStorageDB>();
-            transferDB.PaidUpTo = atDateTime;
-            EntityCommanding.SetDataBlob(transferDB);
+            // Concurrent transfers 1222: a line beside any transfer this end already runs.
+            CargoTransferDB.Start(EntityCommanding, TransferData, atDateTime);
             IsRunning = true;
         }
     }
@@ -446,12 +464,9 @@ public class CargoTransferOrder : EntityAction
         // not look the blob up again.
         // Prefab drop pods 1219: only this order's own transfer. A finished order asked again after the next transfer on the same
         // entity started took that one's blob away, and the next transfer sat in escrow for ever.
-        if(_isFinished && _entityCommanding.TryGetDataBlob<CargoTransferDB>(out var running) && running.TransferData == TransferData)
+        if(_isFinished && CargoTransferDB.End(_entityCommanding, TransferData))
         {
-            //TransferData.PrimaryStorageDB.EscroItems.Remove(TransferData);
-            //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);
             _entityCommanding.GetDataBlob<CargoStorageDB>().EscroItems.Remove(TransferData);
-            _entityCommanding.RemoveDataBlob<CargoTransferDB>();
             // A salvage crate with nothing left in it goes away, and so does a wreck with nothing left to salvage.
             CargoCrates.DestroyIfEmpty(_entityCommanding);
             Pulsar4X.Salvage.Wrecks.RemoveIfSpent(_entityCommanding);

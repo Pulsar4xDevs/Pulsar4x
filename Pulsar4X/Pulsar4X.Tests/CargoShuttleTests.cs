@@ -218,7 +218,11 @@ public class CargoShuttleTests
         Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
         Assert.That(view.RateKgPerSec, Is.GreaterThanOrEqualTo(view.OwnRateKgPerSec));
         TestContext.Out.WriteLine($"{withBay.Name}: {view}");
-        Assert.That(projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "no shuttlebay: no shuttles");
+        // Refuel animation 1222: a ship with no shuttlebay still has a view, for the colony Spaceport's shuttles visiting it.
+        var noBayView = projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>();
+        Assert.That(noBayView, Is.Not.Null, "no shuttlebay: the colony's shuttles still come");
+        Assert.That(noBayView!.OwnRateKgPerSec, Is.EqualTo(0), "none of its own");
+        Assert.That(noBayView.BayVolumeM3, Is.EqualTo(0));
         Assert.That(projector.ProjectEntity(colony, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "a colony flies none");
 
         // The transfer moves on: so does the progress, by the mass moved.
@@ -291,11 +295,11 @@ public class CargoShuttleTests
     {
         var far = (X: 0.0, Y: -1000.0, Z: 0.0);
         var dock = (X: 2.0, Y: -6.0, Z: 0.0);
-        var (start, _) = CargoShuttle.VisitorPose(0, far, dock);
+        var (start, _) = CargoShuttle.VisitorPose(0, far, dock, 0);
         Assert.That(start.Y, Is.EqualTo(far.Y).Within(1e-9), "a round trip starts at the planet end");
-        var (stopped, _) = CargoShuttle.VisitorPose(0.5, far, dock);
+        var (stopped, _) = CargoShuttle.VisitorPose(0.5, far, dock, 0);
         Assert.That(stopped, Is.EqualTo(dock), "half way it is stopped at the dock");
-        var (back, heading) = CargoShuttle.VisitorPose(0.99, far, dock);
+        var (back, heading) = CargoShuttle.VisitorPose(0.99, far, dock, 0);
         Assert.That(back.Y, Is.LessThan(-900), "and goes back");
         Assert.That(heading.Y, Is.LessThan(0), "nose toward the planet");
 
@@ -320,6 +324,31 @@ public class CargoShuttleTests
             Is.EqualTo(0), "the transfer done: all home");
         Assert.That(CargoShuttle.VisitorCount(0), Is.EqualTo(0));
         Assert.That(CargoShuttle.VisitorCount(55), Is.EqualTo(CargoShuttle.MaxShuttles));
+    }
+
+    /// <summary>
+    /// ADA-323: a Spaceport shuttle coming up flies a lane above the docking point's level and one going back a lane below, so two
+    /// passing on the same line do not fly through each other. Each is level with the dock only half way through its stop.
+    /// </summary>
+    [Test]
+    public void Visitors_ComingInAndGoingBack_FlyOnSeparateLevels()
+    {
+        var far = (X: 0.0, Y: -1000.0, Z: 1.0);
+        var dock = (X: 2.0, Y: -6.0, Z: 1.0);
+        double lane = CargoShuttle.VisitorLaneShare * CargoShuttle.VisitorLengthM;
+        foreach (double phase in new[] { 0.0, 0.1, 0.3, 0.41 })
+            Assert.That(CargoShuttle.VisitorPose(phase, far, dock, lane).At.Z, Is.EqualTo(dock.Z + lane).Within(1e-9), $"in at {phase}");
+        foreach (double phase in new[] { 0.59, 0.7, 0.9, 0.99 })
+            Assert.That(CargoShuttle.VisitorPose(phase, far, dock, lane).At.Z, Is.EqualTo(dock.Z - lane).Within(1e-9), $"out at {phase}");
+        Assert.That(CargoShuttle.VisitorPose(0.5, far, dock, lane).At.Z, Is.EqualTo(dock.Z).Within(1e-9), "level with the dock half way through the stop");
+
+        // Two shuttles of one transfer passing on the line (the first going back, the second coming in) clear each other.
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, Array.Empty<DockingPoint>(), false, progress: 0.5, count: 2, trips: 1, 0, -1e6, 6e5, 5),
+            Is.EqualTo(2));
+        var points = b.ToMesh().Points;
+        var zs = Enumerable.Range(0, points.Length / 3).Select(i => (double)points[3 * i + 2]).ToList();
+        Assert.That(zs.Max() - zs.Min(), Is.GreaterThanOrEqualTo(2 * lane), "one above the other");
     }
 
     // Shuttle travel 1220: a ship in a 400 km orbit round Earth, the planet straight to starboard (-Y); the camera on the ship,

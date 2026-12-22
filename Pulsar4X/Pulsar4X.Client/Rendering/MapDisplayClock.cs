@@ -51,8 +51,30 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
-        /// <summary>The drawn game time for the clock <paramref name="time"/> now.</summary>
-        public DateTime Now(TimeState time) => Now(time, Wall.Elapsed.TotalSeconds);
+        // The wall time this frame is drawn at (BeginFrame); NaN before the first frame.
+        double _frameWallS = double.NaN;
+
+        /// <summary>
+        /// Starts a frame: every <see cref="Now(TimeState)"/> until the next call reads this one wall time, so the whole frame is
+        /// drawn at one game time. Read live, each call was a few microseconds later than the last, and at minute or hour steps
+        /// that is metres to kilometres of orbit: the camera pinned to a ship and the ship itself (each read through
+        /// <see cref="SnapshotPosition"/>) disagreed by more than the screen when zoomed in, so the ship flickered off and on,
+        /// and every position read missed <see cref="SnapshotPosition"/>'s memo and propagated its orbit again.
+        /// </summary>
+        public void BeginFrame()
+        {
+            lock (_lock)
+                _frameWallS = Wall.Elapsed.TotalSeconds;
+        }
+
+        /// <summary>The drawn game time for the clock <paramref name="time"/> in this frame (now, before the first frame).</summary>
+        public DateTime Now(TimeState time)
+        {
+            double wallS;
+            lock (_lock)
+                wallS = double.IsNaN(_frameWallS) ? Wall.Elapsed.TotalSeconds : _frameWallS;
+            return Now(time, wallS);
+        }
 
         /// <summary>The drawn game time for the clock <paramref name="time"/> at wall time <paramref name="wallS"/> seconds.</summary>
         public DateTime Now(TimeState time, double wallS)

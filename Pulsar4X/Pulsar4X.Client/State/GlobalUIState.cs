@@ -118,6 +118,8 @@ namespace Pulsar4X.Client
         private int? _mapContextMenuEntityId;
         private bool _openMapContextMenu;
         internal Camera Camera;
+        /// <summary>Camera follow 1222: rides the map camera on a drop pod, launch or cargo shuttle (the map's follow bar, Escape).</summary>
+        internal readonly Rendering.TrafficFollowController TrafficFollow = new();
         internal SDL3Window ViewPort { get; private set; }
 
         internal WindowManager WindowManager { get; init; } = new();
@@ -141,6 +143,8 @@ namespace Pulsar4X.Client
         internal EntityState? PrimaryEntity { get; private set; }
         //internal SpaceMasterVM SpaceMasterVM;
         internal bool SMenabled = false;
+        /// <summary>False when no audio device could be opened: the game is silent (Settings, Audio says so).</summary>
+        internal bool AudioDeviceOpen { get; set; }
         /// <summary>The live lazy galaxy for the SM galaxy browser, set by the host. Read-only.</summary>
         internal ISmGalaxySource? SmGalaxySource { get; set; }
         private string _previousSystemIdBeforeSM = "";
@@ -422,6 +426,7 @@ namespace Pulsar4X.Client
             GameInfo = null;
             WindowManager.UnloadAllWindows();
             _savedCameraStates.Clear();
+            TrafficFollow.Release();
             LastClickedEntity = null;
             PrimaryEntity = null;
             SelectedStarSystemId = "";

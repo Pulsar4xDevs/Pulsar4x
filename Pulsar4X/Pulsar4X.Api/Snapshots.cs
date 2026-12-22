@@ -375,6 +375,13 @@ public sealed record CargoShuttleView(
 {
     /// <summary>Shuttlebay rework 1219: true when the transfer moves only fuel (visiting shuttles hover at a fuel tank, not a cargo hatch).</summary>
     public bool Fuel { get; init; }
+
+    /// <summary>
+    /// Refuel animation 1222: true when a fuel-only transfer runs beside other cargo with the same partner (a fuel top-off while
+    /// loading or unloading): some shuttles refuel at the fuel tanks' nodes, the rest go to the cargo hatches. The two together are
+    /// one view (their masses summed); <see cref="Fuel"/> is then false.
+    /// </summary>
+    public bool FuelAlongside { get; init; }
 }
 
 /// <summary>
@@ -392,6 +399,20 @@ public sealed record DropPodExitView(IReadOnlyList<DropPodStreamView> Streams) :
 /// </summary>
 public sealed record DropPodStreamView(int ColonyId, int PlanetId, double PlanetRadiusM, bool Atmosphere, int Pods, int Drawn,
     DateTime StartedAt, double GapS, double FlightS, bool Running);
+
+/// <summary>
+/// Cargo planes 1222: goods this colony sent to another colony on its body, shown as cargo planes flying between them (view data
+/// only; the goods arrived when the move was made). One flight per move whose planes are not all home yet.
+/// </summary>
+public sealed record CargoPlaneFlightsView(IReadOnlyList<CargoPlaneFlightView> Flights) : IComponentView;
+
+/// <summary>
+/// One move's planes, as <see cref="CargoPlaneSchedule"/> flies them: <paramref name="Planes"/> planes, each flying
+/// <paramref name="RoundTrips"/> round trips of <paramref name="LegS"/> a leg from <paramref name="StartedAt"/>, between this colony and
+/// <paramref name="ToColonyId"/> on <paramref name="PlanetId"/>.
+/// </summary>
+public sealed record CargoPlaneFlightView(int FromColonyId, int ToColonyId, int PlanetId, double PlanetRadiusM, DateTime StartedAt,
+    double LegS, int Planes, int RoundTrips, double Kg);
 
 /// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
 /// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
@@ -411,6 +432,9 @@ public sealed record NewtonMoveView(
     /// <see cref="Burning"/>), 1 at full thrust, between for a throttled burn (a low-thrust spiral short of power). The map
     /// scales the engine plumes by it. View data only.</summary>
     public double ThrottleFraction { get; init; }
+
+    /// <summary>The engines' fuel (cargo id, e.g. "methalox"); null when unknown. The map tints the plume by it. View data only.</summary>
+    public string? Propellant { get; init; }
 
     /// <summary>When the manoeuvre's engines light (game time); default (<see cref="DateTime.MinValue"/>) when unknown, read as
     /// already lit. The map turns the ship's nose to <see cref="ManeuverDeltaVMps"/> a little before this. View data only.</summary>
@@ -438,6 +462,9 @@ public sealed record NewtonSimpleMoveView(
     /// <summary>How hard the engines are firing now, as a share of full thrust: 1 while <see cref="Burning"/> (the burn takes
     /// the engines' full fuel rate), else 0. The map scales the engine plumes by it. View data only.</summary>
     public double ThrottleFraction { get; init; }
+
+    /// <summary>The engines' fuel (cargo id, e.g. "methalox"); null when unknown. The map tints the plume by it. View data only.</summary>
+    public string? Propellant { get; init; }
 }
 
 /// <summary>
@@ -451,7 +478,19 @@ public sealed record NewtonSimpleMoveView(
 public sealed record PredictedTrajectoryView(
     IReadOnlyList<PredictedLegView> Legs,
     IReadOnlyList<SoiCrossingView> Crossings,
-    int? TargetId) : IComponentView;
+    int? TargetId) : IComponentView
+{
+    /// <summary>The burns along the path, in time order (departure, mid-course correction, capture, or one running now).</summary>
+    public IReadOnlyList<PredictedBurnView> Burns { get; init; } = Array.Empty<PredictedBurnView>();
+}
+
+/// <summary>
+/// A burn on a <see cref="PredictedTrajectoryView"/>: <paramref name="Label"/> ("Departure", "Mid-course correction",
+/// "Capture", "Burning"), lit at <paramref name="At"/> and expected out at <paramref name="Until"/> (the same when its length
+/// is not known), <paramref name="DeltaVMps"/> (0 when not known ahead), the unit thrust <paramref name="Direction"/> in the
+/// leg parent's frame (zero when not known), on <see cref="PredictedTrajectoryView.Legs"/>[<paramref name="LegIndex"/>].
+/// </summary>
+public sealed record PredictedBurnView(string Label, DateTime At, DateTime Until, double DeltaVMps, Vec3 Direction, int LegIndex);
 
 /// <summary>
 /// One conic of a <see cref="PredictedTrajectoryView"/>, flown from <paramref name="From"/> to <paramref name="Until"/>.
@@ -1443,6 +1482,10 @@ public sealed record ThrustView(
 
     /// <summary>Display name of the fuel the drive burns.</summary>
     public string FuelName { get; init; } = "";
+
+    /// <summary>How the main thrusters sound: the profile of the engine template giving the most thrust, or
+    /// <see cref="ThrusterSoundProfile.Default"/> when that template sets none. View data only.</summary>
+    public ThrusterSoundProfile Sound { get; init; } = ThrusterSoundProfile.Default;
 }
 
 public sealed record WarpAbilityView(double MaxSpeedMps) : IComponentView;
@@ -2343,6 +2386,9 @@ public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLi
     /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
 
+    /// <summary>ADA-352: the launch fuel this colony's Spaceport burns for cargo and ships. Null when it has no Spaceport on the ground.</summary>
+    public SpaceportFuelView? SpaceportFuel { get; init; }
+
     /// <summary>The seated industry head's entity id on this colony. -1 when the seat is empty or this entity is not a colony.</summary>
     public int IndustryHeadId { get; init; } = -1;
 
@@ -2394,6 +2440,26 @@ public sealed record RecycleJobInfo(string Kind, int ShipEntityId, string Design
     /// <summary>Why it waits (ship out of range, cargo aboard with no room ashore, part gone from the warehouse). Empty when it can run.</summary>
     public string WaitReason { get; init; } = "";
 }
+
+/// <summary>
+/// ADA-352: a colony Spaceport's launch fuel. <see cref="UpKgPerKg"/> and <see cref="DownKgPerKg"/> are kg of it burned per kg of
+/// cargo to and from a ship in low orbit (the rocket equation at the fuel's exhaust velocity); down is the deorbit burn alone where
+/// the air brakes the cargo (<see cref="Aerobraking"/>), else a powered landing.
+/// </summary>
+public sealed record SpaceportFuelView(string FuelId, string FuelName, IReadOnlyList<SpaceportFuelOption> Options)
+{
+    public double ExhaustVelocity_mps { get; init; }
+    public double UpDv_mps { get; init; }
+    public double DownDv_mps { get; init; }
+    public double UpKgPerKg { get; init; }
+    public double DownKgPerKg { get; init; }
+    public bool Aerobraking { get; init; }
+    /// <summary>Launch fuel the colony may burn now, kg.</summary>
+    public double Available_kg { get; init; }
+}
+
+/// <summary>One launch fuel a Spaceport may burn: id, display name, exhaust velocity (m/s) and the kg it burns per kg lifted to low orbit.</summary>
+public sealed record SpaceportFuelOption(string FuelId, string Name, double ExhaustVelocity_mps, double UpKgPerKg);
 
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)

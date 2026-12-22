@@ -9,6 +9,7 @@ using Pulsar4X.Events;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
 using Pulsar4X.GeoSurveys;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Factions;
 using Pulsar4X.Logistics;
 using Pulsar4X.Messaging;
@@ -474,6 +475,43 @@ namespace Pulsar4X.Engine.Api
                 rows.Add(row with { TargetName = target.GetName(session.FactionId), Surveyed = surveyed });
             }
             return table with { Targets = rows };
+        }
+
+        public DeltaVMapView PreviewDeltaVMap(PlayerSession session, string systemId)
+        {
+            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return DeltaVMapView.None(systemId ?? "", "Unknown faction for session.");
+            var info = faction.GetDataBlob<FactionInfoDB>();
+            var system = systemId == null || !info.KnownSystems.Contains(systemId) ? null : _game.Systems.FirstOrDefault(s => s.ID == systemId);
+            if (system == null)
+                return DeltaVMapView.None(systemId ?? "", "system not known");
+            system.SetupDefaultNeutralEntitiesForFaction(session.FactionId);
+            var known = new HashSet<int>();
+            foreach (var visible in system.GetFilteredEntities(
+                         EntityFilter.Friendly | EntityFilter.Neutral | EntityFilter.Hostile, session.FactionId))
+                known.Add(visible.Id);
+
+            // As the transfer windows: the faction's first colony in this system; else the system's largest planet.
+            Entity? origin = null;
+            foreach (var colony in info.Colonies)
+            {
+                if (colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfo) && colonyInfo.PlanetEntity.Manager?.ManagerID == systemId)
+                {
+                    origin = colonyInfo.PlanetEntity;
+                    break;
+                }
+            }
+            origin ??= system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
+                .Where(b => known.Contains(b.Id) && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Moon
+                            && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Asteroid && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Comet
+                            && b.HasDataBlob<MassVolumeDB>())
+                .OrderByDescending(b => b.GetDataBlob<MassVolumeDB>().MassDry)
+                .FirstOrDefault();
+            if (origin == null)
+                return DeltaVMapView.None(systemId!, "no planet known in this system");
+
+            var map = Pulsar4X.Galaxy.DeltaVMap.Build(origin, session.FactionId);
+            return map with { Bodies = map.Bodies.Where(b => known.Contains(b.BodyId)).ToList() };
         }
 
         public CommandResult SubmitCommand(PlayerSession session, GameCommand command)

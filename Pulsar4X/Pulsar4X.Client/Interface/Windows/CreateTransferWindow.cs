@@ -362,14 +362,15 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             ImGui.SetTooltip("Pack the goods loaded from " + GetName(from) + " into expendable drop pods.\n"
                 + $"Packed cargo can be dropped from low orbit one way down onto a colony with no Spaceport (parachutes in air,\n"
                 + "retro-rockets on low-gravity airless worlds), where it unpacks into the colony's stores.\n"
-                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent for its shell, in mass and in hold space.");
+                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent mass for its shell; in the hold\n"
+                + $"the goods take {DropPodPacking.PackingVoidShare * 100:0} per cent more room for padding, plus the shells' own.");
         if (!_packInDropPods)
             return;
         var (lines, goodsKg, pods, shellKg, others) = SelectedPacking(from, to, selected);
         ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
         if (lines.Count > 0)
             ImGui.TextWrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
-                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass and hold space). "
+                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass, and more hold space for padding and shells). "
                 + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
         else
             ImGui.TextWrapped($"Goods loaded from {GetName(from)} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "

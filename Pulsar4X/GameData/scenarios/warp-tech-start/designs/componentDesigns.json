@@ -123,7 +123,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crew-quarters-1",
-      "Name": "Crew Bunk",
+      "Name": "Crew Bunk 1",
       "TemplateId": "crew-quarters",
       "Properties": [
         { "Key": "Berths", "Value": 1 }
@@ -134,7 +134,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crew-quarters-7",
-      "Name": "Crew Bunk",
+      "Name": "Crew Bunk 7",
       "TemplateId": "crew-quarters",
       "Properties": [
         { "Key": "Berths", "Value": 7 }

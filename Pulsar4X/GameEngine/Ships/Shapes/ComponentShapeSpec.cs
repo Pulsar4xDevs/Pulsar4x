@@ -73,6 +73,18 @@ namespace Pulsar4X.Ships.Shapes
         /// and the ship's layout fits round it: it is never squashed or stretched to fit the ship.
         /// </summary>
         public double? Height { get; set; }
+
+        /// <summary>
+        /// Optional design property that sets <see cref="Aspect"/> (a fuel tank's length over diameter slider, ship designer 1222b),
+        /// held to <see cref="AspectMin"/>..<see cref="AspectMax"/>. The part is still sized from its design volume, so a longer tank
+        /// is slimmer and a squat one wider, holding the same. Null: <see cref="Aspect"/> as written.
+        /// </summary>
+        public string? AspectProperty { get; set; }
+
+        /// <summary>The least and most <see cref="AspectProperty"/> may set.</summary>
+        public double AspectMin { get; set; } = 0.5;
+
+        public double AspectMax { get; set; } = 6;
     }
 
     public enum ShapeExposure

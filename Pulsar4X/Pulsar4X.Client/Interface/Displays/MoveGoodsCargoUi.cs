@@ -172,11 +172,11 @@ public static class MoveGoodsCargoUi
             return (0, 0, 0, 0);
         if (pack && row.CanPack)
         {
-            var (_, packed) = DropPodPacking.Packed(units, row.Units, row.MassPerUnitKg);
+            var (packs, packed) = DropPodPacking.Packed(units, row.Units, row.MassPerUnitKg);
             if (packed <= 0)
                 return (0, 0, 0, 0);
             return (packed, packed * row.MassPerUnitKg, DropPodPacking.ShellKg(packed, row.MassPerUnitKg),
-                packed * row.VolumePerUnit * (1 + DropPodPacking.ShellShare));
+                packs * DropPodPacking.PackVolumeM3(row.MassPerUnitKg, row.VolumePerUnit));
         }
         return (units, units * row.MassPerUnitKg, 0, units * row.VolumePerUnit);
     }
@@ -223,6 +223,38 @@ public static class MoveGoodsCargoUi
             fits.Add(new StoreFit(typeId, name, sum.Volume, sum.MassKg, store?.FreeVolume ?? 0, store?.MaxVolume ?? 0));
         }
         return fits;
+    }
+
+    /// <summary>
+    /// The summary's volume lines: the general hold first, always shown when the ship has one (even with nothing queued for it),
+    /// then each other store type only when the queued cargo goes into it (<see cref="Fits"/>).
+    /// </summary>
+    public static List<StoreFit> VolumeLines(CargoTotals totals, CargoStorageView? ship)
+    {
+        var fits = Fits(totals, ship);
+        int general = fits.FindIndex(f => f.TypeId == CoreIds.GeneralStorage);
+        if (general > 0)
+        {
+            var fit = fits[general];
+            fits.RemoveAt(general);
+            fits.Insert(0, fit);
+        }
+        else if (general < 0 && ship?.Stores.FirstOrDefault(s => s.TypeId == CoreIds.GeneralStorage) is { } store)
+        {
+            fits.Insert(0, new StoreFit(store.TypeId, store.TypeName, 0, 0, store.FreeVolume, store.MaxVolume));
+        }
+        return fits;
+    }
+
+    /// <summary>"Volume (General) 7 m³/10 m³": the hold's fill once the cargo is aboard, over its size; "no hold" when the ship lacks it.</summary>
+    public static string VolumeText(StoreFit fit)
+    {
+        string head = "Volume (" + fit.TypeName + ") ";
+        if (fit.MaxVolume <= 0)
+            return head + "no hold for " + Stringify.Volume(fit.AddedVolume);
+        double used = fit.MaxVolume - fit.FreeVolume + fit.AddedVolume;
+        string text = head + Stringify.Volume(used) + "/" + Stringify.Volume(fit.MaxVolume);
+        return fit.Over ? text + " (over by " + Stringify.Volume(-fit.RemainingVolume) + ")" : text;
     }
 
     /// <summary>

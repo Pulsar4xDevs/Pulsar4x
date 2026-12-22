@@ -109,6 +109,13 @@ public sealed class InProcessAdapter : IGameClient
         return _server.PreviewTransferWindows(Session, systemId, originBodyId);
     }
 
+    public DeltaVMapView PreviewDeltaVMap(string systemId)
+    {
+        if (!IsConnected)
+            return DeltaVMapView.None(systemId ?? "", "not connected");
+        return _server.PreviewDeltaVMap(Session, systemId);
+    }
+
     public ShipMapModel? GetShipModel(int shipId)
         => IsConnected ? _server.GetShipModel(Session, shipId) : null;
 

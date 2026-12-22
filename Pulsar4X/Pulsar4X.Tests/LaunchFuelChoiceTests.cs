@@ -81,7 +81,8 @@ public class LaunchFuelChoiceTests
     {
         var hermes = _earth.GetDataBlob<LaunchComplexDB>().LaunchQueue.Single(e => e.ShipName == "ISS Hermes");
         var design = _info.ShipDesigns[hermes.DesignId];
-        return OrbitMath.FuelCostToOrbit(_planet, design.MassPerUnit, OrbitMath.LowOrbitRadius(_planet));
+        // ADA-352: the climb at the methalox pad's exhaust velocity (every use here is the methalox pad).
+        return SpaceportFuel.ShipLaunchFuel_kg(_earth, _planet, design.MassPerUnit, 0, "methalox");
     }
 
     ComponentDesigner SpaceportDesigner(string name)

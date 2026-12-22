@@ -204,7 +204,11 @@ namespace Pulsar4X.Ships.Shapes
         {
             return new ComponentShapeSpec
             {
-                Envelope = new ShapeEnvelope { Aspect = spec.Envelope.Aspect, Height = spec.Envelope.Height },
+                Envelope = new ShapeEnvelope
+                {
+                    Aspect = spec.Envelope.Aspect, Height = spec.Envelope.Height, AspectProperty = spec.Envelope.AspectProperty,
+                    AspectMin = spec.Envelope.AspectMin, AspectMax = spec.Envelope.AspectMax,
+                },
                 Placement = new ShapePlacement
                 {
                     Exposure = spec.Placement.Exposure,
@@ -451,6 +455,12 @@ namespace Pulsar4X.Ships.Shapes
             var envelope = new JObject { ["Aspect"] = Number(spec.Envelope.Aspect) };
             if (spec.Envelope.Height is double height)
                 envelope["Height"] = Number(height);
+            if (spec.Envelope.AspectProperty != null)
+            {
+                envelope["AspectProperty"] = spec.Envelope.AspectProperty;
+                envelope["AspectMin"] = Number(spec.Envelope.AspectMin);
+                envelope["AspectMax"] = Number(spec.Envelope.AspectMax);
+            }
             var result = new JObject
             {
                 ["Envelope"] = envelope,

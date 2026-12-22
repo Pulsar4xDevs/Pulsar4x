@@ -47,8 +47,13 @@ public class SystemMapHotKeys : IHotKeyHandler
             }
             else if (e.Key.Key == SDL.Keycode.Escape)
             {
+                // Escape steps back one thing at a time: the wide layout, then a followed drop pod, launch or shuttle
+                // (camera follow 1222), then the menu.
+                var follow = UniquePulsarGuiWindow._uiState.TrafficFollow;
                 if (DockLayout.Wide)
                     DockLayout.Wide = false;
+                else if (follow.Active)
+                    follow.Release();
                 else
                     MainMenuItems.GetInstance().ToggleActive();
             }

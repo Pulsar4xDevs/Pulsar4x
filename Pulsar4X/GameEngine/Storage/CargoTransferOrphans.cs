@@ -17,10 +17,9 @@ namespace Pulsar4X.Storage;
 /// before the ship could be there.
 ///
 /// A transfer is two orders sharing one <see cref="CargoTransferDataDB"/>: escrow is taken at
-/// creation and is given back only by a finish or by <see cref="CargoTransferOrder.Stop"/>. An
-/// entity has a single <see cref="CargoTransferDB"/> and a blocking transfer lane, so a half that
-/// never finishes also stops every later transfer on that entity (a colony then loads a second
-/// ship only at the ship's own rate, because the colony's half never starts).
+/// creation and is given back only by a finish or by <see cref="CargoTransferOrder.Stop"/>. A half
+/// that never finishes holds its escrow, takes a share of its end's rate, and stops every later
+/// transfer on that entity that conflicts with it (<see cref="CargoTransferOrder.RunsAlongside"/>).
 ///
 /// Two ways a half is left behind:
 /// <list type="bullet">

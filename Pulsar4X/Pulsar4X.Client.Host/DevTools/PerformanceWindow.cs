@@ -40,6 +40,16 @@ namespace Pulsar4X.Client
         float largestSFPS = 0;
         int largestSysIndex = 0;
 
+        // Cache misses (perf_event): off until ticked, sampled twice a second while on.
+        bool _countCache;
+        CacheMissCounter? _cache;
+        readonly Stopwatch _cacheClock = new Stopwatch();
+        ulong _cacheLastRefs, _cacheLastMisses;
+        double _cacheRefsPerSec, _cacheMissesPerSec;
+        double? _cacheRatio;
+        int _cacheRatioIndex = 0;
+        float[] _cacheRatios = new float[80];
+
         private List<(string txt, double time, double count)> _callData = new List<(string txt, double time, double count)>();
 
 
@@ -127,6 +137,60 @@ namespace Pulsar4X.Client
             ImGui.Separator();
         }
 
+        void DrawCacheMisses()
+        {
+            if (!ImGui.CollapsingHeader("CPU Cache Misses"))
+                return;
+            if (ImGui.Checkbox("Count cache misses (Linux perf_event)", ref _countCache))
+            {
+                _cache?.Dispose();
+                _cache = null;
+                if (_countCache)
+                {
+                    _cache = new CacheMissCounter();
+                    _cacheLastRefs = _cache.References;
+                    _cacheLastMisses = _cache.Misses;
+                    _cacheRefsPerSec = _cacheMissesPerSec = 0;
+                    _cacheRatio = null;
+                    Array.Clear(_cacheRatios);
+                    _cacheClock.Restart();
+                }
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Last-level cache references and misses of every game thread, user space only.\nOff by default: each thread holds two counters while on.");
+            if (_cache == null)
+                return;
+            if (_cache.Unavailable != null)
+            {
+                ImGui.TextDisabled("Unavailable: " + _cache.Unavailable);
+                return;
+            }
+
+            double seconds = _cacheClock.Elapsed.TotalSeconds;
+            if (seconds >= 0.5)
+            {
+                _cache.Sample();
+                ulong refs = _cache.References - _cacheLastRefs;
+                ulong misses = _cache.Misses - _cacheLastMisses;
+                _cacheLastRefs = _cache.References;
+                _cacheLastMisses = _cache.Misses;
+                _cacheRefsPerSec = refs / seconds;
+                _cacheMissesPerSec = misses / seconds;
+                _cacheRatio = CacheMissCounter.MissRatio(refs, misses);
+                _cacheRatios[_cacheRatioIndex] = (float)((_cacheRatio ?? 0) * 100);
+                _cacheRatioIndex = (_cacheRatioIndex + 1) % _cacheRatios.Length;
+                _cacheClock.Restart();
+                if (_cache.Unavailable != null)
+                    return;
+            }
+
+            ImGui.TextUnformatted($"Misses: {_cacheMissesPerSec / 1e6:0.00} M/s    References: {_cacheRefsPerSec / 1e6:0.00} M/s");
+            string ratio = _cacheRatio is double r ? $"{r * 100:0.0}%" : "-";
+            ImGui.TextUnformatted("Miss ratio: " + ratio);
+            ImGui.TextUnformatted($"Totals: {_cache.Misses:N0} misses of {_cache.References:N0} references");
+            ImGui.PlotLines("Miss % ##CachePlot", ref _cacheRatios[0], _cacheRatios.Length, _cacheRatioIndex, ratio, 0f, 100f, new Vector2(248, 60), sizeof(float));
+        }
+
         void SetFrameRateArray()
         {
             _currentFPS = ImGui.GetIO().Framerate;
@@ -169,6 +233,7 @@ namespace Pulsar4X.Client
                     ImGui.Text((p.PagedMemorySize64 / 1048576).ToString() + "MiB");
 
                     DrawMemoryAndTextures();
+                    DrawCacheMisses();
 
                     ImGui.BeginGroup();
 

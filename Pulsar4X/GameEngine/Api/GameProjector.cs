@@ -416,6 +416,7 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Salvage.SalvageJobDB>(out var job)
                 ? new SalvageJobView(job.WreckId, e.Manager.Game.GlobalManager.TryGetGlobalEntityById(job.WreckId, out var jw) ? jw.GetName(f) : "", job.WaitReason) : null,
             (e, f) => e.FactionOwnerID == f ? ToForeignPartsView(e, f) : null,
+            (e, f) => ToArtefactSiteView(e, f),
             (e, f) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.AsteroidInteriorDB>(out var inside) && Pulsar4X.DoomAsteroid.DoomAsteroidScan.FeaturesKnownTo(e, f)
                 ? new AsteroidInteriorView(inside.Structure.ToString(), inside.DominantClass.ToString(),
                     inside.Features.Select(x => new InteriorFeatureRow(x.Kind.ToString(), x.Material.ToString(), x.SizeM, x.Strength)).ToList())
@@ -430,6 +431,9 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f ? CargoShuttles.ViewOf(e) : null,
             // Prefab drop pods exit 1219: a ship's drop pods leaving it for the colony below (the map draws them; view data only).
             (e, f) => e.FactionOwnerID == f ? DropPodExits.ViewOf(e) : null,
+            // Cargo planes 1222: goods a colony sent to another on its body, flown on the map (view data only). Air traffic is
+            // seen by anyone who sees the colony.
+            (e, _) => e.HasDataBlob<ColonyInfoDB>() ? Pulsar4X.Logistics.CargoPlanes.ViewOf(e) : null,
             (e, f) => ToMarketView(e, f),
             (e, f) => ToMarketHistoryView(e, f),
             (e, f) => ToIntelBookView(e, f),
@@ -839,6 +843,7 @@ namespace Pulsar4X.Engine.Api
                 Burning = Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime),
                 ThrottleFraction = thrust > 0 && Pulsar4X.Movement.EngineThrottle.Burning(n, entity.StarSysDateTime) ? 1 : 0,
                 BurnStartsAt = n.ActionOnDateTime,
+                Propellant = thrustAbility?.FuelType,
             };
         }
 
@@ -878,6 +883,7 @@ namespace Pulsar4X.Engine.Api
             {
                 Burning = true,
                 ThrottleFraction = thrust > 0 ? Math.Clamp(leg.LastThrottle, 0, 1) : 0,
+                Propellant = thrustAbility?.FuelType,
             };
         }
 
@@ -893,7 +899,10 @@ namespace Pulsar4X.Engine.Api
             var crossings = path.Crossings
                 .Select(c => new SoiCrossingView(c.At, c.FromBody.Id, c.ToBody.Id, c.Exit, c.Anchor.Id, ToVec3(c.AnchorOffset)))
                 .ToList();
-            return new PredictedTrajectoryView(legs, crossings, path.Target?.Id);
+            var burns = path.Burns
+                .Select(b => new PredictedBurnView(b.Label, b.At, b.Until, b.DeltaV, ToVec3(b.Direction), b.LegIndex))
+                .ToList();
+            return new PredictedTrajectoryView(legs, crossings, path.Target?.Id) { Burns = burns };
         }
 
         private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n, Entity entity)
@@ -908,6 +917,7 @@ namespace Pulsar4X.Engine.Api
                 BurnStartsAt = n.ActionOnDateTime,
                 Burning = burning,
                 ThrottleFraction = thrust && burning ? 1 : 0,
+                Propellant = thrustAbility?.FuelType,
             };
 
         }
@@ -921,9 +931,9 @@ namespace Pulsar4X.Engine.Api
         {
             if (n.IsComplete || n.IsFailed)
                 return Pulsar4X.Orbital.Vector3.Zero;
-            var start = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.StartTrajectory, n.ActionOnDateTime);
-            var target = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.TargetTrajectory, n.ActionOnDateTime);
-            var dv = (Pulsar4X.Orbital.Vector3)target.velocity - (Pulsar4X.Orbital.Vector3)start.velocity;
+            var start = Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(n.StartTrajectory, n.ActionOnDateTime);
+            var target = Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(n.TargetTrajectory, n.ActionOnDateTime);
+            var dv = target.velocity - start.velocity;
             double r0 = Math.Sqrt(start.position.X * start.position.X + start.position.Y * start.position.Y);
             var at = now > n.ActionOnDateTime ? now : n.ActionOnDateTime;
             var position = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.CurrentTrajectory, at).position;
@@ -1227,6 +1237,29 @@ namespace Pulsar4X.Engine.Api
                 if (part.Design != null && Pulsar4X.Salvage.ReverseEngineering.IsForeign(info, part.Design))
                     rows.Add(new ForeignPartRow(part.ID, part.Design.Name, Pulsar4X.Salvage.ReverseEngineering.StudyRefusal(e, part)));
             return rows.Count == 0 ? null : new ForeignPartsView(rows);
+        }
+
+        /// <summary>
+        /// ADA-354: the ruins on this body, or on the body the faction's own ship orbits, that the faction has found; else null. A doom
+        /// asteroid's guidance core is dug from alongside the rock, not from orbit: a ship within salvage range of one gets its site too.
+        /// </summary>
+        private static ArtefactSiteView? ToArtefactSiteView(Entity e, int factionId)
+        {
+            Entity? body = e.HasDataBlob<Pulsar4X.Salvage.ArtefactDB>() ? e
+                : e.FactionOwnerID == factionId && e.HasDataBlob<ShipInfoDB>() ? e.GetSOIParentEntity() : null;
+            if (body != e && e.FactionOwnerID == factionId && e.HasDataBlob<ShipInfoDB>()
+                && (body == null || Pulsar4X.Salvage.Artefacts.FoundSite(body, factionId) == null))
+            {
+                double reach = Pulsar4X.Salvage.SalvageOps.SalvageRangeOf(e);
+                body = e.Manager?.GetAllEntitiesWithDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>()
+                    .Where(r => Pulsar4X.Salvage.Artefacts.FoundSite(r, factionId) != null && Pulsar4X.Salvage.SalvageOps.InRange(e, r, reach))
+                    .OrderBy(r => r.Id)
+                    .FirstOrDefault() ?? body;
+            }
+            if (body == null || Pulsar4X.Salvage.Artefacts.FoundSite(body, factionId) is not { } site)
+                return null;
+            return new ArtefactSiteView(body.Id, body.GetName(factionId), site.Name, site.Parts.Count, site.Parts.Sum(p => (double)p.MassPerUnit),
+                body == e ? null : Pulsar4X.Salvage.Artefacts.RecoverRefusal(e, body));
         }
 
         private static DoomBodyView ToDoomBodyView(Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB doom, Entity e)
@@ -1915,6 +1948,9 @@ namespace Pulsar4X.Engine.Api
                 TotalFuelKg = thrust.TotalFuel_kg,
                 FuelCapacityKg = fuelCapacityKg,
                 FuelName = fuelName,
+                Sound = ship.TryGetDataBlob<ShipInfoDB>(out var shipInfo)
+                    ? Pulsar4X.Movement.ThrusterSound.Of(shipInfo.Design.Components, ship.Manager?.Game?.StartingGameData)
+                    : ThrusterSoundProfile.Default,
             };
         }
 
@@ -3276,11 +3312,40 @@ namespace Pulsar4X.Engine.Api
                 RecycleItems = owner ? RecycleItemCandidates(entity, factionInfo) : Array.Empty<RecycleCandidateView>(),
                 QueuedOutput = owner ? IndustryTools.QueuedSupply(entity, factionInfo) : new Dictionary<string, long>(),
                 Pads = pads,
+                SpaceportFuel = owner ? SpaceportFuelOf(entity) : null,
                 IndustryHeadId = headId,
                 IndustryHeadName = headName,
                 IndustryHeadPortraitSeed = headPortrait.seed,
                 IndustryHeadPortraitRole = headPortrait.role,
                 IndustryHeadPortraitSpecies = headPortrait.species,
+            };
+        }
+
+        /// <summary>ADA-352: the colony Spaceport's launch fuel and what it burns to and from low orbit; null with no Spaceport on the ground.</summary>
+        static SpaceportFuelView? SpaceportFuelOf(Entity colony)
+        {
+            if (Pulsar4X.Storage.SurfaceLaunch.SurfaceBodyOf(colony) is not { } body
+                || !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null)
+                return null;
+            var (up, down) = Pulsar4X.Storage.SpaceportFuel.LowOrbitDv_mps(body);
+            var options = new List<SpaceportFuelOption>();
+            foreach (var id in LaunchComplexAtb.AllowedLaunchFuels)
+            {
+                double optionVe = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, id);
+                options.Add(new SpaceportFuelOption(id, LaunchComplexProcessor.FuelName(colony, id), optionVe,
+                    Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, optionVe)));
+            }
+            string fuel = Pulsar4X.Storage.SpaceportFuel.FuelIdOf(colony);
+            double ve = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, fuel);
+            return new SpaceportFuelView(fuel, LaunchComplexProcessor.FuelName(colony, fuel), options)
+            {
+                ExhaustVelocity_mps = ve,
+                UpDv_mps = up,
+                DownDv_mps = down,
+                UpKgPerKg = Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, ve),
+                DownKgPerKg = Pulsar4X.Storage.SpaceportFuel.FuelPerKg(down, ve),
+                Aerobraking = Pulsar4X.Storage.SurfaceLaunch.HasAtmosphere(body),
+                Available_kg = Pulsar4X.Storage.SpaceportFuel.Available_kg(colony, fuel),
             };
         }
 

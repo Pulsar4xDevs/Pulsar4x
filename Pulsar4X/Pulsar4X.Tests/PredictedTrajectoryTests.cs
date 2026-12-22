@@ -91,10 +91,12 @@ public class PredictedTrajectoryTests
         var view = GameProjector.ToPredictedTrajectoryView(ship);
         Assert.That(view, Is.Not.Null);
         Assert.That(view!.TargetId, Is.EqualTo(_earth.Id));
-        Assert.That(view.Legs.Count, Is.EqualTo(2), Describe(view));
+        // The coast on the parking orbit to the window, the escape, the Earth orbit.
+        Assert.That(view.Legs.Count, Is.EqualTo(3), Describe(view));
         Assert.That(view.Crossings.Count, Is.EqualTo(1), Describe(view));
+        Assert.That(view.Legs[0].Until, Is.EqualTo(view.Legs[1].From), "the coast ends where the escape starts");
 
-        var escape = view.Legs[0];
+        var escape = view.Legs[1];
         var crossing = view.Crossings[0];
         Assert.That(escape.Conic.ParentId, Is.EqualTo(_luna.Id));
         Assert.That(escape.AnchorId, Is.EqualTo(_luna.Id));
@@ -111,7 +113,7 @@ public class PredictedTrajectoryTests
         Assert.That((exitPos - PredictedTrajectoryGeometry.ToVector3(crossing.AnchorOffsetM)).Length(), Is.LessThan(soi * 1e-3));
 
         // The next leg is about Earth, drawn around Luna (the leg before it) so it starts at the marker, and comes down to low orbit.
-        var earthLeg = view.Legs[1];
+        var earthLeg = view.Legs[2];
         Assert.That(earthLeg.Conic.ParentId, Is.EqualTo(_earth.Id));
         Assert.That(earthLeg.AnchorId, Is.EqualTo(_luna.Id));
         Assert.That(earthLeg.From, Is.EqualTo(crossing.At));
@@ -168,6 +170,139 @@ public class PredictedTrajectoryTests
         Assert.That(peri, Is.LessThan(soi * 0.8));
     }
 
+    /// <summary>ADA-349: the departure and the capture are on the path, where and which way the engines fire.</summary>
+    [Test]
+    public void DropDown_EarthToLuna_DepartureAndCaptureBurnsSitOnThePath()
+    {
+        var ship = FuelledShip("Burns", _earth);
+        PlaceCircular(ship, _earth, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        SnapToWindow(ship);
+        var now = ship.StarSysDateTime;
+        Plan(ship, _luna, now);
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        // The window is now, so the departure burn lit as the order started: it shows as the burn running now.
+        Assert.That(view!.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Burning", "Capture" }), Describe(view));
+
+        var departure = view.Burns[0];
+        var transferLeg = view.Legs[0];
+        Assert.That(departure.LegIndex, Is.EqualTo(0));
+        Assert.That(departure.At, Is.EqualTo(transferLeg.From));
+        Assert.That(departure.DeltaVMps, Is.InRange(2800, 3300));
+        Assert.That(departure.Until, Is.GreaterThan(departure.At), "the engines fire for a while");
+        var departVel = PredictedTrajectory.StateOn(transferLeg.Conic.ToKeplerElements(), departure.At).vel;
+        Assert.That(Vector3.Dot(PredictedTrajectoryGeometry.ToVector3(departure.Direction), Vector3.Normalise(departVel)), Is.GreaterThan(0.9),
+            "prograde");
+
+        var capture = view.Burns[1];
+        var arrival = view.Legs[1];
+        Assert.That(capture.LegIndex, Is.EqualTo(1));
+        Assert.That(capture.At, Is.EqualTo(arrival.Until).Within(TimeSpan.FromSeconds(5)), "at periapsis, the parking altitude");
+        Assert.That(capture.DeltaVMps, Is.InRange(500, 1200));
+        var arriveVel = PredictedTrajectory.StateOn(arrival.Conic.ToKeplerElements(), capture.At).vel;
+        Assert.That(Vector3.Dot(PredictedTrajectoryGeometry.ToVector3(capture.Direction), Vector3.Normalise(arriveVel)), Is.LessThan(-0.9),
+            "retrograde");
+
+        // The client's arc starts at the marker and follows the leg while the engines fire.
+        var arc = PredictedTrajectoryGeometry.BurnArcPoints(transferLeg, departure, now);
+        Assert.That(arc.Count, Is.GreaterThan(1));
+        var marker = PredictedTrajectoryGeometry.BurnPoint(transferLeg, departure, now);
+        Assert.That((arc[0] - marker).Length(), Is.LessThan(1));
+        var end = PredictedTrajectoryGeometry.ToVector3(transferLeg.AnchorOffsetM)
+            + OrbitalMath.GetPosition(transferLeg.Conic.ToKeplerElements(), departure.Until);
+        Assert.That((arc[^1] - end).Length(), Is.LessThan(1));
+    }
+
+    /// <summary>
+    /// "Awaiting window": the ship coasts on its parking orbit until the departure burn. The path used to start at the burn,
+    /// so the arc from the ship to the burn marker was missing.
+    /// </summary>
+    [Test]
+    public void AwaitingWindow_EarthToLuna_CoastsFromTheShipToTheDepartureBurn()
+    {
+        var ship = FuelledShip("Waiting", _earth);
+        PlaceCircular(ship, _earth, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        var now = ship.StarSysDateTime;
+        var cmd = Plan(ship, _luna, now);
+        Assume.That(cmd.SubstepText, Is.EqualTo("Awaiting window"), cmd.Details);
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Departure", "Capture" }), Describe(view));
+        var departure = view.Burns[0];
+        Assert.That(departure.At, Is.GreaterThan(now));
+
+        // The coast: the ship's own orbit about Earth, from now to the burn, ending at the burn marker.
+        var coast = view.Legs[0];
+        Assert.That(coast.Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(coast.AnchorId, Is.EqualTo(_earth.Id));
+        Assert.That(coast.From, Is.EqualTo(now));
+        Assert.That(coast.Until, Is.EqualTo(departure.At));
+        var shipNow = OrbitalMath.GetPosition(ship.GetDataBlob<OrbitDB>().GetElements(), now);
+        Assert.That((OrbitalMath.GetPosition(coast.Conic.ToKeplerElements(), now) - shipNow).Length(), Is.LessThan(1), "starts at the ship");
+        var points = PredictedTrajectoryGeometry.LegWorldPoints(coast, Vector3.Zero, now);
+        Assert.That(points.Count, Is.GreaterThan(1), "the coast arc is drawn");
+
+        // The burn sits on the departure leg, which starts where the coast ends.
+        Assert.That(departure.LegIndex, Is.EqualTo(1));
+        var transfer = view.Legs[1];
+        Assert.That(transfer.From, Is.EqualTo(departure.At));
+        var marker = PredictedTrajectoryGeometry.BurnPoint(transfer, departure, now);
+        Assert.That((points[^1] - marker).Length(), Is.LessThan(1000), "the coast ends at the burn marker");
+        Assert.That(PredictedTrajectoryGeometry.BurnArcPoints(transfer, departure, now).Count, Is.GreaterThan(1));
+    }
+
+    /// <summary>
+    /// "Nearing capture": the ship is on its hyperbola in Luna's sphere and the capture has not lit. The transfer used to hide
+    /// its plan in the capture phase, so the path was drawn as an unscripted escape with no capture burn.
+    /// </summary>
+    [Test]
+    public void NearingCapture_EarthToLuna_DrawsTheCaptureBurnOnTheApproach()
+    {
+        var ship = FuelledShip("Nearing", _earth);
+        PlaceCircular(ship, _earth, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        SnapToWindow(ship);
+        var cmd = Plan(ship, _luna, ship.StarSysDateTime);
+        for (int i = 0; i < 30 * 24 * 6 && cmd.SubstepText != "Nearing capture"; i++)
+        {
+            _game.TimePulse.TimeStep(_game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(10));
+            Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
+        }
+        Assert.That(cmd.SubstepText, Is.EqualTo("Nearing capture"), cmd.Details);
+        Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(_luna));
+        var now = ship.StarSysDateTime;
+
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.TargetId, Is.EqualTo(_luna.Id), Describe(view));
+        var approach = view.Legs[^1];
+        Assert.That(approach.Conic.ParentId, Is.EqualTo(_luna.Id));
+        Assert.That(view.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Capture" }), Describe(view));
+
+        var capture = view.Burns[0];
+        Assert.That(capture.LegIndex, Is.EqualTo(view.Legs.Count - 1));
+        Assert.That(capture.At, Is.GreaterThanOrEqualTo(now));
+        Assert.That(capture.Until, Is.GreaterThan(capture.At), "the engines fire for a while");
+        Assert.That(capture.DeltaVMps, Is.GreaterThan(100));
+        var vel = PredictedTrajectory.StateOn(approach.Conic.ToKeplerElements(), capture.At).vel;
+        Assert.That(Vector3.Dot(PredictedTrajectoryGeometry.ToVector3(capture.Direction), Vector3.Normalise(vel)), Is.LessThan(-0.9), "retrograde");
+        Assert.That(PredictedTrajectoryGeometry.BurnArcPoints(approach, capture, now).Count, Is.GreaterThan(1), "the capture arc is drawn");
+    }
+
+    [Test]
+    public void BurnArrowhead_PointsAlongTheThrust()
+    {
+        var head = PredictedTrajectoryGeometry.Arrowhead(new Vector2(100, 100), new Vector2(0, -3), 10, 5);
+        Assert.That(head, Is.Not.Null);
+        Assert.That(head!.Value.tip.X, Is.EqualTo(100).Within(1e-9));
+        Assert.That(head.Value.tip.Y, Is.EqualTo(90).Within(1e-9));
+        Assert.That(head.Value.left.Y, Is.EqualTo(105).Within(1e-9));
+        Assert.That(head.Value.right.Y, Is.EqualTo(105).Within(1e-9));
+        Assert.That(Math.Abs(head.Value.left.X - head.Value.right.X), Is.EqualTo(10).Within(1e-9));
+        Assert.That(PredictedTrajectoryGeometry.Arrowhead(new Vector2(0, 0), new Vector2(0, 0), 10, 5), Is.Null);
+    }
+
     [Test]
     public void Interplanetary_EarthToMars_ChainsEscapeCruiseAndArrival()
     {
@@ -181,19 +316,32 @@ public class PredictedTrajectoryTests
         var view = GameProjector.ToPredictedTrajectoryView(ship);
         Assert.That(view, Is.Not.Null);
         Assert.That(view!.TargetId, Is.EqualTo(mars.Id));
-        Assert.That(view.Legs.Count, Is.EqualTo(3), Describe(view));
-        Assert.That(view.Legs[0].Conic.ParentId, Is.EqualTo(_earth.Id));
-        Assert.That(view.Legs[0].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
+        // The window is a year off: the last parking orbit before it, then escape, cruise and arrival.
+        Assert.That(view.Legs.Count, Is.EqualTo(4), Describe(view));
+        var coast = view.Legs[0];
+        Assert.That(coast.Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(coast.Conic.Eccentricity, Is.LessThan(1));
+        Assert.That(coast.Until, Is.EqualTo(view.Legs[1].From));
+        var coastKE = coast.Conic.ToKeplerElements();
+        double parkingPeriod = 2 * Math.PI * Math.Sqrt(Math.Pow(coastKE.SemiMajorAxis, 3) / coastKE.StandardGravParameter);
+        Assert.That((coast.Until - coast.From).TotalSeconds, Is.EqualTo(parkingPeriod).Within(1), "one orbit, not a year of them");
+        Assert.That(view.Legs[1].Conic.ParentId, Is.EqualTo(_earth.Id));
+        Assert.That(view.Legs[1].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
         Assert.That(view.Crossings[0].Exit, Is.True);
         var sun = _earth.GetSOIParentEntity();
-        Assert.That(view.Legs[1].Conic.ParentId, Is.EqualTo(sun.Id));
-        Assert.That(view.Legs[1].AnchorId, Is.EqualTo(_earth.Id), "the cruise leg keeps Earth's anchor so it starts at the exit marker");
+        Assert.That(view.Legs[2].Conic.ParentId, Is.EqualTo(sun.Id));
+        Assert.That(view.Legs[2].AnchorId, Is.EqualTo(_earth.Id), "the cruise leg keeps Earth's anchor so it starts at the exit marker");
         Assert.That(view.Crossings[1].Exit, Is.False);
         Assert.That(view.Crossings[1].ToBodyId, Is.EqualTo(mars.Id));
-        Assert.That(view.Legs[2].Conic.ParentId, Is.EqualTo(mars.Id));
-        Assert.That(view.Legs[2].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
-        for (int i = 1; i < view.Legs.Count; i++)
-            Assert.That(view.Legs[i].From, Is.EqualTo(view.Crossings[i - 1].At));
+        Assert.That(view.Legs[3].Conic.ParentId, Is.EqualTo(mars.Id));
+        Assert.That(view.Legs[3].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
+        for (int i = 2; i < view.Legs.Count; i++)
+            Assert.That(view.Legs[i].From, Is.EqualTo(view.Crossings[i - 2].At));
+
+        // ADA-349: the departure, the mid-course correction on the cruise (its Δv is worked out when due), the capture at Mars.
+        Assert.That(view.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Departure", "Mid-course correction", "Capture" }));
+        Assert.That(view.Burns.Select(b => b.LegIndex), Is.EqualTo(new[] { 1, 2, 3 }));
+        Assert.That(view.Burns[1].DeltaVMps, Is.EqualTo(0));
     }
 
     [Test]
@@ -309,7 +457,7 @@ public class PredictedTrajectoryTests
         Plan(ship, _earth, ship.StarSysDateTime);
         var view = GameProjector.ToPredictedTrajectoryView(ship);
         Assert.That(view, Is.Not.Null);
-        Assert.That(view!.Legs.Count, Is.EqualTo(2), Describe(view));
+        Assert.That(view!.Legs.Count, Is.EqualTo(3), "coast to the window, escape, Earth: " + Describe(view));
         AssertMeetsAtCrossings(view, ship.StarSysDateTime, "at the snapshot time");
         // The map clock runs on between pushes: the same view drawn later must still meet.
         AssertMeetsAtCrossings(view, ship.StarSysDateTime.AddHours(6), "6 h after the snapshot");
@@ -355,7 +503,7 @@ public class PredictedTrajectoryTests
         Plan(ship, _earth, ship.StarSysDateTime);
         var view = GameProjector.ToPredictedTrajectoryView(ship);
         Assert.That(view, Is.Not.Null);
-        var leg = view!.Legs[1];
+        var leg = view!.Legs[^1];
         var ke = leg.Conic.ToKeplerElements();
         Assert.That(leg.Conic.ParentId, Is.EqualTo(_earth.Id));
         Assert.That(ke.Eccentricity, Is.LessThan(1), Describe(view));
@@ -417,20 +565,23 @@ public class PredictedTrajectoryTests
         }
 
         Assert.That(view.Crossings.Count, Is.GreaterThanOrEqualTo(1), Describe(view));
+        // A ship waiting for its window has a coast leg first; the legs that end at the crossings follow it.
+        int first = view.Legs.Count - view.Crossings.Count - 1;
+        Assert.That(first, Is.InRange(0, 1), Describe(view));
         for (int i = 0; i < view.Crossings.Count; i++)
         {
             var crossing = view.Crossings[i];
             Assert.That(crossing.At, Is.GreaterThan(drawnNow), $"{when}: crossing {i} still ahead");
             var marker = PredictedTrajectoryGeometry.CrossingWorldPoint(crossing, AnchorAt(crossing.AnchorId));
 
-            var before = view.Legs[i];
-            var beforePts = PredictedTrajectoryGeometry.LegWorldPoints(before, AnchorAt(before.AnchorId), i == 0 ? drawnNow : before.From);
+            var before = view.Legs[first + i];
+            var beforePts = PredictedTrajectoryGeometry.LegWorldPoints(before, AnchorAt(before.AnchorId), first + i == 0 ? drawnNow : before.From);
             Assert.That(beforePts, Is.Not.Empty, $"{when}: leg {i} drawn");
             Assert.That((beforePts[^1] - marker).Length(), Is.LessThan(1000), $"{when}: end of leg {i} is at crossing {i}");
 
-            if (i + 1 < view.Legs.Count)
+            if (first + i + 1 < view.Legs.Count)
             {
-                var after = view.Legs[i + 1];
+                var after = view.Legs[first + i + 1];
                 var afterPts = PredictedTrajectoryGeometry.LegWorldPoints(after, AnchorAt(after.AnchorId), after.From);
                 Assert.That(afterPts, Is.Not.Empty, $"{when}: leg {i + 1} drawn");
                 Assert.That((afterPts[0] - marker).Length(), Is.LessThan(1000), $"{when}: start of leg {i + 1} is at crossing {i}");
@@ -604,13 +755,14 @@ public class PredictedTrajectoryTests
 
     // ----- helpers -----
 
-    void Plan(Entity ship, Entity target, DateTime now)
+    SoiTransferAction Plan(Entity ship, Entity target, DateTime now)
     {
         var cmd = SoiTransferAction.CreateCommand(ship, target, now);
         ship.GetDataBlob<ActionQueueDB>().Enqueue(cmd);
         cmd.Execute(now);
         Assert.That(cmd.Status, Is.Not.EqualTo(ActionStatus.Failed), cmd.Details);
         Assert.That(cmd.TryGetPredictionPlan(out _, out _, out _, out _), Is.True, cmd.Details);
+        return cmd;
     }
 
     Entity EscapingFromLuna(string name)
@@ -665,19 +817,19 @@ public class PredictedTrajectoryTests
         var first = SoiTransferMath.Evaluate(
             ship, _luna, _earth, ship.GetDataBlob<OrbitDB>(), _luna.GetDataBlob<OrbitDB>(), now, budget);
         Assert.That(first.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), first.Reason);
-        var shipAt = OrbitalMath.GetStateVectors(ship.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
-        var moonAt = OrbitalMath.GetStateVectors(_luna.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
+        var shipAt = OrbitalMath.GetStateVectors3D(ship.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
+        var moonAt = OrbitalMath.GetStateVectors3D(_luna.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
         double shipMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
         double moonMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
         double earthMass = _earth.GetDataBlob<MassVolumeDB>().MassDry;
-        ship.SetDataBlob(OrbitDB.FromVector(_earth, shipMass, earthMass, shipAt.position, (Vector3)shipAt.velocity, now));
-        _luna.SetDataBlob(OrbitDB.FromVector(_earth, moonMass, earthMass, moonAt.position, (Vector3)moonAt.velocity, now));
+        ship.SetDataBlob(OrbitDB.FromVector(_earth, shipMass, earthMass, shipAt.position, shipAt.velocity, now));
+        _luna.SetDataBlob(OrbitDB.FromVector(_earth, moonMass, earthMass, moonAt.position, moonAt.velocity, now));
     }
 
     static (Vector3 pos, Vector3 vel) MoonState(Entity moon, DateTime at)
     {
-        var state = OrbitalMath.GetStateVectors(moon.GetDataBlob<OrbitDB>().GetElements(), at);
-        return (state.position, (Vector3)state.velocity);
+        var state = OrbitalMath.GetStateVectors3D(moon.GetDataBlob<OrbitDB>().GetElements(), at);
+        return (state.position, state.velocity);
     }
 
     static string Describe(PredictedTrajectoryView? view)

@@ -178,6 +178,12 @@ public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : G
 /// </summary>
 public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLevel) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// ADA-352: the launch fuel the colony's Spaceport burns to move cargo and ships between the ground and orbit (and every pad's).
+/// One of rp-1, methalox, hydrolox.
+/// </summary>
+public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
+
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
 
@@ -668,6 +674,8 @@ public enum SalvageAction : byte
     Rescue,
     /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
     Study,
+    /// <summary>ADA-354: dig out precursor ruins a crust survey found on the body <c>ObjectId</c> the ship orbits, daily, with its salvage modules.</summary>
+    RecoverArtefact,
 }
 
 /// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
@@ -931,8 +939,9 @@ public sealed record SaveNamingRuleCommand(int TargetEntityId, NamingRuleScope S
 /// <summary>A slot the designer pinned in a ship design's top-down layout: its centre in metres (+X nose, +Y port) and its
 /// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.
 /// <see cref="TiltDeg"/>: an outer part's free angle on top of the quarter turn (-45..45). <see cref="Held"/>: not pinned by the
-/// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.</summary>
-public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false);
+/// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.
+/// <see cref="ZM"/>: the height of its centre (ADA-340: an engine of a ring the player widened); null keeps the height the layout gives it.</summary>
+public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false, double? ZM = null);
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 

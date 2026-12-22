@@ -61,6 +61,7 @@ namespace Pulsar4X.Client
                 }
                 if (hulls.Count > 0)
                     Kit.EndCard();
+                LaunchFuel(place.Entity.Id, industry.SpaceportFuel);
             }
 
             Kit.Eyebrow("Recycling");
@@ -395,6 +396,44 @@ namespace Pulsar4X.Client
                     : $"Add {item.Name} to the end of the queue." + (item.Note.Length > 0 ? " It waits for what it is short of." : ""));
                 Kit.EndTile(min, size);
             }
+        }
+
+        /// <summary>
+        /// The Spaceport's launch fuel (ADA-352): which propellant lifts cargo and ships to low orbit, and what it burns a tonne,
+        /// up and down. A faster exhaust burns less (the rocket equation).
+        /// </summary>
+        private void LaunchFuel(int colonyId, SpaceportFuelView? fuel)
+        {
+            if (fuel == null)
+                return;
+            if (!Kit.BeginCard("launch-fuel", padding: 14))
+            {
+                Kit.EndCard();
+                return;
+            }
+            Kit.Label("Launch fuel", Kit.Text, Kit.BodyPx + 1);
+            ImGui.SameLine(0, 10);
+            Kit.Small("what the Spaceport burns to lift cargo and ships to low orbit, and to land cargo", Kit.Faint);
+            bool first = true;
+            foreach (var option in fuel.Options)
+            {
+                if (!first) ImGui.SameLine(0, 6);
+                first = false;
+                if (Kit.Chip($"{option.Name}##launch-fuel-{option.FuelId}", option.FuelId == fuel.FuelId) && option.FuelId != fuel.FuelId)
+                    _uiState.GameClient?.SubmitCommandAsync(new SetSpaceportFuelCommand(colonyId, option.FuelId));
+                Kit.Tip($"Exhaust {option.ExhaustVelocity_mps:N0} m/s: burns {option.UpKgPerKg * 1000:N0} kg a tonne lifted to low orbit.");
+            }
+            float avail = ImGui.GetContentRegionAvail().X;
+            float w = (avail - 20) / 3f;
+            Kit.StatTile("fuel-up", "Up to orbit", $"{fuel.UpKgPerKg * 1000:N0} kg a tonne", $"{fuel.UpDv_mps:N0} m/s of Δv", Kit.Faint, Kit.Glyph.Up, w);
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("fuel-down", "Down to the ground", $"{fuel.DownKgPerKg * 1000:N0} kg a tonne",
+                fuel.Aerobraking ? $"{fuel.DownDv_mps:N0} m/s, the air brakes the rest" : $"{fuel.DownDv_mps:N0} m/s, a powered landing", Kit.Faint, Kit.Glyph.Down, w);
+            ImGui.SameLine(0, 10);
+            bool none = fuel.Available_kg <= 0;
+            Kit.StatTile("fuel-held", "In store", $"{fuel.Available_kg / 1000:N0} tonnes", none ? $"no {fuel.FuelName}: nothing launches" : fuel.FuelName,
+                none ? Kit.Danger : Kit.Faint, Kit.Glyph.Box, w);
+            Kit.EndCard();
         }
     }
 }

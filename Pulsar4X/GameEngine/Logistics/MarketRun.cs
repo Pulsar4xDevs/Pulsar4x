@@ -118,12 +118,12 @@ static class MarketRun
     }
 
     /// <summary>
-    /// Cargo drop pods 1219: the captain packs the goods in drop pods for this trip when the destination is the faction's own colony and
-    /// unpacked cargo cannot go down there from this ship (no Spaceport, the shuttles do not reach). Decided at each load, so a
-    /// Spaceport built later is used from the next trip on.
+    /// Cargo drop pods 1219: the captain packs the goods in drop pods for this trip when unpacked cargo cannot go down onto the
+    /// destination from this ship (no Spaceport, the shuttles do not reach), whoever's colony it is: a sale to another faction's
+    /// market unpacks there as that faction's goods. Decided at each load, so a Spaceport built later is used from the next trip on.
     /// </summary>
     static bool PacksForTrip(Entity ship, Entity dest, ICargoable good)
-        => dest.FactionOwnerID == ship.FactionOwnerID && PackedCargo.CanPack(good) && !SurfaceLaunch.ReceivesUnpacked(ship, dest);
+        => PackedCargo.CanPack(good) && DropPods.PacksFor(ship, dest);
 
     public static PlanResult NextLeg(Entity ship, Entity source, Entity dest, string cargoId, ICargoable good, bool capBuyAtRequest = false, long unitShare = 0, Goal goal = null)
     {

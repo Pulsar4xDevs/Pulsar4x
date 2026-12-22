@@ -390,6 +390,8 @@
       "OwnerAbbreviation": "LC",
       "Stance": "Friendly",
       "StartingFunds": 2000000,
+      "NpcEconomy": true,
+      "AiProfile": "NimbleExpansion",
       "Market": [
         { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.8 },
         { "CargoId": "medical-supplies", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.4 },
@@ -400,7 +402,7 @@
       "Installations": [
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
-        { "Id": "default-design-farm-site", "Amount": 2 },
+        { "Id": "default-design-farm-site", "Amount": 4 },
         { "Id": "default-design-infrastructure-luna", "Amount": 60 },
         { "Id": "default-design-auto-mine", "Amount": 2 },
         { "Id": "default-design-warehouse-prefab", "Amount": 1 },
@@ -416,8 +418,8 @@
         { "Id": "consumer-goods", "Amount": 288 },
         { "Id": "medical-supplies", "Amount": 144 },
         { "Id": "luxury-goods", "Amount": 72 },
-        { "Id": "food", "Amount": 360000 },
-        { "Id": "water", "Amount": 2880000 },
+        { "Id": "food", "Amount": 1080000 },
+        { "Id": "water", "Amount": 8640000 },
         { "Id": "fissile-fuels", "Amount": 956 },
         { "Id": "iron", "Amount": 80000 },
         { "Id": "titanium", "Amount": 20000 },
@@ -476,7 +478,57 @@
         "default-design-logistics-office-trade",
         "default-design-fuel-farm-5000k",
         "default-design-passive-sensor",
-        "default-design-fission-plant-200"
+        "default-design-fission-plant-200",
+        "default-design-passive-sensor-s50",
+        "default-design-bridge-well",
+        "default-design-crew-quarters-10",
+        "default-design-crew-quarters-1",
+        "default-design-fuel-tank-1500",
+        "default-design-shuttlebay",
+        "default-design-cargo-hold-5t",
+        "default-design-passenger-hold",
+        "default-design-alcubierre-2k",
+        "default-design-jump-drive-1k",
+        "default-design-battery-2t",
+        "default-design-reactor-5t",
+        "default-design-raptor",
+        "default-design-shipyard",
+        "default-design-asteroid-miner",
+        "default-design-thermal-sensor-t10",
+        "default-design-cargo-hold-1t",
+        "default-design-fuel-tank-1000",
+        "default-design-alcubierre-500",
+        "default-design-reactor-3t"
+      ],
+      "ShipDesigns": [
+        "default-ship-design-freighter",
+        "ship-design-lode-prospector"
+      ],
+      "Fleets": [
+        {
+          "Name": "Concord Freight",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Concord Carrier",
+              "Cargo": [
+                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Concord Prospecting",
+          "Ships": [
+            {
+              "DesignId": "ship-design-lode-prospector",
+              "Name": "Concord Prospector",
+              "Cargo": [
+                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+              ]
+            }
+          ]
+        }
       ]
     }
   },
@@ -531,6 +583,8 @@
       "OwnerAbbreviation": "CD",
       "Stance": "Friendly",
       "StartingFunds": 100000,
+      "NpcEconomy": true,
+      "AiProfile": "ColonyEconomy",
       "SeatAdministrator": true,
       "Market": [
         { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.0533 },
@@ -608,6 +662,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
+      "AiProfile": "BureaucraticBloc",
       "Installations": [
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
@@ -842,6 +897,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
+      "AiProfile": "BureaucraticBloc",
       "Installations": [
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
@@ -1072,6 +1128,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
+      "AiProfile": "BureaucraticBloc",
       "Installations": [
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
