@@ -3159,8 +3159,8 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Move goods cargo picker 1220: the cargo picker Move goods, Load and Unload share. A filter bar (name search, category,
-        /// in stock only), a "Queued to ..." table of the lines with an amount (typed, -/+, All, remove), and a bounded, scrolling
-        /// table of the lines the filter keeps (queued ones always stay). Amounts are clamped to 0..stock; a line with no stock has
+        /// in stock only), a bounded, scrolling table of the lines the filter keeps (queued ones always stay), and under it a
+        /// "Queued to ..." table of the lines with an amount (typed, -/+, All, remove). Amounts are clamped to 0..stock; a line with no stock has
         /// no controls.
         /// </summary>
         static void DrawPileAmounts(string id, CargoPickFilter filter, Dictionary<int, int> amounts, List<CargoPickRow> rows, string verb)
@@ -3187,9 +3187,87 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("In stock only", ref filter.InStockOnly);
 
             var visible = MoveGoodsCargoUi.Visible(rows, filter, amounts);
-            var queued = MoveGoodsCargoUi.Queued(rows, amounts);
+            // Available section.
+            ImGui.Spacing();
+            ImGui.Text($"Available ({visible.Count} of {rows.Count})");
+            ImGui.SameLine();
+            if(ImGui.SmallButton("All shown"))
+            {
+                foreach(var row in visible)
+                {
+                    if(amounts.ContainsKey(row.Id))
+                        amounts[row.Id] = MoveGoodsCargoUi.Clamp(row.Units, row.Units);
+                }
+            }
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip("Queue the whole stock of every line the filter shows.");
+            ImGui.SameLine();
+            if(ImGui.SmallButton("None"))
+            {
+                foreach(var key in amounts.Keys.ToList())
+                    amounts[key] = 0;
+            }
+            int hidden = MoveGoodsCargoUi.HiddenQueued(rows, filter, amounts);
+            if(hidden > 0)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled($"({hidden} queued shown outside the filter)");
+            }
 
-            // Queued section: what goes, clearly apart from what is on offer.
+            float rowHeight = ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y;
+            float height = Math.Min((visible.Count + 1) * rowHeight + 6, 12 * rowHeight);
+            if(visible.Count == 0)
+                ImGui.TextDisabled(rows.Count == 0 ? "No cargo." : "Nothing matches the filter.");
+            else if(ImGui.BeginTable("available", 4, Styles.TableFlags | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.ScrollY,
+                   new Vector2(0, height)))
+            {
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.None, 0.42f);
+                ImGui.TableSetupColumn("In stock", ImGuiTableColumnFlags.None, 0.18f);
+                ImGui.TableSetupColumn(char.ToUpperInvariant(verb[0]) + verb[1..], ImGuiTableColumnFlags.None, 0.28f);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 34);
+                ImGui.TableHeadersRow();
+                foreach(var row in visible)
+                {
+                    ImGui.TableNextRow();
+                    bool live = amounts.TryGetValue(row.Id, out var amount);
+                    bool isQueued = live && amount > 0;
+                    if(isQueued)
+                        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(new Vector4(0.2f, 0.45f, 0.2f, 0.45f)));
+                    ImGui.TableNextColumn();
+                    if(row.Units <= 0)
+                        ImGui.TextDisabled(row.Name);
+                    else if(isQueued)
+                        ImGui.TextColored(Styles.HighlightColor, row.Name);
+                    else
+                        ImGui.Text(row.Name);
+                    if(ImGui.IsItemHovered())
+                        ImGui.SetTooltip($"{row.Name}\n{row.ItemKind} ({row.TypeName})\n{Stringify.Mass(row.MassPerUnitKg)} and {Stringify.Volume(row.VolumePerUnit)} a unit");
+                    ImGui.TableNextColumn();
+                    if(row.Units <= 0)
+                        ImGui.TextDisabled("0");
+                    else
+                        ImGui.Text(Stringify.Quantity(row.Units));
+                    ImGui.TableNextColumn();
+                    if(!live)
+                    {
+                        ImGui.TextDisabled("-");
+                        ImGui.TableNextColumn();
+                        continue;
+                    }
+                    int step = MoveGoodsCargoUi.Step(row.Units);
+                    ImGui.SetNextItemWidth(-1);
+                    ImGui.InputInt("##a-" + row.Id, ref amount, step, step * 10);
+                    ImGui.TableNextColumn();
+                    if(ImGui.SmallButton("All##a-all-" + row.Id))
+                        amount = MoveGoodsCargoUi.Clamp(row.Units, row.Units);
+                    amounts[row.Id] = MoveGoodsCargoUi.Clamp(amount, row.Units);
+                }
+                ImGui.EndTable();
+            }
+
+            // Queued section, under the list: what goes, clearly apart from what is on offer.
+            var queued = MoveGoodsCargoUi.Queued(rows, amounts);
             ImGui.Spacing();
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
             ImGui.Text($"Queued to {verb} ({queued.Count})");
@@ -3237,91 +3315,7 @@ namespace Pulsar4X.Client
                 }
             }
             else
-                ImGui.TextDisabled($"Nothing queued yet: set an amount below, or All.");
-
-            // Available section.
-            ImGui.Spacing();
-            ImGui.Text($"Available ({visible.Count} of {rows.Count})");
-            ImGui.SameLine();
-            if(ImGui.SmallButton("All shown"))
-            {
-                foreach(var row in visible)
-                {
-                    if(amounts.ContainsKey(row.Id))
-                        amounts[row.Id] = MoveGoodsCargoUi.Clamp(row.Units, row.Units);
-                }
-            }
-            if(ImGui.IsItemHovered())
-                ImGui.SetTooltip("Queue the whole stock of every line the filter shows.");
-            ImGui.SameLine();
-            if(ImGui.SmallButton("None"))
-            {
-                foreach(var key in amounts.Keys.ToList())
-                    amounts[key] = 0;
-            }
-            int hidden = MoveGoodsCargoUi.HiddenQueued(rows, filter, amounts);
-            if(hidden > 0)
-            {
-                ImGui.SameLine();
-                ImGui.TextDisabled($"({hidden} queued shown outside the filter)");
-            }
-
-            if(visible.Count == 0)
-            {
-                ImGui.TextDisabled(rows.Count == 0 ? "No cargo." : "Nothing matches the filter.");
-                ImGui.PopID();
-                return;
-            }
-
-            float rowHeight = ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y;
-            float height = Math.Min((visible.Count + 1) * rowHeight + 6, 12 * rowHeight);
-            if(ImGui.BeginTable("available", 4, Styles.TableFlags | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.ScrollY,
-                   new Vector2(0, height)))
-            {
-                ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.None, 0.42f);
-                ImGui.TableSetupColumn("In stock", ImGuiTableColumnFlags.None, 0.18f);
-                ImGui.TableSetupColumn(char.ToUpperInvariant(verb[0]) + verb[1..], ImGuiTableColumnFlags.None, 0.28f);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 34);
-                ImGui.TableHeadersRow();
-                foreach(var row in visible)
-                {
-                    ImGui.TableNextRow();
-                    bool live = amounts.TryGetValue(row.Id, out var amount);
-                    bool isQueued = live && amount > 0;
-                    if(isQueued)
-                        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(new Vector4(0.2f, 0.45f, 0.2f, 0.45f)));
-                    ImGui.TableNextColumn();
-                    if(row.Units <= 0)
-                        ImGui.TextDisabled(row.Name);
-                    else if(isQueued)
-                        ImGui.TextColored(Styles.HighlightColor, row.Name);
-                    else
-                        ImGui.Text(row.Name);
-                    if(ImGui.IsItemHovered())
-                        ImGui.SetTooltip($"{row.Name}\n{row.ItemKind} ({row.TypeName})\n{Stringify.Mass(row.MassPerUnitKg)} and {Stringify.Volume(row.VolumePerUnit)} a unit");
-                    ImGui.TableNextColumn();
-                    if(row.Units <= 0)
-                        ImGui.TextDisabled("0");
-                    else
-                        ImGui.Text(Stringify.Quantity(row.Units));
-                    ImGui.TableNextColumn();
-                    if(!live)
-                    {
-                        ImGui.TextDisabled("-");
-                        ImGui.TableNextColumn();
-                        continue;
-                    }
-                    int step = MoveGoodsCargoUi.Step(row.Units);
-                    ImGui.SetNextItemWidth(-1);
-                    ImGui.InputInt("##a-" + row.Id, ref amount, step, step * 10);
-                    ImGui.TableNextColumn();
-                    if(ImGui.SmallButton("All##a-all-" + row.Id))
-                        amount = MoveGoodsCargoUi.Clamp(row.Units, row.Units);
-                    amounts[row.Id] = MoveGoodsCargoUi.Clamp(amount, row.Units);
-                }
-                ImGui.EndTable();
-            }
+                ImGui.TextDisabled($"Nothing queued yet: set an amount above, or All.");
             ImGui.PopID();
         }
 
