@@ -496,6 +496,7 @@ public class OfficersAndSpanTests
             new Pulsar4X.JumpPoints.JumpDriveAbilityDB(double.MaxValue, "electricity", 0),
             MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
         });
+        AutonomousTradeTests.GiveWarpPower(ship, Game);
         var captain = CommanderFactory.CreateShipCaptain(Game);
         var officer = CommanderFactory.Create(system, faction.Id, captain);
         ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;

@@ -214,6 +214,7 @@ public class InterSystemRouteTests
                 new NewtonMoveDB(here.Star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
+            AutonomousTradeTests.GiveWarpPower(ship, game);
             var admin = new AdminSpaceDB();
             admin.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.System, "command-bridge"));
             ship.SetDataBlob(admin);

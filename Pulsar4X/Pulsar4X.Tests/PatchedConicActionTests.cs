@@ -62,7 +62,8 @@ public class PatchedConicActionTests
         _game = result!.Value.game;
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
-        _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        // The player's only ship (Luna Concord's Prospector also starts in the Early Tech start since 09f905d75).
+        _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
         _methalox = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
         Assert.That(_starship.GetName(_faction.Id), Is.EqualTo("Starship I"));
         Assert.That(_starship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.GreaterThan(10_000));
@@ -111,6 +112,9 @@ public class PatchedConicActionTests
                 StepDay();
                 var ship = Ship(shipId, managerId);
                 var action = Transfer(ship);
+                // The transfer leaves the queue in the step it finishes: captured at Mars, it has arrived.
+                if (action == null && ship.GetSOIParentEntity()?.Id == marsId && Captured(ship))
+                    break;
                 if (action == null || action.Status == ActionStatus.Failed)
                     Assert.Fail(Describe(ship, action) + " day " + day);
 

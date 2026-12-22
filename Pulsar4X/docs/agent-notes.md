@@ -18,6 +18,30 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Haul and Refuel command tests fail "No working warp drive" (fixed)
+
+2026-12-23, job tests-luna-check-1223. Stale test ships, not an engine fault. Their `WarpAbilityDB` had no `EnergyGenAbilityDB`, so `WarpMoveAction.Execute` fails "No working warp drive" at once. Since c07cd5ed5 (the agent runs a wake that came mid-plan right away) that failure reaches the goal inside the command, so the command is refused. The fixtures in `FreighterPlannerTests`, `InterSystemRouteTests`, `MoveGoodsTests` and `OfficersAndSpanTests` now call `AutonomousTradeTests.GiveWarpPower`, as c07cd5ed5 did for its own tests. `OwnedPair_LoadsTheHold_AndLeavesTheLedgerAlone` now expects the warp to the buyer's body, not the finished buy, in the queue.
+
+### GeoSurvey_EmptyChair_NotAtBody_IsRejected is accepted (fixed)
+
+2026-12-23, job tests-luna-check-1223. A stale test: since 0afcb47c6, an empty-chair ship away from the body plots the trip and then the survey (`CommandTranslator.PlotGeoSurvey`), on purpose. The test is now `GeoSurvey_EmptyChair_NotAtBody_PlotsTheTripThenTheSurvey`: accepted, no goal, the move first and the `GeoSurveyOrder` last.
+
+### PassengerQuarters_LoadColonistsAtEarth_AndDropThemOnLuna is refused by the drop-pod orbit rule (fixed)
+
+2026-12-23, job tests-luna-check-1223. A stale test setup. It moved the ship's `PositionDB` to Luna but left its Earth `OrbitDB`, and since c6f8ef3e1 `SurfaceLaunch.LegOf` reads an orbiting ship's radius from its orbit (6,678 km "over Luna": 2591 m/s). The test now gives the ship an `OrbitDB.FromPosition` round Luna.
+
+### BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan (fixed)
+
+2026-12-23, job tests-luna-check-1223. Bisected to 031b2d297 (Passenger Quarters rebalance), a data change. The Freighter came out 0.24 m deeper, so its hold box's top now fits under the hull's top, and `ShipSceneBuilder.BoxWidths` adds its top-corner widening (up to `BoxTopWiden`, x1.1) on top of the upright sides' x1.10: 10.48 m against 8.66 m. The layout code did not change. The test bound is now an eighth for the sides times `BoxTopWiden`. See the open note on the jump at that threshold.
+
+### EarthToMars_CapturesWithin450Days_AcrossThreeSaves (fixed)
+
+2026-12-23, job tests-luna-check-1223. Two stale test points. `StartEarlyTech` took the only ship in the game with `Single()`, which throws now that Luna Concord's Prospector also starts in Early Tech (09f905d75); it now picks the player's ship. The day loop also failed on `action == null` when the transfer finished and left the queue in the arrival step, before its own arrival check; a ship captured at Mars now ends the loop there. The arrival itself is right: all three save points, captured at Mars, periapsis and fuel within the test's bounds.
+
+### Economy goal leaves a given-up building's bids on the market (fixed)
+
+2026-12-23, job tests-luna-check-1223. Seen in lunaAttempt3.sav. Luna gave up its Power & Propulsion Lab on 2050-05-15, but `EconomyPlanner.Release` only put back the stock rules' market minimums. The bid rows `Bid` had set (`SetMarketPolicyCommand`, Min = Max) stayed, so at 2051-01-11 Luna still bid for 5,000 copper at 15 and 30,000 Concrete at 2.64 (154,200 cr) with 162,146 cr left. The build intent now records each bid row it set (`RaisedBid`, with the row before). `Release` clears or restores those rows, and it carries on over later passes (`Releasing`) when the 5-command budget runs out, even while Survive holds or the money is short. Test: `FactionAiTests.AGivenUpBuilding_WithdrawsTheBidsItRaised`. A save made before the fix keeps its stale rows; they can be cleared by hand in the colony's market window.
+
 ### Ground strikes ignore the air
 
 2026-12-16, job impact-trajectory. Kinetic ground strikes now come down through the air: `GroundStrike.Strike` runs each kinetic round through `ThroughTheAir` (`AtmosphericEntry` with the round's PartMat), so the damage takes the slowed, ablated round, or an air burst at its height. Airless bodies are unchanged (plans/colony-impact.md §4.3).
@@ -97,10 +121,6 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-23, job playtest-batch-1223. Fixed: `TutorialStep.CaptainedBody`; the "ship" step posts it when the tutorial ship already has a captain (Warp Tech): the Colony Head says her captain is aboard and passes on the captain's word. Early Tech's Starship I keeps the "still ashore" text. `OfficerCommsTests.Tutorial_ShipStep_SaysTheCaptainIsAboard_InAStartWhereTheShipHasOne`.
 
 ## Open
-
-### BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan fails at DevBranch 7ce53c16a
-
-2026-12-22, job ship-designer-1222b. "cargo-hold: the hull at 7.2 m a little wider than the plan's armour": 10.48 m, expected 8.66 to 9.74 m. It fails on the branch point as well, so it is not this job's. Not changed.
 
 ### Manoeuvre burns do not count for sensors or the hit replay
 
@@ -399,14 +419,6 @@ Still failing after job single-shuttlebay-1219 made the smallest stock bay Shutt
 
 2026-12-19, job armour-standoff-1219. The new `ArmorStandoffM` layout rule moves the armour skin out in the plan, the 3D loft and the damage scene, so the scene's armour blocks and skin area grow. The design's own armour mass and cost come from `ShipDesign.GetArmorMass`, which reads the legacy `EntityDamageProfileDB.ArmorVertex` outline and ignores the layout, so neither changes with the standoff (nor with hull moulding). Making the design mass follow the layout skin would change every stock ship's mass, so ask Jon before doing it. Also: the lateral moulding pass (`ShipSceneBuilder.Mould`) adds about 10–20 ms to each scene build; the designer only rebuilds on a layout or armour change, but `DamageService` and wrecks build too. Cheaper ray marching would help if that shows up.
 
-### GeoSurvey_EmptyChair_NotAtBody_IsRejected expects a rejection the translator no longer gives
-
-2026-12-20, job sensor-rework-1220. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` (line 663) asserts that an empty-chair surveyor away from Mars is refused with "not at". Since commit 0afcb47c6 ("Captainless geo survey: an empty-chair ship plots the trip…"), `CommandTranslator.PlotGeoSurvey` plots the trip and then the survey, so the command is accepted. The test predates that change; the sensor rework does not touch this path. Either the test should assert the plotted trip (as the at-body test does), or the behaviour should change back. Ask Jon which.
-
-### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails before any save
-
-2026-12-20, job soi-planup-periapsis. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` fails at DevBranch 74b0c3914 with or without the PlanUp change: "Mars e 0 peri 3.73758E+06 no action log [… Departure burn, 2.74 Km/s. | Capture burn, 2.13 Km/s. | Arrived at Mars.] day 681". The ship arrives and the transfer action is gone, so the loop's `action == null` check fails (line 115). No save point is reached first, which suggests the ship never shows the `Cruise` phase under a non-Earth, non-Mars parent that the test waits for. Not looked into further.
-
 ### Large prefabs run past their 12-pod limit
 
 Found 2026-12-20, job prefab-minimums. `DropPodAtb.PodsFor` clamps to `MaxPods` (12), so a prefab over 9,000 kg drops in 12 pods whatever it weighs. Over the limit at the top of their sliders: Prefab RoboMiner from Size 12 (800 kg a Size; Size 5000 is 4,000 t), Prefab Power Generator (solar) from about 430 kW (2000 kW is 44 t), Prefab Construction Office (solar) from Level 3. Either cap those sliders, or let a heavy unit need more pods or refuse drop pods (a design choice; not changed).
@@ -455,15 +467,13 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 
 2026-12-19, job ai-faction-goals-1219. With `NpcEconomy` on (AI faction goals Q5), the two colonies' staff wages cost far more than their tax brings in: Luna has about 1,320 Essential staff (power, infrastructure, life support) at `StaffWagePerDay` 2, about 79k a month, against about 24k tax (`BlocTaxPerPersonPerMonth` 2 on 12k people), plus the freighter crew at 100 a day each. The brain stops the labs, lets lab staff go (`SetStaffTargetCommand`) and runs the freighter, but once funds go negative `BlocDemand.Affordable` posts no bids, so freight runs fail "listing gone" and both colonies starve (`FactionAiYearTests` prints the numbers). Stabilising them needs a balance choice: wages, tax, an export trade, or a subsidy. Ask Jon or Tweaker; do not change the numbers unasked.
 
+2026-12-23, job tests-luna-check-1223, lunaAttempt3.sav (Early Tech, 2051-01-11, `NpcEconomy` on): funds 162,146 cr, from 2,000,000 at the start. Each month costs about 167k in staff wages (2,693 to 2,773 staff x 2 a day) and 9.3k in crew wages (3 crew), against 23,958 tax (11,979 people x 2): about -152k a month, so the money is gone by March 2051. Survive let the 80 lab staff go on 2050-11-11. Water is 921k under its Min of 2,880,000, but no water bid is posted: `BlocDemand.Affordable` (funds less `ReserveFor`, months of running costs) is 0. 5,979 people wait to migrate to Sino-Pacific (see "Earth's blocs swap their overcrowded people").
+
 ### Two warp-tech component designs are both named "Crew Bunk"
 
 2026-12-22, job ship-designer-1222b. Done: renamed to "Crew Bunk 1" and "Crew Bunk 7" (ids unchanged), matching "Crew Quarters 10"/"Crew Quarters 25".
 
 Original note (ADA-340): `GameData/scenarios/warp-tech-start/designs/componentDesigns.json` named both `default-design-crew-quarters-1` (1 berth) and `default-design-crew-quarters-7` (7 berths) "Crew Bunk". The Starship has one of each, so its Current Design list shows two "Crew Bunk" rows that look like duplicates. The designer no longer leaves 0-count rows (the other half of the report). Renaming the 7-berth one (for example "Crew Bunk 7") is a data change outside basemod; ask Jon first.
-
-### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails "no action" after arriving
-
-Seen 2026-12-22 (job orbits-orders-1222, ADA-346); fails the same on DevBranch a800b8942 without that job's changes. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` (Slow) reaches Mars on day 681 (circular, periapsis 3,738 km, log ends "Arrived at Mars."), but the day loop asserts the `SoiTransferAction` is still in the queue and fails at line 115 once it has been removed. Likely the test needs to accept a finished, removed action; not looked into.
 
 ### OrbitalMath GetStateVectors mirrors the velocity of a retrograde orbit (fixed)
 
@@ -472,14 +482,16 @@ Fixed 2026-12-22 (job orbits-1222b). Cause: the state velocity was turned by LoA
 
 Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(KeplerElements, DateTime)` returns a flat velocity: for an orbit with inclination π (clockwise, as every Earth-to-Luna arrival is) its Y is mirrored (state (0.6r, 0.8r) moving (1541, -1156) m/s comes back as (1541, +1156)), and an inclined orbit loses its out-of-plane part. Position is right. The game now reads 3D state through `NewtonSimpleProcessor.StateVectors3D` for the burn heading and the mid-burn blend, but other callers still use the flat one: `NewtonSimpleProcessor.NewtonMove` (fuel for a burn, `FuelTotal`), `SoiTransferMath.ProcessorDv`/`At`, `SoiTransferAction.DvBetween` (the departure and capture log lines), `MoveMath`/snapshot code. The fuel charge and the planners agree with each other (both flat), so a coplanar burn costs the right Δv; a plane change is under-charged. The fix belongs in the OrbitalMath repo (`GetStateVectors` velocity), then `tools/update-orbitalmath.sh`; after it, the flat/3D split above can go.
 
-### Haul and Refuel command tests fail "No working warp drive"
-
-Seen 2026-12-22 (job logistics-sm-1222b); not checked against DevBranch, but they fail in command translation before any code that job changed runs. `FreighterPlannerTests` (`OwnedPair_LoadsTheHold_AndLeavesTheLedgerAlone`, `FriendlyForeignBuy_IsIgnoredWhenItIsLarger`, `AfterTheLoad_TheNextPlanMovesTowardTheBuyer`, `EqualLoads_PreferTheShorterHaul`), `InterSystemRouteTests.Freighter_KnownJump_FirstActionsTargetTheGate`, `MoveGoodsTests.CaptainedShip_RefuelAt_AssignsTheGoal` and `OfficersAndSpanTests.Span_ClipsSurveyAndHaul_EmptyChairRejectsMoveGoods_PlotIsNotSpanned`: the command is rejected "No working warp drive", so the test ships' warp drives no longer count as working (perhaps the stock design or the power check changed). Same run: `PassengerQuartersStartTests.PassengerQuarters_LoadColonistsAtEarth_AndDropThemOnLuna` is refused by the drop-pod orbit rule (2591 m/s down against 2500 m/s of retro-rockets), and `BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan` finds the cargo-hold hull 10.48 m wide against 8.66 to 9.74 m.
-
-### GeoSurvey_EmptyChair_NotAtBody_IsRejected is accepted
-
-2026-12-22, job campaign-asteroid-1222b. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` fails: a `GeoSurveyCommand` from an uncaptained surveyor that is not at Mars is accepted (expected a "not at" refusal). The job's changes do not reach that path (command translation; the job changed crust-survey completion, artefacts, comms and the faction AI). It was not checked on the base `7ce53c16a`. Not looked into.
-
 ### Luna Concord runs out of water after about 16 months
 
 2026-12-22, job early-tech-campaign-1222. Luna starts with 8,640,000 water and draws about 18,000 a day (people plus four farms), with no water deposit and about 12,500 m³ of general storage, so the stock is gone by about day 480 (seen in an Early Tech hands-off run: 97 days left on 2051-02-25, none by 2051-05). Survive then tries `TradePairCommand` for water and food and is refused "listing gone" every pass; Luna has no hauler in Early Tech. Warp Tech Luna has the same data and its freighter. Not checked whether that freighter keeps it supplied there. The fix belongs with "Off-Earth water industry" or a seller that keeps its listing. Also: Survive and Economy share the food guard, so Economy's "another farm" option never runs while food is short (`EconomyPlanner`).
+
+2026-12-23, job tests-luna-check-1223, lunaAttempt3.sav (Early Tech, 2051-01-11; started at 001159265, after the four-farms start): water 1,958,726, down from 7,322,048 on 2050-03-19 in lunaAttempt2.sav, so about 17,986 a day (11,979 people at 1.0, plus about 6,000 into the four farms). That leaves about 109 days. Food holds at 994,010 because the farms replace what is eaten (5,990 a day), but they stop when the water does. Survive has not reacted yet; see the note on the water days counting people only. Luna has no hauler (the Concord Prospector has only a fuel tank and waits at Luna by design), so Survive will hit "no freighter" when it does react. Its water row cannot bid while it is broke (see the next note).
+
+### Faction AI's days of water count the people only, not the farms' water
+
+2026-12-23, job tests-luna-check-1223. `FactionSituation` takes `ColonyNeeds.WaterPerDay` (people x 1.0) for `WaterDays`, and the colony view's `ColonyNeeds.DaysOfStock` does the same. The farms' water input (about 6,000 a day for Luna's four) is left out. In lunaAttempt3.sav Survive sees 1,958,726 / 11,979 = 163 days, above its 120-day guard, while the stock lasts about 109 days. So Survive would react about 40 days late, and the UI shows a third more water than there is. Counting the farms' draw changes when the AI and the UI warn, so it waits for a decision. For Luna in Early Tech it would only bring "no freighter" sooner.
+
+### BoxWidths: a hull a little taller round a cargo hold comes out 10% wider
+
+2026-12-23, job tests-luna-check-1223. `ShipSceneBuilder.BoxWidths` skips the top-corner widening when the hold box's top does not fit under the hull (`top <= 1e-3`) and lowers the roof instead. Once it just fits, the widening goes straight to its cap (`BoxTopWiden`, x1.1). The stock Freighter crossed that line with 031b2d297: 0.24 m deeper, 0.92 m wider (9.56 to 10.48 m half-width). If the jump shows on the model, the widening could rise smoothly from 0 at the threshold. That would change hull shapes, so it is left alone.
