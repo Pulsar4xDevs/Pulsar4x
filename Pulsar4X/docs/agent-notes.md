@@ -442,3 +442,11 @@ Found 2026-12-20, job prefab-minimums. Every other prefab is `[Mass] / 300` m3 p
 ### Two warp-tech component designs are both named "Crew Bunk"
 
 2026-12-22, job ship-designer-1222 (ADA-340). `GameData/scenarios/warp-tech-start/designs/componentDesigns.json` names both `default-design-crew-quarters-1` (1 berth) and `default-design-crew-quarters-7` (7 berths) "Crew Bunk". The Starship has one of each, so its Current Design list shows two "Crew Bunk" rows that look like duplicates. The designer no longer leaves 0-count rows (the other half of the report). Renaming the 7-berth one (for example "Crew Bunk 7") is a data change outside basemod; ask Jon first.
+
+### EarthToMars_CapturesWithin450Days_AcrossThreeSaves fails "no action" after arriving
+
+Seen 2026-12-22 (job orbits-orders-1222, ADA-346); fails the same on DevBranch a800b8942 without that job's changes. `PatchedConicActionTests.EarthToMars_CapturesWithin450Days_AcrossThreeSaves` (Slow) reaches Mars on day 681 (circular, periapsis 3,738 km, log ends "Arrived at Mars."), but the day loop asserts the `SoiTransferAction` is still in the queue and fails at line 115 once it has been removed. Likely the test needs to accept a finished, removed action; not looked into.
+
+### OrbitalMath GetStateVectors mirrors the velocity of a retrograde orbit
+
+Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(KeplerElements, DateTime)` returns a flat velocity: for an orbit with inclination π (clockwise, as every Earth-to-Luna arrival is) its Y is mirrored (state (0.6r, 0.8r) moving (1541, -1156) m/s comes back as (1541, +1156)), and an inclined orbit loses its out-of-plane part. Position is right. The game now reads 3D state through `NewtonSimpleProcessor.StateVectors3D` for the burn heading and the mid-burn blend, but other callers still use the flat one: `NewtonSimpleProcessor.NewtonMove` (fuel for a burn, `FuelTotal`), `SoiTransferMath.ProcessorDv`/`At`, `SoiTransferAction.DvBetween` (the departure and capture log lines), `MoveMath`/snapshot code. The fuel charge and the planners agree with each other (both flat), so a coplanar burn costs the right Δv; a plane change is under-charged. The fix belongs in the OrbitalMath repo (`GetStateVectors` velocity), then `tools/update-orbitalmath.sh`; after it, the flat/3D split above can go.

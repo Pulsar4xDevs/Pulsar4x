@@ -7,7 +7,8 @@ namespace Pulsar4X.Client.Rendering
 {
     /// <summary>
     /// Pure geometry for the selected ship's predicted trajectory (<see cref="PredictedTrajectoryView"/>): points along each
-    /// leg's conic in world metres, the crossing markers' points, and the dashes of a later leg in screen space.
+    /// leg's conic in world metres, the crossing markers' points, the burns' arcs and arrowheads, and the dashes of a later
+    /// leg in screen space.
     /// No ImGui or SDL, so tests call it directly. <see cref="PredictedTrajectoryOverlay"/> draws the result.
     /// </summary>
     internal static class PredictedTrajectoryGeometry
@@ -101,6 +102,42 @@ namespace Pulsar4X.Client.Rendering
             for (int i = 0; i < points.Count; i++)
                 points[i] = origin + points[i];
             return points;
+        }
+
+        /// <summary>
+        /// The stretch of <paramref name="leg"/>'s conic a burn covers, from when it lights (or now, once lit) to when it is
+        /// expected out, relative to the anchor's position now (the leg's offset included). Empty for a burn of unknown
+        /// length or one already over.
+        /// </summary>
+        internal static List<Vector3> BurnArcPoints(PredictedLegView leg, PredictedBurnView burn, DateTime now)
+        {
+            var from = burn.At > now ? burn.At : now;
+            var points = ArcPoints(leg.Conic.ToKeplerElements(), from, burn.Until);
+            var offset = ToVector3(leg.AnchorOffsetM);
+            for (int i = 0; i < points.Count; i++)
+                points[i] = offset + points[i];
+            return points;
+        }
+
+        /// <summary>Where a burn's marker sits: on its leg at the burn's start, or where the ship is now once it has lit;
+        /// relative to the anchor's position now.</summary>
+        internal static Vector3 BurnPoint(PredictedLegView leg, PredictedBurnView burn, DateTime now)
+            => ToVector3(leg.AnchorOffsetM) + OrbitalMath.GetPosition(leg.Conic.ToKeplerElements(), burn.At > now ? burn.At : now);
+
+        /// <summary>
+        /// A burn marker's arrowhead on screen at <paramref name="centre"/>, pointing along <paramref name="direction"/> (screen
+        /// pixels, any length): the tip <paramref name="length"/> ahead and the two back corners <paramref name="halfWidth"/>
+        /// either side, half the length behind. Null when the direction has no length.
+        /// </summary>
+        internal static (Vector2 tip, Vector2 left, Vector2 right)? Arrowhead(Vector2 centre, Vector2 direction, double length, double halfWidth)
+        {
+            double d = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
+            if (!(d > 1e-9))
+                return null;
+            double ux = direction.X / d, uy = direction.Y / d;
+            var tip = new Vector2(centre.X + ux * length, centre.Y + uy * length);
+            double bx = centre.X - ux * length / 2, by = centre.Y - uy * length / 2;
+            return (tip, new Vector2(bx - uy * halfWidth, by + ux * halfWidth), new Vector2(bx + uy * halfWidth, by - ux * halfWidth));
         }
 
         /// <summary>The crossing's point in world metres: <paramref name="anchorAbsoluteM"/> plus its offset.</summary>

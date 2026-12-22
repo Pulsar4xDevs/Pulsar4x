@@ -349,25 +349,35 @@ namespace Pulsar4X.Client.Rendering
         /// </summary>
         public static int VisitorCount(double partnerRateKgS) => Count(partnerRateKgS, MaxShuttles * BayM3PerShuttle);
 
+        /// <summary>ADA-323: how far above (coming in) or below (going back) the docking point's level a visiting Spaceport shuttle
+        /// flies, as a share of its length, so the shuttles coming up pass over the ones going down instead of through them.</summary>
+        public const double VisitorLaneShare = 0.35;
+
         /// <summary>
         /// A visiting shuttle's place and heading (unit) at <paramref name="phase"/> of a round trip from <paramref name="far"/> (on the
-        /// way to the planet) to <paramref name="dock"/> (beside the ship) and back, ship frame: in, stopped at the dock while it
-        /// unloads, out again. Always visible (the planet end is at the planet's surface, or off screen: <see cref="AddVisitors"/>).
+        /// way to the planet) to <paramref name="dock"/> (beside the ship) and back, ship frame: in <paramref name="laneM"/> above the
+        /// line, stopped at the dock while it unloads (dropping from the in lane to the out lane, level with the dock half way), out
+        /// again <paramref name="laneM"/> below. Always visible (the planet end is at the planet's surface, or off screen:
+        /// <see cref="AddVisitors"/>).
         /// </summary>
         public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Heading) VisitorPose(double phase,
-            (double X, double Y, double Z) far, (double X, double Y, double Z) dock)
+            (double X, double Y, double Z) far, (double X, double Y, double Z) dock, double laneM)
         {
+            var farIn = (far.X, far.Y, far.Z + laneM);
+            var dockIn = (dock.X, dock.Y, dock.Z + laneM);
+            var dockOut = (dock.X, dock.Y, dock.Z - laneM);
+            var farOut = (far.X, far.Y, far.Z - laneM);
             var inbound = Unit(Sub(dock, far), (1, 0, 0));
             var outbound = (-inbound.X, -inbound.Y, -inbound.Z);
             phase -= Math.Floor(phase);
             if (phase < Arrive)
-                return (Lerp(far, dock, Smooth(phase / Arrive)), inbound);
+                return (Lerp(farIn, dockIn, Smooth(phase / Arrive)), inbound);
             if (phase < Leave)
             {
                 double t = (phase - Arrive) / (Leave - Arrive);
-                return (dock, Turn(inbound, outbound, Math.Max(0, (t - 0.5) / 0.5)));
+                return (Lerp(dockIn, dockOut, Smooth(t)), Turn(inbound, outbound, Math.Max(0, (t - 0.5) / 0.5)));
             }
-            return (Lerp(dock, far, Smooth((phase - Leave) / (1 - Leave))), outbound);
+            return (Lerp(dockOut, farOut, Smooth((phase - Leave) / (1 - Leave))), outbound);
         }
 
         /// <summary>
@@ -417,7 +427,7 @@ namespace Pulsar4X.Client.Rendering
                 var far = dist > 0 && reach >= 4 * length
                     ? (dock.X + dx / dist * reach, dock.Y + dy / dist * reach, dock.Z)
                     : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
-                var (at, heading) = VisitorPose(phase, far, dock);
+                var (at, heading) = VisitorPose(phase, far, dock, VisitorLaneShare * length);
                 if (holds[i % docks.Count] is { } hold)
                     RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold);
                 else

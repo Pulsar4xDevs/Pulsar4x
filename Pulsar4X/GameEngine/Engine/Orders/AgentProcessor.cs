@@ -331,6 +331,10 @@ public class AgentProcessor : IInstanceProcessor
                             // Preview follow-ons (e.g. circularise queued at Planning) are
                             // stale once the world has changed. Drop unstarted ones and Plan()
                             // from the world as it is now. Don't mark Completed in the gap.
+                            // A Pause box ticked on a dropped one moves to the goal's new last
+                            // order, or pauses now when the goal ends here.
+                            var ticked = queue.ActionsFor(goal).FirstOrDefault(a =>
+                                a.Status == ActionStatus.Queued && a.PauseOnAction);
                             queue.ActionList.RemoveAll(a =>
                                 a.ParentGoalId == goal.Id && a.Status == ActionStatus.Queued);
 
@@ -347,12 +351,22 @@ public class AgentProcessor : IInstanceProcessor
                                 goal.Status = plan.Status;
                                 if (plan.Status == GoalStatus.Failed)
                                     queue.ClearFor(goal);
+                                if (ticked != null)
+                                    ActionQueueProcessor.HaltOnOneShot(ticked, atDateTime, null);
                                 break;
                             }
 
                             HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
                             NotePassengerCommitment(managedEntity, goal);
                             SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
+                            if (ticked != null)
+                            {
+                                var last = queue.ActionsFor(goal).LastOrDefault(a => !a.IsFinished());
+                                if (last != null)
+                                    last.PauseOnAction = true;
+                                else
+                                    ActionQueueProcessor.HaltOnOneShot(ticked, atDateTime, null);
+                            }
                             ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                         }
                         else if (!queue.ActionsFor(goal).Any())

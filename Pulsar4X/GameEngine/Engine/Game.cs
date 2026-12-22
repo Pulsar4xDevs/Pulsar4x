@@ -702,6 +702,8 @@ namespace Pulsar4X.Engine
                     if (!current || !action.PauseOnAction || action.IsRunning
                         || !FactionCanHaltClock(action.RequestingFactionGuid))
                         continue;
+                    // The box pauses when the order ends. That time is not known ahead, but an
+                    // order that ends as it starts ends at its start, so the step stops there.
                     // Future start only. A past ActionOnDate on a current-but-blocked
                     // follower never reaches here; a current one due now is started
                     // in this step, not capped at "now" (that would zero-length-loop).

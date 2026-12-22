@@ -451,7 +451,19 @@ public sealed record NewtonSimpleMoveView(
 public sealed record PredictedTrajectoryView(
     IReadOnlyList<PredictedLegView> Legs,
     IReadOnlyList<SoiCrossingView> Crossings,
-    int? TargetId) : IComponentView;
+    int? TargetId) : IComponentView
+{
+    /// <summary>The burns along the path, in time order (departure, mid-course correction, capture, or one running now).</summary>
+    public IReadOnlyList<PredictedBurnView> Burns { get; init; } = Array.Empty<PredictedBurnView>();
+}
+
+/// <summary>
+/// A burn on a <see cref="PredictedTrajectoryView"/>: <paramref name="Label"/> ("Departure", "Mid-course correction",
+/// "Capture", "Burning"), lit at <paramref name="At"/> and expected out at <paramref name="Until"/> (the same when its length
+/// is not known), <paramref name="DeltaVMps"/> (0 when not known ahead), the unit thrust <paramref name="Direction"/> in the
+/// leg parent's frame (zero when not known), on <see cref="PredictedTrajectoryView.Legs"/>[<paramref name="LegIndex"/>].
+/// </summary>
+public sealed record PredictedBurnView(string Label, DateTime At, DateTime Until, double DeltaVMps, Vec3 Direction, int LegIndex);
 
 /// <summary>
 /// One conic of a <see cref="PredictedTrajectoryView"/>, flown from <paramref name="From"/> to <paramref name="Until"/>.
