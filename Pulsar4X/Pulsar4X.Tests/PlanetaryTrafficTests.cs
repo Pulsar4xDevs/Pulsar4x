@@ -8,9 +8,9 @@ using Pulsar4X.Orbital;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Planetary traffic 1222: drop pods coming down to a colony (<see cref="DropPodDescent"/>) and Spaceport cargo launches climbing to a
-/// ship (<see cref="CargoAscent"/>), drawn round the planet sphere in its view frame, with limb occlusion and zoom culling
-/// (<see cref="PlanetaryTraffic"/>).
+/// Planetary traffic 1222: drop pods coming down to a colony (<see cref="DropPodDescent"/>), drawn round the planet sphere in its view
+/// frame, with limb occlusion and zoom culling (<see cref="PlanetaryTraffic"/>). The Spaceport ferries' flight is in
+/// <see cref="StitchedShuttleFlightTests"/>.
 /// </summary>
 [TestFixture]
 public class PlanetaryTrafficTests
@@ -215,95 +215,5 @@ public class PlanetaryTrafficTests
         Assert.That((back - new Vector3(0.5, 0.25, 2)).Length(), Is.LessThan(1e-12));
         var north = frame.Site(90, 0);
         Assert.That((north - new Vector3(0, 0, 1)).Length(), Is.LessThan(1e-12));
-    }
-
-    // ---- cargo launches ----
-
-    static readonly Vector3 Orbit = new(-0.4, 1.05, 0.3);
-
-    [TestCase(true)]
-    [TestCase(false)]
-    public void Launch_StandsOnThePad_ThenReachesTheShip(bool atmosphere)
-    {
-        var pad = CargoAscent.At(CargoAscent.IgnitionShare * 0.5, Site, Orbit, atmosphere);
-        Assert.That(pad.Phase, Is.EqualTo(AscentPhase.Ignition));
-        Assert.That((pad.At - Site).Length(), Is.LessThan(1e-12), "on the pad");
-        Assert.That(Angle(pad.Heading, Site), Is.LessThan(1e-6), "pointing straight up");
-        Assert.That(pad.Thrust, Is.InRange(0.25, 1), "lighting up");
-        var end = CargoAscent.At(1, Site, Orbit, atmosphere);
-        Assert.That((end.At - Orbit).Length(), Is.LessThan(1e-9), "at the ship");
-        Assert.That(end.Size, Is.EqualTo(0).Within(1e-9), "faded into the ship-scale shuttles");
-    }
-
-    [Test]
-    public void Launch_PhasesInOrder_EnginesCutBeforeTheCoast()
-    {
-        var order = new List<AscentPhase>();
-        foreach (double a in Samples())
-        {
-            var s = CargoAscent.At(a, Site, Orbit, true);
-            if (order.Count == 0 || order[^1] != s.Phase)
-                order.Add(s.Phase);
-            if (s.Phase is AscentPhase.Liftoff or AscentPhase.GravityTurn)
-                Assert.That(s.Thrust, Is.EqualTo(1), $"full thrust climbing at {a}");
-            if (a >= CargoAscent.CutoffShare + CargoAscent.CutoffFadeShare)
-                Assert.That(s.Thrust, Is.EqualTo(0), $"engines off at {a}");
-        }
-        Assert.That(order, Is.EqualTo(new[]
-            { AscentPhase.Ignition, AscentPhase.Liftoff, AscentPhase.GravityTurn, AscentPhase.Coast, AscentPhase.Arrive }));
-    }
-
-    [Test]
-    public void Launch_ClearsTheTowerStraightUp_ThenTurnsOverDownrange()
-    {
-        double lastAltitude = 0, lastDownrange = 0;
-        foreach (double a in Samples())
-        {
-            var s = CargoAscent.At(a, Site, Orbit, true);
-            Assert.That(Finite(s.At) && Finite(s.Heading), Is.True);
-            Assert.That(s.At.Length(), Is.GreaterThanOrEqualTo(1 - 1e-12));
-            double downrange = Angle(s.At, Site);
-            if (s.Phase is AscentPhase.Ignition or AscentPhase.Liftoff)
-                Assert.That(downrange, Is.LessThan(1e-6), $"vertical at {a}");
-            Assert.That(s.AltitudeShare, Is.GreaterThanOrEqualTo(lastAltitude - 1e-12), $"always climbing at {a}");
-            Assert.That(downrange, Is.GreaterThanOrEqualTo(lastDownrange - 1e-7), $"never back toward the pad at {a}");
-            lastAltitude = s.AltitudeShare;
-            lastDownrange = downrange;
-        }
-        // The gravity turn: by the time it has climbed half way it has flown under half the way round.
-        var half = Samples().Select(a => CargoAscent.At(a, Site, Orbit, true))
-            .First(s => s.AltitudeShare >= 0.5 * (Orbit.Length() - 1));
-        Assert.That(Angle(half.At, Site), Is.LessThan(0.5 * Angle(Orbit, Site)));
-    }
-
-    [Test]
-    public void Launch_AirThinsAsItClimbs_AndAirlessHasNone()
-    {
-        var states = Samples().Select(a => CargoAscent.At(a, Site, Orbit, true)).ToList();
-        Assert.That(states[0].Air, Is.EqualTo(1).Within(1e-12), "thick air on the pad");
-        for (int i = 1; i < states.Count; i++)
-            Assert.That(states[i].Air, Is.LessThanOrEqualTo(states[i - 1].Air + 1e-12));
-        Assert.That(states[^1].Air, Is.LessThan(0.01), "vacuum at the ship");
-        Assert.That(Samples().All(a => CargoAscent.At(a, Site, Orbit, false).Air == 0));
-    }
-
-    [Test]
-    public void Launch_IsTheInBoundLegOfTheSpaceportShuttles()
-    {
-        Assert.That(CargoAscent.LaunchShare, Is.EqualTo(CargoShuttle.VisitorArriveShare));
-        Assert.That(CargoAscent.Climb(0), Is.EqualTo(0));
-        Assert.That(CargoAscent.Climb(CargoAscent.LaunchShare / 2), Is.EqualTo(0.5).Within(1e-12));
-        Assert.That(CargoAscent.Climb(CargoAscent.LaunchShare), Is.Null, "at the ship: the ship-scale shuttle");
-        Assert.That(CargoAscent.Climb(0.8), Is.Null, "on its way back");
-        Assert.That(CargoAscent.Climb(double.NaN), Is.Null);
-    }
-
-    [Test]
-    public void LaunchFromTheFarSide_IsHiddenOnThePad_AndShowsOnceOverTheLimb()
-    {
-        var farPad = Unit(new Vector3(-0.5, 0.2, -0.84));
-        var target = new Vector3(-1.3, 0.4, 0.2);
-        Assert.That(PlanetaryTraffic.Hidden(CargoAscent.At(0.01, farPad, target, true).At), Is.True);
-        Assert.That(PlanetaryTraffic.Hidden(CargoAscent.At(1, farPad, target, true).At), Is.False);
     }
 }

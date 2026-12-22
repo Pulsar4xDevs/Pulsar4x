@@ -6,7 +6,7 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// Planetary traffic 1222: the shared rules for what the map draws round a planet sphere when cargo moves between a ship in orbit
     /// and a colony on the ground: drop pods coming down (<see cref="DropPodDescent"/>) and Spaceport launches going up
-    /// (<see cref="CargoAscent"/>). Visual only.
+    /// (stitched shuttle flight 1223: the Spaceport's ferries, <see cref="SpaceportFerryFlight"/>). Visual only.
     /// <para>
     /// Everything is worked out in the planet's view frame (<see cref="PlanetFrame"/>): centred on the body, in body radii, X right,
     /// Y up the screen, Z toward the viewer, the same frame the sphere and its colony squares are drawn in
@@ -15,8 +15,10 @@ namespace Pulsar4X.Client.Rendering
     /// <para>
     /// Zoom: nothing is drawn while the planet is under <see cref="MinBodyRadiusPx"/> of radius on screen, and it fades in up to
     /// <see cref="FullBodyRadiusPx"/>, so a zoomed-out system view stays clean. Zoomed in to the ship, past
-    /// <see cref="HandOverBodyRadiusPx"/>, the ship-scale drawing takes over (<see cref="DropPodCapsule"/> out of the hatch,
-    /// <see cref="CargoShuttle.AddVisitors"/> at the docking points) over a crossfade up to <see cref="MaxBodyRadiusPx"/>.
+    /// <see cref="HandOverBodyRadiusPx"/>, the ship-scale drawing of drop pods (<see cref="DropPodCapsule"/> out of the hatch) takes
+    /// over in a crossfade up to <see cref="MaxBodyRadiusPx"/>. Spaceport ferries have no upper limit: they hand over by their own
+    /// size on screen and the ship's model (<see cref="PlanetaryTrafficLayer.FerryModelShare"/>, <see cref="ShipIcon.FerryShipShare"/>),
+    /// so they are drawn from the pad at building scale up to the ship.
     /// </para>
     /// </summary>
     public static class PlanetaryTraffic

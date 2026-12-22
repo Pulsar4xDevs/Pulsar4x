@@ -170,8 +170,12 @@ namespace Pulsar4X.Client.Rendering
         const double DoorOut = 0.08, Arrive = 0.42, Leave = 0.58, DoorBack = 0.92;
 
         /// <summary>The share of a visiting Spaceport shuttle's round trip (<see cref="VisitorPose"/>) at which it arrives at the
-        /// ship: before it, it is climbing up from the planet (drawn at the planet zoom by <see cref="CargoAscent"/>).</summary>
+        /// ship: before it, it is on its way up from the planet (<see cref="SpaceportFerryFlight"/>).</summary>
         public const double VisitorArriveShare = Arrive;
+
+        /// <summary>Stitched shuttle flight 1223: the share of a visiting Spaceport shuttle's round trip at which it leaves the ship
+        /// for the planet again.</summary>
+        public const double VisitorLeaveShare = Leave;
 
         /// <summary>
         /// A shuttle's place and heading (unit) at <paramref name="phase"/> of a round trip from the bay's middle
@@ -447,6 +451,48 @@ namespace Pulsar4X.Client.Rendering
             double length = VisitorLengthM;
             var docks = new List<(double X, double Y, double Z)>();
             var holds = new List<RefuelHose.Hold?>();
+            VisitorDocks(points, fuel, fuelAlongside, offsetY, hullHalfWidthM, docks, holds);
+            int added = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (Phase(progress, i, count, trips) is not { } phase)
+                    continue;
+                var dock = docks[i % docks.Count];
+                double dx = offsetX - dock.X, dy = offsetY - dock.Y;
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                double reach = dist - planetRadiusM - length;
+                // The far end: on the line to the planet, short of its surface (or just off screen, nearer); with the planet too
+                // near, off the docking side.
+                if (dist > 0 && reach > 4 * length && screen is { } view)
+                    reach = Math.Min(reach, Math.Max(4 * length, view.ReachM(dock, dx / dist, dy / dist, length)));
+                var far = dist > 0 && reach >= 4 * length
+                    ? (dock.X + dx / dist * reach, dock.Y + dy / dist * reach, dock.Z)
+                    : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
+                var (at, heading) = VisitorPose(phase, far, dock, VisitorLaneShare * length, hull, length);
+                placed?.Add(new PlacedShuttle(i, at, phase));
+                if (holds[i % docks.Count] is { } hold)
+                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold,
+                        SpaceportShuttle.BellyShare);
+                else
+                    b.AddPlaced(SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), at.X, at.Y, at.Z, heading, length);
+                added++;
+            }
+            return added;
+        }
+
+        /// <summary>
+        /// The places visiting Spaceport shuttles stop at a ship (<see cref="AddVisitors"/>), filled into <paramref name="docks"/>, with
+        /// each one's refuelling hold (null: none) in <paramref name="holds"/>; shuttle i takes number i of them, round. Its docking
+        /// points (<paramref name="points"/>) of the kind it brings (fuel tanks for <paramref name="fuel"/>, else cargo hatches; any
+        /// when it has none of that kind), or, with <paramref name="fuelAlongside"/>, tanks and hatches in turn, a tank first; with no
+        /// docking point, beside the hull on the planet's side (by <paramref name="planetOffsetY"/>), <paramref name="hullHalfWidthM"/> out.
+        /// </summary>
+        public static void VisitorDocks(IReadOnlyList<DockingPoint> points, bool fuel, bool fuelAlongside, double planetOffsetY,
+            double hullHalfWidthM, List<(double X, double Y, double Z)> docks, List<RefuelHose.Hold?> holds)
+        {
+            double length = VisitorLengthM;
+            docks.Clear();
+            holds.Clear();
             void AddDock(DockingPoint p, bool refuel)
             {
                 RefuelHose.Hold? hold = refuel && p.Fuel ? RefuelHose.HoldAt(p, length, bellyShare: SpaceportShuttle.BellyShare) : null;
@@ -474,35 +520,9 @@ namespace Pulsar4X.Client.Rendering
             }
             if (docks.Count == 0)
             {
-                docks.Add((0, (offsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
+                docks.Add((0, (planetOffsetY < 0 ? -1 : 1) * (hullHalfWidthM + length), 0));
                 holds.Add(null);
             }
-            int added = 0;
-            for (int i = 0; i < count; i++)
-            {
-                if (Phase(progress, i, count, trips) is not { } phase)
-                    continue;
-                var dock = docks[i % docks.Count];
-                double dx = offsetX - dock.X, dy = offsetY - dock.Y;
-                double dist = Math.Sqrt(dx * dx + dy * dy);
-                double reach = dist - planetRadiusM - length;
-                // The far end: on the line to the planet, short of its surface (or just off screen, nearer); with the planet too
-                // near, off the docking side.
-                if (dist > 0 && reach > 4 * length && screen is { } view)
-                    reach = Math.Min(reach, Math.Max(4 * length, view.ReachM(dock, dx / dist, dy / dist, length)));
-                var far = dist > 0 && reach >= 4 * length
-                    ? (dock.X + dx / dist * reach, dock.Y + dy / dist * reach, dock.Z)
-                    : (dock.X, dock.Y + (dock.Y < 0 ? -1 : 1) * 4 * length, dock.Z);
-                var (at, heading) = VisitorPose(phase, far, dock, VisitorLaneShare * length, hull, length);
-                placed?.Add(new PlacedShuttle(i, at, phase));
-                if (holds[i % docks.Count] is { } hold)
-                    RefuelHose.AddHeld(b, SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), length, phase, Arrive, Leave, at, heading, Unit(Sub(dock, far), (1, 0, 0)), hold,
-                        SpaceportShuttle.BellyShare);
-                else
-                    b.AddPlaced(SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport), at.X, at.Y, at.Z, heading, length);
-                added++;
-            }
-            return added;
         }
 
         /// <summary>Over and under 1223: how far a shuttle keeps clear of its ship's hull, in its lengths: a leg that comes this
@@ -581,24 +601,24 @@ namespace Pulsar4X.Client.Rendering
         static (double X, double Y, double Z) Pitched((double X, double Y, double Z) heading, (double X, double Y, double Z) tangent)
             => Unit((heading.X, heading.Y, heading.Z + 0.6 * tangent.Z), heading);
 
-        static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        internal static (double X, double Y, double Z) Sub((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 
-        static (double X, double Y, double Z) Add3((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        internal static (double X, double Y, double Z) Add3((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X + b.X, a.Y + b.Y, a.Z + b.Z);
 
-        static (double X, double Y, double Z) Scale((double X, double Y, double Z) a, double k) => (a.X * k, a.Y * k, a.Z * k);
+        internal static (double X, double Y, double Z) Scale((double X, double Y, double Z) a, double k) => (a.X * k, a.Y * k, a.Z * k);
 
-        static double Length((double X, double Y, double Z) a) => Math.Sqrt(a.X * a.X + a.Y * a.Y + a.Z * a.Z);
+        internal static double Length((double X, double Y, double Z) a) => Math.Sqrt(a.X * a.X + a.Y * a.Y + a.Z * a.Z);
 
-        static (double X, double Y, double Z) Lerp((double X, double Y, double Z) a, (double X, double Y, double Z) b, double t)
+        internal static (double X, double Y, double Z) Lerp((double X, double Y, double Z) a, (double X, double Y, double Z) b, double t)
             => (a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
 
-        static double Smooth(double t)
+        internal static double Smooth(double t)
         {
             t = Math.Clamp(t, 0, 1);
             return t * t * (3 - 2 * t);
         }
 
-        static (double X, double Y, double Z) Unit((double X, double Y, double Z) v, (double X, double Y, double Z) fallback)
+        internal static (double X, double Y, double Z) Unit((double X, double Y, double Z) v, (double X, double Y, double Z) fallback)
         {
             double l = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
             return l > 1e-9 ? (v.X / l, v.Y / l, v.Z / l) : fallback;

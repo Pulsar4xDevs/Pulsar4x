@@ -305,9 +305,17 @@ namespace Pulsar4X.Client
         /// </summary>
         public bool PinnedOnSurface { get; set; }
 
+        /// <summary>
+        /// Stitched shuttle flight 1223: true while the camera rides a colony Spaceport's ferry
+        /// (<see cref="Rendering.TrafficFollowController.RidesFerry"/>; set each frame by the map). The view is then orthographic as
+        /// for <see cref="PinnedOnSurface"/>: the ferry flies hundreds of kilometres between a pad drawn on its planet's sphere and a
+        /// ship drawn at its own place, and only an orthographic view puts the two, and the ferry between them, where each is.
+        /// </summary>
+        public bool FerryRide { get; set; }
+
         /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D);
-        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>).</summary>
-        public double PerspectiveBlend => PinnedOnSurface ? 0 : ViewBlend;
+        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or riding a ferry (<see cref="FerryRide"/>).</summary>
+        public double PerspectiveBlend => PinnedOnSurface || FerryRide ? 0 : ViewBlend;
 
         /// <summary>Minimum |cos(tilt)| used when converting a pan drag to map-plane motion so edge-on (90°) never divides by zero.</summary>
         const double MinPanScaleY = 0.08715574274765817; // cos(85°)

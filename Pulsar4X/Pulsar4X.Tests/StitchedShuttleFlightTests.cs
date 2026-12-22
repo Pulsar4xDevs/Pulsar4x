@@ -1,0 +1,423 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Api.Surfaces;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Stitched shuttle flight 1223: a colony Spaceport's ferry flies one continuous trip from the colony's pad up to the ship's docking
+/// point and back (<see cref="SpaceportFerryFlight"/>), drawn from that one pose at building, planet and ship scale
+/// (<see cref="PlanetaryTrafficLayer"/>, <see cref="ShipIcon.Ferries"/>), and the camera rides one ferry the whole way.
+/// </summary>
+[TestFixture]
+public class StitchedShuttleFlightTests
+{
+    const double R = 6.371e6, L = SpaceportShuttle.LengthM, AltitudeM = 400e3, MetresPerAu = 1.495978707e11;
+
+    // ---- the flight itself, in the ship's frame ----
+
+    // The planet 400 km below the ship to starboard; a pad on a turned, tilted body somewhere on the ship's side of it.
+    static readonly (double X, double Y, double Z) Centre = (0, -(R + AltitudeM), 0);
+    static readonly HullEnvelope Hull = new(new double[] { -40, -8, 40, -8, 40, 8, -40, 8 }, -6, 6);
+    static readonly (double X, double Y, double Z) NearDock = (5, -12, 0), FarDock = (5, 12, 0);
+
+    static FerryRoute Route((double X, double Y, double Z) dock, HullEnvelope? hull = null)
+    {
+        var frame = ColonySurfaceFrame.InWorld(30, 40, 1.1, 0.4, 0.2, R);
+        var pad = new ColonyPadAnchor(12, -20, 6, ColonyPadSource.SpaceportPad);
+        var at = frame.OffsetM(pad);
+        return new FerryRoute(Centre, R, (Centre.X + at.X, Centre.Y + at.Y, Centre.Z + at.Z), T(frame.Up), T(frame.North), dock,
+            CargoShuttle.VisitorLaneShare * L, hull, L);
+    }
+
+    static (double X, double Y, double Z) T(Vector3 v) => (v.X, v.Y, v.Z);
+
+    static double Dist((double X, double Y, double Z) a, (double X, double Y, double Z) b)
+        => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    static double Dot((double X, double Y, double Z) a, (double X, double Y, double Z) b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    static double Angle((double X, double Y, double Z) a, (double X, double Y, double Z) b) => Math.Acos(Math.Clamp(Dot(a, b), -1, 1));
+
+    // The round trip's stage boundaries (shares of it).
+    static double Arrive => CargoShuttle.VisitorArriveShare;
+    static double Leave => CargoShuttle.VisitorLeaveShare;
+    static double Liftoff => Arrive * SpaceportFerryFlight.PadShare;
+    static double GateIn => Arrive * (SpaceportFerryFlight.PadShare + SpaceportFerryFlight.HopShare);
+    static double GateOut => Leave + (1 - Leave) * SpaceportFerryFlight.ApproachShare;
+    static double Touchdown => Leave + (1 - Leave) * (SpaceportFerryFlight.ApproachShare + SpaceportFerryFlight.HopShare);
+
+    [Test]
+    public void TheFerry_StandsOnThePad_NoseUpItsNormal_FadingIn_AndLandsThereTheSameWay()
+    {
+        var route = Route(NearDock);
+        Assert.That(SpaceportFerryFlight.Pose(0, route).Alpha, Is.EqualTo(0), "out of the hangar: not yet there");
+        foreach (double share in new[] { 0.3, 0.6, 0.99 })
+        {
+            var stand = SpaceportFerryFlight.Pose(share * Liftoff, route);
+            Assert.That(stand.Stage, Is.EqualTo(FerryStage.OnPad));
+            Assert.That(Dist(stand.At, route.Pad), Is.LessThan(1e-9), "on the pad");
+            Assert.That(Angle(stand.Heading, route.PadUp), Is.LessThan(1e-9), "nose up the pad's normal");
+            Assert.That(stand.ShipWeight, Is.EqualTo(0));
+        }
+        Assert.That(SpaceportFerryFlight.Pose(0.99 * Liftoff, route).Thrust, Is.GreaterThan(0.9), "engines lit for liftoff");
+        Assert.That(SpaceportFerryFlight.Pose(0.2 * Liftoff, route).Thrust, Is.EqualTo(0), "not yet lit");
+
+        var landed = SpaceportFerryFlight.Pose(Touchdown + 0.5 * (1 - Touchdown), route);
+        Assert.That(landed.Stage, Is.EqualTo(FerryStage.Landed));
+        Assert.That(Dist(landed.At, route.Pad), Is.LessThan(1e-9), "back on the pad");
+        Assert.That(Angle(landed.Heading, route.PadUp), Is.LessThan(1e-9), "standing nose up");
+        Assert.That(SpaceportFerryFlight.Pose(1 - 1e-9, route).Alpha, Is.LessThan(1e-3), "rolled into the hangar by the end");
+    }
+
+    [Test]
+    public void Liftoff_ClimbsStraightUpThePadsNormal_ThenPitchesOverSmoothly()
+    {
+        var route = Route(NearDock);
+        double hop = Arrive * SpaceportFerryFlight.HopShare;
+        double lastHeight = -1, lastTilt = 0;
+        for (int i = 1; i <= 4000; i++)
+        {
+            double phase = Liftoff + hop * 0.5 * i / 4000;
+            var pose = SpaceportFerryFlight.Pose(phase, route);
+            Assert.That(pose.Stage, Is.EqualTo(FerryStage.Ascent));
+            var off = (pose.At.X - route.Pad.X, pose.At.Y - route.Pad.Y, pose.At.Z - route.Pad.Z);
+            double height = Dot(off, route.PadUp);
+            double altitude = Dist(pose.At, route.Centre) - route.RadiusM;
+            Assert.That(altitude, Is.GreaterThan(lastHeight), $"always climbing at {phase}");
+            lastHeight = altitude;
+            double tilt = Angle(pose.Heading, route.PadUp);
+            if (phase < Liftoff + hop * SpaceportFerryFlight.VerticalShare)
+            {
+                double across = Math.Sqrt(Math.Max(0, Dot(off, off) - height * height));
+                Assert.That(across, Is.LessThan(0.5), $"straight up the normal at {phase}");
+                Assert.That(tilt, Is.LessThan(1e-9), $"nose up at {phase}");
+            }
+            Assert.That(Math.Abs(tilt - lastTilt), Is.LessThan(0.01), $"pitching smoothly at {phase}");
+            lastTilt = tilt;
+        }
+        Assert.That(lastTilt, Is.GreaterThan(0.3), "pitched well over half way up");
+    }
+
+    // Every stage meets the next without a jump in place or attitude, over or under the hull, with the dock near or far.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheWholeRoundTrip_IsOneContinuousFlight(bool farSide)
+    {
+        var route = Route(farSide ? FarDock : NearDock, Hull);
+        foreach (double b in new[] { Liftoff, GateIn, Arrive, Leave, GateOut, Touchdown })
+        {
+            var before = SpaceportFerryFlight.Pose(b - 1e-9, route);
+            var after = SpaceportFerryFlight.Pose(b + 1e-9, route);
+            Assert.That(before.Stage, Is.Not.EqualTo(after.Stage), $"a hand-over at {b}");
+            Assert.That(Dist(before.At, after.At), Is.LessThan(0.5), $"no jump at {b} ({before.Stage} to {after.Stage})");
+            Assert.That(Angle(before.Heading, after.Heading), Is.LessThan(2e-3), $"no turn in a step at {b}");
+            Assert.That(Angle(before.Up, after.Up), Is.LessThan(2e-3), $"no roll in a step at {b}");
+            Assert.That(Math.Abs(before.ShipWeight - after.ShipWeight), Is.LessThan(1e-6), $"drawn against the same end at {b}");
+        }
+
+        const int steps = 400_000;
+        var last = SpaceportFerryFlight.Pose(0, route);
+        var stages = new List<FerryStage> { last.Stage };
+        for (int i = 1; i < steps; i++)
+        {
+            var pose = SpaceportFerryFlight.Pose((double)i / steps, route);
+            Assert.That(Dist(pose.At, last.At), Is.LessThan(500), $"at {(double)i / steps}");
+            Assert.That(Angle(pose.Heading, last.Heading), Is.LessThan(0.03), $"at {(double)i / steps}");
+            Assert.That(Angle(pose.Up, last.Up), Is.LessThan(0.03), $"at {(double)i / steps}");
+            Assert.That(Dot(pose.Heading, pose.Up), Is.EqualTo(0).Within(1e-9), "its top square to its nose");
+            if (pose.Stage != stages[^1])
+                stages.Add(pose.Stage);
+            last = pose;
+        }
+        Assert.That(stages, Is.EqualTo(new[] { FerryStage.OnPad, FerryStage.Ascent, FerryStage.Approach, FerryStage.Docked,
+            FerryStage.Departure, FerryStage.Descent, FerryStage.Landed }));
+        var docked = SpaceportFerryFlight.Pose(0.5 * (Arrive + Leave), route);
+        Assert.That(Dist(docked.At, route.Dock), Is.LessThan(1e-9), "at the docking point half way through the stop");
+    }
+
+    [Test]
+    public void TheClimb_EndsAtTheGate_HeadedStraightInToTheDock()
+    {
+        var route = Route(NearDock);
+        var gate = SpaceportFerryFlight.Gate(route);
+        Assert.That(Dist(gate, route.Dock), Is.EqualTo(SpaceportFerryFlight.GateLengths * L).Within(1e-6));
+        var atGate = SpaceportFerryFlight.Pose(GateIn - 1e-12, route);
+        Assert.That(Dist(atGate.At, (gate.X, gate.Y, gate.Z + route.LaneM)), Is.LessThan(1e-3), "in at the gate, in the inbound lane");
+        var inbound = (route.Dock.X - gate.X, route.Dock.Y - gate.Y, route.Dock.Z - gate.Z);
+        double n = Math.Sqrt(Dot(inbound, inbound));
+        Assert.That(Angle(atGate.Heading, (inbound.Item1 / n, inbound.Item2 / n, inbound.Item3 / n)), Is.LessThan(2e-3),
+            "already flying the approach's line");
+        Assert.That(atGate.Thrust, Is.EqualTo(0), "main engines long cut");
+    }
+
+    // Over and under 1223 kept: a dock on the far side from the planet is reached over the hull and left under it.
+    [Test]
+    public void AtTheShip_TheFerryGoesOverTheHullIn_AndUnderItOut()
+    {
+        var route = Route(FarDock, Hull);
+        double clear = CargoShuttle.HullClearShare * L;
+        double top = double.MinValue, bottom = double.MaxValue;
+        bool pitchedUp = false, pitchedDown = false;
+        for (int i = 0; i <= 2000; i++)
+        {
+            var inbound = SpaceportFerryFlight.Pose(GateIn + (Arrive - GateIn) * i / 2000, route);
+            top = Math.Max(top, inbound.At.Z);
+            pitchedUp |= inbound.Heading.Z > 0.2;
+            if (Hull.Inside(inbound.At.X, inbound.At.Y))
+                Assert.That(inbound.At.Z, Is.GreaterThanOrEqualTo(Hull.MaxZ + clear - 1e-6), "over the hull, clear of it");
+            var outbound = SpaceportFerryFlight.Pose(Leave + (GateOut - Leave) * i / 2000, route);
+            bottom = Math.Min(bottom, outbound.At.Z);
+            pitchedDown |= outbound.Heading.Z < -0.2;
+            if (Hull.Inside(outbound.At.X, outbound.At.Y))
+                Assert.That(outbound.At.Z, Is.LessThanOrEqualTo(Hull.MinZ - clear + 1e-6), "under the hull, clear of it");
+        }
+        Assert.That(top, Is.GreaterThanOrEqualTo(Hull.MaxZ + clear), "in over the top");
+        Assert.That(bottom, Is.LessThanOrEqualTo(Hull.MinZ - clear), "out under the bottom");
+        Assert.That(pitchedUp && pitchedDown, Is.True, "pitching into the climb and the drop");
+
+        var straight = Route(NearDock, Hull);
+        for (int i = 0; i <= 200; i++)
+            Assert.That(SpaceportFerryFlight.Pose(GateIn + (Arrive - GateIn) * i / 200, straight).At.Z,
+                Is.EqualTo(straight.LaneM).Within(1e-9), "a near-side dock is flown straight in, in its lane");
+    }
+
+    [Test]
+    public void TheDescent_FlipsTailFirst_AndLandsOnItsBurn()
+    {
+        var route = Route(NearDock);
+        double span = Touchdown - GateOut;
+        for (int i = 1; i < 1000; i++)
+        {
+            double q = (double)i / 1000, phase = GateOut + span * q;
+            var pose = SpaceportFerryFlight.Pose(phase, route);
+            var next = SpaceportFerryFlight.Pose(phase + 1e-7, route);
+            var travel = (next.At.X - pose.At.X, next.At.Y - pose.At.Y, next.At.Z - pose.At.Z);
+            double n = Math.Sqrt(Dot(travel, travel));
+            if (n < 1e-9)
+                continue;
+            double along = Dot(pose.Heading, (travel.Item1 / n, travel.Item2 / n, travel.Item3 / n));
+            if (q < SpaceportFerryFlight.FlipStartShare)
+                Assert.That(along, Is.GreaterThan(0.99), $"nose first at {q}");
+            else if (q > SpaceportFerryFlight.FlipEndShare)
+                Assert.That(along, Is.LessThan(-0.99), $"tail first at {q}");
+            if (q > SpaceportFerryFlight.FlipEndShare + 0.05)
+                Assert.That(pose.Thrust, Is.EqualTo(1).Within(1e-9), $"landing burn at {q}");
+        }
+        var last = SpaceportFerryFlight.Pose(Touchdown - 1e-9, route);
+        Assert.That(Dist(last.At, route.Pad), Is.LessThan(0.01), "down on the pad");
+        Assert.That(Angle(last.Heading, route.PadUp), Is.LessThan(1e-3), "nose up the normal at touchdown");
+    }
+
+    // ---- on the map: the pad at building scale, and the camera riding one ferry ----
+
+    const int ShipId = 10, ColonyId = 20, PlanetId = 30;
+    const double Lat = 20, Lon = -60;
+    static readonly Vector3 PlanetAt = new(1.49e11, 2.1e9, 0);
+    static readonly ColonyPadAnchor Pad = new(12, -20, 6, ColonyPadSource.SpaceportPad);
+
+    sealed class Moving : IPosition
+    {
+        public Vector3 At;
+        public Vector3 AbsolutePosition => At;
+        public Vector3 RelativePosition => At;
+    }
+
+    // A planet, a ship in a 400 km orbit over the colony's side of it, its Spaceport transfer (10 kg/s, the default Spaceport: four
+    // ferries), the map's traffic layer and a camera, run frame by frame at a game time set by Now.
+    sealed class Map
+    {
+        public DateTime Now;
+        public readonly Moving ShipPosition = new();
+        public readonly SysBodyIcon Body;
+        public readonly ShipIcon Ship;
+        public readonly PlanetaryTrafficLayer Traffic = new();
+        public readonly Camera Camera = new(() => new Vector2(1280, 720));
+        readonly Dictionary<int, Icon> _ships = new(), _bodies = new();
+        readonly HashSet<int> _culled = new();
+
+        public Map(DateTime now)
+        {
+            Now = now;
+            Body = new SysBodyIcon(new EntitySnapshot
+            {
+                Id = PlanetId,
+                Kind = BodyKind.Planet,
+                Views = new IComponentView[] { new MassVolumeView(5.97e24, R, 5.5) },
+            }, "sys", new StaticPosition(PlanetAt), R / MetresPerAu);
+            MoveShip();
+            var view = new CargoShuttleView(ColonyId, PlanetId, R, null, 1e6, 10, 0, 0);
+            Ship = new ShipIcon(ShipPosition, null, (200, 200, 200), null, shuttles: view, shuttlePartner: new StaticPosition(PlanetAt),
+                clock: () => Now, ferryGround: () => FerryGround.Of(Body.WorldPosition_m, Body.SurfaceInWorld(Lat, Lon), Pad));
+            _ships[ShipId] = Ship;
+            _bodies[PlanetId] = Body;
+        }
+
+        // The ship goes round its orbit, starting over the colony's side of the planet; slowly (a fiftieth of low orbit's speed), so it
+        // stays on the viewer's side for the whole round trip and the ferry is never behind the planet's disc.
+        public void MoveShip()
+        {
+            double angle = -0.9 + 7670 / 50 / (R + AltitudeM) * (Now - Start).TotalSeconds;
+            ShipPosition.At = PlanetAt + new Vector3(Math.Cos(angle), Math.Sin(angle), 0) * (R + AltitudeM);
+        }
+
+        public void Frame()
+        {
+            MoveShip();
+            var matrix = Camera.GetZoomMatrix();
+            Ship.OnFrameUpdate(matrix, Camera);
+            Body.OnFrameUpdate(matrix, Camera);
+            Traffic.Update(null!, Camera, Now, _ships, _bodies, _culled);
+        }
+
+        public Vector3? Anchor(int id) => id == ShipId ? ShipPosition.At : id is PlanetId or ColonyId ? PlanetAt : null;
+
+        public TrafficVehicle Vehicle(int index)
+            => Traffic.Vehicles.Single(v => v.Key == new TrafficVehicleKey(TrafficVehicleKind.Shuttle, ShipId, -1, index));
+
+        public SpaceportFerry Ferry(int index) => Ship.Ferries.Single(f => f.Index == index);
+
+        // Pinned to the colony, zoomed to building scale on its pad (orthographic, tilted), as the colony pin puts it.
+        public void PinToColony()
+        {
+            Camera.PinToPositionForTest(ColonyId, new StaticPosition(PlanetAt));
+            Camera.PinnedOnSurface = true;
+            Camera.RenderZoom = 1;
+            Camera.SetZoomLevel((float)Camera.MaxZoomLevel);
+            Camera.SnapView();
+            Camera.PlaceAt(ColonyPin.CameraPoint(Camera, PlanetAt, Body.SurfaceInView(Camera, Lat, Lon), Pad.EastM, Pad.NorthM, Pad.UpM));
+        }
+
+        // Pinned to the ship, zoomed to ship scale (tilted, in perspective).
+        public void PinToShip()
+        {
+            Camera.PinToPositionForTest(ShipId, ShipPosition);
+            Camera.RenderZoom = 1;
+            Camera.SetZoomLevel((float)(Camera.MaxZoomLevel / 8));
+            Camera.SnapView();
+        }
+
+        public FollowCamera FollowCamera() => new(Camera.CameraWorldPosition, Camera.ZoomLevel,
+            Camera.IsPinnedToEntity ? Camera.PinnedEntityGuid : null, Camera.ManualPans);
+    }
+
+    static readonly DateTime Start = new(2060, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    // The game time at which ferry 0 of four is at phase of a round trip that loops by the clock (CargoShuttle.Looping).
+    static DateTime AtPhase(double phase)
+    {
+        double lap = CargoShuttle.VisitorRoundTripS * 1.75;
+        double into = Start.Ticks / (double)TimeSpan.TicksPerSecond % lap;
+        return Start.AddSeconds(lap - into + phase * CargoShuttle.VisitorRoundTripS);
+    }
+
+    [Test]
+    public void AtBuildingScale_OnTheColonyPin_TheFerryStandsOnThePad_DrawnAsItsModel()
+    {
+        var map = new Map(AtPhase(0.9 * Liftoff));
+        map.PinToColony();
+        map.Frame();
+
+        Assert.That(PlanetaryTraffic.Visibility(map.Body.TrueRadiusPx), Is.EqualTo(0), "the planet is far past the planet zoom's limit");
+        double ppm = TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel);
+        Assert.That(PlanetaryTrafficLayer.FerryModelShare(L * ppm), Is.EqualTo(1), "a ferry this big on screen is its 3D model");
+        var ferry = map.Ferry(0);
+        Assert.That(ferry.Pose.Stage, Is.EqualTo(FerryStage.OnPad));
+        var vehicle = map.Vehicle(0);
+        Assert.That(vehicle.Shown, Is.True, "drawn at building scale");
+        Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1));
+
+        // The camera is on the pad as the patch draws it; the ferry's vehicle puts it right there, in the middle of the screen.
+        Assert.That((map.ShipPosition.At + vehicle.OffsetM - map.Camera.CameraWorldPosition).Length(), Is.LessThan(1 / ppm),
+            "the ferry stands on the drawn pad, to the pixel");
+        var (screen, _, _) = PlanetaryTrafficLayer.FerryOnScreen(map.Camera, map.Body.Frame(map.Camera), new Vector3(PlanetAt.X, PlanetAt.Y, 0), R,
+            ferry.AtM, 0, default, default, 0);
+        Assert.That(screen.X, Is.EqualTo(640).Within(0.5));
+        Assert.That(screen.Y, Is.EqualTo(360).Within(0.5));
+    }
+
+    [Test]
+    public void ThePad_TurnsWithTheBody_AndTheFerryOnItWithIt()
+    {
+        var frame0 = ColonySurfaceFrame.InWorld(Lat, Lon, 0.0, 0.4, 0.2, R);
+        var frame1 = ColonySurfaceFrame.InWorld(Lat, Lon, 0.01, 0.4, 0.2, R);
+        var g0 = FerryGround.Of(PlanetAt, frame0, Pad);
+        var g1 = FerryGround.Of(PlanetAt, frame1, Pad);
+        Assert.That((g1.PadM - g0.PadM).Length(), Is.GreaterThan(1e4), "a hundredth of a turn moves the pad tens of kilometres");
+        Assert.That((g0.PadM - new Vector3(PlanetAt.X, PlanetAt.Y, 0) - frame0.OffsetM(Pad)).Length(), Is.LessThan(1e-6));
+        Assert.That((g1.Up - frame1.Up).Length(), Is.LessThan(1e-12), "its normal turns with it");
+    }
+
+    // Follow Shuttle rides one ferry from its pad up to the ship and back down, without losing it, letting go or lagging a frame.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void FollowShuttle_RidesOneFerry_FromThePadToTheShipAndBack(bool fromColony)
+    {
+        var map = new Map(AtPhase(0.5 * Liftoff));
+        if (fromColony)
+            map.PinToColony();
+        else
+            map.PinToShip();
+        map.Frame();
+        var follow = new TrafficFollowController();
+        var key = new TrafficVehicleKey(TrafficVehicleKind.Shuttle, ShipId, -1, 0);
+        int[] focus = { fromColony ? ColonyId : ShipId };
+        var offer = TrafficFollowController.Offer(map.Traffic.Vehicles, focus);
+        Assert.That(offer?.Key.Kind, Is.EqualTo(TrafficVehicleKind.Shuttle), "the button offers a ferry");
+        follow.Start(map.Vehicle(0), focus, "sys", map.FollowCamera(), map.Anchor);
+        Assert.That(follow.RidesFerry, Is.True);
+        double zoom = map.Camera.ZoomLevel;
+
+        const double realDt = 1.0 / 60, gameDt = 2;
+        var stages = new List<FerryStage>();
+        int frame = 0;
+        for (; frame < 4000; frame++)
+        {
+            map.Now = map.Now.AddSeconds(gameDt);
+            map.MoveShip();
+            // As the map does: the view orthographic on a ferry ride, the ridden ferry flown on to now, then the camera placed.
+            map.Camera.FerryRide = follow.RidesFerry;
+            if (follow.RidesFerry && follow.Target is { } target)
+            {
+                map.Ship.FlyFerries();
+                map.Traffic.RefreshFerry(target, map.Ship, map.Camera);
+            }
+            if (follow.Step(realDt, map.FollowCamera(), map.Traffic.Vehicles, map.Anchor) is { } command)
+            {
+                if (command.Zoom is { } z)
+                    map.Camera.SetZoomLevel((float)z);
+                map.Camera.PlaceAt(command.WorldM);
+            }
+            map.Frame();
+
+            var ferry = map.Ferry(0);
+            if (stages.Count == 0 || stages[^1] != ferry.Pose.Stage)
+                stages.Add(ferry.Pose.Stage);
+            if (follow.Mode == TrafficFollowController.FollowMode.Lingering)
+                break;
+            Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Following), $"still following at frame {frame}");
+            Assert.That(follow.Target, Is.EqualTo(key), "the same ferry all the way");
+            Assert.That(map.Camera.PerspectiveBlend, Is.EqualTo(0), "orthographic on the ride");
+            var vehicle = map.Vehicle(0);
+            Assert.That(vehicle.Shown, Is.True, $"drawn at frame {frame} ({ferry.Pose.Stage})");
+            if (frame * realDt > TrafficFollowController.TransitionSeconds + 0.05)
+            {
+                double ppm = TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel);
+                Assert.That((map.ShipPosition.At + vehicle.OffsetM - map.Camera.CameraWorldPosition).Length() * ppm, Is.LessThan(1),
+                    $"the ferry in the middle of the screen, to the pixel, at frame {frame} ({ferry.Pose.Stage})");
+                Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1), $"and drawn there at frame {frame} ({ferry.Pose.Stage})");
+            }
+        }
+        Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Lingering), "down on the pad: lingering there");
+        Assert.That(follow.Target, Is.EqualTo(key));
+        Assert.That(stages, Is.EqualTo(new[] { FerryStage.OnPad, FerryStage.Ascent, FerryStage.Approach, FerryStage.Docked,
+            FerryStage.Departure, FerryStage.Descent, FerryStage.Landed }), "pad, up, docked, down, pad");
+        Assert.That(map.Camera.ZoomLevel, Is.EqualTo(zoom), "the player's zoom kept");
+    }
+}
