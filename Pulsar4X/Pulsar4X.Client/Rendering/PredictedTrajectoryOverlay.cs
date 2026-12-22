@@ -8,8 +8,8 @@ namespace Pulsar4X.Client.Rendering
 {
     /// <summary>
     /// The selected ship's predicted trajectory across sphere-of-influence crossings, from its
-    /// <see cref="PredictedTrajectoryView"/>: a solid line ahead of the ship along the conic it flies now (or will fly once
-    /// it departs) to the first crossing, a ringed cross at each crossing, a dashed line for each later leg, and each burn
+    /// <see cref="PredictedTrajectoryView"/>: a solid line ahead of the ship along the conic it flies now (and, while it waits
+    /// for a transfer's window, on to the departure burn and the conic it will fly once it departs) to the first crossing, a ringed cross at each crossing, a dashed line for each later leg, and each burn
     /// (departure, mid-course correction, capture, or one running now) as a thick red-orange arc with an arrowhead along the
     /// thrust where it lights. Drawn for
     /// the primary (selected) entity only, on top of the ship's own fading orbit trail, which it leaves alone.
@@ -116,7 +116,9 @@ namespace Pulsar4X.Client.Rendering
                         _screen.Add((sa, sb));
                 }
 
-                if (i == 0)
+                // Solid up to the first crossing: the coast to a transfer's window and the departure leg after it.
+                bool ahead = i == 0 || view.Crossings.Count == 0 || view.Legs[i].From < view.Crossings[0].At;
+                if (ahead)
                 {
                     SDL.SetRenderDrawColor(rendererPtr, AheadColour.r, AheadColour.g, AheadColour.b, AheadColour.a);
                     foreach (var (a, b) in _screen)

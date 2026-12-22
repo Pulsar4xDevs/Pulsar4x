@@ -266,8 +266,8 @@ public class CirculariseAction : EntityAction
 
     static double DvBetween(KeplerElements start, KeplerElements target, DateTime at)
     {
-        var v0 = (Vector3)OrbitMath.GetStateVectors(start, at).velocity;
-        var v1 = (Vector3)OrbitMath.GetStateVectors(target, at).velocity;
+        var v0 = OrbitMath.GetStateVectors3D(start, at).velocity;
+        var v1 = OrbitMath.GetStateVectors3D(target, at).velocity;
         return (v1 - v0).Length();
     }
 

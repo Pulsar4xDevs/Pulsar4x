@@ -100,6 +100,7 @@ internal static class PredictedTrajectory
         Entity? parent;
         DateTime from;
         bool scripted = false;
+        Leg? coast = null;
 
         var transfer = RunningTransfer(ship);
         if (transfer != null
@@ -114,6 +115,16 @@ internal static class PredictedTrajectory
                 conic = departure;
                 parent = ship.GetSOIParentEntity();
                 from = departAt > now ? departAt : now;
+                // The orbit the ship flies until its window, up to the departure burn. A wait of many orbits draws only
+                // the last one (it passes through the ship too); more turns than that would not draw as a line.
+                if (departAt > now && TryCurrentConic(ship, out var waiting, out var waitingParent)
+                    && waitingParent == parent && IsUsable(waiting))
+                {
+                    var coastFrom = now;
+                    if (waiting.Eccentricity < 1 && (departAt - now).TotalSeconds > Period(waiting))
+                        coastFrom = departAt.AddSeconds(-Period(waiting));
+                    coast = new Leg { Conic = waiting, Parent = parent!, From = coastFrom, Until = departAt, Anchor = parent!, AnchorOffset = Vector3.Zero };
+                }
             }
             else if (!TryCurrentConic(ship, out conic, out parent))
             {
@@ -143,6 +154,8 @@ internal static class PredictedTrajectory
             return null;
 
         var path = new Path { Target = target };
+        if (coast != null)
+            path.Legs.Add(coast.Value);
         var leg = new Leg { Conic = conic, Parent = parent, From = from, Anchor = parent, AnchorOffset = Vector3.Zero };
         for (int i = 0; i < MaxLegs; i++)
         {
@@ -246,8 +259,8 @@ internal static class PredictedTrajectory
         if (ship.TryGetDataBlob<NewtonSimpleMoveDB>(out var running) && !running.IsComplete && !running.IsFailed
             && running.FuelTotal > 0)
         {
-            var dv = NewtonSimpleProcessor.StateVectors3D(running.TargetTrajectory, running.ActionOnDateTime).vel
-                - NewtonSimpleProcessor.StateVectors3D(running.StartTrajectory, running.ActionOnDateTime).vel;
+            var dv = OrbitalMath.GetStateVectors3D(running.TargetTrajectory, running.ActionOnDateTime).velocity
+                - OrbitalMath.GetStateVectors3D(running.StartTrajectory, running.ActionOnDateTime).velocity;
             double left = Math.Max(0, running.FuelTotal - running.FuelBurned);
             double seconds = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.FuelBurnRate > 0
                 ? left / thrust.FuelBurnRate
@@ -286,7 +299,8 @@ internal static class PredictedTrajectory
         int legIndex = -1;
         for (int i = 0; i < path.Legs.Count; i++)
         {
-            if (at >= path.Legs[i].From && (at <= path.Legs[i].Until || i == path.Legs.Count - 1))
+            // The leg the burn starts: a departure at the end of the coast to the window sits on the departure leg.
+            if (at >= path.Legs[i].From && (at < path.Legs[i].Until || i == path.Legs.Count - 1))
             {
                 legIndex = i;
                 break;

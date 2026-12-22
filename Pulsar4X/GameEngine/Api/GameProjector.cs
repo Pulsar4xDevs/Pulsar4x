@@ -925,11 +925,10 @@ namespace Pulsar4X.Engine.Api
         {
             if (n.IsComplete || n.IsFailed)
                 return Pulsar4X.Orbital.Vector3.Zero;
-            // In 3D: the flat state velocity is mirrored on a clockwise orbit (an arrival at Luna).
-            var start = Pulsar4X.Movement.NewtonSimpleProcessor.StateVectors3D(n.StartTrajectory, n.ActionOnDateTime);
-            var target = Pulsar4X.Movement.NewtonSimpleProcessor.StateVectors3D(n.TargetTrajectory, n.ActionOnDateTime);
-            var dv = target.vel - start.vel;
-            double r0 = Math.Sqrt(start.pos.X * start.pos.X + start.pos.Y * start.pos.Y);
+            var start = Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(n.StartTrajectory, n.ActionOnDateTime);
+            var target = Pulsar4X.Orbital.OrbitalMath.GetStateVectors3D(n.TargetTrajectory, n.ActionOnDateTime);
+            var dv = target.velocity - start.velocity;
+            double r0 = Math.Sqrt(start.position.X * start.position.X + start.position.Y * start.position.Y);
             var at = now > n.ActionOnDateTime ? now : n.ActionOnDateTime;
             var position = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(n.CurrentTrajectory, at).position;
             double r1 = Math.Sqrt(position.X * position.X + position.Y * position.Y);
@@ -938,7 +937,7 @@ namespace Pulsar4X.Engine.Api
             if (!double.IsFinite(r1) || !(r1 > 0))
                 return dv;
             // Radial and along-track parts at the node (along-track is radial turned a quarter anticlockwise)...
-            double ux = start.pos.X / r0, uy = start.pos.Y / r0;
+            double ux = start.position.X / r0, uy = start.position.Y / r0;
             double radial = dv.X * ux + dv.Y * uy, along = -dv.X * uy + dv.Y * ux;
             // ...laid on the same axes where the ship is now.
             double nx = position.X / r1, ny = position.Y / r1;

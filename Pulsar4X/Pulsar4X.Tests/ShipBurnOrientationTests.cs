@@ -93,8 +93,9 @@ public class ShipBurnOrientationTests
     }
 
     /// <summary>
-    /// ADA-348. An arrival at Luna runs clockwise. The flat state velocity is mirrored on a clockwise orbit, so the capture's
-    /// burn pointed off to the side of retrograde, and the blend between the two orbits mid-burn ran the ship the other way.
+    /// ADA-348. An arrival at Luna runs clockwise. OrbitalMath's state velocity was mirrored on a clockwise orbit, so the
+    /// capture's burn pointed off to the side of retrograde, and the blend between the two orbits mid-burn ran the ship the
+    /// other way. Fixed in OrbitalMath (e59db4b); the flat state is checked here too, as the planners still read it.
     /// </summary>
     [Test]
     public void SimpleBurn_Capture_OnAClockwiseOrbit_ThrustsAgainstTheVelocity_AndKeepsItsSense()
@@ -121,8 +122,39 @@ public class ShipBurnOrientationTests
         ship.SetDataBlob(db);
         NewtonSimpleProcessor.ProcessEntity(ship, at + TimeSpan.FromSeconds(5));
         Assume.That(db.IsComplete || db.IsFailed, Is.False, "precondition: still burning");
-        var mid = NewtonSimpleProcessor.StateVectors3D(db.CurrentTrajectory, at + TimeSpan.FromSeconds(5));
-        Assert.That(mid.pos.X * mid.vel.Y - mid.pos.Y * mid.vel.X, Is.LessThan(0), "mid-burn the ship still goes clockwise");
+        var mid = OrbitalMath.GetStateVectors3D(db.CurrentTrajectory, at + TimeSpan.FromSeconds(5));
+        Assert.That(mid.position.X * mid.velocity.Y - mid.position.Y * mid.velocity.X, Is.LessThan(0), "mid-burn the ship still goes clockwise");
+
+        var flat = OrbitalMath.GetStateVectors(start, at).velocity;
+        Assert.That(flat.X, Is.EqualTo(vel.X).Within(1e-6 * v), "flat state velocity on a clockwise orbit: not mirrored");
+        Assert.That(flat.Y, Is.EqualTo(vel.Y).Within(1e-6 * v));
+    }
+
+    /// <summary>
+    /// A plane change: the fuel charge is the 3D Δv. The flat state velocity dropped the out-of-plane part, so a tilt of the
+    /// orbit was charged only for its in-plane shrink.
+    /// </summary>
+    [Test]
+    public void SimpleBurn_PlaneChange_IsChargedForTheOutOfPlaneDeltaV()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Plane Change");
+        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        double r = 2e7, v = Math.Sqrt(sgp / r);
+        var at = ship.StarSysDateTime;
+        var pos = new Vector3(r, 0, 0);
+        double tilt = 0.05;
+        var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, new Vector3(0, v, 0), at);
+        var target = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, new Vector3(0, v * Math.Cos(tilt), v * Math.Sin(tilt)), at);
+        var db = new NewtonSimpleMoveDB(kit.Planet, start, target, at);
+        ship.SetDataBlob(db);
+
+        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        NewtonSimpleProcessor.ProcessEntity(ship, at + TimeSpan.FromSeconds(1));
+        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        double dv = 2 * v * Math.Sin(tilt / 2);
+        Assert.That(db.FuelTotal, Is.EqualTo(OrbitMath.TsiolkovskyFuelUse(mass, ve, dv)).Within(1e-3 * db.FuelTotal),
+            "fuel for the whole 3D Δv of the tilt");
     }
 
     [Test]

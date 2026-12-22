@@ -317,8 +317,7 @@ internal static class SoiTransferMath
         if (!any)
             return Refuse("no launch window into the target sphere");
 
-        // The burn the processor will charge is the flat velocity difference of the
-        // two element sets. The 3D length is the real burn; the fuel test follows the processor.
+        // The burn the processor will charge: the 3D velocity difference of the two element sets.
         var endKE = OrbitalMath.KeplerFromPositionAndVelocity(
             muMoon, chosen.ShipPos, chosen.DepartVel, chosen.DepartAt);
         double charged = ProcessorDv(shipKE, endKE, chosen.DepartAt);
@@ -813,29 +812,22 @@ internal static class SoiTransferMath
 
     /// <summary>
     /// Position and velocity in the parent frame, inclination included.
-    /// <see cref="At"/> drops the velocity's out-of-plane part. The fuel burn uses that
-    /// flat difference, but a sphere exit adds the real velocity.
+    /// <see cref="At"/> drops the velocity's out-of-plane part; a sphere exit adds the real velocity.
     /// </summary>
     static (Vector3 pos, Vector3 vel) At3(KeplerElements ke, DateTime t)
     {
-        Vector3 pos = OrbitalMath.GetPosition(ke, t);
-        double seconds = (t - ke.Epoch).TotalSeconds;
-        double ta = OrbitalMath.TrueAnomalyFromTime(
-            ke.StandardGravParameter, ke.SemiMajorAxis, ke.Eccentricity, ke.MeanAnomalyAtEpoch, seconds);
-        Vector3 vel = OrbitalMath.ParentLocalVeclocityVector(
-            ke.StandardGravParameter, pos, ke.SemiMajorAxis, ke.Eccentricity,
-            ta, ke.AoP, ke.Inclination, ke.LoAN);
-        return (pos, vel);
+        var state = OrbitalMath.GetStateVectors3D(ke, t);
+        return (state.position, state.velocity);
     }
 
     /// <summary>What <c>NewtonSimpleProcessor</c> will charge for a burn between these elements.</summary>
     static double ProcessorDv(KeplerElements start, KeplerElements end, DateTime at)
     {
-        var a = OrbitalMath.GetStateVectors(start, at);
-        var b = OrbitalMath.GetStateVectors(end, at);
+        var a = OrbitalMath.GetStateVectors3D(start, at);
+        var b = OrbitalMath.GetStateVectors3D(end, at);
         if (!double.IsFinite(a.velocity.X) || !double.IsFinite(b.velocity.X))
             return double.NaN;
-        return ((Vector3)b.velocity - (Vector3)a.velocity).Length();
+        return (b.velocity - a.velocity).Length();
     }
 
     static Plan Refuse(string reason) => new Plan { Kind = Kind.Refused, Reason = reason };
