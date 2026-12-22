@@ -284,7 +284,7 @@ public class MarketExchangeAction : EntityAction
         if (pack != null && Side == MarketSide.BuyFromMarket)
             moved = BuyPacked(market, sourceStore, destStore, sourceGood, pack, quantity);
         else if (pack != null)
-            moved = SellPacked(market, sourceStore, destStore, pack, quantity, drops && SurfaceLaunch.Rate(_entityCommanding, market) <= 0);
+            moved = SellPacked(market, sourceStore, destStore, pack, destGood, quantity, drops && SurfaceLaunch.Rate(_entityCommanding, market) <= 0);
         else
         {
             long removed = MarketBook.Take(source, sourceStore, sourceGood, quantity);
@@ -418,7 +418,10 @@ public class MarketExchangeAction : EntityAction
             why = "Unknown good";
             return false;
         }
-        people = passengers;
+        // Keep one hold key per species: people already aboard under another faction's instance stay under it.
+        people = ship.TryGetDataBlob<CargoStorageDB>(out var hold)
+            ? (SpeciesCargo)SpeciesCargo.AsStoredIn(hold, passengers)
+            : passengers;
         // Ship must be allowed to trade with the colony; market permission was checked earlier.
         var game = colony.Manager?.Game ?? ship.Manager?.Game;
         if (game == null
@@ -458,7 +461,7 @@ public class MarketExchangeAction : EntityAction
             return false;
         if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return false;
-        if (!info.Data.CargoGoods.Contains(cargoId))
+        if (!info.Data.CargoGoods.Contains(cargoId) && !SpeciesCargo.EnsureKnown(game, factionId, cargoId))
             return false;
         var found = info.Data.CargoGoods.GetAny(cargoId);
         if (found == null)
@@ -487,14 +490,15 @@ public class MarketExchangeAction : EntityAction
 
     /// <summary>
     /// Cargo drop pods 1219: unpacks whole packs (enough for <paramref name="units"/> of the goods, rounded up) from the hold into the
-    /// colony's stores; the shells are expended. <paramref name="dropped"/>: they came down by drop pod, for the colony view's landing.
+    /// colony's stores as <paramref name="goods"/>, the market faction's own good (another faction's colony keeps its own library
+    /// object); the shells are expended. <paramref name="dropped"/>: they came down by drop pod, for the colony view's landing.
     /// Returns the goods' units moved.
     /// </summary>
-    long SellPacked(Entity market, CargoStorageDB hold, CargoStorageDB colony, PackedCargo pack, long units, bool dropped)
+    long SellPacked(Entity market, CargoStorageDB hold, CargoStorageDB colony, PackedCargo pack, ICargoable goods, long units, bool dropped)
     {
         long packs = (units + pack.UnitsPerPack - 1) / pack.UnitsPerPack;
         long removed = hold.RemoveCargoByUnit(pack, packs);
-        long unpacked = DropPods.Unpack(colony, pack, removed);
+        long unpacked = DropPods.Unpack(colony, pack, removed, goods);
         if (dropped && unpacked > 0)
             DropPods.RecordLanding(market, pack, unpacked, false, SurfaceLaunch.LegOf(_entityCommanding, market));
         return unpacked * pack.UnitsPerPack;

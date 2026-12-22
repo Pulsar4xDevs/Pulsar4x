@@ -80,7 +80,7 @@ namespace Pulsar4X.Client
 
                 // Date display
                 ImGui.SameLine();
-                ImGui.Text(DateDisplay.FormatDate(currenttime));
+                ImGui.TextUnformatted(DateDisplay.FormatDate(currenttime));
 
                 // Time span slider. Safe to change while running: SetTickLength is applied
                 // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
@@ -132,7 +132,7 @@ namespace Pulsar4X.Client
                 {
                     ImGui.PushItemWidth(100);
                     ImGui.Indent();
-                    ImGui.Text(DateDisplay.FormatTime(currenttime, seconds: true));
+                    ImGui.TextUnformatted(DateDisplay.FormatTime(currenttime, seconds: true));
 
                     ImGui.SameLine();
                     float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
@@ -143,7 +143,7 @@ namespace Pulsar4X.Client
                         freqSliderMin = _freqTimeSpanValue;
 
                     string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
-                    if (DotSlider.SliderFloat("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, freqFormat, ImGuiSliderFlags.None))
+                    if (DotSlider.SliderFloatLadder("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, _freqSpanType == 0, freqFormat))
                     {
                         _freqTimeSpanValue = _freqSpanType == 0
                             ? (float)Math.Round(_freqTimeSpanValue)
@@ -262,7 +262,7 @@ namespace Pulsar4X.Client
                 text += ", pausing when it ends";
             ImGui.ProgressBar(fraction, new Vector2(Math.Max(ImGui.CalcTextSize(text).X + 16, 260), 0), text);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The date moves when the whole step is done. A big fight takes longer to process;\na shorter step shows the date moving more often.");
+                ImGui.SetTooltip("The date moves when a whole step is done; a shorter step updates it more often.");
         }
 
         static readonly TimeSpan StepBusyAfter = TimeSpan.FromSeconds(0.5);
@@ -296,8 +296,9 @@ namespace Pulsar4X.Client
 
         void PauseReasonClicked(PauseReasonSnapshot reason)
         {
-            // Select and centre only an entity this faction can see: its system must be in the
-            // client's galaxy model and the entity in that system's snapshot.
+            // Select, zoom to and pin only an entity this faction can see: its system must be in the
+            // client's galaxy model and the entity in that system's snapshot. Like the entity list's click: centring
+            // with Camera.CenterOnPosition left an earlier pin in place, so the view landed on a blank bit of map.
             if (reason.EntityId is { } entityId && reason.SystemId is { } systemId)
             {
                 var snapshot = _uiState.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(entityId);
@@ -306,8 +307,7 @@ namespace Pulsar4X.Client
                     if (_uiState.SelectedStarSystemId != systemId)
                         _uiState.SetActiveSystem(systemId);
                     _uiState.EntityClicked(entityId, systemId, MouseButtons.Primary);
-                    if (snapshot.GetView<PositionView>() is { } pos)
-                        _uiState.Camera.CenterOnPosition(pos.AbsolutePosition.X, pos.AbsolutePosition.Y, pos.AbsolutePosition.Z);
+                    MapZoomTo.ZoomAndPin(_uiState, entityId, systemId);
                 }
             }
 

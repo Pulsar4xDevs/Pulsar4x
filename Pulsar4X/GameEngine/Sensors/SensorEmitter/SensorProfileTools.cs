@@ -41,19 +41,69 @@ public static class SensorProfileTools
                 var sensorAtb = (SensorSignatureAtb)atts[typeof(SensorSignatureAtb)];
                 var partWaveForm = sensorAtb.PartWaveForm;
                 var partWaveFormMag = sensorAtb.PartWaveFormMag;
-                
+
+                // Phase 2b: a drive plume follows the throttle, a reactor its output, both when received
+                // (SensorTools.AttenuatedForDistance). A reactor glows as a blackbody: wide, half to three times its peak.
+                var kind = EmissionKind.Fixed;
+                if (atts.ContainsKey(typeof(Pulsar4X.Movement.NewtonionThrustAtb)))
+                    kind = EmissionKind.Drive;
+                else if (IsReactor(atts))
+                {
+                    kind = EmissionKind.Reactor;
+                    if (partWaveForm.WavelengthAverage_nm > 0)
+                        partWaveForm = SensorTools.BlackbodyWaveform(2898000.0 / partWaveForm.WavelengthAverage_nm);
+                }
+
                 var emdata = new EMData()
                 {
                     SourceEntity = parentEntity,
                     Instance = instance, 
                     WaveForm = partWaveForm,
                     Magnitude = partWaveFormMag,
+                    Kind = kind,
                 };
 
                 sensorProfileDB.EmittedEMSpectra.Add(emdata);
             }
         }
+        AddHullHeat(parentEntity, sensorProfileDB);
     }
+
+    static bool IsReactor(IDictionary<Type, Pulsar4X.Interfaces.IComponentDesignAttribute> atts)
+    {
+        foreach (var type in atts.Keys)
+            if (type.Name == "EnergyGenerationAtb" || type.Name == "PowerPlantAtb")
+                return true;
+        return false;
+    }
+
+    /// <summary>Hull skin temperature, K: a ship in sunlight near 1 AU, radiators idle.</summary>
+    public const double HullTemperature_K = 300;
+
+    /// <summary>Thermal emissivity of a painted hull.</summary>
+    public const double HullEmissivity = 0.9;
+
+    /// <summary>
+    /// A ship's skin glows at <see cref="HullTemperature_K"/>: ε σ T⁴ × 4π r² (r from its <see cref="MassVolumeDB"/>), a
+    /// blackbody-wide IR waveform peaking near 10 µm (phase 2b). Coasting, this is all an IR sensor sees of it.
+    /// </summary>
+    public static void AddHullHeat(Entity ship, SensorProfileDB profile)
+    {
+        if (!ship.HasDataBlob<ShipInfoDB>() || !ship.TryGetDataBlob<MassVolumeDB>(out var mv) || !(mv.RadiusInM > 0))
+            return;
+        double heat_W = HullHeat_W(mv.RadiusInM);
+        profile.EmittedEMSpectra.Add(new EMData
+        {
+            SourceEntity = ship,
+            WaveForm = SensorTools.BlackbodyWaveform(HullTemperature_K),
+            Magnitude = heat_W,
+            Kind = EmissionKind.Hull,
+        });
+    }
+
+    /// <summary>Heat a hull of radius <paramref name="radius_m"/> radiates, W: ε σ T⁴ 4π r².</summary>
+    public static double HullHeat_W(double radius_m)
+        => HullEmissivity * 5.670373e-8 * Math.Pow(HullTemperature_K, 4) * 4 * Math.PI * radius_m * radius_m;
 
     /// <summary>
     /// A ship's albedo: its armour's <see cref="ArmorBlueprint.Albedo"/>, or <see cref="SensorProfileDB.DefaultReflectivity"/>
@@ -67,6 +117,44 @@ public static class SensorProfileTools
         if (armor == null)
             return SensorProfileDB.DefaultReflectivity;
         return armor.Albedo;
+    }
+
+    /// <summary>Wavelength, nm, the visible albedo is pinned at in <see cref="AlbedoCurveFor"/>.</summary>
+    public const double VisibleAlbedo_nm = 550;
+    /// <summary>Thermal-infrared point of the curve, nm (10 µm).</summary>
+    public const double InfraredAlbedo_nm = 10_000;
+    /// <summary>Radio and radar point of the curve, nm (1 mm and longer).</summary>
+    public const double RadarAlbedo_nm = 1_000_000;
+
+    /// <summary>
+    /// A ship's albedo by wavelength (docs/plans/sensor-rework.md, "Wavelength-dependent albedo"), from its armour
+    /// (<see cref="AlbedoCurveFor"/>). Null for a design without armour: <see cref="SensorProfileDB.Reflectivity"/> at
+    /// every wavelength. The stealth hook: a radar-absorbent or optical coating would reshape this curve here.
+    /// </summary>
+    public static List<AlbedoPoint>? ShipAlbedoCurve(ShipDesign design)
+    {
+        var armor = design.Armor.type;
+        return armor == null ? null : AlbedoCurveFor(armor);
+    }
+
+    /// <summary>
+    /// The armour's albedo curve: its visible <see cref="ArmorBlueprint.Albedo"/> at 550 nm, its
+    /// <see cref="ArmorBlueprint.InfraredAlbedo"/> at 10 µm and <see cref="ArmorBlueprint.RadarAlbedo"/> from 1 mm on.
+    /// Where the data gives none, a metal (a laser reflectivity, <see cref="ArmorBlueprint.PhotonReflectivityPeak"/>, of
+    /// 0.5 or more) reflects IR as well as its laser face and radar at 0.95; a plastic or composite is dark in the IR
+    /// (0.1) and lets half the radar through to the frame (0.3).
+    /// </summary>
+    public static List<AlbedoPoint> AlbedoCurveFor(ArmorBlueprint armor)
+    {
+        bool metal = armor.PhotonReflectivityPeak >= 0.5f;
+        double ir = armor.InfraredAlbedo >= 0 ? armor.InfraredAlbedo : (metal ? Math.Max(armor.Albedo, armor.PhotonReflectivityPeak) : 0.1);
+        double radar = armor.RadarAlbedo >= 0 ? armor.RadarAlbedo : (metal ? 0.95 : 0.3);
+        return new List<AlbedoPoint>
+        {
+            new(VisibleAlbedo_nm, armor.Albedo),
+            new(InfraredAlbedo_nm, ir),
+            new(RadarAlbedo_nm, radar),
+        };
     }
 
     /// <summary>Total energy use per colonist, watts (homes, transport, industry): turned into waste heat.</summary>
@@ -200,17 +288,24 @@ public static class SensorProfileTools
     /// (<see cref="SensorProfileDB.ReflectionCoefficent"/>). That is the full-phase power, watts; the sensor applies the
     /// phase angle and its own distance (<see cref="SensorTools.AttenuatedForDistance"/>). Only this entity's list is changed.
     /// </summary>
-    public static void UpdateReflectionProfile(SensorProfileDB sensorProfileDB, List<Entity> illuminators, DateTime atDateTime)
+    /// <param name="force">False for the hourly pass: skip the work when nothing that sets the result has changed
+    /// (<see cref="NeedsReflectionUpdate"/>). True (callers outside the pass): always recompute.</param>
+    public static void UpdateReflectionProfile(SensorProfileDB sensorProfileDB, List<Entity> illuminators, DateTime atDateTime, bool force = true)
     {
         var entity = sensorProfileDB.OwningEntity;
         var position = entity.GetDataBlob<PositionDB>();
 
+        if (!force && !NeedsReflectionUpdate(sensorProfileDB, position, illuminators))
+            return;
+
         sensorProfileDB.LastPositionOfReflectionSet = position.AbsolutePosition;
         sensorProfileDB.LastDatetimeOfReflectionSet = atDateTime;
         sensorProfileDB.ReflectedEMSpectra.Clear();
+        sensorProfileDB.PeakReflected_W = 0;
+        RememberReflectionInputs(sensorProfileDB, position, illuminators);
 
-        double reflectionCoefficient = sensorProfileDB.ReflectionCoefficent;
-        if (reflectionCoefficient <= 0)
+        double crossSection = sensorProfileDB.TargetCrossSection_msq;
+        if (crossSection <= 0)
             return;
 
         foreach (var star in illuminators)
@@ -220,9 +315,13 @@ public static class SensorProfileTools
             double distance = position.GetDistanceTo_m(star.GetDataBlob<PositionDB>());
             foreach (var emitted in star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra)
             {
-                double reflected = SensorTools.AttenuationCalc(emitted.Magnitude, distance) * reflectionCoefficient;
+                // The albedo at the star light's peak: a curve (ships) or the one number (bodies).
+                double albedo = sensorProfileDB.GetAlbedoAt(emitted.WaveForm.WavelengthAverage_nm);
+                if (albedo <= 0)
+                    continue;
+                double reflected = SensorTools.AttenuationCalc(emitted.Magnitude, distance) * albedo * crossSection;
                 // Only when the entity is about as close as it is wide: it cannot send back more than the star puts out.
-                reflected = Math.Min(reflected, emitted.Magnitude * sensorProfileDB.Reflectivity);
+                reflected = Math.Min(reflected, emitted.Magnitude * albedo);
                 if (reflected < MinReflected_W)
                     continue;
                 sensorProfileDB.ReflectedEMSpectra.Add(new EMData()
@@ -232,7 +331,68 @@ public static class SensorProfileTools
                     WaveForm = emitted.WaveForm,
                     Magnitude = reflected,
                 });
+                sensorProfileDB.PeakReflected_W += reflected;
             }
         }
+    }
+
+    /// <summary>
+    /// Relative change in a body's distance to each star under which the hourly pass keeps its reflections: reflected
+    /// power goes as 1/d², so 0.5 % in d is about 1 % in power. Phase 6.
+    /// </summary>
+    public const double ReflectionRefreshFraction = 0.005;
+
+    /// <summary>
+    /// True when the reflections must be worked out again: the first pass (or the first after a load), a different set of
+    /// stars, a star's output, the entity's size or albedo changed, or the entity moved more than
+    /// <see cref="ReflectionRefreshFraction"/> of its distance to any star. A planet on a near-circular orbit, a parked
+    /// ship or a station is skipped (phase 6).
+    /// </summary>
+    public static bool NeedsReflectionUpdate(SensorProfileDB profile, PositionDB position, List<Entity> illuminators)
+    {
+        var ids = profile.LastStarIds;
+        var distances = profile.LastStarDistances;
+        if (ids == null || distances == null || ids.Length != illuminators.Count)
+            return true;
+        if (Math.Abs(ReflectionInputs(profile, illuminators) - profile.LastReflectionInputs) > 1e-9 * Math.Max(1, Math.Abs(profile.LastReflectionInputs)))
+            return true;
+        for (int i = 0; i < illuminators.Count; i++)
+        {
+            var star = illuminators[i];
+            if (star.Id != ids[i])
+                return true;
+            double d = position.GetDistanceTo_m(star.GetDataBlob<PositionDB>());
+            double was = distances[i];
+            if (was <= 0 || Math.Abs(d - was) > ReflectionRefreshFraction * was)
+                return true;
+        }
+        return false;
+    }
+
+    static void RememberReflectionInputs(SensorProfileDB profile, PositionDB position, List<Entity> illuminators)
+    {
+        var ids = new int[illuminators.Count];
+        var distances = new double[illuminators.Count];
+        for (int i = 0; i < illuminators.Count; i++)
+        {
+            ids[i] = illuminators[i].Id;
+            distances[i] = position.GetDistanceTo_m(illuminators[i].GetDataBlob<PositionDB>());
+        }
+        profile.LastStarIds = ids;
+        profile.LastStarDistances = distances;
+        profile.LastReflectionInputs = ReflectionInputs(profile, illuminators);
+    }
+
+    /// <summary>A fingerprint of what sets the reflection besides distance: cross section, albedo curve, star outputs.</summary>
+    static double ReflectionInputs(SensorProfileDB profile, List<Entity> illuminators)
+    {
+        double sum = profile.TargetCrossSection_msq * 1.000001 + profile.Reflectivity * 7.3;
+        if (profile.AlbedoCurve != null)
+            foreach (var point in profile.AlbedoCurve)
+                sum += point.Albedo * 3.1 + Math.Log10(point.Wavelength_nm + 1);
+        foreach (var star in illuminators)
+            foreach (var emitted in star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra)
+                sum += emitted.Magnitude * 1e-20 + emitted.WaveForm.WavelengthAverage_nm * 1e-3;
+        return sum;
     }
 }

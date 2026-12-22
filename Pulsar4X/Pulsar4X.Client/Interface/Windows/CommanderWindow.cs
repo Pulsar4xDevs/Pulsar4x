@@ -117,7 +117,7 @@ namespace Pulsar4X.Client
                 ColonyManagementWindow.GetInstance().OpenRecruitment(t.colonyId, t.systemId);
             if (!enabled) ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(!enabled
+                PlainText.Tooltip(!enabled
                     ? "No owned colony offers recruitment."
                     : hasCandidates
                         ? "Open the colony Staffing tab to hire."
@@ -166,31 +166,31 @@ namespace Pulsar4X.Client
                     PortraitRenderer.For(_uiState).DrawPerson(person, PortraitRenderer.SmallSize);
                     ImGui.SameLine();
                     ImGui.SetNextItemAllowOverlap();
-                    ImGui.Text(person.Name);
+                    ImGui.TextUnformatted(person.Name);
                     if(rowHovered || ImGui.IsItemHovered())
-                        ImGui.SetTooltip(NameTooltipText(person));
+                        PlainText.Tooltip(NameTooltipText(person));
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(person.Kind.ToString());
+                    ImGui.TextUnformatted(person.Kind.ToString());
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(RankDisplay(person));
+                    ImGui.TextUnformatted(RankDisplay(person));
 
                     ImGui.TableNextColumn();
                     if(person.AssignmentName != null)
-                        ImGui.Text(person.AssignmentName);
+                        ImGui.TextUnformatted(person.AssignmentName);
                     else
                         ImGui.TextColored(Styles.DescriptiveColor, "Unassigned");
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(YearsText(person.CommissionedOn, now));
+                    ImGui.TextUnformatted(YearsText(person.CommissionedOn, now));
                     if(ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Commissioned on: " + DateDisplay.FormatDate(person.CommissionedOn));
+                        PlainText.Tooltip("Commissioned on: " + DateDisplay.FormatDate(person.CommissionedOn));
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(YearsText(person.RankedOn, now));
+                    ImGui.TextUnformatted(YearsText(person.RankedOn, now));
                     if(ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Promoted on: " + DateDisplay.FormatDate(person.RankedOn));
+                        PlainText.Tooltip("Promoted on: " + DateDisplay.FormatDate(person.RankedOn));
                 }
 
                 ImGui.EndTable();

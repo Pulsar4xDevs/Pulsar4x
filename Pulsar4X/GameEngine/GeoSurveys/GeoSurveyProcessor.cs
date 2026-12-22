@@ -49,6 +49,8 @@ public class GeoSurveyProcessor : IInstanceProcessor
             foreach (var level in completed)
             {
                 GrantForLevel(info, game, level);
+                // ADA-354: a finished crust survey may find precursor ruins.
+                Pulsar4X.Salvage.Artefacts.OnCrustSurveyed(Target, factionId, level, atDateTime, Fleet);
                 Target.Manager.Game.Events.Publish(
                     Event.Create(
                         EventType.GeoSurveyCompleted,

@@ -532,54 +532,39 @@ public class PassengerTransportTests
     }
 
     [Test]
-    public void Overcrowding_RefreshPostsFareRelocation_AndTheMarketMovesThePeople()
+    public void Overcrowding_RefreshQueuesPassengers_AndThePassengersGoalMovesThem()
     {
-        // Home is over its support, Dest has room. Both are one faction, one system.
-        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
+        // Home is over its support, Dest (a moon of Home's world, in a ship's well reach) has room. One faction, one system.
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
         Assert.That(MigrationPlanner.Crowded(scene.Home, scene.Species.Id), Is.EqualTo(200),
             "the scene really is overcrowded");
 
-        // The periodic market pass refreshes the books. No hand-made listing anywhere.
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        // The daily refresh writes the passenger ledger. No market listing anywhere.
+        MigrationBook.Refresh(scene.Home.Manager);
+        var row = scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting.Single();
+        Assert.That(row.DestinationId, Is.EqualTo(scene.Dest.Id), "the crowded colony's people wait for the roomy one");
+        Assert.That(row.Pushed, Is.EqualTo(200));
+        Assert.That(row.Voluntary, Is.EqualTo(0));
+        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(200), "the roomy colony takes them");
 
-        string peopleId = scene.People.UniqueID;
-        Assert.That(MarketBook.TryGet(scene.Home, peopleId, out var leaving), Is.True,
-            "the crowded colony offers its people");
-        Assert.That(leaving.Relocation, Is.True);
-        Assert.That(leaving.SellQuantity, Is.EqualTo(200));
-        Assert.That(leaving.Ask, Is.EqualTo(0), "boarding is free; migrants pay on delivery");
+        // A second pass is idempotent and does not duplicate the queue, and the market book is not touched.
+        MigrationBook.Refresh(scene.Home.Manager);
+        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting.Single().Pushed, Is.EqualTo(200));
+        Assert.That(scene.Home.GetDataBlob<LogiBaseDB>().Listings, Is.Empty, "migration is not a market");
+        Assert.That(scene.Dest.GetDataBlob<LogiBaseDB>().Listings, Is.Empty);
 
-        Assert.That(MarketBook.TryGet(scene.Dest, peopleId, out var accepting), Is.True,
-            "the roomy colony says it will take them");
-        Assert.That(accepting.Relocation, Is.True);
-        Assert.That(accepting.BuyQuantity, Is.EqualTo(200));
-        Assert.That(accepting.Bid, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson), "carrier fare per person");
-
-        // A second pass is idempotent and does not duplicate the offer.
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
-        int offers = scene.Home.GetDataBlob<LogiBaseDB>().Listings.Values.Count(l => l.Relocation)
-                     + scene.Dest.GetDataBlob<LogiBaseDB>().Listings.Values.Count(l => l.Relocation);
-        Assert.That(offers, Is.EqualTo(2), "one offer per end, not two per pass");
-
-        // --- Production market resolution, through the existing transport path. ---
-        Assert.That(MarketRun.TryShipGood(scene.Ship, peopleId, out var good), Is.True);
+        // --- The Passengers goal boards and lands them. ---
+        var goal = new Goal(GoalType.Passengers);
         scene.AtHome();
-        var loadLeg = MarketRun.NextLeg(scene.Ship, scene.Home, scene.Dest, peopleId, good);
-        Assert.That(loadLeg.Actions.OfType<MarketExchangeAction>().Count(), Is.EqualTo(1),
-            "the freighter is told to buy people at the origin market");
-        foreach (var action in loadLeg.Actions)
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Board))
             Run(scene, action);
-
-        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100), "capped by the berths, not the offer");
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100), "capped by the berths, not the queue");
         Assert.That(scene.Population(scene.Home), Is.EqualTo(1100));
+        Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(100), "boarded people leave the queue");
 
-        // Fly the hold to the destination and hand the people over at its market.
         decimal fundsBeforeDelivery = scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
         scene.AtDest();
-        var unloadLeg = MarketRun.NextLeg(scene.Ship, scene.Home, scene.Dest, peopleId, good);
-        Assert.That(unloadLeg.Actions.OfType<MarketExchangeAction>().Count(), Is.EqualTo(1),
-            "the freighter is told to sell people at the destination market");
-        foreach (var action in unloadLeg.Actions)
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Land))
             Run(scene, action);
 
         Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
@@ -591,98 +576,66 @@ public class PassengerTransportTests
             Is.EqualTo(fundsBeforeDelivery + SpeciesCargo.FareCreditsPerPerson * 100),
             "carrier is paid the migrant fare on delivery only");
 
-        // The refreshed offer is retired on the next pass, now that only 100 excess remains.
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
-        Assert.That(MarketBook.TryGet(scene.Home, peopleId, out var again), Is.True);
-        Assert.That(again.SellQuantity, Is.EqualTo(100), "the stale 200 is gone, replaced by the real excess");
-        Assert.That(MarketBook.TryGet(scene.Dest, peopleId, out var take), Is.True);
-        Assert.That(take.BuyQuantity, Is.EqualTo(100));
+        // The next refresh counts the real excess, 100.
+        MigrationBook.Refresh(scene.Home.Manager);
+        Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(100));
     }
 
     [Test]
-    public void Haul_DeliversPeople_AndPaysFare_AfterListingsAreRemovedMidHaul()
+    public void PassengersAboard_StillLandAndPay_WhenTheQueueEmptiesMidTrip()
     {
-        // Reproduce the playtest failure: people are already aboard, then the
-        // periodic market pass retires the relocation listings while the ship
-        // is still en route to the destination the haul was given.
-        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
-
-        string peopleId = scene.People.UniqueID;
-        Assert.That(MarketRun.TryShipGood(scene.Ship, peopleId, out var good), Is.True);
+        // People are aboard, then the origin is no longer crowded and the refresh empties its queue
+        // while the ship is still on its way.
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
+        MigrationBook.Refresh(scene.Home.Manager);
+        var goal = new Goal(GoalType.Passengers);
         scene.AtHome();
-        var loadLeg = MarketRun.NextLeg(scene.Ship, scene.Home, scene.Dest, peopleId, good);
-        Assert.That(loadLeg.Actions.OfType<MarketExchangeAction>().Count(), Is.EqualTo(1));
-        foreach (var action in loadLeg.Actions)
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Board))
             Run(scene, action);
-        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100), "the hold has the people before the listings vanish");
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100));
 
-        MigrationBook.Retire(scene.Home.Manager);
-        Assert.That(MarketBook.TryGet(scene.Home, peopleId, out _), Is.False, "origin listing is gone mid-haul");
-        Assert.That(MarketBook.TryGet(scene.Dest, peopleId, out _), Is.False, "destination listing is gone mid-haul");
-
-        var haul = new Goal(GoalType.Freighter)
-        {
-            CargoId = peopleId,
-            SourceEntityId = scene.Home.Id,
-            DestEntityId = scene.Dest.Id,
-        };
-
-        // Still at the origin, so the next plan must keep moving toward dest
-        // (circularise / approach) rather than fail "listing gone".
-        var enRoute = new FreighterPlan().Plan(scene.Ship, haul, scene.Ship.StarSysDateTime);
-        Assert.That(enRoute.Status, Is.EqualTo(GoalStatus.Active),
-            enRoute.Message ?? "haul should stay active with people aboard");
-        Assert.That(enRoute.Actions, Is.Not.Empty, "the ship is told to move or exchange, not abort");
-        Assert.That(enRoute.Message, Is.Not.EqualTo("listing gone"));
-        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100), "people stay aboard until they land");
+        scene.Population(scene.Home, null, 1000);
+        MigrationBook.Refresh(scene.Home.Manager);
+        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty, "the queue is gone mid-trip");
 
         decimal fundsBeforeDelivery = scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
         scene.AtDest();
-        var deliver = new FreighterPlan().Plan(scene.Ship, haul, scene.Ship.StarSysDateTime);
-        Assert.That(deliver.Status, Is.EqualTo(GoalStatus.Active));
-        var landing = deliver.Actions.OfType<MarketExchangeAction>().ToList();
-        Assert.That(landing, Has.Count.EqualTo(1), "in range at dest, land without a live listing");
-        foreach (var action in landing)
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Land))
             Run(scene, action);
-
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0), "the hold is emptied at dest");
         Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
-        Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest), Is.EqualTo(1200),
-            "nobody is created or lost");
         Assert.That(scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(),
             Is.EqualTo(fundsBeforeDelivery + SpeciesCargo.FareCreditsPerPerson * 100),
-            "fare is paid on actual delivery even without a live listing");
+            "fare is paid on actual delivery");
     }
 
     [Test]
-    public void Overcrowding_DoesNotOfferPeople_WhenNoColonyCanTakeThem()
+    public void Overcrowding_QueuesNobody_WhenNoColonyCanTakeThem()
     {
-        // Dest is full, so there is nowhere to send anyone: no offer at all.
+        // Dest is full, so there is nowhere to send anyone.
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 1000, destCapacity: 1000);
 
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        MigrationBook.Refresh(scene.Home.Manager);
 
-        Assert.That(scene.Home.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False,
-            "a crowded colony with no destination posts nothing");
-        Assert.That(scene.Dest.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False);
+        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty, "a crowded colony with no destination queues nobody");
+        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(0));
     }
 
     [Test]
-    public void Overcrowding_NeverPostsAnOffer_ForAnotherFactionsColony_WithoutTrade()
+    public void Overcrowding_NeverQueuesPeople_ForAnotherFactionsColony_WithoutTrade()
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
         // Make the roomy colony somebody else's, with no trade grants.
         scene.Dest.FactionOwnerID = scene.Other.Id;
 
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        MigrationBook.Refresh(scene.Home.Manager);
 
-        Assert.That(scene.Home.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False);
-        Assert.That(scene.Dest.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False);
+        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty);
+        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(0));
     }
 
     [Test]
-    public void Overcrowding_PostsOffer_ForAnotherFactionsColony_WhenTradeIsMutual()
+    public void Overcrowding_QueuesPeople_ForAnotherFactionsColony_WhenTradeIsMutual()
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
         scene.Dest.FactionOwnerID = scene.Other.Id;
@@ -691,37 +644,33 @@ public class PassengerTransportTests
         FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
         FactionStanceRules.SetGrant(rival, scene.Faction.Id, FactionGrants.Trade, true);
 
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        MigrationBook.Refresh(scene.Home.Manager);
 
-        Assert.That(MarketBook.TryGet(scene.Home, scene.People.UniqueID, out var leaving), Is.True);
-        Assert.That(leaving.Relocation, Is.True);
-        Assert.That(leaving.Ask, Is.EqualTo(0));
-        Assert.That(MarketBook.TryGet(scene.Dest, scene.People.UniqueID, out var accepting), Is.True);
-        Assert.That(accepting.Relocation, Is.True);
-        Assert.That(accepting.Bid, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson));
+        Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200));
+        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(200));
+        Assert.That(rival.Data.CargoGoods.Contains(scene.People.UniqueID), Is.True, "the destination faction resolves the species");
     }
 
     [Test]
-    public void Overcrowding_RefreshRetiresAnOffer_OnceTheColonyNoLongerOverflows()
+    public void Overcrowding_RefreshEmptiesTheQueue_OnceTheColonyNoLongerOverflows()
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
-        Assert.That(scene.Home.GetDataBlob<LogiBaseDB>().Listings.Values.Count(l => l.Relocation), Is.EqualTo(1));
+        MigrationBook.Refresh(scene.Home.Manager);
+        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Has.Count.EqualTo(1));
 
-        // The excess is gone (for instance they boarded and left), so nothing is offered any more.
+        // The excess is gone (for instance they boarded and left), so nobody waits any more.
         scene.Population(scene.Home, null, 1000);
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        MigrationBook.Refresh(scene.Home.Manager);
 
-        Assert.That(scene.Home.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False,
-            "the stale offer is retired");
-        Assert.That(scene.Dest.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False);
+        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty, "the stale queue is gone");
+        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(0));
     }
 
     [Test]
-    public void Overcrowding_LeavesAnOrdinaryListingForTheSameSpeciesAlone()
+    public void Refresh_LeavesAnOrdinaryListingForTheSameSpeciesAlone()
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
-        // A player already trades people at the origin, at a price.
+        // A player already lists people at the origin, at a price.
         MarketBook.SetListing(scene.Home, new MarketListing
         {
             CargoId = scene.People.UniqueID,
@@ -729,14 +678,14 @@ public class PassengerTransportTests
             Ask = 5,
         });
 
-        new RunMarketPlan().Plan(scene.Home, new Goal(GoalType.RunMarket), scene.Home.StarSysDateTime);
+        MigrationBook.Refresh(scene.Home.Manager);
 
         Assert.That(MarketBook.TryGet(scene.Home, scene.People.UniqueID, out var kept), Is.True);
-        Assert.That(kept.Relocation, Is.False, "the refresh does not take over the id");
+        Assert.That(kept.Relocation, Is.False, "the refresh does not touch the book");
         Assert.That(kept.SellQuantity, Is.EqualTo(7));
         Assert.That(kept.Ask, Is.EqualTo(5));
-        Assert.That(scene.Dest.GetDataBlob<LogiBaseDB>().Listings.Values.Any(l => l.Relocation), Is.False,
-            "a half offer is not posted either");
+        Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200),
+            "the migration queue is separate from the market");
     }
 
     [Test]
@@ -850,6 +799,187 @@ public class PassengerTransportTests
 
         Assert.That(MarketBook.Sellable(scene.Home, book.Listings[scene.People.UniqueID], scene.People),
             Is.EqualTo(500));
+    }
+
+    /// <summary>
+    /// Third-party carrier: Settlers (Home) send people to Rivals (Dest), and a ship of a third faction that
+    /// never owned the species carries them. Both colonies are the other factions'. Trade is mutual all round.
+    /// </summary>
+    static (Entity Carrier, FactionInfoDB CarrierInfo) ThirdPartyCarrier(Scene scene, bool grantCarrier = true)
+    {
+        scene.Dest.FactionOwnerID = scene.Other.Id;
+        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
+        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
+        FactionStanceRules.SetGrant(rival, scene.Faction.Id, FactionGrants.Trade, true);
+
+        var carrier = FactionFactory.CreateFaction(scene.Game, "Carriers");
+        var carrierInfo = carrier.GetDataBlob<FactionInfoDB>();
+        if (grantCarrier)
+            GrantCarrier(scene, carrier);
+        scene.Ship.FactionOwnerID = carrier.Id;
+        return (carrier, carrierInfo);
+    }
+
+    static void GrantCarrier(Scene scene, Entity carrier)
+    {
+        var carrierInfo = carrier.GetDataBlob<FactionInfoDB>();
+        foreach (var party in new[] { scene.Faction, scene.Other })
+        {
+            var partyInfo = party.GetDataBlob<FactionInfoDB>();
+            FactionStanceRules.SetGrant(carrierInfo, party.Id, FactionGrants.Trade, true);
+            FactionStanceRules.SetGrant(partyInfo, carrier.Id, FactionGrants.Trade, true);
+        }
+    }
+
+    /// <summary>
+    /// Plan a Passengers goal where the ship is, the way the agent does (the route it commits is copied onto the goal), and
+    /// return the one board or land it asks for.
+    /// </summary>
+    static List<EntityAction> PlanPassengers(Scene scene, Goal goal, PassengerSide side)
+    {
+        var plan = new PassengerPlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
+        if (!string.IsNullOrEmpty(plan.Message))
+            goal.Message = plan.Message;
+        if (plan.Route != null)
+        {
+            goal.CargoId = plan.Route.CargoId;
+            goal.SourceEntityId = plan.Route.SourceEntityId;
+            goal.DestEntityId = plan.Route.DestEntityId;
+        }
+        var exchanges = plan.Actions.OfType<PassengerExchangeAction>().ToList();
+        Assert.That(exchanges, Has.Count.EqualTo(1), "one board or land in range");
+        Assert.That(exchanges[0].Side, Is.EqualTo(side));
+        return plan.Actions.ToList();
+    }
+
+    /// <summary>
+    /// Fly a fixed-route Passengers goal from Home to Dest with the scene ship, running every exchange it asks for.
+    /// Returns the funds the carrier earned.
+    /// </summary>
+    static decimal RunThirdPartyPassengers(Scene scene, FactionInfoDB carrierInfo)
+    {
+        var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = scene.Home.Id, DestEntityId = scene.Dest.Id };
+
+        scene.AtHome();
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Board))
+        {
+            Run(scene, action);
+            Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
+        }
+
+        decimal before = carrierInfo.Money.GetCurrentFunds();
+        scene.AtDest();
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Land))
+        {
+            Run(scene, action);
+            Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
+        }
+        return carrierInfo.Money.GetCurrentFunds() - before;
+    }
+
+    [Test]
+    public void ThirdPartyCarrier_CarriesAMigrationBetweenTwoOtherFactions()
+    {
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
+        var (carrier, carrierInfo) = ThirdPartyCarrier(scene);
+        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        string peopleId = scene.People.UniqueID;
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False, "the carrier starts not knowing the species");
+
+        MigrationBook.Refresh(scene.Home.Manager);
+
+        Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200));
+        // Origin and destination species tracking still happens, and the carrier now resolves the id too.
+        Assert.That(scene.Faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.Contains(peopleId), Is.True);
+        Assert.That(rival.Data.CargoGoods.Contains(peopleId), Is.True);
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.True,
+            "the refresh registers the species with a carrier that trades with both ends");
+        Assert.That(carrierInfo.Species, Does.Not.Contain(scene.Species), "a cargo definition is not species ownership");
+        Assert.That(rival.Species, Does.Not.Contain(scene.Species));
+
+        decimal earned = RunThirdPartyPassengers(scene, carrierInfo);
+
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0), "everyone aboard landed");
+        Assert.That(scene.Population(scene.Home), Is.EqualTo(1100));
+        Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
+        Assert.That(scene.SpeciesAt(scene.Dest), Is.EqualTo(scene.Species.Id), "the species is kept at the destination");
+        Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest), Is.EqualTo(1200), "nobody is created or lost");
+        Assert.That(earned, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * 100), "the carrier is paid the fare on delivery");
+        Assert.That(rival.Money.GetCurrentFunds(), Is.EqualTo(0), "the destination is not charged");
+        Assert.That(carrierInfo.Species, Does.Not.Contain(scene.Species));
+        Assert.That(scene.Ship.FactionOwnerID, Is.EqualTo(carrier.Id));
+    }
+
+    [Test]
+    public void ThirdPartyCarrier_ResolvesTheSpecies_WhenTradeIsGrantedAfterTheRefresh()
+    {
+        // The carrier only gains trade after the ledger was written, so the refresh never registered it.
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
+        var (carrier, carrierInfo) = ThirdPartyCarrier(scene, grantCarrier: false);
+        string peopleId = scene.People.UniqueID;
+
+        MigrationBook.Refresh(scene.Home.Manager);
+        Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200));
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False,
+            "no trade with the ends yet, so the refresh did not register the carrier");
+
+        GrantCarrier(scene, carrier);
+        decimal earned = RunThirdPartyPassengers(scene, carrierInfo);
+
+        Assert.That(scene.Population(scene.Home), Is.EqualTo(1100));
+        Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
+        Assert.That(scene.SpeciesAt(scene.Dest), Is.EqualTo(scene.Species.Id));
+        Assert.That(earned, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * 100));
+        Assert.That(carrierInfo.Species, Does.Not.Contain(scene.Species));
+    }
+
+    [Test]
+    public void ThirdPartyCarrier_LandsPeopleAlreadyAboard_AfterTheQueueEmpties()
+    {
+        var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
+        var (_, carrierInfo) = ThirdPartyCarrier(scene);
+        string peopleId = scene.People.UniqueID;
+        MigrationBook.Refresh(scene.Home.Manager);
+
+        var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = scene.Home.Id, DestEntityId = scene.Dest.Id };
+        scene.AtHome();
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Board))
+            Run(scene, action);
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100));
+
+        // The queue empties mid-trip, and the carrier's library is as a fresh load would leave it.
+        scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting.Clear();
+        carrierInfo.Data.CargoGoods.Remove(carrierInfo.Data.CargoGoods.GetAny(peopleId)!);
+        Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False);
+
+        decimal before = carrierInfo.Money.GetCurrentFunds();
+        scene.AtDest();
+        foreach (var action in PlanPassengers(scene, goal, PassengerSide.Land))
+            Run(scene, action);
+
+        Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0));
+        Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
+        Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest), Is.EqualTo(1200));
+        Assert.That(carrierInfo.Money.GetCurrentFunds() - before, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * 100));
+    }
+
+    [Test]
+    public void SpeciesEnsureKnown_IgnoresIdsThatAreNotASpecies()
+    {
+        var scene = Scene.Build(population: 100, capacity: 1000, berths: 100);
+        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        int before = rival.Data.CargoGoods.GetAll().Count;
+
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, scene.Home.Id.ToString()), Is.False, "a colony is not a species");
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, "not-a-number"), Is.False);
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, "-5"), Is.False);
+        Assert.That(rival.Data.CargoGoods.GetAll().Count, Is.EqualTo(before));
+
+        Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, scene.People.UniqueID), Is.True);
+        Assert.That(rival.Data.CargoGoods.GetAny(scene.People.UniqueID), Is.InstanceOf<SpeciesCargo>());
+        Assert.That(rival.Species, Does.Not.Contain(scene.Species));
     }
 
     /// <summary>
@@ -970,9 +1100,10 @@ public class PassengerTransportTests
             return fleet;
         }
 
+        /// <param name="moon">Dest is on a moon of Home's world, so the two share a well and sit inside any ship's passenger reach.</param>
         public static Scene Build(
             long population, long capacity, int berths,
-            long destPopulation = 0, long destCapacity = 1000)
+            long destPopulation = 0, long destCapacity = 1000, bool moon = false)
         {
             var modLoader = new ModLoader();
             var store = new ModDataStore();
@@ -1017,7 +1148,10 @@ public class PassengerTransportTests
             scene.People = scene.ResolveCargo(species);
 
             scene.Home = scene.Colony(faction, new Vector3(1.496e11, 0, 0), population, capacity);
-            scene.Dest = scene.Colony(faction, new Vector3(2.28e11, 0, 0), destPopulation, destCapacity);
+            scene.Dest = moon
+                ? scene.Colony(faction, new Vector3(1.496e11 + 3.844e8, 0, 0), destPopulation, destCapacity,
+                    scene.Home.GetDataBlob<ColonyInfoDB>().PlanetEntity)
+                : scene.Colony(faction, new Vector3(2.28e11, 0, 0), destPopulation, destCapacity);
 
             var ship = Entity.Create(faction.Id);
             var hold = berths > 0
@@ -1036,10 +1170,13 @@ public class PassengerTransportTests
             return scene;
         }
 
-        public Entity Colony(Entity owner, Vector3 at, long population, long capacity)
+        public Entity Colony(Entity owner, Vector3 at, long population, long capacity, Entity? moonOf = null)
         {
             var star = Star;
             var planet = Entity.Create();
+            var planetPosition = moonOf == null
+                ? new PositionDB(at, star)
+                : new PositionDB(at - moonOf.GetDataBlob<PositionDB>().AbsolutePosition, moonOf);
             System.AddEntity(planet, new List<BaseDataBlob>
             {
                 new NameDB("Body"),
@@ -1052,7 +1189,7 @@ public class PassengerTransportTests
                     BaseTemperature = 15,
                     LengthOfDay = TimeSpan.FromDays(1),
                 },
-                new PositionDB(at, star),
+                planetPosition,
                 MassVolumeDB.NewFromMassAndRadius_m(5.972e24, 6.371e6),
             });
 
@@ -1070,7 +1207,7 @@ public class PassengerTransportTests
                 new PositionDB(at, star),
                 MassVolumeDB.NewFromMassAndRadius_m(5.972e24, 6.371e6),
                 new ActionQueueDB(),
-                // A market book so the periodic market pass and the freighter goals can see this colony.
+                // A market book for the market tests. Migration itself needs none.
                 new LogiBaseDB { Capacity = 8 },
                 new GoalsDB(),
             });

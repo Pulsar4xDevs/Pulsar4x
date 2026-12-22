@@ -39,12 +39,17 @@ namespace Pulsar4X.Client.Rendering
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>; parts their
         /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
-        /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>).
+        /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
+        /// shimmers with <paramref name="plumeTimeSeconds"/> (wall time) and takes the tint of its <paramref name="propellant"/>
+        /// (<see cref="EnginePlume.VacuumColour"/>). <paramref name="with"/>, when given, is drawn with it in the same ship frame and
+        /// sorted in with it (the cargo shuttles out this frame), as if the two were one mesh, so the cached model is not copied.
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
-            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false)
+            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false,
+            double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null)
         {
-            int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
+            int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
+            int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
             if (_sx.Length < corners)
             {
                 _sx = new float[corners];
@@ -63,10 +68,11 @@ namespace Pulsar4X.Client.Rendering
 
             double ch = Math.Cos(heading), sh = Math.Sin(heading);
             double ct = Math.Cos(viewTilt), st = Math.Sin(viewTilt);
-            var p = mesh.Points;
             for (int i = 0; i < corners; i++)
             {
-                double x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2];
+                var p = i < ownCorners ? mesh.Points : with!.Points;
+                int at = i < ownCorners ? i : i - ownCorners;
+                double x = p[3 * at], y = p[3 * at + 1], z = p[3 * at + 2];
                 double wx = x * ch - y * sh, wy = x * sh + y * ch;
                 // MapFrames.WorldToView, with the tilt's cos and sin worked out once.
                 _sx[i] = (float)(cx + wx * ppm);
@@ -85,15 +91,13 @@ namespace Pulsar4X.Client.Rendering
             float hg = (hull.g + (tint.g - hull.g) * TintShare) / 255f;
             float hb = (hull.b + (tint.b - hull.b) * TintShare) / 255f;
 
-            var t = mesh.Triangles;
-            var n = mesh.Normals;
             _count = 0;
             for (int k = 0; k < tris; k++)
             {
                 // Shuttlebay rework 1219: the bay doors closed, or open while the ship's shuttles fly (doorsOpen).
-                if (!ShipMapModel.Shown(mesh.Parts[k], doorsOpen))
+                if (!ShipMapModel.Shown(PartOf(k), doorsOpen))
                     continue;
-                int a = t[3 * k], b = t[3 * k + 1], c = t[3 * k + 2];
+                var (a, b, c) = CornersOf(k);
                 // Kept when its corners run clockwise on screen (counter-clockwise seen from outside, with screen Y down).
                 float cross = (_sx[b] - _sx[a]) * (_sy[c] - _sy[a]) - (_sy[b] - _sy[a]) * (_sx[c] - _sx[a]);
                 if (cross >= 0)
@@ -107,13 +111,16 @@ namespace Pulsar4X.Client.Rendering
             for (int j = 0; j < _count; j++)
             {
                 int k = _order[j];
-                double nx = n[3 * k], ny = n[3 * k + 1], nz = n[3 * k + 2];
+                var n = k < ownTris ? mesh.Normals : with!.Normals;
+                int nk = k < ownTris ? k : k - ownTris;
+                double nx = n[3 * nk], ny = n[3 * nk + 1], nz = n[3 * nk + 2];
+                var (c0, c1, c2) = CornersOf(k);
                 double wnx = nx * ch - ny * sh, wny = nx * sh + ny * ch;
                 double lit = Math.Max(0, wnx * lx + wny * ly + nz * lz);
                 double toEye = Math.Max(0, wnx * ex + wny * ey + nz * ez);
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
                 float r, g, bl;
-                byte part = mesh.Parts[k];
+                byte part = PartOf(k);
                 if (DropPodCapsule.IsGlow(part))
                 {
                     // Prefab drop pods exit 1219: a drop pod's reentry glow or retro plume, self-lit and see-through.
@@ -121,8 +128,20 @@ namespace Pulsar4X.Client.Rendering
                     var glow = new SDL.FColor { R = gr, G = gg, B = gb, A = alpha * ga };
                     for (int v = 0; v < 3; v++)
                     {
-                        int corner = t[3 * k + v];
+                        int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
                         _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = glow };
+                    }
+                    continue;
+                }
+                if (EnginePlume.IsVacuumBand(part))
+                {
+                    // A ship's vacuum plume: white-hot core, luminous plume, faint veil, each band faded and shimmering on its own.
+                    var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
+                    var gas = new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
+                    for (int v = 0; v < 3; v++)
+                    {
+                        int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
+                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = gas };
                     }
                     continue;
                 }
@@ -136,7 +155,7 @@ namespace Pulsar4X.Client.Rendering
                         : new SDL.FColor { R = 1f, G = 0.55f, B = 0.18f, A = alpha * 0.6f * plumeGlow };
                     for (int v = 0; v < 3; v++)
                     {
-                        int corner = t[3 * k + v];
+                        int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
                         _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = hot };
                     }
                     continue;
@@ -145,6 +164,8 @@ namespace Pulsar4X.Client.Rendering
                     (r, g, bl) = (hr, hg, hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
+                else if (RefuelHose.IsRefuel(part))
+                    (r, g, bl) = RefuelHose.Colour(part);
                 else if (DropPodCapsule.IsPod(part))
                     (r, g, bl) = DropPodCapsule.Colour(part);
                 else
@@ -155,13 +176,24 @@ namespace Pulsar4X.Client.Rendering
                 var colour = new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha };
                 for (int v = 0; v < 3; v++)
                 {
-                    int corner = t[3 * k + v];
+                    int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
                     _vertices[3 * j + v] = new SDL.Vertex
                     {
                         Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] },
                         Color = colour,
                     };
                 }
+            }
+
+            // Triangle k of the two meshes as one: the model's first, then the second's, its corners after the model's.
+            byte PartOf(int k) => k < ownTris ? mesh.Parts[k] : with!.Parts[k - ownTris];
+            (int, int, int) CornersOf(int k)
+            {
+                if (k < ownTris)
+                    return (mesh.Triangles[3 * k], mesh.Triangles[3 * k + 1], mesh.Triangles[3 * k + 2]);
+                var wt = with!.Triangles;
+                int w = k - ownTris;
+                return (wt[3 * w] + ownCorners, wt[3 * w + 1] + ownCorners, wt[3 * w + 2] + ownCorners);
             }
         }
 

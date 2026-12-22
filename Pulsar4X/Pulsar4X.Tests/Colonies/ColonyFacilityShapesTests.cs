@@ -163,11 +163,11 @@ public class ColonyFacilityShapesTests
         Assert.That(side.TopM, Is.EqualTo(10).Within(1e-9));
         Assert.That(side.BottomM, Is.EqualTo(0));
 
-        var shape = _store.ComponentTemplates["launch-complex"].Shape!;
+        var shape = _store.ComponentTemplates["dedicated-mine"].Shape!;
         var back = ComponentShapeEditorLogic.FromJson(ComponentShapeEditorLogic.ToJson(shape));
-        var bunker = back.Zones.Single(z => z.Id == "control-bunker").Rise!;
-        Assert.That((bunker.Form, bunker.Base, bunker.Top), Is.EqualTo((RiseForm.Hall, -0.2, 0.1)));
-        Assert.That(ComponentShapeEditorLogic.DeepCopy(shape).Zones.Single(z => z.Id == "flame-trench").Rise!.Form, Is.EqualTo(RiseForm.Pit));
+        var pit = back.Zones.Single(z => z.Id == "open-pit").Rise!;
+        Assert.That((pit.Form, pit.Base, pit.Top), Is.EqualTo((RiseForm.Pit, -1.5, 0.0)));
+        Assert.That(ComponentShapeEditorLogic.DeepCopy(shape).Zones.Single(z => z.Id == "open-pit").Rise!.Base, Is.EqualTo(-1.5));
         var mantle = _store.ComponentTemplates["mantle-mine"].Shape!;
         var shaft = mantle.Zones.Single(z => z.Id == "shaft-collar").Rise!;
         foreach (var copy in new[] { ComponentShapeEditorLogic.FromJson(ComponentShapeEditorLogic.ToJson(mantle)), ComponentShapeEditorLogic.DeepCopy(mantle) })
@@ -193,6 +193,53 @@ public class ColonyFacilityShapesTests
         Assert.That(cube.LengthM, Is.EqualTo(2).Within(1e-9));
         Assert.That(cube.WidthM, Is.EqualTo(2).Within(1e-9));
         Assert.That(cube.HeightM, Is.EqualTo(2).Within(1e-9));
+    }
+
+    /// <summary>
+    /// A fuel tank installed on a colony lies on the ground at the length-over-diameter its design's aspect slider sets (ship designer
+    /// 1222b), the same volume either way: from the design, and from the template's own shape read through the design's numbers.
+    /// </summary>
+    [Test]
+    public void Footprint_OfAFuelTank_FollowsItsAspectSlider()
+    {
+        const string template = "fuel-tank";
+        var game = new Pulsar4X.Engine.Game(new Pulsar4X.Engine.NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
+        var faction = Pulsar4X.Factions.FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
+        var data = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data;
+        data.Unlock(template);
+        Pulsar4X.Components.ComponentDesign Tank(double aspect)
+        {
+            var blueprint = new ComponentDesignBlueprint
+            {
+                UniqueID = "colony-tank-aspect-" + aspect, Name = "tank " + aspect, TemplateId = template,
+                Properties = new()
+                {
+                    new ComponentDesignBlueprint.Property { Key = "Tank Volume", Value = new Newtonsoft.Json.Linq.JValue(2500.0) },
+                    new ComponentDesignBlueprint.Property { Key = "Tank Aspect Ratio", Value = new Newtonsoft.Json.Linq.JValue(aspect) },
+                },
+            };
+            Pulsar4X.Components.ComponentDesigner.StartResearched = true;
+            try { return Pulsar4X.Engine.Factories.ComponentDesignFromJson.Create(faction, data, blueprint); }
+            finally { Pulsar4X.Components.ComponentDesigner.StartResearched = false; }
+        }
+
+        var written = _store.ComponentTemplates[template].Shape!;
+        Assert.That(written.Envelope.Aspect, Is.EqualTo(1.5), "the template's written aspect");
+        double lastLength = 0, lastWidth = double.MaxValue;
+        foreach (double aspect in new[] { 0.5, 1.5, 3, 6 })
+        {
+            var tank = Tank(aspect);
+            var footprint = FacilityFootprints.Of(tank, _store);
+            Assert.That(footprint.LengthM / footprint.WidthM, Is.EqualTo(aspect).Within(1e-6), $"aspect {aspect}: the tank on the ground");
+            Assert.That(footprint.HeightM, Is.EqualTo(footprint.WidthM).Within(1e-9), "a round tank is as tall as it is wide");
+            Assert.That(footprint.AreaM2 * footprint.HeightM, Is.EqualTo(tank.VolumePerUnit).Within(1e-6 * tank.VolumePerUnit), "the same room");
+            Assert.That(footprint.LengthM, Is.GreaterThan(lastLength), "longer");
+            Assert.That(footprint.WidthM, Is.LessThan(lastWidth), "and narrower");
+            (lastLength, lastWidth) = (footprint.LengthM, footprint.WidthM);
+
+            var fromTemplate = FacilityFootprints.Of(tank.VolumePerUnit, written, ShapeDrives.LookupOf(tank));
+            Assert.That(fromTemplate, Is.EqualTo(footprint), "the template's shape read through the design's slider gives the same footprint");
+        }
     }
 
     [Test]

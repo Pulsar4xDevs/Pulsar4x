@@ -24,6 +24,7 @@ public static class WarehouseTabDisplay
     static int _badgeColonyId;
     static string _search = "";
     static string _category = "";
+    static bool _onlyInStock;
 
     public static void TakePendingRefusal(ref string? refusal)
     {
@@ -57,6 +58,12 @@ public static class WarehouseTabDisplay
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
             ImGui.TextUnformatted(minHint);
+            ImGui.PopStyleColor();
+        }
+        if (WarehouseStockUi.ProducedHint(storage.IndustrySeatFilled) is { } producedHint)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextUnformatted(producedHint);
             ImGui.PopStyleColor();
         }
         if (WarehouseStockUi.MaxHint(storage.MarketSeatFilled) is { } maxHint)
@@ -110,11 +117,18 @@ public static class WarehouseTabDisplay
             }
             ImGui.EndCombo();
         }
+        ImGui.SameLine();
+        ImGui.Checkbox("Only show in stock", ref _onlyInStock);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Hide items with zero stock");
 
-        var visible = WarehouseStockFilter.ApplySector(rows, _search, _category, producers);
+        var visible = WarehouseStockFilter.ApplySector(rows, _search, _category, producers, _onlyInStock);
         if (visible.Count == 0)
         {
-            ImGui.TextUnformatted("No items match the search or category.");
+            if (_onlyInStock && WarehouseStockFilter.ApplySector(rows, _search, _category, producers).Count > 0)
+                ImGui.TextUnformatted("Nothing matching is in stock. Untick \"Only show in stock\" to see the rest.");
+            else
+                ImGui.TextUnformatted("No items match the search or category.");
             DrawRefusal(refusal);
             return;
         }
@@ -122,7 +136,7 @@ public static class WarehouseTabDisplay
         if (ImGui.BeginChild("##warehouse-stock-rows"))
         {
             foreach (var row in visible)
-                DrawRow(colonyId, row, showMin, showMax, uiState, ref refusal);
+                DrawRow(colonyId, row, showMin, showMax, storage.IndustrySeatFilled, uiState, ref refusal);
         }
         ImGui.EndChild();
         DrawRefusal(refusal);
@@ -133,6 +147,7 @@ public static class WarehouseTabDisplay
         WarehouseStockRow row,
         bool showMin,
         bool showMax,
+        bool industrySeatFilled,
         GlobalUIState uiState,
         ref string? refusal)
     {
@@ -140,6 +155,15 @@ public static class WarehouseTabDisplay
         ImGui.TextUnformatted(row.Name);
         ImGui.SameLine();
         ImGui.TextUnformatted(WarehouseStockUi.StockQueuedText(row.Stock, row.Queued));
+        if (WarehouseStockUi.ProducedLastMonthText(industrySeatFilled, row.ProducedLastMonth) is { } produced)
+        {
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextUnformatted(produced);
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip(WarehouseStockUi.ProducedTooltip);
+        }
         ImGui.SameLine();
         DrawListingMarker(row.ListingState);
         if (!row.AdminSet)
@@ -293,7 +317,7 @@ public static class WarehouseTabDisplay
         ImGui.TextUnformatted(WarehouseStockUi.ListingMarker(state));
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(WarehouseStockUi.ListingTooltip(state));
+            PlainText.Tooltip(WarehouseStockUi.ListingTooltip(state));
     }
 
     static void DrawRefusal(string? refusal)

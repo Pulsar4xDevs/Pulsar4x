@@ -134,6 +134,41 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
     /// hint: an engine that does not read it sees the plates as they are.
     /// </summary>
     public IReadOnlyList<HullOpening>? Openings { get; init; }
+
+    /// <summary>
+    /// Hull moulding 1219: the shape of the section at every station, within its half-width by half-height (default
+    /// <see cref="HullSectionShape.Oval"/>, the ellipse). Init-only, a view hint like <see cref="Openings"/>: an engine that does not
+    /// read it sees an oval hull.
+    /// </summary>
+    public HullSectionShape Section { get; init; }
+
+    /// <summary>
+    /// How much of each corner of a <see cref="HullSectionShape.Blocky"/> or <see cref="HullSectionShape.Chamfered"/> section is
+    /// taken off, 0..1: 0 a crisp box corner; 1 the whole corner (Blocky: rounded off to the oval; Chamfered: cut to a lozenge).
+    /// The oval has no corners and ignores it.
+    /// </summary>
+    public double SectionCorner { get; init; }
+
+    /// <summary>
+    /// Lateral moulding (armour-standoff-1219): how far out the section reaches at each station, one list per station (in
+    /// <see cref="Stations"/> order) of factors at equal angles round the section from port (angle 2πk / count, counter-clockwise
+    /// seen from the bow: port, up, starboard, down). Each factor (0..1] scales the section's point at that angle, so the skin
+    /// can come in round the parts it holds across the ship, port and starboard alike or not. The section drawn there is the
+    /// polygon through those points. Null or empty: every factor 1 (the plain section). Init-only, a view hint like
+    /// <see cref="Section"/>: an engine that does not read it sees the plain section, which holds the moulded one.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<double>>? Mould { get; init; }
+}
+
+/// <summary>The shape of a hull's section (<see cref="HullBody3D.Section"/>), seen from the bow.</summary>
+public enum HullSectionShape
+{
+    /// <summary>An ellipse through the half-width and half-height.</summary>
+    Oval,
+    /// <summary>A box with each corner cut off by a flat bevel (an octagon; a lozenge when the whole corner is cut).</summary>
+    Chamfered,
+    /// <summary>A box with rounded corners (a superellipse; a crisp box with none, the oval with the whole corner rounded).</summary>
+    Blocky,
 }
 
 /// <summary>
@@ -484,7 +519,10 @@ public enum SolidForm
 /// thick as in the plan round the sides and open (a Column) or thinning to nothing (a Cylinder, Sphere or Bell) at the top and
 /// bottom, so the zone inside it fits it exactly.</para>
 /// </summary>
-/// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector in the plan (Z 0).</param>
+/// <param name="AxisM">The zone's own length direction (aft to fore of the component), a unit vector; in the plan (Z 0) for every part
+/// but a sensor mounted dorsal or ventral, whose sensing face points straight up or down (Z ±1). Across (<paramref name="WidthM"/>)
+/// is level, to port of the axis (+Y when it is vertical), and up (<paramref name="HeightM"/>) is axis × across: +Z for an axis in
+/// the plan.</param>
 /// <param name="LengthM">Size along <paramref name="AxisM"/>, metres.</param>
 /// <param name="WidthM">Size across, in the plan, metres.</param>
 /// <param name="HeightM">Size along Z, metres.</param>
@@ -523,7 +561,7 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// <summary>
     /// A <see cref="SolidForm.Column"/> or <see cref="SolidForm.Cylinder"/> whose section across its axis is this polygon instead of
     /// its box or ellipse: points (across, up), metres from <see cref="CenterM"/>, across along the plan perpendicular to
-    /// <see cref="AxisM"/> (to port of it) and up along Z, counter-clockwise, star-shaped about the axis. A bay with doors in the
+    /// <see cref="AxisM"/> (to port of it) and up (along Z for an axis in the plan), counter-clockwise, star-shaped about the axis. A bay with doors in the
     /// hull (a shuttlebay, a cargo hold) is a lozenge seen from the front so its doors slope with the hull, and each door the
     /// band of that lozenge's side. A view hint: <see cref="VolumeM3"/> and the box are the zone's, and an engine that does not
     /// read it sees the box. Null for the rest. Init-only.

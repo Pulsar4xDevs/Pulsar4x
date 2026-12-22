@@ -21,8 +21,9 @@ Paths are relative to `Pulsar4X/`.
    module strips a wreck in this order: intact parts (50 % health or more) come out as components; then damaged (under 50 %) and
    destroyed parts come out as 15 % of their raw materials; then the hull's materials. A hull that is 60 % or more intact can be
    claimed with a prize crew. Only a shipyard refit repairs it.
-6. **Reverse engineering.** A foreign part is either installed in a refit, or researched. Researching destroys the part and gives a
-   quarter of its tech's cost, once per foreign design. It never completes a tech. Thrumbrood organs give materials only.
+6. **Reverse engineering.** A foreign part is either installed in a refit, or researched. Researching destroys the part and lets the
+   faction build that one design (ADA-350, 2026-12-22; it used to give a quarter of its tech's cost). No tech gains anything. Once per
+   foreign design. Thrumbrood organs give materials only.
 7. **Decay.** No wreck decays while its system has 40 or fewer. Above 40, the excess decays (lightest first, then oldest, then lowest
    id) until 40 are left.
 
@@ -86,9 +87,10 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
   reference; the design is not added to the claimer's lists. It keeps only the surviving parts, at their health, plus its plates,
   cargo and the prize crew. Crew found aboard become prisoners. `LocalConstructionProcessor.TryApplyRefit` now restores all armour
   plates, so a refit is the repair, and it can mount a foreign part from the warehouse.
-- **Reverse engineering** (`ReverseEngineering.Study`). A foreign part in a hold or warehouse is destroyed, and gives 25 % of the
-  cost of the tech that unlocks its template. This happens once per foreign design (`SalvageFactionDB.StudiedDesigns`), and never
-  past cost − 1. An own part, an organ (`ComponentType` "Thrumbrood Organ"), a design already studied, or a tech already known is
+- **Reverse engineering** (`ReverseEngineering.Study`). A foreign part in a hold or warehouse is destroyed, and the faction can build
+  that design from then on (`ReverseEngineering.Learn`: its component designs, industry designs and cargo list); other designs on
+  the same template and every tech stay as they were (ADA-350). This happens once per foreign design
+  (`SalvageFactionDB.StudiedDesigns`). An own part, an organ (`ComponentType` "Thrumbrood Organ") or a design already studied is
   refused, with the reason.
 - **Decay** (`WreckProcessor`, daily). It cools every wreck. Above 40 wrecks in a system, the excess (lightest, then oldest, then
   lowest id) each lose 5 % of their first mass a day: scrap first, then parts (lightest first), then hull, then cargo. A wreck is
@@ -102,6 +104,23 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
     parts lists them with a Study button. A refused order shows the reason (`SalvageDisplay`, `SalvageUi`).
 - **Events.** `ShipWrecked`, `WreckBrokenUp`, and `SalvageReport` were added.
 
+## Planetary artefacts (ADA-354, built 2026-12-22)
+
+- `Artefacts` (GameEngine/Salvage/Artefacts.cs). The first finished crust survey of a planet or moon (not a giant, an asteroid or a
+  comet) rolls its precursor ruins once (`ArtefactDB` on the body), with a 5 % chance (`Artefacts.Chance`). Every faction whose
+  crust survey of it finishes then finds them (an event). Ruins hold 2 to 5 parts, each a "Precursor" design made on the Game Master
+  faction from a ship-part template at its default sizes, so they are foreign to every player.
+- A ship of the finding faction with a working salvage module, in orbit round the body, digs them out (`SalvageAction.RecoverArtefact`,
+  the Dig out button on the ship's salvage panel). The daily salvage pass moves whole parts into its hold at the modules' rate.
+  Studying a dug-out part unlocks that one design (ADA-350).
+- Campaign slice 1 (2026-12-22). A find is also reported on officer comms, once per body (`ruins:<id>`, Discovery). The surveying ship's
+  captain reports it (a fleet's flagship), or, for a colony's survey station, that colony's administrator. Nothing is rolled or marked
+  before a crust survey, in Sol or in generated systems, since the roll happens at the survey. In the Early Tech Sol start, crust surveys
+  of all 28 planets, moons and dwarf planets found ruins on 2 of them (`ArtefactTests`). The doom asteroid's guidance core uses the same
+  dig site and salvage order. It is dug from alongside the rock, within salvage range, and the ship's panel offers it there
+  (doom-asteroid-comms.md, Guidance core salvage).
+- Not built: ruins on the body's own card, ruins that need a colony or a ground team to dig, anything but parts in them.
+
 ## Defaults taken (not in Jon's spec)
 
 - Prize crew: a quarter of the design's crew, at least 1. Claiming is instant.
@@ -113,8 +132,6 @@ All game code is in `GameEngine/Salvage/`. The numbers are in `WreckRules.cs`.
 - Life support = any working power supply part. A wreck with crew aboard is "active".
 - Crew in destroyed quarters die in proportion to the berths lost. The captain is not counted.
 - Rescued crew above the free bunks, and prisoners, are counted on `SalvageFactionDB` only. Nothing uses them yet.
-- A part's tech for reverse engineering is the first (by id) whose next unresearched level unlocks the part's template. A part
-  whose template no tech unlocks gives nothing.
 - A crate's lifetime counts from when it was thrown clear, not from its last touch.
 
 ## Caveats

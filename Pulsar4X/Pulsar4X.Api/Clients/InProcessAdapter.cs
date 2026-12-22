@@ -95,11 +95,25 @@ public sealed class InProcessAdapter : IGameClient
         return _server.GetPriceIntel(Session, colonyId);
     }
 
+    public ProfitHintsView GetProfitHints(int colonyId)
+    {
+        if (!IsConnected)
+            return ProfitHintsView.Locked(colonyId, "not connected");
+        return _server.GetProfitHints(Session, colonyId);
+    }
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
     {
         if (!IsConnected)
             return TransferWindowTable.None(systemId ?? "", originBodyId ?? -1, "not connected");
         return _server.PreviewTransferWindows(Session, systemId, originBodyId);
+    }
+
+    public DeltaVMapView PreviewDeltaVMap(string systemId)
+    {
+        if (!IsConnected)
+            return DeltaVMapView.None(systemId ?? "", "not connected");
+        return _server.PreviewDeltaVMap(Session, systemId);
     }
 
     public ShipMapModel? GetShipModel(int shipId)

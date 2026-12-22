@@ -103,8 +103,8 @@ namespace Pulsar4X.Client
 
         /// <summary>The full tilt, degrees from straight down.</summary>
         public const double MaxTiltDegrees = 55;
-        /// <summary>The most the player can tilt the view by dragging, degrees from straight down.</summary>
-        public const double MaxUserTiltDegrees = 85;
+        /// <summary>The most the player can tilt the view by dragging, degrees from straight down (90° is flat/edge-on; up to 120° looks upward from below the orbital plane).</summary>
+        public const double MaxUserTiltDegrees = 120;
         /// <summary>How long the tilt takes to come in or go away when the pinned object turns 3D or stops being 3D (a pin
         /// switch, or a zoom across its render distance), seconds.</summary>
         public const double TiltEaseSeconds = 0.5;
@@ -204,6 +204,68 @@ namespace Pulsar4X.Client
             return -ry * Math.Sin(tilt);
         }
 
+        // ----- the eye: where a camera would stand for this view, so a sphere behind it is not drawn over the focus -----
+
+        /// <summary>The vertical field of view the eye is placed for, degrees: the eye stands where a 60° view would show the
+        /// window's height in metres.</summary>
+        public const double EyeFovDegrees = 60;
+        /// <summary>How far in front of the eye the near plane is, as a part of the eye distance.</summary>
+        public const double NearPlaneFraction = 0.05;
+
+        /// <summary>
+        /// How far the eye stands from the camera's point toward the viewer, metres: the window's height in metres
+        /// (<paramref name="viewHeightPx"/> / <paramref name="zoomLevel"/> AU) over 2·tan(<see cref="EyeFovDegrees"/>/2), about
+        /// 0.87 of it. Zoomed in, the eye comes close; zoomed out, it goes far.
+        /// </summary>
+        public static double EyeDistance_m(double zoomLevel, double viewHeightPx)
+            => Distance.AuToMt(viewHeightPx / zoomLevel) / (2 * Math.Tan(EyeFovDegrees * Math.PI / 360));
+
+        /// <summary>The eye distance for this camera's zoom and window, metres (<see cref="EyeDistance_m(double, double)"/>).</summary>
+        public double EyeDistance_m() => EyeDistance_m(ZoomLevel, ViewPortSize.Y);
+
+        /// <summary>
+        /// Whether a sphere is hidden from the camera's point by the near plane, so it must not be drawn over it.
+        /// (<paramref name="dx"/>, <paramref name="dy"/>) is its centre in the map plane from the camera's point, metres. In the
+        /// view frame its centre is at X = x turned by <paramref name="azimuth"/>, Y = (y turned)·cos(tilt) and depth
+        /// Z = -(y turned)·sin(tilt) toward the viewer (<see cref="ViewDepth"/>); the eye is at depth <paramref name="eye_m"/>
+        /// and the near plane at P = eye·(1 - <see cref="NearPlaneFraction"/>). Seen along the view, a sphere shows only the side
+        /// facing the viewer, all at depth Z or more, so it is behind the camera when
+        /// <list type="bullet">
+        /// <item>its centre is at or past the near plane (Z ≥ P): all of its facing side is behind the eye; or</item>
+        /// <item>it covers the camera's point on screen and the side facing the viewer there, depth Z + √(R² - X² - Y²), is at or
+        /// past the near plane: the camera stands between the point and the sphere (or inside the sphere).</item>
+        /// </list>
+        /// Never when not tilted (the map seen from straight down keeps every sphere), nor when the camera's point is inside the
+        /// sphere (the camera is on that body).
+        /// </summary>
+        public static bool SphereBehindEye(double dx, double dy, double radius_m, double tilt, double azimuth, double eye_m)
+        {
+            if (tilt == 0)
+                return false;
+            double ca = Math.Cos(azimuth), sa = Math.Sin(azimuth);
+            double x = dx * ca - dy * sa, ry = dx * sa + dy * ca;
+            double y = ry * Math.Cos(tilt), z = -ry * Math.Sin(tilt);
+            double r2 = radius_m * radius_m;
+            if (x * x + y * y + z * z <= r2)
+                return false;
+            double near = eye_m * (1 - NearPlaneFraction);
+            if (z >= near)
+                return true;
+            double across2 = x * x + y * y;
+            return across2 < r2 && z + Math.Sqrt(r2 - across2) >= near;
+        }
+
+        /// <summary>Whether a sphere at <paramref name="centreM"/> of radius <paramref name="radius_m"/> is behind this camera
+        /// (<see cref="SphereBehindEye"/> at this tilt, turn and <see cref="EyeDistance_m()"/>).</summary>
+        public bool IsBehindCamera(Orbital.Vector3 centreM, double radius_m)
+        {
+            // An orthographic view has no eye to be behind.
+            if (PerspectiveBlend == 0)
+                return false;
+            var cam = CameraWorldPosition;
+            return SphereBehindEye(centreM.X - cam.X, centreM.Y - cam.Y, radius_m, TiltRad, Azimuth, EyeDistance_m());
+        }
+
         /// <summary>A map-plane direction turned by the view's <see cref="Azimuth"/> (as everything on the map is drawn).</summary>
         public (double x, double y) TurnByAzimuth((double x, double y) d)
         {
@@ -236,11 +298,129 @@ namespace Pulsar4X.Client
             return (dx * ca - dy * sa, -(dx * sa + dy * ca) * TiltScaleY);
         }
 
-        /// <summary>The inverse of <see cref="PlaneToScreen"/>: a screen offset back to a map-plane offset.</summary>
+        /// <summary>
+        /// Colony ground patch 1223: true while the camera is pinned to a colony on a body's surface (set each frame by the map,
+        /// <see cref="Rendering.ColonyPin"/>). The view is then orthographic (<see cref="PerspectiveBlend"/> 0) at any tilt, and nothing is
+        /// behind the eye (<see cref="IsBehindCamera"/>).
+        /// </summary>
+        public bool PinnedOnSurface { get; set; }
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: true while the camera rides a colony Spaceport's ferry
+        /// (<see cref="Rendering.TrafficFollowController.RidesFerry"/>; set each frame by the map). The view is then orthographic as
+        /// for <see cref="PinnedOnSurface"/>: the ferry flies hundreds of kilometres between a pad drawn on its planet's sphere and a
+        /// ship drawn at its own place, and only an orthographic view puts the two, and the ferry between them, where each is.
+        /// </summary>
+        public bool FerryRide { get; set; }
+
+        /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D);
+        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or riding a ferry (<see cref="FerryRide"/>).</summary>
+        public double PerspectiveBlend => PinnedOnSurface || FerryRide ? 0 : ViewBlend;
+
+        /// <summary>Minimum |cos(tilt)| used when converting a pan drag to map-plane motion so edge-on (90°) never divides by zero.</summary>
+        const double MinPanScaleY = 0.08715574274765817; // cos(85°)
+
+        /// <summary>
+        /// Perspective scale factor at <paramref name="worldM"/>: 1.0 on the focus plane and whenever untilted,
+        /// shrinking as <c>eye / (eye - p * zView)</c> for distant points and clamped at the near plane so points
+        /// behind the eye never invert.
+        /// </summary>
+        public double PerspectiveScale(Orbital.Vector2 worldM)
+        {
+            double t = TiltRad, p = PerspectiveBlend;
+            if (t == 0 || p == 0)
+                return 1.0;
+            var cam = CameraWorldPosition;
+            double dx = worldM.X - cam.X, dy = worldM.Y - cam.Y;
+            double a = Azimuth;
+            double ry = a == 0 ? dy : dx * Math.Sin(a) + dy * Math.Cos(a);
+            double zView = -ry * Math.Sin(t);
+            double eye = EyeDistance_m();
+            if (!(eye > 0) || !double.IsFinite(eye))
+                return 1.0;
+            double denom = Math.Max(eye - p * zView, eye * NearPlaneFraction);
+            return eye / denom;
+        }
+
+        /// <inheritdoc cref="PerspectiveScale(Orbital.Vector2)"/>
+        public double PerspectiveScale(Orbital.Vector3 worldM) => PerspectiveScale((Vector2)worldM);
+
+        /// <summary>True when a point on the map plane lies at or behind the camera's near plane (only when tilted).</summary>
+        public bool IsPointBehindCamera(Orbital.Vector2 worldM)
+        {
+            double t = TiltRad, p = PerspectiveBlend;
+            if (t == 0 || p == 0)
+                return false;
+            var cam = CameraWorldPosition;
+            double dx = worldM.X - cam.X, dy = worldM.Y - cam.Y;
+            double a = Azimuth;
+            double ry = a == 0 ? dy : dx * Math.Sin(a) + dy * Math.Cos(a);
+            double zView = -ry * Math.Sin(t);
+            double eye = EyeDistance_m();
+            if (!(eye > 0) || !double.IsFinite(eye))
+                return false;
+            return p * zView >= eye * (1 - NearPlaneFraction);
+        }
+
+        /// <inheritdoc cref="IsPointBehindCamera(Orbital.Vector2)"/>
+        public bool IsPointBehindCamera(Orbital.Vector3 worldM) => IsPointBehindCamera((Vector2)worldM);
+
+        /// <summary>
+        /// Projects a world-space segment (<paramref name="aM"/> to <paramref name="bM"/>, metres on z = 0) to screen coordinates,
+        /// clipping cleanly against the near plane when tilted. Returns false when the entire segment is behind the near plane.
+        /// </summary>
+        public bool TryProjectSegment_m(Orbital.Vector2 aM, Orbital.Vector2 bM, out Orbital.Vector2 screenA, out Orbital.Vector2 screenB)
+        {
+            double t = TiltRad, p = PerspectiveBlend;
+            if (t == 0 || p == 0)
+            {
+                screenA = ViewCoordinateV2_m(aM);
+                screenB = ViewCoordinateV2_m(bM);
+                return true;
+            }
+            var cam = CameraWorldPosition;
+            double a = Azimuth, sa = Math.Sin(a), ca = Math.Cos(a), sinT = Math.Sin(t);
+            double eye = EyeDistance_m();
+            if (!(eye > 0) || !double.IsFinite(eye))
+            {
+                screenA = ViewCoordinateV2_m(aM);
+                screenB = ViewCoordinateV2_m(bM);
+                return true;
+            }
+            double near = eye * (1 - NearPlaneFraction);
+            double zA = -((aM.X - cam.X) * sa + (aM.Y - cam.Y) * ca) * sinT;
+            double zB = -((bM.X - cam.X) * sa + (bM.Y - cam.Y) * ca) * sinT;
+            double dA = near - p * zA;
+            double dB = near - p * zB;
+            if (dA <= 0 && dB <= 0)
+            {
+                screenA = default;
+                screenB = default;
+                return false;
+            }
+            if (dA < 0)
+            {
+                double u = -dA / (dB - dA);
+                aM = new Orbital.Vector2(aM.X + u * (bM.X - aM.X), aM.Y + u * (bM.Y - aM.Y));
+            }
+            else if (dB < 0)
+            {
+                double u = dA / (dA - dB);
+                bM = new Orbital.Vector2(aM.X + u * (bM.X - aM.X), aM.Y + u * (bM.Y - aM.Y));
+            }
+            screenA = ViewCoordinateV2_m(aM);
+            screenB = ViewCoordinateV2_m(bM);
+            return true;
+        }
+
+        /// <summary>The inverse of <see cref="PlaneToScreen"/>: a screen offset back to a map-plane offset (guarded near 90° tilt).</summary>
         public (double x, double y) ScreenToPlane(double sx, double sy)
         {
             double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
-            double rx = sx, ry = -sy / TiltScaleY;
+            double scaleY = TiltScaleY;
+            if (Math.Abs(scaleY) < MinPanScaleY)
+                scaleY = scaleY < 0 ? -MinPanScaleY : MinPanScaleY;
+            double rx = sx, ry = -sy / scaleY;
             return (rx * ca + ry * sa, -rx * sa + ry * ca);
         }
 
@@ -304,10 +484,20 @@ namespace Pulsar4X.Client
         {
             IsPinnedToEntity = false;
             PinnedEntityGuid = -1;
+            PinnedOnSurface = false;
         }
 
         /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>
         internal void SetPinnedForTest(bool pinned) => IsPinnedToEntity = pinned;
+
+        /// <summary>Pins to <paramref name="position"/> as <see cref="PinToEntity"/> does to a snapshot's: tests without a galaxy.</summary>
+        internal void PinToPositionForTest(int entityId, IPosition position)
+        {
+            _entityPosDB = position;
+            _camWorldPos_m = new Orbital.Vector3();
+            IsPinnedToEntity = true;
+            PinnedEntityGuid = entityId;
+        }
 
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
@@ -323,6 +513,17 @@ namespace Pulsar4X.Client
         public void CenterOnPosition(double xMetres, double yMetres, double zMetres)
         {
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
+        }
+
+        /// <summary>Counts the player's pans (<see cref="WorldOffset_m"/>, a drag of the map); the traffic follow lets go when it
+        /// changes (<see cref="Rendering.TrafficFollowController"/>).</summary>
+        internal int ManualPans { get; private set; }
+
+        /// <summary>Puts the camera's point on <paramref name="worldM"/> (metres) keeping its pin: the point is held from the
+        /// pinned entity as before. Not a pan (no <see cref="PanOccured"/>); the traffic follow moves the camera with it.</summary>
+        internal void PlaceAt(Orbital.Vector3 worldM)
+        {
+            _camWorldPos_m = IsPinnedToEntity && _entityPosDB != null ? worldM - _entityPosDB.AbsolutePosition : worldM;
         }
 
         /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
@@ -366,13 +567,28 @@ namespace Pulsar4X.Client
 
         public Orbital.Vector2 ViewCoordinateV2_m(Orbital.Vector2 worldCoord_m)
         {
-            //we're converting to AU here because zoom works best at AU...
             var cam = CameraWorldPosition;
-            var (sx, sy) = PlaneToScreen(Distance.MToAU(worldCoord_m.X - cam.X) * ZoomLevel, Distance.MToAU(worldCoord_m.Y - cam.Y) * ZoomLevel);
             var c = ViewPortCenter;
-            Orbital.Vector2 viewCoord = new Orbital.Vector2(sx + c.X, sy + c.Y);
+            double t = TiltRad, p = PerspectiveBlend;
+            if (t == 0 || p == 0)
+            {
+                var (sx, sy) = PlaneToScreen(Distance.MToAU(worldCoord_m.X - cam.X) * ZoomLevel, Distance.MToAU(worldCoord_m.Y - cam.Y) * ZoomLevel);
+                return new Orbital.Vector2(sx + c.X, sy + c.Y);
+            }
 
-            return viewCoord;
+            double dx = worldCoord_m.X - cam.X, dy = worldCoord_m.Y - cam.Y;
+            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
+            double rx = dx * ca - dy * sa;
+            double ry = dx * sa + dy * ca;
+            double zView = -ry * Math.Sin(t);
+            double eye = EyeDistance_m();
+            double scale = (eye > 0 && double.IsFinite(eye))
+                ? eye / Math.Max(eye - p * zView, eye * NearPlaneFraction)
+                : 1.0;
+            double ppm = ZoomLevel / UniversalConstants.Units.MetersPerAu;
+            double px = rx * ppm * scale;
+            double py = -ry * Math.Cos(t) * ppm * scale;
+            return new Orbital.Vector2(px + c.X, py + c.Y);
         }
 
         public Orbital.Vector2 ViewCoordinateV2_m(Orbital.Vector3 worldCoord_m)
@@ -447,8 +663,35 @@ namespace Pulsar4X.Client
         {
             var c = ViewPortCenter;
             var cam = CameraWorldPosition;
-            var (dx, dy) = ScreenToPlane(viewCoordinateX - c.X, viewCoordinateY - c.Y);
-            return new Orbital.Vector3(Distance.AuToMt(dx / ZoomLevel) + cam.X, Distance.AuToMt(dy / ZoomLevel) + cam.Y, 0);
+            double t = TiltRad, p = PerspectiveBlend;
+            if (t == 0 || p == 0)
+            {
+                var (dx, dy) = ScreenToPlane(viewCoordinateX - c.X, viewCoordinateY - c.Y);
+                return new Orbital.Vector3(Distance.AuToMt(dx / ZoomLevel) + cam.X, Distance.AuToMt(dy / ZoomLevel) + cam.Y, 0);
+            }
+
+            double ppm = ZoomLevel / UniversalConstants.Units.MetersPerAu;
+            double ux = (viewCoordinateX - c.X) / ppm;
+            double uy = (viewCoordinateY - c.Y) / ppm;
+            double cosT = Math.Cos(t), sinT = Math.Sin(t);
+            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
+            double eye = EyeDistance_m();
+
+            // Edge-on (tilt ≈ 90°) or invalid eye: project horizontally onto the focus line so picking/zooming stays finite.
+            const double minCos = 1e-4;
+            if (Math.Abs(cosT) < minCos || !(eye > 0) || !double.IsFinite(eye))
+                return new Orbital.Vector3(ux * ca + cam.X, -ux * sa + cam.Y, 0);
+
+            double denom = cosT * eye + p * uy * sinT;
+            // Ray points away from z = 0 (above the horizon for tilt < 90°, below for tilt > 90°) or grazes it too closely.
+            if (cosT * denom <= 1e-12 * eye * eye * Math.Abs(cosT))
+                return new Orbital.Vector3(ux * ca + cam.X, -ux * sa + cam.Y, 0);
+
+            double ry = -(uy * eye) / denom;
+            double rx = ux * (cosT * eye) / denom;
+            double wx = rx * ca + ry * sa;
+            double wy = -rx * sa + ry * ca;
+            return new Orbital.Vector3(wx + cam.X, wy + cam.Y, 0);
         }
 
         /// <summary>
@@ -470,6 +713,15 @@ namespace Pulsar4X.Client
         public float ViewDistance(double dist_AU)
         {
             return (float)(dist_AU * ZoomLevel);
+        }
+
+        /// <summary>
+        /// Returns the apparent size in pixels of a world distance <paramref name="dist_AU"/> located at <paramref name="worldM"/>,
+        /// applying tilted perspective foreshortening (<see cref="PerspectiveScale(Orbital.Vector3)"/>).
+        /// </summary>
+        public float ViewDistanceAt(double dist_AU, Orbital.Vector3 worldM)
+        {
+            return (float)(dist_AU * ZoomLevel * PerspectiveScale(worldM));
         }
 
         /// <summary>
@@ -512,6 +764,7 @@ namespace Pulsar4X.Client
         /// </summary>
         public void WorldOffset_m(double xOffset, double yOffset)
         {
+            ManualPans++;
             var (dx, dy) = ScreenToPlane(xOffset, yOffset);
             _camWorldPos_m.X += dx * UniversalConstants.Units.MetersPerAu / ZoomLevel;
             _camWorldPos_m.Y += dy * UniversalConstants.Units.MetersPerAu / ZoomLevel;

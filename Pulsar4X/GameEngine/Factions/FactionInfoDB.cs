@@ -130,6 +130,13 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public bool NpcEconomy { get; internal set; }
 
+        /// <summary>
+        /// With <see cref="NpcEconomy"/>: tax per resident per month, in place of the game's <c>BlocTaxPerPersonPerMonth</c>
+        /// (<see cref="FactionSpending.TaxPerPersonPerMonth"/>). Null: the game's. Set from the colony data (Luna Concord's levy).
+        /// </summary>
+        [JsonProperty]
+        public decimal? TaxPerPersonPerMonth { get; internal set; }
+
         /// <summary>Multi-faction phase 9: the sponsor bloc of a runtime NPC company; 0 if this faction was not chartered at runtime.</summary>
         [JsonProperty]
         public int SponsorFactionId { get; internal set; }
@@ -161,6 +168,12 @@ namespace Pulsar4X.Factions
         /// Ids never clash with a <see cref="Pulsar4X.Ships.Layout.LayoutStylePresets"/> preset or the default style.
         /// </summary>
         public List<Pulsar4X.Ships.Layout.LayoutStyle> LayoutStyles { get; internal set; } = new ();
+
+        /// <summary>
+        /// The faction's auto-naming rules for component and ship designs, set from the designers' name rule popups
+        /// (<see cref="Pulsar4X.Api.SaveNamingRuleCommand"/>).
+        /// </summary>
+        public Pulsar4X.Naming.NamingRules NamingRules { get; internal set; } = new ();
 
         /// <summary>
         /// This includes non researched and not constructible designs.
@@ -248,6 +261,7 @@ namespace Pulsar4X.Factions
             AccruedResearch = factionDB.AccruedResearch;
             AccruedLabDays = factionDB.AccruedLabDays;
             NpcEconomy = factionDB.NpcEconomy;
+            TaxPerPersonPerMonth = factionDB.TaxPerPersonPerMonth;
             SponsorFactionId = factionDB.SponsorFactionId;
             SpawnedGood = factionDB.SpawnedGood;
             AccruedStaffWages = factionDB.AccruedStaffWages;
@@ -257,6 +271,7 @@ namespace Pulsar4X.Factions
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
+            NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);

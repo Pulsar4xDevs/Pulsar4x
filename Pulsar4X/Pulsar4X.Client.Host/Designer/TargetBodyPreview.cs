@@ -45,10 +45,10 @@ namespace Pulsar4X.Client
         /// <summary>Attributes whose statistics depend on the world the part is used at.</summary>
         static readonly Type[] BodyDependent =
         {
-            typeof(EnergySolarGenerationAtb), typeof(CargoTransferAtb), typeof(DropPodAtb),
+            typeof(EnergySolarGenerationAtb), typeof(CargoTransferAtb), typeof(DropPodAtb), typeof(Pulsar4X.Sensors.SensorReceiverAtb),
         };
 
-        /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer or drop pods.</summary>
+        /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer, drop pods or a sensor (its star).</summary>
         public static bool IsBodyDependent(ComponentDesigner designer)
             => designer.ComponentDesignProperties.Values.Any(p => p.IsEnabled && p.AttributeType != null && BodyDependent.Contains(p.AttributeType));
 
@@ -173,7 +173,8 @@ namespace Pulsar4X.Client
             return (pos.AbsolutePosition - starPos.AbsolutePosition).Length();
         }
 
-        /// <summary>The share of the sunlight above the air a solar farm on the ground gets, day average: day fraction x atmosphere factor.</summary>
+        /// <summary>The share of the sunlight above the air a solar farm on the ground gets, day average: the sun up about half
+        /// the day (a colony works out its own day and night) x atmosphere factor.</summary>
         public static double SurfaceFactor(Entity body)
             => ColonyPowerProcessor.SolarDayFraction * ColonyPowerProcessor.SolarAtmosphereFactor(body);
 
@@ -189,7 +190,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Solar output of <paramref name="components"/> at the body: in orbit there (its distance from its own star, the star's
-        /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: half a day of sun and
+        /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: full output by day, none at night, about half a day of sun, and
         /// the atmosphere factor 1 / (1 + 1.5 x pressure in atm)).
         /// </summary>
         public static List<PreviewRow> SolarRows(Entity body, int factionId, IEnumerable<(ComponentDesign design, int count)> components, bool surface)
@@ -221,7 +222,7 @@ namespace Pulsar4X.Client
                 double.IsFinite(ground) ? Stringify.Power(ground) : "unknown",
                 "Day-average output of one panel on the ground at " + name + ", as a colony works it out:\n"
                 + "in space " + (double.IsFinite(space) ? Stringify.Power(space) : "?")
-                + " x " + ColonyPowerProcessor.SolarDayFraction.ToString("0.0", Inv) + " (half a day of sun)"
+                + " x " + ColonyPowerProcessor.SolarDayFraction.ToString("0.0", Inv) + " (sun up about half a day: full output by day, none at night)"
                 + " x " + atmosphere.ToString("0.00", Inv) + " (atmosphere: 1 / (1 + 1.5 x " + PressureAtm(body).ToString("0.00", Inv) + " atm))"
                 + " = x" + factor.ToString("0.00", Inv) + "."));
             return rows;
@@ -322,32 +323,47 @@ namespace Pulsar4X.Client
             return rows;
         }
 
-        /// <summary>Whether a part that only works within a gravity or pressure range (infrastructure) works on the body.</summary>
-        public static List<PreviewRow> ToleranceRows(Entity body, int factionId, GravityToleranceAtb? gravity, PressureToleranceAtb? pressure)
+        /// <summary>Whether a part that only works within a gravity, pressure or temperature range (infrastructure) works on the body.</summary>
+        public static List<PreviewRow> ToleranceRows(Entity body, int factionId, GravityToleranceAtb? gravity, PressureToleranceAtb? pressure,
+            TemperatureToleranceAtb? temperature)
         {
             var rows = new List<PreviewRow>();
-            if (gravity == null && pressure == null)
+            if (gravity == null && pressure == null && temperature == null)
                 return rows;
             string name = body.GetName(factionId);
             double g = body.TryGetDataBlob<SystemBodyInfoDB>(out var info) ? info.Gravity : 0;
             double p = body.TryGetDataBlob<AtmosphereDB>(out var air) ? air.Pressure : 0;
+            double t = TemperatureToleranceAtb.BodyTemperature(body);
             bool gravityOk = gravity?.SupportsBodyGravity(g) ?? true;
             bool pressureOk = pressure?.SupportsBodyPressure(p) ?? true;
+            bool temperatureOk = temperature?.SupportsBodyTemperature(t) ?? true;
             var parts = new List<string>();
             if (gravity != null)
                 parts.Add("gravity " + g.ToString("0.00", Inv) + " m/s² (works " + gravity.MinGravity.ToString("0.##", Inv) + " to " + gravity.MaxGravity.ToString("0.##", Inv) + ")");
             if (pressure != null)
                 parts.Add("pressure " + p.ToString("0.00", Inv) + " atm (works " + pressure.MinPressure.ToString("0.##", Inv) + " to " + pressure.MaxPressure.ToString("0.##", Inv) + ")");
-            bool ok = gravityOk && pressureOk;
-            rows.Add(new PreviewRow("Works here", ok ? "yes" : "no, " + (gravityOk ? "pressure" : "gravity") + " out of range",
+            if (temperature != null)
+                parts.Add("temperature " + t.ToString("0", Inv) + " °C (works " + temperature.MinTemperature.ToString("0", Inv) + " to " + temperature.MaxTemperature.ToString("0", Inv) + ")");
+            var outOfRange = new List<string>();
+            if (!gravityOk)
+                outOfRange.Add("gravity");
+            if (!pressureOk)
+                outOfRange.Add("pressure");
+            if (!temperatureOk)
+                outOfRange.Add("temperature");
+            bool ok = outOfRange.Count == 0;
+            rows.Add(new PreviewRow("Works here", ok ? "yes" : "no, " + string.Join(", ", outOfRange) + " out of range",
                 "On " + name + ": " + string.Join(";\n", parts) + ".\nOutside its range the part supports no one there.", Verdict(ok)));
             return rows;
         }
 
         /// <summary>All the preview rows for the part being designed, at <paramref name="body"/>.</summary>
-        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId)
+        /// <param name="sensorStar">For a sensor: a preset star to light the reference targets instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>
+        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId, PreviewStar? sensorStar = null)
         {
             var rows = new List<PreviewRow>();
+            if (Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } receiver)
+                rows.AddRange(SensorDesignPreview.Rows(body, factionId, receiver, sensorStar));
             bool onGround = designer.GetActiveMountTypes().Contains(ComponentMountType.PlanetInstallation);
             if (Live<EnergySolarGenerationAtb>(designer) is { } panel)
             {
@@ -361,7 +377,8 @@ namespace Pulsar4X.Client
                 rows.AddRange(DropPodRows(body, factionId, pod, designer.MassValue));
             var gravity = Live<GravityToleranceAtb>(designer);
             var pressure = Live<PressureToleranceAtb>(designer);
-            rows.AddRange(ToleranceRows(body, factionId, gravity, pressure));
+            var temperature = Live<TemperatureToleranceAtb>(designer);
+            rows.AddRange(ToleranceRows(body, factionId, gravity, pressure, temperature));
             return rows;
         }
     }

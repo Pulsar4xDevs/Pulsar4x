@@ -24,6 +24,8 @@ public class FactionBlueprint : Blueprint
     public List<string>? ComponentDesigns { get; set; }
     public List<string>? ShipDesigns { get; set; }
     public List<FleetBlueprint>? Fleets { get; set; }
+    /// <summary>The faction brain's goal profile (<see cref="Pulsar4X.Factions.Ai.FactionAiProfileKind"/> name), or null for none.</summary>
+    public string? AiProfile { get; set; }
 
     public struct FleetBlueprint
     {

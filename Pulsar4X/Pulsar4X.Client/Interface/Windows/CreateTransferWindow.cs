@@ -26,6 +26,10 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
     // Cargo drop pods 1219: the "Pack in drop pods" box, for goods loaded from a colony onto a ship.
     private bool _packInDropPods;
 
+    // Move goods cargo picker 1220: each side's search, category and in-stock filter over its store lists.
+    private readonly CargoPickFilter _leftFilter = new();
+    private readonly CargoPickFilter _rightFilter = new();
+
     /// <summary>The drop pods' colour: a warm orange, the colour of their reentry trail.</summary>
     internal static readonly Vector4 DropPodColour = new(1.0f, 0.62f, 0.25f, 1f);
 
@@ -115,14 +119,14 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                     if (_lastAccepted != null && _lastRejection == null)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-                        ImGui.TextWrapped(_lastAccepted);
+                        PlainText.Wrapped(_lastAccepted);
                         ImGui.PopStyleColor();
                     }
 
                     if (_lastRejection != null)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
-                        ImGui.TextWrapped(_lastRejection);
+                        PlainText.Wrapped(_lastRejection);
                         ImGui.PopStyleColor();
                     }
 
@@ -252,20 +256,20 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
         if (lines.Count > 0)
         {
-            ImGui.TextWrapped($"Drop pods: {string.Join(", ", lines)} can be dropped onto {colony} "
+            PlainText.Wrapped($"Drop pods: {string.Join(", ", lines)} can be dropped onto {colony} "
                 + $"(one way down, {pods} drop {(pods == 1 ? "pod" : "pods")}). No Spaceport needed; "
                 + "they cannot be lifted off again without a Spaceport.");
             if (SelectedPeople(from, selected))
-                ImGui.TextWrapped($"Colonists land as far as {colony} has room for them (its infrastructure's support); the rest stay aboard.");
+                PlainText.Wrapped($"Colonists land as far as {colony} has room for them (its infrastructure's support); the rest stay aboard.");
             if (SelectedPacked(from, selected))
-                ImGui.TextWrapped($"Packed cargo unpacks into {colony}'s stores where it lands (over capacity if need be); the pod shells are left on the ground.");
+                PlainText.Wrapped($"Packed cargo unpacks into {colony}'s stores where it lands (over capacity if need be); the pod shells are left on the ground.");
         }
         else
         {
             var carried = ItemsById(from!).Values.Where(i => i.DropPods > 0 && i.Units > 0).GroupBy(i => i.Name)
                 .Select(g => $"{Stringify.Quantity(g.Sum(i => i.Units))} {g.Key}").ToList();
             if (carried.Count > 0)
-                ImGui.TextWrapped($"Drop pods: {GetName(from)} can drop prefab facilities, colonists and packed cargo onto {colony} from this orbit, "
+                PlainText.Wrapped($"Drop pods: {GetName(from)} can drop prefab facilities, colonists and packed cargo onto {colony} from this orbit, "
                     + $"one way down ({string.Join(", ", carried)}). Add them with +.");
         }
         ImGui.PopStyleColor();
@@ -273,7 +277,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         if (others && UnpackedBlocked(from, to))
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-            ImGui.TextWrapped($"Unpacked cargo cannot land on {colony}: there is no Spaceport there and no shuttles reach. "
+            PlainText.Wrapped($"Unpacked cargo cannot land on {colony}: there is no Spaceport there and no shuttles reach. "
                 + "Drop a Prefab Spaceport first, or load cargo packed in drop pods (tick \"Pack in drop pods\" when loading).");
             ImGui.PopStyleColor();
         }
@@ -355,20 +359,18 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         ImGui.Checkbox("Pack in drop pods", ref _packInDropPods);
         TutorialHighlight.Item("transfer-pack");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Pack the goods loaded from " + GetName(from) + " into expendable drop pods.\n"
-                + $"Packed cargo can be dropped from low orbit one way down onto a colony with no Spaceport (parachutes in air,\n"
-                + "retro-rockets on low-gravity airless worlds), where it unpacks into the colony's stores.\n"
-                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent for its shell, in mass and in hold space.");
+            PlainText.Tooltip("Pack the goods loaded from " + GetName(from) + " into drop pods, to drop onto a colony with no Spaceport.\n"
+                + $"{DropPodPacking.KgPerPod:0} kg to a pod; shells add {DropPodPacking.ShellShare * 100:0}% mass, padding {DropPodPacking.PackingVoidShare * 100:0}% hold space.");
         if (!_packInDropPods)
             return;
         var (lines, goodsKg, pods, shellKg, others) = SelectedPacking(from, to, selected);
         ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
         if (lines.Count > 0)
-            ImGui.TextWrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
-                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass and hold space). "
+            PlainText.Wrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
+                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass, and more hold space for padding and shells). "
                 + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
         else
-            ImGui.TextWrapped($"Goods loaded from {GetName(from)} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
+            PlainText.Wrapped($"Goods loaded from {GetName(from)} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
                 + $"+{DropPodPacking.ShellShare * 100:0} per cent for the shells). Add goods with +.");
         if (others)
             ImGui.TextWrapped("Colonists and prefab facilities are drop pods already: they go aboard as they are.");
@@ -398,19 +400,15 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
     static void DropPodTooltip(CargoItemView item)
     {
         if (item.PeoplePerPod > 0)
-            ImGui.SetTooltip($"Drop pod: colonists come down {item.PeoplePerPod:0.#} to a drop pod, one way down onto a colony with no Spaceport:\n"
-                + "aerobraking and parachutes where there is air, retro-rockets on low-gravity airless worlds such as Luna or Ceres.\n"
-                + "They land as far as the colony has room for them, and cannot come back up without a Spaceport or shuttles that reach.");
+            PlainText.Tooltip($"Drop pod: {item.PeoplePerPod:0.#} colonists to a pod, one way down onto a colony with no Spaceport.\n"
+                + "They land as far as the colony has room, and need a Spaceport or shuttles to come back up.");
         else if (item.IsPacked)
-            ImGui.SetTooltip($"Drop pod: cargo packed in expendable drop pods, {DropPodPacking.KgPerPod:0} kg of goods to a pod ({item.PodsFor(item.Units)} "
+            PlainText.Tooltip($"Drop pod: packed cargo, {DropPodPacking.KgPerPod:0} kg to a pod ({item.PodsFor(item.Units)} "
                 + $"{(item.PodsFor(item.Units) == 1 ? "pod" : "pods")} for all {Stringify.Quantity(item.Units)}).\n"
-                + "Dropped from low orbit one way down onto a colony with no Spaceport: aerobraking and parachutes where there is air,\n"
-                + "retro-rockets on low-gravity airless worlds such as Luna or Ceres. It unpacks into the colony's stores where it lands;\n"
-                + "the pod shells are left on the ground. Unloaded at any colony it unpacks the same way.");
+                + "Dropped one way onto a colony with no Spaceport, or unloaded at any colony; it unpacks into the stores.");
         else
-            ImGui.SetTooltip($"Drop pod: one {item.Name} comes down as {item.DropPods} drop {(item.DropPods == 1 ? "pod" : "pods")}.\n"
-                + "Dropped from low orbit one way down onto a colony with no Spaceport: aerobraking and parachutes where there is air,\n"
-                + "retro-rockets on low-gravity airless worlds such as Luna or Ceres. It cannot be lifted off again without a Spaceport.");
+            PlainText.Tooltip($"Drop pod: one {item.Name} comes down as {item.DropPods} drop {(item.DropPods == 1 ? "pod" : "pods")},\n"
+                + "one way onto a colony with no Spaceport. Only a Spaceport can lift it off again.");
     }
 
     private void DisplayTransferTarget(IClientSystem? system, EntitySnapshot? entity, EntitySnapshot? other, bool isLeft)
@@ -456,22 +454,54 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         if (entity is null)
             return;
 
-        DisplayStorageList(entity, isLeft ? _leftSelected : _rightSelected);
+        DisplayStorageList(entity, isLeft ? _leftSelected : _rightSelected, isLeft ? _leftFilter : _rightFilter);
     }
 
-    private void DisplayStorageList(EntitySnapshot entity, Dictionary<int, long> selected)
+    /// <summary>Move goods cargo picker 1220: the search box, category combo and "In stock only" box over a store list.</summary>
+    private static void DisplayFilterBar(CargoPickFilter filter, CargoStorageView storage)
+    {
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##transfer-search", "Search cargo...", ref filter.Search, 64);
+        var categories = MoveGoodsCargoUi.Categories(MoveGoodsCargoUi.Rows(storage));
+        string shown = string.IsNullOrEmpty(filter.Category) ? MoveGoodsCargoUi.AllCategories : filter.Category;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.5f);
+        if(ImGui.BeginCombo("##transfer-category", shown))
+        {
+            foreach(var category in categories)
+            {
+                if(ImGui.Selectable(category, string.Equals(category, shown, System.StringComparison.OrdinalIgnoreCase)))
+                    filter.Category = category == MoveGoodsCargoUi.AllCategories ? "" : category;
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.Checkbox("In stock only", ref filter.InStockOnly);
+        ImGui.Separator();
+    }
+
+    private void DisplayStorageList(EntitySnapshot entity, Dictionary<int, long> selected, CargoPickFilter filter)
     {
         if(entity.GetView<CargoStorageView>() is not { } storage)
             return;
 
+        DisplayFilterBar(filter, storage);
+        bool any = false;
         foreach(var store in storage.Stores)
         {
+            // Move goods cargo picker 1220: only the lines the filter keeps; a store with none left is not shown.
+            // Lines already picked stay in the "Items to Transfer" list whatever the filter.
+            var items = store.Items
+                .Where(item => MoveGoodsCargoUi.Matches(MoveGoodsCargoUi.RowOf(item, store.TypeId, store.TypeName), filter))
+                .ToList();
+            if(items.Count == 0)
+                continue;
+            any = true;
             string header = store.TypeName + " Storage";
             if(ImGui.CollapsingHeader(header + "###" + store.TypeId, ImGuiTreeNodeFlags.DefaultOpen))
             {
                 var contentSize = ImGui.GetContentRegionAvail();
 
-                foreach(var item in store.Items)
+                foreach(var item in items)
                 {
                     if(ImGui.SmallButton("+###add" + item.Id))
                     {
@@ -496,18 +526,20 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                             shown = shown[..^1];
                         shown += "...";
                     }
-                    ImGui.Text(shown);
+                    ImGui.TextUnformatted(shown);
                     if(ImGui.IsItemHovered() && item.Description.Length > 0)
                         DisplayHelpers.DescriptiveTooltip(item.Name, item.ItemKind, item.Description);
                     DropPodTag(item);
                     ImGui.SameLine();
 
                     ImGui.SetCursorPosX(contentSize.X - amountSize.X);
-                    ImGui.Text(amount);
+                    ImGui.TextUnformatted(amount);
 
                 }
             }
         }
+        if(!any)
+            PlainText.Disabled(storage.Stores.Count == 0 ? "No cargo." : "Nothing matches the filter.");
     }
 
     private void DisplayTradeList(Dictionary<int, long> selected, EntitySnapshot entity)
@@ -544,12 +576,12 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             // A drop pod's name in the drop pods' orange (the count box leaves no room for the tag here).
             if (item.DropPods > 0)
             {
-                ImGui.TextColored(DropPodColour, shown);
+                PlainText.Colored(DropPodColour, shown);
                 if (ImGui.IsItemHovered())
                     DropPodTooltip(item);
             }
             else
-                ImGui.Text(shown);
+                ImGui.TextUnformatted(shown);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(96);
             ImGui.SetCursorPosX(currentX + contentSize.X - 96);

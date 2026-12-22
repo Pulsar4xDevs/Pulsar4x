@@ -28,11 +28,16 @@ namespace Pulsar4X.Colonies.Layout
         /// <summary>Kind of a facility whose Site names none and whose attributes say nothing either.</summary>
         public const string OtherKind = "other";
 
-        /// <summary>The footprint of a volume laid out by <paramref name="shape"/>; <paramref name="lookup"/> reads the design's numbers.</summary>
+        /// <summary>
+        /// The footprint of a volume laid out by <paramref name="shape"/>; <paramref name="lookup"/> reads the design's numbers, including
+        /// the aspect a slider sets (<see cref="ShapeDrives.AspectOf"/>: a fuel tank's length over diameter).
+        /// </summary>
         public static FacilityFootprint Of(double volumeM3, ComponentShapeSpec shape, Func<string, double?>? lookup)
         {
             double v = double.IsFinite(volumeM3) ? Math.Max(volumeM3, 0) : 0;
-            double aspect = shape.Envelope.Aspect > 0 && double.IsFinite(shape.Envelope.Aspect) ? shape.Envelope.Aspect : 1.0;
+            double aspect = ShapeDrives.AspectOf(shape, lookup);
+            if (!(aspect > 0) || !double.IsFinite(aspect))
+                aspect = 1.0;
             if (shape.Site == null)
             {
                 double side = Math.Max(Math.Cbrt(v / aspect), MinSideM);
@@ -90,8 +95,6 @@ namespace Pulsar4X.Colonies.Layout
                 return "academy";
             if (names.Contains("GroundSurveyAtb"))
                 return "survey";
-            if (names.Contains("LaunchComplexAtb"))
-                return "launch";
             if (names.Contains("IndustryAtb") || names.Contains("ConstructionAtb"))
                 return "industry";
             if (design.TryGetAttribute<CargoStorageAtb>(out var storage))

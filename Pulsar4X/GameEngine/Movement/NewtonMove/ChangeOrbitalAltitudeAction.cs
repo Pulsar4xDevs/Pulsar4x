@@ -188,9 +188,9 @@ public class ChangeOrbitalAltitudeAction : EntityAction
         foreach (var manuver in manuvers)
         {
             DateTime nodeTime = now + TimeSpan.FromSeconds(manuver.timeInSeconds);
-            var state = OrbitalMath.GetStateVectors(startKE, nodeTime);
+            var state = OrbitalMath.GetStateVectors3D(startKE, nodeTime);
             var position = state.position;
-            var velocity = (Vector3)state.velocity;
+            var velocity = state.velocity;
             var deltaV = OrbitalMath.ProgradeToStateVector(sgp, manuver.deltaV, position, velocity);
             var endKE = OrbitMath.KeplerFromPositionAndVelocity(sgp, position, velocity + deltaV, nodeTime);
             if (!double.IsFinite(endKE.SemiMajorAxis) || !double.IsFinite(endKE.Eccentricity))

@@ -100,7 +100,8 @@ public class WarpTechPowerSizingTests
     {
         var (demand, delivered, _, research, industry) = Case(
             "default-design-factory-site", "default-design-refinery-site", "default-design-shipyard");
-        Assert.That(demand, Is.InRange(9_200, 9_600), "lab + factory + refinery + yard + working mines + idle offices");
+        // About 9,610 kW: the 50 kW Thermal Scanner (Sensors phase 3b, 9b4f0d0de) came after this range was set.
+        Assert.That(demand, Is.InRange(9_200, 9_700), "lab + factory + refinery + yard + working mines + idle offices + sensors");
         Assert.That(demand, Is.LessThan(delivered));
         Assert.That(delivered - demand, Is.InRange(0.20 * delivered, 0.40 * delivered));
         Assert.That(research, Is.EqualTo(1).Within(1e-9));

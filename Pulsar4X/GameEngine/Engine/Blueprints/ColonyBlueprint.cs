@@ -58,6 +58,22 @@ public class ColonyBlueprint : Blueprint
     public bool UnlockAllTech { get; set; }
     /// <summary>Multi-faction phase 6: the owning NPC faction runs its own economy (pays wages, collects tax).</summary>
     public bool NpcEconomy { get; set; }
+    /// <summary>
+    /// With <see cref="NpcEconomy"/>: the owner's tax per resident per month, in place of the game's
+    /// <c>BlocTaxPerPersonPerMonth</c> (<see cref="Pulsar4X.Factions.FactionInfoDB.TaxPerPersonPerMonth"/>). Null: the game's.
+    /// A small colony whose staff are a large share of its people (Luna Concord) needs a higher one to pay them.
+    /// </summary>
+    public decimal? TaxPerPersonPerMonth { get; set; }
+    /// <summary>
+    /// An established colony's own ice workings, kg of water a day into its stock (<see cref="Pulsar4X.Colonies.ColonyNeedsDB.IceWaterPerDay"/>,
+    /// Luna Concord's polar ice). 0: none. Not an installation, and not for new colonies, which still need an Ice Mine or the market.
+    /// </summary>
+    public long IceWaterPerDay { get; set; }
+    /// <summary>
+    /// The owner faction's brain profile (<see cref="Pulsar4X.Factions.Ai.FactionAiProfileKind"/> name, e.g. "BureaucraticBloc").
+    /// Null: <see cref="Pulsar4X.Factions.Ai.FactionAi.DefaultProfile"/> picks one when the brain first runs.
+    /// </summary>
+    public string? AiProfile { get; set; }
 
     public List<StartingItemBlueprint>? Installations { get; set; }
     public List<StartingItemBlueprint>? Cargo { get; set; }
@@ -113,6 +129,11 @@ public class ColonyBlueprint : Blueprint
         public List<StartingItemBlueprint>? Cargo { get; set; }
         /// <summary>True for a starting ship that flies without a captain (e.g. the Sensor Sat, which has no spare berth).</summary>
         public bool NoCaptain { get; set; }
+        /// <summary>
+        /// True for a starting ship whose captain waits ashore: the officer is hired but not seated, so the ship starts with an
+        /// empty chair and the player seats them (the Early Tech Starship I, for the tutorial).
+        /// </summary>
+        public bool CaptainAshore { get; set; }
     }
 
     public struct LaunchQueueBlueprint

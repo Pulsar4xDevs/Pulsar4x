@@ -30,6 +30,7 @@ public class GoalsDB : BaseDataBlob
         [GoalType.ListeningPost]    = 0.5f,
         [GoalType.Freighter]        = 0.5f,
         [GoalType.Trade]            = 0.5f,
+        [GoalType.Passengers]       = 0.5f,
         [GoalType.RunMarket]        = 0.5f,
         [GoalType.Scout]            = 0.5f,
         [GoalType.Patrol]           = 0.5f,
@@ -152,6 +153,13 @@ public enum GoalType
     // Hub-and-spoke logistics (docs/plans/bridge-levels-review.md): a Flag Bridge fleet freights between a hub colony
     // (SourceEntityId) and every own colony in its trade reach. Appended so saved values stay put.
     FleetHubAndSpoke,
+
+    // Passengers and migration goal (20 Dec 2026): one ship carries waiting colonists, free-roaming inside its reach or on a
+    // fixed SourceEntityId -> DestEntityId route (Goal.FixedPassengerRoute), and is paid a fare a head. Appended so saved values stay put.
+    Passengers,
+
+    // The fleet order behind Passengers: hands passenger runs to its ships with berths. Appended so saved values stay put.
+    FleetPassengers,
 }
 
 public enum MoveGoodsLeg
@@ -226,6 +234,11 @@ public class Goal
     public int SourceEntityId = -1;
     /// <summary>Where to sell, or the freight destination. -1 until a route is committed.</summary>
     public int DestEntityId = -1;
+    /// <summary>
+    /// Passengers. The player fixed <see cref="SourceEntityId"/> and <see cref="DestEntityId"/>: a standing shuttle that carries whoever
+    /// is waiting there and waits when nobody is. False is free-roaming: the ship picks the best waiting route each trip.
+    /// </summary>
+    public bool FixedPassengerRoute;
     /// <summary>Fleet load cap for one child trip. 0 means the ship decides the size.</summary>
     public long UnitShare = 0;
     /// <summary>Colony supply. Run hands out markets. Balance and Stockpile also edit policy.</summary>

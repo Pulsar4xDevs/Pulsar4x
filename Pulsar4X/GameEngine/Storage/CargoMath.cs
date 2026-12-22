@@ -54,6 +54,8 @@ namespace Pulsar4X.Storage
             double volumeStoring = unitsStoring * cargoItem.VolumePerUnit;
             double massStoring = unitsStoring * cargoItem.MassPerUnit;
 
+            if (unitsStoring == 0)
+                return 0;
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
                 store.CurrentStoreInUnits.Add(cargoItem.ID, unitsStoring);
@@ -63,9 +65,11 @@ namespace Pulsar4X.Storage
             {
                 store.CurrentStoreInUnits[cargoItem.ID] += unitsStoring;
             }
+            DropIfEmpty(store, cargoItem.ID);
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
+            PassengersMoved(db, cargoItem);
 
             return volumeStoring;
         }
@@ -75,11 +79,14 @@ namespace Pulsar4X.Storage
         /// Ignores transfer rate. Does  not update MassVolumeDB
         /// </summary>
         /// <param name="cargoItem"></param>
-        /// <param name="mass">negitive to remove</param>
-        /// <returns>amount succesfully added or removed</returns>
+        /// <param name="mass">kg, negitive to remove; whole units of <see cref="ICargoable.MassPerUnit"/> are moved</param>
+        /// <returns>mass succesfully added or removed</returns>
         internal static double AddRemoveCargoByMass(this CargoStorageDB db, ICargoable cargoItem, double mass)
         {
             if (mass > 0 && !db.Accepts(cargoItem))
+                return 0;
+            // A massless good (electricity) cannot be counted by mass.
+            if (cargoItem.MassPerUnit <= 0)
                 return 0;
             //check we're actualy capable of
 
@@ -93,13 +100,15 @@ namespace Pulsar4X.Storage
             TypeStore store = db.TypeStores[cargoItem.CargoTypeID];
 
 
-            double unitsToTryStore = cargoItem.MassPerUnit * mass;
+            double unitsToTryStore = mass / cargoItem.MassPerUnit;
             double unitsStorable = store.FreeVolume / cargoItem.VolumePerUnit;
 
             long unitsStoring = Convert.ToInt64(Math.Min(unitsToTryStore, unitsStorable));
             double volumeStoring = unitsStoring * cargoItem.VolumePerUnit;
             double massStoring = unitsStoring * cargoItem.MassPerUnit;
 
+            if (unitsStoring == 0)
+                return 0;
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
                 store.CurrentStoreInUnits.Add(cargoItem.ID, unitsStoring);
@@ -109,9 +118,11 @@ namespace Pulsar4X.Storage
             {
                 store.CurrentStoreInUnits[cargoItem.ID] += unitsStoring;
             }
+            DropIfEmpty(store, cargoItem.ID);
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
+            PassengersMoved(db, cargoItem);
 
             return massStoring;
         }
@@ -157,6 +168,9 @@ namespace Pulsar4X.Storage
                 ? count
                 : Math.Max(0, (long)(store.FreeVolume / cargoItem.VolumePerUnit));
 
+            // Nothing fitted: no entry is made, so a full hold does not list the item at 0.
+            if (amountToAdd == 0)
+                return 0;
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
                 store.CurrentStoreInUnits.Add(cargoItem.ID, amountToAdd);
@@ -166,9 +180,11 @@ namespace Pulsar4X.Storage
             {
                 store.CurrentStoreInUnits[cargoItem.ID] += amountToAdd;
             }
+            DropIfEmpty(store, cargoItem.ID);
 
             store.FreeVolume -= amountToAdd * volumePerUnit;
             db.TotalStoredMass += amountToAdd * cargoItem.MassPerUnit;
+            PassengersMoved(db, cargoItem);
 
             return amountToAdd;
         }
@@ -256,13 +272,32 @@ namespace Pulsar4X.Storage
             store.FreeVolume += amountToRemove * volumePerUnit;
             db.TotalStoredMass -= amountToRemove * cargoItem.MassPerUnit;
 
-            if (store.CurrentStoreInUnits[cargoItem.ID] == 0)
-            {
-                store.CurrentStoreInUnits.Remove(cargoItem.ID);
-                store.Cargoables.Remove(cargoItem.ID);
-            }
+            DropIfEmpty(store, cargoItem.ID);
+            PassengersMoved(db, cargoItem);
 
             return amountToRemove;
+        }
+
+        /// <summary>
+        /// Removes an item's entry once it holds no units, so an emptied item is not kept (and listed) at 0.
+        /// Only the entry goes: free volume and mass are the caller's to settle.
+        /// </summary>
+        internal static void DropIfEmpty(TypeStore store, int cargoID)
+        {
+            if (store.CurrentStoreInUnits.TryGetValue(cargoID, out var units) && units == 0)
+            {
+                store.CurrentStoreInUnits.Remove(cargoID);
+                store.Cargoables.Remove(cargoID);
+            }
+        }
+
+        /// <summary>
+        /// People in a ship's passenger store draw life support like crew: rebook it when passengers board or leave.
+        /// </summary>
+        static void PassengersMoved(CargoStorageDB db, ICargoable cargoItem)
+        {
+            if (cargoItem is Pulsar4X.Colonies.SpeciesCargo && db.OwningEntity != null)
+                ShipCrew.RefreshLifeSupport(db.OwningEntity);
         }
 
 
@@ -361,8 +396,16 @@ namespace Pulsar4X.Storage
             long units = db.GetUnitsStored(cargoItem, includeEscro);
             if (cargoItem is not ComponentDesign design)
                 return units;
-            foreach (var (instance, count) in InstancesOf(db, design))
-                units += count;
+            // A sum does not need InstancesOf's id order, and that sorted copy was made on every stock read.
+            if (!db.TypeStores.TryGetValue(design.CargoTypeID, out var store))
+                return units;
+            foreach (var (id, cargoable) in store.Cargoables)
+            {
+                if (cargoable is ComponentInstance instance && instance.Design != null
+                    && (ReferenceEquals(instance.Design, design) || instance.Design.UniqueID == design.UniqueID)
+                    && store.CurrentStoreInUnits.TryGetValue(id, out var count) && count > 0)
+                    units += count;
+            }
             return units;
         }
 

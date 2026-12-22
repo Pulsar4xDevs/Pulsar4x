@@ -155,7 +155,11 @@ public class DeliverShipmentPlan : IGoalPlanner
             return PlanResult.Fail(queued ? "no room aboard" : "nothing to load");
         }
 
-        return PlanResult.Continue(new List<EntityAction> { primary }, "Loading");
+        // Concurrent transfers 1222: top the tank off beside the load at an own colony.
+        var plan = new List<EntityAction> { primary };
+        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(items)) is { } fuel)
+            plan.Add(fuel);
+        return PlanResult.Continue(plan, "Loading");
     }
 
     static PlanResult PlanUnload(Entity ship, Goal goal, Entity dest, List<(ICargoable item, long units)> aboard)
@@ -195,7 +199,11 @@ public class DeliverShipmentPlan : IGoalPlanner
             primary.Stop(ship.StarSysDateTime);
             return Wait(ship);
         }
-        return PlanResult.Continue(new List<EntityAction> { primary }, "Unloading");
+        // Concurrent transfers 1222: top the tank off beside the unload at an own colony.
+        var plan = new List<EntityAction> { primary };
+        if (FuelTopOff.Start(ship, dest, FuelTopOff.ItemsOf(picked)) is { } fuel)
+            plan.Add(fuel);
+        return PlanResult.Continue(plan, "Unloading");
     }
 
     static PlanResult Wait(Entity ship)

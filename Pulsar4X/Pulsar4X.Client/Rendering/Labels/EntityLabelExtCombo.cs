@@ -112,7 +112,7 @@ namespace Pulsar4X.Client
                     // Add a type header if there are multiple types
                     if(count > 1)
                     {
-                        ImGui.TextDisabled(itm.Key.ToString());
+                        PlainText.Disabled(itm.Key.ToString());
                     }
 
                     foreach(var s in itm)

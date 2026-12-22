@@ -45,6 +45,9 @@ public class PrefabFacilitiesTests
         AssertCrate(store, "warehouse-facility");
         AssertCrate(store, "planetary-spaceport-crate");
         AssertCrate(store, "infrastructure");
+        AssertCrate(store, "farm");
+        AssertCrate(store, "prefab-power");
+        AssertSiteOnly(store, "farm-site");
 
         var solar = store.ComponentTemplates["solarArray"];
         Assert.That(solar.MountType.HasFlag(ComponentMountType.ShipCargo), Is.True);
@@ -87,6 +90,19 @@ public class PrefabFacilitiesTests
         var ceres = Design(faction, data, store, "default-design-infrastructure-ceres");
         Assert.That(ceres.GetAttribute<GravityToleranceAtb>().SupportsBodyGravity(ceresGravity), Is.True, $"Ceres gravity {ceresGravity}");
         Assert.That(ceres.GetAttribute<PressureToleranceAtb>().SupportsBodyPressure(0), Is.True);
+
+        // Each stock window covers its planet's real temperature, and the Earth ones do not reach Mars or Ceres.
+        double Temperature(string body) => TemperatureToleranceAtb.BodyTemperature(NameLookup.GetFirstEntityWithName(sol, body));
+        var earth = Design(faction, data, store, "default-design-infrastructure");
+        var site = Design(faction, data, store, "default-design-infrastructure-site");
+        foreach (var (design, body) in new[] { (earth, "Earth"), (site, "Earth"), (luna, "Luna"), (mars, "Mars"), (ceres, "Ceres") })
+        {
+            var window = design.GetAttribute<TemperatureToleranceAtb>();
+            Assert.That(window.SupportsBodyTemperature(Temperature(body)), Is.True,
+                $"{design.UniqueID} {window.MinTemperature}..{window.MaxTemperature} °C on {body} at {Temperature(body):0.0} °C");
+        }
+        Assert.That(earth.GetAttribute<TemperatureToleranceAtb>().SupportsBodyTemperature(Temperature("Mars")), Is.False);
+        Assert.That(earth.GetAttribute<TemperatureToleranceAtb>().SupportsBodyTemperature(Temperature("Ceres")), Is.False);
     }
 
     [Test]
@@ -113,11 +129,11 @@ public class PrefabFacilitiesTests
         // banks add a site-built grid battery (no plant or grid-battery template ships as a crate
         // yet), so the outpost's grid equipment is the one exception.
         static bool Grid(ComponentDesign d) => d.HasAttribute<Pulsar4X.Energy.PowerPlantAtb>() || d.HasAttribute<Pulsar4X.Energy.EnergyStoreAtb>();
-        // Multi-faction phase 7a: farms and ice mines are site-built (no crate template yet).
+        // Multi-faction phase 7a: ice mines and the site Farm are site-built. Prefab audit 1219: Mars's Prefab Farm is a crate now.
         static bool Food(ComponentDesign d) => d.UniqueID.Contains("farm") || d.UniqueID == "default-design-ice-mine";
         Assert.That(SiteOnly(mars).Where(d => !Grid(d) && !Food(d)), Is.Empty);
         Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-4", "default-design-grid-battery-50t",
-            "default-design-farm-small", "default-design-ice-mine" }));
+            "default-design-ice-mine" }));
 
         // NPC labs: Luna Concord and Ceres Depot also start with a research lab and an L1
         // construction site (both site-built). City hall remains unique to these two outposts.

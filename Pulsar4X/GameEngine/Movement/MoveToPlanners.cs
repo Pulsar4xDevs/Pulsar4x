@@ -877,8 +877,8 @@ public static class MovePlanner
         if (needsCircularise)
         {
             var circKE = OrbitMath.KeplerCircularFromPosition(sgp, state.pos, sampleAt);
-            var circV = OrbitMath.GetStateVectors(circKE, sampleAt).velocity;
-            circulariseDV = (state.vel - (Vector3)circV).Length();
+            var circV = OrbitMath.GetStateVectors3D(circKE, sampleAt).velocity;
+            circulariseDV = (state.vel - circV).Length();
             if (!double.IsFinite(circulariseDV))
                 return MoveOption.No(mode, "circularise Δv is not finite");
         }
@@ -914,9 +914,9 @@ public static class MovePlanner
             double parkEta = 0;
             foreach (var b in parkingBurns)
             {
-                var v0 = OrbitMath.GetStateVectors(b.start, b.at).velocity;
-                var v1 = OrbitMath.GetStateVectors(b.end, b.at).velocity;
-                parkDv += ((Vector3)v1 - (Vector3)v0).Length();
+                var v0 = OrbitMath.GetStateVectors3D(b.start, b.at).velocity;
+                var v1 = OrbitMath.GetStateVectors3D(b.end, b.at).velocity;
+                parkDv += (v1 - v0).Length();
                 parkEta = Math.Max(parkEta, (b.at - now).TotalSeconds);
             }
             if (parkDv > thrust.DeltaV)
@@ -926,9 +926,13 @@ public static class MovePlanner
                 manuvers: new (Vector3, double)[parkingBurns.Count]);
         }
 
-        // Earth to Mars, one level each side of the star. A moon to another planet is
-        // two escapes and stays on the refusal below.
+        // Earth to Mars, one level each side of the star.
         if (PatchedConic.IsOneLevelTransfer(ship, target))
+            return EvaluatePatched(ship, target, now, thrust.DeltaV, order);
+
+        // Through more than one sphere on a side, into a sphere the ship can be captured in:
+        // a moon to another planet (Luna to Ellie), a planet to another planet's moon.
+        if (dropInParent == target && PatchedConic.IsMultiLevelTransfer(ship, target))
             return EvaluatePatched(ship, target, now, thrust.DeltaV, order);
 
         // One level in or out (Earth to Luna, Luna to Earth).
@@ -938,7 +942,8 @@ public static class MovePlanner
                 ship, target, parent, shipOrbit, targetOrbit, now, thrust.DeltaV,
                 arrivalPeriapsis, arrivalApoapsis);
             if (soi.Kind == SoiTransferMath.Kind.NotApplicable)
-                return MoveOption.No(mode, "target body has a usable SOI; warp");
+                return MoveOption.No(mode,
+                    $"no Newtonian route from {NameOf(parent, ship)}'s sphere into {NameOf(target, ship)}'s");
             if (soi.Kind == SoiTransferMath.Kind.Circularise)
             {
                 if (circulariseDV > thrust.DeltaV)
@@ -1345,7 +1350,7 @@ public static class MovePlanner
                 return false;
 
             var circKE = OrbitMath.KeplerCircularFromPosition(mu, pos, at);
-            var circVel = (Vector3)OrbitMath.GetStateVectors(circKE, at).velocity;
+            var circVel = OrbitMath.GetStateVectors3D(circKE, at).velocity;
             double vCirc = circVel.Length();
             if (!double.IsFinite(vCirc) || vCirc <= 0)
                 return false;

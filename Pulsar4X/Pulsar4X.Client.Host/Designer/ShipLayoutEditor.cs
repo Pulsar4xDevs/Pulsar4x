@@ -221,12 +221,15 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Job solar-mounts-layout-1219: the screen box a solar panel on the hull's spine is drawn in and picked by: its strip along
         /// the ship, at least <see cref="SpineStripPx"/> wide, the dorsal one just above the centreline on screen (toward the top of
-        /// the plan) and the ventral one just below it, so a pair at one spot shows (and picks) as two strips side by side.
+        /// the plan) and the ventral one just below it, so a pair at one spot shows (and picks) as two strips side by side. Job
+        /// mount-roll-thirds-1220: a panel of a ring at an angle covers a wide box seen from above; it is drawn in the half of it
+        /// toward the top of the screen when above the plan (or level with it) and the half toward the bottom when below, so the
+        /// upper and lower panels of a ring that cover one box show (and pick) side by side.
         /// </summary>
         public static (Vector2 Min, Vector2 Max) SpineStrip(PlanTransform t, SlotPlacement slot)
         {
             var (a, b) = t.ToScreen(slot.RectM);
-            float w = Math.Max(SpineStripPx, b.Y - a.Y);
+            float w = Math.Max(SpineStripPx, slot.RadialDeg != null ? (b.Y - a.Y) / 2 : b.Y - a.Y);
             float y = t.ToScreen(slot.RectM.Centre).Y;
             return slot.Spine == SpineMount.Ventral ? (new Vector2(a.X, y), new Vector2(b.X, y + w)) : (new Vector2(a.X, y - w), new Vector2(b.X, y));
         }
@@ -328,6 +331,10 @@ namespace Pulsar4X.Client
         // The structural supports (ShipSupports), drawn over the parts; recomputed with the check, or when the support material changes.
         List<SupportStrut> _supports = new();
         string? _supportsMaterial;
+        // ADA-341: the shuttle docking zones outside each shuttlebay's doors, and the parts standing in them; recomputed with the check.
+        bool _showBayZones = true;
+        List<ClearanceZone> _bayZones = new();
+        List<string> _bayBlocking = new();
 
         /// <summary>
         /// Draws the editor in <paramref name="size"/> pixels. True when the layout was edited (the design is unsaved).
@@ -415,7 +422,7 @@ namespace Pulsar4X.Client
         public bool DisplayCheck(ShipDesign design, ModDataStore? data) => design.Layout != null && CheckPanel(design, data);
 
         /// <summary>Errors and warnings in the last check, for a tab's label.</summary>
-        public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count;
+        public int CheckCount => _check == null ? 0 : _check.Errors.Count + _check.Warnings.Count + _bayBlocking.Count;
 
         /// <summary>Whether a part is selected or a move has left a message: the selected-part strip has something to show.</summary>
         public bool HasSelection => _selectedSlotId != null || _status != null;
@@ -520,11 +527,22 @@ namespace Pulsar4X.Client
                                  "Mouse wheel zooms at the cursor; drag empty space (or the middle button) to pan; Fit resets the view.\n" +
                                  "Each component shows its zones (walls, tanks, cores, barrels) tinted by what they hold; hover for the zone.");
 
+            if (_bayZones.Count > 0)
+            {
+                Next("Bay zones");
+                ImGui.Checkbox("Bay zones##layout-bay-zones", ref _showBayZones);
+                DesignerUiHooks.Item("bay-zones");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show the shuttle docking zones: the space outside each shuttlebay's doors its shuttles fly through,\n" +
+                                     "and the side spots where shuttles dock at each cargo hold or fuel tank (two per ring of radial tanks).\n" +
+                                     "Keep solar panels and other outer parts out of them; a part in one is outlined and listed under Check.");
+            }
+
             Next("Fit - + 100%");
             if (ImGui.Button("Fit"))
                 _view = PlanViewport.Fit;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Fit the whole ship in the view (zoom 100%).");
+                ImGui.SetTooltip("Fit the whole ship in the view (zoom 100%%).");
             ImGui.SameLine();
             if (ImGui.Button("-##layout-zoom-out"))
                 _view = _view.Zoomed(1f / 1.5f);
@@ -598,6 +616,7 @@ namespace Pulsar4X.Client
                 ImGui.TextDisabled("Add components to lay the ship out.");
                 return;
             }
+            _view3D.ClearanceZones = _showBayZones ? _bayZones : Array.Empty<ClearanceZone>();
             _view3D.Display("ship-design", _model3D, size,
                 FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, hull diameter {_model3D.HeightM:0.#} m, {_model3D.Modules.Count} parts"),
                 otherDesign);
@@ -613,6 +632,10 @@ namespace Pulsar4X.Client
             _names = ShipDesignLayout.SlotNames(design);
             _checkLines = ShipDesignLayout.Describe(_check, _names);
             _errorSlots = _check.Errors.Select(e => e.SlotId).ToHashSet(StringComparer.Ordinal);
+            _bayZones = ShuttleClearance.Zones(Pulsar4X.Storage.CargoShuttles.BaysOf(design));
+            // Ship designer 1222b: the cargo holds' and fuel tanks' docking zones too (two side spots per hold or tank group).
+            _bayZones.AddRange(ShuttleClearance.DockZones(design));
+            _bayBlocking = ShuttleClearance.Blocking(layout, _bayZones);
             _checkedLayout = design.Layout;
         }
 
@@ -683,7 +706,8 @@ namespace Pulsar4X.Client
             }
             DesignerUiHooks.Item("snap-out");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.");
+                ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.\n" +
+                                 "An engine of a ring (Radial) widens the whole ring instead, and In tightens it: it stays even round its axis.");
             // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
             // button sets this design's layout rule and lays it out again.
             var component = design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design;
@@ -706,18 +730,48 @@ namespace Pulsar4X.Client
             if (CanMountOnSpine(design, data, slot))
             {
                 ImGui.SameLine();
-                if (ImGui.Button((slot.OnSpine ? "Mount: Dorsal/Ventral" : "Mount: Side") + "##spine"))
+                if (ImGui.Button((slot.SpineMounted ? "Mount: Dorsal/Ventral" : "Mount: Side") + "##spine"))
                 {
-                    bool done = ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.OnSpine, data, mirror);
+                    bool done = ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.SpineMounted, data, mirror);
                     moved |= done;
-                    SetStatus(slot.OnSpine ? "Mounted on the side." : "Mounted dorsal/ventral: upright above and below the hull, clear of the guns on its sides.", done);
+                    SetStatus(slot.SpineMounted
+                        ? "Mounted on the side: one or two out to port and starboard, three or more in a ring starting at port."
+                        : "Mounted dorsal/ventral: a ring round the hull starting straight up (a pair above and below the hull).", done);
                 }
                 DesignerUiHooks.Item("mount-spine");
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Solar panel mount: upright on the hull's spine, one of a pair above the hull and one below it\n" +
-                                     "(Dorsal/Ventral, the default), or on the hull's side (Side). On the plan a dorsal panel is a solid strip\n" +
-                                     "with a D badge just above the centreline, a ventral one a dashed strip with a V badge just below it.\n" +
-                                     "Click to switch back and forth; its mirror twin follows (Shift: alone).");
+                    ImGui.SetTooltip("Solar panel mount. The panels of one design stand in a ring round the hull, evenly spaced and each pointing\n" +
+                                     "straight out: one alone, a pair, thirds (120° apart), quarters, and so on. Dorsal/Ventral (the default)\n" +
+                                     "starts the ring straight up: a pair is one above the hull and one below it. Side turns the ring a quarter\n" +
+                                     "turn about the ship's axis, starting out to port: a pair is port and starboard, three are port and two\n" +
+                                     "to starboard above and below. On the plan a panel above the hull is solid with a D badge, one below it\n" +
+                                     "dashed with a V badge; one at an angle is drawn by the box it covers from above, its angle in its label.\n" +
+                                     "Click to switch: every panel of this design mounted the same way follows (Shift: this one alone).");
+            }
+            // Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour keeps its usual mount (the default), or sits on
+            // top of the hull (dorsal) or under it (ventral). The button steps through the three.
+            else if (CanMountScannerOnSpine(design, data, slot))
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Mount: " + ScannerMountName(slot.Spine) + "##spine"))
+                {
+                    var next = ShipDesignLayout.NextScannerMount(slot.Spine);
+                    bool done = ShipDesignLayout.SetSpineMount(design, slot.SlotId, next, data, mirror);
+                    moved |= done;
+                    SetStatus(next switch
+                    {
+                        SpineMount.Dorsal => "Mounted dorsal: on top of the hull, looking straight up.",
+                        SpineMount.Ventral => "Mounted ventral: under the hull, looking straight down.",
+                        _ => "Mounted on its usual face of the hull.",
+                    }, done);
+                }
+                DesignerUiHooks.Item("mount-spine");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Sensor or scanner mount: on its usual face of the hull (Face, the default), on top of the hull\n" +
+                                     "on the centreline looking straight up (Dorsal) or under it looking straight down (Ventral), its sensing\n" +
+                                     "face turned away from the hull. On the plan a dorsal one is a solid box with a D badge\n" +
+                                     "just above the centreline, a ventral one a dashed box with a V badge just below it.\n" +
+                                     "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).");
             }
 
             // Turning (designer overhaul point 5, Q5): quarter turns for every part; free angles for outer parts only.
@@ -833,8 +887,29 @@ namespace Pulsar4X.Client
         static bool CanMountOnSpine(ShipDesign design, ModDataStore? data, SlotPlacement slot)
         {
             var component = ComponentOf(design, slot);
-            return component != null && LayoutRules.CanMountOnSpine(ShipDesignLayout.SlotInput(slot.SlotId, component, data));
+            if (component == null)
+                return false;
+            var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
+            return LayoutRules.CanMountOnSpine(input) && LayoutRules.SpineByDefault(input);
         }
+
+        /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner outside the armour, which the player may mount dorsal or ventral.</summary>
+        static bool CanMountScannerOnSpine(ShipDesign design, ModDataStore? data, SlotPlacement slot)
+        {
+            var component = ComponentOf(design, slot);
+            if (component == null)
+                return false;
+            var input = ShipDesignLayout.SlotInput(slot.SlotId, component, data);
+            return LayoutRules.CanMountOnSpine(input) && !LayoutRules.SpineByDefault(input);
+        }
+
+        /// <summary>Job dorsal-ventral-sensors-1219: a scanner's mount as the mount button names it.</summary>
+        static string ScannerMountName(SpineMount mount) => mount switch
+        {
+            SpineMount.Dorsal => "Dorsal",
+            SpineMount.Ventral => "Ventral",
+            _ => "Face",
+        };
 
         static readonly Vector4 PinColour = new(1f, 0.85f, 0.3f, 1f);
 
@@ -849,8 +924,21 @@ namespace Pulsar4X.Client
                                                   "turned up to 45° if need be); the other parts stay put. Fix all does every error.");
             if (_check == null)
                 return false;
+            // ADA-341: parts in a shuttle docking zone (a warning: the shuttles still fly, through the part).
+            foreach (var slotId in _bayBlocking)
+            {
+                if (ImGui.SmallButton("Select##bay-zone-" + slotId))
+                    _selectedSlotId = slotId;
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
+                ImGui.TextWrapped("Warning: " + (_names.TryGetValue(slotId, out var name) ? name : slotId)
+                    + " is in a shuttle docking zone (a shuttlebay's doors, or where shuttles dock at a cargo hold or fuel tank). Move it fore, aft or clear of the zone.");
+                ImGui.PopStyleColor();
+            }
             if (_checkLines.Count == 0)
             {
+                if (_bayBlocking.Count > 0)
+                    return false;
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
                 ImGui.TextWrapped("No layout problems.");
                 ImGui.PopStyleColor();
@@ -1196,7 +1284,7 @@ namespace Pulsar4X.Client
                 float r = Math.Max(6f, ImGui.GetTextLineHeight() * 0.55f);
                 var badge = new Vector2(a.X + r + 1f, dorsal ? a.Y - r - 2f : b.Y + r + 2f);
                 MountBadge(draw, badge, r, dorsal ? "D" : "V", mountColour);
-                string label = NameOf(slot) + (dorsal ? " (dorsal)" : " (ventral)");
+                string label = NameOf(slot) + (slot.RadialDeg is double deg ? FormattableString.Invariant($" (ring {deg:0}°)") : dorsal ? " (dorsal)" : " (ventral)");
                 var textSize = ImGui.CalcTextSize(label);
                 if (textSize.X + 2 * r + 8f < b.X - a.X)
                 {
@@ -1227,6 +1315,33 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // ADA-341: the shuttle docking zones, see-through with a dashed edge, and the parts standing in them outlined in amber.
+            if (_showBayZones)
+            {
+                uint zoneFill = ImGui.GetColorU32(BayZoneColour with { W = 0.12f });
+                uint zoneEdge = ImGui.GetColorU32(BayZoneColour with { W = 0.85f });
+                foreach (var zone in _bayZones)
+                {
+                    var (za, zb) = t.ToScreen(RectM.FromMinMax(zone.MinX, zone.MinY, zone.MaxX, zone.MaxY));
+                    draw.AddRectFilled(za, zb, zoneFill);
+                    DashedRect(draw, za, zb, zoneEdge, 1.5f);
+                    // Ship designer 1222b: a hold's or tank's zone says what docks there.
+                    string label = zone.Source switch { ClearanceSource.Cargo => "cargo dock", ClearanceSource.Fuel => "fuel dock", _ => "shuttles" };
+                    var caption = ImGui.CalcTextSize(label);
+                    if (caption.X + 6f < zb.X - za.X && caption.Y + 4f < zb.Y - za.Y)
+                        draw.AddText((za + zb) / 2 - caption / 2, zoneEdge, label);
+                }
+                uint blockEdge = ImGui.GetColorU32(new Vector4(1f, 0.6f, 0.15f, 1f));
+                foreach (var slotId in _bayBlocking)
+                {
+                    var slot = layout.Find(slotId);
+                    if (slot == null)
+                        continue;
+                    var (ba, bb) = slot.OnSpine ? ShipLayoutView.SpineStrip(t, slot) : t.ToScreen(slot.RectM);
+                    draw.AddRect(ba - new Vector2(2f, 2f), bb + new Vector2(2f, 2f), blockEdge, 0f, ImDrawFlags.None, 2f);
+                }
+            }
+
             ScaleBar(draw, t, origin, size);
             draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "STARBOARD -Y");
             draw.AddText(origin + new Vector2(8f, size.Y - 2 * ImGui.GetTextLineHeight() - 14f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
@@ -1252,6 +1367,9 @@ namespace Pulsar4X.Client
                 _selectedSlotId = value;
             }
         }
+
+        /// <summary>ADA-341: the colour of the shuttle docking zones on the plan.</summary>
+        static readonly Vector4 BayZoneColour = new(0.3f, 0.85f, 1f, 1f);
 
         static float PinGlyphRadius(PlanTransform t, SlotPlacement slot)
         {
@@ -1334,10 +1452,27 @@ namespace Pulsar4X.Client
                 edited = true;
             }
             DesignerUiHooks.Item("menu-rotate90");
-            if (CanMountOnSpine(design, data, slot) && ImGui.MenuItem(slot.OnSpine ? "Mount on the side" : "Mount dorsal/ventral (upright on the spine)"))
+            if (CanMountOnSpine(design, data, slot) && ImGui.MenuItem(slot.SpineMounted ? "Mount on the side (ring from port)" : "Mount dorsal/ventral (ring from straight up)"))
             {
-                ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.OnSpine, data, mirror);
+                ShipDesignLayout.MountOnSpine(design, slot.SlotId, !slot.SpineMounted, data, mirror);
                 edited = true;
+            }
+            if (CanMountScannerOnSpine(design, data, slot))
+            {
+                foreach (var mount in new[] { SpineMount.None, SpineMount.Dorsal, SpineMount.Ventral }.Where(m => m != slot.Spine))
+                {
+                    string label = mount switch
+                    {
+                        SpineMount.Dorsal => "Mount dorsal (on top of the hull, looking up)",
+                        SpineMount.Ventral => "Mount ventral (under the hull, looking down)",
+                        _ => "Mount on its usual face",
+                    };
+                    if (ImGui.MenuItem(label))
+                    {
+                        ShipDesignLayout.SetSpineMount(design, slot.SlotId, mount, data, mirror);
+                        edited = true;
+                    }
+                }
             }
             DesignerUiHooks.Item("menu-spine");
             ImGui.EndPopup();
@@ -1359,8 +1494,14 @@ namespace Pulsar4X.Client
             {
                 bool dorsal = slot.Spine == SpineMount.Dorsal;
                 double root = Math.Abs(slot.ZM) - slot.HeightM / 2;
-                ImGui.Text(FormattableString.Invariant(
-                    $"Mount: {(dorsal ? "dorsal, upright above" : "ventral, upright below")} the hull, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
+                bool fin = component == null || SpineMounts.IsFin(category);
+                string how = fin ? (dorsal ? "dorsal, upright above" : "ventral, upright below") : (dorsal ? "dorsal, looking up from on top of" : "ventral, looking down from under");
+                if (slot.RadialDeg is double deg)
+                    ImGui.Text(FormattableString.Invariant(
+                        $"Mount: in a ring{(slot.SideRing ? " (side)" : "")}, pointing out {deg:0}° round from port toward dorsal, {slot.SpanM:0.##} m span"));
+                else
+                    ImGui.Text(FormattableString.Invariant(
+                        $"Mount: {how} the hull{(slot.SideRing ? " (side ring)" : "")}, {slot.HeightM:0.##} m tall, its root {root:0.##} m {(dorsal ? "above" : "below")} the centre plane"));
             }
             ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout (click the pin to unpin)" : "Not pinned: Auto-Layout may move it");
             if (component != null)
@@ -1483,7 +1624,7 @@ namespace Pulsar4X.Client
         {
             if (!ReferenceEquals(layout, _doorsLayout))
             {
-                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+                _doors = BayDoorSpans.Of(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).ArmorClearanceM);
                 _doorsLayout = layout;
             }
             return _doors;

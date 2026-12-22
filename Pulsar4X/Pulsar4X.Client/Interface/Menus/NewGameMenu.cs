@@ -111,7 +111,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             return;
 
         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
-        ImGui.TextWrapped(_errorMessage);
+        PlainText.Wrapped(_errorMessage);
         ImGui.PopStyleColor();
     }
 
@@ -311,7 +311,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 SelectScenario(scenario);
 
             ImGui.Indent();
-            ImGui.Text(scenario.Id);
+            ImGui.TextUnformatted(scenario.Id);
             if (scenario.IsUser)
             {
                 ImGui.SameLine();
@@ -322,13 +322,13 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 }
             }
             if (!string.IsNullOrEmpty(scenario.Description))
-                ImGui.TextWrapped(scenario.Description);
+                PlainText.Wrapped(scenario.Description);
             if (scenario.RequiredMods.Count == 0)
                 ImGui.Text("Required mods: none");
             else
-                ImGui.TextWrapped("Required mods: " + string.Join(", ", scenario.RequiredMods));
+                PlainText.Wrapped("Required mods: " + string.Join(", ", scenario.RequiredMods));
             if (!selectable)
-                ImGui.Text("Missing mod: " + string.Join(", ", missing) + " (not installed)");
+                ImGui.TextUnformatted("Missing mod: " + string.Join(", ", missing) + " (not installed)");
             ImGui.Unindent();
 
             if (!selectable)
@@ -368,11 +368,11 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 foreach (var mod in _availableMods)
                 {
                     ImGui.TableNextColumn();
-                    ImGui.Text(mod.Name);
+                    ImGui.TextUnformatted(mod.Name);
                     ImGui.TableNextColumn();
-                    ImGui.Text(mod.Version);
+                    ImGui.TextUnformatted(mod.Version);
                     ImGui.TableNextColumn();
-                    ImGui.Text(mod.ManifestHash);
+                    ImGui.TextUnformatted(mod.ManifestHash);
                     bool required = ScenarioCompatibility.IsRequired(selected, mod.Namespace);
                     _modEnabled.TryGetValue(mod.Namespace, out bool isEnabled);
                     if (required)
@@ -386,7 +386,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                     {
                         ImGui.EndDisabled();
                         ImGui.SameLine();
-                        ImGui.Text("(required by " + requiredBy + ")");
+                        ImGui.TextUnformatted("(required by " + requiredBy + ")");
                     }
                 }
 
@@ -451,7 +451,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         if (ImGui.InputInt("Galaxy Size (systems)", ref size))
             _galaxySize = Math.Clamp(size, 2, NewGameGalaxyOptions.MaxGalaxySize);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"Star systems in the galaxy, including the pre-made ones. Up to {NewGameGalaxyOptions.MaxGalaxySize}. Systems are only generated when explored.");
+            PlainText.Tooltip($"Star systems in the galaxy, pre-made ones included. Up to {NewGameGalaxyOptions.MaxGalaxySize}.");
 
         int shape = Math.Max(0, Array.IndexOf(NewGameGalaxyOptions.Shapes, _galaxy.Shape));
         if (ImGui.Combo("Galaxy Shape", ref shape, NewGameGalaxyOptions.Shapes, NewGameGalaxyOptions.Shapes.Length))

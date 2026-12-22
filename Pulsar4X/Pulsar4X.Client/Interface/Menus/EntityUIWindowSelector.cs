@@ -119,7 +119,7 @@ namespace Pulsar4X.Client
                             }
 
                             if (ImGui.IsItemHovered())
-                                ImGui.SetTooltip(button.TooltipText);
+                                PlainText.Tooltip(button.TooltipText);
 
                             ImGui.PopID();
                             iterations++;
@@ -142,7 +142,7 @@ namespace Pulsar4X.Client
                             bool buttonresult = ImGui.SmallButton(GlobalUIState.NamesForMenus[T]);
                             EntityUIWindows.OpenUIWindow(T, _entityState, _uiState, buttonresult);
                             if (ImGui.IsItemHovered())
-                                ImGui.SetTooltip(GlobalUIState.NamesForMenus[T]);
+                                PlainText.Tooltip(GlobalUIState.NamesForMenus[T]);
                         }
                     }
 

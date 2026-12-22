@@ -7,6 +7,7 @@ using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
 using Pulsar4X.Weapons;
+using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Sensors
 {
@@ -29,6 +30,22 @@ namespace Pulsar4X.Sensors
                 return;
             entity.Manager.ManagerSubpulses.AddEntityInteruptOnce(nameof(SensorScan), entity);
         }
+        /// <summary>Where <paramref name="entity"/> scans from: its own position, or a colony's planet's. Null when it has neither.</summary>
+        internal static Vector3? ScannerPosition(Entity entity)
+        {
+            if (entity.TryGetDataBlob<PositionDB>(out var position))
+                return position.AbsolutePosition;
+            if (entity.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity != null && colony.PlanetEntity.TryGetDataBlob<PositionDB>(out var planet))
+                return planet.AbsolutePosition;
+            return null;
+        }
+
+        /// <summary>
+        /// How long a contact is kept after the last detection before a missed scan drops it: one and a half scan times, so
+        /// a single missed scan does not drop it (no flicker back to unknown). At least a minute.
+        /// </summary>
+        public static TimeSpan ContactHold(int scanTime_s) => TimeSpan.FromSeconds(Math.Max(60, scanTime_s * 1.5));
+
         //TODO: ReWrite this, instead of each component trying to do a scan,
         //multiple components should mix together to form a single suite and the ship itself should scan.
         //maybe the scan freqency /attribute.scanTime should just effect the chance of a detection.
@@ -51,24 +68,35 @@ namespace Pulsar4X.Sensors
                 detectableEntitys.RemoveAll(e => e.HasDataBlob<ProjectileInfoDB>());
                 sensorAbility.CurrentContacts = new List<(Entity, SensorReturnValues)>();
                 double nextScanS = double.MaxValue;
+                var here = position.AbsolutePosition;
+                bool torchesAllowed = Emcon.AllowsSensorTorch(entity);
                 for(int i = 0; i < sensorAbility.InstanceStates.Count; i++)
                 {
                     var sensorAbl = sensorAbility.InstanceStates[i];
                     var sensorAtb = sensorAbility.InstanceAtributes[i];
                     var sensorMgr = manager.GetSensorContacts(entity.FactionOwnerID);
-                    // An active sensor's torch is on while its component is enabled and working (turning the component
-                    // off is emission control): it lights targets for this scan and is heard by everyone else.
+                    // An active sensor's torch is on while its component is enabled and working and EMCON allows it
+                    // (turning the component off, or EMCON passive or silent, is emission control): it lights targets for
+                    // this scan and is heard by everyone else, at main-beam strength in its beam and the sidelobe share outside.
                     bool torchOn = false;
+                    Func<Entity, Vector3, bool>? echoFilter = null;
+                    double echoGain = 1;
                     if (sensorAtb.IsActive)
                     {
                         var instance = sensorAbl.ComponentInstance;
-                        torchOn = instance.IsEnabled && instance.IsWorking;
+                        torchOn = torchesAllowed && instance.IsEnabled && instance.IsWorking;
                         if (torchOn)
-                            SensorTools.SetTorch(entity, instance.UniqueID, sensorAtb.RecevingWaveformCapabilty, sensorAtb.TorchPower_W, sensorAtb.BeamSolidAngle_sr);
+                        {
+                            var (axis, halfAngle, gain) = Aim(manager, sensorAbl, sensorAtb, here);
+                            echoGain = gain;
+                            if (axis is { } beamAxis)
+                                echoFilter = (target, there) => InCone(there - here, beamAxis, halfAngle);
+                            SensorTools.SetTorch(entity, instance.UniqueID, sensorAtb.RecevingWaveformCapabilty, sensorAtb.TorchPower_W, sensorAtb.BeamSolidAngle_sr, axis, halfAngle);
+                        }
                         else
                             SensorTools.ClearTorch(entity, instance.UniqueID);
                     }
-                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true, torchOn, entity);
+                    var detections = SensorTools.GetDetectedEntites(sensorAtb, here, detectableEntitys, atDateTime, faction.Id, true, torchOn, entity, echoFilter, echoGain);
                     
                     SensorInfoDB sensorInfo;
                     for (int j = 0; j < detections.Length; j++)
@@ -98,26 +126,53 @@ namespace Pulsar4X.Sensors
 
                                 if (sensorInfo.HighestDetectionQuality.SignalStrength_W < detectionValues.SignalStrength_W)
                                     sensorInfo.HighestDetectionQuality.SignalStrength_W = detectionValues.SignalStrength_W;
+                                sensorInfo.Observe(detectionValues, entity.Id, atDateTime);
                                 SensorEntityFactory.UpdateSensorContact(faction, sensorInfo);
                             }
                             else
                             {
                                 var contact = new SensorContact(faction, detectableEntity, atDateTime);
+                                contact.SensorInfo.LatestDetectionQuality = detectionValues;
+                                contact.SensorInfo.HighestDetectionQuality = detectionValues;
+                                contact.SensorInfo.Observe(detectionValues, entity.Id, atDateTime);
+                                // The faction's clients add a newly seen entity to the map now, as for a missile
+                                // contact (MissileContacts). A body seen by default or a granted ship is there already.
+                                bool wasVisible = manager.IsEntityVisibleToFaction(detectableEntity, faction.Id);
                                 sensorMgr.AddContact(contact);
                                 sensorAbl.CurrentContacts[detectableEntity.Id] = detectionValues;
+                                if (!wasVisible)
+                                    manager.PublishContactChange(faction.Id, detectableEntity.Id, true);
                             }
 
+                            // Being painted: a torch of theirs reaches this scanner at main-beam strength.
+                            if (!sensorAtb.IsEnergyGen && Emcon.IsPaintedBy(sensorAtb, here, detectableEntity, detectableEntity.GetDataBlob<PositionDB>().AbsolutePosition))
+                            {
+                                if (sensorMgr.TryGetSensorContact(detectableEntity.Id, out var painter) && painter?.SensorInfo != null)
+                                    painter.SensorInfo.PaintingUsAt = atDateTime;
+                                Emcon.NotePainted(entity, detectableEntity, atDateTime);
+                            }
                         }
                         else if (sensorMgr.SensorContactExists(detectableEntity.Id) && sensorAbl.CurrentContacts.ContainsKey(detectableEntity.Id))
                         {
+                            // Held through a missed scan (and kept while another sensor saw it this pass); dropped once
+                            // nothing has seen it for ContactHold.
+                            var held = sensorMgr.GetSensorContact(detectableEntity.Id).SensorInfo;
+                            if (held != null && atDateTime - held.LastDetection < ContactHold(sensorAtb.ScanTime))
+                                continue;
                             sensorAbl.CurrentContacts.Remove(detectableEntity.Id);
                             sensorAbl.OldContacts[detectableEntity.Id] = detectionValues;
                             sensorMgr.RemoveContact(detectableEntity.Id);
+                            // The clients drop it only when nothing else still shows it (a default body, a grant).
+                            if (!manager.IsEntityVisibleToFaction(detectableEntity, faction.Id))
+                                manager.PublishContactChange(faction.Id, detectableEntity.Id, false);
                         }
                     }
 
                     nextScanS = Math.Min(nextScanS, sensorAtb.ScanTime);
                 }
+
+                // The first planet scan (docs/plans/sensor-rework.md): bodies resolved to the gate open for colonies.
+                PlanetScan.ScanBodies(entity, sensorAbility, here, atDateTime);
 
                 // One rescan for the whole entity: this pass already scanned every sensor. Queuing one per sensor
                 // made each rescan queue as many again, so a ship with two sensors doubled its scans every scan time.
@@ -125,6 +180,43 @@ namespace Pulsar4X.Sensors
                 if (sensorAbility.InstanceStates.Count > 0 && !manager.ManagerSubpulses.HasEntityInterupt(this.TypeName, entity))
                     manager.ManagerSubpulses.AddEntityInterupt(atDateTime + TimeSpan.FromSeconds(nextScanS), this.TypeName, entity);
             }
+        }
+
+        /// <summary>
+        /// Where an active sensor's torch points this scan (<see cref="SensorReceiverAbility.Pointing"/>): the axis (null for
+        /// a full-sky sweep), the half-angle heard at main-beam strength, and the echo gain its dwell earns
+        /// (<see cref="ActiveSensorMath.PointedGain"/>). A lock on a target that is gone, or in another system, falls back to a sweep.
+        /// </summary>
+        internal static (Vector3? axis, double halfAngle_rad, double gain) Aim(EntityManager manager, SensorReceiverAbility state, SensorReceiverAtb receiver, Vector3 here)
+        {
+            switch (state.Pointing)
+            {
+                case SensorPointing.Sector when state.SectorAxis.Length() > 0 && state.SectorHalfAngle_rad > 0 && state.SectorHalfAngle_rad < Math.PI:
+                {
+                    double half = Math.Max(state.SectorHalfAngle_rad, ActiveSensorMath.BeamHalfAngle_rad(receiver.BeamSolidAngle_sr));
+                    return (state.SectorAxis, half, ActiveSensorMath.PointedGain(ActiveSensorMath.ConeSolidAngle_sr(half)));
+                }
+                case SensorPointing.Lock when state.LockTargetId >= 0
+                                              && manager.TryGetEntityById(state.LockTargetId, out var target) && target.IsValid
+                                              && target.TryGetDataBlob<PositionDB>(out var targetPosition):
+                {
+                    var axis = targetPosition.AbsolutePosition - here;
+                    if (axis.Length() <= 0)
+                        break;
+                    double half = ActiveSensorMath.BeamHalfAngle_rad(receiver.BeamSolidAngle_sr);
+                    return (axis, half, ActiveSensorMath.PointedGain(receiver.BeamSolidAngle_sr));
+                }
+            }
+            return (null, 0, 1);
+        }
+
+        /// <summary>True when <paramref name="direction"/> is within <paramref name="halfAngle_rad"/> of <paramref name="axis"/>.</summary>
+        internal static bool InCone(Vector3 direction, Vector3 axis, double halfAngle_rad)
+        {
+            double lengths = direction.Length() * axis.Length();
+            if (lengths <= 0)
+                return true;
+            return Math.Acos(Math.Clamp(Vector3.Dot(direction, axis) / lengths, -1, 1)) <= halfAngle_rad;
         }
     }
 }

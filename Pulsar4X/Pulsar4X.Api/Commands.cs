@@ -101,6 +101,19 @@ public sealed record TradeCommand(int TargetEntityId) : GameCommand(TargetEntity
 /// <summary>Tell one cargo ship to haul a posted good between this faction's colonies. Targets the ship.</summary>
 public sealed record FreighterCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Tell one ship with Passenger Quarters to carry waiting colonists for fares. Targets the ship. With <see cref="SourceId"/> and
+/// <see cref="DestId"/> both set it is a standing shuttle between those two colonies; with both -1 the ship picks the best
+/// waiting route inside its reach each trip. Both ends must sit inside its logistics reach.
+/// </summary>
+public sealed record PassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hand passenger runs to a fleet's ships with Passenger Quarters. Targets the fleet. Route as <see cref="PassengersCommand"/>:
+/// both -1 is free-roaming inside the fleet's reach.
+/// </summary>
+public sealed record FleetPassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
+
 /// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
 public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
 
@@ -158,6 +171,18 @@ public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int 
 
 /// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
 public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The colony's wage level: a multiple of the game's staff wage paid to its own staff and commuters. Clamped to 0..3 and
+/// rounded to 0.1; 1 is the baseline. Higher costs more and raises satisfaction and migration pull; lower saves and lowers them.
+/// </summary>
+public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLevel) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// ADA-352: the launch fuel the colony's Spaceport burns to move cargo and ships between the ground and orbit (and every pad's).
+/// One of rp-1, methalox, hydrolox.
+/// </summary>
+public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
 
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
@@ -649,6 +674,8 @@ public enum SalvageAction : byte
     Rescue,
     /// <summary>Study a foreign part in the hold or warehouse (<c>ObjectId</c> is its component id): the part is destroyed.</summary>
     Study,
+    /// <summary>ADA-354: dig out precursor ruins a crust survey found on the body <c>ObjectId</c> the ship orbits, daily, with its salvage modules.</summary>
+    RecoverArtefact,
 }
 
 /// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
@@ -819,7 +846,11 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para><see cref="SupportMaterialId"/>: the armour material of the structural supports (an armour id); null keeps the design's.</para>
 /// <para><see cref="SideMountSlots"/> (job solar-mounts-layout-1219): the layout slot ids of the solar panels mounted on the plan's
 /// sides; every other solar panel stands upright on the hull's spine, dorsal or ventral (the default). Null keeps the design's
-/// mounts, else replaces them (empty puts every panel on the spine). A slot that is not a solar panel is refused.</para></summary>
+/// mounts, else replaces them (empty puts every panel on the spine). A slot that is not a solar panel is refused.</para>
+/// <para><see cref="SpineMountSlots"/> (job dorsal-ventral-sensors-1219): the sensors and scanners mounted on the hull's spine,
+/// each on top of the hull (dorsal) or under it (ventral); every other one keeps its usual mount (the default). Null keeps the
+/// design's mounts, else replaces them (empty puts every one back at its usual mount). A slot that is not a sensor or scanner
+/// outside the armour, or is named twice, is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -833,7 +864,11 @@ public sealed record SaveShipDesignCommand(
     IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
     ShipLayoutRules? LayoutOverrides = null,
     string? SupportMaterialId = null,
-    IReadOnlyList<string>? SideMountSlots = null) : GameCommand(TargetEntityId);
+    IReadOnlyList<string>? SideMountSlots = null,
+    IReadOnlyList<ShipSpineMount>? SpineMountSlots = null) : GameCommand(TargetEntityId);
+
+/// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner mounted on the hull's spine, under the hull when <see cref="Ventral"/>, else on top of it.</summary>
+public sealed record ShipSpineMount(string SlotId, bool Ventral);
 
 /// <summary>
 /// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from
@@ -844,7 +879,13 @@ public sealed record SaveShipDesignCommand(
 /// next four are the solver's spacing knobs in metres (StraddleInsideFraction is the share of a gun or engine inside the armour,
 /// 0 to 1; the plume half-angle is in degrees). <see cref="SideSlopeDeg"/> is the angle to the axis at which the hull's side falls
 /// from a taller part to a lower one (10 to 80; 45 by default). <see cref="EnginesSideBySide"/>: a cluster of one engine design
-/// stands side by side across the stern instead of in a ring round it (the default).
+/// stands side by side across the stern instead of in a ring round it (the default). <see cref="CrossSection"/> is the 3D hull's
+/// section, Oval (the default), Chamfered or Blocky; <see cref="CornerRounding"/> how much of each corner of a Chamfered or Blocky
+/// section is taken off (0 a crisp box corner to 1 the whole corner: the oval, or a lozenge; 0.3 by default);
+/// <see cref="HullMoulding"/> how tightly the armour moulds to each part along the ship (1 hugs every part, less bridges the
+/// shorter gaps between parts, 0 every gap; 0.8 by default; across the ship 1 hugs each part's own section and 0 keeps the plain
+/// section). <see cref="ArmorStandoffM"/> is the clearance between the internal parts and the inside of the armour on top of the
+/// bulkhead gap, metres (0 to 3; 0 by default).
 /// </summary>
 public sealed record ShipLayoutRules(
     double? TargetAspect = null,
@@ -865,7 +906,11 @@ public sealed record ShipLayoutRules(
     double? ExternalStandoffM = null,
     double? PlumeHalfAngleDeg = null,
     double? SideSlopeDeg = null,
-    bool? EnginesSideBySide = null);
+    bool? EnginesSideBySide = null,
+    string? CrossSection = null,
+    double? CornerRounding = null,
+    double? HullMoulding = null,
+    double? ArmorStandoffM = null);
 
 /// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
 /// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>
@@ -875,11 +920,28 @@ public sealed record SaveLayoutStyleCommand(int TargetEntityId, string StyleId, 
 /// they are laid out.</summary>
 public sealed record DeleteLayoutStyleCommand(int TargetEntityId, string StyleId) : GameCommand(TargetEntityId);
 
+/// <summary>Which of a faction's auto-naming rules <see cref="SaveNamingRuleCommand"/> sets.</summary>
+public enum NamingRuleScope
+{
+    /// <summary>The rule every component template uses unless it has its own.</summary>
+    ComponentDefault,
+    /// <summary>One component template's own rule (<see cref="SaveNamingRuleCommand.TemplateId"/>).</summary>
+    ComponentTemplate,
+    /// <summary>The ship design rule.</summary>
+    Ship,
+}
+
+/// <summary>Set one of the faction's auto-naming rules (commanded entity: the faction itself): a token pattern such as
+/// "{Template} {Attr1} {Attr2} {Roman}". A null or blank <see cref="Pattern"/> resets it: the default and ship rules go back
+/// to the built-in rule, a template's own rule is removed so the template uses the faction default again.</summary>
+public sealed record SaveNamingRuleCommand(int TargetEntityId, NamingRuleScope Scope, string? TemplateId, string? Pattern) : GameCommand(TargetEntityId);
+
 /// <summary>A slot the designer pinned in a ship design's top-down layout: its centre in metres (+X nose, +Y port) and its
 /// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.
 /// <see cref="TiltDeg"/>: an outer part's free angle on top of the quarter turn (-45..45). <see cref="Held"/>: not pinned by the
-/// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.</summary>
-public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false);
+/// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.
+/// <see cref="ZM"/>: the height of its centre (ADA-340: an engine of a ring the player widened); null keeps the height the layout gives it.</summary>
+public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false, double? ZM = null);
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
@@ -892,6 +954,43 @@ public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string Des
 /// An obsolete design can no longer be started as new production; parts already built, stored or
 /// mounted, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
 public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+#endregion
+
+#region Sensors
+
+/// <summary>Emission control (docs/plans/sensor-rework.md): what a ship, colony or fleet may emit.</summary>
+public enum EmconSetting
+{
+    /// <summary>Active sensors' torches and fire controls' torches may be on.</summary>
+    Active = 0,
+    /// <summary>Active sensors' torches off; fire controls may still light a target.</summary>
+    PassiveOnly = 1,
+    /// <summary>No torch at all, fire controls included.</summary>
+    Silent = 2,
+}
+
+/// <summary>Where an active sensor's torch points.</summary>
+public enum SensorPointingSetting
+{
+    /// <summary>Sweep the whole sky each scan: lights everyone, heard by everyone.</summary>
+    Sweep = 0,
+    /// <summary>Hold a cone round an axis: longer dwell (more echo gain), heard at full strength only inside it.</summary>
+    Sector = 1,
+    /// <summary>Hold the beam on one target: the most echo gain, heard at full strength only along the beam.</summary>
+    Lock = 2,
+}
+
+/// <summary>Sets emission control on a ship, a colony, or every ship of a fleet. Commanded entity: that ship, colony or fleet.</summary>
+public sealed record SetEmconCommand(int TargetEntityId, EmconSetting Level) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Points an active sensor (<paramref name="ComponentInstanceId"/>, or every active sensor on the entity when empty): a
+/// sweep, a sector round (<paramref name="AxisX"/>, <paramref name="AxisY"/>, <paramref name="AxisZ"/>) of
+/// <paramref name="HalfAngleDeg"/>, or a lock on <paramref name="LockTargetId"/> (a contact the faction holds).
+/// </summary>
+public sealed record SetSensorPointingCommand(int TargetEntityId, string ComponentInstanceId, SensorPointingSetting Pointing,
+    int LockTargetId = -1, double AxisX = 1, double AxisY = 0, double AxisZ = 0, double HalfAngleDeg = 30) : GameCommand(TargetEntityId);
 
 #endregion
 

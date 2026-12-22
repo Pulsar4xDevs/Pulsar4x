@@ -134,6 +134,16 @@ namespace Pulsar4X.Client
             };
             orderedButtons.Add((190, btn));
 
+            // ADA-284: the system's delta-v map.
+            btn = new ToolBarOption()
+            {
+                Picture = _uiState.Img_Up(),
+                TooltipText = "Delta-v map of this system",
+                OnClick = new Action(DeltaVMapWindow.GetInstance().ToggleActive),
+                GetActive = new Func<bool>(DeltaVMapWindow.GetInstance().GetActive)
+            };
+            orderedButtons.Add((195, btn));
+
             // Host-registered tools that asked for a toolbar button (designer/SM/debug windows
             // live in the host executable, not this library), merged by Order.
             foreach (var tool in _uiState.DevTools)
@@ -146,6 +156,7 @@ namespace Pulsar4X.Client
                     TooltipText = tool.Label,
                     OnClick = new Action(tool.Toggle),
                     GetActive = new Func<bool>(tool.IsActive),
+                    TutorialId = "toolbar:" + tool.Key,
                 };
                 if (tool.Placement == DevToolPlacement.SMToolbar)
                     SMToolButtons.Add(btn);
@@ -215,7 +226,7 @@ namespace Pulsar4X.Client
                             TutorialHighlight.Item(button.TutorialId);
 
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip(button.TooltipText);
+                            PlainText.Tooltip(button.TooltipText);
 
                         if (button.GetActive != null)//If the windows state can be checked
                         {

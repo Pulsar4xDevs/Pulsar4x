@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Api;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// The geometry of Jon's triangle model on a log-log plot (docs/plans/sensor-rework.md, "A player-facing triangle
+    /// view"): x is log wavelength, y log flux. Signals are triangles standing on the floor; the receiver is an
+    /// upside-down V hanging from the top, its point at the best sensitivity over its ideal wavelength and its arms
+    /// reaching the worst sensitivity at the band's edges. What pokes above the V is picked up. No ImGui, so it is tested.
+    /// </summary>
+    public sealed class SensorTriangleLayout
+    {
+        public double MinLogWave { get; }
+        public double MaxLogWave { get; }
+        public double MinLogFlux { get; }
+        public double MaxLogFlux { get; }
+
+        public SensorTriangleLayout(SensorV? sensor, IReadOnlyList<SpectrumTriangle> signals)
+        {
+            double minW = double.MaxValue, maxW = double.MinValue, minF = double.MaxValue, maxF = double.MinValue;
+            void Wave(double nm)
+            {
+                if (!(nm > 0)) return;
+                minW = Math.Min(minW, nm);
+                maxW = Math.Max(maxW, nm);
+            }
+            void Flux(double f)
+            {
+                if (!(f > 0)) return;
+                minF = Math.Min(minF, f);
+                maxF = Math.Max(maxF, f);
+            }
+            if (sensor != null)
+            {
+                Wave(sensor.Min_nm); Wave(sensor.Max_nm);
+                Flux(sensor.Best_Wm2); Flux(sensor.Worst_Wm2);
+            }
+            foreach (var s in signals)
+            {
+                Wave(Math.Max(s.Min_nm, 0.01)); Wave(s.Max_nm);
+                Flux(s.Magnitude);
+            }
+            if (minW > maxW) { minW = 100; maxW = 1e5; }
+            if (minF > maxF) { minF = 1e-15; maxF = 1e-10; }
+            MinLogWave = Math.Log10(minW) - 0.1;
+            MaxLogWave = Math.Log10(maxW) + 0.1;
+            MinLogFlux = Math.Log10(minF) - 1;
+            MaxLogFlux = Math.Log10(maxF) + 1;
+        }
+
+        /// <summary>0..1 across, for a wavelength.</summary>
+        public double X(double nm) => (Math.Log10(Math.Max(nm, 1e-6)) - MinLogWave) / (MaxLogWave - MinLogWave);
+
+        /// <summary>0..1 up, for a flux (0 at the floor).</summary>
+        public double Y(double flux) => flux > 0 ? Math.Clamp((Math.Log10(flux) - MinLogFlux) / (MaxLogFlux - MinLogFlux), 0, 1) : 0;
+
+        /// <summary>The receiver's threshold at <paramref name="nm"/>: best at the ideal wavelength, rising linearly to worst at the edges; infinite outside.</summary>
+        public static double Threshold(SensorV sensor, double nm)
+        {
+            if (nm < sensor.Min_nm || nm > sensor.Max_nm)
+                return double.PositiveInfinity;
+            double half = (sensor.Max_nm - sensor.Min_nm) / 2;
+            double off = half > 0 ? Math.Clamp(Math.Abs(nm - sensor.Ideal_nm) / half, 0, 1) : 0;
+            return sensor.Best_Wm2 + (sensor.Worst_Wm2 - sensor.Best_Wm2) * off;
+        }
+    }
+
+    /// <summary>
+    /// ImGui widget for <see cref="SensorTriangleLayout"/>: in the sensor designer (the receiver's V over the previewed
+    /// star's reflected light and the reference targets) and on a contact's panel (its spectrum against the faction's
+    /// best sensor).
+    /// </summary>
+    public static class SensorTriangleView
+    {
+        static readonly uint FrameColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.5f, 0.5f, 0.5f, 1));
+        static readonly uint SensorColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 0.8f, 1f, 1));
+        static readonly uint SeenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 1f, 0.3f, 1));
+        static readonly uint UnseenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.6f, 0.2f, 1));
+
+        /// <summary>Draws the plot, <paramref name="height"/> pixels tall and as wide as the region; <paramref name="names"/> label the signals in their tooltips.</summary>
+        public static void Draw(string id, SensorV? sensor, IReadOnlyList<SpectrumTriangle> signals, IReadOnlyList<string>? names = null, float height = 140)
+        {
+            var layout = new SensorTriangleLayout(sensor, signals);
+            var draw = ImGui.GetWindowDrawList();
+            var origin = ImGui.GetCursorScreenPos();
+            float width = Math.Max(120, ImGui.GetContentRegionAvail().X);
+            var size = new Vector2(width, height);
+            ImGui.InvisibleButton(id, size);
+            bool hovered = ImGui.IsItemHovered();
+            draw.AddRect(origin, origin + size, FrameColour);
+
+            Vector2 P(double nm, double flux) => new(origin.X + (float)(layout.X(nm) * width), origin.Y + height - (float)(layout.Y(flux) * height));
+            Vector2 Floor(double nm) => new(origin.X + (float)(layout.X(nm) * width), origin.Y + height);
+            Vector2 Top(double nm) => new(origin.X + (float)(layout.X(nm) * width), origin.Y);
+
+            for (int i = 0; i < signals.Count; i++)
+            {
+                var s = signals[i];
+                bool seen = sensor != null && s.Magnitude > SensorTriangleLayout.Threshold(sensor, Math.Clamp(s.Peak_nm, sensor.Min_nm, sensor.Max_nm));
+                draw.AddTriangle(Floor(Math.Max(s.Min_nm, 0.01)), P(s.Peak_nm, s.Magnitude), Floor(s.Max_nm), seen ? SeenColour : UnseenColour, 1.5f);
+            }
+            if (sensor != null)
+            {
+                draw.AddLine(Top(sensor.Min_nm), P(sensor.Min_nm, sensor.Worst_Wm2), SensorColour, 1.5f);
+                draw.AddLine(P(sensor.Min_nm, sensor.Worst_Wm2), P(sensor.Ideal_nm, sensor.Best_Wm2), SensorColour, 2f);
+                draw.AddLine(P(sensor.Ideal_nm, sensor.Best_Wm2), P(sensor.Max_nm, sensor.Worst_Wm2), SensorColour, 2f);
+                draw.AddLine(P(sensor.Max_nm, sensor.Worst_Wm2), Top(sensor.Max_nm), SensorColour, 1.5f);
+            }
+
+            if (hovered)
+            {
+                var lines = new List<string>
+                {
+                    "Log wavelength across, log flux (W/m²) up.",
+                    "Blue V: the receiver, best at its ideal wavelength, worst at its band's edges. Green: signals over it (picked up); orange: under it or out of band.",
+                };
+                if (sensor != null)
+                    lines.Add($"{(sensor.Name.Length > 0 ? sensor.Name + ": " : "")}{sensor.Min_nm:G4}-{sensor.Max_nm:G4} nm, best {sensor.Best_Wm2:G3} W/m², worst {sensor.Worst_Wm2:G3} W/m²");
+                for (int i = 0; i < signals.Count; i++)
+                {
+                    var s = signals[i];
+                    string name = names != null && i < names.Count ? names[i] + ": " : "";
+                    lines.Add($"{name}{s.Min_nm:G4}-{s.Max_nm:G4} nm, peak {s.Peak_nm:G4} nm, {s.Magnitude:G3} W/m²");
+                }
+                PlainText.Tooltip(string.Join("\n", lines));
+            }
+        }
+    }
+}

@@ -58,6 +58,11 @@ namespace Pulsar4X.Colonies
         [JsonProperty] public bool? LuxuryMet { get; internal set; }
         /// <summary>Spice (item 17): whether last month's spice want was met; null while the faction has no spice. Bonus only.</summary>
         [JsonProperty] public bool? SpiceMet { get; internal set; }
+        /// <summary>
+        /// The colony's own ice workings, kg of water a day into stock (<see cref="ColonyNeeds.IceWaterDays"/>), from its colony data
+        /// (Luna Concord's polar ice). 0: none.
+        /// </summary>
+        [JsonProperty] public long IceWaterPerDay { get; internal set; }
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -71,6 +76,7 @@ namespace Pulsar4X.Colonies
             LastSatisfactionTick = db.LastSatisfactionTick;
             ConsumerMet = db.ConsumerMet; MedicalMet = db.MedicalMet; LuxuryMet = db.LuxuryMet;
             SpiceMet = db.SpiceMet;
+            IceWaterPerDay = db.IceWaterPerDay;
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -117,6 +123,11 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
+        /// <summary>
+        /// The five population needs a colony draws from stock (food, water and the three goods), as role names. The cargo
+        /// pickers' and warehouse's "Colony Needs" filter keeps these (<see cref="NeedGoods"/>). Spice is a bonus only, not here.
+        /// </summary>
+        public static readonly string[] NeedIds = { FoodId, WaterId, ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
         public const double ConsumerMetBonus = 10, ConsumerMissPenalty = -10;
         public const double MedicalMetBonus = 10, MedicalMissPenalty = -15;
@@ -128,6 +139,10 @@ namespace Pulsar4X.Colonies
 
         /// <summary>The cargo id that plays a need role (<see cref="FoodId"/>, <see cref="WaterId"/>, a goods id) in the colony's game.</summary>
         public static string Good(Entity colony, string role) => CoreRoles.Id(colony, CoreIdKind.CargoGood, role);
+
+        /// <summary>The cargo ids that play the <see cref="NeedIds"/> roles in <paramref name="entity"/>'s game.</summary>
+        public static HashSet<string> NeedGoods(Entity entity)
+            => NeedIds.Select(role => Good(entity, role)).ToHashSet(StringComparer.Ordinal);
 
         /// <summary>The industry type farms grow food with, in the colony's game.</summary>
         public static string Agriculture(Entity colony) => CoreRoles.Id(colony, CoreIdKind.IndustryType, AgricultureId);
@@ -172,8 +187,15 @@ namespace Pulsar4X.Colonies
             return f;
         }
 
-        /// <summary>Migration rank multiplier: 1.2 while luxuries are supplied.</summary>
-        public static double MigrationPull(Entity colony) => GoodsMet(colony, LuxuryId) == true ? LuxuryMigrationPull : 1.0;
+        /// <summary>Migration rank multiplier: 1.2 while luxuries are supplied, times the colony's wage pull
+        /// (<see cref="Workforce.WageMigrationPull"/>) when its owner pays wages.</summary>
+        public static double MigrationPull(Entity colony)
+        {
+            double pull = GoodsMet(colony, LuxuryId) == true ? LuxuryMigrationPull : 1.0;
+            if (Pulsar4X.Factions.FactionSpending.PaysWages(colony.Manager?.Game, colony.FactionOwnerID))
+                pull *= Workforce.WageMigrationPull(Workforce.WageLevel(colony));
+            return pull;
+        }
 
         public static void Ensure(Entity colony)
         {
@@ -226,10 +248,10 @@ namespace Pulsar4X.Colonies
             return cargo != null && colony.TryGetDataBlob<CargoStorageDB>(out var storage) ? storage.GetUnitsStored(cargo, false) : 0;
         }
 
-        /// <summary>Days of stock at today's use; null when the colony draws none.</summary>
+        /// <summary>Days of stock at today's use (water: the people's and the farms', <see cref="WaterUsePerDay"/>); null when the colony draws none.</summary>
         public static double? DaysOfStock(Entity colony, string id)
         {
-            double use = Good(colony, id) == Good(colony, FoodId) ? FoodPerDay(colony) : WaterPerDay(colony);
+            double use = Good(colony, id) == Good(colony, FoodId) ? FoodPerDay(colony) : WaterUsePerDay(colony);
             return use > 0 ? Stock(colony, id) / use : null;
         }
 
@@ -296,6 +318,7 @@ namespace Pulsar4X.Colonies
             int days = (int)Math.Min(30, Math.Round(elapsed));
             db.LastDay = now;
             LocalWaterDays(colony, days);
+            IceWaterDays(colony, days);
             FarmDays(colony, days);
 
             long people = NavalAcademyCourse.PopulationOf(info);
@@ -412,7 +435,13 @@ namespace Pulsar4X.Colonies
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
                 && faction.TryGetDataBlob<FactionInfoDB>(out var fi))
-                parts.Add(fi.Money.GetCurrentFunds() < 0 ? ("Wages unpaid", -15) : ("Wages paid", 5));
+            {
+                bool unpaid = fi.Money.GetCurrentFunds() < 0;
+                parts.Add(unpaid ? ("Wages unpaid", -15) : ("Wages paid", 5));
+                // The colony's wage level, only while wages are paid; none at the baseline 1x.
+                if (!unpaid && wf.WageLevel != 1.0)
+                    parts.Add(($"Wage level {wf.WageLevel * 100:0}%", Workforce.WageSatisfaction(wf.WageLevel)));
+            }
             if (!SelfSupplied(colony) && colony.TryGetDataBlob<ColonyInfoDB>(out var info)
                 && info.Population.Keys.Any(id => MigrationPlanner.Crowded(colony, id, includeLeaving: false) > 0))
                 parts.Add(("Overcrowded", -15));
@@ -421,7 +450,7 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 
@@ -523,30 +552,24 @@ namespace Pulsar4X.Colonies
         {
             if (days <= 0 || !colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
                 return 0;
-            double points = 0;
+            // Food is the only agriculture recipe and the farms grow it here; a stray food job would double it.
             string agriculture = Agriculture(colony);
             string foodId = Good(colony, FoodId);
             foreach (var line in industry.ProductionLines.Values)
             {
-                if (line.IndustryTypeRates == null || !line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
-                    continue;
-                // Food is the only agriculture recipe and the farms grow it here; a stray food job would double it.
-                line.Jobs.RemoveAll(j => j.ItemGuid == foodId);
-                points += rate;
+                if (line.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(agriculture))
+                    line.Jobs.RemoveAll(j => j.ItemGuid == foodId);
             }
-            if (points <= 0)
+            double rate = FarmRate(colony);
+            if (rate <= 0)
                 return 0;
             var food = Cargo(colony, FoodId);
             var water = Cargo(colony, WaterId);
             if (food == null || water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
-            double share = InfrastructureProcessor.GetEfficiency(colony)
-                * Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport)
-                * Workforce.Share(colony, StaffTier.Essential)
-                * OutputFactor(colony);
             long cap = FoodCap(colony);
             long stock = storage.GetUnitsStored(food, false);
-            long grow = (long)Math.Floor(points * share * days);
+            long grow = (long)Math.Floor(rate * days);
             grow = Math.Min(grow, Math.Max(0, cap - stock));
             grow = Math.Min(grow, storage.GetUnitsStored(water, false));
             if (grow <= 0)
@@ -554,6 +577,49 @@ namespace Pulsar4X.Colonies
             long used = storage.RemoveCargoByUnit(water, grow);
             return storage.AddCargoByUnit(food, used);
         }
+
+        /// <summary>
+        /// The farms' food a day at full stock room, kg (the same in water): the agriculture lines' points, scaled as
+        /// <see cref="FarmDays"/> scales them. 0 without farms.
+        /// </summary>
+        static double FarmRate(Entity colony)
+        {
+            if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
+                return 0;
+            double points = 0;
+            string agriculture = Agriculture(colony);
+            foreach (var line in industry.ProductionLines.Values)
+            {
+                if (line.IndustryTypeRates != null && line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
+                    points += rate;
+            }
+            if (points <= 0)
+                return 0;
+            return points
+                * InfrastructureProcessor.GetEfficiency(colony)
+                * Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport)
+                * Workforce.Share(colony, StaffTier.Essential)
+                * OutputFactor(colony);
+        }
+
+        /// <summary>
+        /// Water the farms draw a day, kg (<see cref="FarmDays"/>: 1 kg water for each 1 kg of food grown). They grow at their full
+        /// rate while the food stock is below its cap (<see cref="FoodCap"/>), and once it is there only replace what is eaten, so this is
+        /// the full rate capped at the larger of the room left and a day's food. 0 for a self-supplied colony, as its water is not counted.
+        /// </summary>
+        public static double FarmWaterPerDay(Entity colony)
+        {
+            if (SelfSupplied(colony))
+                return 0;
+            double rate = FarmRate(colony);
+            if (rate <= 0)
+                return 0;
+            double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));
+            return Math.Min(rate, Math.Max(room, FoodPerDay(colony)));
+        }
+
+        /// <summary>All the water drawn a day: the people's (<see cref="WaterPerDay"/>) and the farms' (<see cref="FarmWaterPerDay"/>).</summary>
+        public static double WaterUsePerDay(Entity colony) => WaterPerDay(colony) + FarmWaterPerDay(colony);
 
         /// <summary>
         /// True when the colony sits on open water (hydrosphere extent 30 or more) and its people need no life support:
@@ -582,6 +648,26 @@ namespace Pulsar4X.Colonies
             if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
             long add = Math.Min(LocalWaterPerDay * days, LocalWaterCap(colony) - storage.GetUnitsStored(water, false));
+            if (add <= 0)
+                return 0;
+            return storage.AddCargoByUnit(water, add);
+        }
+
+        /// <summary>
+        /// An established colony's own ice workings (<see cref="ColonyNeedsDB.IceWaterPerDay"/>, Luna Concord's polar ice; about one
+        /// 1 km² Ice Mine's worth): that much water a day into stock, up to <see cref="HoldDays"/> of all the water it draws
+        /// (<see cref="WaterUsePerDay"/>). Set only by the colony data, so new colonies still need an Ice Mine or the market.
+        /// Returns kg added.
+        /// </summary>
+        public static long IceWaterDays(Entity colony, int days)
+        {
+            if (days <= 0 || !colony.TryGetDataBlob<ColonyNeedsDB>(out var db) || db.IceWaterPerDay <= 0)
+                return 0;
+            var water = Cargo(colony, WaterId);
+            if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+                return 0;
+            long cap = (long)Math.Ceiling(WaterUsePerDay(colony) * HoldDays);
+            long add = Math.Min(db.IceWaterPerDay * days, cap - storage.GetUnitsStored(water, false));
             if (add <= 0)
                 return 0;
             return storage.AddCargoByUnit(water, add);

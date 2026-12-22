@@ -152,11 +152,11 @@ public static class Finances
     {
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
-        ImGui.TextColored(Styles.DescriptiveColor, name);
+        PlainText.Colored(Styles.DescriptiveColor, name);
         ImGui.TableNextColumn();
         ImGui.TextUnformatted(value);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(tip);
+            PlainText.Tooltip(tip);
     }
 }
 

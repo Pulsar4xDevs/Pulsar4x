@@ -66,12 +66,16 @@ namespace Pulsar4X.Engine.Api
                 [typeof(FreighterCommand)] = TranslateFreighter,
                 [typeof(FleetTradeCommand)] = TranslateFleetTrade,
                 [typeof(FleetFreighterCommand)] = TranslateFleetFreighter,
+                [typeof(PassengersCommand)] = TranslatePassengers,
+                [typeof(FleetPassengersCommand)] = TranslateFleetPassengers,
                 [typeof(FleetHaulContractCommand)] = TranslateFleetHaulContract,
                 [typeof(MoveGoodsCommand)] = TranslateMoveGoods,
                 [typeof(MoveGoodsSameBodyCommand)] = TranslateMoveGoodsSameBody,
                 [typeof(ContractStaffCommand)] = TranslateStaff,
                 [typeof(RelocateCommutersCommand)] = TranslateStaff,
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
+                [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
+                [typeof(SetSpaceportFuelCommand)] = TranslateSpaceportFuel,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
@@ -140,8 +144,11 @@ namespace Pulsar4X.Engine.Api
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
                 [typeof(SaveLayoutStyleCommand)] = TranslateSaveLayoutStyle,
                 [typeof(DeleteLayoutStyleCommand)] = TranslateDeleteLayoutStyle,
+                [typeof(SaveNamingRuleCommand)] = TranslateSaveNamingRule,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
+                [typeof(SetEmconCommand)] = TranslateSetEmcon,
+                [typeof(SetSensorPointingCommand)] = TranslateSetSensorPointing,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
                 [typeof(CollectCargoCommand)] = TranslateCollectCargo,
                 [typeof(SalvageCommand)] = TranslateSalvage,
@@ -463,6 +470,65 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(goal.Id);
         }
 
+        private CommandResult TranslatePassengers(Entity faction, Entity commanded, GameCommand command)
+        {
+            var passengers = (PassengersCommand)command;
+            if (commanded.HasDataBlob<FleetDB>())
+                return CommandResult.Reject("Passengers is one ship.");
+            if (RejectGoalWithoutCaptain(commanded) is { } rejected)
+                return rejected;
+            if (!PassengerPlan.HasBerths(commanded))
+                return CommandResult.Reject(PassengerPlan.NoBerths);
+
+            var goal = new Goal(GoalType.Passengers);
+            if (PassengerRoute(faction, commanded, passengers.SourceId, passengers.DestId, goal) is { } badRoute)
+                return badRoute;
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
+        }
+
+        private CommandResult TranslateFleetPassengers(Entity faction, Entity commanded, GameCommand command)
+        {
+            var passengers = (FleetPassengersCommand)command;
+            if (RejectUnlessFleet(commanded) is { } notFleet)
+                return notFleet;
+
+            var goal = new Goal(GoalType.FleetPassengers);
+            if (PassengerRoute(faction, commanded, passengers.SourceId, passengers.DestId, goal) is { } badRoute)
+                return badRoute;
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(goal.Id);
+        }
+
+        /// <summary>
+        /// A passenger order's fixed route, written onto <paramref name="goal"/>. Both ids -1 leaves the goal free-roaming. Null when
+        /// the route is fine, else the refusal: two colonies, both inside the unit's logistics reach, both ones it may trade with.
+        /// </summary>
+        private CommandResult? PassengerRoute(Entity faction, Entity commanded, int sourceId, int destId, Goal goal)
+        {
+            if (sourceId < 0 && destId < 0)
+                return null;
+            if (!TryResolve(sourceId, out var source) || !TryResolve(destId, out var dest)
+                || !LogisticsSpan.ContractReaches(commanded, source, dest))
+                return RejectTradeReach(commanded);
+            if (source.Id == dest.Id || !source.HasDataBlob<ColonyInfoDB>() || !dest.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("A passenger route needs two colonies.");
+            if (Logistics.SameBody.Is(source, dest))
+                return CommandResult.Reject(PassengerPlan.SameBodyRoute);
+            if (!FactionStanceRules.CanTrade(_game, faction.Id, source.FactionOwnerID)
+                || !FactionStanceRules.CanTrade(_game, faction.Id, dest.FactionOwnerID))
+                return CommandResult.Reject("Trade is not mutual.");
+            goal.FixedPassengerRoute = true;
+            goal.SourceEntityId = source.Id;
+            goal.DestEntityId = dest.Id;
+            goal.TargetEntityID = ColonyAnchor(dest);
+            return null;
+        }
+
         private CommandResult TranslateFleetTrade(Entity faction, Entity commanded, GameCommand command)
         {
             var trade = (FleetTradeCommand)command;
@@ -694,7 +760,7 @@ namespace Pulsar4X.Engine.Api
         /// <summary>
         /// The infrastructure check of the fleet Bootstrap order (decision 18). It runs only when the list has an
         /// infrastructure line, and reads the source cargo only. The designs in the source cargo that cover the
-        /// destination body's gravity and pressure are the fits, and none is a rejection, whatever the player
+        /// destination body's gravity, pressure and temperature are the fits, and none is a rejection, whatever the player
         /// picked. The player's design is used as picked, and a null pick is the best fit. Every infrastructure
         /// line of the list becomes one line of the chosen design, at the first infrastructure line's place.
         /// </summary>
@@ -708,11 +774,11 @@ namespace Pulsar4X.Engine.Api
             if (first < 0)
                 return null;
 
-            var (gravity, pressure) = InfrastructureSuitability.ClimateOf(dest);
+            var (gravity, pressure, temperature) = InfrastructureSuitability.ClimateOf(dest);
             var candidates = InfrastructureSuitability.InStock(source)
                 .Select(d => (d.UniqueID, InfrastructureSuitability.WindowOf(d)!))
                 .ToList();
-            var best = InfrastructureFit.Best(candidates, gravity, pressure);
+            var best = InfrastructureFit.Best(candidates, gravity, pressure, temperature);
             if (best == null)
             {
                 string planet = dest.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity.IsValid
@@ -923,6 +989,17 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok("");
         }
 
+        /// <summary>ADA-352: the launch fuel of the faction's own colony's Spaceport.</summary>
+        private CommandResult TranslateSpaceportFuel(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("Not a colony.");
+            if (commanded.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            string? refusal = Pulsar4X.Storage.SpaceportFuel.SetFuel(commanded, ((SetSpaceportFuelCommand)command).FuelId);
+            return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
+        }
+
         /// <summary>Multi-faction phase 5: workforce commands on the faction's own colony.</summary>
         private CommandResult TranslateStaff(Entity faction, Entity commanded, GameCommand command)
         {
@@ -935,6 +1012,9 @@ namespace Pulsar4X.Engine.Api
             {
                 case SetStaffTargetCommand t:
                     Pulsar4X.Colonies.Workforce.SetTarget(commanded, t.Target);
+                    return CommandResult.Ok("");
+                case SetColonyWageLevelCommand w:
+                    Pulsar4X.Colonies.Workforce.SetWageLevel(commanded, w.WageLevel);
                     return CommandResult.Ok("");
                 case ContractStaffCommand c:
                     if (!TryResolve(c.BlocColonyId, out var bloc) || !bloc.HasDataBlob<ColonyInfoDB>())
@@ -2000,9 +2080,15 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Nothing to geo-survey here.");
             if (RejectAlreadySurveyed(ship, surveyable) is { } done)
                 return done;
-            if (!IsAtGeoSite(ship, body))
-                return CommandResult.Reject("The ship is not at this body.");
-            return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+            if (IsAtGeoSite(ship, body))
+                return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+
+            // Not there yet: plot the trip, then the survey, as a captain's survey goal would (ServeyBodyPlanner.PlanActions).
+            if (!MovePlanner.TryBuildMoveActions(ship, body, out var actions, out var reason, ship.StarSysDateTime))
+                return CommandResult.Reject(string.IsNullOrEmpty(reason) ? "The trip to this body could not be plotted."
+                    : MoveRefusalText.Readable(reason, body.TryGetDataBlob<NameDB>(out var name) ? name.GetName(ship.FactionOwnerID) : null));
+            actions.Add(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+            return DispatchActions(actions, reason);
         }
 
         /// <summary>Null while the ship's survey tier can still raise the body's level, else the refusal.</summary>
@@ -3020,7 +3106,7 @@ namespace Pulsar4X.Engine.Api
                         return CommandResult.Reject($"Layout pin names slot {pin?.SlotId} that the design does not have.");
                     if (!Pulsar4X.Ships.Layout.LayoutRules.IsValidRotation(pin.RotationDeg))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has rotation {pin.RotationDeg}; it must be 0, 90, 180 or 270.");
-                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY))
+                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY) || pin.ZM is double z && !double.IsFinite(z))
                         return CommandResult.Reject($"Layout pin {pin.SlotId} is not at a finite point.");
                     if (!double.IsFinite(pin.TiltDeg) || Math.Abs(pin.TiltDeg) > 45 + 1e-9)
                         return CommandResult.Reject($"Layout pin {pin.SlotId} has tilt {pin.TiltDeg}; it must be within -45 and 45.");
@@ -3039,6 +3125,29 @@ namespace Pulsar4X.Engine.Api
                 {
                     if (slotId == null || !solarSlots.Contains(slotId))
                         return CommandResult.Reject($"Side mount names slot {slotId}, which is not a solar panel of the design.");
+                }
+            }
+
+            // Job dorsal-ventral-sensors-1219: spine mounts name sensors and scanners of the saved component list that may stand there.
+            if (save.SpineMountSlots != null)
+            {
+                var scanData = Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo);
+                var scannerSlots = new HashSet<string>(StringComparer.Ordinal);
+                for (int row = 0; row < components.Count; row++)
+                    for (int n = 0; n < components[row].count; n++)
+                    {
+                        string id = Pulsar4X.Ships.ShipFactory.SlotIdFor(components, row, n);
+                        var input = Pulsar4X.Ships.ShipDesignLayout.SlotInput(id, components[row].design, scanData);
+                        if (Pulsar4X.Ships.Layout.LayoutRules.CanMountOnSpine(input) && !Pulsar4X.Ships.Layout.LayoutRules.SpineByDefault(input))
+                            scannerSlots.Add(id);
+                    }
+                var named = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var mount in save.SpineMountSlots)
+                {
+                    if (mount?.SlotId == null || !scannerSlots.Contains(mount.SlotId))
+                        return CommandResult.Reject($"Spine mount names slot {mount?.SlotId}, which is not a sensor or scanner of the design that may mount dorsal or ventral.");
+                    if (!named.Add(mount.SlotId))
+                        return CommandResult.Reject($"Spine mount names slot {mount.SlotId} twice.");
                 }
             }
 
@@ -3105,15 +3214,22 @@ namespace Pulsar4X.Engine.Api
                     design.SetSideMountSlots(save.SideMountSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
                     design.Recalculate(factionInfo);
                 }
+                if (save.SpineMountSlots != null)
+                {
+                    design.SetSpineMountSlots(save.SpineMountSlots.ToDictionary(m => m.SlotId,
+                            m => m.Ventral ? Pulsar4X.Ships.Layout.SpineMount.Ventral : Pulsar4X.Ships.Layout.SpineMount.Dorsal, StringComparer.Ordinal),
+                        Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                    design.Recalculate(factionInfo);
+                }
                 if (save.LayoutPins != null)
                 {
                     design.UnpinAllSlots();
                     foreach (var pin in save.LayoutPins)
                     {
                         if (pin.Held)
-                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                            design.HoldSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                         else
-                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg);
+                            design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                     }
                     // Lays it out again round the pins, and the supports (and so the mass) follow the new layout.
                     design.Recalculate(factionInfo);
@@ -3199,6 +3315,43 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
+        private CommandResult TranslateSaveNamingRule(Entity faction, Entity commanded, GameCommand command)
+        {
+            var save = (SaveNamingRuleCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A naming rule can only be saved by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                return CommandResult.Reject("The faction has no data store.");
+            string? pattern = string.IsNullOrWhiteSpace(save.Pattern) ? null : save.Pattern.Trim();
+            if (pattern != null && pattern.Length > 200)
+                return CommandResult.Reject("The naming rule is too long (200 characters at most).");
+
+            var rules = factionInfo.NamingRules;
+            switch (save.Scope)
+            {
+                case NamingRuleScope.ComponentDefault:
+                    rules.ComponentRule = pattern ?? Pulsar4X.Naming.NamingRules.DefaultComponentRule;
+                    break;
+                case NamingRuleScope.Ship:
+                    rules.ShipRule = pattern ?? Pulsar4X.Naming.NamingRules.DefaultShipRule;
+                    break;
+                case NamingRuleScope.ComponentTemplate:
+                    if (string.IsNullOrWhiteSpace(save.TemplateId))
+                        return CommandResult.Reject("A template's naming rule needs the template id.");
+                    if (!factionInfo.Data.ComponentTemplates.ContainsKey(save.TemplateId)
+                        && !factionInfo.Data.LockedComponentTemplates.ContainsKey(save.TemplateId))
+                        return CommandResult.Reject($"Component template {save.TemplateId} not found.");
+                    if (pattern == null)
+                        rules.TemplateRules.Remove(save.TemplateId);
+                    else
+                        rules.TemplateRules[save.TemplateId] = pattern;
+                    break;
+                default:
+                    return CommandResult.Reject($"Unknown naming rule scope {save.Scope}.");
+            }
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
         private CommandResult TranslateSetShipDesignObsolete(Entity faction, Entity commanded, GameCommand command)
         {
             var obsolete = (SetShipDesignObsoleteCommand)command;
@@ -3222,6 +3375,52 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // ----- sensors: emission control and pointing (docs/plans/sensor-rework.md, steps 4 and 5) -----
+
+        private CommandResult TranslateSetEmcon(Entity faction, Entity commanded, GameCommand command)
+        {
+            var emcon = (SetEmconCommand)command;
+            if (!commanded.HasDataBlob<Pulsar4X.Fleets.FleetDB>() && !commanded.HasDataBlob<ShipInfoDB>() && !commanded.HasDataBlob<ColonyInfoDB>())
+                return CommandResult.Reject("Emission control is set on a ship, a colony or a fleet.");
+            int set = Pulsar4X.Sensors.Emcon.Set(commanded, (Pulsar4X.Sensors.EmconLevel)emcon.Level);
+            if (set == 0)
+                return CommandResult.Reject("The fleet has no ships.");
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetSensorPointing(Entity faction, Entity commanded, GameCommand command)
+        {
+            var point = (SetSensorPointingCommand)command;
+            if (!commanded.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var ability))
+                return CommandResult.Reject("No sensors.");
+            if (point.Pointing == SensorPointingSetting.Lock
+                && (commanded.Manager == null || !commanded.Manager.GetSensorContacts(faction.Id).SensorContactExists(point.LockTargetId)))
+                return CommandResult.Reject("A sensor can only be locked on a contact your faction holds.");
+            var axis = new Pulsar4X.Orbital.Vector3(point.AxisX, point.AxisY, point.AxisZ);
+            if (point.Pointing == SensorPointingSetting.Sector && axis.Length() <= 0)
+                return CommandResult.Reject("A sector needs a direction.");
+            int changed = 0;
+            for (int i = 0; i < ability.InstanceStates.Count && i < ability.InstanceAtributes.Count; i++)
+            {
+                var state = ability.InstanceStates[i];
+                if (!ability.InstanceAtributes[i].IsActive)
+                    continue;
+                if (point.ComponentInstanceId.Length > 0 && state.ComponentInstance.UniqueID != point.ComponentInstanceId)
+                    continue;
+                state.Pointing = (Pulsar4X.Sensors.SensorPointing)point.Pointing;
+                state.LockTargetId = point.Pointing == SensorPointingSetting.Lock ? point.LockTargetId : -1;
+                if (point.Pointing == SensorPointingSetting.Sector)
+                {
+                    state.SectorAxis = axis;
+                    state.SectorHalfAngle_rad = Math.Clamp(point.HalfAngleDeg, 0.01, 179) * Math.PI / 180;
+                }
+                changed++;
+            }
+            if (changed == 0)
+                return CommandResult.Reject("No active sensor to point.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Industry;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 
@@ -80,6 +83,21 @@ public static class DropPods
 
     /// <summary>True when the design is a prefab facility packed as drop pods.</summary>
     public static bool IsDropPod(ComponentDesign? design) => design?.HasAttribute<DropPodAtb>() == true;
+
+    /// <summary>
+    /// Prefab audit 1219: true when <paramref name="design"/> is a genuine prefab facility: it mounts on a colony, rides in a ship's
+    /// hold as a crate, and packs as drop pods (<see cref="DropPodAtb"/>). What the Prefab filters select; a site-built facility, or a
+    /// crate-able part with no drop pods (a sensor, a fuel tank), is not one.
+    /// </summary>
+    public static bool IsPrefab(ComponentDesign? design)
+        => design != null && LocalConstructionJob.IsCrate(design) && IsDropPod(design);
+
+    /// <summary>Prefab audit 1219: true when designs from <paramref name="template"/> are prefab facilities (<see cref="IsPrefab(ComponentDesign?)"/>).</summary>
+    public static bool IsPrefab(ComponentTemplateBlueprint? template)
+        => template != null
+           && template.MountType.HasFlag(ComponentMountType.PlanetInstallation)
+           && template.MountType.HasFlag(ComponentMountType.ShipCargo)
+           && template.Properties?.Any(p => p.AttributeType == typeof(DropPodAtb).FullName) == true;
 
     /// <summary>Pods one unit of <paramref name="item"/> is packed into (by its mass); 0 when it is not a drop pod.</summary>
     public static int PodsPerUnit(ICargoable? item)
@@ -221,6 +239,15 @@ public static class DropPods
         return (ground.AddCargoByUnitUnbounded(item, units), 0);
     }
 
+    /// <summary>
+    /// Cargo drop pods 1222: true when goods loaded onto <paramref name="ship"/> for <paramref name="dest"/> must go packed to get there:
+    /// a colony (anyone's) unpacked cargo cannot go down onto from this ship (<see cref="SurfaceLaunch.ReceivesUnpacked"/>). With a
+    /// destination named, the goods are packed when this says so or when packing was asked for; with none (a load to wait aboard, a
+    /// transfer between ships), only when it was asked for, so pre-packed cargo can be carried anywhere and dropped later.
+    /// </summary>
+    internal static bool PacksFor(Entity ship, Entity? dest)
+        => dest is { IsValid: true } && dest.HasDataBlob<ColonyInfoDB>() && !SurfaceLaunch.ReceivesUnpacked(ship, dest);
+
     /// <summary>True when <paramref name="item"/> is packed cargo arriving at a colony (<paramref name="dest"/>), where it unpacks (<see cref="Unpack"/>).</summary>
     public static bool UnpacksOn(ICargoable? item, Entity? dest)
         => item is PackedCargo && dest is { IsValid: true } && dest.HasDataBlob<ColonyInfoDB>();
@@ -229,13 +256,18 @@ public static class DropPods
     /// Cargo drop pods 1219: unpacks <paramref name="packs"/> of <paramref name="packed"/> into <paramref name="colony"/>'s store: the
     /// goods go in as far as there is room and the rest is kept over capacity (on the ground in their opened pods, as a packed
     /// prefab), in a store of no room when the colony has none for that cargo type. The pod shells are expended: their mass is left
-    /// behind and is not stored. Returns the packs unpacked (all of them).
+    /// behind and is not stored. <paramref name="goods"/>: the goods as the colony's faction knows them, when it is not the packer's
+    /// (a sale to another faction's market); null unpacks <see cref="PackedCargo.Contents"/>. Returns the packs unpacked (all of them).
+    /// <para>
+    /// Fuel drops: fuel packs like any goods (crates in the general hold, <see cref="PackedCargo"/>), so it unpacks here into the
+    /// colony's fuel store, which is made (with no room, the fuel kept over capacity) when the colony has none.
+    /// </para>
     /// </summary>
-    internal static long Unpack(CargoStorageDB colony, PackedCargo packed, long packs)
+    internal static long Unpack(CargoStorageDB colony, PackedCargo packed, long packs, ICargoable? goods = null)
     {
         if (packs <= 0)
             return 0;
-        var goods = packed.Contents;
+        goods ??= packed.Contents;
         if (!colony.TypeStores.ContainsKey(goods.CargoTypeID))
             colony.TypeStores.Add(goods.CargoTypeID, new TypeStore(0));
         long units = colony.AddCargoByUnitUnbounded(goods, packs * packed.UnitsPerPack);

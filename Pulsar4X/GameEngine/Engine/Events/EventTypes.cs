@@ -173,5 +173,19 @@ namespace Pulsar4X.Events
         /// <summary>The Thrumbrood learned to grow a jump organ or a reactor organ from a part they ate (<see cref="Pulsar4X.Thrumbrood.ThrumbroodProcessor"/>).</summary>
         ThrumbroodHarvest,
         #endregion
+
+        #region Sensors (appended so saved ordinals stay put)
+        /// <summary>A faction's passive receivers heard another faction's active torch aimed at one of its ships or colonies (<see cref="Pulsar4X.Sensors.Emcon"/>).</summary>
+        BeingPainted,
+        /// <summary>A faction's passive sensors resolved a body well enough to found a colony on it (<see cref="Pulsar4X.Sensors.PlanetScan"/>).</summary>
+        SensorScanCompleted,
+        #endregion
+
+        #region Faction AI (appended so saved ordinals stay put)
+        /// <summary>A computer faction's brain pass and its decisions (<see cref="Pulsar4X.Factions.Ai.FactionAi"/>). Carries the AI faction's id only: the SM log shows it, the player's does not.</summary>
+        FactionAiDecision,
+        /// <summary>A pirate faction appeared (<see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>).</summary>
+        PirateSighted,
+        #endregion
     }
 }

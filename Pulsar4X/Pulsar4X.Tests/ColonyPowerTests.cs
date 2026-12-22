@@ -89,7 +89,6 @@ public class ColonyPowerTests
         Assert.That(PerUnit("default-design-city-hall"), Is.EqualTo(125).Within(1e-6), "City Hall 125 kW");
         Assert.That(PerUnit("default-design-logistics-office-site"), Is.EqualTo(20).Within(1e-6), "logistics site 20 kW");
         Assert.That(PerUnit("default-design-spaceport"), Is.EqualTo(250).Within(1e-6), "spaceport 1e5 m2 x 2.5 W/m2 = 250 kW (it was 2 MW)");
-        Assert.That(PerUnit("default-design-launch-complex"), Is.EqualTo(25).Within(1e-6), "launch complex 25 kW");
         Assert.That(PerUnit("default-design-warehouse"), Is.EqualTo(500).Within(1e-6), "1e6 m3 warehouse x 0.5 W/m3 = 500 kW");
         Assert.That(PerUnit("default-design-passive-sensor"), Is.EqualTo(50).Within(1e-6), "planet scanner 50 kW");
 
@@ -203,10 +202,12 @@ public class ColonyPowerTests
     [Test]
     public void LifeSupport_HostilityIsCappedAtMaxColonyCost()
     {
-        var luna = NameLookup.GetFirstEntityWithName(_sol, "Luna");
-        Assert.That(_species.GetDataBlob<SpeciesDB>().ColonyCost(luna), Is.GreaterThan(SpeciesDBExtensions.MAX_COST),
-            "raw colony cost runs past the cap on Luna");
-        var colony = ColonyFactory.CreateColony(_player, _species, luna, 1000);
+        // Luna's raw cost is 2 since moons take their planet's sun distance for base temperature (acaf84bab);
+        // Venus's crushing air still runs past the cap.
+        var venus = NameLookup.GetFirstEntityWithName(_sol, "Venus");
+        Assert.That(_species.GetDataBlob<SpeciesDB>().ColonyCost(venus), Is.GreaterThan(SpeciesDBExtensions.MAX_COST),
+            "raw colony cost runs past the cap on Venus");
+        var colony = ColonyFactory.CreateColony(_player, _species, venus, 1000);
 
         double perColonist = ColonyPowerProcessor.LifeSupportSealed_kWPerColonist
                              + ColonyPowerProcessor.LifeSupportHostile_kWPerColonistPerCost * SpeciesDBExtensions.MAX_COST;

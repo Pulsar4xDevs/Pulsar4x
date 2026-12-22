@@ -173,6 +173,13 @@ namespace Pulsar4X.Client
                 DrawAutoPricingBanner(entity);
                 DrawSupplyStatus(entity);
             }
+            // Migration offers are not listed here; say where they are.
+            if (listed.Count < market.Goods.Count)
+            {
+                PlainText.Disabled(MigrationLabels.MarketTabNote);
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip(MigrationLabels.ListingTooltip);
+            }
 
             // Narrow (the entity card, or a small window): the goods list sits above the detail at full width.
             if (compact || ImGui.GetContentRegionAvail().X < 600f)
@@ -216,9 +223,9 @@ namespace Pulsar4X.Client
         static void DrawToolbar(EntitySnapshot entity, MarketView market, OfficeUi ui, GlobalUIState uiState, List<MarketGoodView> listed)
         {
             string name = entity.GetView<NameView>()?.Name ?? "Colony";
-            ImGui.Text(name);
+            ImGui.TextUnformatted(name);
             ImGui.SameLine();
-            ImGui.TextDisabled("Listings " + OfficeSlots(market) + " / " + market.Capacity);
+            PlainText.Disabled("Listings " + OfficeSlots(market) + " / " + market.Capacity);
             if (!market.CanEdit && !market.ExchangeOpen)
             {
                 ImGui.SameLine();
@@ -279,16 +286,16 @@ namespace Pulsar4X.Client
         {
             string span = entity.GetView<ColonyView>()?.CommandSpan ?? "";
             if (!string.IsNullOrEmpty(span))
-                ImGui.Text(span);
+                ImGui.TextUnformatted(span);
 
             ImGui.TextWrapped("Stockpile raises this colony's reserve, and that reserve stays after the order is replaced.");
 
             if (entity.GetView<OrdersView>() is { } orders
                 && orders.goal.Name is "Run markets" or "Balance" or "Stockpile")
             {
-                ImGui.Text($"{orders.goal.Name}: {orders.goal.Status}");
+                ImGui.TextUnformatted($"{orders.goal.Name}: {orders.goal.Status}");
                 if (!string.IsNullOrEmpty(orders.goal.Message))
-                    ImGui.TextWrapped(orders.goal.Message);
+                    PlainText.Wrapped(orders.goal.Message);
             }
         }
 
@@ -346,7 +353,16 @@ namespace Pulsar4X.Client
             ImGui.TableSetupColumn("Good", ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableSetupColumn("Bid", ImGuiTableColumnFlags.WidthFixed, 52f);
             ImGui.TableSetupColumn("Ask", ImGuiTableColumnFlags.WidthFixed, 52f);
-            ImGui.TableHeadersRow();
+            // Header cells by hand (as TableHeadersRow draws them) so Bid and Ask can carry a tooltip.
+            ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+            int column = 0;
+            if (ui.Compare)
+                HeaderCell(column++, "");
+            HeaderCell(column++, "Good");
+            HeaderCell(column++, "Bid");
+            HoverText(MarketTabUi.BidTooltip);
+            HeaderCell(column, "Ask");
+            HoverText(MarketTabUi.AskTooltip);
 
             uint selectedBg = ImGui.ColorConvertFloat4ToU32(new Vector4(0.26f, 0.59f, 0.98f, 0.35f));
             for (int i = 0; i < listed.Count; i++)
@@ -390,10 +406,12 @@ namespace Pulsar4X.Client
                 NameTooltip(good.Name, shown);
                 ImGui.TableNextColumn();
                 RightText(Money(good.Bid));
+                HoverText(MarketTabUi.BidTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = good.CargoId;
                 ImGui.TableNextColumn();
                 RightText(Money(good.Ask));
+                HoverText(MarketTabUi.AskTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = good.CargoId;
                 ImGui.PopID();
@@ -427,10 +445,12 @@ namespace Pulsar4X.Client
                 NameTooltip(choice.Name, shown);
                 ImGui.TableNextColumn();
                 RightText("—");
+                HoverText(MarketTabUi.BidTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = choice.CargoId;
                 ImGui.TableNextColumn();
                 RightText("—");
+                HoverText(MarketTabUi.AskTooltip);
                 if (ImGui.IsItemClicked())
                     selectedId = choice.CargoId;
                 ImGui.PopID();
@@ -538,7 +558,7 @@ namespace Pulsar4X.Client
             if (changeFits)
                 ImGui.TextUnformatted(title);
             else
-                ImGui.TextWrapped(title);
+                PlainText.Wrapped(title);
             ImGui.PopFont();
 
             if (changeText == null)
@@ -551,7 +571,7 @@ namespace Pulsar4X.Client
                 if (rest > changeW)
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + rest - changeW);
             }
-            ImGui.TextColored(changeColor, changeText);
+            PlainText.Colored(changeColor, changeText);
         }
 
         static List<Fact> BuildFacts(
@@ -626,12 +646,14 @@ namespace Pulsar4X.Client
                 if (i > 0 && ImGui.GetItemRectMax().X + spacing + boxW <= maxX)
                     ImGui.SameLine();
                 ImGui.BeginChild("fact-" + fact.Id, new Vector2(boxW, boxH), ImGuiChildFlags.Borders);
-                ImGui.TextDisabled(fact.Label);
+                PlainText.Disabled(fact.Label);
                 if (fact.Color is Vector4 color)
-                    ImGui.TextColored(color, fact.Value);
+                    PlainText.Colored(color, fact.Value);
                 else
                     ImGui.TextUnformatted(fact.Value);
                 ImGui.EndChild();
+                if (MarketTabUi.Tooltip(fact.Id) is string tip)
+                    HoverText(tip);
             }
             ImGui.PopStyleVar();
             ImGui.PopStyleColor();
@@ -995,10 +1017,12 @@ namespace Pulsar4X.Client
                 ImGui.InputInt("Sell", ref edit.Sell);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputDouble("Ask", ref edit.Ask, 0, 0, "%.2f");
+                HoverText(MarketTabUi.AskTooltip);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputInt("Buy", ref edit.Buy);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputDouble("Bid", ref edit.Bid, 0, 0, "%.2f");
+                HoverText(MarketTabUi.BidTooltip);
                 ImGui.SetNextItemWidth(140f);
                 ImGui.InputInt("Reserve", ref edit.Reserve);
                 return;
@@ -1007,10 +1031,12 @@ namespace Pulsar4X.Client
             FieldInt("Sell", ref edit.Sell);
             ImGui.SameLine();
             FieldDouble("Ask", ref edit.Ask);
+            HoverText(MarketTabUi.AskTooltip);
             ImGui.SameLine();
             FieldInt("Buy", ref edit.Buy);
             ImGui.SameLine();
             FieldDouble("Bid", ref edit.Bid);
+            HoverText(MarketTabUi.BidTooltip);
             ImGui.SameLine();
             FieldInt("Reserve", ref edit.Reserve);
         }
@@ -1018,7 +1044,7 @@ namespace Pulsar4X.Client
         static void FieldInt(string label, ref int value)
         {
             ImGui.BeginGroup();
-            ImGui.TextDisabled(label);
+            PlainText.Disabled(label);
             ImGui.SetNextItemWidth(72f);
             ImGui.InputInt("##" + label, ref value, 0, 0);
             ImGui.EndGroup();
@@ -1027,7 +1053,7 @@ namespace Pulsar4X.Client
         static void FieldDouble(string label, ref double value)
         {
             ImGui.BeginGroup();
-            ImGui.TextDisabled(label);
+            PlainText.Disabled(label);
             ImGui.SetNextItemWidth(72f);
             ImGui.InputDouble("##" + label, ref value, 0, 0, "%.2f");
             ImGui.EndGroup();
@@ -1086,6 +1112,23 @@ namespace Pulsar4X.Client
             if (width < 8f)
                 width = 8f;
             return ResearchWindow.FitText(name, width, static t => ImGui.CalcTextSize(t).X);
+        }
+
+        static void HeaderCell(int column, string label)
+        {
+            ImGui.TableSetColumnIndex(column);
+            ImGui.PushID(column);
+            ImGui.TableHeader(label);
+            ImGui.PopID();
+        }
+
+        static void HoverText(string text)
+        {
+            if (!ImGui.IsItemHovered())
+                return;
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
         }
 
         static void NameTooltip(string fullName, string shown)

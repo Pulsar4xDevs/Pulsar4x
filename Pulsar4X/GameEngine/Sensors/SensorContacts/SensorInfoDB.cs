@@ -29,6 +29,76 @@ namespace Pulsar4X.Sensors
         [JsonProperty]
         internal SensorReturnValues HighestDetectionQuality; //this should maybe include the entity that detected it.
 
+        /// <summary>The highest identification level any detection has reached (<see cref="ContactIdentification"/>). It does not fall back on a weaker scan.</summary>
+        [JsonProperty]
+        public ContactIdLevel IdLevel { get; internal set; }
+
+        /// <summary>Most resolution elements and best SNR seen.</summary>
+        [JsonProperty] public double BestElements { get; internal set; }
+        [JsonProperty] public double BestSignalToNoise { get; internal set; }
+
+        /// <summary>
+        /// The range is known: an echo of our own torch, or two of our scanners seeing it within
+        /// <see cref="TriangulationWindow"/> (a baseline), or a strong signal (<see cref="RangeFromBrightnessSnr"/>). A
+        /// weak single passive detection is a bearing; the map still draws the contact where it is, and strength still
+        /// decides targeting.
+        /// </summary>
+        [JsonProperty] public bool RangeKnown { get; internal set; }
+        [JsonProperty] public DateTime RangeKnownAt { get; internal set; }
+
+        /// <summary>The last scanner that saw it, and when: a second scanner inside the window triangulates.</summary>
+        [JsonProperty] internal int LastScannerId = -1;
+        [JsonProperty] internal DateTime LastScannerAt;
+
+        /// <summary>One of its torches reached us at main-beam strength (it is painting us) at this time.</summary>
+        [JsonProperty] public DateTime PaintingUsAt { get; internal set; }
+
+        /// <summary>A second scanner within this long of the first gives a baseline for range.</summary>
+        public static readonly TimeSpan TriangulationWindow = TimeSpan.FromHours(1);
+
+        /// <summary>A range known this long ago without a fresh fix lapses back to a bearing.</summary>
+        public static readonly TimeSpan RangeLapse = TimeSpan.FromHours(6);
+
+        /// <summary>SNR at which brightness and tracking alone give a usable range.</summary>
+        public const double RangeFromBrightnessSnr = 1000;
+
+        /// <summary>Folds one detection by <paramref name="scannerId"/> into the ladder and the range state.</summary>
+        internal void Observe(SensorReturnValues detection, int scannerId, DateTime at)
+        {
+            BestElements = Math.Max(BestElements, detection.ResolutionElements);
+            BestSignalToNoise = Math.Max(BestSignalToNoise, detection.SignalToNoise);
+            var level = ContactIdentification.LevelFor(detection.SignalQuality, detection.ResolutionElements, detection.SignalToNoise);
+            if (level > IdLevel)
+                IdLevel = level;
+
+            bool triangulated = LastScannerId >= 0 && LastScannerId != scannerId && at - LastScannerAt <= TriangulationWindow;
+            if (detection.EchoRanged || triangulated || detection.SignalToNoise >= RangeFromBrightnessSnr)
+            {
+                RangeKnown = true;
+                RangeKnownAt = at;
+            }
+            else if (RangeKnown && at - RangeKnownAt > RangeLapse)
+                RangeKnown = false;
+            LastScannerId = scannerId;
+            LastScannerAt = at;
+        }
+
+        /// <summary>Relative error, 0-1, of the mass, thrust and speed estimates (<see cref="ContactIdentification.RelativeError"/>).</summary>
+        public double EstimateError => ContactIdentification.RelativeError(HighestDetectionQuality.SignalQuality, BestSignalToNoise);
+
+        /// <summary>Relative error of the range.</summary>
+        public double RangeError => ContactIdentification.RangeRelativeError(RangeKnown, BestSignalToNoise);
+
+        /// <summary>An estimate of <paramref name="trueValue"/> with its ± error, as the faction sees it: the value, rounded to its error.</summary>
+        public (double value, double plusMinus) Estimate(double trueValue)
+        {
+            double err = Math.Abs(trueValue) * EstimateError;
+            if (err <= 0)
+                return (trueValue, 0);
+            double step = Math.Pow(10, Math.Floor(Math.Log10(err)));
+            return (Math.Round(trueValue / step) * step, err);
+        }
+
         //jsonconstructor
         public SensorInfoDB() { }
 
@@ -52,6 +122,14 @@ namespace Pulsar4X.Sensors
             LastDetection = db.LastDetection;
             LatestDetectionQuality = db.LatestDetectionQuality;
             HighestDetectionQuality = db.HighestDetectionQuality;
+            IdLevel = db.IdLevel;
+            BestElements = db.BestElements;
+            BestSignalToNoise = db.BestSignalToNoise;
+            RangeKnown = db.RangeKnown;
+            RangeKnownAt = db.RangeKnownAt;
+            LastScannerId = db.LastScannerId;
+            LastScannerAt = db.LastScannerAt;
+            PaintingUsAt = db.PaintingUsAt;
         }
     }
 }

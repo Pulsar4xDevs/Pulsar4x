@@ -155,32 +155,34 @@ public class FuelTankMergeTests
         Assert.That(radius.IsLinkDerived, Is.True);
         Assert.That(designer.MassValue, Is.EqualTo(NewStainless2500));
 
+        // The radius is the inner radius of the tank cylinder at its aspect ratio (default 1.5): V = Pi r^2 * 1.5 * 2r.
         radius.SetValueFromInput(10);
         Assert.That(radius.IsLinkDerived, Is.False);
         Assert.That(volume.IsLinkDerived, Is.True);
-        Assert.That(volume.Value, Is.EqualTo(4.0 / 3 * Math.PI * 1000).Within(1e-9));
+        Assert.That(volume.Value, Is.EqualTo(2 * Math.PI * 1.5 * 1000).Within(1e-9));
         Assert.That(designer.VolumeM3Value, Is.EqualTo(OuterVolume(volume.Value)).Within(1e-9 * volume.Value));
         long massAtTenMetres = designer.MassValue;
         Assert.That(massAtTenMetres, Is.GreaterThan(NewStainless2500));
-        Assert.That(designer.ComponentDesignProperties["Shell Thickness"].Value, Is.EqualTo(0.004).Within(1e-12),
-            "gauge-limited: 0.3 MPa * 10 m / (2 * 900 MPa / 2) = 3.3 mm, under the 4 mm minimum gauge");
+        double sphere = Math.Pow(3 * volume.Value / (4 * Math.PI), 1.0 / 3);
+        Assert.That(designer.ComponentDesignProperties["Shell Thickness"].Value, Is.EqualTo(0.3 * sphere / 900).Within(1e-12),
+            "the wall is worked out on the sphere of the same volume (13.1 m): 0.3 MPa * 13.1 m / (2 * 900 MPa / 2) = 4.4 mm, over the 4 mm gauge");
 
         volume.SetValueFromInput(500);
         Assert.That(volume.IsLinkDerived, Is.False);
         Assert.That(radius.IsLinkDerived, Is.True);
-        Assert.That(radius.Value, Is.EqualTo(Math.Pow(3 * 500 / (4 * Math.PI), 1.0 / 3)).Within(1e-9));
+        Assert.That(radius.Value, Is.EqualTo(Math.Pow(500 / (2 * Math.PI * 1.5), 1.0 / 3)).Within(1e-9));
 
         // Back and forth again: no loop between the two, and the numbers come back.
         radius.SetValueFromInput(10);
         Assert.That(designer.MassValue, Is.EqualTo(massAtTenMetres));
         volume.SetValueFromInput(2500);
         Assert.That(designer.MassValue, Is.EqualTo(NewStainless2500));
-        Assert.That(radius.Value, Is.EqualTo(Math.Pow(3 * 2500 / (4 * Math.PI), 1.0 / 3)).Within(1e-9));
+        Assert.That(radius.Value, Is.EqualTo(Math.Pow(2500 / (2 * Math.PI * 1.5), 1.0 / 3)).Within(1e-9));
 
-        // The slider clamps to its own range; the partner follows the clamped value.
+        // The slider clamps to its own range, whose top is the radius of the largest volume at this aspect; the partner follows.
         radius.SetValueFromInput(1000);
-        Assert.That(radius.Value, Is.EqualTo(62));
-        Assert.That(volume.Value, Is.EqualTo(4.0 / 3 * Math.PI * 62 * 62 * 62).Within(1e-6));
+        Assert.That(radius.Value, Is.EqualTo(Math.Pow(1e6 / (3 * Math.PI), 1.0 / 3)).Within(1e-9));
+        Assert.That(volume.Value, Is.EqualTo(1e6).Within(1e-3));
     }
 
     [Test]
@@ -196,7 +198,8 @@ public class FuelTankMergeTests
         });
 
         var inputs = DesignerInputs.Extract(designer);
-        Assert.That(inputs.Select(i => i.PropertyName), Is.EquivalentTo(new[] { "Shell Material", "Tank Radius" }));
+        // Ship designer 1222b: the aspect ratio slider is an input of its own (not part of the volume / radius pair).
+        Assert.That(inputs.Select(i => i.PropertyName), Is.EquivalentTo(new[] { "Shell Material", "Tank Radius", "Tank Aspect Ratio" }));
         Assert.That(inputs.Single(i => i.PropertyName == "Shell Material").StringValue, Is.EqualTo("aluminium"));
 
         var rebuilt = DesignerInputs.Build(data, techs, template, inputs);

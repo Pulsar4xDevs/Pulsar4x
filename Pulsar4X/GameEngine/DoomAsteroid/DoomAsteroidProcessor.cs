@@ -10,8 +10,8 @@ using Pulsar4X.Movement;
 namespace Pulsar4X.DoomAsteroid;
 
 /// <summary>
-/// Watches doom asteroids each hour: factions that can now see an inbound one are told (<see cref="DoomAsteroidComms"/>), late in a
-/// campaign an NPC makes one public that some faction has still not seen, the factions that know keep it on their maps, and
+/// Watches doom asteroids each hour: factions that can now see an inbound one are told (<see cref="DoomAsteroidComms"/>), an NPC colony
+/// whose sensors saw it makes it public a few days later, an NPC belt miner that sights one on its confirming pass makes it public (as a fallback late in a campaign, an NPC comes across it), the factions that know keep it on their maps, and
 /// one that has reached its impact date, or come within its target's radius, hits (<see cref="Impact"/>). A deflected one passes
 /// by. The pieces of a split rock (<see cref="DoomFragmentDB"/>) are processed the same way, each with its own impact date; one that
 /// missed is removed <see cref="Blueprints.AsteroidInteriorBlueprint.MissedPieceRemovalYears"/> after its closest approach, one that
@@ -45,6 +45,8 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         if (piece == null)
         {
             DoomAsteroidComms.CheckDetection(entity, doom, now);
+            DoomAsteroidComms.CheckNpcSighting(entity, doom, now);
+            DoomAsteroidComms.CheckBeltSighting(entity, doom, now);
             DoomAsteroidComms.CheckLateDiscovery(entity, doom, now);
             DoomAsteroidComms.CheckCountdown(entity, doom, now);
         }

@@ -27,6 +27,10 @@ namespace Pulsar4X.Colonies
         public const double LabourPoolShare = 0.05;
         /// <summary>Signing fee per person to turn a commuter (or an off-world recruit) into a resident, paid to the bloc.</summary>
         public const decimal SigningFeePerPerson = 100m;
+        /// <summary>The colony wage level range (a multiple of the game's staff wage): 0 = unpaid, 1 = the baseline, 3 = triple.</summary>
+        public const double MinWageLevel = 0.0, MaxWageLevel = 3.0, WageLevelStep = 0.1;
+        /// <summary>Satisfaction per whole wage level above the baseline (+10 at 2x, +20 at 3x) and below it (-10 at 0.5x, -20 at 0x).</summary>
+        public const double WageRaiseSatisfaction = 10, WageCutSatisfaction = 20;
 
         // ------------------------------------------------------------------ tiers
 
@@ -208,6 +212,38 @@ namespace Pulsar4X.Colonies
             Recalc(colony);
         }
 
+        // ------------------------------------------------------------------ wage level
+
+        /// <summary>Clamps a wage level to <see cref="MinWageLevel"/>..<see cref="MaxWageLevel"/> and rounds it to a
+        /// <see cref="WageLevelStep"/>, one decimal place (NaN is the baseline 1).</summary>
+        public static double ClampWageLevel(double level)
+            => double.IsNaN(level) ? 1.0 : Math.Round(Math.Clamp(level, MinWageLevel, MaxWageLevel), 1, MidpointRounding.AwayFromZero);
+
+        /// <summary>Sets the colony's wage level, clamped and rounded (<see cref="ClampWageLevel"/>), and refreshes the
+        /// system's passenger ledgers (<see cref="Pulsar4X.Logistics.MigrationBook.Refresh"/>, no daily accrual).</summary>
+        public static void SetWageLevel(Entity colony, double level)
+        {
+            var db = Ensure(colony);
+            if (db == null)
+                return;
+            db.WageLevel = ClampWageLevel(level);
+            // Who wants to move changes with the wage: the ledger is refreshed now, without a daily voluntary batch.
+            if (colony.Manager != null)
+                Pulsar4X.Logistics.MigrationBook.Refresh(colony.Manager, accrueVoluntary: false);
+        }
+
+        /// <summary>The colony's wage level; 1 (the baseline) for a colony with no workforce record.</summary>
+        public static double WageLevel(Entity colony)
+            => colony.TryGetDataBlob<ColonyWorkforceDB>(out var db) ? db.WageLevel : 1.0;
+
+        /// <summary>The satisfaction target term for a wage level: 0 at 1x, +10 per level above, -20 per level below
+        /// (+10 at 2x, +20 at 3x, -10 at 0.5x, -20 at 0x).</summary>
+        public static double WageSatisfaction(double level)
+            => level >= 1 ? (level - 1) * WageRaiseSatisfaction : (level - 1) * WageCutSatisfaction;
+
+        /// <summary>The migration rank multiplier for a wage level: 0.5 + level / 2 (0.5 at 0x, 1 at 1x, 1.5 at 2x, 2 at 3x).</summary>
+        public static double WageMigrationPull(double level) => 0.5 + level / 2;
+
         // ------------------------------------------------------------------ commuters (§7.6)
 
         public static bool FriendlyBothWays(Game game, int a, int b)
@@ -321,7 +357,8 @@ namespace Pulsar4X.Colonies
         }
     }
 
-    /// <summary>Multi-faction phase 5: the daily workforce pass (hire ramp, contract checks, shares) for every colony.</summary>
+    /// <summary>Multi-faction phase 5: the daily workforce pass (hire ramp, contract checks, shares) for every colony, then the
+    /// migration refresh (<see cref="Pulsar4X.Logistics.MigrationBook"/>).</summary>
     public class WorkforceProcessor : IHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromDays(1);
@@ -339,6 +376,8 @@ namespace Pulsar4X.Colonies
             var colonies = manager.GetAllEntitiesWithDataBlob<ColonyWorkforceDB>();
             foreach (var colony in colonies)
                 Workforce.RunDay(colony, manager.StarSysDateTime);
+            // Who wants to move, now that today's open jobs are known. Needs no Logistics Office.
+            Pulsar4X.Logistics.MigrationBook.Refresh(manager);
             return colonies.Count;
         }
     }

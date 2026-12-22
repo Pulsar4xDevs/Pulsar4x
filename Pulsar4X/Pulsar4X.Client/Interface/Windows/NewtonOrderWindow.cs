@@ -183,10 +183,10 @@ namespace Pulsar4X.Client
                 changes = true;
             }
 
-            ImGui.Text("Fuel to burn:" + Stringify.Mass(_fuelToBurn));
-            ImGui.Text("Burn time: " + (int)(fuelRate > 0 ? _fuelToBurn / fuelRate : 0) + " s");
-            ImGui.Text("DeltaV: " + Stringify.Distance(DeltaV.Length()) + "/s of " + Stringify.Distance(maxDV) + "/s");
-            ImGui.Text("Eccentricity: " + Eccentricity.ToString("g3"));
+            ImGui.TextUnformatted("Fuel to burn:" + Stringify.Mass(_fuelToBurn));
+            ImGui.TextUnformatted("Burn time: " + (int)(fuelRate > 0 ? _fuelToBurn / fuelRate : 0) + " s");
+            ImGui.TextUnformatted("DeltaV: " + Stringify.Distance(DeltaV.Length()) + "/s of " + Stringify.Distance(maxDV) + "/s");
+            ImGui.TextUnformatted("Eccentricity: " + Eccentricity.ToString("g3"));
             return changes;
         }
 
@@ -249,12 +249,12 @@ namespace Pulsar4X.Client
                 changes = true;
             }
 
-            ImGui.Text("Burn time: " + (int)(fuelRate > 0 ? _fuelToBurn / fuelRate : 0) + " s");
+            ImGui.TextUnformatted("Burn time: " + (int)(fuelRate > 0 ? _fuelToBurn / fuelRate : 0) + " s");
             if (DeltaV.Length() > maxDV)
-                ImGui.TextColored(new System.Numerics.Vector4(0.9f, 0, 0, 1), "DeltaV: " + Stringify.Distance(DeltaV.Length()) + "/s of " + Stringify.Distance(maxDV) + "/s");
+                PlainText.Colored(new System.Numerics.Vector4(0.9f, 0, 0, 1), "DeltaV: " + Stringify.Distance(DeltaV.Length()) + "/s of " + Stringify.Distance(maxDV) + "/s");
             else
-                ImGui.Text("DeltaV: " + Stringify.Distance(DeltaV.Length()) + "/s of " + Stringify.Distance(maxDV) + "/s");
-            ImGui.Text("Eccentricity: " + Eccentricity.ToString("g3"));
+                ImGui.TextUnformatted("DeltaV: " + Stringify.Distance(DeltaV.Length()) + "/s of " + Stringify.Distance(maxDV) + "/s");
+            ImGui.TextUnformatted("Eccentricity: " + Eccentricity.ToString("g3"));
             return changes;
         }
 

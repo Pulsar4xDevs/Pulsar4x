@@ -323,9 +323,22 @@ public static class StockRules
 
     /// <summary>Component units of the item already queued for recycling on the colony's lines.</summary>
     internal static long PendingRecycle(Entity colony, string cargoId)
-        => Recycling.JobsOf(colony)
-            .Where(p => p.Job.Recycle!.Kind == RecycleKind.Component && p.Job.Recycle.DesignId == cargoId)
-            .Sum(p => (long)(p.Job.NumberOrdered - p.Job.NumberCompleted));
+    {
+        // Same jobs as Recycling.JobsOf, without its per-line array copy and the LINQ iterators: the market pass
+        // asks once per policy row.
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            return 0;
+        long sum = 0;
+        foreach (var line in industry.ProductionLines.Values)
+        {
+            foreach (var job in line.Jobs)
+            {
+                if (job.Recycle != null && job.Recycle.Kind == RecycleKind.Component && job.Recycle.DesignId == cargoId)
+                    sum += job.NumberOrdered - job.NumberCompleted;
+            }
+        }
+        return sum;
+    }
 
     /// <summary>
     /// Units the market bids up to for this item while the market is managed: its MarketMin, less what the colony's

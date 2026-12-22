@@ -55,9 +55,21 @@ namespace Pulsar4X.Client.Rendering
         ConcurrentDictionary<int, Icon> _moveIcons = new ();
         ConcurrentDictionary<int, Icon> _entityIcons = new ();
         ConcurrentDictionary<int, Icon> _bodyIcons = new ();
+        // Burn orientation 1220: each ship's drawn nose heading, turned smoothly; kept across its icon's rebuilds, dropped when the
+        // ship leaves the system.
+        ConcurrentDictionary<int, ShipAttitude> _attitudes = new ();
+        // Planetary traffic 1222: drop pods coming down and Spaceport launches going up, drawn round the planet spheres.
+        readonly PlanetaryTrafficLayer _traffic = new ();
 
         HashSet<EntityLabel> _allLabels = new ();
         HashSet<EntityLabel> _visibleLabels = new ();
+
+        // The entities left out this frame and last, tilted and zoomed in (MapDistanceCull): their icon, label and orbit or move
+        // lines are not drawn and cannot be clicked. A star keeps its disc (it lights the map) and loses only its label and ring.
+        HashSet<int> _culled = new ();
+        HashSet<int> _culledBefore = new ();
+        // Nearer spheres' discs this frame (screen centre, radius, view depth, entity id), for hiding the labels behind them.
+        readonly List<(double x, double y, double r, double depth, int id)> _occluders = new ();
 
         // The last snapshot reference each entity's icons were built from. Snapshots are immutable,
         // so a reference change means the entity changed and its icons need rebuilding. This is
@@ -93,6 +105,7 @@ namespace Pulsar4X.Client.Rendering
 
         internal List<IDrawData> SelectedEntityExtras = new List<IDrawData>();
         MissileInterceptOverlay? _missileInterceptOverlay;
+        PredictedTrajectoryOverlay? _predictedTrajectoryOverlay;
         internal Vector2 GalacticMapPosition = new Vector2();
 
         bool _updateLabels = false;
@@ -272,13 +285,36 @@ namespace Pulsar4X.Client.Rendering
                     return (null, null);
                 var outline = view.HullOutlineM as double[] ?? view.HullOutlineM?.ToArray();
                 var model = outline == null ? null : ShipModelCache.Shared.TryGet(_state.GameClient, partnerId, outline);
-                return (model, MapHeading.Of(partner, galaxy.Time.GameDateTime));
+                double? heading = _attitudes.TryGetValue(partnerId, out var attitude) && attitude.Heading is { } drawn
+                    ? drawn
+                    : MapHeading.Of(partner, MapDisplayClock.Shared.Now(galaxy.Time));
+                return (model, heading);
+            };
+        }
+
+        /// <summary>
+        /// Stitched shuttle flight 1223: the pad of colony <paramref name="colonyId"/> on body <paramref name="bodyId"/> as the map draws
+        /// it now (<see cref="ColonyGroundPatchCache.PadOf"/> through <see cref="SysBodyIcon.SurfaceInWorld"/>), for the Spaceport's
+        /// ferries; null when the body is not on the map or the colony has no site there.
+        /// </summary>
+        Func<FerryGround?> FerryGroundOf(int colonyId, int bodyId)
+        {
+            string? systemId = _systemId;
+            return () =>
+            {
+                if (systemId == null || !_bodyIcons.TryGetValue(bodyId, out var icon) || icon is not SysBodyIcon body)
+                    return null;
+                var colony = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(colonyId);
+                if (ColonyPin.Site(colony) is not { } site || site.BodyId != bodyId)
+                    return null;
+                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony!.GetView<ColonyLayoutView>());
+                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad);
             };
         }
 
         /// <summary>The entity's nose heading on the map (thrust direction, else velocity), read from the replicated galaxy clock.</summary>
         Func<double?> HeadingSource(EntitySnapshot entity)
-            => () => _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? MapHeading.Of(entity, now) : null;
+            => () => _state.GameClient?.Galaxy.Time is { } time ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time)) : null;
 
         void AddIconable(EntitySnapshot entity)
         {
@@ -364,11 +400,15 @@ namespace Pulsar4X.Client.Rendering
                 AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
                     shipView.ExternalParts, shipView.ArmorBreaches,
                     outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
-                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction : 0,
+                    entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction
+                        : entity.GetView<NewtonSimpleMoveView>() is { Burning: true } simpleBurn ? simpleBurn.ThrottleFraction : 0,
                     shuttles, shuttles != null ? new SnapshotPosition(_state, _systemId, shuttles.PartnerPositionId) : null,
-                    () => _state.GameClient?.Galaxy.Time.GameDateTime,
+                    () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
-                    dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList()));
+                    dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
+                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
+                    entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant,
+                    shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId) : null));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
@@ -398,7 +438,16 @@ namespace Pulsar4X.Client.Rendering
             if (entity.GetView<DebrisCloudView>() is { } cloud && entity.HasView<PositionView>())
             {
                 AddEntityIcon(entity, new DebrisCloudIcon(position,
-                    () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time.GameDateTime ?? cloud.SplitDate), cloud.EarthShare));
+                    () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time is { } ct ? MapDisplayClock.Shared.Now(ct) : cloud.SplitDate), cloud.EarthShare));
+            }
+
+            // Cargo planes 1222: goods a colony sent to another on its body, flown between the two (no label: the colony has its own).
+            if (entity.GetView<CargoPlaneFlightsView>() is { } planes && entity.HasView<PositionView>())
+            {
+                string systemId = _systemId;
+                _entityIcons.TryAdd(entity.Id, new CargoPlaneIcon(position, planes,
+                    id => new SnapshotPosition(_state, systemId, id),
+                    () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null));
             }
 
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
@@ -466,7 +515,20 @@ namespace Pulsar4X.Client.Rendering
                 {
                     if (ReferenceEquals(iconed, entity))
                         continue;
+                    // Keep the fade and animation state the old icons had (clouds faded in, detail tiles, shuttle progress
+                    // run on from when the shuttles were first drawn): the server re-pushes colonies, their planets and ships
+                    // every clock advance, and rebuilding from scratch restarted the cloud fade and jumped the shuttles once a tick.
+                    _bodyIcons.TryGetValue(entity.Id, out var oldBody);
+                    _entityIcons.TryGetValue(entity.Id, out var oldEntity);
                     RemoveIconable(entity.Id);
+                    _iconedSnapshots[entity.Id] = entity;
+                    AddIconable(entity);
+                    if (oldBody is SysBodyIcon ob && _bodyIcons.TryGetValue(entity.Id, out var newBody) && newBody is SysBodyIcon nb)
+                        nb.KeepDrawnStateFrom(ob);
+                    if (oldEntity is ShipIcon os && _entityIcons.TryGetValue(entity.Id, out var newEntity) && newEntity is ShipIcon ns)
+                        ns.KeepShuttleRunFrom(os);
+                    changed = true;
+                    continue;
                 }
 
                 _iconedSnapshots[entity.Id] = entity;
@@ -481,6 +543,7 @@ namespace Pulsar4X.Client.Rendering
                 {
                     RemoveIconable(entityId);
                     _iconedSnapshots.Remove(entityId);
+                    _attitudes.TryRemove(entityId, out _);
                     changed = true;
                 }
             }
@@ -513,12 +576,22 @@ namespace Pulsar4X.Client.Rendering
 
             s_MapUpdatePerfMark.Begin();
             _camera.AutoTilt = _state.GameSettings.MapAutoTilt;
+            double now = _viewClock.Elapsed.TotalSeconds;
+            // Camera follow 1222: onto the followed pod, launch or shuttle (where last frame's traffic put it) before anything is
+            // placed on screen this frame.
+            StepFollow(now - _lastViewTime);
+            // Stitched shuttle flight 1223: riding a Spaceport ferry, the view is orthographic (Camera.FerryRide).
+            _camera.FerryRide = _state.TrafficFollow.RidesFerry;
             // Map-zoom item 2: the view tilts (and a right drag turns it) only while the pinned object is drawn in 3D, easing in
             // and out over half a second.
-            _camera.RenderZoom = _camera.IsPinnedToEntity && _state.GameClient?.Galaxy.GetSystem(_systemId)?.GetEntity(_camera.PinnedEntityGuid) is { } pinned
-                ? MapLod.RenderZoom(pinned) : 0;
-            double now = _viewClock.Elapsed.TotalSeconds;
+            // Colony ground patch 1223: a colony tilts the view from its body's render distance.
+            var pinnedSystem = _state.GameClient?.Galaxy.GetSystem(_systemId);
+            var pinned = _camera.IsPinnedToEntity ? pinnedSystem?.GetEntity(_camera.PinnedEntityGuid) : null;
+            _camera.RenderZoom = pinned == null ? 0
+                : pinned.HasView<ColonyView>() ? MapZoomTo.RenderZoomFor(pinned, pinnedSystem!) ?? 0
+                : MapLod.RenderZoom(pinned);
             _camera.AdvanceView(Math.Min(0.1, now - _lastViewTime));
+            TrackPinnedColony(pinned);
             _lastViewTime = now;
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
@@ -530,8 +603,13 @@ namespace Pulsar4X.Client.Rendering
             foreach (var (_, item) in _moveIcons)
                 item.OnFrameUpdate(matrix, _camera);
 
-            foreach (var (_, item) in _entityIcons)
+            foreach (var (id, item) in _entityIcons)
+            {
+                // Playtest 1223: a ship whose shuttle the camera follows does not draw its shuttles' far ends in to the screen's edge.
+                if (item is ShipIcon ship)
+                    ship.ShuttlesFollowed = _state.TrafficFollow.FollowsShuttlesOf(id);
                 item.OnFrameUpdate(matrix, _camera);
+            }
 
             foreach (var (_, item) in _bodyIcons)
                 item.OnFrameUpdate(matrix, _camera);
@@ -541,6 +619,13 @@ namespace Pulsar4X.Client.Rendering
 
             foreach (var item in _allLabels)
                 item.OnFrameUpdate(matrix, _camera);
+
+            UpdateCulled();
+            if (!_culled.SetEquals(_culledBefore))
+                _updateLabels = true;
+
+            if (_systemId != null && _state.GameClient?.Galaxy is { } trafficGalaxy && trafficGalaxy.GetSystem(_systemId) is { } trafficSystem)
+                _traffic.Update(trafficSystem, _camera, MapDisplayClock.Shared.Now(trafficGalaxy.Time), _entityIcons, _bodyIcons, _culled, _light);
 
             if (_updateLabels)
             {
@@ -552,7 +637,8 @@ namespace Pulsar4X.Client.Rendering
                 var shownLabels = new HashSet<int>();
                 var lbl = _allLabels
                     .Where(x => prefs.ShouldDisplay("map", x.BodyType)
-                        && zoom >= _minZoomForLabel[x.BodyType]);
+                        && zoom >= _minZoomForLabel[x.BodyType]
+                        && !_culled.Contains(x.EntityId));
 
                 _visibleLabels.Clear();
                 foreach (var i in _distributor(lbl))
@@ -567,10 +653,11 @@ namespace Pulsar4X.Client.Rendering
                     bool viewPrefAllows = label == null
                         || prefs.ShouldDisplay("map", label.BodyType);
                     bool labelShown = shownLabels.Contains(entityId);
+                    bool culled = _culled.Contains(entityId);
                     foreach (var state in states)
                     {
                         bool isLabel = state.Item is EntityLabel;
-                        state.IsDisabled = !SystemMapIcons.InteractableEnabled(
+                        state.IsDisabled = culled || !SystemMapIcons.InteractableEnabled(
                             viewPrefAllows, isLabel, labelShown);
                     }
                 }
@@ -582,6 +669,130 @@ namespace Pulsar4X.Client.Rendering
                     .OrderByDescending(x => x.Key);
             }
             s_MapUpdatePerfMark.End();
+        }
+
+        /// <summary>
+        /// Colony ground patch 1223: with the camera pinned to a colony on a body we draw, puts the camera's point where the colony's
+        /// site is drawn this frame (<see cref="ColonyPin"/>), after the view's tilt has moved on and before anything is placed on
+        /// screen, and makes the view orthographic (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
+        /// drawn time (<see cref="MapDisplayClock"/>), the same time the body and the patch are drawn at, so it holds still on screen.
+        /// </summary>
+        void TrackPinnedColony(EntitySnapshot? pinned)
+        {
+            if (ColonyPin.Site(pinned) is not { } site || !_bodyIcons.TryGetValue(site.BodyId, out var icon) || icon is not SysBodyIcon body)
+            {
+                _camera.PinnedOnSurface = false;
+                return;
+            }
+            _camera.PinnedOnSurface = true;
+            // Stitched shuttle flight 1223: while the camera follows a ferry (or eases back) the follow places it, not the pin.
+            if (_state.TrafficFollow.Active)
+                return;
+            var frame = body.SurfaceInView(_camera, site.LatDeg, site.LonDeg);
+            _camera.PlaceAt(ColonyPin.CameraPoint(_camera, body.WorldPosition_m, frame));
+        }
+
+        // ---- camera follow 1222 ----
+
+        void StepFollow(double dtSeconds)
+        {
+            var follow = _state.TrafficFollow;
+            if (!follow.Active)
+                return;
+            // Another system is shown now: let go.
+            if (follow.SystemId != _systemId)
+            {
+                follow.Release();
+                return;
+            }
+            // Stitched shuttle flight 1223: a ridden ferry is flown on to this frame first (the traffic is worked out after the camera is
+            // placed), so the camera is on it now rather than where it was a frame ago, kilometres back at its speed.
+            if (follow.RidesFerry && follow.Target is { } target && _entityIcons.TryGetValue(target.ShipId, out var icon) && icon is ShipIcon ship)
+            {
+                ship.FlyFerries();
+                _traffic.RefreshFerry(target, ship, _camera);
+            }
+            if (follow.Step(dtSeconds, FollowCameraNow(), _traffic.Vehicles, AnchorAt) is not { } command)
+                return;
+            if (command.Zoom is { } zoom)
+                _camera.SetZoomLevel((float)zoom);
+            _camera.PlaceAt(command.WorldM);
+        }
+
+        FollowCamera FollowCameraNow()
+            => new(_camera.CameraWorldPosition, _camera.ZoomLevel, _camera.IsPinnedToEntity ? _camera.PinnedEntityGuid : null, _camera.ManualPans);
+
+        // An entity's world position now (metres); null when it is not in this system.
+        Orbital.Vector3? AnchorAt(int entityId)
+            => _systemId != null && _state.GameClient?.Galaxy.GetSystem(_systemId)?.GetEntity(entityId) != null
+                ? new SnapshotPosition(_state, _systemId, entityId).AbsolutePosition
+                : null;
+
+        /// <summary>The entities the follow button watches: the pinned one and the selected one (in this system).</summary>
+        internal List<int> FollowFocus()
+        {
+            var focus = new List<int>(2);
+            if (_camera.IsPinnedToEntity)
+                focus.Add(_camera.PinnedEntityGuid);
+            if (_state.PrimaryEntity is { } primary && primary.StarSystemId == _systemId && !focus.Contains(primary.Id))
+                focus.Add(primary.Id);
+            return focus;
+        }
+
+        /// <summary>What the follow button offers now (<see cref="TrafficFollowController.Offer"/>); null hides it.</summary>
+        internal TrafficVehicle? FollowOffer() => TrafficFollowController.Offer(_traffic.Vehicles, FollowFocus());
+
+        internal void FollowStart(TrafficVehicle vehicle)
+            => _state.TrafficFollow.Start(vehicle, FollowFocus(), _systemId, FollowCameraNow(), AnchorAt);
+
+        internal void FollowNext() => _state.TrafficFollow.Next(_traffic.Vehicles, FollowCameraNow(), AnchorAt);
+
+        internal void FollowBack() => _state.TrafficFollow.Back(FollowCameraNow(), AnchorAt);
+
+        /// <summary>
+        /// Fills <see cref="_culled"/> (last frame's set moves to <see cref="_culledBefore"/>): tilted, every body, star, ship and
+        /// other icon farther from the camera's point than <see cref="MapDistanceCull.KeepRadius_m"/>, except the pinned object
+        /// and the body it orbits. The keep radius covers the pinned object's own sphere of influence and, when it orbits a
+        /// planet or moon, that parent's, so the parent's moons and nearby ships stay. Empty when not tilted.
+        /// </summary>
+        void UpdateCulled()
+        {
+            (_culledBefore, _culled) = (_culled, _culledBefore);
+            _culled.Clear();
+            double tilt = _camera.TiltRad;
+            if (!MapDistanceCull.Active(tilt) || _systemId == null)
+                return;
+
+            var system = _state.GameClient?.Galaxy.GetSystem(_systemId);
+            var cam = _camera.CameraWorldPosition;
+            int pinnedId = _camera.IsPinnedToEntity ? _camera.PinnedEntityGuid : -1;
+            var pinned = pinnedId >= 0 ? system?.GetEntity(pinnedId) : null;
+            int parentId = -1;
+            double local = 0;
+            if (pinned != null)
+            {
+                parentId = pinned.GetView<NewtonMoveView>()?.SoiParentId
+                    ?? pinned.GetView<NewtonSimpleMoveView>()?.SoiParentId
+                    ?? pinned.GetView<OrbitView>()?.ParentId
+                    ?? pinned.GetView<PositionView>()?.ParentId
+                    ?? -1;
+                double parentDistance = 0, parentSoi = 0;
+                // A body icon is never a star's: a star parent adds nothing (its sphere of influence is the whole system).
+                if (_bodyIcons.TryGetValue(parentId, out var parentIcon))
+                {
+                    parentDistance = (parentIcon.WorldPosition_m - cam).Length();
+                    parentSoi = system?.GetEntity(parentId)?.GetView<OrbitView>()?.SoiRadiusM ?? 0;
+                }
+                local = MapDistanceCull.LocalRadius_m(pinned.GetView<OrbitView>()?.SoiRadiusM ?? 0, parentDistance, parentSoi);
+            }
+            double keep = MapDistanceCull.KeepRadius_m(_camera.ZoomLevel, _camera.ViewPortSize.Y, local);
+
+            foreach (var (id, icon) in _bodyIcons)
+                if (id != pinnedId && id != parentId && MapDistanceCull.IsCulled((icon.WorldPosition_m - cam).Length(), tilt, keep))
+                    _culled.Add(id);
+            foreach (var (id, icon) in _entityIcons)
+                if (id != pinnedId && id != parentId && MapDistanceCull.IsCulled((icon.WorldPosition_m - cam).Length(), tilt, keep))
+                    _culled.Add(id);
         }
 
         void RunPhysicsUpdate()
@@ -628,10 +839,11 @@ namespace Pulsar4X.Client.Rendering
             // the bodies' orbit rings and the stars, then the bodies, then ships, missiles and beams with their orbit and move
             // lines on top; a planet's own ring, which runs through its centre, stays under its disc. Tilted (map-zoom item 3),
             // stars, bodies and ships go far to near by Camera.ViewDepth, so a ship behind a planet is hidden where the disc
-            // covers it and one in front crosses it; ship orbit and move lines are split at the biggest sphere on screen.
+            // covers it and one in front crosses it; ship orbit and move lines are split at the biggest sphere on screen. A star or
+            // body behind the camera's eye (Camera.IsBehindCamera) is left out, so a zoomed-in ship is not covered by it.
             s_PerfMarkDrawOrbit.Begin();
             foreach (var (id, item) in _orbitRings)
-                if (_bodyIcons.ContainsKey(id))
+                if (_bodyIcons.ContainsKey(id) && !_culled.Contains(id))
                     item.Draw(_window.Renderer, _camera);
             s_PerfMarkDrawOrbit.End();
 
@@ -659,6 +871,9 @@ namespace Pulsar4X.Client.Rendering
                 s_PerfMarkDrawEntity.End();
             }
 
+            // Planetary traffic over the planets (and the ships at them); what is behind a planet's disc was left out.
+            _traffic.Draw(_window.Renderer);
+
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.
             if (_systemId != null)
@@ -667,6 +882,12 @@ namespace Pulsar4X.Client.Rendering
                     _missileInterceptOverlay = new MissileInterceptOverlay(_state, _systemId);
                 _missileInterceptOverlay.OnFrameUpdate(_camera.GetZoomMatrix(), _camera);
                 _missileInterceptOverlay.Draw(_window.Renderer, _camera);
+
+                // Selected ship: the path ahead across sphere-of-influence crossings. Draws nothing unless the primary
+                // entity carries a PredictedTrajectoryView.
+                if (_predictedTrajectoryOverlay == null || _predictedTrajectoryOverlay.SystemId != _systemId)
+                    _predictedTrajectoryOverlay = new PredictedTrajectoryOverlay(_state, _systemId);
+                _predictedTrajectoryOverlay.Draw(_window.Renderer, _camera);
             }
 
             s_PerfMarkDrawExtra.Begin();
@@ -674,21 +895,45 @@ namespace Pulsar4X.Client.Rendering
             s_PerfMarkDrawExtra.End();
 
             s_PerfMarkDrawLabels.Begin();
+            // Tilted, a label whose entity is behind a nearer planet's disc is hidden with it (the occluders are gathered by
+            // DrawByDepth). The pinned object's label always shows.
+            bool tilted = _camera.TiltRad > 1e-4;
+            int pinnedId = _camera.IsPinnedToEntity ? _camera.PinnedEntityGuid : -1;
             foreach (var i in _visibleLabels)
+            {
+                i.Occluded = tilted && i.EntityId != pinnedId && BehindADisc(i);
                 i.Draw(_window.Renderer, _camera);
+            }
             s_PerfMarkDrawLabels.End();
 
             s_DrawUpdatePerfMark.End();
         }
 
-        // Ships' and missiles' orbit rings and move lines.
+        bool BehindADisc(EntityLabel label)
+        {
+            if (_occluders.Count == 0)
+                return false;
+            var at = label.AnchorScreen;
+            double depth = _camera.ViewDepth(label.WorldPosition_m);
+            foreach (var (x, y, r, discDepth, id) in _occluders)
+                if (id != label.EntityId && MapDistanceCull.HiddenBehindDisc(at.X, at.Y, depth, x, y, r, discDepth))
+                    return true;
+            return false;
+        }
+
+        // Ships' and missiles' orbit rings and move lines (not of culled ones).
         void DrawShipLines()
         {
             foreach (var (id, item) in _orbitRings)
-                if (!_bodyIcons.ContainsKey(id))
+                if (!_bodyIcons.ContainsKey(id) && !_culled.Contains(id))
                     item.Draw(_window.Renderer, _camera);
-            DrawIcons(_moveIcons.Values);
+            foreach (var (id, item) in _moveIcons)
+                if (!_culled.Contains(id))
+                    item.Draw(_window.Renderer, _camera);
         }
+
+        /// <summary>A sphere's disc at least this many pixels across hides the labels behind it.</summary>
+        const double OccluderMinPx = MapLod.BodyDiscMinPx;
 
         readonly List<(double depth, int kind, Icon icon)> _depthOrder = new();
 
@@ -699,27 +944,57 @@ namespace Pulsar4X.Client.Rendering
         {
             var renderer = _window.Renderer;
             _depthOrder.Clear();
+            _occluders.Clear();
             Icon? big = null;
             double bigR = 0;
-            foreach (var item in _entityIcons.Values)
+            // A star or body behind the camera (Camera.IsBehindCamera: past the eye's near plane where it would cover the
+            // camera's point) is not drawn, nor used to split the lines, so it cannot cover the ship the camera is on.
+            // Far things (_culled, MapDistanceCull) are left out too, except a star's disc. A drawn sphere's disc on screen is
+            // kept as an occluder for the labels (Draw).
+            foreach (var (id, item) in _entityIcons)
             {
+                if (item is StarIcon star)
+                {
+                    if (_camera.IsBehindCamera(item.WorldPosition_m, star.WorldRadiusM))
+                        continue;
+                    if (star.TrueRadiusPx > bigR && OnScreen(item, star.TrueRadiusPx))
+                        (big, bigR) = (item, star.TrueRadiusPx);
+                    AddOccluder(id, item, star.TrueRadiusPx);
+                }
+                else if (_culled.Contains(id) || _camera.IsPointBehindCamera(item.WorldPosition_m))
+                {
+                    continue;
+                }
                 _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
-                if (item is StarIcon star && star.TrueRadiusPx > bigR && OnScreen(item, star.TrueRadiusPx))
-                    (big, bigR) = (item, star.TrueRadiusPx);
             }
-            foreach (var item in _bodyIcons.Values)
+            foreach (var (id, item) in _bodyIcons)
             {
+                if (_culled.Contains(id))
+                    continue;
+                if (item is SysBodyIcon body)
+                {
+                    if (_camera.IsBehindCamera(item.WorldPosition_m, body.WorldRadiusM))
+                        continue;
+                    if (body.TrueRadiusPx > bigR && OnScreen(item, body.TrueRadiusPx))
+                        (big, bigR) = (item, body.TrueRadiusPx);
+                    AddOccluder(id, item, body.TrueRadiusPx);
+                }
+                else if (_camera.IsPointBehindCamera(item.WorldPosition_m))
+                {
+                    continue;
+                }
                 _depthOrder.Add((_camera.ViewDepth(item.WorldPosition_m), KindOrder(item), item));
-                if (item is SysBodyIcon body && body.TrueRadiusPx > bigR && OnScreen(item, body.TrueRadiusPx))
-                    (big, bigR) = (item, body.TrueRadiusPx);
             }
             _depthOrder.Sort((a, b) => a.depth != b.depth ? a.depth.CompareTo(b.depth) : a.kind.CompareTo(b.kind));
 
-            // Lines in the plane behind the biggest sphere are those drawn above its centre on screen: inside the box over its
-            // upper half they go before it (it covers them), everywhere else after it.
-            bool split = big != null && bigR >= MapLod.BodyDiscMinPx;
+            // Lines in the plane behind the biggest sphere are above its centre when looking down (cos(tilt) > 0),
+            // and below its centre when looking upward from below the orbital plane (cos(tilt) < 0).
+            double cosTilt = _camera.TiltScaleY;
+            bool split = big != null && bigR >= MapLod.BodyDiscMinPx && Math.Abs(cosTilt) >= 1e-4;
+            bool behindIsUpper = cosTilt >= 0;
             var bigAt = split ? _camera.ViewCoordinateV2_m(big!.WorldPosition_m) : default;
-            var behind = split ? ClipBox(bigAt.X - bigR, bigAt.Y - bigR, 2 * bigR, bigR) : default;
+            double behindTop = behindIsUpper ? bigAt.Y - bigR : bigAt.Y;
+            var behind = split ? ClipBox(bigAt.X - bigR, behindTop, 2 * bigR, bigR) : default;
             s_PerfMarkDrawMoveIcons.Begin();
             if (split && behind.W > 0 && behind.H > 0)
             {
@@ -734,15 +1009,23 @@ namespace Pulsar4X.Client.Rendering
             foreach (var (_, _, icon) in _depthOrder)
             {
                 icon.Draw(renderer, _camera);
-                if (ReferenceEquals(icon, big))
+                if (split && ReferenceEquals(icon, big))
                 {
-                    DrawLinesOutside(big!, bigR);
+                    DrawLinesOutside(bigAt.X, bigAt.Y, bigR, behindIsUpper);
                     linesDone = true;
                 }
             }
             if (!linesDone)
                 DrawShipLines();
             s_PerfMarkDrawEntity.End();
+        }
+
+        void AddOccluder(int id, Icon icon, double radiusPx)
+        {
+            if (radiusPx < OccluderMinPx || !OnScreen(icon, radiusPx))
+                return;
+            var at = _camera.ViewCoordinateV2_m(icon.WorldPosition_m);
+            _occluders.Add((at.X, at.Y, radiusPx, _camera.ViewDepth(icon.WorldPosition_m), id));
         }
 
         bool OnScreen(Icon icon, double r)
@@ -762,19 +1045,20 @@ namespace Pulsar4X.Client.Rendering
             return new SDL.Rect { X = (int)Math.Floor(x0), Y = (int)Math.Floor(y0), W = (int)Math.Ceiling(x1 - x0), H = (int)Math.Ceiling(y1 - y0) };
         }
 
-        // The ship lines outside the box over the big sphere's upper half: four rectangles round it.
-        void DrawLinesOutside(Icon big, double r)
+        // The ship lines outside the box over the big sphere's occluded half: four rectangles round it.
+        void DrawLinesOutside(double cx, double cy, double r, bool behindIsUpper)
         {
             var renderer = _window.Renderer;
             var v = _camera.ViewPortSize;
-            double cx = big.ViewScreenPos.X, cy = big.ViewScreenPos.Y;
             double far = 4 * Math.Max(v.X, v.Y) + 10;
+            double boxTop = behindIsUpper ? cy - r : cy;
+            double boxBottom = behindIsUpper ? cy : cy + r;
             Span<SDL.Rect> rects = stackalloc SDL.Rect[]
             {
-                ClipBox(-far, -far, 2 * far + v.X, cy - r + far),
-                ClipBox(-far, cy, 2 * far + v.X, far + v.Y - cy),
-                ClipBox(-far, cy - r, cx - r + far, r),
-                ClipBox(cx + r, cy - r, far + v.X - cx - r, r),
+                ClipBox(-far, -far, 2 * far + v.X, boxTop + far),
+                ClipBox(-far, boxBottom, 2 * far + v.X, far + v.Y - boxBottom),
+                ClipBox(-far, boxTop, cx - r + far, r),
+                ClipBox(cx + r, boxTop, far + v.X - cx - r, r),
             };
             foreach (var rect in rects)
             {

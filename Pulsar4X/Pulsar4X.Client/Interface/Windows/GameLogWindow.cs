@@ -29,6 +29,7 @@ namespace Pulsar4X.Client
             ("Surveys and exploration", new[]
             {
                 ("GeoSurveyCompleted", "Geological survey completed"),
+                ("SensorScanCompleted", "Sensor scan of a body completed"),
                 ("JumpPointSurveyCompleted", "Jump point survey completed"),
                 ("JumpPointFound", "Jump point found"),
                 ("NewSystemDiscovered", "New system discovered"),
@@ -56,6 +57,7 @@ namespace Pulsar4X.Client
                 ("ShipDestroyed", "Ship destroyed"),
                 ("ContactGained", "New contact"),
                 ("MissileShotDown", "Missile shot down"),
+                ("BeingPainted", "Being painted"),
             }),
         };
 
@@ -173,7 +175,7 @@ namespace Pulsar4X.Client
                 DisplayForcedNote(shown, viewer);
 
                 // Display the event count
-                ImGui.Text($"Number of events: {events.Count}");
+                ImGui.TextUnformatted($"Number of events: {events.Count}");
 
                 ImGui.Columns(5, "Events", true);
                 // Wide enough for the longest date/time format the player can pick (e.g. "28 Dec 2050 11:59:59 PM").
@@ -215,13 +217,13 @@ namespace Pulsar4X.Client
                     bool open = ImGui.TreeNodeEx(DateDisplay.FormatDateTime(first.StarDate, seconds: true) + "###run-" + run.Group + first.StarDate.Ticks,
                         ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.NoTreePushOnOpen);
                     ImGui.NextColumn();
-                    ImGui.Text(FriendlyLabel(run.Group));
+                    ImGui.TextUnformatted(FriendlyLabel(run.Group));
                     ImGui.NextColumn();
-                    ImGui.Text(first.FactionName ?? "");
+                    ImGui.TextUnformatted(first.FactionName ?? "");
                     ImGui.NextColumn();
                     ImGui.Text("");
                     ImGui.NextColumn();
-                    ImGui.TextWrapped(RunSummary(run.Group, run.Count) + " to " + DateDisplay.FormatDateTime(last.StarDate, seconds: true));
+                    PlainText.Wrapped(RunSummary(run.Group, run.Count) + " to " + DateDisplay.FormatDateTime(last.StarDate, seconds: true));
                     ImGui.NextColumn();
                     // NoTreePushOnOpen: the rows below keep the table's columns, so there is no TreePop.
                     if (open)
@@ -259,7 +261,7 @@ namespace Pulsar4X.Client
             }
             if (forced == 0)
                 return;
-            ImGui.TextColored(ForcedColour, forced == 1
+            PlainText.Colored(ForcedColour, forced == 1
                 ? "The pause reason's entry is shown although the filters hide it (marked [pause])."
                 : $"The pause reason's {forced} entries are shown although the filters hide them (marked [pause]).");
             ImGui.SameLine();
@@ -286,9 +288,9 @@ namespace Pulsar4X.Client
             }
             try
             {
-                ImGui.Text(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
+                ImGui.TextUnformatted(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
                 ImGui.NextColumn();
-                ImGui.Text(e.EventType);
+                ImGui.TextUnformatted(e.EventType);
                 if (forced)
                 {
                     ImGui.SameLine();
@@ -297,11 +299,11 @@ namespace Pulsar4X.Client
                         ImGui.SetTooltip("The entry behind the pause. Your filters hide it; it is shown until you dismiss it or close the log.");
                 }
                 ImGui.NextColumn();
-                ImGui.Text(e.FactionName ?? "");
+                ImGui.TextUnformatted(e.FactionName ?? "");
                 ImGui.NextColumn();
-                ImGui.Text(e.EntityName ?? "N/A");
+                ImGui.TextUnformatted(e.EntityName ?? "N/A");
                 ImGui.NextColumn();
-                ImGui.TextWrapped(e.Message);
+                PlainText.Wrapped(e.Message);
                 ImGui.NextColumn();
             }
             finally
@@ -322,7 +324,7 @@ namespace Pulsar4X.Client
 
             foreach (var (group, items) in PauseGroups)
             {
-                ImGui.TextDisabled(group);
+                PlainText.Disabled(group);
                 foreach (var (type, label) in items)
                 {
                     bool halt = settings != null && settings.TryGetValue(type, out var on) && on;

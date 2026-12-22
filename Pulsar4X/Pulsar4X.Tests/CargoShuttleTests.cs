@@ -154,6 +154,38 @@ public class CargoShuttleTests
         Assert.That(mesh.Parts.Distinct(), Is.SubsetOf(new[] { CargoShuttle.Body, CargoShuttle.Trim, CargoShuttle.Window, CargoShuttle.Glow }));
     }
 
+    // Playtest 1223: the shuttles are their own small mesh drawn with the cached ship model (ShipModelRenderer.Build's with), not
+    // copied with the model into a new mesh each frame. Drawn together they are sorted as one mesh, so the picture is the same.
+    [Test]
+    public void ShuttlesDrawnBesideTheModel_GiveTheSameTrianglesAsOneMergedMesh()
+    {
+        var hull = new ModelMeshBuilder();
+        hull.Revolve(new double[] { -30, -10, 10, 30 }, new double[] { 2, 6, 6, 2 }, ShipMapModel.Hull);
+        hull.Cap(-30, 2, ShipMapModel.Hull);
+        var ship = hull.ToMesh();
+        var fleet = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddFleet(fleet, Bay, 0.5, 4, 1, (0, 60, 0), false), Is.EqualTo(4));
+        var shuttles = fleet.ToMesh();
+        var merged = new ModelMeshBuilder();
+        merged.Add(ship);
+        merged.Add(shuttles);
+        var one = merged.ToMesh();
+
+        foreach (double tilt in new[] { 0, 0.6, Math.PI * 55 / 180 })
+        {
+            var together = new ShipModelRenderer();
+            together.Build(one, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true);
+            var beside = new ShipModelRenderer();
+            beside.Build(ship, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true, with: shuttles);
+            var alone = new ShipModelRenderer();
+            alone.Build(ship, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true);
+
+            Assert.That(beside.TriangleCount, Is.GreaterThan(alone.TriangleCount), $"tilt {tilt}: the shuttles are drawn");
+            Assert.That(beside.TriangleCount, Is.EqualTo(together.TriangleCount), $"tilt {tilt}");
+            Assert.That(beside.Vertices.ToArray(), Is.EqualTo(together.Vertices.ToArray()), $"tilt {tilt}: the same triangles, sorted the same");
+        }
+    }
+
     [Test]
     public void Model_IsASmallClosedBlockyShuttle_NoseForward()
     {
@@ -218,7 +250,11 @@ public class CargoShuttleTests
         Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
         Assert.That(view.RateKgPerSec, Is.GreaterThanOrEqualTo(view.OwnRateKgPerSec));
         TestContext.Out.WriteLine($"{withBay.Name}: {view}");
-        Assert.That(projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "no shuttlebay: no shuttles");
+        // Refuel animation 1222: a ship with no shuttlebay still has a view, for the colony Spaceport's shuttles visiting it.
+        var noBayView = projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>();
+        Assert.That(noBayView, Is.Not.Null, "no shuttlebay: the colony's shuttles still come");
+        Assert.That(noBayView!.OwnRateKgPerSec, Is.EqualTo(0), "none of its own");
+        Assert.That(noBayView.BayVolumeM3, Is.EqualTo(0));
         Assert.That(projector.ProjectEntity(colony, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "a colony flies none");
 
         // The transfer moves on: so does the progress, by the mass moved.
@@ -237,6 +273,234 @@ public class CargoShuttleTests
             Assert.That(bay.VolumeM3, Is.GreaterThan(0));
         }
         Assert.That(ShipMapModels.Of(noBay, data)?.ShuttleBays ?? Array.Empty<ShuttleBay>(), Is.Empty);
+    }
+
+    /// <summary>
+    /// Zoomed shuttles 1220 (Jon's Luna run): a Move Goods load at a home colony on a world only a Spaceport lifts off (Earth). The
+    /// ship's own shuttles cannot climb to orbit, so its own rate is 0 and the colony's Spaceport flies the whole load; the view
+    /// says so (own 0, the colony's share above it, down to the planet), so the map draws the Spaceport's shuttles visiting the
+    /// ship rather than nothing.
+    /// </summary>
+    [Test]
+    public void Snapshot_MoveGoodsLoad_FromASpaceportOnlyWorld_ShowsTheColonysShare()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var colony = kit.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == kit.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == kit.Planet);
+        var withBay = kit.Info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
+            && d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()));
+        kit.ShipDesign = withBay;
+        var freighter = kit.Ship(kit.Faction, "Move Goods Test");
+        var leg = SurfaceLaunch.LegOf(colony, freighter);
+        TestContext.Out.WriteLine($"leg {leg}; colony rate {colony.GetDataBlob<CargoStorageDB>().TransferRate} range {colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps}; "
+            + $"ship range {freighter.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps}");
+        Assert.That(leg.Surface, Is.EqualTo(colony), "the colony stands on the planet the ship orbits");
+        Assert.That(leg.NeedsSpaceport, Is.True, "only a Spaceport lifts off the home world");
+
+        var store = colony.GetDataBlob<CargoStorageDB>();
+        var item = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value >= 200)
+                .Select(kv => t.Cargoables[kv.Key]))
+            .First(c => c is not SpeciesCargo && !DropPods.IsDropPod(c) && c.MassPerUnit > 0
+                && CargoMath.GetFreeUnitSpace(freighter.GetDataBlob<CargoStorageDB>(), c) >= 100);
+        var (shipOrder, colonyOrder) = CargoTransferOrder.CreateLoadPair(kit.Faction.Id, freighter, colony,
+            new List<(ICargoable, long)> { (item, 100) });
+        Assert.That(shipOrder.IsValidCommand(kit.Game), Is.True);
+        shipOrder.Execute(freighter.StarSysDateTime);
+        Assert.That(kit.Game.OrderHandler.HandleOrder(colonyOrder), Is.True);
+
+        var view = new GameProjector(kit.Game).ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>();
+        Assert.That(view, Is.Not.Null, "loading by shuttle: a shuttle view, not a drop pod one");
+        TestContext.Out.WriteLine(view!.ToString());
+        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(0), "the ship's own shuttles cannot lift off this world");
+        Assert.That(view.RateKgPerSec, Is.GreaterThan(0), "the Spaceport lifts the load");
+        Assert.That(view.PartnerId, Is.EqualTo(colony.Id));
+        Assert.That(view.PartnerPositionId, Is.EqualTo(kit.Planet.Id), "the Spaceport's shuttles come up from the planet");
+        Assert.That(CargoShuttle.VisitorCount(view.RateKgPerSec - view.OwnRateKgPerSec), Is.GreaterThan(0), "so the map flies them");
+    }
+
+    /// <summary>
+    /// Zoomed shuttles 1220: a colony Spaceport's shuttles visiting a ship come in from the planet's side, stop at the ship's docking
+    /// point (a fuel tank for fuel, else a cargo hatch; beside the hull when it has none) and go back.
+    /// </summary>
+    [Test]
+    public void Visitors_FlyFromThePlanet_ToTheShipsDockingPoint_AndBack()
+    {
+        var far = (X: 0.0, Y: -1000.0, Z: 0.0);
+        var dock = (X: 2.0, Y: -6.0, Z: 0.0);
+        var (start, _) = CargoShuttle.VisitorPose(0, far, dock, 0);
+        Assert.That(start.Y, Is.EqualTo(far.Y).Within(1e-9), "a round trip starts at the planet end");
+        var (stopped, _) = CargoShuttle.VisitorPose(0.5, far, dock, 0);
+        Assert.That(stopped, Is.EqualTo(dock), "half way it is stopped at the dock");
+        var (back, heading) = CargoShuttle.VisitorPose(0.99, far, dock, 0);
+        Assert.That(back.Y, Is.LessThan(-900), "and goes back");
+        Assert.That(heading.Y, Is.LessThan(0), "nose toward the planet");
+
+        var points = new List<DockingPoint>
+        {
+            new(5, 4, 0, 1, false), new(5, -4, 0, -1, false), new(-10, -4, 0, -1, true),
+        };
+        // One shuttle half way through its only trip: docked. The planet is to starboard (-Y), 1000 km off.
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, points, fuel: true, progress: 0.5, count: 1, trips: 1, 0, -1e6, 6e5, 5), Is.EqualTo(1));
+        var mesh = b.ToMesh();
+        var (cx, cy) = Centre(mesh);
+        Assert.That(cx, Is.EqualTo(-10).Within(CargoShuttle.VisitorLengthM), "fuel: at the fuel tank");
+        Assert.That(cy, Is.EqualTo(-4 - CargoShuttle.VisitorLengthM / 2).Within(CargoShuttle.VisitorLengthM), "outside it");
+
+        b = new ModelMeshBuilder();
+        CargoShuttle.AddVisitors(b, Array.Empty<DockingPoint>(), fuel: false, progress: 0.5, count: 1, trips: 1, 0, -1e6, 6e5, 5);
+        (cx, cy) = Centre(b.ToMesh());
+        Assert.That(cy, Is.LessThan(-5), "no docking point: beside the hull on the planet's side");
+
+        Assert.That(CargoShuttle.AddVisitors(new ModelMeshBuilder(), points, false, progress: 1, count: 3, trips: 2, 0, -1e6, 6e5, 5),
+            Is.EqualTo(0), "the transfer done: all home");
+        Assert.That(CargoShuttle.VisitorCount(0), Is.EqualTo(0));
+        Assert.That(CargoShuttle.VisitorCount(55), Is.EqualTo(CargoShuttle.MaxShuttles));
+    }
+
+    /// <summary>
+    /// ADA-323: a Spaceport shuttle coming up flies a lane above the docking point's level and one going back a lane below, so two
+    /// passing on the same line do not fly through each other. Each is level with the dock only half way through its stop.
+    /// </summary>
+    [Test]
+    public void Visitors_ComingInAndGoingBack_FlyOnSeparateLevels()
+    {
+        var far = (X: 0.0, Y: -1000.0, Z: 1.0);
+        var dock = (X: 2.0, Y: -6.0, Z: 1.0);
+        double lane = CargoShuttle.VisitorLaneShare * CargoShuttle.VisitorLengthM;
+        foreach (double phase in new[] { 0.0, 0.1, 0.3, 0.41 })
+            Assert.That(CargoShuttle.VisitorPose(phase, far, dock, lane).At.Z, Is.EqualTo(dock.Z + lane).Within(1e-9), $"in at {phase}");
+        foreach (double phase in new[] { 0.59, 0.7, 0.9, 0.99 })
+            Assert.That(CargoShuttle.VisitorPose(phase, far, dock, lane).At.Z, Is.EqualTo(dock.Z - lane).Within(1e-9), $"out at {phase}");
+        Assert.That(CargoShuttle.VisitorPose(0.5, far, dock, lane).At.Z, Is.EqualTo(dock.Z).Within(1e-9), "level with the dock half way through the stop");
+
+        // Two shuttles of one transfer passing on the line (the first going back, the second coming in) clear each other.
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, Array.Empty<DockingPoint>(), false, progress: 0.5, count: 2, trips: 1, 0, -1e6, 6e5, 5),
+            Is.EqualTo(2));
+        var points = b.ToMesh().Points;
+        var zs = Enumerable.Range(0, points.Length / 3).Select(i => (double)points[3 * i + 2]).ToList();
+        Assert.That(zs.Max() - zs.Min(), Is.GreaterThanOrEqualTo(2 * lane), "one above the other");
+    }
+
+    // Shuttle travel 1220: a ship in a 400 km orbit round Earth, the planet straight to starboard (-Y); the camera on the ship,
+    // 1 px a metre (a 100 m ship is 100 px long), nose to screen right, top-down, in a 1920 x 1080 window.
+    const double EarthRadiusM = 6.371e6, EarthCentreM = EarthRadiusM + 4e5;
+    static readonly CargoShuttle.ScreenFrame OnTheShip = new(960, 540, 0, 1, 0, 1920, 1080);
+
+    // A single visiting shuttle's middle (ship frame) at progress (its only trip's phase), no docking point (it stops 11 m to starboard).
+    static (double X, double Y) Visitor(double progress, CargoShuttle.ScreenFrame? screen)
+    {
+        var b = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddVisitors(b, Array.Empty<DockingPoint>(), false, progress, 1, 1, 0, -EarthCentreM, EarthRadiusM, 5, screen),
+            Is.EqualTo(1));
+        return Centre(b.ToMesh());
+    }
+
+    static (double X, double Y) OnScreen(CargoShuttle.ScreenFrame f, (double X, double Y) p)
+        => (f.CentreX + (p.X * Math.Cos(f.Heading) - p.Y * Math.Sin(f.Heading)) * f.Ppm,
+            f.CentreY - (p.X * Math.Sin(f.Heading) + p.Y * Math.Cos(f.Heading)) * Math.Cos(f.Tilt) * f.Ppm);
+
+    static bool Seen(CargoShuttle.ScreenFrame f, (double X, double Y) p)
+    {
+        var (sx, sy) = OnScreen(f, p);
+        return sx >= 0 && sx <= f.WidthPx && sy >= 0 && sy <= f.HeightPx;
+    }
+
+    [Test]
+    public void MetresToLeave_IsTheDistanceToTheWindowsEdgePlusTheMargin()
+    {
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 2, 0, 1000, 500, 10), Is.EqualTo(455).Within(1e-9), "right: (1010 - 100) / 2");
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 0, -1, 1000, 500, 10), Is.EqualTo(110).Within(1e-9), "up");
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 1, 1, 1000, 500, 0), Is.EqualTo(400).Within(1e-9), "the nearer edge");
+        Assert.That(CargoShuttle.MetresToLeave(2000, 100, 1, 0, 1000, 500, 0), Is.EqualTo(0), "already out that way");
+        Assert.That(CargoShuttle.MetresToLeave(100, 100, 0, 0, 1000, 500, 0), Is.EqualTo(double.PositiveInfinity), "no motion on screen");
+    }
+
+    /// <summary>
+    /// Shuttle travel 1220 (Jon's playtest: the Earth Spaceport's shuttles popped in at the ship and vanished). Zoomed in on the ship
+    /// the planet is 400 km off screen; the far end comes in to just off the screen's edge on the planet's side, so a shuttle comes in
+    /// from off screen, stops at the ship and flies back out, on screen most of the trip and never jumping. Without the view it still
+    /// starts at the planet's surface, 400 km off, and is on screen only for a sliver of the trip.
+    /// </summary>
+    [Test]
+    public void Visitors_ZoomedInOnTheShip_FlyInFromOffScreenOnThePlanetsSide()
+    {
+        var f = OnTheShip;
+        var start = Visitor(0, f);
+        var (sx, sy) = OnScreen(f, start);
+        Assert.That(sy, Is.GreaterThan(f.HeightPx + CargoShuttle.VisitorLengthM / 2 * f.Ppm), "starts wholly off screen below (starboard)");
+        Assert.That(sy, Is.LessThan(f.HeightPx + 3 * CargoShuttle.VisitorLengthM * f.Ppm), "just off it, not 400 km away");
+        Assert.That(sx, Is.EqualTo(f.CentreX).Within(CargoShuttle.VisitorLengthM), "on the line to the planet");
+        Assert.That(OnScreen(f, Visitor(0.9999, f)).Y, Is.GreaterThan(f.HeightPx), "and ends the trip off screen there");
+        var docked = Visitor(0.5, f);
+        Assert.That(docked.Y, Is.EqualTo(-11).Within(CargoShuttle.VisitorLengthM), "stopped beside the hull half way");
+
+        int seen = 0, seenUnclamped = 0, steps = 2000;
+        double reach = Math.Abs(start.Y - docked.Y), biggest = 0;
+        var last = start;
+        for (int i = 0; i <= steps; i++)
+        {
+            double phase = i / (double)steps * 0.9999;
+            var p = Visitor(phase, f);
+            if (Seen(f, p))
+                seen++;
+            if (Seen(f, Visitor(phase, null)))
+                seenUnclamped++;
+            biggest = Math.Max(biggest, Math.Abs(p.Y - last.Y));
+            last = p;
+        }
+        Assert.That(seen, Is.GreaterThan(0.7 * steps), "on screen most of the round trip");
+        Assert.That(seenUnclamped, Is.LessThan(0.3 * steps), "the old way (planet's surface as the far end): seen a sliver at the dock");
+        Assert.That(biggest, Is.LessThan(0.01 * reach), "flies smoothly (no jump)");
+    }
+
+    [Test]
+    public void Visitors_PlanetOnScreen_FlyFromItsSurface()
+    {
+        // Zoomed out: 10 km a pixel, the planet's near side well on screen.
+        var f = OnTheShip with { Ppm = 1e-4 };
+        var start = Visitor(0, f);
+        Assert.That(start.Y, Is.EqualTo(-(EarthCentreM - EarthRadiusM - CargoShuttle.VisitorLengthM)).Within(CargoShuttle.VisitorLengthM),
+            "from the planet's surface, a shuttle length up");
+        Assert.That(Visitor(0, null).Y, Is.EqualTo(start.Y).Within(1e-6), "as without the view");
+    }
+
+    [Test]
+    public void Visitors_Tilted_StillComeInFromJustOffScreen()
+    {
+        var f = OnTheShip with { Tilt = 55 * Math.PI / 180, Heading = 0.4 };
+        var (sx, sy) = OnScreen(f, Visitor(0, f));
+        bool off = sx < 0 || sx > f.WidthPx || sy < 0 || sy > f.HeightPx;
+        Assert.That(off, Is.True, $"starts off screen ({sx:0}, {sy:0})");
+        Assert.That(Math.Max(Math.Max(-sx, sx - f.WidthPx), Math.Max(-sy, sy - f.HeightPx)), Is.LessThan(3 * CargoShuttle.VisitorLengthM),
+            "just off it");
+    }
+
+    [Test]
+    public void Target_PartnerOffScreen_IsJustOffScreenOnItsSide()
+    {
+        double len = CargoShuttle.LengthM(Bay.VolumeM3);
+        var f = OnTheShip;
+        var t = CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM, f);
+        Assert.That(t.X, Is.EqualTo(Bay.X).Within(1e-9));
+        Assert.That(-t.Y, Is.EqualTo(540 + len * f.Ppm).Within(1e-6), "the screen's bottom edge, a shuttle length past it");
+        var zoomedOut = CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM, f with { Ppm = 1e-4 });
+        Assert.That(zoomedOut, Is.EqualTo(CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM)), "the planet on screen: at it");
+        var near = CargoShuttle.Target(Bay, Bay.X, -EarthCentreM, EarthRadiusM, f with { Ppm = 100 });
+        Assert.That(-near.Y, Is.EqualTo(Bay.DoorY + 4 * len).Within(1e-9), "never nearer than beside the ship");
+    }
+
+    static (double X, double Y) Centre(Mesh3D mesh)
+    {
+        double x = 0, y = 0;
+        int n = mesh.Points.Length / 3;
+        for (int i = 0; i < n; i++)
+        {
+            x += mesh.Points[3 * i];
+            y += mesh.Points[3 * i + 1];
+        }
+        return (x / n, y / n);
     }
 
     static void Start(Entity ship, Entity colony, ICargoable item)

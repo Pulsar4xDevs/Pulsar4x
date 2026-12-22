@@ -29,6 +29,9 @@ namespace Pulsar4X.Client
         Matrix _screen = new Matrix();
         Vector2 _bodyScreen;
         bool _hasScreen;
+        bool _hasSyncedPosition;
+        internal Vector2 SyncedBodyAbsolutePos_m => _bodyAbsolutePos;
+        internal int SyncedBodyIndex => _index;
 
         internal OrbitEllipseIcon(Pulsar4X.Api.OrbitView orbit, IPosition bodyPosition, IPosition parentPosition,
             UserOrbitSettings.OrbitBodyType bodyType, List<List<UserOrbitSettings>> settings)
@@ -43,6 +46,7 @@ namespace Pulsar4X.Client
 
         protected override void CreatePointArray()
         {
+            _hasSyncedPosition = false;
             _points = new Vector2[_numberOfArcSegments + 1];
 
             // Use the same position formula as OrbitalMath.GetPosition() so the rendered
@@ -114,25 +118,45 @@ namespace Pulsar4X.Client
         }
 */
 
-        public override void OnPhysicsUpdate()
+        void SyncBodyPosition()
         {
+            if (_points == null || _points.Length == 0)
+                return;
+
             Vector3 pos = BodyPositionDB.RelativePosition;
-            _bodyrelativePos = new Vector2() { X = pos.X, Y = pos.Y };
             var apos = BodyPositionDB.AbsolutePosition;
+            if (_hasSyncedPosition
+                && pos.X == _bodyrelativePos.X && pos.Y == _bodyrelativePos.Y
+                && apos.X == _bodyAbsolutePos.X && apos.Y == _bodyAbsolutePos.Y)
+                return;
+
+            _hasSyncedPosition = true;
+            _bodyrelativePos = new Vector2() { X = pos.X, Y = pos.Y };
             _bodyAbsolutePos = new Vector2(apos.X, apos.Y);
 
-            //we find the point in the ellipse which is closest to the body so we can start drawing from the body.
-            double minDist = (_bodyrelativePos - _points[_index]).Length();
+            // Find the point on the ellipse closest to the body so the trail starts at the body.
+            int count = _points.Length;
+            _index = Math.Clamp(_index, 0, count - 1);
+            double dx = pos.X - _points[_index].X;
+            double dy = pos.Y - _points[_index].Y;
+            double minDistSq = dx * dx + dy * dy;
 
-            for (int i =0; i < _points.Count(); i++)
+            for (int i = 0; i < count; i++)
             {
-                double dist = (_bodyrelativePos - _points[i]).Length();
-                if (dist < minDist)
+                dx = pos.X - _points[i].X;
+                dy = pos.Y - _points[i].Y;
+                double distSq = dx * dx + dy * dy;
+                if (distSq < minDistSq)
                 {
-                    minDist = dist;
+                    minDistSq = distSq;
                     _index = i;
                 }
             }
+        }
+
+        public override void OnPhysicsUpdate()
+        {
+            SyncBodyPosition();
         }
 
         // Screen-space extent of the orbit this frame, for culling and level of detail.
@@ -142,6 +166,7 @@ namespace Pulsar4X.Client
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
+            SyncBodyPosition();
             //resize for zoom
             //translate to position
 
@@ -164,12 +189,29 @@ namespace Pulsar4X.Client
             double pixelsPerMetre = camera.ZoomLevel * 6.6859E-12;
             double e = Math.Abs(_eccentricity);
             _screenRadius = SemiMaj * (1.0 + e) * pixelsPerMetre;
-            // Under a camera tilt the ring is squashed in Y, so its inner edge can come as close as cos(tilt) of that.
-            double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre * camera.TiltScaleY;
-            var view = camera.ViewPortSize;
-            _onScreen = double.IsFinite(_screenRadius)
-                && _screenRadius >= 1.0
-                && RingTouchesRect(focus.X, focus.Y, innerRadius, _screenRadius, view.X, view.Y);
+            // Under a camera tilt the ring is squashed in Y (abs handles >90° upward pitch) and perspective-projected.
+            double outerWorldR = SemiMaj * (1.0 + e);
+            if (camera.TiltRad > 0 && camera.PerspectiveBlend > 0)
+            {
+                double eye = camera.EyeDistance_m();
+                double zFocus = camera.ViewDepth(WorldPosition_m);
+                double near = eye * (1 - Camera.NearPlaneFraction);
+                // Entire orbit is behind the near plane only if even its furthest-from-eye edge is past near.
+                bool allBehind = camera.PerspectiveBlend * (zFocus - outerWorldR * Math.Sin(camera.TiltRad)) >= near;
+                double maxScale = eye > 0 && double.IsFinite(eye)
+                    ? eye / Math.Max(eye - camera.PerspectiveBlend * (zFocus + outerWorldR * Math.Sin(camera.TiltRad)), eye * Camera.NearPlaneFraction)
+                    : 1.0;
+                _screenRadius = outerWorldR * pixelsPerMetre * maxScale;
+                _onScreen = !allBehind && double.IsFinite(_screenRadius) && _screenRadius >= 1.0;
+            }
+            else
+            {
+                double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre * Math.Abs(camera.TiltScaleY);
+                var view = camera.ViewPortSize;
+                _onScreen = double.IsFinite(_screenRadius)
+                    && _screenRadius >= 1.0
+                    && RingTouchesRect(focus.X, focus.Y, innerRadius, _screenRadius, view.X, view.Y);
+            }
         }
 
         /// <summary>
@@ -249,23 +291,44 @@ namespace Pulsar4X.Client
 
             // Draw faded full orbit ghost underneath, as one batched polyline. Screen positions
             // stay double so a segment that crosses the window keeps its slope instead of saturating.
+            bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+            var origin = WorldPosition_m;
+
             byte ghostAlpha = _userSettings.GhostOrbitAlpha;
             if (ghostAlpha > 0)
             {
                 SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, ghostAlpha);
                 PolylineBatch.Begin(rendererPtr, camera);
                 int i = 0;
-                var a = OrbitScreenPoint(0);
-                while (i < count)
+                if (perspective)
                 {
-                    // Always land on the body's point so the ghost and tail meet there.
-                    int next = Math.Min(i + stride, count);
-                    if (i < _index && next > _index)
-                        next = _index;
-                    var b = OrbitScreenPoint(next);
-                    PolylineBatch.Add(a.X, a.Y, b.X, b.Y);
-                    a = b;
-                    i = next;
+                    var wa = OrbitWorldPoint(origin, 0);
+                    while (i < count)
+                    {
+                        int next = Math.Min(i + stride, count);
+                        if (i < _index && next > _index)
+                            next = _index;
+                        var wb = OrbitWorldPoint(origin, next);
+                        if (camera.TryProjectSegment_m(wa, wb, out var sa, out var sb))
+                            PolylineBatch.Add(sa.X, sa.Y, sb.X, sb.Y);
+                        wa = wb;
+                        i = next;
+                    }
+                }
+                else
+                {
+                    var a = OrbitScreenPoint(0);
+                    while (i < count)
+                    {
+                        // Always land on the body's point so the ghost and tail meet there.
+                        int next = Math.Min(i + stride, count);
+                        if (i < _index && next > _index)
+                            next = _index;
+                        var b = OrbitScreenPoint(next);
+                        PolylineBatch.Add(a.X, a.Y, b.X, b.Y);
+                        a = b;
+                        i = next;
+                    }
                 }
                 PolylineBatch.Flush();
             }
@@ -280,6 +343,7 @@ namespace Pulsar4X.Client
             int currentAlpha = -1;
             int index = _index;
             var tail = _bodyScreen;
+            var tailWorld = _bodyAbsolutePos;
             for (int i = 1; i < _numberOfDrawSegments; i += stride)
             {
                 int steps = Math.Min(stride, _numberOfDrawSegments - i);
@@ -302,9 +366,19 @@ namespace Pulsar4X.Client
                     currentAlpha = segmentAlpha;
                 }
 
-                var next = _screen.TransformD(_points[index].X, _points[index].Y);
-                PolylineBatch.Add(tail.X, tail.Y, next.X, next.Y);
-                tail = next;
+                if (perspective)
+                {
+                    var nextWorld = new Vector2(origin.X + _points[index].X, origin.Y + _points[index].Y);
+                    if (camera.TryProjectSegment_m(tailWorld, nextWorld, out var sa, out var sb))
+                        PolylineBatch.Add(sa.X, sa.Y, sb.X, sb.Y);
+                    tailWorld = nextWorld;
+                }
+                else
+                {
+                    var next = _screen.TransformD(_points[index].X, _points[index].Y);
+                    PolylineBatch.Add(tail.X, tail.Y, next.X, next.Y);
+                    tail = next;
+                }
                 alpha -= _alphaChangeAmount * steps;
             }
             PolylineBatch.Flush();
@@ -315,6 +389,13 @@ namespace Pulsar4X.Client
             if (i == _index)
                 return _bodyScreen;
             return _screen.TransformD(_points[i].X, _points[i].Y);
+        }
+
+        Vector2 OrbitWorldPoint(Vector3 origin, int i)
+        {
+            if (i == _index)
+                return _bodyAbsolutePos;
+            return new Vector2(origin.X + _points[i].X, origin.Y + _points[i].Y);
         }
     }
 

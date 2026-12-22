@@ -44,10 +44,30 @@ public static class LayoutRules
     /// <summary>
     /// Job solar-mounts-layout-1219: whether the slot may stand on the hull's spine (<see cref="SlotPlacement.Spine"/>): a solar
     /// panel outside the armour, not mounted on another part. Such a panel does so unless the player mounted it on a side
-    /// (<see cref="LayoutSlotInput.SideMount"/>).
+    /// (<see cref="LayoutSlotInput.SideMount"/>). Job dorsal-ventral-sensors-1219: also a sensor or survey scanner
+    /// (<see cref="LayoutSlotInput.Scanner"/>) that is not inside the armour and not mounted on another part, when the player
+    /// mounts it there (<see cref="LayoutSlotInput.Spine"/>).
     /// </summary>
     public static bool CanMountOnSpine(LayoutSlotInput slot)
-        => slot.Category == CoreCategory.Solar && slot.MountedOnSlotId == null && ClassifyKind(slot) is LayoutMountKind.External or LayoutMountKind.Surface;
+    {
+        if (slot.MountedOnSlotId != null)
+            return false;
+        var kind = ClassifyKind(slot);
+        if (slot.Category == CoreCategory.Solar)
+            return kind is LayoutMountKind.External or LayoutMountKind.Surface;
+        return slot.Scanner && kind != LayoutMountKind.Internal;
+    }
+
+    /// <summary>
+    /// Job dorsal-ventral-sensors-1219: whether the slot stands on the spine unless the player mounted it elsewhere (a solar panel,
+    /// <see cref="LayoutSlotInput.SideMount"/>), rather than only when the player mounted it there (a scanner,
+    /// <see cref="LayoutSlotInput.Spine"/>).
+    /// </summary>
+    public static bool SpineByDefault(LayoutSlotInput slot) => slot.Category == CoreCategory.Solar;
+
+    /// <summary>Whether the layout stands the slot on the hull's spine: it may (<see cref="CanMountOnSpine"/>), and it is a solar panel not mounted on a side or a scanner mounted dorsal or ventral.</summary>
+    public static bool StandsOnSpine(LayoutSlotInput slot)
+        => CanMountOnSpine(slot) && (SpineByDefault(slot) ? !slot.SideMount : slot.Spine != SpineMount.None);
 
     public static bool IsValidRotation(int rotationDeg)
         => rotationDeg == 0 || rotationDeg == 90 || rotationDeg == 180 || rotationDeg == 270;

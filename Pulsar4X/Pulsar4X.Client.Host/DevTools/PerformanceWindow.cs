@@ -40,6 +40,16 @@ namespace Pulsar4X.Client
         float largestSFPS = 0;
         int largestSysIndex = 0;
 
+        // Cache misses (perf_event): off until ticked, sampled twice a second while on.
+        bool _countCache;
+        CacheMissCounter? _cache;
+        readonly Stopwatch _cacheClock = new Stopwatch();
+        ulong _cacheLastRefs, _cacheLastMisses;
+        double _cacheRefsPerSec, _cacheMissesPerSec;
+        double? _cacheRatio;
+        int _cacheRatioIndex = 0;
+        float[] _cacheRatios = new float[80];
+
         private List<(string txt, double time, double count)> _callData = new List<(string txt, double time, double count)>();
 
 
@@ -76,6 +86,110 @@ namespace Pulsar4X.Client
             return window;
         }
 
+
+        static void DrawMemoryAndTextures()
+        {
+            if (!ImGui.CollapsingHeader("Memory & SDL Textures", ImGuiTreeNodeFlags.DefaultOpen))
+                return;
+            const double mib = 1048576.0;
+            var (rss, gc) = Pulsar4X.Client.Rendering.SdlTextureTracker.LastMemory;
+            if (rss == 0)
+            {
+                rss = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+                gc = GC.GetTotalMemory(false);
+            }
+            var (texCount, texBytes) = Pulsar4X.Client.Rendering.SdlTextureTracker.LiveTextures();
+            var (surfCount, surfBytes) = Pulsar4X.Client.Rendering.SdlTextureTracker.LiveSurfaces();
+            ImGui.Text($"Process RSS: {rss / mib:0} MiB    Managed GC heap: {gc / mib:0} MiB");
+            ImGui.Text($"Live SDL textures: {texCount} (~{texBytes / mib:0.0} MiB)    Live SDL surfaces: {surfCount} (~{surfBytes / mib:0.0} MiB)");
+            ImGui.TextDisabled($"Spikes are logged to {Pulsar4X.Client.Rendering.SdlTextureTracker.LogPath}");
+
+            void Table(string id, System.Collections.Generic.List<Pulsar4X.Client.Rendering.SdlTextureTagStats> rows)
+            {
+                if (!ImGui.BeginTable(id, 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
+                    return;
+                ImGui.TableSetupColumn("Tag");
+                ImGui.TableSetupColumn("Live");
+                ImGui.TableSetupColumn("Created");
+                ImGui.TableSetupColumn("Destroyed");
+                ImGui.TableSetupColumn("Est. MiB");
+                ImGui.TableHeadersRow();
+                foreach (var row in rows)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn(); ImGui.Text(row.Tag);
+                    ImGui.TableNextColumn(); ImGui.Text(row.LiveCount.ToString());
+                    ImGui.TableNextColumn(); ImGui.Text(row.TotalCreated.ToString());
+                    ImGui.TableNextColumn(); ImGui.Text(row.TotalDestroyed.ToString());
+                    ImGui.TableNextColumn(); ImGui.Text((row.LiveBytes / mib).ToString("0.00"));
+                }
+                ImGui.EndTable();
+            }
+
+            ImGui.Text("Textures by source:");
+            Table("##sdltextures", Pulsar4X.Client.Rendering.SdlTextureTracker.Snapshot());
+            var surfaces = Pulsar4X.Client.Rendering.SdlTextureTracker.SurfaceSnapshot();
+            if (surfaces.Count > 0)
+            {
+                ImGui.Text("Surfaces by source:");
+                Table("##sdlsurfaces", surfaces);
+            }
+            ImGui.Separator();
+        }
+
+        void DrawCacheMisses()
+        {
+            if (!ImGui.CollapsingHeader("CPU Cache Misses"))
+                return;
+            if (ImGui.Checkbox("Count cache misses (Linux perf_event)", ref _countCache))
+            {
+                _cache?.Dispose();
+                _cache = null;
+                if (_countCache)
+                {
+                    _cache = new CacheMissCounter();
+                    _cacheLastRefs = _cache.References;
+                    _cacheLastMisses = _cache.Misses;
+                    _cacheRefsPerSec = _cacheMissesPerSec = 0;
+                    _cacheRatio = null;
+                    Array.Clear(_cacheRatios);
+                    _cacheClock.Restart();
+                }
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Last-level cache references and misses of every game thread, user space only.\nOff by default: each thread holds two counters while on.");
+            if (_cache == null)
+                return;
+            if (_cache.Unavailable != null)
+            {
+                ImGui.TextDisabled("Unavailable: " + _cache.Unavailable);
+                return;
+            }
+
+            double seconds = _cacheClock.Elapsed.TotalSeconds;
+            if (seconds >= 0.5)
+            {
+                _cache.Sample();
+                ulong refs = _cache.References - _cacheLastRefs;
+                ulong misses = _cache.Misses - _cacheLastMisses;
+                _cacheLastRefs = _cache.References;
+                _cacheLastMisses = _cache.Misses;
+                _cacheRefsPerSec = refs / seconds;
+                _cacheMissesPerSec = misses / seconds;
+                _cacheRatio = CacheMissCounter.MissRatio(refs, misses);
+                _cacheRatios[_cacheRatioIndex] = (float)((_cacheRatio ?? 0) * 100);
+                _cacheRatioIndex = (_cacheRatioIndex + 1) % _cacheRatios.Length;
+                _cacheClock.Restart();
+                if (_cache.Unavailable != null)
+                    return;
+            }
+
+            ImGui.TextUnformatted($"Misses: {_cacheMissesPerSec / 1e6:0.00} M/s    References: {_cacheRefsPerSec / 1e6:0.00} M/s");
+            string ratio = _cacheRatio is double r ? $"{r * 100:0.0}%" : "-";
+            ImGui.TextUnformatted("Miss ratio: " + ratio);
+            ImGui.TextUnformatted($"Totals: {_cache.Misses:N0} misses of {_cache.References:N0} references");
+            ImGui.PlotLines("Miss % ##CachePlot", ref _cacheRatios[0], _cacheRatios.Length, _cacheRatioIndex, ratio, 0f, 100f, new Vector2(248, 60), sizeof(float));
+        }
 
         void SetFrameRateArray()
         {
@@ -117,6 +231,9 @@ namespace Pulsar4X.Client
                     ImGui.Text((p.PagedSystemMemorySize64 / 1048576).ToString() + "MiB");
                     ImGui.Text("Paged mem size:"); ImGui.SameLine();
                     ImGui.Text((p.PagedMemorySize64 / 1048576).ToString() + "MiB");
+
+                    DrawMemoryAndTextures();
+                    DrawCacheMisses();
 
                     ImGui.BeginGroup();
 

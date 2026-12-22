@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
@@ -20,6 +21,7 @@ namespace Pulsar4X.Client
     public class LayoutStylePanel
     {
         static readonly HullEndShape[] Shapes = { HullEndShape.Rounded, HullEndShape.Blunt, HullEndShape.Taper, HullEndShape.Cut45 };
+        static readonly HullSectionShape[] Sections = { HullSectionShape.Oval, HullSectionShape.Chamfered, HullSectionShape.Blocky };
         static readonly LayoutFace[] Faces = { LayoutFace.Fore, LayoutFace.Aft, LayoutFace.Port, LayoutFace.Starboard, LayoutFace.Both, LayoutFace.All };
 
         byte[] _newName = new byte[64];
@@ -89,9 +91,31 @@ namespace Pulsar4X.Client
                 ? TaperAngle("Stern angle °", "The wedge's half-angle at the stern's point: smaller is longer and sharper.", o.SternFineness, style.SternFineness)
                 : Number("Stern fineness", "How long the stern is, as a share of the hull's width.",
                     o.SternFineness, style.SternFineness, ResolvedLayoutStyle.MinFineness, ResolvedLayoutStyle.MaxFineness, "%.2f") };
-            o = o with { SideSlopeDeg = Number("Side slope °", "The angle to the ship's axis at which the hull's side falls from a wider "
-                                                               + "section to a narrower one: 45° is the old fall-off, less is a longer, shallower slope of armour.",
+            o = o with { SideSlopeDeg = Number("Side slope °", "The angle at which the armour falls from a wider or taller part to a narrower "
+                                                               + "or lower one, along the ship and across it: 45° is the old fall-off, less is a longer, "
+                                                               + "shallower slope of armour, more hugs the step.",
                 o.SideSlopeDeg, style.SideSlopeDeg, ResolvedLayoutStyle.MinSideSlopeDeg, ResolvedLayoutStyle.MaxSideSlopeDeg, "%.0f") };
+            o = o with { HullMoulding = Number("Moulding", "How tightly the armour moulds to each part, along the ship and across it. 1: it hugs every part, "
+                                                           + "dipping into each gap between two, and seen from the bow its section follows the parts' own. "
+                                                           + "Less: the shorter gaps are bridged at the lower part's height, and the section keeps that much "
+                                                           + "of the plain shape, for a smoother hull (0.8 bridges a gap up to a quarter of the hull's width; "
+                                                           + "0 bridges every gap and keeps the plain section).",
+                o.HullMoulding, style.HullMoulding, ResolvedLayoutStyle.MinShare, ResolvedLayoutStyle.MaxShare, "%.2f") };
+
+            ImGui.SeparatorText("Hull section");
+            o = o with { CrossSection = Choice("Cross-section", "The hull's shape seen from the bow. Oval: round and sleek. Chamfered: a box "
+                                                                + "with its corners cut flat (an octagon). Blocky: a box with rounded corners. A chamfered or blocky "
+                                                                + "hull holds a box-shaped hold or bay snugly instead of ballooning wide round its corners.",
+                o.CrossSection, style.CrossSection, Sections, s => s.ToString()) };
+            bool oval = (o.CrossSection ?? style.CrossSection) == HullSectionShape.Oval;
+            if (oval)
+                ImGui.BeginDisabled();
+            o = o with { CornerRounding = Number("Corner rounding", "How much of each corner is taken off. 0: a crisp box corner. 1: the whole "
+                                                                    + "corner (Blocky rounds off to the oval; Chamfered cuts to a lozenge). The oval has no corners.",
+                o.CornerRounding, style.CornerRounding, ResolvedLayoutStyle.MinShare, ResolvedLayoutStyle.MaxShare, "%.2f") };
+            if (oval)
+                ImGui.EndDisabled();
+
             // A nose or stern from a preset or the defaults that would add a layout error (a blocked arc) is laid out plainer;
             // say so, since the outline alone does not. One from the faction's house style is kept, like the design's own.
             var wanted = ShipDesignLayout.StyleFor(design.LayoutStyleId, houseStyles, design.LayoutStyleOverrides);
@@ -111,6 +135,10 @@ namespace Pulsar4X.Client
                 o.TargetAspect, style.TargetAspect, 1, 12, "%.1f") };
             o = o with { BulkheadGapM = Number("Bulkhead gap m", "Space between internal sections, and between them and the armour.",
                 o.BulkheadGapM, style.BulkheadGapM, 0, 3, "%.2f") };
+            o = o with { ArmorStandoffM = Number("Armour standoff m", "Extra space between the internal parts and the inside of the armour, "
+                                                                    + "on top of the bulkhead gap (which still spaces the sections). The armour, its doors and "
+                                                                    + "the parts mounted on it stand that much further out, and the armour weighs more. 0: none.",
+                o.ArmorStandoffM, style.ArmorStandoffM, 0, ResolvedLayoutStyle.MaxArmorStandoffM, "%.2f") };
             o = o with { Symmetric = Toggle("Symmetric", "Pairs of the same part go port and starboard as mirror images; an odd one goes on the centreline.",
                 o.Symmetric, style.Symmetric) };
             o = o with { SpacedArmor = Toggle("Spaced armour", "A second, outer skin round the armour.", o.SpacedArmor, style.SpacedArmor) };

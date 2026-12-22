@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -69,7 +70,7 @@ public class SoiCaptureTests
         _game = result!.Value.game;
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
-        _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
         _earth = _starship.GetSOIParentEntity();
         _luna = _earth.GetDataBlob<OrbitDB>().Children.First(c => c.GetName(_faction.Id) == "Luna");
         _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
@@ -116,6 +117,101 @@ public class SoiCaptureTests
         Assert.That(LogText(ship), Does.Contain("Departure burn"));
         Assert.That(LogText(ship), Does.Contain("Capture burn"));
     }
+
+    /// <summary>
+    /// ADA-346. The closed-form aim used to put the arrival hyperbola's periapsis off the
+    /// parking altitude (in play, 1,706 km at Luna, under the 1,737 km surface). The planner
+    /// now coasts the transfer into the sphere and moves the aim until the periapsis is
+    /// parking (1.1 radii, about 1,911 km), and the capture circularises there.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void EarthToLuna_ArrivalPeriapsisIsTheParkingAltitude(bool inLunasPlane)
+    {
+        var ship = inLunasPlane ? ShipInLunasPlane("Aimed") : FuelledShip("AimedLeo", _earth);
+        double parking = OrbitMath.LowOrbitRadius(_luna);
+        var goal = OrderMove(ship, _luna);
+        double entryPeri = double.NaN;
+        for (int i = 0; i < 30 * 24 * 6 && goal.Status != GoalStatus.Completed; i++)
+        {
+            _game.TimePulse.TimeStep(_game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(10));
+            Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
+            if (double.IsNaN(entryPeri) && ship.GetSOIParentEntity() == _luna)
+                entryPeri = ship.GetDataBlob<OrbitDB>().Periapsis;
+        }
+
+        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Completed), Describe(ship, goal));
+        Assert.That(entryPeri, Is.EqualTo(parking).Within(parking * 0.01),
+            $"arrival periapsis {entryPeri / 1000:F0} km, parking {parking / 1000:F0} km. {Describe(ship, goal)}");
+        var orbit = ship.GetDataBlob<OrbitDB>();
+        Assert.That(orbit.Periapsis, Is.EqualTo(parking).Within(parking * 0.01), Describe(ship, goal));
+        Assert.That(orbit.Eccentricity, Is.LessThan(0.01), Describe(ship, goal));
+    }
+
+    /// <summary>
+    /// ADA-346. A time step that carries the ship under parking on a periapsis that would
+    /// hit the ground lifts it to a circular parking orbit. That used to be free; it now
+    /// burns the capture from the tank, and the position moves with the new orbit at once.
+    /// </summary>
+    [Test]
+    public void CaptureBelowParking_ChargesTheBurn_AndMovesThePosition()
+    {
+        var ship = FuelledShip("Undershoot", _luna);
+        var now = ship.StarSysDateTime;
+        double mu = OrbitMath.SGP(_luna, ship);
+        double parking = OrbitMath.LowOrbitRadius(_luna);
+        double rp = 1_706e3;
+        double r = 1_850e3;
+        double vInf = 800;
+        double vp = Math.Sqrt(vInf * vInf + 2 * mu / rp);
+        double speed = Math.Sqrt(vInf * vInf + 2 * mu / r);
+        double tangential = rp * vp / r;
+        double radial = -Math.Sqrt(speed * speed - tangential * tangential);
+        var pos = new Vector3(r, 0, 0);
+        var vel = new Vector3(radial, tangential, 0);
+        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        double lunaMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
+        ship.SetDataBlob(OrbitDB.FromVector(_luna, myMass, lunaMass, pos, vel, now));
+        Assert.That(ship.GetDataBlob<OrbitDB>().Periapsis, Is.EqualTo(rp).Within(1000));
+
+        var transfer = SoiTransferAction.CreateCommand(ship, _luna, now);
+        SetField(transfer, "_planned", true);
+        SetField(transfer, "_phase", Enum.Parse(typeof(SoiTransferAction).GetNestedType("Phase", BindingFlags.NonPublic)!, "Capture"));
+        double fuelBefore = Fuel(ship);
+        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+
+        transfer.Execute(now);
+
+        var orbit = ship.GetDataBlob<OrbitDB>();
+        Assert.That(orbit.Eccentricity, Is.LessThan(0.01));
+        Assert.That(orbit.SemiMajorAxis, Is.EqualTo(parking).Within(1000));
+        Assert.That(ship.GetDataBlob<PositionDB>().RelativePosition.Length(), Is.EqualTo(parking).Within(1000));
+        double circular = Math.Sqrt(mu / parking);
+        double dv = (vel - new Vector3(0, circular, 0)).Length();
+        double expected = OrbitMath.TsiolkovskyFuelUse(wet, ve, dv);
+        Assert.That(fuelBefore - Fuel(ship), Is.EqualTo(expected).Within(expected * 0.01),
+            $"capture {dv:F0} m/s. {LogText(ship)}");
+        Assert.That(LogText(ship), Does.Contain("Capture burn"));
+    }
+
+    /// <summary>
+    /// ADA-346. The cargo range check read <see cref="PositionDB"/>, which follows an orbit only
+    /// every few minutes, so just after a capture it still saw the arrival point at the sphere edge.
+    /// </summary>
+    [Test]
+    public void LegOf_ReadsTheOrbit_NotAStalePosition()
+    {
+        var a = ShipInLowLunaOrbit("LegA");
+        var b = ShipInLowLunaOrbit("LegB");
+        a.GetDataBlob<PositionDB>().RelativePosition = new Vector3(60_000e3, 0, 0);
+
+        var leg = SurfaceLaunch.LegOf(a, b);
+        Assert.That(leg.Dv_mps, Is.LessThan(1), $"{leg.Dv_mps:F0} m/s between two ships on one low orbit");
+    }
+
+    static void SetField(object target, string name, object value)
+        => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);
 
     [Test]
     public void LunaToEarth_CapturesWithinThirtyDays()
@@ -335,6 +431,86 @@ public class SoiCaptureTests
         AgentProcessor.AssignGoal(_starship, goal);
         Assert.That(goal.Status, Is.Not.EqualTo(GoalStatus.Failed), goal.Message);
         Assert.That(_starship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Count(), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The return from low Luna orbit must aim at Earth's low orbit, not overshoot it.
+    /// A first aim that dives into Earth used to be raised by a fixed factor and kept,
+    /// so the ship arrived thousands of kilometres high and the departure burn was short.
+    /// Several starting phases, since the sphere exit point moves with the burn.
+    /// </summary>
+    [TestCase(0.0, 0.0)]
+    [TestCase(90.0, 0.0)]
+    [TestCase(200.0, 0.0)]
+    [TestCase(300.0, 0.0)]
+    [TestCase(0.0, 30_000e3)]
+    public void LunaToEarth_PlanAimsAtEarthLowOrbit(double phaseDeg, double arrival)
+    {
+        var ship = FuelledShip("Aim" + phaseDeg, _luna);
+        var now = ship.StarSysDateTime;
+        var moon = MoonState(_luna, now);
+        Vector3 normal = Vector3.Normalise(Vector3.Cross(moon.pos, moon.vel));
+        double a = phaseDeg * Math.PI / 180.0;
+        Vector3 x = Vector3.Normalise(moon.pos - normal * Vector3.Dot(moon.pos, normal));
+        Vector3 y = Vector3.Cross(normal, x);
+        PlaceCircular(ship, _luna, normal, x * Math.Cos(a) + y * Math.Sin(a), OrbitMath.LowOrbitRadius(_luna));
+
+        double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        var plan = SoiTransferMath.Evaluate(
+            ship, _earth, _luna, ship.GetDataBlob<OrbitDB>(), _luna.GetDataBlob<OrbitDB>(), now, budget, arrival);
+        Assert.That(plan.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), plan.Reason);
+
+        double target = arrival > 0 ? arrival : OrbitMath.LowOrbitRadius(_earth);
+        double surface = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        double peri = PredictedParentPeriapsis(plan, ship, _luna, _earth);
+        var startV = OrbitalMath.GetStateVectors(plan.Start, plan.DepartAt).velocity;
+        var endV = OrbitalMath.GetStateVectors(plan.End, plan.DepartAt).velocity;
+        double departDv = ((Vector3)endV - (Vector3)startV).Length();
+        string why = $"phase {phaseDeg} depart dv {departDv:F2} m/s total {plan.DeltaV:F1} m/s "
+            + $"Earth periapsis {peri / 1000:F0} km, target {target / 1000:F0} km";
+        TestContext.Out.WriteLine(why);
+        Assert.That(peri, Is.GreaterThan(surface), why);
+        Assert.That(peri, Is.GreaterThanOrEqualTo(target * 0.999).And.LessThanOrEqualTo(target * 1.05), why);
+    }
+
+    /// <summary>
+    /// Earth periapsis of a planned up transfer: coast the moon-frame escape out to
+    /// the sphere edge, add the moon's state there, and read the Earth conic.
+    /// </summary>
+    static double PredictedParentPeriapsis(SoiTransferMath.Plan plan, Entity ship, Entity moon, Entity parent)
+    {
+        double soi = moon.GetSOI_m();
+        var esc = plan.End;
+        double hi = 30;
+        while (OrbitalMath.GetPosition(esc, plan.DepartAt.AddSeconds(hi)).Length() < soi)
+            hi *= 2;
+        double lo = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (OrbitalMath.GetPosition(esc, plan.DepartAt.AddSeconds(mid)).Length() < soi)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        var at = plan.DepartAt.AddSeconds(hi);
+        var rel = State3(esc, at);
+        var moonKE = moon.GetDataBlob<OrbitDB>().GetElements();
+        var m = State3(moonKE, at);
+        var parentKE = OrbitalMath.KeplerFromPositionAndVelocity(
+            OrbitMath.SGP(parent, ship), rel.pos + m.pos, rel.vel + m.vel, at);
+        return parentKE.SemiMajorAxis * (1.0 - parentKE.Eccentricity);
+    }
+
+    /// <summary>State with the out-of-plane velocity kept, as the planner's sphere exit uses.</summary>
+    static (Vector3 pos, Vector3 vel) State3(KeplerElements ke, DateTime t)
+    {
+        Vector3 pos = OrbitalMath.GetPosition(ke, t);
+        double ta = OrbitalMath.TrueAnomalyFromTime(
+            ke.StandardGravParameter, ke.SemiMajorAxis, ke.Eccentricity, ke.MeanAnomalyAtEpoch, (t - ke.Epoch).TotalSeconds);
+        Vector3 vel = OrbitalMath.ParentLocalVeclocityVector(
+            ke.StandardGravParameter, pos, ke.SemiMajorAxis, ke.Eccentricity, ta, ke.AoP, ke.Inclination, ke.LoAN);
+        return (pos, vel);
     }
 
     Entity ShipInLunasPlane(string name)

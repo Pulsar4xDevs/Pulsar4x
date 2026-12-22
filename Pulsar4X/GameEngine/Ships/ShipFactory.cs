@@ -110,7 +110,7 @@ namespace Pulsar4X.Ships
             dataBlobs.Add(compInstances);
             ActionQueueDB ordable = new ActionQueueDB();
             dataBlobs.Add(ordable);
-            dataBlobs.Add(new SensorProfileDB { Reflectivity = SensorProfileTools.ShipAlbedo(shipDesign) });
+            dataBlobs.Add(new SensorProfileDB { Reflectivity = SensorProfileTools.ShipAlbedo(shipDesign), AlbedoCurve = SensorProfileTools.ShipAlbedoCurve(shipDesign) });
             var ship = Entity.Create();
             ship.FactionOwnerID = ownerFaction.Id;
             starsys.AddEntity(ship, dataBlobs);

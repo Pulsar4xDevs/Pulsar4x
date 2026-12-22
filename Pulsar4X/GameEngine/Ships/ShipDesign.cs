@@ -159,7 +159,7 @@ namespace Pulsar4X.Ships
                 industryEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                     Pulsar4X.Events.EventType.ProductionCompleted,
                     industryEntity.StarSysDateTime,
-                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the launch complex",
+                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the Spaceport",
                     industryEntity.FactionOwnerID,
                     industryEntity.Manager.ManagerID,
                     industryEntity.Id));
@@ -301,11 +301,11 @@ namespace Pulsar4X.Ships
         /// (+X fore, +Y port), turns it to <paramref name="rotationDeg"/> (0, 90, 180 or 270) and pins it. Nothing else moves until the
         /// next <see cref="Relayout"/>, which keeps it there. False when the design has no layout or the layout no such slot.
         /// </summary>
-        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null)
+        public bool PinSlot(string slotId, double x, double y, int rotationDeg, double? tiltDeg = null, double? zM = null)
         {
             if (Layout == null)
                 return false;
-            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg);
+            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg, tiltDeg, zM);
             if (pinned == null)
                 return false;
             Layout = pinned;
@@ -317,21 +317,43 @@ namespace Pulsar4X.Ships
         /// (and <paramref name="tiltDeg"/>): as <see cref="PinSlot"/>, but held, not pinned (<see cref="SlotPlacement.Held"/>; a saved
         /// design's held slots come back this way). False when the design has no layout or no such slot.
         /// </summary>
-        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0)
+        public bool HoldSlot(string slotId, double x, double y, int rotationDeg, double tiltDeg = 0, double? zM = null)
         {
-            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg))
+            if (!PinSlot(slotId, x, y, rotationDeg, tiltDeg, zM))
                 return false;
             Layout = Layout! with { Slots = Layout.Slots.Select(s => s.SlotId == slotId ? s with { Pinned = false, Held = true } : s).ToList() };
             return true;
         }
 
-        /// <summary>Unpins slot <paramref name="slotId"/>; it stays where it is until the next <see cref="Relayout"/>. False when it was not pinned.</summary>
+        /// <summary>
+        /// Unpins slot <paramref name="slotId"/> (an engine of a ring with its whole ring, <see cref="ShipDesignLayout.EngineRingOf"/>);
+        /// it stays where it is until the next <see cref="Relayout"/>. False when it was not pinned.
+        /// </summary>
         public bool UnpinSlot(string slotId)
         {
             if (Layout?.Find(slotId) is not { Pinned: true })
                 return false;
-            Layout = ShipDesignLayout.WithUnpinned(Layout, new[] { slotId });
+            var ring = ShipDesignLayout.EngineRingOf(this, Layout, slotId);
+            Layout = ShipDesignLayout.WithUnpinned(Layout, ring.Count > 0 ? ring : new List<string> { slotId });
             return true;
+        }
+
+        /// <summary>
+        /// Ship designer 1222b: lays the design out again after its parts list was reordered, so list order alone sets the order
+        /// along the spine: every part inside the hull and every engine is let go (unpinned, unheld) first; parts outside the hull
+        /// keep their pins. Returns the new layout.
+        /// </summary>
+        public ShipLayout RelayoutInListOrder(ModDataStore? data)
+        {
+            if (Layout != null)
+            {
+                var engines = new HashSet<string>(Components.Where(c => ShipDesignLayout.CategoryOf(c.design) == CoreCategory.Engines)
+                    .Select(c => c.design.UniqueID), StringComparer.Ordinal);
+                var letGo = Layout.Slots.Where(s => s.Side == SlotSide.Inside || engines.Contains(s.ComponentDesignId)).Select(s => s.SlotId).ToList();
+                Layout = ShipDesignLayout.WithUnheld(ShipDesignLayout.WithUnpinned(Layout, letGo));
+            }
+            Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            return Layout;
         }
 
         /// <summary>Unpins every slot; they stay where they are until the next <see cref="Relayout"/>. Returns how many were pinned.</summary>
@@ -349,7 +371,8 @@ namespace Pulsar4X.Ships
         /// <summary>
         /// Job solar-mounts-layout-1219: mounts the solar panels named in <paramref name="slotIds"/> on the plan's sides, and every
         /// other solar panel upright on the hull's spine, dorsal or ventral (<see cref="SlotPlacement.Spine"/>, the default); a slot
-        /// that may not mount on the spine (<see cref="LayoutRules.CanMountOnSpine"/>) stays as it is. A panel whose mount changes is
+        /// that may not mount on the spine (<see cref="LayoutRules.CanMountOnSpine"/>), or is no solar panel (a scanner goes through
+        /// <see cref="SetSpineMountSlots"/>), stays as it is. A panel whose mount changes is
         /// let go (unpinned, unheld) so it is placed afresh; then the design is laid out again round the other pins. Auto-Layout and
         /// Reset Pins keep the choice (<see cref="ShipDesignLayout.Solve"/>).
         /// </summary>
@@ -357,15 +380,47 @@ namespace Pulsar4X.Ships
         {
             var slots = ShipDesignLayout.SlotInputs(this, data);
             var layout = GetOrCreateLayout(data);
-            var mountable = slots.Where(LayoutRules.CanMountOnSpine).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            var mountable = slots.Where(s => LayoutRules.CanMountOnSpine(s) && LayoutRules.SpineByDefault(s)).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
             Layout = layout with
             {
                 Slots = layout.Slots.Select(s =>
                 {
-                    if (!mountable.Contains(s.SlotId) || slotIds.Contains(s.SlotId) != s.OnSpine)
+                    if (!mountable.Contains(s.SlotId) || slotIds.Contains(s.SlotId) != s.SpineMounted)
                         return s;
-                    // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine.
-                    return s with { Spine = s.OnSpine ? SpineMount.None : SpineMount.Dorsal, Pinned = false, Held = false };
+                    // Which side of the hull it lands on is the layout's to choose: any spine mount here asks for the spine, and none
+                    // for a side (three or more on a side stand in a ring, job mount-roll-thirds-1220).
+                    return s with
+                    {
+                        Spine = s.SpineMounted ? SpineMount.None : SpineMount.Dorsal, RadialDeg = null, SpanM = 0, SideRing = false, Pinned = false, Held = false,
+                    };
+                }).ToList(),
+            };
+            Layout = ShipDesignLayout.Solve(this, slots, Layout);
+            return Layout;
+        }
+
+        /// <summary>
+        /// Job dorsal-ventral-sensors-1219: mounts each sensor or scanner named in <paramref name="mounts"/> on the hull's spine,
+        /// on top of the hull (<see cref="SpineMount.Dorsal"/>) or under it (<see cref="SpineMount.Ventral"/>), and every other
+        /// one at its usual mount (the default). A slot that is no scanner that may mount on the spine
+        /// (<see cref="LayoutRules.CanMountOnSpine"/>; solar panels go through <see cref="SetSideMountSlots"/>) stays as it is.
+        /// A scanner whose mount changes is let go (unpinned, unheld)
+        /// so it is placed afresh; then the design is laid out again round the other pins. Auto-Layout and Reset Pins keep the
+        /// choice (<see cref="ShipDesignLayout.Solve"/>).
+        /// </summary>
+        public ShipLayout SetSpineMountSlots(IReadOnlyDictionary<string, SpineMount> mounts, ModDataStore? data)
+        {
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            var layout = GetOrCreateLayout(data);
+            var mountable = slots.Where(s => LayoutRules.CanMountOnSpine(s) && !LayoutRules.SpineByDefault(s)).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            Layout = layout with
+            {
+                Slots = layout.Slots.Select(s =>
+                {
+                    var mount = mounts.TryGetValue(s.SlotId, out var m) ? m : SpineMount.None;
+                    if (!mountable.Contains(s.SlotId) || mount == s.Spine)
+                        return s;
+                    return s with { Spine = mount, Pinned = false, Held = false };
                 }).ToList(),
             };
             Layout = ShipDesignLayout.Solve(this, slots, Layout);

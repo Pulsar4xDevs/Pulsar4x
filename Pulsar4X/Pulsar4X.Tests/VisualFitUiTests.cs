@@ -62,8 +62,8 @@ public class VisualFitUiTests
     }
 
     [Test]
-    public void ResearchFullNameLine_EscapesPercent_ForTheFormattedTooltip()
-        => Assert.That(ResearchWindow.FullNameLine("Efficiency +10% Long Name", "Efficiency..."), Does.StartWith("Efficiency +10%% Long Name"));
+    public void ResearchFullNameLine_KeepsPercent_TheTooltipEscapesIt()
+        => Assert.That(ResearchWindow.FullNameLine("Efficiency +10% Long Name", "Efficiency..."), Does.StartWith("Efficiency +10% Long Name"));
 
     [Test]
     public void FleetOrdersDateColumn_IsAsWideAsTheLongestDate_PlusPadding()

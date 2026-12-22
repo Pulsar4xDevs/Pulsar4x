@@ -226,7 +226,7 @@ namespace Pulsar4X.Client
             "storage" or "logistics" => new(0.62f, 0.45f, 0.28f),
             "industry" or "refinery" => new(0.82f, 0.82f, 0.82f),
             "admin" or "research" or "academy" => new(0.30f, 0.55f, 1.00f),
-            "spaceport" or "launch" or "shipyard" => new(0.62f, 0.48f, 1.00f),
+            "spaceport" or "shipyard" => new(0.62f, 0.48f, 1.00f),
             "farm" => new(0.55f, 0.85f, 0.30f),
             _ => new(0.50f, 0.55f, 0.62f),
         };
@@ -714,7 +714,18 @@ namespace Pulsar4X.Client
             if (_plumes == null)
                 return;
             float glow = (float)Pulsar4X.Client.Rendering.EnginePlume.Glow(throttle);
+            // Plume upgrade 1222: each vacuum layer band its own colour and opacity, shimmering with the wall clock.
+            double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+            var colours = new uint[Pulsar4X.Client.Rendering.EnginePlume.Layers * Pulsar4X.Client.Rendering.EnginePlume.Bands];
+            for (int q = 0; q < colours.Length; q++)
+            {
+                var (cr, cg, cb, ca) = Pulsar4X.Client.Rendering.EnginePlume.VacuumColour((byte)(Pulsar4X.Client.Rendering.EnginePlume.VacuumBandFirst + q), glow, now,
+                    Pulsar4X.Client.Rendering.EnginePlume.Propellant.Default);
+                colours[q] = Rgba(cr, cg, cb, ca);
+            }
             uint core = Rgba(1f, 0.93f, 0.72f, 0.75f * glow), outer = Rgba(1f, 0.55f, 0.18f, 0.45f * glow);
+            uint ColourOf(byte part) => Pulsar4X.Client.Rendering.EnginePlume.IsVacuumBand(part) ? colours[part - Pulsar4X.Client.Rendering.EnginePlume.VacuumBandFirst]
+                : part == Pulsar4X.Client.Rendering.EnginePlume.PlumeCore ? core : outer;
             var p = _plumes.Points;
             var t = _plumes.Triangles;
             for (int k = 0; k < _plumes.TriangleCount; k++)
@@ -724,7 +735,7 @@ namespace Pulsar4X.Client
                     || !cam.Project(new Vector3(p[3 * j], p[3 * j + 1], p[3 * j + 2]), out var b, out float db)
                     || !cam.Project(new Vector3(p[3 * l], p[3 * l + 1], p[3 * l + 2]), out var c, out float dc))
                     continue;
-                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, _plumes.Parts[k] == Pulsar4X.Client.Rendering.EnginePlume.PlumeCore ? core : outer, da, db, dc));
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, ColourOf(_plumes.Parts[k]), da, db, dc));
             }
         }
 
@@ -747,6 +758,8 @@ namespace Pulsar4X.Client
                 uint col;
                 if (part == Pulsar4X.Client.Rendering.CargoShuttle.Glow)
                     col = Rgba(0.75f, 0.9f, 1f, 0.8f);
+                else if (part == ShuttleClearance.ZonePart)
+                    col = Rgba(0.3f, 0.85f, 1f, 0.16f);
                 else
                 {
                     var (r, g, bl) = Pulsar4X.Client.Rendering.CargoShuttle.Colour(part);

@@ -44,7 +44,11 @@ namespace Pulsar4X.Energy
         /// </summary>
         public const double LifeSupportHostile_kWPerColonistPerCost = GameSettings.DefaultColonyHostileLifeSupport_kWPerPersonPerCost;
 
-        /// <summary>Solar farms see half a day of sun on average.</summary>
+        /// <summary>
+        /// The share of a day the sun is up in the colony band, about a half: the day average of a sun-tracking solar farm
+        /// over its full output. Colonies work out their own day and night (<see cref="ColonySunlight"/>); this is the
+        /// estimate for a body with no colony yet (the designer's preview).
+        /// </summary>
         public const double SolarDayFraction = 0.5;
 
         /// <summary>Oxygen partial pressure a combustion plant needs from the air, atm.</summary>
@@ -335,6 +339,9 @@ namespace Pulsar4X.Energy
 
             Entity body = colonyInfo.PlanetEntity;
             double atmosphereFactor = SolarAtmosphereFactor(body);
+            // The coming day's sun at the colony: solar farms show their average over it.
+            var sun = ColonySunlight.At(colonyEntity, body, colonyEntity.StarSysDateTime, SecondsPerDay);
+            double solarPeak = 0;
             bool hasOxygen = HasAtmosphericOxygen(body);
 
             colonyEntity.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry);
@@ -391,8 +398,11 @@ namespace Pulsar4X.Energy
 
                 if (design.TryGetAttribute<EnergySolarGenerationAtb>(out var panel))
                 {
+                    // Full output with the sun up; the line shows the average over the coming day.
                     double one = SolarPanelOutput(colonyEntity, body, panel) * atmosphereFactor;
-                    double output = one * health;
+                    double peak = one * health;
+                    double output = peak * sun.SunlitShare;
+                    solarPeak += peak;
                     generation += output;
                     plants.Add(new ColonyPowerPlant(design.UniqueID, design.Name, ColonyPowerPlantKind.Solar, count,
                         output, one * count, null, 0, 0, null));
@@ -435,6 +445,10 @@ namespace Pulsar4X.Energy
             power.DemandByTier = demandByTier;
             power.FuelAtFull_kgPerDay = fuelAtFull;
             power.Generation_kW = generation;
+            power.SolarPeak_kW = solarPeak;
+            power.SunUp = sun.UpNow;
+            power.SunlitShare = sun.SunlitShare;
+            power.NextSunChange = sun.NextChange;
             power.StoreMax_kJ = storeMax;
             power.MaxCharge_kW = maxCharge;
             power.MaxDischarge_kW = maxDischarge;
@@ -536,6 +550,11 @@ namespace Pulsar4X.Energy
         /// draws them down first (the default priority order; <see cref="ColonyPowerDB.PriorityOrder"/>
         /// can move the tiers and both battery entries). Tier satisfaction is set from what was actually delivered plus
         /// the batteries' share, and events are raised for a new shortage and for a fuel that ran out.
+        /// <para>A colony with solar farms runs the pass day and night apart (<see cref="ColonySunlight"/>): the window from
+        /// now for <paramref name="seconds"/> is cut at each sunrise and sunset, the farms give their full output by day and
+        /// nothing by night, and each segment is dispatched in turn with the batteries carrying their charge from one to the
+        /// next. So a night is covered only as far as the batteries hold, however long the pass. The pass's figures (fuel
+        /// burnt, battery rates, tier satisfaction) are the time-weighted sums and means of its segments.</para>
         /// </summary>
         public static void RunDay(Entity colonyEntity, double seconds = SecondsPerDay)
         {
@@ -544,14 +563,10 @@ namespace Pulsar4X.Energy
                 return;
 
             double demandGen = power.GridEfficiency > 0 ? power.Demand_kW / power.GridEfficiency : 0;
-            // The batteries ask for what they can take today: their charge rate, or less when the
-            // room left fills sooner. Charging comes after the demand: plants run for it only with
-            // capacity to spare, and it is not part of Demand_kW.
             double eta = power.ChargeEfficiency > 0 ? power.ChargeEfficiency : 1;
-            double chargeWant = ChargeWant_kW(power, seconds);
-            double wantGen = demandGen + (power.GridEfficiency > 0 ? chargeWant / power.GridEfficiency : 0);
-            double solar = power.Plants.Where(p => p.Kind == ColonyPowerPlantKind.Solar).Sum(p => p.Output_kW);
-            double remaining = Math.Max(0, wantGen - solar);
+            var segments = power.SolarPeak_kW > 0 && seconds > 0
+                ? ColonySunlight.At(colonyEntity, colonyEntity.GetDataBlob<ColonyInfoDB>().PlanetEntity, colonyEntity.StarSysDateTime, seconds).Segments
+                : new[] { new ColonySunlight.Segment(seconds, 0) };
 
             // Fuel plants grouped by fuel. A group whose stock cannot cover its share is
             // capped at what the stock gives, and the others pick up the slack.
@@ -562,82 +577,114 @@ namespace Pulsar4X.Energy
                 .ToList();
             // A fuel that is back in stock can warn again next time it runs out.
             power.FuelOut.RemoveWhere(id => FuelAvailable_kg(colonyEntity, power, id) > 0);
-            var free = new List<FuelGroup>(groups);
-            double fixedOutput = 0;
-            double load = 0;
-            while (true)
+
+            var order = PriorityOrder(power);
+            double generatedSum = 0, deliveredSum = 0, chargeSum = 0, dischargeSum = 0;
+            var shareSum = new Dictionary<PowerTier, double>();
+            Dictionary<PowerTier, double>? lastShares = null;
+            foreach (var segment in segments)
             {
-                double freeCap = free.Sum(g => g.Capacity_kW);
-                load = freeCap > 0 ? Math.Min(1, Math.Max(0, remaining - fixedOutput) / freeCap) : 0;
-                var shortGroups = free.Where(g => g.KgPerKJ > 0 && g.Capacity_kW * load * g.KgPerKJ * seconds > g.Stock_kg).ToList();
-                if (shortGroups.Count == 0)
-                    break;
-                foreach (var g in shortGroups)
+                double dt = segment.Seconds;
+                // The batteries ask for what they can take in the segment: their charge rate, or less when the
+                // room left fills sooner. Charging comes after the demand: plants run for it only with
+                // capacity to spare, and it is not part of Demand_kW.
+                double chargeWant = ChargeWant_kW(power, dt);
+                double wantGen = demandGen + (power.GridEfficiency > 0 ? chargeWant / power.GridEfficiency : 0);
+                double solar = power.SolarPeak_kW * segment.Sun;
+                double remaining = Math.Max(0, wantGen - solar);
+
+                var free = new List<FuelGroup>(groups);
+                foreach (var g in groups)
+                    g.Output_kW = 0;
+                double fixedOutput = 0;
+                double load = 0;
+                while (true)
                 {
-                    g.Short = true;
-                    g.Output_kW = g.Stock_kg / (g.KgPerKJ * seconds);
-                    fixedOutput += g.Output_kW;
-                    free.Remove(g);
+                    double freeCap = free.Sum(g => g.Capacity_kW);
+                    load = freeCap > 0 ? Math.Min(1, Math.Max(0, remaining - fixedOutput) / freeCap) : 0;
+                    var shortGroups = free.Where(g => g.KgPerKJ > 0 && g.Capacity_kW * load * g.KgPerKJ * dt > g.Stock_kg).ToList();
+                    if (shortGroups.Count == 0)
+                        break;
+                    foreach (var g in shortGroups)
+                    {
+                        g.Short = true;
+                        g.Output_kW = dt > 0 ? g.Stock_kg / (g.KgPerKJ * dt) : 0;
+                        fixedOutput += g.Output_kW;
+                        free.Remove(g);
+                    }
                 }
+                foreach (var g in free)
+                    g.Output_kW = g.Capacity_kW * load;
+
+                double fuelOutput = 0;
+                foreach (var g in groups)
+                {
+                    fuelOutput += g.Output_kW;
+                    double kg = Math.Min(g.Stock_kg, g.Output_kW * g.KgPerKJ * dt);
+                    g.Stock_kg -= kg;
+                    g.Burnt_kg += kg;
+                }
+
+                double generated = Math.Min(solar, wantGen) + fuelOutput;
+                double delivered = generated * power.GridEfficiency;
+
+                // The batteries sit on the delivered side of the grid: they charge from what is left
+                // after the demand and give back (without further grid loss) what the demand lacks,
+                // before any tier goes short. Average kW over the segment, like the plants.
+                // Known simplification (TessaBot P3, deferred): a plant that runs dry mid-segment is averaged
+                // over the whole segment, so the discharge cap applies to the segment-average shortfall, not to
+                // the deeper post-runout gap. Splitting the segment into before- and after-runout phases
+                // would need each fuel group's own wanted load and a ramp for the other groups after
+                // the runout, and would change what TierSatisfaction means for such a day.
+                // Who gets the power, and where the batteries charge and cover, follows the colony's
+                // priority order; the default order is the rule above.
+                var dispatch = Dispatch(order, delivered, BatterySupply_kW(power, dt), chargeWant, power.DemandByTier);
+                if (dt > 0)
+                    power.Stored_kJ = Math.Clamp(power.Stored_kJ + (dispatch.ChargeIn_kW * eta - dispatch.DischargeOut_kW) * dt, 0, power.StoreMax_kJ);
+                generatedSum += generated * dt;
+                deliveredSum += delivered * dt;
+                chargeSum += dispatch.ChargeIn_kW * dt;
+                dischargeSum += dispatch.DischargeOut_kW * dt;
+                foreach (var (tier, share) in dispatch.Shares)
+                    shareSum[tier] = (shareSum.TryGetValue(tier, out var sum) ? sum : 0) + share * dt;
+                lastShares = dispatch.Shares;
             }
-            foreach (var g in free)
-                g.Output_kW = g.Capacity_kW * load;
+
+            // Pass averages, kW. A zero-length pass keeps its one segment's shares and has no rates.
+            double chargeIn = seconds > 0 ? chargeSum / seconds : 0;
+            double dischargeOut = seconds > 0 ? dischargeSum / seconds : 0;
+            double deliveredAvg = seconds > 0 ? deliveredSum / seconds : 0;
+            var shares = seconds > 0
+                ? shareSum.ToDictionary(kv => kv.Key, kv => kv.Value / seconds >= 1 - 1e-9 ? 1 : kv.Value / seconds)
+                : lastShares ?? new Dictionary<PowerTier, double>();
 
             var burnt = new Dictionary<string, double>();
-            double fuelOutput = 0;
             foreach (var g in groups)
             {
-                fuelOutput += g.Output_kW;
-                double kg = g.Output_kW * g.KgPerKJ * seconds;
-                if (g.Short)
-                    kg = g.Stock_kg;
-                if (kg > 0)
+                if (g.Burnt_kg > 0)
                 {
-                    BurnFuel(colonyEntity, power, g.FuelId, kg);
-                    burnt[g.FuelId] = kg;
+                    BurnFuel(colonyEntity, power, g.FuelId, g.Burnt_kg);
+                    burnt[g.FuelId] = g.Burnt_kg;
                 }
             }
-
-            double generated = Math.Min(solar, wantGen) + fuelOutput;
-            power.Dispatched_kW = generated;
+            power.Dispatched_kW = seconds > 0 ? generatedSum / seconds : 0;
             power.FuelBurnt_kgLastDay = burnt;
-            double delivered = generated * power.GridEfficiency;
-
-            // The batteries sit on the delivered side of the grid: they charge from what is left
-            // after the demand and give back (without further grid loss) what the demand lacks,
-            // before any tier goes short. Average kW over the pass, like the plants.
-            // Known simplification (TessaBot P3, deferred): a plant that runs dry mid-pass is averaged
-            // over the whole day, so the discharge cap applies to the day-average shortfall, not to
-            // the deeper post-runout gap. Splitting the pass into before- and after-runout phases
-            // would need each fuel group's own wanted load and a ramp for the other groups after
-            // the runout, and would change what TierSatisfaction means for such a day.
-            // Who gets the power, and where the batteries charge and cover, follows the colony's
-            // priority order; the default order is the rule above.
-            var order = PriorityOrder(power);
-            var dispatch = Dispatch(order, delivered, BatterySupply_kW(power, seconds), chargeWant, power.DemandByTier);
-            double chargeIn = 0, dischargeOut = 0;
-            if (seconds > 0)
-            {
-                chargeIn = dispatch.ChargeIn_kW;
-                dischargeOut = dispatch.DischargeOut_kW;
-                power.Stored_kJ = Math.Clamp(power.Stored_kJ + (chargeIn * eta - dischargeOut) * seconds, 0, power.StoreMax_kJ);
-            }
             power.BatteryCharge_kW = chargeIn;
             power.BatteryDischarge_kW = dischargeOut;
             power.Battery_kW = chargeIn * eta - dischargeOut;
-            power.TierSatisfaction = dispatch.Shares;
+            power.TierSatisfaction = shares;
             power.LastDispatch = colonyEntity.StarSysDateTime;
 
             RaiseEvents(colonyEntity, power, groups);
 
-            // Plants whose fuel ran out today show it from now on. The day's charge and discharge stand.
+            // Plants whose fuel ran out today show it from now on. The day's charge, discharge and shares stand.
             if (groups.Any(g => g.Short))
             {
                 Recalc(colonyEntity);
-                power.TierSatisfaction = Dispatch(order, delivered, dischargeOut, chargeIn, power.DemandByTier).Shares;
+                power.TierSatisfaction = shares;
             }
 
-            power.RecordDay(new ColonyPowerSample(colonyEntity.StarSysDateTime, power.Demand_kW, power.Generation_kW, delivered,
+            power.RecordDay(new ColonyPowerSample(colonyEntity.StarSysDateTime, power.Demand_kW, power.Generation_kW, deliveredAvg,
                 power.Stored_kJ, chargeIn, dischargeOut), colonyEntity.Manager?.Game?.Settings?.Retention?.ColonyPowerHistory);
         }
 
@@ -742,9 +789,11 @@ namespace Pulsar4X.Energy
         {
             if (colonyEntity == null || !colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
                 return 0;
-            double kgPerDay = power.Plants
-                .Where(p => p.Kind == ColonyPowerPlantKind.Fuel && p.FuelId == cargoId && p.FuelKgPerKJ > 0)
-                .Sum(p => p.Nameplate_kW * p.FuelKgPerKJ * SecondsPerDay);
+            // Plain loop: the market pass asks this for every policy row (twice), and the LINQ form allocated per call.
+            double kgPerDay = 0;
+            foreach (var p in power.Plants)
+                if (p.Kind == ColonyPowerPlantKind.Fuel && p.FuelId == cargoId && p.FuelKgPerKJ > 0)
+                    kgPerDay += p.Nameplate_kW * p.FuelKgPerKJ * SecondsPerDay;
             if (kgPerDay <= 0)
                 return 0;
             var cargo = FuelCargo(colonyEntity, cargoId);
@@ -812,8 +861,11 @@ namespace Pulsar4X.Energy
 
             public string FuelId { get; }
             public List<ColonyPowerPlant> Plants { get; }
-            public double Stock_kg { get; }
+            /// <summary>Fuel left to burn in the pass, kg: what was in store at its start less what earlier segments burnt.</summary>
+            public double Stock_kg { get; set; }
             public double Capacity_kW { get; }
+            /// <summary>Fuel burnt over the pass so far, kg.</summary>
+            public double Burnt_kg { get; set; }
             public double KgPerKJ { get; }
             public double Output_kW { get; set; }
             public bool Short { get; set; }
@@ -852,7 +904,7 @@ namespace Pulsar4X.Energy
                     && colonyInfo.PlanetEntity.HasDataBlob<Pulsar4X.Orbits.OrbitDB>())
                 {
                     cost = species.ColonyCost(colonyInfo.PlanetEntity);
-                    // ColonyCost can exceed MAX_COST (Luna is ~36 for humans); the hostility
+                    // ColonyCost can exceed MAX_COST (Venus's air does, for humans); the hostility
                     // term is capped there, as is an unsurvivable body (-1).
                     if (cost < 0 || double.IsNaN(cost) || cost > SpeciesDBExtensions.MAX_COST)
                         cost = SpeciesDBExtensions.MAX_COST;
@@ -947,7 +999,7 @@ namespace Pulsar4X.Energy
         }
 
         /// <summary>
-        /// Day-average output of one panel at the colony, kW, before the atmosphere.
+        /// Output of one panel at the colony with the sun up, kW, before the atmosphere.
         /// Reuses the ship solar model (star spectrum × panel efficiency × area).
         /// </summary>
         static double SolarPanelOutput(Entity colonyEntity, Entity body, EnergySolarGenerationAtb panel)
@@ -957,13 +1009,12 @@ namespace Pulsar4X.Energy
                 body?.TryGetDataBlob<PositionDB>(out position);
             if (position == null)
                 return 0;
-            return EnergyGenHotloopProcessor.SolarAt(colonyEntity.Manager, position.AbsolutePosition, new[] { panel })
-                   * SolarDayFraction;
+            return EnergyGenHotloopProcessor.SolarAt(colonyEntity.Manager, position.AbsolutePosition, new[] { panel });
         }
 
         /// <summary>
         /// Share of sunlight that reaches the ground: 1 / (1 + 1.5 × pressure in atm).
-        /// Airless 1; Earth 0.4 (with the day fraction that is about a 20 % capacity factor).
+        /// Airless 1; Earth 0.4 (with the sun up about half the day, that is about a 20 % capacity factor).
         /// </summary>
         public static double SolarAtmosphereFactor(Entity body)
         {

@@ -10,6 +10,7 @@
       "System": "system-sol",
       "Body": "Ceres",
       "StartingFunds": 100,
+      "AiProfile": "NarrowCompany",
       "ComponentDesigns": [
         "default-design-passive-sensor-s50",
         "default-design-thermal-sensor-t10",
@@ -60,6 +61,7 @@
       "System": "system-sol",
       "Body": "Ceres",
       "StartingFunds": 100,
+      "AiProfile": "NarrowCompany",
       "ComponentDesigns": [
         "default-design-passive-sensor-s50",
         "default-design-thermal-sensor-t10",

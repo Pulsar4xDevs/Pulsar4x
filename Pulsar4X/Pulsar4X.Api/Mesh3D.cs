@@ -66,7 +66,14 @@ public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte H
 /// A spot a visiting cargo shuttle hovers at to unload (<see cref="ShipMapModel.DockingPoints"/>), in a model's frame (metres): just
 /// outside a cargo hatch or a fuel tank on the port (<paramref name="Side"/> +1) or starboard (-1) side.
 /// </summary>
-public sealed record DockingPoint(double X, double Y, double Z, int Side, bool Fuel);
+public sealed record DockingPoint(double X, double Y, double Z, int Side, bool Fuel)
+{
+    /// <summary>
+    /// Refuelling job: a fuel point's refuelling node, where the hull's skin is beside the tank (signed, the point's side): the node is
+    /// at (<see cref="X"/>, this, <see cref="Z"/>). Null for a cargo hatch's point (or when not known: the point's own Y).
+    /// </summary>
+    public double? HullY { get; init; }
+}
 
 /// <summary>
 /// A shuttlebay laid across the ship (a door on each side), in a model's frame (metres): the bay's centre

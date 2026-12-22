@@ -12,18 +12,23 @@ public static class Textures
             SDL.PixelFormat pixelFormat = SDL.PixelFormat.RGBA8888)
     {
         IntPtr surface = SDL.CreateSurfaceFrom(width, height, pixelFormat, pixels, stride);
+        SdlTextureTracker.TrackSurfaceCreate(surface, "Textures", width, height);
         if (surface == IntPtr.Zero)
         {
             Trace.WriteLine("CreateTexture: failed to create surface");
             return;
         }
         texture = SDL.CreateTextureFromSurface(renderer, surface);
+        SdlTextureTracker.TrackCreate(texture, "Textures", width, height);
+        SdlTextureTracker.TrackSurfaceDestroy(surface);
         SDL.DestroySurface(surface);
     }
 
     public static IntPtr CreateTextureFromSurface(IntPtr renderer, IntPtr surface)
     {
-        return SDL.CreateTextureFromSurface(renderer, surface);
+        var texture = SDL.CreateTextureFromSurface(renderer, surface);
+        SdlTextureTracker.TrackCreate(texture, "Textures");
+        return texture;
     }
 
     public static void UpdateOrCreate(IntPtr renderer, ref IntPtr texture, int width, int height, IntPtr pixels)
@@ -52,6 +57,7 @@ public static class Textures
 
     public static void DeleteTexture(IntPtr texture)
     {
+        SdlTextureTracker.TrackDestroy(texture);
         SDL.DestroyTexture(texture);
     }
 

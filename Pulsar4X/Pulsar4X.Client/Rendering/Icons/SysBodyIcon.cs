@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Orbital;
@@ -12,7 +13,9 @@ namespace Pulsar4X.Client
     {
         BodyKind _bodyType;
         double _bodyRadiusAU;
-        float _viewRadius;
+        // The true radius on screen, pixels, and the drawn one (never under the icon's least size); in double, since at building scale
+        // a planet is 1e8 px across and a float's step there moves the colony's pad by pixels (stitched shuttle flight 1223).
+        double _viewRadius, _drawRadius;
         Random _rng;
         int _entityId;
         string _sysId;
@@ -47,10 +50,47 @@ namespace Pulsar4X.Client
         /// <summary>The level of detail drawn last frame (for the autotest and the tests).</summary>
         public BodyLod LastLod { get; private set; }
 
+        /// <summary>
+        /// Takes over the drawn state of the icon this one replaces when the body's snapshot was re-pushed (every clock advance
+        /// for a planet with a colony): the whole-sphere clouds' fade-in start and the close-up detail tiles, so the clouds and
+        /// detail do not vanish and fade in again each tick. Only when the surface itself is unchanged.
+        /// </summary>
+        internal void KeepDrawnStateFrom(SysBodyIcon old)
+        {
+            _colonyPatches = old._colonyPatches;
+            old._colonyPatches = new();
+            if (!Equals(_surface, old._surface) || _texturePath != old._texturePath || _maskPath != old._maskPath)
+                return;
+            _cloudsShownAt = old._cloudsShownAt;
+            _detailTiles = old._detailTiles;
+            _photoTiles = old._photoTiles;
+            old._detailTiles = null;
+            old._photoTiles = null;
+        }
+
+        /// <summary>When the whole-sphere clouds started fading in (seconds on the cloud clock), -1 before they showed; for the tests.</summary>
+        internal double CloudsShownAt => _cloudsShownAt;
+
+        /// <summary>Marks the clouds as shown since <paramref name="seconds"/> on the cloud clock; for the tests.</summary>
+        internal void SetCloudsShownAt(double seconds) => _cloudsShownAt = seconds;
+
         public byte Priority { get { return 100; } }
 
         /// <summary>The body's true radius on screen last frame, pixels.</summary>
         public double TrueRadiusPx => _viewRadius;
+        public double WorldRadiusM => Distance.AuToMt(_bodyRadiusAU);
+
+        /// <summary>The surface air pressure, atm (0 airless).</summary>
+        internal double PressureAtm => _pressureAtm;
+
+        /// <summary>Planetary traffic 1222: the body as drawn now (centre and radius on screen, its axes in the view, spin and axial
+        /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>).</summary>
+        internal PlanetFrame Frame(Camera camera)
+        {
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+            return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera));
+        }
 
         public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
             : base(position)
@@ -160,12 +200,13 @@ namespace Pulsar4X.Client
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            _viewRadius = camera.ViewDistance(_bodyRadiusAU);
+            _viewRadius = _bodyRadiusAU * camera.ZoomLevel * camera.PerspectiveScale(WorldPosition_m);
             var bodyType = UserOrbitSettings.FromBodyKind(_bodyType);
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
-            Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
+            _drawRadius = Math.Max(_viewRadius, minPixels);
+            Scale = (float)_drawRadius * 0.01f;
             _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
             base.OnFrameUpdate(matrix, camera);
         }
@@ -227,9 +268,9 @@ namespace Pulsar4X.Client
         /// (<paramref name="lwx"/>, <paramref name="lwy"/>); 0 with no day length, game time or star.</summary>
         double Spin(double lwx, double lwy)
         {
-            if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time.GameDateTime is not { } now)
+            if (_daySeconds <= 0 || _state?.GameClient?.Galaxy.Time is not { } clock)
                 return 0;
-            return BodySpin.SpinAt(now, _daySeconds, _axialTiltRad, _poleAzimuthRad, lwx, lwy);
+            return BodySpin.SpinAt(Rendering.MapDisplayClock.Shared.Now(clock), _daySeconds, _axialTiltRad, _poleAzimuthRad, lwx, lwy);
         }
 
         /// <summary>The body's axes in the view for this frame.</summary>
@@ -254,7 +295,7 @@ namespace Pulsar4X.Client
             // True pixel radius. A planet at the zoom cap is millions of pixels across: from MapLod.PatchMinPx a round body is a
             // SpherePatch over the window only (positions stay small and in double until the end), and from HugeRadiusPx every
             // body is. Below: a dot, a lit disc, or a textured sphere (MapLod).
-            double radius = Scale * 100.0;
+            double radius = _drawRadius;
             // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
             // would cover the window (StarIcon.Draw).
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
@@ -283,8 +324,10 @@ namespace Pulsar4X.Client
                 // No texture yet, or no surface: the patch in the mean colour (with the detail noise).
                 _patch ??= new SpherePatch();
                 var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth);
-                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, Axes(lwx, lwy, camera), lightView, MeanColour(),
+                var hugeAxes = Axes(lwx, lwy, camera);
+                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, hugeAxes, lightView, MeanColour(),
                     haze: _haze);
+                DrawColonies(rendererPtr, cx, cy, radius, viewW, viewH, hugeAxes, lightView);
                 return;
             }
 
@@ -441,29 +484,84 @@ namespace Pulsar4X.Client
             if (rings)
                 _rings!.DrawFront(renderer);
 
-            // Designer-fixes item 7: each colony on the body as a small square at its site, turned with the surface (spin and
-            // axial tilt), on the side facing the viewer.
-            var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
-            if (system != null)
-            {
-                foreach (var entity in system.Entities)
-                {
-                    if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
-                        continue;
-                    var (bx, by, bz) = BodySurface.ToUnit(lat, lon);
-                    var (vx, vy, vz) = axes.ToView(bx, by, bz);
-                    if (vz <= 0)
-                        continue;
-                    float sx = (float)(cx + vx * radius), sy = (float)(cy - vy * radius);
-                    if (sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
-                        continue;
-                    SDL.SetRenderDrawColor(renderer, 20, 20, 20, 255);
-                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 4, Y = sy - 4, W = 8, H = 8 });
-                    SDL.SetRenderDrawColor(renderer, 255, 220, 60, 255);
-                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 3, Y = sy - 3, W = 6, H = 6 });
-                }
-            }
+            DrawColonies(renderer, cx, cy, radius, viewW, viewH, axes, lightView);
             return true;
+        }
+
+        // Colony ground patch 1223: each colony's drawer (its buffers), by colony id; passed on to the icon that replaces this one.
+        Dictionary<int, ColonyPatchRenderer> _colonyPatches = new();
+
+        /// <summary>Colony ground patch 1223: the ground frame of a site on this body as drawn this frame, in the view
+        /// (<see cref="ColonySurfaceFrame.InView"/>); the camera pinned to a colony is put on it.</summary>
+        internal ColonySurfaceFrame SurfaceInView(Camera camera, double latDeg, double lonDeg)
+            => ColonySurfaceFrame.InView(Frame(camera).Axes, latDeg, lonDeg, WorldRadiusM);
+
+        /// <summary>
+        /// Colony ground patch 1223, for Phase 2's shuttles: the ground frame of a site on this body now (the map's drawn time), in the
+        /// world (system frame, <see cref="ColonySurfaceFrame.InWorld"/>). With <see cref="ColonySurfaceFrame.PadInWorld"/> and the body's
+        /// <see cref="Icon.WorldPosition_m"/> it gives a colony's pad in world metres and its surface normal.
+        /// </summary>
+        internal ColonySurfaceFrame SurfaceInWorld(double latDeg, double lonDeg)
+        {
+            var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+            return ColonySurfaceFrame.InWorld(latDeg, lonDeg, Spin(lwx, lwy), _axialTiltRad, _poleAzimuthRad, WorldRadiusM);
+        }
+
+        /// <summary>The ground colour of a colony patch on this body: the body's mean colour, a little toward dry regolith.</summary>
+        (byte r, byte g, byte b) PatchGround()
+        {
+            var (r, g, b) = MeanColour();
+            return ((byte)(0.7 * r + 0.3 * 150), (byte)(0.7 * g + 0.3 * 140), (byte)(0.7 * b + 0.3 * 125));
+        }
+
+        /// <summary>
+        /// Each colony on the body at its site, turned with the surface (spin and axial tilt), on the side facing the viewer: a small
+        /// square (designer-fixes item 7) far out, and, zoomed in, its ground patch with its facilities in 3D
+        /// (<see cref="ColonyGroundPatch"/>, colony ground patch 1223), the one fading in as the other fades out
+        /// (<see cref="ColonyGroundPatchFade"/>). Only an owned colony has a layout sent to us; another keeps its square.
+        /// </summary>
+        void DrawColonies(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
+            (double x, double y, double z) lightView)
+        {
+            var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
+            if (system == null)
+                return;
+            double radiusM = WorldRadiusM;
+            double ppm = radiusM > 0 ? radius / radiusM : 0;
+            foreach (var entity in system.Entities)
+            {
+                if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
+                    continue;
+                var frame = ColonySurfaceFrame.InView(axes, lat, lon, radiusM);
+                if (frame.Up.Z <= 0)
+                    continue;
+                double sx = cx + frame.Up.X * radius, sy = cy - frame.Up.Y * radius;
+                double patchAlpha = 0;
+                if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
+                {
+                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout);
+                    double spanPx = patch.SpanM * ppm;
+                    patchAlpha = ColonyGroundPatchFade.Alpha(spanPx, frame.Up.Z);
+                    if (patchAlpha > 0 && sx + spanPx > 0 && sy + spanPx > 0 && sx - spanPx < viewW && sy - spanPx < viewH)
+                    {
+                        if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
+                            _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha);
+                        drawer.Draw(renderer);
+                    }
+                }
+                byte markerAlpha = (byte)Math.Round(255 * ColonyGroundPatchFade.MarkerAlpha(patchAlpha));
+                if (markerAlpha == 0 || sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
+                    continue;
+                float fx = (float)sx, fy = (float)sy;
+                SDL.GetRenderDrawBlendMode(renderer, out var oldBlend);
+                SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+                SDL.SetRenderDrawColor(renderer, 20, 20, 20, markerAlpha);
+                SDL.RenderFillRect(renderer, new SDL.FRect { X = fx - 4, Y = fy - 4, W = 8, H = 8 });
+                SDL.SetRenderDrawColor(renderer, 255, 220, 60, markerAlpha);
+                SDL.RenderFillRect(renderer, new SDL.FRect { X = fx - 3, Y = fy - 3, W = 6, H = 6 });
+                SDL.SetRenderDrawBlendMode(renderer, oldBlend);
+            }
         }
     }
 }

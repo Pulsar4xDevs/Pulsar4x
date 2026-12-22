@@ -23,6 +23,8 @@ public class SalvageOrder : EntityAction
         Claim,
         Rescue,
         Study,
+        /// <summary>ADA-354: dig at precursor ruins on a body (<see cref="Artefacts"/>).</summary>
+        RecoverArtefact,
     }
 
     [JsonProperty] public Kinds Kind { get; private set; }
@@ -85,6 +87,7 @@ public class SalvageOrder : EntityAction
             Kinds.Salvage => SalvageOps.SalvageRefusal(_entityCommanding, target),
             Kinds.Claim => SalvageOps.ClaimRefusal(_entityCommanding, target),
             Kinds.Rescue => SalvageOps.RescueRefusal(_entityCommanding, target),
+            Kinds.RecoverArtefact => Artefacts.RecoverRefusal(_entityCommanding, target),
             _ => "Unknown salvage order.",
         };
         return Refusal == null;
@@ -101,6 +104,7 @@ public class SalvageOrder : EntityAction
             case Kinds.Claim: SalvageOps.Claim(_entityCommanding, _target!); break;
             case Kinds.Rescue: SalvageOps.Rescue(_entityCommanding, _target!); break;
             case Kinds.Study: ReverseEngineering.Study(_entityCommanding, _part!); break;
+            case Kinds.RecoverArtefact: Artefacts.StartRecovery(_entityCommanding, _target!); break;
         }
         IsRunning = true;
     }
